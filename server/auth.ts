@@ -368,6 +368,9 @@ function buildAuth() {
      missing one fails at boot in server/env.ts */
   const prod = env.isProduction
   return betterAuth({
+    // No passwordless email links. Keep both endpoints closed even if a plugin
+    // registers them while we still use the 1.6 MCP provider (CVE-2026-114607).
+    disabledPaths: ['/magic-link/verify', '/sign-in/magic-link'],
     /* the public origin — OAuth discovery/authorize/token URLs are built on
        it, so in dev it must be the web port that proxies /api and /mcp */
     baseURL: env.BETTER_AUTH_URL,
