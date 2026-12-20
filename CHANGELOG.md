@@ -34,6 +34,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Set as thumbnail: pick the frame Home previews a canvas by (frame menu, or `set_canvas_thumbnail`).
 - Follow an agent: click its face to follow it to the frame it works on; the follow waits through its idle spells.
 - Agents rename a canvas with `update_canvas` and copy one with `duplicate_canvas`.
+- Hold ⌥ with something selected to see its distances to the frame or element under the pointer.
+- ⌥-drag a frame, shape or layer to drag a live copy and leave the original in place; one undo removes the copy. Hold Ctrl mid-drag to skip snapping.
+- Resize a pasted image in proportion; hold ⌃ on a Mac to squish it, ⌘ (Ctrl elsewhere) to crop it. ⌥ on a grip resizes any frame from its centre.
+- The Text tool edits the text you click on; a click on empty space still starts a new text.
+- Type @ in a comment, a reply or a Review Ink note to mention someone the canvas is shared with; they get an email. Copy a link to a comment from its pin, its thread or the Comments panel.
+- Number fields in the inspector double as sliders, and their icon scrubs the value.
 - Review Ink: draw on frames with the Mark tool (key M) in red (fix), green (keep) or blue (idea), add a note to each numbered mark, check the list in the review panel and send the review to your agents in one go. Agents read it with `get_review`: each mark, the elements under it and pictures of the ink.
 - Design libraries: turn a canvas into a library with rules, then browse it in a gallery (`/libraries`, `/l/<id>`), search it from ⌘F and the Layers panel's Library tab, and insert an item into a frame as a linked block that offers updates.
 - Library imports with a dry run, a lint gate and token mapping, an inbox for review, public libraries on the Community page, and item thumbnails rendered in the background.

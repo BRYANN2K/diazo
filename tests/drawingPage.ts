@@ -26,6 +26,7 @@ declare global {
         selectedIds: string[]
         selectedElement: { frameId: string; selector: string } | null
         selectedElements: string[]
+        snapGuides: unknown[]
       }
       undo: () => Promise<void>
       redo: () => Promise<void>
@@ -38,6 +39,8 @@ declare global {
     }
     delayedLayerProbe: MessageEvent | null
     heldMoveHits: MessageEvent[] | null
+    /** the frames' replies of one type the app does not see (see holdReplies) */
+    heldReplies: { type: string; events: MessageEvent[] } | null
   }
 }
 
@@ -61,7 +64,14 @@ async function openPage(pages: TestPages): Promise<Page> {
      the order they were added */
   await page.evaluateOnNewDocument(() => {
     window.heldMoveHits = null
+    window.heldReplies = null
     window.addEventListener('message', (event) => {
+      const held = window.heldReplies
+      if (held && event.data?.type === held.type) {
+        held.events.push(event)
+        event.stopImmediatePropagation()
+        return
+      }
       if (event.data?.type !== 'doop:move-hit-result' || !window.heldMoveHits) return
       window.heldMoveHits.push(event)
       event.stopImmediatePropagation()
@@ -142,6 +152,13 @@ export async function drag(from: [number, number], to: [number, number]) {
   await page.mouse.move(...to, { steps: 5 })
   await page.mouse.up()
 }
+/** From now on the app gets no `type` reply from a frame, as a busy frame answers late. */
+export async function holdReplies(type: `doop:${string}-result`) {
+  await page.evaluate((type) => {
+    window.heldReplies = { type, events: [] }
+  }, type)
+}
+
 export async function waitForFrames(count: number) {
   await page.waitForFunction((n) => window.drawingHarness.state().frames.length === n, {}, count)
   return page.evaluate(() => window.drawingHarness.state().frames)

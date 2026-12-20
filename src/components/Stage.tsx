@@ -27,6 +27,7 @@ import {
   cameraToFollow,
   followedAgent,
 } from '../lib/follow'
+import { MeasureOverlay } from './MeasureOverlay'
 import { SnapGuides } from './SnapGuides'
 import { GuideLines, Rulers } from './Rulers'
 import { useIsMobile } from '../hooks/use-mobile'
@@ -622,12 +623,19 @@ export function Stage({
     fitted.current = true
     if (useStore.getState().following) return
     const params = deepLinkHandled.current ? null : new URLSearchParams(linkSearch)
-    const focusId = params?.get('frame')
+    /* a thread moved since its link was made is where it is now: the
+       linked root's own frame wins over the one the link names */
+    const linkedId = params?.get('comment')
+    const linked = linkedId ? useStore.getState().comments.find((c) => c.id === linkedId && !c.parentId) : undefined
+    const focusId = linked ? linked.frameId : params?.get('frame')
     const target = focusId ? useStore.getState().canvas?.frames.find((f) => f.id === focusId) : null
     if (target) {
       deepLinkHandled.current = true
       const element = params?.get('element')
       focusFrame(target, isElementId(element) ? elementIdSelector(element) : null)
+      /* the frame may be on another page, mounting already selected: ask
+         its view to open the thread as well as the ?comment= it reads */
+      if (linked) useStore.getState().requestOpenThread(linked.id)
       return
     }
     const pinned = params ? linkedCanvasComment(params.get('comment')) : null
@@ -1238,6 +1246,7 @@ export function Stage({
               <GuideLines stage={ref} />
               <PrototypeOverlay />
               <SnapGuides />
+              <MeasureOverlay />
               <CanvasComments composeAt={composeAt} onComposeDone={dismissCompose} />
               {marking.layer}
               {showCursors && <Cursors />}

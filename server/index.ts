@@ -100,6 +100,7 @@ import { liveActivitiesRouter, logLiveActivityRequests, startLiveActivityDeliver
 import { onCanvasEvent } from './events.ts'
 import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
+import { mentionablePeople, resolveCommentMentions, threadAuthorIds } from './canvasPeople.ts'
 import { notificationsRouter } from './notifications.ts'
 import * as webhooks from './webhooks.ts'
 import { webhooksRouter } from './webhookRoutes.ts'
@@ -2323,6 +2324,19 @@ app.patch('/api/canvases/:id', (req, res) => {
 /* themselves); the people list is visible to anyone with access.      */
 /* ------------------------------------------------------------------ */
 
+/* the people a comment may @mention (owner, members, workspace members),
+   names and faces only, for the comment field's picker */
+app.get('/api/canvases/:id/people', async (req, res) => {
+  const c = requireCanvas(req, res, req.params.id, 'comment')
+  if (!c) return
+  mentionablePeople(c)
+    .then((people) => res.json(people))
+    .catch((err: unknown) => {
+      console.error(`[comments] could not list the people on ${c.id}`, err)
+      res.status(500).json({ error: 'could not list the people on this canvas' })
+    })
+})
+
 app.get('/api/canvases/:id/members', async (req, res) => {
   const c = requireCanvas(req, res, req.params.id, 'view')
   if (!c) return
@@ -3744,11 +3758,17 @@ app.post('/api/frames/:id/versions/:versionId/restore', async (req, res) => {
 app.post('/api/frames/:id/comments', async (req, res) => {
   const frame = requireFrame(req, res, req.params.id, 'comment')
   if (!frame) return
-  const { selector, elementId, snippet, text, x, y, elementOrigin } = req.body ?? {}
-  if (refuseAgentMention(req, res, frame.canvasId, String(text ?? ''))) return
+  const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
+  const text = String(req.body?.text ?? '').trim()
+  const canvas = store.getCanvas(frame.canvasId)
+  /* people it @mentions are emailed; a person's name is never an agent's */
+  const mentions = canvas
+    ? await resolveCommentMentions(canvas, text, { picked: req.body?.mentions })
+    : { ids: [], roleText: text }
+  if (refuseAgentMention(req, res, frame.canvasId, mentions.roleText)) return
   /* a comment that @mentions a resident agent is a new command to the team,
      so it's metered like a card; plain comments and replies stay free */
-  if (mentionedRole(String(text ?? ''))) {
+  if (mentionedRole(mentions.roleText)) {
     const gate = await allowance.consumeResidentTask(req.user!.id)
     if (!gate.ok) {
       return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
@@ -3756,7 +3776,7 @@ app.post('/api/frames/:id/comments', async (req, res) => {
   }
   const comment = await actions.addElementComment(
     req.params.id,
-    { selector, elementId, snippet, text: String(text ?? ''), x, y, elementOrigin },
+    { selector, elementId, snippet, text, x, y, elementOrigin, mentions },
     req.user!.name,
     req.user!.id,
   )
@@ -3857,11 +3877,12 @@ app.post('/api/canvases/:id/comments', async (req, res) => {
   ) {
     return res.status(400).json({ error: 'timeStart/timeEnd must both be seconds on the page composition' })
   }
-  const body = String(text ?? '')
-  if (!body.trim()) return res.status(400).json({ error: 'empty text' })
-  if (refuseAgentMention(req, res, canvas.id, body)) return
+  const body = String(text ?? '').trim()
+  if (!body) return res.status(400).json({ error: 'empty text' })
+  const mentions = await resolveCommentMentions(canvas, body, { picked: req.body?.mentions })
+  if (refuseAgentMention(req, res, canvas.id, mentions.roleText)) return
   let gate: Awaited<ReturnType<typeof allowance.consumeResidentTask>> | undefined
-  if (mentionedRole(body)) {
+  if (mentionedRole(mentions.roleText)) {
     gate = await allowance.consumeResidentTask(req.user!.id)
     if (!gate.ok) {
       return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
@@ -3876,6 +3897,7 @@ app.post('/api/canvases/:id/comments', async (req, res) => {
       text: body,
       ...(Number.isFinite(timeStart) ? { timeStart: Number(timeStart) } : {}),
       ...(Number.isFinite(timeEnd) ? { timeEnd: Number(timeEnd) } : {}),
+      mentions,
     },
     req.user!.name,
     req.user!.id,
@@ -3897,20 +3919,25 @@ app.post('/api/comments/:id/replies', async (req, res) => {
   const found = actions.findComment(req.params.id)
   if (!found) return res.status(404).json({ error: 'comment not found' })
   if (!requireCanvas(req, res, found.canvasId, 'comment')) return
-  const text = String(req.body?.text ?? '')
-  if (!text.trim() || !actions.openThread(req.params.id)) {
+  const text = String(req.body?.text ?? '').trim()
+  const canvas = store.getCanvas(found.canvasId)
+  if (!text || !canvas || !actions.openThread(req.params.id)) {
     return res.status(404).json({ error: 'thread resolved or empty text' })
   }
-  if (refuseAgentMention(req, res, found.canvasId, text)) return
+  const mentions = await resolveCommentMentions(canvas, text, {
+    authorIds: threadAuthorIds(found),
+    picked: req.body?.mentions,
+  })
+  if (refuseAgentMention(req, res, found.canvasId, mentions.roleText)) return
   /* same rule as a fresh comment: only an @mention costs a resident task */
   let gate: Awaited<ReturnType<typeof allowance.consumeResidentTask>> | undefined
-  if (mentionedRole(text)) {
+  if (mentionedRole(mentions.roleText)) {
     gate = await allowance.consumeResidentTask(req.user!.id)
     if (!gate.ok) {
       return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
     }
   }
-  const reply = actions.replyToComment(req.params.id, text, req.user!.name, req.user!.id)
+  const reply = actions.replyToComment(req.params.id, text, req.user!.name, req.user!.id, 'user', mentions)
   if (!reply) {
     /* the thread closed while the meter was being written: give the task
        back — a failed refund is logged, never turned into a 500 */
@@ -4266,7 +4293,15 @@ app.post('/api/canvases/:id/reviews/:reviewId/send', async (req, res) => {
   if (review.status !== 'draft') return res.status(409).json({ error: 'this review was already sent' })
   if (!actions.reviewMarks(review).length) return res.status(400).json({ error: 'a review needs at least one mark' })
   const gate = await allowance.consumeResidentTask(req.user!.id)
-  const sent = actions.sendReview(review.id, req.user!.name, { wakeResident: gate.ok, userId: req.user!.id })
+  /* the people each mark's note @mentions, read by name now the review goes out */
+  const mentions = new Map(
+    await Promise.all(
+      actions
+        .reviewMarks(review)
+        .map(async (mark) => [mark.id, await resolveCommentMentions(canvas, mark.text)] as const),
+    ),
+  )
+  const sent = actions.sendReview(review.id, req.user!.name, { wakeResident: gate.ok, userId: req.user!.id, mentions })
   if (!sent) {
     await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
       console.error(`[reviews] could not refund a resident task for ${req.user!.id}:`, err)
