@@ -13,6 +13,7 @@ import {
   TOKEN_TYPES,
   describeTokens,
   tokensBrief,
+  NO_TOKENS_BRIEF,
   tokensCss,
   tokensTailwind,
   type TokenResult,
@@ -39,11 +40,23 @@ import * as backgrounds from './backgrounds.ts'
 import * as ingest from './ingest.ts'
 import { viewWebsite, referencedUrls } from './website.ts'
 import { createImportedWebpageFrame, findImportedWebpageFrame } from './webpageImport.ts'
-import { COMPONENTS, DESIGN_BRIEF, DESIGN_QUALITY, FRAME_STYLES, LIBRARIES, PROTOTYPES } from './guide.ts'
+import {
+  COMPONENTS,
+  COMPOSE_CHECK,
+  DESIGN_BRIEF,
+  DESIGN_QUALITY,
+  FRAME_STYLES,
+  LIBRARIES,
+  PROTOTYPES,
+  SYSTEM_FIRST,
+} from './guide.ts'
 import { zodToJsonSchema } from 'zod-to-json-schema'
 import { z } from 'zod'
 import { catalogEntry, compactFrameHtml, findComponent } from './componentActions.ts'
 import { COMPONENT_TOOLS, COMPONENT_TOOL_NAMES, componentWriteNotes, runComponentTool } from './componentTools.ts'
+import { existingStyle, existingStyleBrief } from './existingStyle.ts'
+import { layerExport, MAX_LAYER_SELECTOR_CHARS } from './layerExport.ts'
+import { MAX_EXPORT_SCALE, MIN_EXPORT_SCALE } from '../shared/exportScale.ts'
 import {
   DESIGN_LIBRARY_TOOLS,
   DESIGN_LIBRARY_TOOL_NAMES,
@@ -102,7 +115,7 @@ import { CHAT_HISTORY_LINES, chatThreadId, cleanChatPlan } from '../shared/chat.
 import { findInCanvas } from './canvasFind.ts'
 import { startRun } from './agentRuns.ts'
 import * as library from './referenceLibrary.ts'
-import { canvasPages, framePageId, MAX_PAGE_NAME, pageFrames, samePages } from '../shared/pages.ts'
+import { canvasPages, framePageId, MAX_CANVAS_NAME, MAX_PAGE_NAME, pageFrames, samePages } from '../shared/pages.ts'
 import { addPage, pageList, parsePageList, savePages, updateFrameMeta } from './pageTools.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { isMark, type MarkComment } from '../shared/reviewInk.ts'
@@ -230,7 +243,7 @@ Rules:
 - Frames are complete, self-contained HTML documents. Keep each frame's existing style and structure; change what the feedback requires.
 ${FRAME_STYLES}
 - Prefer edit_frame_html (exact find/replace) for small changes; use set_frame_html only when the change is structural.
-- After any visual change, call screenshot_frame and LOOK at the result. If it doesn't clearly satisfy the feedback, fix it before finishing.
+- After any visual change, call screenshot_frame and LOOK at the result. If it doesn't clearly satisfy the feedback, fix it before finishing. Check reuse too: a part of the canvas's component system drawn inline, a reusable piece (button, input, nav, card, row) that is not a component yet, a block repeated that is not a <doop-use>, or a hex, font or size a token already names.
 - Every design change is linted automatically and the findings come back with the tool result; error-level findings must be fixed before you finish — lint_frame re-checks a frame on demand.
 - Call set_status when you start ("Fixing: …") and when your focus shifts. One line, under 80 chars, present tense. People watch this live.
 - Never leave a frame worse than you found it.
@@ -245,6 +258,9 @@ ${DESIGN_QUALITY}
 
 Design brief — when your card asks you to ORIGINATE new design work:
 ${DESIGN_BRIEF}
+
+Set up the system, then compose:
+${SYSTEM_FIRST}
 
 Clickable prototypes:
 ${PROTOTYPES}
@@ -895,8 +911,29 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       /* the canvas's design tokens: which exist, and that var(--name) is how
          a frame uses one (the server writes the values into the frame) */
       const tokens = store.getTokens(canvasId)
-      const tokensBlock = tokens.length
-        ? [{ text: `# Design tokens\n${tokensBrief(tokens, store.getTokenThemes(canvasId))}` }]
+      const established = canvas ? existingStyle(canvas) : null
+      const tokensBlock = [
+        {
+          text: `# Design tokens\n${tokens.length ? tokensBrief(tokens, store.getTokenThemes(canvasId)) : established ? 'None yet: see Existing style.' : NO_TOKENS_BRIEF}`,
+        },
+      ]
+      /* a canvas that already has a look: what its frames share, so the run reuses it */
+      const existingStyleBlock = established
+        ? [
+            {
+              text:
+                `# Existing style\n${existingStyleBrief(established, { tokens: tokens.length > 0 })}` +
+                (established.repeated?.length
+                  ? '\n\n' +
+                    established.repeated
+                      .map(
+                        (block) =>
+                          `- “${block.name}” ×${block.occurrences} on ${block.frames} frames: frame_id ${block.example.frame_id}, element ${block.example.element}`,
+                      )
+                      .join('\n')
+                  : ''),
+            },
+          ]
         : []
       /* a text-only model would otherwise chase tools whose whole value is
          pixels; steer its verification to the textual surfaces instead */
@@ -959,6 +996,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
             ...skillsBlock.map((b) => b.text),
             ...fontsBlock.map((b) => b.text),
             ...tokensBlock.map((b) => b.text),
+            ...existingStyleBlock.map((b) => b.text),
             ...componentsBlock.map((b) => b.text),
             ...repoBlock.map((b) => b.text),
           ].join('\n\n'),
@@ -1007,6 +1045,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
                   ...skillsBlock,
                   ...fontsBlock,
                   ...tokensBlock,
+                  ...existingStyleBlock,
                   ...componentsBlock,
                   ...repoBlock,
                   ...noVisionBlock,
@@ -1969,7 +2008,8 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: 'create_frame',
     description:
-      'Add a new frame to the canvas — use this when a queued card asks for a new design rather than a change to an existing frame. Streams in live for viewers.',
+      'Add a new frame to the canvas — use this when a queued card asks for a new design rather than a change to an existing frame. Streams in live for viewers. ' +
+      COMPOSE_CHECK,
     input_schema: {
       type: 'object',
       properties: {
@@ -2063,7 +2103,8 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: 'set_frame_html',
     description:
-      'Replace a frame with a complete compact HTML document in one call. Use only when the entire html argument is under 12,000 characters; use the staged rewrite tools for larger documents.',
+      'Replace a frame with a complete compact HTML document in one call. Use only when the entire html argument is under 12,000 characters; use the staged rewrite tools for larger documents. ' +
+      COMPOSE_CHECK,
     input_schema: {
       type: 'object',
       properties: {
@@ -2076,7 +2117,8 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: 'begin_frame_rewrite',
     description:
-      'Start an atomic full-frame rewrite. This creates an empty server-side draft and does not change the live frame. Follow with one or more append_frame_rewrite calls, then commit_frame_rewrite.',
+      'Start an atomic full-frame rewrite. This creates an empty server-side draft and does not change the live frame. Follow with one or more append_frame_rewrite calls, then commit_frame_rewrite. ' +
+      COMPOSE_CHECK,
     input_schema: {
       type: 'object',
       properties: { frame_id: { type: 'string' } },
@@ -2487,6 +2529,28 @@ export const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'set_canvas_thumbnail',
+    description:
+      'Pick the frame people see for this canvas on Home and in search ("Set as thumbnail"): the strongest direction, the finished cover. Pass an empty frame_id to go back to the default, the most recently edited frame.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        frame_id: { type: 'string', description: 'The frame to show, or an empty string for the default' },
+      },
+      required: ['frame_id'],
+    },
+  },
+  {
+    name: 'update_canvas',
+    description:
+      'Rename this canvas: the name on its tab and on Home. Everyone viewing it sees the new name at once. Pages are renamed with set_canvas_pages, frames with update_frame.',
+    input_schema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'The new canvas name' } },
+      required: ['name'],
+    },
+  },
+  {
     name: 'create_canvas_page',
     description:
       'Add a new, empty page at the end of this canvas and get its id back. Use a page when a body of work deserves its own board (a second product surface, web vs. mobile, a round of explorations) and a frame when it is one screen. Move frames onto it with update_frame, or reorder it with set_canvas_pages.',
@@ -2535,6 +2599,27 @@ export const TOOLS: Anthropic.Tool[] = [
           type: 'string',
           description: "The page; defaults to the start frame's page (the first page when clearing)",
         },
+      },
+      required: ['frame_id'],
+    },
+  },
+  {
+    name: 'export_layer',
+    description:
+      "Export ONE element (layer) of a frame as PNG, JPG or SVG: the frame rendered whole, cut to that element's box. Returns public URLs that re-render when the frame changes. Name the element by element_id (its data-doop-id) or, when it has none, by selector (any CSS selector; the first match is used).",
+    input_schema: {
+      type: 'object',
+      properties: {
+        frame_id: { type: 'string' },
+        element_id: { type: 'string', description: "the element's data-doop-id" },
+        selector: {
+          type: 'string',
+          maxLength: MAX_LAYER_SELECTOR_CHARS,
+          description: 'a CSS selector, for an element without a data-doop-id',
+        },
+        format: { type: 'string', enum: ['png', 'jpg', 'svg'] },
+        quality: { type: 'number', minimum: 1, maximum: 100 },
+        scale: { type: 'number', minimum: MIN_EXPORT_SCALE, maximum: MAX_EXPORT_SCALE },
       },
       required: ['frame_id'],
     },
@@ -3359,8 +3444,13 @@ export async function execTool(
         runState.mutatedFrames.add(f.id)
         runState.verifiedFrames.delete(f.id)
         const lint = await lintNote(f.id, actor, runState)
+        /* what the frame should have reused: the component system, repeats, tokens */
+        const reuse = componentWriteNotes(store.getFrame(f.id) ?? f, { review: true })
         return ok(
-          `created frame ${f.id} ("${f.name}", ${Math.round(f.width)}x${Math.round(f.height)}) — it is revealing to viewers now${lint}`,
+          [
+            `created frame ${f.id} ("${f.name}", ${Math.round(f.width)}x${Math.round(f.height)}) — it is revealing to viewers now${lint}`,
+            ...reuse,
+          ].join('\n'),
         )
       }
       case 'find_in_canvas': {
@@ -3480,7 +3570,9 @@ export async function execTool(
         runState.mutatedFrames.add(input.frame_id)
         runState.verifiedFrames.delete(input.frame_id)
         const lint = await lintNote(input.frame_id, actor, runState)
-        return ok(`applied — the new design is revealing to viewers now${lint}`)
+        const written = store.getFrame(input.frame_id)
+        const reuse = written ? componentWriteNotes(written, { review: true }) : []
+        return ok([`applied — the new design is revealing to viewers now${lint}`, ...reuse].join('\n'))
       }
       case 'begin_frame_rewrite': {
         const f = store.getFrame(input.frame_id)
@@ -3519,7 +3611,13 @@ export async function execTool(
         runState.mutatedFrames.add(input.frame_id)
         runState.verifiedFrames.delete(input.frame_id)
         const lint = await lintNote(input.frame_id, actor, runState)
-        return ok(`committed ${html.length} characters — the new design is revealing to viewers now${lint}`)
+        const written = store.getFrame(input.frame_id)
+        const reuse = written ? componentWriteNotes(written, { review: true }) : []
+        return ok(
+          [`committed ${html.length} characters — the new design is revealing to viewers now${lint}`, ...reuse].join(
+            '\n',
+          ),
+        )
       }
       case 'search_images': {
         if (!imageSearch.photoSearchEnabled())
@@ -4035,6 +4133,27 @@ export async function execTool(
           `frame ${frame.id} is now "${frame.name}" on page ${framePageId(canvas, frame)} at (${Math.round(frame.x)}, ${Math.round(frame.y)}), ${Math.round(frame.width)}x${Math.round(frame.height)}${frame.locked ? ', locked' : ''}${lint}`,
         )
       }
+      case 'set_canvas_thumbnail': {
+        const raw = block.input as { frame_id?: unknown }
+        if (typeof raw.frame_id !== 'string')
+          return fail('frame_id must be a frame id, or an empty string for the default')
+        const frameId = raw.frame_id.trim() || null
+        const before = store.getCanvas(canvasId)?.thumbnailFrameId ?? null
+        const saved = actions.setCanvasThumbnail(canvasId, frameId, actor)
+        if (!saved) return fail(`no frame ${frameId} on this canvas`)
+        if ((saved.thumbnailFrameId ?? null) !== before) runState.arrangeWrites += 1
+        return ok(JSON.stringify({ thumbnailFrameId: saved.thumbnailFrameId ?? null }))
+      }
+      case 'update_canvas': {
+        const name = typeof input.name === 'string' ? input.name.trim() : ''
+        if (!name || name.length > MAX_CANVAS_NAME) return fail(`name must be 1-${MAX_CANVAS_NAME} characters`)
+        const before = store.getCanvas(canvasId)?.name
+        const canvas = actions.renameCanvas(canvasId, name, actor)
+        if (!canvas) return fail('canvas not found')
+        /* a name it already had is not delivered work */
+        if (canvas.name !== before) runState.arrangeWrites += 1
+        return ok(JSON.stringify({ name: canvas.name }))
+      }
       case 'create_canvas_page': {
         const name = typeof input.name === 'string' ? input.name.trim() : ''
         if (!name || name.length > MAX_PAGE_NAME) return fail(`name must be 1-${MAX_PAGE_NAME} characters`)
@@ -4073,6 +4192,30 @@ export async function execTool(
         const pageId = typeof raw.page_id === 'string' && raw.page_id ? raw.page_id : undefined
         const result = setPrototypeStart(canvas, pageId, raw.frame_id.trim() || null, actor)
         return result.ok ? ok(JSON.stringify({ pages: result.pages })) : fail(result.error)
+      }
+      case 'export_layer': {
+        const raw = block.input as {
+          frame_id?: unknown
+          element_id?: unknown
+          selector?: unknown
+          format?: unknown
+          quality?: unknown
+          scale?: unknown
+        }
+        const f = typeof raw.frame_id === 'string' ? store.getFrame(raw.frame_id) : undefined
+        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
+        const elementId = typeof raw.element_id === 'string' && raw.element_id ? raw.element_id : undefined
+        const selector = typeof raw.selector === 'string' && raw.selector ? raw.selector : undefined
+        if (!elementId === !selector) return fail('pass exactly one of element_id or selector')
+        const format = raw.format === 'jpg' || raw.format === 'svg' ? raw.format : 'png'
+        const result = layerExport(f, elementId ? { elementId } : { selector: selector ?? '' }, {
+          format,
+          quality: typeof raw.quality === 'number' ? Math.min(100, Math.max(1, raw.quality)) : undefined,
+          scale: typeof raw.scale === 'number' ? raw.scale : undefined,
+        })
+        if (!result.ok) return fail(result.error)
+        const { ok: _ok, ...urls } = result
+        return ok(JSON.stringify(urls))
       }
       case 'screenshot_frame': {
         const f = await readableFrame(input.frame_id, canvasId, runState, input.canvas_id)

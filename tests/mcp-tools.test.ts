@@ -7,6 +7,7 @@ import packageJson from '../package.json' with { type: 'json' }
 
 vi.mock('../server/db/persist.ts', () => ({
   saveCanvas: () => {},
+  saveCanvasCopy: async () => {},
   saveFrame: () => {},
   saveActivity: () => {},
   saveTask: () => {},
@@ -196,6 +197,112 @@ it('create_canvas_page adds a named page with a fresh id and keeps the rest', as
     expect(page.name).toBe('Mobile')
     expect(page.id).toMatch(/^[\w-]{10}$/)
     expect(pages).toEqual([{ id: 'first', name: 'Main', startFrameId: 'f1' }, page])
+  } finally {
+    await close()
+  }
+})
+
+it('update_canvas renames the canvas, tells the room and logs it once', async () => {
+  const actions = await import('../server/actions.ts')
+  const { store } = await import('../server/store.ts')
+  const { MAX_CANVAS_NAME } = await import('../shared/pages.ts')
+  const broadcast = vi.fn()
+  actions.wire(broadcast, () => {})
+  const canvas = { id: 'mcp-rename', ownerId: 'test-owner-id', name: 'Draft', frames: [] }
+  const { client, close, body } = await pagesClient(canvas)
+  const stored = () => store.getCanvas(canvas.id)!.name
+  const rename = (name: string) =>
+    client.callTool({ name: 'update_canvas', arguments: { canvas_id: canvas.id, name, agent_name: 'Agent' } })
+  try {
+    const result = await rename('  Checkout flow ')
+    expect(result.isError).toBeFalsy()
+    expect(body(result)).toMatchObject({ ok: true, id: canvas.id, name: 'Checkout flow' })
+    expect(stored()).toBe('Checkout flow')
+    const renames = () => broadcast.mock.calls.filter(([, message]) => message.type === 'canvas:renamed')
+    expect(renames()).toEqual([[canvas.id, expect.objectContaining({ name: 'Checkout flow' })]])
+
+    expect((await rename('Checkout flow')).isError).toBeFalsy()
+    expect(renames()).toHaveLength(1)
+    expect(actions.getActivity(canvas.id).filter((a) => a.message.includes('renamed the canvas'))).toHaveLength(1)
+
+    expect((await rename('   ')).isError).toBe(true)
+    expect((await rename('x'.repeat(MAX_CANVAS_NAME + 1))).isError).toBe(true)
+    expect(stored()).toBe('Checkout flow')
+  } finally {
+    await close()
+  }
+})
+
+it('update_canvas refuses a canvas the agent can only view', async () => {
+  const canvas = { id: 'mcp-rename-view', ownerId: 'someone-else', name: 'Theirs', linkAccess: 'view', frames: [] }
+  const { store } = await import('../server/store.ts')
+  const { client, close } = await pagesClient(canvas)
+  try {
+    const result = await client.callTool({
+      name: 'update_canvas',
+      arguments: { canvas_id: canvas.id, name: 'Mine now', agent_name: 'Agent' },
+    })
+    expect(result.isError).toBe(true)
+    expect(store.getCanvas(canvas.id)!.name).toBe('Theirs')
+  } finally {
+    await close()
+  }
+})
+
+it('duplicate_canvas copies a canvas the account keeps, frames and picked thumbnail included', async () => {
+  const { store } = await import('../server/store.ts')
+  const frame = {
+    ...{ id: 'dup-f1', canvasId: 'mcp-dup', name: 'Cover', html: '<p>cover</p>', x: 0, y: 0 },
+    ...{ width: 100, height: 100, createdAt: 0, updatedAt: 0, updatedBy: 'Test' },
+  }
+  store.init([
+    {
+      ...{ id: 'mcp-dup', ownerId: 'test-owner-id', name: 'Landing', createdAt: 0, updatedAt: 0 },
+      ...{ frames: [frame], thumbnailFrameId: 'dup-f1' },
+    },
+  ])
+  const source = store.getCanvas('mcp-dup')!
+  const { client, close, body } = await pagesClient({ ...source, ownerId: 'test-owner-id' })
+  let copyId: string | undefined
+  try {
+    const result = await client.callTool({
+      name: 'duplicate_canvas',
+      arguments: { canvas_id: 'mcp-dup', name: 'Landing v2', agent_name: 'Agent' },
+    })
+    expect(result.isError).toBeFalsy()
+    const out = body(result) as { id: string; name: string; url: string }
+    copyId = out.id
+    expect(out).toMatchObject({ name: 'Landing v2' })
+    expect(out.url).toContain(`/c/${out.id}`)
+    const copy = store.getCanvas(out.id)!
+    expect(copy.ownerId).toBe('test-owner-id')
+    expect(copy.frames.map((f) => f.name)).toEqual(['Cover'])
+    expect(copy.frames[0]!.id).not.toBe('dup-f1')
+    expect(copy.thumbnailFrameId).toBe(copy.frames[0]!.id)
+
+    const missing = await client.callTool({
+      name: 'duplicate_canvas',
+      arguments: { canvas_id: 'nowhere', agent_name: 'Agent' },
+    })
+    expect(missing.isError).toBe(true)
+  } finally {
+    if (copyId) store.canvases.delete(copyId)
+    await close()
+  }
+})
+
+it('duplicate_canvas refuses a canvas reached only through a share link', async () => {
+  const { store } = await import('../server/store.ts')
+  const canvas = { id: 'mcp-dup-link', ownerId: 'someone-else', name: 'Theirs', linkAccess: 'edit', frames: [] }
+  const { client, close } = await pagesClient(canvas)
+  const before = store.canvases.size
+  try {
+    const result = await client.callTool({
+      name: 'duplicate_canvas',
+      arguments: { canvas_id: canvas.id, agent_name: 'Agent' },
+    })
+    expect(result.isError).toBe(true)
+    expect(store.canvases.size).toBe(before)
   } finally {
     await close()
   }

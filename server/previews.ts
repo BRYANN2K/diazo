@@ -46,6 +46,9 @@ export interface ImageRequest {
   /** a stage image (`?lod=<width>`): the whole frame this many px wide,
    *  persisted per width (thumbs.ts); `scale` and `preview` are ignored */
   lod?: FramePreviewWidth
+  /** a layer export: the CSS selector of the element to cut the render to
+   *  (server/layerExport.ts); `preview` and `lod` are ignored */
+  layer?: string
   ip: string
   /** consulted only when the render budget is exhausted */
   isAuthenticated: () => Promise<boolean>
@@ -64,6 +67,7 @@ export type ImageResult =
 
 /** May reject when the render itself fails — the caller owns the 500. */
 export async function getImage(frame: Frame, req: ImageRequest): Promise<ImageResult> {
+  if (req.layer) return getLayerImage(frame, req, req.layer)
   if (req.lod) {
     const source = await store.renderSource(frame)
     const ext = /<body\b[^>]*\bdata-doop-canvas-element=/i.test(source.html) ? 'png' : req.ext
@@ -108,6 +112,45 @@ export async function getImage(frame: Frame, req: ImageRequest): Promise<ImageRe
     remember(key, pending, frame.updatedAt)
   }
 
+  return { status: 'ok', buf: await pending }
+}
+
+/** One layer of a frame, cut from a render of the whole frame: cached like a
+ *  frame image, by layer, and metered like one. */
+async function getLayerImage(frame: Frame, req: ImageRequest, layer: string): Promise<ImageResult> {
+  const key = `${imageKey(frame.id, req.ext, req.scale, req.ext === 'jpg' ? req.quality : '', false)}:${layer}`
+  const cached = imgCache.get(key)
+  if (cached && cached.updatedAt === frame.updatedAt && Date.now() - cached.at < IMG_CACHE_MS)
+    return { status: 'ok', buf: await cached.buf }
+  if (!(await consumeRenderBudget(req.ip, req.isAuthenticated))) return { status: 'rate-limited' }
+  const pending = withRenderSlot(async () => {
+    const { renderFrame } = await loadScreenshot()
+    return renderFrame(await store.renderSource(frame), req.scale, {
+      type: req.ext === 'jpg' ? 'jpeg' : 'png',
+      quality: req.quality,
+      layer,
+    })
+  })
+  remember(key, pending, frame.updatedAt)
+  return { status: 'ok', buf: await pending }
+}
+
+/** A layer as an SVG file (server/layerExport.ts), cached and metered like an image. */
+export async function getLayerSvg(
+  frame: Frame,
+  layer: string,
+  req: Pick<ImageRequest, 'ip' | 'isAuthenticated'>,
+): Promise<ImageResult> {
+  const key = `${frame.id}:svg:${layer}`
+  const cached = imgCache.get(key)
+  if (cached && cached.updatedAt === frame.updatedAt && Date.now() - cached.at < IMG_CACHE_MS)
+    return { status: 'ok', buf: await cached.buf }
+  if (!(await consumeRenderBudget(req.ip, req.isAuthenticated))) return { status: 'rate-limited' }
+  const pending = withRenderSlot(async () => {
+    const { renderLayerSvg } = await loadScreenshot()
+    return renderLayerSvg(await store.renderSource(frame), layer)
+  })
+  remember(key, pending, frame.updatedAt)
   return { status: 'ok', buf: await pending }
 }
 

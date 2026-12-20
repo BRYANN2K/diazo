@@ -275,10 +275,35 @@ class Store {
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
       frameCount: c.frames.length,
-      /* most recently touched frame — the home dashboard renders it as the
-         canvas preview via the public /i/ image pipeline */
-      previewFrameId: c.frames.length ? c.frames.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a)).id : undefined,
+      /* the home dashboard renders it as the canvas preview via the public /i/ image pipeline */
+      previewFrameId: this.previewFrameOf(c),
     }
+  }
+
+  /** The frame a canvas is previewed by on Home and in search: the thumbnail
+   *  someone picked while that frame is still on it, else the most recently
+   *  touched frame. */
+  previewFrameOf(c: Canvas): string | undefined {
+    const picked = this.thumbnailOf(c)
+    if (picked) return picked
+    return c.frames.length ? c.frames.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a)).id : undefined
+  }
+
+  /** The picked thumbnail, while its frame is still on the canvas. */
+  thumbnailOf(c: Canvas): string | undefined {
+    return c.thumbnailFrameId && this.frameIndex.get(c.thumbnailFrameId) === c.id ? c.thumbnailFrameId : undefined
+  }
+
+  /** "Set as thumbnail": the frame the canvas is previewed by from now on, or
+   *  null for the default. Undefined when the canvas is gone or does not hold the frame. */
+  setThumbnail(canvasId: string, frameId: string | null): Canvas | undefined {
+    const c = this.canvases.get(canvasId)
+    if (!c) return undefined
+    if (frameId !== null && this.frameIndex.get(frameId) !== canvasId) return undefined
+    if (frameId) c.thumbnailFrameId = frameId
+    else delete c.thumbnailFrameId
+    persist.saveCanvas(c)
+    return c
   }
 
   /** Canvases visible to a user: their own, ones they were invited to, and
@@ -397,6 +422,10 @@ class Store {
       }),
       ...(source.guides?.length ? { guides: source.guides.map((guide) => ({ ...guide })) } : {}),
       ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
+      /* a copy is previewed by the copy of the frame its source was */
+      ...(source.thumbnailFrameId && frameIds.get(source.thumbnailFrameId)
+        ? { thumbnailFrameId: frameIds.get(source.thumbnailFrameId) }
+        : {}),
       ...(guidelines?.length ? { guidelines } : {}),
       ...(skills?.length ? { skills } : {}),
       /* same ids: the markers in the copied frames keep pointing at them */

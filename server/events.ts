@@ -1,4 +1,5 @@
 import type { Actor, ActorKind, AgentTask, ElementComment, Frame } from '../shared/types.ts'
+import type { Review } from '../shared/reviewInk.ts'
 
 /**
  * Canvas events, for the things that happen AFTER a mutation has been stored
@@ -17,6 +18,11 @@ export type CanvasEvent =
   /** the root of a thread (or a lone reply) was resolved; `by` is a display name */
   | { type: 'comment.resolved'; comment: ElementComment; frame: Frame | undefined; by: string }
   | { type: 'frame.created'; frame: Frame; actor: Actor }
+  /** a frame's design, name, size or page changed (moves and restacks are not events);
+   *  a stream counts once, when it ends */
+  | { type: 'frame.updated'; frame: Frame; actor: Actor }
+  /** a Review Ink review was handed to the agents; `marks` are its open requests */
+  | { type: 'review.sent'; review: Review; marks: ElementComment[]; by: string }
   /** a board card an agent finished — status tasks ending are not events */
   | { type: 'task.completed'; task: AgentTask }
   | { type: 'task.failed'; task: AgentTask; reason: string }

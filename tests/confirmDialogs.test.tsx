@@ -99,6 +99,8 @@ const hook = (id: string, url: string): WebhookInfo => ({
   lastAt: null,
   lastError: null,
   failures: 0,
+  canvasId: null,
+  createdByAgent: null,
 })
 const user = (id: string, name: string, banned: boolean): AdminUser => ({
   id,

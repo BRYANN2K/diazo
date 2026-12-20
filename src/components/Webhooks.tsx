@@ -29,6 +29,8 @@ const EVENT_LABELS: Record<WebhookEventType, PlainMessageKey> = {
   'comment.replied': 'webhooks.eventCommentReplied',
   'comment.resolved': 'webhooks.eventCommentResolved',
   'frame.created': 'webhooks.eventFrameCreated',
+  'frame.updated': 'webhooks.eventFrameUpdated',
+  'review.sent': 'webhooks.eventReviewSent',
   'task.completed': 'webhooks.eventTaskCompleted',
   'task.failed': 'webhooks.eventTaskFailed',
 }
@@ -53,6 +55,15 @@ function health(hook: WebhookInfo, t: Translate): { text: string; tone?: 'error'
     text: t('webhooks.healthDelivered', { when: timeAgo(hook.lastAt), status: String(hook.lastStatus) }),
     tone: 'success',
   }
+}
+
+/** Where a canvas-scoped hook listens and, for one an agent made, which
+ *  agent: the owner may not have known it was added. */
+function scope(hook: WebhookInfo, t: Translate): string {
+  const canvas = hook.canvasName ?? t('webhooks.canvasGone')
+  return hook.createdByAgent !== null
+    ? t('webhooks.madeByAgent', { agent: hook.createdByAgent, canvas })
+    : t('webhooks.scopedToCanvas', { canvas })
 }
 
 /** Picks events with their labels; used for the new-hook form. */
@@ -276,6 +287,7 @@ export function Webhooks() {
                 {hook.url}
               </div>
               <div className="mt-1 text-caption text-ink-faint">{hook.events.join(' · ')}</div>
+              {hook.canvasId && <Note>{scope(hook, t)}</Note>}
               <Note tone={status.tone}>{status.text}</Note>
             </div>
           </CardRow>

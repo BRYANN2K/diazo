@@ -90,7 +90,8 @@ import { oAuthDiscoveryMetadata } from 'better-auth/plugins'
 import { WebSocketServer, WebSocket } from 'ws'
 import { GuideLimitError, maxPages, PageLimitError, store } from './store.ts'
 import { parseGuide } from '../shared/guides.ts'
-import { getImage } from './previews.ts'
+import { getImage, getLayerSvg } from './previews.ts'
+import { LayerNotFoundError, layerRefFromQuery, layerSelector } from './layerExport.ts'
 import { followFrameWrites } from './thumbs.ts'
 import { parsePreviewWidth } from '../shared/framePreview.ts'
 import * as actions from './actions.ts'
@@ -619,11 +620,38 @@ function sendRenderFailure(res: express.Response, error: unknown, fallback = 're
 
 app.get('/i/:id.:ext', async (req, res) => {
   const { id, ext } = req.params as { id: string; ext: string }
-  if (ext !== 'png' && ext !== 'jpg') return res.status(404).end()
+  if (ext !== 'png' && ext !== 'jpg' && ext !== 'svg') return res.status(404).end()
   /* metadata only: a cached image needs no html, and a render reads the
      one frame's html when it starts (store.renderableFrame) */
   const frame = store.getFrame(id)
   if (!frame) return res.status(404).end()
+  /* ?element=<data-doop-id> or ?selector=<css>: one layer, cut from the render */
+  const layer = layerRefFromQuery(req.query)
+  if (layer === null) return res.status(400).json({ error: 'element must be a data-doop-id; selector a CSS selector' })
+  const isAuthenticated = async () =>
+    !!(await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null))
+  const layerName = layer ? ` ${'elementId' in layer ? layer.elementId : 'layer'}` : ''
+  const safeName = () => frame.name.replace(/[^\w\- ]+/g, '').trim() || 'frame'
+  if (ext === 'svg') {
+    /* an SVG is a layer export only: a whole frame's SVG is the editor's (frameRaster.ts) */
+    if (!layer) return res.status(404).end()
+    let svg: Awaited<ReturnType<typeof getLayerSvg>>
+    try {
+      svg = await getLayerSvg(frame, layerSelector(layer), { ip: req.ip ?? 'unknown', isAuthenticated })
+    } catch (e) {
+      if (e instanceof LayerNotFoundError) return res.status(404).json({ error: e.message })
+      return sendRenderFailure(res, e)
+    }
+    if (svg.status === 'rate-limited') {
+      res.set('Retry-After', '60')
+      return res.status(429).json({ error: 'render rate limit — cached URLs are unaffected' })
+    }
+    res.set('Content-Type', 'image/svg+xml; charset=utf-8')
+    res.set('Cache-Control', 'public, max-age=60')
+    if (req.query.download !== undefined)
+      res.set('Content-Disposition', `attachment; filename="${safeName()}${layerName}.svg"`)
+    return res.send(svg.buf)
+  }
 
   /* any multiplier the export picker offers; a missing or unreadable one
      is 1x, as before there was a picker */
@@ -639,16 +667,17 @@ app.get('/i/:id.:ext', async (req, res) => {
       lod,
       quality: Math.min(100, Math.max(1, Number(req.query.quality) || 90)),
       /* ?preview — the dashboard-card variant; see previews.ts */
-      preview: req.query.preview !== undefined,
+      preview: !layer && req.query.preview !== undefined,
+      layer: layer ? layerSelector(layer) : undefined,
       ip: req.ip ?? 'unknown',
       /* the render limit targets anonymous hotlink abuse — a logged-in user
          loading a dashboard of many canvases shouldn't hit it (and behind
          the Railway proxy many users can share one req.ip). Only called
          when the budget is exhausted, so cached serves stay auth-free. */
-      isAuthenticated: async () =>
-        !!(await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null)),
+      isAuthenticated,
     })
   } catch (e) {
+    if (e instanceof LayerNotFoundError) return res.status(404).json({ error: e.message })
     return sendRenderFailure(res, e)
   }
   if (result.status === 'rate-limited') {
@@ -667,8 +696,7 @@ app.get('/i/:id.:ext', async (req, res) => {
     res.set('Cache-Control', 'public, max-age=31536000, immutable')
   } else res.set('Cache-Control', 'public, max-age=60')
   if (req.query.download !== undefined) {
-    const safe = frame.name.replace(/[^\w\- ]+/g, '').trim() || 'frame'
-    res.set('Content-Disposition', `attachment; filename="${safe}${exportScaleSuffix(scale)}.${ext}"`)
+    res.set('Content-Disposition', `attachment; filename="${safeName()}${layerName}${exportScaleSuffix(scale)}.${ext}"`)
   }
   res.send(buf)
 })
@@ -2153,11 +2181,7 @@ app.post('/api/canvases/:id/duplicate', async (req, res) => {
   if (!hasDurableCanvasAccess(req.user!.id, source)) return res.status(403).json({ error: 'access denied' })
   /* a copy stays in the workspace when the copier is a member of it and the
      workspace may still take canvases; otherwise it lands in their personal space */
-  const sourceWs = source.workspaceId ? workspaces.getWorkspace(source.workspaceId) : undefined
-  const workspaceId =
-    sourceWs && workspaces.isWorkspaceMember(sourceWs.id, req.user!.id) && workspaces.isActive(sourceWs)
-      ? sourceWs.id
-      : undefined
+  const workspaceId = workspaces.copyWorkspaceFor(source, req.user!.id)
   try {
     const copy = await store.duplicateCanvas(source.id, req.user!.id, req.user!.name, { workspaceId })
     res.json(copy)
@@ -2258,6 +2282,19 @@ app.delete('/api/canvases/:id', (req, res) => {
   if (!canManageCanvas(req.user!.id, c)) return res.status(403).json({ error: 'not yours' })
   actions.deleteCanvas(c.id)
   res.json({ ok: true })
+})
+
+/* "Set as thumbnail": the frame Home and search preview the canvas by; null
+   resets it to the default, the most recently edited frame. */
+app.put('/api/canvases/:id/thumbnail', (req, res) => {
+  const c = requireCanvas(req, res, req.params.id, 'edit')
+  if (!c) return
+  const frameId: unknown = req.body?.frameId
+  if (frameId !== null && typeof frameId !== 'string')
+    return res.status(400).json({ error: 'frameId must be a frame id or null' })
+  const saved = actions.setCanvasThumbnail(c.id, frameId, userActor(req))
+  if (!saved) return res.status(404).json({ error: 'no such frame on this canvas' })
+  res.json({ thumbnailFrameId: saved.thumbnailFrameId ?? null })
 })
 
 app.patch('/api/canvases/:id', (req, res) => {

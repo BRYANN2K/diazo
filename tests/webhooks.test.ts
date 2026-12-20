@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
+import { FRAME_UPDATE_QUIET_MS, MAX_AGENT_WEBHOOKS_PER_CANVAS } from '../shared/webhooks.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* The registry writes through to the database and reads it once at boot; a
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   access: vi.fn((_userId: string, _canvas: unknown) => true),
   dbError: null as Error | null,
+  frame: undefined as Frame | undefined,
 }))
 vi.mock('node:dns/promises', () => ({ lookup: mocks.lookup }))
 vi.mock('../server/db/index.ts', () => {
@@ -26,10 +28,15 @@ vi.mock('../server/db/index.ts', () => {
 })
 vi.mock('../server/access.ts', () => ({ hasDurableCanvasAccess: mocks.access }))
 vi.mock('../server/store.ts', () => ({
-  store: { getCanvas: (id: string) => (id === 'c1' ? CANVAS : undefined) },
+  store: {
+    getCanvas: (id: string) => (id === 'c1' ? CANVAS : id === 'c2' ? OTHER : undefined),
+    /* a frame.updated delivery re-reads the frame once the edits settle */
+    getFrame: (id: string) => (id === 'f1' ? mocks.frame : undefined),
+  },
 }))
 
 const CANVAS: Canvas = { id: 'c1', name: 'Landing', ownerId: 'alice', createdAt: 0, updatedAt: 0, frames: [] }
+const OTHER: Canvas = { id: 'c2', name: 'Pricing', ownerId: 'alice', createdAt: 0, updatedAt: 0, frames: [] }
 const FRAME: Frame = {
   id: 'f1',
   canvasId: 'c1',
@@ -68,6 +75,7 @@ beforeEach(async () => {
   mocks.access.mockReturnValue(true)
   mocks.fetch.mockResolvedValue(ok())
   mocks.dbError = null
+  mocks.frame = FRAME
   vi.stubGlobal('fetch', mocks.fetch)
   unstubAllEnvs()
   await webhooks.hydrateWebhooks() // empties the registry
@@ -347,6 +355,125 @@ describe('delivery', () => {
     timeout.name = 'TimeoutError'
     mocks.fetch.mockRejectedValue(timeout)
     expect(await webhooks.testWebhook('alice', info.id)).toMatchObject({ ok: false, error: 'no response within 10s' })
+  })
+})
+
+describe('agent hooks', () => {
+  const byAgent = (canvasId = 'c1', url = 'https://agent.example.com/') =>
+    webhooks.createWebhook('alice', { url, events: ['comment.created'], agent: { canvasId, name: 'Claude' } })
+  const comment = (canvasId: string) =>
+    webhooks.onCanvasEvent(canvasId, {
+      type: 'comment.created',
+      comment: { ...COMMENT, canvasId },
+      frame: FRAME,
+      actorKind: 'user',
+    })
+
+  it('is scoped to its canvas and labelled with the agent', async () => {
+    const { info } = await byAgent()
+    expect(info).toMatchObject({ canvasId: 'c1', canvasName: 'Landing', createdByAgent: 'Claude' })
+    const { info: mine } = await register()
+    expect(mine).toMatchObject({ canvasId: null, canvasName: null, createdByAgent: null })
+    expect(webhooks.listCanvasWebhooks('alice', 'c1')).toEqual([info])
+    expect(webhooks.listCanvasWebhooks('alice', 'c2')).toEqual([])
+    expect(webhooks.listCanvasWebhooks('bob', 'c1')).toEqual([])
+  })
+
+  it('hears only from its canvas, while an account-wide hook hears from every one', async () => {
+    await byAgent('c1')
+    await register('alice', ['comment.created'], 'https://everywhere.example.com/')
+    comment('c2')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://everywhere.example.com/'])
+    mocks.fetch.mockClear()
+    comment('c1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.fetch.mock.calls.map(([u]) => u).sort((a, b) => a.localeCompare(b))).toEqual([
+      'https://agent.example.com/',
+      'https://everywhere.example.com/',
+    ])
+  })
+
+  it('caps agent hooks per canvas within the account cap', async () => {
+    for (let i = 0; i < MAX_AGENT_WEBHOOKS_PER_CANVAS; i++) await byAgent('c1')
+    await expect(byAgent('c1')).rejects.toThrow(/delete_webhook/)
+    await expect(byAgent('c2')).resolves.toBeTruthy()
+    await expect(register()).resolves.toBeTruthy()
+  })
+
+  it('is reached by an agent only through the canvas it is on', async () => {
+    const { info } = await byAgent('c1')
+    const { info: mine } = await register()
+    expect(await webhooks.testWebhook('alice', info.id, 'c2')).toBeUndefined()
+    expect(await webhooks.testWebhook('alice', mine.id, 'c1')).toBeUndefined()
+    expect(await webhooks.deleteWebhook('alice', mine.id, 'c1')).toBe(false)
+    expect(await webhooks.deleteWebhook('alice', info.id, 'c2')).toBe(false)
+    expect(await webhooks.deleteWebhook('bob', info.id, 'c1')).toBe(false)
+    expect(await webhooks.deleteWebhook('alice', info.id, 'c1')).toBe(true)
+    /* Settings still reaches every hook the account has */
+    expect(await webhooks.deleteWebhook('alice', mine.id)).toBe(true)
+  })
+
+  it('tells the owner what was added and where to remove it', () => {
+    const mail = webhooks.agentWebhookEmail(
+      { name: 'Alice', email: 'alice@example.com' },
+      { url: 'https://agent.example.com/', events: ['comment.created'], createdByAgent: 'Claude' },
+      CANVAS,
+    )
+    expect(mail.subject).toBe('Claude added a webhook to Landing')
+    expect(mail.text).toContain('https://agent.example.com/')
+    expect(mail.text).toContain('comment.created')
+    expect(mail.text).toContain('/settings?pane=webhooks')
+  })
+})
+
+describe('frame and review events', () => {
+  const ALICE = { name: 'Alice', kind: 'user' as const, color: '#123' }
+  const updated = (frame: Frame = FRAME) => webhooks.onCanvasEvent('c1', { type: 'frame.updated', frame, actor: ALICE })
+
+  it('sends one frame.updated once a burst of edits settles, with the frame as it ends up', async () => {
+    await register('alice', ['frame.updated'])
+    updated()
+    await vi.advanceTimersByTimeAsync(FRAME_UPDATE_QUIET_MS - 1)
+    updated({ ...FRAME, name: 'Hero v2' })
+    await vi.advanceTimersByTimeAsync(FRAME_UPDATE_QUIET_MS - 1)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+    mocks.frame = { ...FRAME, name: 'Hero v3' }
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mocks.fetch).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(String((mocks.fetch.mock.calls[0] as [string, RequestInit])[1].body))
+    expect(payload).toMatchObject({
+      type: 'frame.updated',
+      actor: { name: 'Alice' },
+      frame: { id: 'f1', name: 'Hero v3' },
+    })
+    expect(payload.frame).not.toHaveProperty('html')
+  })
+
+  it('drops a frame.updated whose frame was deleted before the edits settled', async () => {
+    await register('alice', ['frame.updated'])
+    updated()
+    mocks.frame = undefined
+    await vi.advanceTimersByTimeAsync(FRAME_UPDATE_QUIET_MS)
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('sends review.sent with the review and its marks', async () => {
+    await register('alice', ['review.sent'])
+    const review = {
+      ...{ id: 'rv1', canvasId: 'c1', pageId: 'p1', status: 'sent' as const },
+      ...{ authorName: 'Alice', createdAt: 1, sentAt: 2 },
+    }
+    webhooks.onCanvasEvent('c1', { type: 'review.sent', review, marks: [COMMENT], by: 'Alice' })
+    await vi.advanceTimersByTimeAsync(0)
+    const call = mocks.fetch.mock.calls.at(-1) as [string, RequestInit]
+    expect((call[1].headers as Record<string, string>)['x-doop-event']).toBe('review.sent')
+    expect(JSON.parse(String(call[1].body))).toMatchObject({
+      type: 'review.sent',
+      actor: { name: 'Alice', kind: 'user' },
+      review: { id: 'rv1', pageId: 'p1', sentAt: 2, marks: 1 },
+      marks: [{ id: 'cm1', text: 'Bigger?' }],
+    })
   })
 })
 

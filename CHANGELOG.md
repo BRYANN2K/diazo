@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in Diazo, newest first. Read by users, instance admins and contributors.
-Status: current through the fork's first changes, updated 2026-11-16
+Status: current through the fork's first changes, updated 2026-12-20
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), 0.x, so a breaking change bumps the minor.
 
@@ -27,6 +27,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - `diazo wait` blocks until a review is sent or a comment for an agent arrives on the linked canvas, then prints its id and a one-line summary (`--json` for the whole payload, `--timeout` to give up).
 - Frame checks report layout problems at the frame's own size: content past its edge, text cut off, and text or controls overlapping.
 - Agents read frame statuses in `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` when a person asks.
+- Agents adding to a canvas reuse its look: `get_canvas` and the Diazo Agent's kickoff list the colours, fonts and repeated blocks the frames already share (`existingStyle`), and every whole-frame write answers with the blocks and colours to turn into components and tokens.
+- The agent guide sets up the system first: tokens, then components (from the design libraries first, then `create_components`, up to 12 in one call), then screens composed from them.
+- Agents can add webhooks to one canvas when you ask (`create_webhook`, `list_webhooks`, `test_webhook`, `delete_webhook`); you get an email for each, and Settings → Webhooks marks them. Two new events: `frame.updated` (once edits settle) and `review.sent`.
+- Export one layer as PNG, JPG or SVG from the Design panel's Export section, or with `export_layer` (MCP and the Diazo Agent).
+- Set as thumbnail: pick the frame Home previews a canvas by (frame menu, or `set_canvas_thumbnail`).
+- Follow an agent: click its face to follow it to the frame it works on; the follow waits through its idle spells.
+- Agents rename a canvas with `update_canvas` and copy one with `duplicate_canvas`.
 - Review Ink: draw on frames with the Mark tool (key M) in red (fix), green (keep) or blue (idea), add a note to each numbered mark, check the list in the review panel and send the review to your agents in one go. Agents read it with `get_review`: each mark, the elements under it and pictures of the ink.
 - Design libraries: turn a canvas into a library with rules, then browse it in a gallery (`/libraries`, `/l/<id>`), search it from ⌘F and the Layers panel's Library tab, and insert an item into a frame as a linked block that offers updates.
 - Library imports with a dry run, a lint gate and token mapping, an inbox for review, public libraries on the Community page, and item thumbnails rendered in the background.
