@@ -247,6 +247,46 @@ export async function getAsset(id: string, signal?: AbortSignal): Promise<{ meta
   return { meta: { id: row.id, mime: row.mime, ext: row.ext, size: row.size }, buf }
 }
 
+/** An asset by the name it is served under (/a/<id>.<ext>): null when the id
+ *  is unknown or the extension is not the stored one. */
+export async function readServedAsset(id: string, ext: string): Promise<{ meta: AssetMeta; buf: Buffer } | null> {
+  const found = await getAsset(id)
+  return found && found.meta.ext === ext ? found : null
+}
+
+/** The headers a served asset carries, over HTTP and inside a server render. */
+export function servedAssetHeaders(mime: string): Record<string, string> {
+  return {
+    'Content-Type': mime,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+    /* Fonts load with CORS from sandboxed frames with opaque origins.
+       Assets are public by unguessable id. */
+    'Access-Control-Allow-Origin': '*',
+    /* svg can script when opened as a document — neuter it; <img> embeds
+       are unaffected */
+    ...(mime === 'image/svg+xml' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } : {}),
+  }
+}
+
+/* the one shape of an asset path: a nanoid, one dot, a lowercase extension */
+const SERVED_ASSET_PATH = /^\/a\/([A-Za-z0-9_-]+)\.([a-z0-9]+)$/
+
+/** An /a/ path answered from storage for a page the server renders itself:
+ *  the public origin may not be reachable from the server (a tailnet-only
+ *  name), and the bytes are local anyway. A malformed or unknown path is a
+ *  404; nothing here ever goes to the network. */
+export async function servedAssetResponse(
+  pathname: string,
+): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
+  const notFound = { status: 404, headers: {}, body: Buffer.alloc(0) }
+  const [, id, ext] = SERVED_ASSET_PATH.exec(pathname) ?? []
+  if (!id || !ext) return notFound
+  const found = await readServedAsset(id, ext)
+  if (!found) return notFound
+  return { status: 200, headers: servedAssetHeaders(found.meta.mime), body: found.buf }
+}
+
 /** Fetch a remote image through the SSRF guard, validating every redirect
  *  hop, with a hard size cap enforced while streaming. A caller that only
  *  reads a small file (a favicon) may pass a tighter cap than the store's. */
