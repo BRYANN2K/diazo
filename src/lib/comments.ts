@@ -1,6 +1,7 @@
 import type { Canvas, ElementComment, Frame } from '../../shared/types'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { isCanvasComment } from '../../shared/comments'
+import type { Review } from '../../shared/reviewInk'
 import { useStore } from './store'
 
 /** One comment thread: its root pin plus the replies under it. */
@@ -22,11 +23,14 @@ export function threadState(thread: Pick<CommentThreadGroup, 'root'>): ThreadSta
 
 /** The threads on one page — pinned to its frames or to the canvas itself —
  *  newest activity first. Replies whose root is not in `comments` (the store
- *  keeps a bounded window) are dropped rather than shown as headless threads. */
+ *  keeps a bounded window) are dropped rather than shown as headless threads,
+ *  and so are the marks of a draft review (they live in the Review island
+ *  until sent). */
 export function pageThreads(
   comments: ElementComment[],
   canvas: Pick<Canvas, 'id' | 'pages' | 'frames'> | null,
   pageId: string | null,
+  reviews: readonly Review[] = [],
 ): CommentThreadGroup[] {
   if (!canvas) return []
   const page = pageId ?? canvasPages(canvas)[0]!.id
@@ -39,8 +43,9 @@ export function pageThreads(
     replies.set(c.parentId, list)
   }
   const threads: CommentThreadGroup[] = []
+  const drafts = new Set(reviews.filter((r) => r.status === 'draft').map((r) => r.id))
   for (const root of comments) {
-    if (root.parentId) continue
+    if (root.parentId || (root.reviewId && drafts.has(root.reviewId))) continue
     let frame: Frame | undefined
     if (isCanvasComment(root)) {
       if (root.pageId !== page) continue
@@ -60,11 +65,12 @@ export function openThreadCount(
   comments: ElementComment[],
   canvas: Pick<Canvas, 'id' | 'pages' | 'frames'> | null,
   pageId: string | null,
+  reviews: readonly Review[] = [],
 ): number {
-  return pageThreads(comments, canvas, pageId).filter((t) => threadState(t) === 'open').length
+  return pageThreads(comments, canvas, pageId, reviews).filter((t) => threadState(t) === 'open').length
 }
 
 /** Open threads on the page in view — the rail and tab badges. */
 export function useOpenThreadCount(): number {
-  return useStore((s) => openThreadCount(s.comments, s.canvas, s.activePageId))
+  return useStore((s) => openThreadCount(s.comments, s.canvas, s.activePageId, s.reviews))
 }

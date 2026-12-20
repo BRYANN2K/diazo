@@ -27,6 +27,7 @@ const BY_CONTEXT = [
   'list_skills', // the skill list rides in the # Canvas skills system block
   'get_feedback', // feedback, cards and comments arrive in the kickoff
   'get_comments',
+  'get_review', // a mark the resident claims arrives in the kickoff with its ink described (describeCommentAnchor)
   'list_canvases', // a resident run is scoped to its canvas
   'create_canvas',
   'get_profile',

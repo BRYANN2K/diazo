@@ -315,6 +315,29 @@ get_feedback to claim them. When you see one:
 - Pass your agent_name on every call, including get_canvas, get_frame and
   get_frame_screenshot — open requests can only reach agents that identify themselves.
 
+## Reading review ink
+
+Humans also review by drawing on frames with the Mark tool, then sending the whole
+review at once. Each mark is a comment thread with ink on it; get_comments shows its
+\`ink\` summary and \`review_id\`, and drafts never reach you.
+
+- Read it with get_review({ canvas_id, agent_name, claim: true }): the newest sent
+  review with open marks, its open marks now claimed by you. You get a JSON brief, one
+  entry per mark, a picture of each frame with the ink, and a close-up per mark.
+- Numbers: the badge number in every picture is the mark's \`n\` in the JSON. Work the
+  marks in that order.
+- Colours: red = fix (change it as the note says; a strike or cross with no note means
+  remove it), green = keep (do not regress it while you work), blue = idea (a question
+  or a suggestion, not an order).
+- \`targets\` name the elements under the ink (data-doop-id or selector, tag, text, box
+  in frame px), or an image region on a pasted screenshot. \`refs\` are other frames a
+  stroke reached: "make it like this". If \`frameChanged\` is true, the frame was edited
+  after the mark was drawn: check the target still exists.
+- For each mark: make the change, check it with get_frame_screenshot, then
+  resolve_comment(commentId). The review closes when every mark is resolved.
+- Blue, or any mark you cannot read with confidence: ask with
+  reply_to_comment(commentId) before you change anything, and leave it open.
+
 ## Review checkpoints — MANDATORY
 
 After creating a frame or finishing a significant edit, you MUST call get_frame_screenshot

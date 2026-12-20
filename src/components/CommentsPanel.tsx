@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { colorFor } from '../../shared/types'
+import { colorFor, type ElementComment } from '../../shared/types'
+import { INK_HEX, markNumbers } from '../../shared/reviewInk'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
@@ -24,12 +25,16 @@ const emptyNote = 'px-4 py-6 text-center text-label leading-[1.45] text-ink-fain
  *  never has to hunt pins across the canvas. */
 export function CommentsPanel() {
   const comments = useStore((s) => s.comments)
+  const reviews = useStore((s) => s.reviews)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
   const [filter, setFilter] = useState<ThreadState>('open')
   const t = useT()
 
-  const threads = useMemo(() => pageThreads(comments, canvas, activePageId), [comments, canvas, activePageId])
+  const threads = useMemo(
+    () => pageThreads(comments, canvas, activePageId, reviews),
+    [comments, canvas, activePageId, reviews],
+  )
   const counts = { open: 0, resolved: 0 }
   for (const thread of threads) counts[threadState(thread)] += 1
   const shown = threads.filter((thread) => threadState(thread) === filter)
@@ -178,7 +183,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         {/* open threads clamp (the pin shows the whole conversation); a
             resolved one has no pin to open, so it reads in full here */}
         <span className={cn('col-span-2 min-w-0 break-words pl-[22px] text-ink-soft', !resolved && 'line-clamp-3')}>
-          {root.text}
+          {root.ink ? <MarkTitle root={root} /> : root.text}
         </span>
         {(frame || resolved) && (
           <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint">
@@ -247,5 +252,23 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
       )}
       {failed && <div className="pl-[28px] text-caption text-accent-ink">{t('stage.replyFailed')}</div>}
     </div>
+  )
+}
+
+/** A mark's line in the list: its number and colour, then its note. */
+function MarkTitle({ root }: { root: ElementComment }) {
+  const t = useT()
+  const comments = useStore((s) => s.comments)
+  const n = markNumbers(comments).get(root.id) ?? 0
+  return (
+    <>
+      <span
+        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-white"
+        style={{ backgroundColor: root.ink ? INK_HEX[root.ink.color] : undefined }}
+      >
+        {n}
+      </span>
+      {root.text || t('ink.markLabel', { n })}
+    </>
   )
 }

@@ -188,6 +188,7 @@ function handle(msg: ServerMessage) {
       s.setTasks(msg.tasks)
       s.setFeedback(msg.feedback)
       s.setComments(msg.comments)
+      s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
@@ -224,6 +225,12 @@ function handle(msg: ServerMessage) {
       break
     case 'comment':
       s.upsertComment(msg.comment)
+      break
+    case 'comment:deleted':
+      s.removeComment(msg.id)
+      break
+    case 'review':
+      s.upsertReview(msg.review)
       break
     case 'chat':
       s.upsertChat(msg.message)

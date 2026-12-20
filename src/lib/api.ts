@@ -34,6 +34,7 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
+import type { InkStroke, MarkColor, MarkIntent, MarkRef, MarkTarget, Review } from '../../shared/reviewInk'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -441,6 +442,18 @@ export function paywalledWorkspace(err: unknown): string | null {
 export function errorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) return String(err.body.error ?? err.body.message ?? fallback)
   return fallback
+}
+
+/** A mark as the Mark tool posts it: world strokes, the frame under it, and what the hit-test found. */
+export interface MarkPost {
+  pageId: string
+  color: MarkColor
+  strokes: InkStroke[]
+  frameId?: string
+  intent?: MarkIntent
+  targets?: MarkTarget[]
+  refs?: MarkRef[]
+  note?: string
 }
 
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -1032,6 +1045,14 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
+  /* Review Ink (shared/reviewInk.ts): a draft mark, its edits, and sending the review */
+  addMark: (canvasId: string, input: MarkPost) =>
+    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body: JSON.stringify(input) }),
+  updateMark: (markId: string, patch: { note?: string; intent?: MarkIntent }) =>
+    req<ElementComment>(`/api/comments/${markId}/mark`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteMark: (markId: string) => req<{ ok: boolean }>(`/api/comments/${markId}/mark`, { method: 'DELETE' }),
+  sendReview: (canvasId: string, reviewId: string) =>
+    req<Review>(`/api/canvases/${canvasId}/reviews/${reviewId}/send`, { method: 'POST' }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),

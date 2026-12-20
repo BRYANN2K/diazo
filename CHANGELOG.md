@@ -23,6 +23,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ### Added
 
+- Review Ink: draw on frames with the Mark tool (key M) in red (fix), green (keep) or blue (idea), add a note to each numbered mark, check the list in the review panel and send the review to your agents in one go. Agents read it with `get_review`: each mark, the elements under it and pictures of the ink.
 - Design libraries: turn a canvas into a library with rules, then browse it in a gallery (`/libraries`, `/l/<id>`), search it from ⌘F and the Layers panel's Library tab, and insert an item into a frame as a linked block that offers updates.
 - Library imports with a dry run, a lint gate and token mapping, an inbox for review, public libraries on the Community page, and item thumbnails rendered in the background.
 - Organise with AI: one proposed category tree for several source canvases, reviewed and then applied to a new library canvas. "Start empty" makes a library from scratch.

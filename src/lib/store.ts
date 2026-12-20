@@ -3,6 +3,7 @@ import type { CanvasSkill } from '../../shared/skills'
 import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
+import type { MarkColor, Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type {
   ActivityItem,
@@ -59,6 +60,10 @@ interface State {
   feedback: TaskFeedback[]
   /** element-anchored comments (newest first) */
   comments: ElementComment[]
+  /** Review Ink: the canvas's reviews (a draft is its author's) */
+  reviews: Review[]
+  /** the Mark tool's ink colour, and with it the intent of the next mark */
+  markColor: MarkColor
   /** the canvas chat — humans and the resident agent (newest first) */
   chat: ChatMessage[]
   /** design decisions captured into Memory (newest first) */
@@ -209,6 +214,11 @@ interface State {
   upsertFeedback(fb: TaskFeedback): void
   setComments(comments: ElementComment[]): void
   upsertComment(c: ElementComment): void
+  /** a draft mark was deleted */
+  removeComment(id: string): void
+  setReviews(reviews: Review[]): void
+  upsertReview(review: Review): void
+  setMarkColor(color: MarkColor): void
   setChat(messages: ChatMessage[]): void
   upsertChat(m: ChatMessage): void
   upsertFrame(f: Frame): void
@@ -332,6 +342,8 @@ export const useStore = create<State>((set, get) => ({
   tasks: [],
   feedback: [],
   comments: [],
+  reviews: [],
+  markColor: 'red',
   chat: [],
   decisions: [],
   proposals: [],
@@ -507,11 +519,21 @@ export const useStore = create<State>((set, get) => ({
   setComments: (comments) => set({ comments }),
   upsertComment: (c) =>
     set((s) => {
+      /* the window keeps the newest 100, and every comment of a review, so an open review never loses a mark */
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
-        : [c, ...s.comments].slice(0, 100)
+        : [c, ...s.comments].filter((x, i) => i < 100 || x.reviewId !== undefined)
       return { comments }
     }),
+  removeComment: (id) => set((s) => ({ comments: s.comments.filter((c) => c.id !== id) })),
+  setReviews: (reviews) => set({ reviews }),
+  upsertReview: (review) =>
+    set((s) => ({
+      reviews: s.reviews.some((r) => r.id === review.id)
+        ? s.reviews.map((r) => (r.id === review.id ? review : r))
+        : [review, ...s.reviews],
+    })),
+  setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
   upsertChat: (m) =>
     set((s) => {
@@ -899,6 +921,7 @@ export function canCommentOpenCanvas(s: Pick<State, 'canvas'>): boolean {
 /** Select, Hand and the Comment tool for commenters; every tool for editors. */
 export function toolAllowed(tool: Tool, role: CanvasRole): boolean {
   if (isDrawingTool(tool)) return roleAllows(role, 'edit')
-  if (tool === 'comment') return roleAllows(role, 'comment')
+  /* a mark is a comment with ink: the same right */
+  if (tool === 'comment' || tool === 'mark') return roleAllows(role, 'comment')
   return true
 }

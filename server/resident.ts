@@ -105,6 +105,7 @@ import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, MAX_PAGE_NAME, pageFrames, samePages } from '../shared/pages.ts'
 import { addPage, pageList, parsePageList, savePages, updateFrameMeta } from './pageTools.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
+import { isMark, type MarkComment } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { executeGuardedBatch } from './guardedBatch.ts'
 import { runRepoCards } from './githubRecon.ts'
@@ -517,6 +518,7 @@ type RunOutcome = 'ran' | 'idle' | 'no-model'
  *  frames under or nearest to it, so the agent knows what the human was
  *  looking at when they wrote it. */
 export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefined): string {
+  if (isMark(c)) return describeMark(c)
   if (!isCanvasComment(c)) {
     const fname = (c.frameId && store.getFrame(c.frameId)?.name) || 'unknown frame'
     if (isFrameComment(c)) {
@@ -531,6 +533,31 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   const near = canvas ? framesAround(pageFrames(canvas, c.pageId), c.x, c.y) : []
   const nearText = near.length ? `; nearest frames: ${near.map((f) => `${f.id} ("${f.name}")`).join(', ')}` : ''
   return `on the canvas at (${Math.round(c.x)}, ${Math.round(c.y)}) on page "${pageName ?? c.pageId}" — not pinned to any element${nearText}`
+}
+
+/** A Review Ink mark, for the kickoff: what the ink is over, by element. */
+function describeMark(m: MarkComment): string {
+  const frame = m.ink.frameId ? store.getFrame(m.ink.frameId) : undefined
+  const where = frame ? `on frame ${frame.id} "${frame.name}"` : 'on the canvas, over no frame'
+  const changed = frame && m.ink.frameVersion !== undefined && frame.updatedAt !== m.ink.frameVersion
+  const targets = (m.targets ?? []).map((t) =>
+    t.kind === 'image-region'
+      ? `  - an image region at (${t.bbox.x}, ${t.bbox.y}) ${t.bbox.width}×${t.bbox.height}`
+      : `  - ${t.relation} ${t.elementId ? `the element with data-doop-id="${t.elementId}"` : `the element at ${t.selector}`} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
+  )
+  const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
+  const b = m.ink.localBbox ?? m.ink.bbox
+  const intent = {
+    fix: 'fix (red ink)',
+    keep: 'keep, do not regress (green ink)',
+    idea: 'idea or question (blue ink): reply before changing',
+  }[m.intent]
+  return [
+    `a review mark ${where}${changed ? ' (the frame changed since)' : ''}, intent ${intent}, ${m.ink.strokes.map((s) => s.kind).join(' + ')} strokes`,
+    ...targets,
+    ...refs,
+    `  the ink spans (${Math.round(b.x)}, ${Math.round(b.y)}) ${Math.round(b.width)}×${Math.round(b.height)} ${frame ? 'in the frame' : 'on the canvas'}`,
+  ].join('\n')
 }
 
 /** The frames a canvas point falls inside, or failing that the two closest
