@@ -297,6 +297,9 @@ function handle(msg: ServerMessage) {
     case 'tokens':
       s.setTokensLocal(msg.tokens, msg.themes)
       break
+    case 'frame-statuses':
+      s.setFrameStatusesLocal(msg.statuses)
+      break
     case 'reference':
       s.setReferenceLocal(msg.id, msg.reference)
       break

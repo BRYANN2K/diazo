@@ -1,0 +1,173 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { FetchLike } from '../src/client.ts'
+import { main } from '../src/main.ts'
+import type { Clock } from '../src/session.ts'
+import { fakeIo, fakeServer, KEY, sandbox } from './helpers.ts'
+
+let box: ReturnType<typeof sandbox>
+afterEach(() => box?.cleanup())
+
+const T0 = Date.parse('2026-12-20T10:00:00.000Z')
+
+/** A clock that only moves when the command sleeps, and runs `onSleep` each time. */
+function fakeClock(onSleep: (sleeps: number) => void = () => {}) {
+  let now = T0
+  let sleeps = 0
+  const clock: Clock = {
+    now: () => now,
+    sleep: async (ms) => {
+      now += ms
+      sleeps += 1
+      onSleep(sleeps)
+    },
+  }
+  return { clock, sleeps: () => sleeps }
+}
+
+const review = (id: string, sentAt: number) => ({
+  review: {
+    id,
+    canvasId: 'can1',
+    pageId: 'p1',
+    status: 'sent',
+    author: 'Bryan',
+    sentAt: new Date(sentAt).toISOString(),
+  },
+  marks: [
+    { n: 1, intent: 'fix', frame: 'fr1', frameName: 'Home', note: 'Bigger', commentId: 'm1', status: 'open' },
+    { n: 2, intent: 'keep', frame: 'fr1', frameName: 'Home', note: '', commentId: 'm2', status: 'open' },
+  ],
+  frames: [{ id: 'fr1', name: 'Home', status: 'Changes requested', statusCategory: 'draft' }],
+})
+
+/** A canvas whose review and comments the test changes between two looks. */
+function canvas() {
+  const state: { review: ReturnType<typeof review> | null; comments: unknown[] } = { review: null, comments: [] }
+  const server = fakeServer({
+    get_review: (args) => {
+      if (args.include_images !== false) throw new Error('wait must not ask for pictures')
+      return state.review ?? { review: null, note: 'No sent review with open marks', reviews: [] }
+    },
+    get_comments: () => state.comments,
+  })
+  return { state, server }
+}
+
+function setup(project: Record<string, unknown> = { canvas: 'can1' }) {
+  box = sandbox()
+  box.writeUserConfig({ url: 'https://diazo.test', agentKey: KEY })
+  writeFileSync(path.join(box.cwd, '.diazo.json'), JSON.stringify(project))
+}
+
+async function run(argv: string[], fetch: FetchLike, clock: Clock) {
+  const io = fakeIo()
+  const code = await main(argv, { environment: box.environment(), io: io.io, fetch, clock })
+  return { code, ...io }
+}
+
+const linked = () => JSON.parse(readFileSync(path.join(box.cwd, '.diazo.json'), 'utf8')) as Record<string, unknown>
+
+describe('diazo wait', () => {
+  it('blocks until a review is sent, prints its id and a summary, and remembers it', async () => {
+    setup()
+    const { state, server } = canvas()
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 2) state.review = review('rev1', T0 + 5_000)
+    })
+    const { code, out, err } = await run(['wait'], server.fetch, clock)
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(sleeps()).toBe(2)
+    expect(out).toEqual(['review rev1 from Bryan: 2 marks (1 fix, 1 keep) on “Home”'])
+    expect(linked().seenAt).toBe(T0 + 5_000)
+    expect(server.calls.every((c) => c.args.canvas_id === 'can1')).toBe(true)
+  })
+
+  it('prints the review as JSON with --json', async () => {
+    setup()
+    const { state, server } = canvas()
+    const { clock } = fakeClock(() => (state.review = review('rev2', T0 + 1)))
+    const { code, out } = await run(['wait', '--json'], server.fetch, clock)
+    expect(code).toBe(0)
+    const payload = JSON.parse(out.join('\n')) as { type: string; summary: string; review: ReturnType<typeof review> }
+    expect(payload.type).toBe('review')
+    expect(payload.review.review.id).toBe('rev2')
+    expect(payload.review.frames[0]?.status).toBe('Changes requested')
+    expect(payload.summary).toContain('review rev2')
+  })
+
+  it('does not wake again for a review it already reported', async () => {
+    setup({ canvas: 'can1', seenAt: T0 + 5_000 })
+    const { state, server } = canvas()
+    state.review = review('rev1', T0 + 5_000)
+    const { clock } = fakeClock((n) => {
+      if (n === 3) state.review = review('rev3', T0 + 9_000)
+    })
+    const { code, out } = await run(['wait'], server.fetch, clock)
+    expect(code).toBe(0)
+    expect(out[0]).toMatch(/^review rev3 /)
+    expect(linked().seenAt).toBe(T0 + 9_000)
+  })
+
+  it('wakes on a comment for an agent, not on one between people or its own', async () => {
+    setup()
+    const { state, server } = canvas()
+    const { clock } = fakeClock(() => {
+      state.comments = [
+        { id: 'c1', from: 'Ana', text: 'looks good', at: T0 + 1 },
+        { id: 'c2', from: 'Diazo CLI', text: 'done', at: T0 + 2, forAgent: true },
+        { id: 'c3', from: 'Bryan', frameId: 'fr1', text: '@diazo make the  header sticky', at: T0 + 3, forAgent: true },
+      ]
+    })
+    const { code, out } = await run(['wait'], server.fetch, clock)
+    expect(code).toBe(0)
+    expect(out).toEqual(['comment c3 from Bryan on frame fr1: @diazo make the header sticky'])
+  })
+
+  it('gives up after --timeout with a clear message and exit code 3', async () => {
+    setup()
+    const { server } = canvas()
+    const { clock } = fakeClock()
+    const { code, out, err } = await run(['wait', '--timeout', '10', '--interval', '2'], server.fetch, clock)
+    expect(code).toBe(3)
+    expect(out).toEqual([])
+    expect(err.join('\n')).toContain('no review or comment for an agent on canvas can1 within 10s')
+  })
+
+  it('waits out a server restart', async () => {
+    setup()
+    const { state, server } = canvas()
+    let down = 0
+    const flaky: FetchLike = async (url, init) => {
+      if (down > 0) {
+        down -= 1
+        throw new Error('ECONNREFUSED')
+      }
+      return server.fetch(url, init)
+    }
+    const { clock } = fakeClock((n) => {
+      if (n === 1) down = 2
+      if (n === 3) state.review = review('rev4', T0 + 1)
+    })
+    const { code, out } = await run(['wait'], flaky, clock)
+    expect(code).toBe(0)
+    expect(out[0]).toMatch(/^review rev4 /)
+  })
+
+  it('stops on an error that will not fix itself', async () => {
+    setup()
+    const refused: FetchLike = async () => new Response('{}', { status: 401 })
+    const { code, err } = await run(['wait'], refused, fakeClock().clock)
+    expect(code).toBe(1)
+    expect(err.join('\n')).toContain('refused the agent key')
+  })
+
+  it('rejects a timeout that is not a number of seconds', async () => {
+    setup()
+    const { code, err } = await run(['wait', '--timeout', 'soon'], canvas().server.fetch, fakeClock().clock)
+    expect(code).toBe(2)
+    expect(err.join('\n')).toContain('--timeout takes a number of seconds')
+  })
+})

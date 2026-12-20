@@ -14,7 +14,15 @@ export interface Connection {
   timeoutMs?: number
 }
 
-export class DoopError extends Error {}
+export class DoopError extends Error {
+  /** true when trying again later may work: the server was unreachable or restarting */
+  readonly transient: boolean
+
+  constructor(message: string, { transient = false }: { transient?: boolean } = {}) {
+    super(message)
+    this.transient = transient
+  }
+}
 
 interface RpcBody {
   result?: { isError?: boolean; content?: Array<{ type: string; text?: string }> }
@@ -44,20 +52,26 @@ export async function callTool<T = unknown>(
       signal: AbortSignal.timeout(connection.timeoutMs ?? 60_000),
     })
   } catch {
-    throw new DoopError(`cannot reach ${connection.url} (is the server up and Tailscale connected?)`)
+    throw new DoopError(`cannot reach ${connection.url} (is the server up and Tailscale connected?)`, {
+      transient: true,
+    })
   }
   if (response.status === 401) {
     throw new DoopError('the server refused the agent key (unknown or revoked); mint one in Settings -> Agent keys')
   }
   if (response.status === 403) throw new DoopError('this account is disabled on the server')
+  /* a proxy in front of a server that is restarting */
+  const transient = response.status >= 502 && response.status <= 504
   let body: RpcBody
   try {
     body = (await response.json()) as RpcBody
   } catch {
-    throw new DoopError(`the server answered ${response.status} without JSON; is ${connection.url} a Diazo server?`)
+    throw new DoopError(`the server answered ${response.status} without JSON; is ${connection.url} a Diazo server?`, {
+      transient,
+    })
   }
   if (!response.ok || body.error) {
-    throw new DoopError(body.error?.message ?? `the server answered ${response.status}`)
+    throw new DoopError(body.error?.message ?? `the server answered ${response.status}`, { transient })
   }
   const first = body.result?.content?.find((block) => block.type === 'text')?.text ?? ''
   if (body.result?.isError) throw new DoopError(first.replace(/^Error:\s*/, '') || `${name} failed`)

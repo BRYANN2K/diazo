@@ -9,6 +9,8 @@
  *
  * - collectViewportChecks(): overflow, clipped text, tap targets and text
  *   contrast at the current viewport width
+ * - collectLayoutProblems(width, height): at the frame's own size, content
+ *   past its edge, text cut off by its box, and text or controls overlapping
  * - doopFocusSetup(): list the tabbable elements and remember how each one
  *   paints unfocused
  * - doopFocusStep(): after a real Tab key press, describe where focus landed
@@ -186,6 +188,211 @@ export const VIEWPORT_CHECKS_SOURCE = `function collectViewportChecks() {
   }
 }`
 
+/** `function collectLayoutProblems(frameWidth, frameHeight) { … }` as source:
+ *  the layout faults a reviewer would flag at the frame's own size, each
+ *  measured on what clipping ancestors leave visible. */
+export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth, frameHeight) {
+  ${HELPERS}
+  var MAX_PROBLEMS = 40
+  var MAX_OVERLAP_ITEMS = 400
+  var MEDIA = /^(img|svg|video|canvas|picture|iframe)$/
+  var CONTROL = /^(button|input|textarea|select)$/
+  var problems = []
+  var count = 0
+  function report(problem) {
+    count++
+    if (problems.length < MAX_PROBLEMS) problems.push(problem)
+  }
+  function ownText(el) {
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var c = el.childNodes[i]
+      if (c.nodeType === 3 && (c.nodeValue || '').replace(/\\s+/g, '')) return true
+    }
+    return false
+  }
+  function named(el) {
+    var row = { selector: selectorFor(el), tag: el.tagName.toLowerCase() }
+    var id = el.getAttribute('data-doop-id')
+    if (id) row.elementId = id
+    var label = labelOf(el)
+    if (label) row.label = label
+    return row
+  }
+  function box(left, top, right, bottom) {
+    return { left: left, top: top, right: right, bottom: bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+  }
+  function clipsAny(st) { return st.overflowX !== 'visible' || st.overflowY !== 'visible' }
+  /* what is left of an element's box once every clipping ancestor has cut it */
+  function shownRect(el) {
+    var r = el.getBoundingClientRect()
+    var left = r.left, top = r.top, right = r.right, bottom = r.bottom
+    for (var node = el.parentElement; node; node = node.parentElement) {
+      if (!clipsAny(getComputedStyle(node))) continue
+      var c = node.getBoundingClientRect()
+      left = Math.max(left, c.left)
+      top = Math.max(top, c.top)
+      right = Math.min(right, c.right)
+      bottom = Math.min(bottom, c.bottom)
+    }
+    return box(left, top, right, bottom)
+  }
+  /* the line boxes of an element's own text, or its box for a control */
+  function linesOf(el) {
+    var out = []
+    if (!CONTROL.test(el.tagName.toLowerCase())) {
+      var range = document.createRange()
+      for (var i = 0; i < el.childNodes.length; i++) {
+        var c = el.childNodes[i]
+        if (c.nodeType !== 3 || !(c.nodeValue || '').replace(/\\s+/g, '')) continue
+        range.selectNodeContents(c)
+        var rs = range.getClientRects()
+        for (var j = 0; j < rs.length; j++) if (rs[j].width > 0 && rs[j].height > 0) out.push(rs[j])
+      }
+    }
+    if (!out.length) out.push(el.getBoundingClientRect())
+    return out
+  }
+  function sx() { return window.scrollX || 0 }
+  function sy() { return window.scrollY || 0 }
+  function rectFor(b) {
+    return { x: Math.round(b.left + sx()), y: Math.round(b.top + sy()), w: Math.round(b.width), h: Math.round(b.height) }
+  }
+
+  var all = []
+  var nodes = document.body ? document.body.querySelectorAll('*') : []
+  for (var i = 0; i < nodes.length && all.length < 3000; i++) {
+    var el = nodes[i]
+    var tag = el.tagName.toLowerCase()
+    if (/^(script|style|template|noscript|br|wbr|head|meta|link|title|option)$/.test(tag)) continue
+    if (!shown(el, getComputedStyle(el), el.getBoundingClientRect())) continue
+    all.push(el)
+  }
+  /* what a reader notices: text, controls and pictures */
+  var texts = []
+  var readable = []
+  var leaves = []
+  for (var k = 0; k < all.length; k++) {
+    var node = all[k]
+    var t = node.tagName.toLowerCase()
+    var text = ownText(node)
+    if (text) texts.push(node)
+    if (text || CONTROL.test(t)) readable.push(node)
+    if (text || CONTROL.test(t) || MEDIA.test(t)) leaves.push(node)
+  }
+
+  /* past the left or right edge: each element, since each is its own fix;
+     past the bottom: one line for the lot, led by the topmost element it cuts */
+  var below = null
+  var belowCount = 0
+  var lowest = 0
+  for (var a = 0; a < leaves.length; a++) {
+    var leaf = leaves[a]
+    var b = shownRect(leaf)
+    if (b.width < 1 || b.height < 1) continue
+    var x = b.left + sx()
+    var y = b.top + sy()
+    var past = {}
+    var off = false
+    if (x < -1) { past.left = Math.round(-x); off = true }
+    if (x + b.width > frameWidth + 1) { past.right = Math.round(x + b.width - frameWidth); off = true }
+    if (off) {
+      var row = named(leaf)
+      row.type = 'off-frame'
+      row.rect = rectFor(b)
+      row.past = past
+      report(row)
+    }
+    if (y + b.height > frameHeight + 1) {
+      belowCount++
+      lowest = Math.max(lowest, y + b.height)
+      if (!below || y < below.y) below = { el: leaf, b: b, y: y }
+    }
+  }
+  if (below) {
+    var low = named(below.el)
+    low.type = 'off-frame'
+    low.rect = rectFor(below.b)
+    low.past = { bottom: Math.round(lowest - frameHeight) }
+    low.below = belowCount
+    report(low)
+  }
+
+  /* text its own box cuts off; a picture a rounded card crops is meant to be */
+  for (var m = 0; m < all.length; m++) {
+    var boxEl = all[m]
+    var st = getComputedStyle(boxEl)
+    if (!clipsAny(st)) continue
+    if (/^(auto|scroll)$/.test(st.overflowX) || /^(auto|scroll)$/.test(st.overflowY)) continue
+    var bounds = boxEl.getBoundingClientRect()
+    var cut = false
+    for (var n = 0; n < texts.length && !cut; n++) {
+      var te = texts[n]
+      if (te !== boxEl && !boxEl.contains(te)) continue
+      if (te === boxEl && (te.scrollWidth > te.clientWidth + 1 || te.scrollHeight > te.clientHeight + 1)) cut = true
+      var lines = linesOf(te)
+      for (var q = 0; q < lines.length && !cut; q++) {
+        var l = lines[q]
+        if (l.right > bounds.right + 1 || l.bottom > bounds.bottom + 1 || l.left < bounds.left - 1 || l.top < bounds.top - 1)
+          cut = true
+      }
+    }
+    if (!cut) continue
+    var clipped = named(boxEl)
+    clipped.type = 'clipped'
+    clipped.rect = rectFor(bounds)
+    if (st.textOverflow === 'ellipsis') clipped.ellipsis = true
+    report(clipped)
+  }
+
+  /* text and controls on top of each other: each line box of wrapped text,
+     not the box round all its lines, which covers whatever sits beside them */
+  var sized = []
+  for (var r = 0; r < readable.length && sized.length < MAX_OVERLAP_ITEMS; r++) {
+    var item = readable[r]
+    var shownBox = shownRect(item)
+    if (shownBox.width < 1 || shownBox.height < 1) continue
+    var raw = linesOf(item)
+    var cutLines = []
+    for (var z = 0; z < raw.length; z++) {
+      var line = box(
+        Math.max(raw[z].left, shownBox.left),
+        Math.max(raw[z].top, shownBox.top),
+        Math.min(raw[z].right, shownBox.right),
+        Math.min(raw[z].bottom, shownBox.bottom)
+      )
+      if (line.width > 0 && line.height > 0) cutLines.push(line)
+    }
+    if (cutLines.length) sized.push({ el: item, shown: shownBox, lines: cutLines })
+  }
+  function overlapOf(one, two) {
+    for (var u = 0; u < one.length; u++) {
+      for (var v = 0; v < two.length; v++) {
+        var w = Math.min(one[u].right, two[v].right) - Math.max(one[u].left, two[v].left)
+        var h = Math.min(one[u].bottom, two[v].bottom) - Math.max(one[u].top, two[v].top)
+        /* a few px is a tight line height or a hairline, not an overlap */
+        if (w > 4 && h > 4) return { w: Math.round(w), h: Math.round(h) }
+      }
+    }
+    return null
+  }
+  for (var p1 = 0; p1 < sized.length; p1++) {
+    for (var p2 = p1 + 1; p2 < sized.length; p2++) {
+      var first = sized[p1]
+      var second = sized[p2]
+      if (first.el.contains(second.el) || second.el.contains(first.el)) continue
+      var hit = overlapOf(first.lines, second.lines)
+      if (!hit) continue
+      var over = named(first.el)
+      over.type = 'overlap'
+      over.rect = rectFor(first.shown)
+      over.other = named(second.el)
+      over.overlap = hit
+      report(over)
+    }
+  }
+  return { width: frameWidth, height: frameHeight, problems: problems, problemCount: count }
+}`
+
 /* how an element paints: everything a focus style usually changes, on the
    element and its ::before / ::after */
 const SIGNATURE = `
@@ -268,6 +475,11 @@ export const FOCUS_STEP_SOURCE = `function doopFocusStep() {
 export const VIEWPORT_CHECKS_EXPR = `${VIEWPORT_CHECKS_SOURCE}\n;collectViewportChecks()`
 export const FOCUS_SETUP_EXPR = `${FOCUS_SETUP_SOURCE}\n;doopFocusSetup()`
 export const FOCUS_STEP_EXPR = `${FOCUS_STEP_SOURCE}\n;doopFocusStep()`
+
+/** The layout pass at a frame's own size, for page.evaluate. */
+export function layoutProblemsExpr(width: number, height: number): string {
+  return `${LAYOUT_PROBLEMS_SOURCE}\n;collectLayoutProblems(${Math.round(width)}, ${Math.round(height)})`
+}
 
 /* typed evaluators for hosts with a DOM at hand (jsdom tests) */
 export function collectViewportChecks(): ViewportSnapshot {

@@ -17,6 +17,7 @@ import { open, seal } from '../secretBox.ts'
 import type { CanvasGuide, CanvasPageInfo, ChatPlan, FrameApproval } from '../../shared/types.ts'
 import type { FrameLint } from '../../shared/slopRules.ts'
 import type { FrameChecks } from '../../shared/frameChecks.ts'
+import type { FrameStatus } from '../../shared/frameStatuses.ts'
 import type { MarkInk, MarkRef, MarkTarget } from '../../shared/reviewInk.ts'
 import type { BuiltDelivery } from '../../shared/built.ts'
 import type {
@@ -148,6 +149,8 @@ export const workspaces = pgTable('workspaces', {
   /** Stripe's `created` of the last subscription event applied (epoch s) —
    *  an older event arriving late must not roll the mirror back */
   billingEventAt: bigint('billing_event_at', { mode: 'number' }),
+  /** its frame statuses (shared/frameStatuses.ts); null uses the defaults */
+  frameStatuses: jsonb('frame_statuses').$type<FrameStatus[]>(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })

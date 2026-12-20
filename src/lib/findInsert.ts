@@ -5,6 +5,7 @@
  * item itself is taken inside the preview iframe.
  */
 import type { Frame } from '../../shared/types'
+import { isApproved } from '../../shared/frameStatuses'
 import { isCanvasElement } from './drawing'
 import { canEditOpenCanvas, pickedSelectors, useStore } from './store'
 import { freshElementId, insertElements, placeElement, removeElements, type DropTarget } from './layers'
@@ -191,7 +192,7 @@ export async function insertLibraryItem(opts: {
     ...(opts.rev !== undefined ? { rev: opts.rev } : {}),
     found: snap.found,
     scripted: snap.scripted,
-    approvalWithdrawn: frame.approval?.status === 'ready_for_dev',
+    approvalWithdrawn: isApproved(frame.approval),
     before: frame.html,
   }
 }

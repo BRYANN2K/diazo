@@ -130,6 +130,7 @@ import { startMcpTokenPrune } from './mcpTokens.ts'
 import { integrationsRouter, relayDesktopCallback } from './integrations.ts'
 import { extensions } from './extensions.ts'
 import * as workspaces from './workspaces.ts'
+import { isSignOff, requestedStatus } from '../shared/frameStatuses.ts'
 import * as billing from './billing.ts'
 import * as demo from './demo.ts'
 import { db, initDb } from './db/index.ts'
@@ -384,6 +385,11 @@ const conns = new Map<WebSocket, Conn>()
 function room(canvasId: string): Conn[] {
   return [...conns.values()].filter((c) => c.canvasId === canvasId)
 }
+
+/* a workspace changed its frame statuses: its open canvases hear the new list */
+workspaces.onFrameStatusesChanged((workspaceId) =>
+  actions.broadcastFrameStatuses(workspaceId, new Set([...conns.values()].map((c) => c.canvasId))),
+)
 
 /** A changed profile photo reaches every room the person is in: their
  *  presence is re-announced with the new face (a join for a known clientId
@@ -2169,11 +2175,12 @@ app.get('/api/canvases/:id', (req, res) => {
   if (!c) return
   /* the caller's own role rides along, so the editor knows to go read-only */
   const role = req.renderGrant ? ('view' as const) : canvasRole(req.user!.id, c)
+  const frameStatuses = actions.frameStatusesFor(c.id)
   const { pageId } = req.query
-  if (pageId === undefined) return res.json({ ...c, role })
+  if (pageId === undefined) return res.json({ ...c, role, frameStatuses })
   if (typeof pageId !== 'string' || !canvasPages(c).some((page) => page.id === pageId))
     return res.status(400).json({ error: 'page not found' })
-  res.json({ ...canvasOpenedOn(c, pageId), role })
+  res.json({ ...canvasOpenedOn(c, pageId), role, frameStatuses })
 })
 
 /* Community gallery listing — the owner's call alone, like link access.
@@ -3580,17 +3587,20 @@ app.patch('/api/frames/:id/instances', (req, res) => {
   componentRoute(res, () => changeInstances(current.canvasId, current.id, changes, userActor(req)))
 })
 
+/* A frame's status. `statusId` names one of the canvas's statuses (its
+   workspace's, shared/frameStatuses.ts); the older `status: ready_for_dev |
+   draft` is read as the first approved / first draft status. */
 app.put('/api/frames/:id/approval', (req, res) => {
   const current = requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt)
   if (!current) return
-  const { status, expectedUpdatedAt } = req.body ?? {}
+  const { status, statusId, expectedUpdatedAt } = req.body ?? {}
   if (expectedUpdatedAt === undefined)
-    return res.status(400).json({ error: 'expectedUpdatedAt is required to approve the reviewed version' })
-  if (status !== 'ready_for_dev' && status !== 'draft')
-    return res.status(400).json({ error: 'status must be ready_for_dev or draft' })
-  if (status === 'ready_for_dev' && actions.isFrameStreaming(current.id))
+    return res.status(400).json({ error: 'expectedUpdatedAt is required to set the reviewed version’s status' })
+  const target = requestedStatus(actions.frameStatusesFor(current.canvasId), { statusId, status })
+  if (!target) return res.status(400).json({ error: 'statusId must be one of this canvas’s frame statuses' })
+  if (isSignOff(target.category) && actions.isFrameStreaming(current.id))
     return res.status(409).json({ error: 'Wait for the design to finish before approving it.' })
-  res.json(actions.setFrameApproval(current.id, status === 'ready_for_dev', req.user!))
+  res.json(actions.setFrameStatus(current.id, target, { user: { id: req.user!.id, name: req.user!.name } }))
 })
 
 /* the lint a client computed inside the frame's iframe, stored and relayed
@@ -4122,7 +4132,7 @@ app.post('/api/comments/:id/resolve', (req, res) => {
   const found = actions.findComment(req.params.id)
   if (!found) return res.status(404).json({ error: 'comment not found' })
   if (!requireCanvas(req, res, found.canvasId, 'comment')) return
-  res.json(actions.resolveComment(req.params.id, req.user!.name))
+  res.json(actions.resolveComment(req.params.id, req.user!.name, { user: { id: req.user!.id, name: req.user!.name } }))
 })
 
 /* drag a thread's pin somewhere else: onto an element, a frame as a whole
@@ -4219,7 +4229,7 @@ app.post('/api/canvases/:id/reviews/:reviewId/send', async (req, res) => {
   if (review.status !== 'draft') return res.status(409).json({ error: 'this review was already sent' })
   if (!actions.reviewMarks(review).length) return res.status(400).json({ error: 'a review needs at least one mark' })
   const gate = await allowance.consumeResidentTask(req.user!.id)
-  const sent = actions.sendReview(review.id, req.user!.name, { wakeResident: gate.ok })
+  const sent = actions.sendReview(review.id, req.user!.name, { wakeResident: gate.ok, userId: req.user!.id })
   if (!sent) {
     await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
       console.error(`[reviews] could not refund a resident task for ${req.user!.id}:`, err)
@@ -4650,7 +4660,7 @@ function joinAsGuest(ws: WebSocket, canvasId: string, clientId: string, canvas: 
   const { guidelines: _guidelines, skills: _skills, references: _references, memberIds: _memberIds, ...shown } = canvas
   send(ws, {
     type: 'init',
-    canvas: { ...shown, role },
+    canvas: { ...shown, role, frameStatuses: actions.frameStatusesFor(canvasId) },
     presences: [
       ...room(canvasId)
         .filter((c) => c.ws !== ws && !c.silent)
@@ -4768,7 +4778,11 @@ wss.on('connection', (ws, upgradeReq) => {
       send(ws, {
         type: 'init',
         ...(pageId === undefined ? {} : { pageId }),
-        canvas: { ...(pageId === undefined ? canvas : canvasOpenedOn(canvas, pageId)), role },
+        canvas: {
+          ...(pageId === undefined ? canvas : canvasOpenedOn(canvas, pageId)),
+          role,
+          frameStatuses: actions.frameStatusesFor(msg.canvasId),
+        },
         presences: [...others, ...agents],
         activity: actions.getActivity(msg.canvasId),
         tasks: actions.getTasks(msg.canvasId),

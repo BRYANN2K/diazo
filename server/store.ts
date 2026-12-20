@@ -1,3 +1,4 @@
+import { isApproved, reopenedRecord } from '../shared/frameStatuses.ts'
 import type { LibraryInfo } from '../shared/library.ts'
 import type { CanvasSkill } from '../shared/skills.ts'
 import { nanoid } from 'nanoid'
@@ -1237,9 +1238,7 @@ class Store {
     Object.assign(frame, patch)
     if (patch.z !== undefined) c.frames.sort(byStack)
     // All writers (including streams, sync and restores) invalidate sign-off.
-    if (designChanged && frame.approval?.status === 'ready_for_dev') {
-      frame.approval = { ...frame.approval, status: 'needs_review' }
-    }
+    if (designChanged && frame.approval && isApproved(frame.approval)) frame.approval = reopenedRecord(frame.approval)
     // Also serves as the optimistic-save version, including writes in the same millisecond.
     frame.updatedAt = Math.max(Date.now(), frame.updatedAt + 1)
     frame.updatedBy = by

@@ -7,6 +7,7 @@ import { realIo } from './io.ts'
 import { mcpInstall } from './mcpInstall.ts'
 import { PROJECT_FILE, ProjectError, projectFileIn, writeProjectFile } from './project.ts'
 import { CommandError, Session, type Context } from './session.ts'
+import { wait } from './wait.ts'
 
 export { CommandError, Session, type Context } from './session.ts'
 
@@ -53,6 +54,7 @@ const COMMANDS: Record<string, Command> = {
   find,
   pull,
   push,
+  wait,
   'mcp install': (session) => mcpInstall(session),
 }
 
@@ -105,11 +107,12 @@ async function link(session: Session): Promise<number> {
     }
   }
   /* pulled files belong to the old canvas; drop them on a relink */
-  const keepFrames = existing && existing.canvas === canvas ? existing.frames : undefined
+  const same = existing && existing.canvas === canvas ? existing : undefined
   writeProjectFile(file, {
     canvas,
     ...(existing?.url ? { url: existing.url } : {}),
-    ...(keepFrames ? { frames: keepFrames } : {}),
+    ...(same?.frames ? { frames: same.frames } : {}),
+    ...(same?.seenAt ? { seenAt: same.seenAt } : {}),
   })
   io.out(`linked ${environment.cwd} to canvas ${canvas}${name ? ` (${name})` : ''}`)
   return 0
