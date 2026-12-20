@@ -128,6 +128,8 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     })
     canvasId = seeded.canvasId
     frameId = seeded.frameId
+    /* Layers is summoned, closed by default: these tests work in it */
+    await page.evaluate(() => localStorage.setItem('doop:layers-open', '1'))
     await page.goto(`${origin}/c/${canvasId}`)
     await page.waitForSelector('[data-slot="frame-section-heading"]')
   }, 60_000)

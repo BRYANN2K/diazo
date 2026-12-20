@@ -82,8 +82,12 @@ export function ActivityPanel({
   className,
   style,
   resize,
+  heading,
 }: {
   canvasId: string
+  /** the panel as the editor's Ask sheet: a heading before the tabs and a
+   *  close button after them, on the sheet's own glass */
+  heading?: string
   onClose: () => void
   /** opens Connect AI (an editor's only; readers get no button) */
   onConnect?: () => void
@@ -132,7 +136,15 @@ export function ActivityPanel({
         {/* AgentPanelHead: Chat, Agents and Activity as icon + label tabs on a
             gliding surface, the rest (Comments, Memory, Usage) behind More,
             and Connect AI moved here from the top bar */}
-        <PanelHeader ref={measureHead} className="gap-1 pr-1.5">
+        <PanelHeader
+          ref={measureHead}
+          className={cn('gap-1 pr-1.5', heading && 'h-14 border-line-soft bg-transparent pr-2.5 pl-3')}
+        >
+          {heading && (
+            <h2 data-ask-heading="" className="m-0 mr-2 flex-none text-heading font-medium text-ink">
+              {heading}
+            </h2>
+          )}
           <PanelTabs aria-label={t('panels.activityPanelAria')} className="min-w-0 flex-none">
             <PanelIconTab
               value="chat"
@@ -238,6 +250,17 @@ export function ActivityPanel({
               <PlugIcon className="size-3.5 text-ink-2" />
               {headLevel < 2 && t('canvas.connectAi')}
             </Button>
+          )}
+          {heading && (
+            <IconButton
+              size="sm"
+              shape="round"
+              aria-label={t('editor.askClose')}
+              className={cn('size-8 flex-none', !onConnect && 'ml-auto')}
+              onClick={onClose}
+            >
+              <XIcon className="size-4" />
+            </IconButton>
           )}
         </PanelHeader>
         {/* the Agents tab is a column: what the agents are doing scrolls above,

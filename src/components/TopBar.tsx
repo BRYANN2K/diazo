@@ -76,6 +76,7 @@ export function TopBarTitle({
   placeholder,
   loading = false,
   pill = false,
+  editor = false,
   readOnly = false,
 }: {
   value: string
@@ -83,6 +84,8 @@ export function TopBarTitle({
   placeholder?: string
   loading?: boolean
   pill?: boolean
+  /** the editor's top line (Abyss): the name at the heading step, no box until hovered */
+  editor?: boolean
   /** shows the name as text: the caller cannot rename it */
   readOnly?: boolean
 }) {
@@ -91,35 +94,21 @@ export function TopBarTitle({
   const [draft, setDraft] = useState<string | null>(null)
   const pillCls =
     'h-7 rounded-[6px] px-1.5 font-sans text-[12.5px] font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-[12.5px]'
-  if (loading)
-    return (
-      <span
-        className={cn(
-          titleCls,
-          pill ? 'px-1.5 text-[12.5px] font-medium' : 'px-2 py-[5px] font-display text-[15px] font-semibold',
-        )}
-      >
-        …
-      </span>
-    )
-  if (readOnly)
-    return (
-      <span
-        className={cn(
-          titleCls,
-          'truncate',
-          pill ? 'px-1.5 text-[12.5px] font-medium' : 'px-2 py-[5px] font-display text-[15px] font-semibold',
-        )}
-      >
-        {value || shownPlaceholder}
-      </span>
-    )
+  const editorCls =
+    'h-8 rounded-control px-1.5 font-sans text-heading font-medium text-ink hover:border-transparent hover:bg-well focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-heading'
+  const staticCls = editor
+    ? 'px-1.5 text-heading font-medium text-ink'
+    : pill
+      ? 'px-1.5 text-[12.5px] font-medium'
+      : 'px-2 py-[5px] font-display text-[15px] font-semibold'
+  if (loading) return <span className={cn(titleCls, staticCls)}>…</span>
+  if (readOnly) return <span className={cn(titleCls, 'truncate', staticCls)}>{value || shownPlaceholder}</span>
   const shown = draft ?? value
   /* the field is as wide as its text and no wider: an invisible mirror of the
      text in the same font sits in the same grid cell and sets the width, so a
      short name gets a snug pill instead of the padding a character count
      (`size`) would leave after proportional type */
-  const fieldCls = cn(titleCls, 'max-xs:max-w-[calc(100vw-72px)]', pill && pillCls)
+  const fieldCls = cn(titleCls, 'max-xs:max-w-[calc(100vw-72px)]', pill && pillCls, editor && editorCls)
   return (
     <span className="grid min-w-0">
       <span aria-hidden className={cn(fieldCls, 'invisible col-start-1 row-start-1 whitespace-pre')}>

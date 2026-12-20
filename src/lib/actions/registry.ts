@@ -486,6 +486,7 @@ export const ACTIONS: readonly CanvasAction[] = [
     label: 'actions.layersPanel',
     menu: 'view',
     section: 1,
+    keys: [{ key: 'l' }],
     checked: () => store().layersOpen,
     run: () => store().setLayersOpen(!store().layersOpen),
   },

@@ -30,6 +30,18 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
+- **Abyss editor shell** — the canvas comes first: no side panel opens by default. One quiet top
+  line (the Diazo mark's menu with Home, Settings, help and shortcuts, the canvas name, the page
+  switcher, a Layers toggle, presence, Play, Share) and one glass bar at the bottom centre: Talk
+  and Ask, Select, Hand, Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo,
+  the vector path and zoom tools, Import, Export, Motion, find, history, canvas info, the agent
+  views). Talk is dictation through the browser's speech recognition (`useDictation`, hidden
+  where there is none) into Ask, the agent composer rising from the bar in place of the right
+  chat panel. Agent tasks are glass cards above the bar (two, then "n more"); Layers is summoned
+  (toggle or L) and the Inspector follows the selection, both as glass islands. Frame names carry
+  a status dot, with their tags on hover, selection or in review; the zoom level is quiet text in
+  the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
+  review, and each note sits beside its mark ([design/abyss.md](design/abyss.md)).
 
 - **⌘F across every page** — a palette: This canvas (this page or all pages), Library or All as
   one segmented control, results in sections (canvas matches, then library items with their
@@ -315,7 +327,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
   REST, MCP and resident tools share one service. Installers and real local engines
   are pending; unpinned catalog downloads are blocked. Contract: [speech-api.md](speech-api.md).
 
-- **Review Ink** — the Mark tool (rail, key M) draws on frames: a smoothed pen, a straight arrow
+- **Review Ink** — the Mark tool (the bar, key M) draws on frames: a smoothed pen, a straight arrow
   with Shift, and three inks, red fix, green keep and blue idea (keys 1, 2, 3). Ink sits above the
   frames in canvas space and never changes their HTML. Strokes drawn close together in time and
   space form one numbered mark with a note. Each mark is a root comment thread with `ink`,

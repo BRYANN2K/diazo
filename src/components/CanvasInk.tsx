@@ -13,6 +13,7 @@ import {
   GROUP_WINDOW_MS,
   INK_HEX,
   MARK_COLORS,
+  MARK_INTENTS,
   arrowHeadPathData,
   boxOf,
   elementTargets,
@@ -20,6 +21,7 @@ import {
   inkPathData,
   isImageElementHtml,
   isMark,
+  isMarkIntent,
   joinsMark,
   markFrame,
   markNumbers,
@@ -36,13 +38,17 @@ import {
   type InkStroke,
   type MarkColor,
   type MarkComment,
+  type MarkIntent,
   type MarkTarget,
 } from '../../shared/reviewInk'
 import { Pressable } from './ui/pressable'
 import { Textarea } from './ui/textarea'
 import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
-import { LinkIcon } from './ui/icons'
+import { LinkIcon, TrashIcon } from './ui/icons'
+import { Segmented, SegmentedItem } from './ui/segmented'
+import { timeAgo } from '../lib/time'
+import { cn } from '../lib/utils'
 import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
 
@@ -381,6 +387,7 @@ function InkLayer({
   const pageId = useStore((s) => (s.canvas ? (s.activePageId ?? canvasPages(s.canvas)[0]!.id) : null))
   const comments = useStore((s) => s.comments)
   const reviews = useStore((s) => s.reviews)
+  const reviewing = useStore((s) => s.tool === 'mark')
   const { data: session } = authClient.useSession()
   const numbers = markNumbers(comments)
   const marks = comments.filter((c): c is MarkComment => isMark(c) && c.pageId === pageId && !c.resolvedAt)
@@ -414,6 +421,16 @@ function InkLayer({
           </div>
         )
       })}
+      {/* in review mode each note sits beside its mark, so the draft reads
+          without opening one */}
+      {reviewing &&
+        marks
+          .filter((m) => m.id !== open?.id && m.text.trim())
+          .map((m) => (
+            <div key={`note-${m.id}`} className={`absolute ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
+              <MarkNotePreview mark={m} onOpen={() => onOpenNote(m.id)} />
+            </div>
+          ))}
       {open && (
         <div className={`absolute ${COUNTER_SCALE}`} style={{ left: open.x, top: open.y }}>
           <MarkNote key={open.id} mark={open} n={numbers.get(open.id) ?? 0} editable={editable} onClose={onCloseNote} />
@@ -424,6 +441,33 @@ function InkLayer({
 }
 
 const INTENT_LABEL = { fix: 'ink.intentFix', keep: 'ink.intentKeep', idea: 'ink.intentIdea' } as const
+const INTENT_DOT: Record<MarkIntent, string> = { fix: 'bg-fix', keep: 'bg-keep', idea: 'bg-idea' }
+
+/** A mark's note beside it in review mode: the intent, who and when, the words. */
+function MarkNotePreview({ mark, onOpen }: { mark: MarkComment; onOpen: () => void }) {
+  const t = useT()
+  return (
+    <Pressable
+      data-ink-ui=""
+      data-mark-note-preview={mark.id}
+      layout="inline"
+      focus="ring"
+      onClick={onOpen}
+      className="pointer-events-auto mt-3 ml-4 flex w-[236px] flex-col items-stretch gap-1 rounded-card bg-surface px-3 py-2.5 text-left shadow-pop"
+    >
+      <span className="flex items-center gap-[7px] text-label">
+        <span className={cn('size-1.5 shrink-0 rounded-full', INTENT_DOT[mark.intent])} aria-hidden />
+        <span className="font-medium text-ink">{t(INTENT_LABEL[mark.intent])}</span>
+        <span className="ml-auto truncate text-caption text-ink-3">
+          {mark.from} · {timeAgo(mark.at)}
+        </span>
+      </span>
+      <span className="line-clamp-3 text-copy text-ink-2">
+        <MentionText text={mark.text} />
+      </span>
+    </Pressable>
+  )
+}
 
 /** The small popover a finished mark opens: its note, typed for the agent. */
 function MarkNote({
@@ -470,12 +514,25 @@ function MarkNote({
     return () => window.removeEventListener('pointerdown', onPress, true)
   }, [onClose, save])
 
+  function setIntent(intent: MarkIntent) {
+    setFailed(false)
+    api
+      .updateMark(mark.id, { intent })
+      .then((next) => useStore.getState().upsertComment(next))
+      .catch(() => setFailed(true))
+  }
+
+  function remove() {
+    setFailed(false)
+    api.deleteMark(mark.id).then(onClose, () => setFailed(true))
+  }
+
   const intentLabel = t(INTENT_LABEL[mark.intent])
   return (
     <div
       ref={root}
       data-ink-ui=""
-      className="pointer-events-auto ml-4 mt-3 flex w-64 flex-col gap-2 rounded-panel bg-surface p-2.5 shadow-pop"
+      className="pointer-events-auto ml-4 mt-3 flex w-64 flex-col gap-2 rounded-card bg-surface p-2.5 shadow-pop"
     >
       <div className="flex items-center gap-2 text-label font-medium text-ink">
         <span
@@ -485,18 +542,35 @@ function MarkNote({
           {n}
         </span>
         <span className="truncate">{t('ink.markLabel', { n })}</span>
-        <span className="ml-auto text-caption text-ink-3">{intentLabel}</span>
+        {!editable && <span className="ml-auto text-caption text-ink-3">{intentLabel}</span>}
         <IconButton
           size="sm"
+          className={editable ? 'ml-auto' : undefined}
           aria-label={t('stage.copyCommentLink')}
           title={t('stage.copyCommentLink')}
           onClick={() => void copyCommentLink(mark)}
         >
           <LinkIcon size="rail" />
         </IconButton>
+        {editable && (
+          <IconButton size="sm" variant="danger" aria-label={t('ink.deleteMark', { n })} onClick={remove}>
+            <TrashIcon />
+          </IconButton>
+        )}
       </div>
       {editable ? (
         <>
+          <Segmented
+            aria-label={t('ink.intentLabel')}
+            value={mark.intent}
+            onValueChange={(value) => isMarkIntent(value) && value !== mark.intent && setIntent(value)}
+          >
+            {MARK_INTENTS.map((intent) => (
+              <SegmentedItem key={intent} value={intent} className="flex-1">
+                {t(INTENT_LABEL[intent])}
+              </SegmentedItem>
+            ))}
+          </Segmented>
           <div className="relative">
             <Textarea
               ref={fieldRef}
