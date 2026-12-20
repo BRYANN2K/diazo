@@ -142,6 +142,13 @@ import * as allowance from './allowance.ts'
 import { previewOf, previewToolMeta, registerFramePreview, type CanvasPreview } from './chatgptApp.ts'
 import * as persist from './db/persist.ts'
 import type { FrameApproval } from '../shared/types.ts'
+import {
+  approvalCategory,
+  frameStatusOf,
+  isFrameStatusCategory,
+  statusesForAgents,
+  type FrameStatus,
+} from '../shared/frameStatuses.ts'
 import { recordAgentFeedback } from './agentFeedback.ts'
 import {
   AGENT_IDEA_CATEGORIES,
@@ -152,7 +159,7 @@ import {
 } from '../shared/agentFeedback.ts'
 import { catalogEntry, compactFrameHtml, findComponent, instancesIn } from './componentActions.ts'
 import { COMPONENT_TOOLS, componentWriteNotes, runComponentTool } from './componentTools.ts'
-import { readableReview, reviewBrief, reviewImages, sentReviews } from './reviewBrief.ts'
+import { readableReview, reviewBrief, reviewFrameStatuses, reviewImages, sentReviews } from './reviewBrief.ts'
 import { inkSummary, isMark, markNumbers, type MarkComment } from '../shared/reviewInk.ts'
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
 import { previewFrame } from './componentPreview.ts'
@@ -163,7 +170,8 @@ const INSTRUCTIONS = `Diazo is a shared multiplayer design canvas: humans and AI
 You MUST call get_guide({ topic: "diazo-instructions" }) once before using other Diazo tools. Call it again if a long conversation may have compressed or dropped the guide text.
 
 - Context first: call get_canvas before adding or editing frames.
-- Implementation handoff: get_canvas and get_frame expose approvalStatus (draft, ready_for_dev, needs_review) and human approval attribution. Use get_canvas with approval_status="ready_for_dev" to find approved screens. Re-read get_frame before implementing; only ready_for_dev is current sign-off. HTML or size edits invalidate approval. Approval does not automatically start an implementation task; follow the human's implementation request.
+- Frame statuses: get_canvas and get_frame give each frame a status (its workspace's name for it, e.g. Draft, Changes requested, Ready for review, Approved, Implemented), its statusCategory (draft, review, approved, done), the older approvalStatus (draft, ready_for_dev, needs_review) and who set it. Use get_canvas with status="approved" to find approved screens. Re-read get_frame before implementing; only an approved or done status is current sign-off. HTML or size edits move a signed-off frame back to review. Approval does not automatically start an implementation task; follow the human's implementation request. set_frame_approval changes a status only when a human asks you to; never sign off your own work.
+- Review loop: a sent review moves each frame with a fix mark to Changes requested; resolving the last open mark on a frame moves it to Ready for review. Read reviews with get_review, check your fix with check_frame, then resolve each mark with resolve_comment.
 - Dev tasks: a prompt naming a dev task id was launched from a signed-off frame. Call get_handoff({ task_id }) for its brief and report progress with update_dev_task; get_canvas lists a canvas's dev tasks.
 - Element links: /c/<canvas_id>?frame=<frame_id>&element=<element_id> identifies one element: the one carrying data-doop-id="<element_id>" in that frame's HTML. Read get_canvas and get_frame and find that attribute before applying the feedback. If no element carries the id any more, ask for an updated reference.
 - Keep data-doop-* attributes on every element you rewrite: data-doop-id is how comments and links point at an element, data-doop-on / data-doop-action carry prototype wiring, data-doop-locked a layer lock. Drop one only together with its element.
@@ -374,12 +382,25 @@ const agentName = z
     'Your display name, shown live to everyone on the canvas (e.g. "Claude", "Codex"). Reuse the SAME name on every call so your work is attributed consistently.',
   )
 
+/** get_canvas's `status` filter: a category matches every status in it, a name
+ *  or id that one status; null when it names nothing on the canvas. */
+function statusFilter(
+  statuses: readonly FrameStatus[],
+  query: string,
+): ((approval: FrameApproval | null | undefined) => boolean) | null {
+  const q = query.trim().toLowerCase()
+  if (isFrameStatusCategory(q)) return (approval) => approvalCategory(approval) === q
+  const one = statuses.find((s) => s.id === query.trim() || s.name.toLowerCase() === q)
+  return one ? (approval) => frameStatusOf(approval, statuses).id === one.id : null
+}
+
 /** Said once in get_canvas when any listed frame carries an image. */
 const IMAGES_NOTE =
   'Frames with `images` reference pictures people uploaded or pasted; each carries a `description` of what it shows (null while it is being written). Read them, and call get_frame_screenshot on the relevant ones before designing. A frame that is nothing but one image is a reference pasted for you: leave it as it is and deliver in a separate frame. A design that uses images is an ordinary frame.'
 
 function frameSummary(
   f: {
+    canvasId?: string
     pageId?: string
     id: string
     name: string
@@ -402,7 +423,7 @@ function frameSummary(
     id: f.id,
     pageId: f.pageId,
     name: f.name,
-    approvalStatus: f.approval?.status ?? 'draft',
+    ...actions.frameStatusView(f),
     approval: f.approval ?? null,
     ...(f.demo ? { demo: true } : {}),
     ...(f.hidden ? { hidden: true } : {}),
@@ -712,20 +733,32 @@ export function buildMcpServer(
       title: 'Get a canvas and its frames',
       _meta: previewToolMeta('Reading the canvas…', 'Canvas loaded'),
       description:
-        "Get a canvas: its name, its pages (id, name, prototype start frame) and its frames with pageId, position, size, approvalStatus and human approval attribution (not the HTML — use get_frame for that). Pass page_id to see one page's frames only; filter approval_status to ready_for_dev to find screens approved for implementation. Use this to see the current layout before adding or editing frames. Pass your agent_name so the result can tell you when human feedback is waiting (claim it with get_feedback).",
+        "Get a canvas: its name, its pages (id, name, prototype start frame), the frame statuses its workspace uses (frameStatuses: id, name, category) and its frames with pageId, position, size, status (the status's name), statusCategory, the older approvalStatus and who set it (not the HTML — use get_frame for that). Categories: draft (Draft, Changes requested), review (Ready for review), approved (signed off, OK to build) and done (implemented); only approved and done are sign-off. Pass page_id to see one page's frames only; filter status to a status name or a category (approved finds screens approved for implementation). Use this to see the current layout before adding or editing frames. Pass your agent_name so the result can tell you when human feedback is waiting (claim it with get_feedback).",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
         agent_name: agentName.optional(),
         page_id: z.string().optional().describe("Only this page's frames (a page id from a previous get_canvas)"),
+        status: z
+          .string()
+          .optional()
+          .describe(
+            'Only frames in this status: a status name from frameStatuses, or a category (draft, review, approved, done)',
+          ),
         approval_status: z.enum(['draft', 'ready_for_dev', 'needs_review']).optional(),
       },
     },
-    async ({ canvas_id, agent_name, page_id, approval_status }) => {
+    async ({ canvas_id, agent_name, page_id, status, approval_status }) => {
       const c = canvasFor(canvas_id, 'view')
       if (!c) return noCanvas(canvas_id)
       if (page_id && !canvasPages(c).some((page) => page.id === page_id))
         return err(`No page ${page_id} on this canvas. Its pages are listed by get_canvas without page_id.`)
+      const frameStatuses = actions.frameStatusesFor(c.id)
+      const wanted = status === undefined ? undefined : statusFilter(frameStatuses, status)
+      if (wanted === null)
+        return err(
+          `No frame status “${status}” on this canvas. Its statuses are ${frameStatuses.map((s) => `“${s.name}” (${s.category})`).join(', ')}.`,
+        )
       arrive(canvas_id, agent_name)
       /* demo frames (the Doop welcome show, seeded examples) are product
          content, not user work — hidden so agents never mistake them for
@@ -734,7 +767,8 @@ export function buildMcpServer(
         (f) =>
           !f.demo &&
           (!page_id || framePageId(c, f) === page_id) &&
-          (!approval_status || (f.approval?.status ?? 'draft') === approval_status),
+          (!wanted || wanted(f.approval)) &&
+          (!approval_status || actions.frameStatusView(f).approvalStatus === approval_status),
       )
       const docs = store.getGuidelines(canvas_id)
       const refs = store.getReferences(canvas_id)
@@ -783,6 +817,7 @@ export function buildMcpServer(
             id: c.id,
             name: c.name,
             pages: canvasPages(c),
+            frameStatuses: statusesForAgents(frameStatuses),
             frames: shown.map((f) => frameSummary(f, images.get(f.id))),
             guidelines: docs.map((d) => ({
               name: d.name,
@@ -1373,7 +1408,7 @@ export function buildMcpServer(
     {
       title: 'Read a review (marks drawn on frames)',
       description:
-        'Read a review: numbered marks a human drew over frames with the Mark tool (red = fix, green = keep, blue = idea or question), each one a comment thread. Returns a JSON brief with one entry per mark (n, intent, color, frame, frameVersion, targets — the elements under the ink by data-doop-id or selector, with tag, text and box in frame px, or an image region on a pasted screenshot — refs to other frames its strokes reached, the note, status and commentId), then per frame a PNG with the ink and the numbered badges drawn on it and one close-up per mark. The numbers in the pictures are the n of the JSON. Defaults to the newest sent review that still has open marks. Pass claim=true with your agent_name to take its open marks before you start: they read “on it” on the canvas and the Diazo Agent leaves them alone. Work each mark, then close it with resolve_comment(commentId); ask with reply_to_comment when its intent is idea or unclear.',
+        'Read a review: numbered marks a human drew over frames with the Mark tool (red = fix, green = keep, blue = idea or question), each one a comment thread. Returns a JSON brief with one entry per mark (n, intent, color, frame, frameVersion, targets — the elements under the ink by data-doop-id or selector, with tag, text and box in frame px, or an image region on a pasted screenshot — refs to other frames its strokes reached, the note, status and commentId), then per frame a PNG with the ink and the numbered badges drawn on it and one close-up per mark. The numbers in the pictures are the n of the JSON; frames lists each frame the review touches with its status (a sent review moves a frame with a fix mark to Changes requested). Defaults to the newest sent review that still has open marks. Pass claim=true with your agent_name to take its open marks before you start: they read “on it” on the canvas and the Diazo Agent leaves them alone. Work each mark, then close it with resolve_comment(commentId); ask with reply_to_comment when its intent is idea or unclear.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -1417,7 +1452,8 @@ export function buildMcpServer(
           type: 'text' as const,
           text: JSON.stringify({
             ...brief,
-            how: 'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. Resolve each mark with resolve_comment once done.',
+            frames: reviewFrameStatuses(brief),
+            how: 'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame has no open mark left it moves from Changes requested to Ready for review (frames lists each frame’s status). Never set Approved yourself.',
           }),
         },
       ]
@@ -1506,7 +1542,10 @@ export function buildMcpServer(
       const actor = actorFrom(agent_name)
       arrive(canvas_id, agent_name)
       const alreadyResolved = found.resolvedAt !== undefined
-      const resolved = actions.resolveComment(comment_id, actor.name)
+      const resolved = actions.resolveComment(comment_id, actor.name, {
+        user: { id: ownerId ?? '', name: owner ?? actor.name },
+        agent: actor,
+      })
       if (!resolved) return noComment(comment_id)
       return withFeedback(
         text({
@@ -1966,7 +2005,7 @@ export function buildMcpServer(
     {
       title: 'Check a frame for responsive and accessibility problems',
       description:
-        'Render the frame at 375, 768 and 1440px wide and walk it with the Tab key, then get a score (0-100) and findings: horizontal overflow (FC-OVERFLOW), clipped text (FC-CLIP), tap targets under 44px on touch widths (FC-TAP), text contrast below WCAG AA (FC-CONTRAST), focusable elements without a visible focus state (FC-FOCUS-VISIBLE), tab order against the visual order or positive tabindex (FC-TAB-ORDER), and elements Tab never reaches (FC-TAB-REACH). Each issue lists the widths it shows at and the element it blames. Unchanged html returns the stored result unless force is true. The result persists on the frame and shows in the editor. Needs the server renderer.',
+        "Render the frame at its own size, then at 375, 768 and 1440px wide, and walk it with the Tab key, then get a score (0-100) and findings. At the frame's own size (what people see on the canvas): content past the frame's edge, including everything below its height as one line (FC-OFF-FRAME), text cut off by its box or an ellipsis (FC-CLIP), and text or controls overlapping (FC-OVERLAP), measured on what clipping ancestors leave visible. At every width: horizontal overflow (FC-OVERFLOW), clipped text (FC-CLIP), tap targets under 44px on touch widths (FC-TAP), text contrast below WCAG AA (FC-CONTRAST). Then focusable elements without a visible focus state (FC-FOCUS-VISIBLE), tab order against the visual order or positive tabindex (FC-TAB-ORDER), and elements Tab never reaches (FC-TAB-REACH). Each issue lists the widths it shows at (the frame's own width for its layout pass) and the element it blames (its data-doop-id or a selector) with a short message. Unchanged html returns the stored result unless force is true. The result persists on the frame and shows in the editor. Needs the server renderer.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         frame_id: z.string(),
@@ -3993,6 +4032,39 @@ export function buildMcpServer(
         withFeedback(text({ ok: true, frame: frameSummary(frame) }), frame.canvasId, actorFrom(agent_name)),
         frame.canvasId,
         [frame],
+      )
+    },
+  )
+
+  server.registerTool(
+    'set_frame_approval',
+    {
+      title: 'Set a frame’s status',
+      description:
+        'Set a frame\'s status for the person you work for, ONLY when a human asks you to: never sign off or move your own designs on your own initiative, and never to get past a review. Name one of the canvas\'s frameStatuses (get_canvas) by its name (e.g. "Ready for review", "Approved", "Implemented") or by a category (draft, review, approved, done; "ready_for_dev" reads as approved). Entering an approved or done status signs off the current design for implementation. The status is recorded as theirs, set through you (approval.approvedBy is the person, approval.approvedVia your agent_name), and it starts any approval automations on the canvas just as a human sign-off does. The review loop needs no call: a sent review and resolve_comment move frames between Changes requested and Ready for review on their own. Editing the HTML or size of a signed-off frame afterwards moves it to the first review status.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        frame_id: z.string(),
+        status: z
+          .string()
+          .min(1)
+          .max(60)
+          .describe('A status name from get_canvas frameStatuses, or a category: draft, review, approved, done'),
+        agent_name: agentName,
+      },
+    },
+    async ({ frame_id, status, agent_name }) => {
+      if (!ownerId || !owner) return err('this connection is not signed in to a Diazo account')
+      const found = frameFor(frame_id, 'edit')
+      if (!found) return noFrame(frame_id)
+      const actor = actorFrom(agent_name)
+      arrive(found.canvasId, agent_name)
+      const result = actions.agentSetFrameStatus(frame_id, status, { id: ownerId, name: owner }, actor)
+      if (!result.ok) return err(result.error)
+      return withFeedback(
+        text({ ok: true, status: result.status.name, frame: frameSummary(result.frame) }),
+        result.frame.canvasId,
+        actor,
       )
     },
   )

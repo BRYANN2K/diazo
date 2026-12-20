@@ -8,6 +8,7 @@ import { deleteFramesTracked } from '../lib/history'
 import { isStackLocked, setFramesHidden, setFramesLocked } from '../lib/layerEdits'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { setFramesApproval } from '../lib/frameApproval'
+import { isApproved } from '../../shared/frameStatuses'
 import { useFrameSaves } from '../lib/frameSaves'
 import { liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, hasLiveSnapshot, reloadLiveFrame, snapshotLiveFrame } from '../lib/liveFrame'
@@ -83,7 +84,7 @@ export function FrameContextMenu({
   const allReady = useStore((s) => {
     const ids = s.selectedIds.includes(frame.id) ? s.selectedIds : [frame.id]
     const group = s.canvas?.frames.filter((f) => ids.includes(f.id)) ?? [frame]
-    return group.every((f) => f.approval?.status === 'ready_for_dev')
+    return group.every((f) => isApproved(f.approval))
   })
   async function changeApproval() {
     setSavingApproval(true)

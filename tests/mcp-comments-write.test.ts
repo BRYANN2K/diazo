@@ -366,7 +366,11 @@ describe('element-comment write MCP tools', () => {
       })
       expect(isError).toBeFalsy()
       expect(parsed).toMatchObject({ ok: true, id: 'm1', alreadyResolved: false, resolvedBy: 'Claude' })
-      expect(resolveSpy).toHaveBeenCalledWith('m1', 'Claude')
+      /* the third argument credits a status move the resolve makes: the agent's owner, through the agent */
+      expect(resolveSpy).toHaveBeenCalledWith('m1', 'Claude', {
+        user: { id: 'owner-1', name: 'Test Owner' },
+        agent: expect.objectContaining({ kind: 'agent', name: 'Claude' }),
+      })
 
       find.mockReturnValue({ ...root, resolvedAt, resolvedBy: 'alice' })
       const again = await call(client, 'resolve_comment', {

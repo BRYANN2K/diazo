@@ -14,6 +14,13 @@ import { avatarUrl } from '../shared/avatar.ts'
 import { isBillingInterval, isWorkspaceActive } from '../shared/billing.ts'
 import type { BillingInterval, WorkspaceStatus } from '../shared/billing.ts'
 import { isWorkspaceRole } from '../shared/types.ts'
+import { parseFrameStatuses, type FrameStatus } from '../shared/frameStatuses.ts'
+import {
+  forgetFrameStatuses,
+  frameStatusesOf,
+  hasCustomFrameStatuses,
+  rememberFrameStatuses,
+} from './frameStatusLists.ts'
 import type {
   WorkspaceDetail,
   WorkspaceInvite,
@@ -49,6 +56,8 @@ export interface WorkspaceRecord {
   currentPeriodEnd: number | null
   cancelAtPeriodEnd: boolean
   billingEventAt: number | null
+  /** its frame statuses; null uses the defaults */
+  frameStatuses: FrameStatus[] | null
   createdAt: number
   updatedAt: number
 }
@@ -72,7 +81,10 @@ export async function hydrateWorkspaces(): Promise<void> {
   const [rows, memberRows] = await Promise.all([db.select().from(t.workspaces), db.select().from(t.workspaceMembers)])
   records.clear()
   members.clear()
+  forgetFrameStatuses()
   for (const r of rows) {
+    const frameStatuses = storedStatuses(r.frameStatuses)
+    if (frameStatuses) rememberFrameStatuses(r.id, frameStatuses)
     records.set(r.id, {
       id: r.id,
       name: r.name,
@@ -86,6 +98,7 @@ export async function hydrateWorkspaces(): Promise<void> {
       currentPeriodEnd: r.currentPeriodEnd,
       cancelAtPeriodEnd: r.cancelAtPeriodEnd,
       billingEventAt: r.billingEventAt,
+      frameStatuses,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
     })
@@ -94,6 +107,13 @@ export async function hydrateWorkspaces(): Promise<void> {
     if (!records.has(m.workspaceId) || !isWorkspaceRole(m.role)) continue
     membersOf(m.workspaceId).set(m.userId, { role: m.role, addedAt: m.addedAt })
   }
+}
+
+/** A stored list read back; one that no longer parses (hand-edited) is the defaults. */
+function storedStatuses(raw: unknown): FrameStatus[] | null {
+  if (raw == null) return null
+  const parsed = parseFrameStatuses(raw)
+  return typeof parsed === 'string' ? null : parsed
 }
 
 function membersOf(workspaceId: string): Map<string, Membership> {
@@ -170,6 +190,8 @@ export function summaryFor(ws: WorkspaceRecord, viewerId: string): WorkspaceSumm
     canvasCount: store.countWorkspaceCanvases(ws.id),
     ...(ws.currentPeriodEnd ? { currentPeriodEnd: ws.currentPeriodEnd } : {}),
     cancelAtPeriodEnd: ws.cancelAtPeriodEnd,
+    frameStatuses: frameStatusesOf(ws.id),
+    frameStatusesCustom: hasCustomFrameStatuses(ws.id),
     createdAt: ws.createdAt,
     updatedAt: ws.updatedAt,
   }
@@ -207,6 +229,7 @@ export function createWorkspace(name: string, ownerId: string): WorkspaceRecord 
     currentPeriodEnd: null,
     cancelAtPeriodEnd: false,
     billingEventAt: null,
+    frameStatuses: null,
     createdAt: now,
     updatedAt: now,
   }
@@ -220,6 +243,30 @@ export function createWorkspace(name: string, ownerId: string): WorkspaceRecord 
         .values({ workspaceId: ws.id, userId: ownerId, role: 'owner', addedBy: ownerId, addedAt: now })
     }),
   )
+  return ws
+}
+
+/* Who hears that a workspace's frame statuses changed: its open canvases,
+   through the room (registered at boot, server/index.ts). */
+let statusesChanged: (workspaceId: string) => void = () => {}
+
+export function onFrameStatusesChanged(listener: (workspaceId: string) => void) {
+  statusesChanged = listener
+}
+
+/** Set the workspace's frame statuses, or go back to the defaults (null).
+ *  Frames whose status is gone from the list read as the first status of
+ *  their category (shared/frameStatuses.ts), so nothing is rewritten. */
+export function setFrameStatuses(id: string, statuses: FrameStatus[] | null): WorkspaceRecord | undefined {
+  const ws = records.get(id)
+  if (!ws) return undefined
+  ws.frameStatuses = statuses
+  ws.updatedAt = Date.now()
+  rememberFrameStatuses(id, statuses)
+  swallow(
+    db.update(t.workspaces).set({ frameStatuses: statuses, updatedAt: ws.updatedAt }).where(eq(t.workspaces.id, id)),
+  )
+  statusesChanged(id)
   return ws
 }
 
@@ -591,6 +638,18 @@ workspacesRouter.patch('/:id', (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : ''
   if (!name) return res.status(400).json({ error: 'name required' })
   renameWorkspace(ws.id, name)
+  res.json(summaryFor(ws, req.user!.id))
+})
+
+/* The workspace's frame statuses: { statuses } replaces the list, { statuses:
+   null } goes back to the defaults. Admins only. */
+workspacesRouter.put('/:id/frame-statuses', (req, res) => {
+  const ws = requireWorkspace(req, res, req.params.id, 'admin')
+  if (!ws) return
+  const raw: unknown = req.body?.statuses
+  const statuses = raw === null ? null : parseFrameStatuses(raw)
+  if (typeof statuses === 'string') return res.status(400).json({ error: statuses })
+  setFrameStatuses(ws.id, statuses)
   res.json(summaryFor(ws, req.user!.id))
 })
 

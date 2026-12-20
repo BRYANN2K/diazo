@@ -18,6 +18,8 @@ export interface ProjectFile {
   canvas: string
   url?: string
   frames?: Record<string, PulledFile>
+  /** `diazo wait`: the newest review or comment it reported, by the server's clock (epoch ms) */
+  seenAt?: number
 }
 
 export interface Project {
@@ -61,6 +63,7 @@ export function readProjectFile(file: string): ProjectFile {
   if (typeof record.canvas !== 'string' || !record.canvas) throw new ProjectError(`${file} has no "canvas" id`)
   const project: ProjectFile = { canvas: record.canvas }
   if (typeof record.url === 'string') project.url = record.url
+  if (typeof record.seenAt === 'number' && Number.isFinite(record.seenAt)) project.seenAt = record.seenAt
   if (record.frames && typeof record.frames === 'object') {
     const frames: Record<string, PulledFile> = {}
     for (const [key, value] of Object.entries(record.frames as Record<string, unknown>)) {

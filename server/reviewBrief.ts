@@ -60,6 +60,27 @@ export function sentReviews(canvasId: string) {
     })
 }
 
+/** Each frame a review's marks are drawn over, with its status now (the
+ *  review loop moves it: Changes requested on send, Ready for review once
+ *  its last open mark is resolved). */
+export function reviewFrameStatuses(brief: ReviewBrief) {
+  const ids = [...new Set(brief.marks.flatMap((e) => (e.frame ? [e.frame] : [])))]
+  return ids.flatMap((id) => {
+    const frame = store.getFrame(id)
+    if (!frame) return []
+    const view = actions.frameStatusView(frame)
+    return [
+      {
+        id: frame.id,
+        name: frame.name,
+        status: view.status,
+        statusCategory: view.statusCategory,
+        openMarks: actions.openMarksOn(frame.canvasId, frame.id).length,
+      },
+    ]
+  })
+}
+
 export function reviewBrief(review: Review): ReviewBrief {
   const frames = new Map<string, BriefFrame>()
   for (const mark of actions.reviewMarks(review)) {

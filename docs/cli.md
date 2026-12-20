@@ -20,6 +20,7 @@ doop open [frame]               # the canvas (or one frame) in the browser
 doop find "OTP"                 # find_in_canvas on the linked canvas; --all for every canvas
 doop pull <frame> -o home.html  # the frame's HTML, its version recorded in .doop.json
 doop push home.html             # shows +/- lines, asks, then set_frame_html
+doop wait                       # blocks until a review is sent or a comment for an agent arrives
 doop mcp install                # claude, codex, devin; or name some; --dry-run
 doop config                     # where the URL and key come from (the key is never printed)
 ```
@@ -30,6 +31,15 @@ doop config                     # where the URL and key come from (the key is ne
 - `push` refuses when the frame changed on the canvas since the pull (`--force` replaces it
   anyway). The design it replaces stays in the frame's version history, and an approval is
   withdrawn, as with any HTML edit. With no terminal to answer, it needs `--yes`.
+- `wait` polls the linked canvas (`get_review` and `get_comments`, every `--interval` seconds,
+  3 by default) until a person sends a review or leaves a comment for an agent. It prints one
+  line, such as `review hirrssVDWw from Bryan: 2 marks (1 fix, 1 keep) on “Home”, “Pricing”`,
+  and exits 0; `--json` prints `{ type, summary, review | comments }` instead. It records what
+  it has seen as `seenAt` in the project file, so the next `wait` only wakes on something newer.
+  `--timeout <s>` (default 1800) ends a quiet wait with exit code 3 and a message on stderr. A
+  restarting server is waited out; a refused key stops it with exit code 1. The review loop it
+  starts: `wait`, then `get_review` with `claim: true`, fix, `check_frame`, `resolve_comment`.
+- Exit codes: 0 done, 1 failed, 2 bad usage, 3 `wait` timed out.
 - `mcp install` writes the `/mcp` URL only, as `claude mcp add`, `codex mcp add` and
   `devin mcp add` do: `~/.claude.json` (user scope), `~/.codex/config.toml` (`$CODEX_HOME`) and
   `~/.config/devin/mcp_config.json`. It shows each diff, asks, and backs the file up

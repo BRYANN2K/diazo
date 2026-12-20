@@ -5,6 +5,7 @@ import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import type { MarkColor, Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
+import type { FrameStatus } from '../../shared/frameStatuses'
 import type {
   ActivityItem,
   AgentTask,
@@ -236,6 +237,8 @@ interface State {
   setComponentLocal(id: string, component: import('../../shared/components').ComponentDef | null): void
   /** replace the open canvas's design tokens and themes (the room sends the whole list) */
   setTokensLocal(tokens: DesignToken[], themes: string[]): void
+  /** the canvas's workspace changed its frame statuses (shared/frameStatuses.ts) */
+  setFrameStatusesLocal(statuses: FrameStatus[]): void
   /** pin (reference set) or unpin (null) a Memory reference on the open canvas */
   setReferenceLocal(id: string, reference: MemoryReference | null): void
   setDecisions(decisions: DesignDecision[]): void
@@ -639,6 +642,7 @@ export const useStore = create<State>((set, get) => ({
       }
       return { canvas: { ...s.canvas, guidelines: docs } }
     }),
+  setFrameStatusesLocal: (frameStatuses) => set((s) => (s.canvas ? { canvas: { ...s.canvas, frameStatuses } } : {})),
   setTokensLocal: (tokens, themes) =>
     set((s) => (s.canvas ? { canvas: { ...s.canvas, tokens, tokenThemes: themes } } : {})),
   setReferenceLocal: (id, reference) =>

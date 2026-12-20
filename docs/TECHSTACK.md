@@ -478,8 +478,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `lazyFrameHtml.test.ts`, `lazyFrameHtmlHttp.test.ts` (a restart, then REST, the room, MCP and an
   idle drop).
 - Automations (`shared/automations.ts`, `server/automations.ts`) support schedules and
-  approval triggers scoped to one canvas. The five-second worker groups up to ten signed-off
-  frames per run. `automation_approvals` retains dispatch receipts independently of the
+  approval triggers scoped to one canvas. An approval trigger fires on the approved status
+  category only (`approvalCategory` in `shared/frameStatuses.ts`), so a move to done does not
+  start a run. The five-second worker groups up to ten signed-off frames per run. `automation_approvals` retains dispatch receipts independently of the
   pruned run log. Run state stores the approved source identities, frozen steps, current
   step, task ID, summaries and result links; database leases serialize execution. Agent tasks
   and their wait points commit together. The next step waits for completion, checks source

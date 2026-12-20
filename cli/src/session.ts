@@ -9,6 +9,18 @@ export interface Context {
   environment: Environment
   io: Io
   fetch?: FetchLike
+  /** the clock `wait` polls on; tests pass a fake one */
+  clock?: Clock
+}
+
+export interface Clock {
+  now: () => number
+  sleep: (ms: number) => Promise<void>
+}
+
+export const realClock: Clock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }
 
 export class CommandError extends Error {}
