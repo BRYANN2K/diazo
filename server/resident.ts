@@ -3073,16 +3073,51 @@ TOOLS.push({
     required: ['path'],
   },
 })
+/* screenshot_component is the resident's preview of MCP's get_component_preview */
+const SCREENSHOT_COMPONENT_SHAPE = { component: z.string().describe('Component name or id') }
 TOOLS.push({
   name: 'screenshot_component',
   description:
     'Render a component in every combination of its enum props and see it. Look at it after creating or changing a component.',
-  input_schema: {
-    type: 'object',
-    properties: { component: { type: 'string', description: 'Component name or id' } },
-    required: ['component'],
-  },
+  input_schema: zodToJsonSchema(z.object(SCREENSHOT_COMPONENT_SHAPE)) as Anthropic.Tool['input_schema'],
 })
+
+/**
+ * What a call is checked against, by tool: the zod shape MCP registers the same tool with (the component and
+ * design-library tools, and screenshot_component's own), keeping the parameters a shape does not list for the
+ * handler. The speech and Blender tools check their shared shape in their own runners (runSpeechTool,
+ * runBlenderTool); the tools with a hand-written JSON Schema have no zod shape and are not checked here.
+ */
+const CHECKED_PARAMETERS = new Map<string, z.AnyZodObject>(
+  [
+    ...COMPONENT_TOOLS,
+    ...DESIGN_LIBRARY_TOOLS,
+    { name: 'screenshot_component', shape: SCREENSHOT_COMPONENT_SHAPE },
+  ].map((tool) => [tool.name, z.object(tool.shape).passthrough()]),
+)
+
+/**
+ * A call's input checked against the parameters its model was shown, as an MCP call is before its handler runs:
+ * refused with what is wrong, or handed on as the check parsed it. An optional parameter given as null counts as
+ * not given, as the handlers read it before they were checked. Exported for tests.
+ */
+export function checkedInput(
+  name: string,
+  input: unknown,
+): { ok: true; input: unknown } | { ok: false; error: string } {
+  const parameters = CHECKED_PARAMETERS.get(name)
+  if (!parameters) return { ok: true, input }
+  const given: Record<string, unknown> = { ...(typeof input === 'object' && input !== null ? input : {}) }
+  const shape: z.ZodRawShape = parameters.shape
+  for (const [key, value] of Object.entries(given)) {
+    const field = shape[key]
+    if (value === null && field?.isOptional() && !field.isNullable()) delete given[key]
+  }
+  const checked = parameters.safeParse(given)
+  if (checked.success) return { ok: true, input: checked.data }
+  const issues = checked.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`)
+  return { ok: false, error: `Invalid arguments for ${name}: ${issues.join('; ')}` }
+}
 
 /* Reads inside the requester's linked local project — offered only when the
    run's payer has a repo_links row on this canvas (runAgent appends them to
@@ -3261,11 +3296,13 @@ async function readableFrame(
 
 /** Runs one tool call of the resident's loop. Exported for tests. */
 export async function execTool(
-  block: Anthropic.ToolUseBlockParam,
+  given: Anthropic.ToolUseBlockParam,
   canvasId: string,
   actor: ReturnType<typeof actions.resolveActor>,
   runState: RunState,
 ): Promise<Anthropic.ToolResultBlockParam> {
+  const checked = checkedInput(given.name, given.input)
+  const block = checked.ok ? { ...given, input: checked.input } : given
   const input = block.input as { frame_id: string } & Record<string, string>
   const fail = (msg: string): Anthropic.ToolResultBlockParam => ({
     type: 'tool_result',
@@ -3278,6 +3315,7 @@ export async function execTool(
     tool_use_id: block.id,
     content,
   })
+  if (!checked.ok) return fail(checked.error)
 
   try {
     switch (block.name) {

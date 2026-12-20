@@ -329,6 +329,17 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
 | #476 | Image placement at native size, HTTP upload-and-place endpoint.                         |
 | #457 | OpenCode in the Connect AI picker.                                                      |
 | #506 | External stylesheets synced into frames, with their `url()`s and fonts resolved.        |
+| #688 | Security: MCP OAuth asks for consent before the first code for a client.                |
+| #690 | An MCP connection finishes after an email sign-in.                                      |
+| #719 | Connected agents in Settings, and refresh-token rotation (from the PR's own commits).   |
+| #784 | The Diazo Agent's component and library tool calls are checked against MCP's shapes.    |
+| #449 | Auth rate limits read the client IP from a configured header.                           |
+| #280 | Security: the GitHub frame base href escapes the branch and directory.                  |
+| #871 | Hashed assets are cached as immutable.                                                  |
 
 Dropped: **#299** (older component library). Merging it would add a second component system next
 to upstream's.
+
+Partial: **#784** checks only the resident tools that already share a zod shape with MCP. Upstream
+also checks the 36 tools that **#782** moved into `server/agentToolShapes.ts`; Diazo has not taken
+that refactor, so its other resident tools keep their hand-written JSON Schema and are not checked.
