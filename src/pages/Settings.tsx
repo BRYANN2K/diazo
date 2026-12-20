@@ -10,6 +10,7 @@ import { AccountSettings } from '../components/AccountSettings'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { GeneralSettings } from '../components/GeneralSettings'
 import { AgentKeys } from '../components/AgentKeys'
+import { ConnectedAgents } from '../components/ConnectedAgents'
 import { Webhooks } from '../components/Webhooks'
 import { FontLibrary } from '../components/FontLibrary'
 import { AccountMenu } from '../components/DashShell'
@@ -244,7 +245,10 @@ export function Settings() {
           ) : pane === 'fonts' ? (
             <FontLibrary />
           ) : pane === 'keys' ? (
-            <AgentKeys />
+            <>
+              <AgentKeys />
+              <ConnectedAgents />
+            </>
           ) : pane === 'webhooks' ? (
             <Webhooks />
           ) : pane === 'account' ? (

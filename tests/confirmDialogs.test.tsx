@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AdminUser, AgentKeyInfo } from '../src/lib/api'
+import type { AdminUser, AgentKeyInfo, McpConnectionInfo } from '../src/lib/api'
 import type { WebhookInfo } from '../shared/webhooks'
 
 /* The destructive actions below used to gate on window.confirm, which the
@@ -13,6 +13,8 @@ import type { WebhookInfo } from '../shared/webhooks'
 const mocks = vi.hoisted(() => ({
   listAgentKeys: vi.fn(),
   deleteAgentKey: vi.fn(),
+  listMcpConnections: vi.fn(),
+  disconnectMcpClient: vi.fn(),
   listWebhooks: vi.fn(),
   rotateWebhookSecret: vi.fn(),
   deleteWebhook: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock('../src/lib/api', async (importOriginal) => {
       ...actual.api,
       listAgentKeys: mocks.listAgentKeys,
       deleteAgentKey: mocks.deleteAgentKey,
+      listMcpConnections: mocks.listMcpConnections,
+      disconnectMcpClient: mocks.disconnectMcpClient,
       listWebhooks: mocks.listWebhooks,
       rotateWebhookSecret: mocks.rotateWebhookSecret,
       deleteWebhook: mocks.deleteWebhook,
@@ -52,6 +56,7 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 })
 
 import { AgentKeys } from '../src/components/AgentKeys'
+import { ConnectedAgents } from '../src/components/ConnectedAgents'
 import { Webhooks } from '../src/components/Webhooks'
 import { Admin } from '../src/pages/Admin'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -78,6 +83,12 @@ async function mount(node: ReactNode) {
 }
 
 const key = (id: string, name: string): AgentKeyInfo => ({ id, name, start: 'dpk_abc', createdAt: 0, lastUsedAt: null })
+const connection = (clientId: string, name: string): McpConnectionInfo => ({
+  clientId,
+  name,
+  connectedAt: 0,
+  lastUsedAt: 0,
+})
 const hook = (id: string, url: string): WebhookInfo => ({
   id,
   url,
@@ -102,6 +113,7 @@ const user = (id: string, name: string, banned: boolean): AdminUser => ({
 beforeEach(() => {
   for (const fn of Object.values(mocks)) fn.mockReset()
   mocks.deleteAgentKey.mockResolvedValue({ ok: true })
+  mocks.disconnectMcpClient.mockResolvedValue({ ok: true })
   mocks.rotateWebhookSecret.mockResolvedValue({ secret: 'whsec_new' })
   mocks.deleteWebhook.mockResolvedValue({ ok: true })
   mocks.ban.mockResolvedValue({})
@@ -130,6 +142,32 @@ it('revokes an agent key only after the dialog is confirmed', async () => {
   expect(mocks.deleteAgentKey).toHaveBeenCalledWith('k2')
   expect(container.textContent).not.toContain('mastra')
   expect(container.textContent).toContain('ci')
+})
+
+it('lists connected agents and disconnects one only after the dialog is confirmed', async () => {
+  mocks.listMcpConnections.mockResolvedValue([connection('c1', 'Cursor'), connection('c2', 'Desk Agent')])
+  await mount(<ConnectedAgents />)
+  expect(container.textContent).toContain('Connected agents')
+  expect(container.textContent).toContain('Cursor')
+
+  await click('Disconnect Desk Agent')
+  expect(dialog()?.textContent).toContain('Disconnect “Desk Agent”?')
+  await click('Cancel', dialog()!)
+  expect(dialog()).toBeNull()
+  expect(mocks.disconnectMcpClient).not.toHaveBeenCalled()
+
+  await click('Disconnect Desk Agent')
+  await click('Disconnect', dialog()!)
+  expect(mocks.disconnectMcpClient).toHaveBeenCalledTimes(1)
+  expect(mocks.disconnectMcpClient).toHaveBeenCalledWith('c2')
+  expect(container.textContent).not.toContain('Desk Agent')
+  expect(container.textContent).toContain('Cursor')
+})
+
+it('says when no agent is connected', async () => {
+  mocks.listMcpConnections.mockResolvedValue([])
+  await mount(<ConnectedAgents />)
+  expect(container.textContent).toContain('None connected')
 })
 
 it('rotates a webhook secret only after the dialog is confirmed', async () => {
