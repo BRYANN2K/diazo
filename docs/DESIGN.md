@@ -49,15 +49,15 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 ## Typography
 
 - **Geist** (400 / 500 / 600) for the chrome and its headings (`--font-ui`, `--font-display`,
-  `--font-hero`), **Geist Mono** (400 / 500) for meta only: counts, timings, ids, sizes, key caps,
-  code, the jellyfish's ASCII (`--font-mono`). Self-hosted variable woff2 (latin + latin-ext) in
+  `--font-hero`), **Geist Mono** (400 / 500) for ids, sizes, key caps, code and the jellyfish's
+  ASCII (`--font-mono`); the editor's counts and timings are Geist with tabular numbers. Self-hosted variable woff2 (latin + latin-ext) in
   `src/assets/fonts` with their OFL licences; no Google Fonts request for the UI's own faces. Every
   stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
 - Rows and menu items stay 30px, chips 26px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`).
-- **The scale** has four sizes, 11 / 13 / 15 / 36. The `--text-*` role tokens resolve onto them
+- **The scale** has five sizes, 11 / 12 / 13 / 15 / 36. The `--text-*` role tokens resolve onto them
   (each carries its line height and tracking, so one class sets all three). `text-[Npx]` is for a
   one-off the scale cannot name.
 
@@ -65,6 +65,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   | -------------- | ---- | ----------------------------------------------------------- |
   | `text-micro`   | 11px | key caps, mono meta                                         |
   | `text-caption` | 11px | timestamps, counts, hints, badges, the line under a row     |
+  | `text-meta`    | 12px | the editor chrome's meta: task cards, frame names, the zoom |
   | `text-label`   | 13px | chrome labels, field labels, small buttons                  |
   | `text-body`    | 13px | the chrome's voice: rail rows, buttons, chips, menus, lists |
   | `text-copy`    | 13px | prose inside cards and dialogs (looser leading)             |
@@ -74,7 +75,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   | `text-display` | 36px | the display line, the home greeting                         |
 
 - **Weights**: 400 for text, 500 for labels, buttons, titles and the display line, 600 for badges.
-- Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px, and
+- Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px (18px on the editor bar's tools), and
   nowhere else. No arrows in the UI (abyss.md, rule 4): no arrow icon in a button or link, no
   arrow character (`→`, `↗`, `->`…) in JSX or a catalogue string; chevrons for dropdowns, trees and
   previous / next only. ESLint holds all of `src` to it (`no-restricted-imports` on lucide's arrow,

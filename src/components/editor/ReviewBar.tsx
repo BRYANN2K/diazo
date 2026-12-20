@@ -12,6 +12,7 @@ import { Toolbar, ToolbarButton } from '../ui/toolbar'
 import { Tooltip } from '../ui/tooltip'
 import { Kbd } from '../ui/kbd'
 import { EraserIcon, XIcon } from '../ui/icons'
+import { BarSeparator, barButton, barSurface } from './barParts'
 
 /* Review Ink in the bar (approved mockup 07): while the Mark tool is on, the
    bar is the review's own: Fix, Keep and Idea (the ink colours, 1 2 3) with
@@ -72,14 +73,8 @@ export function ReviewBar({ className }: { className?: string }) {
   return (
     <div data-review-panel="" data-ink-ui="" className="relative flex flex-col items-center">
       <ReviewHint failed={state === 'failed'} needsEdit={!canSend} />
-      <Toolbar
-        aria-label={t('editor.reviewBar')}
-        className={cn(
-          'glass pointer-events-auto h-[60px] max-w-[calc(100vw-16px)] gap-1 overflow-x-auto rounded-pill p-2 [scrollbar-width:none]',
-          className,
-        )}
-      >
-        <div role="radiogroup" aria-label={t('ink.colorsLabel')} className="flex flex-none items-center gap-1">
+      <Toolbar aria-label={t('editor.reviewBar')} className={cn(barSurface, className)}>
+        <div role="radiogroup" aria-label={t('ink.colorsLabel')} className="flex flex-none items-center gap-0.5">
           {MARK_INTENTS.map((intent, i) => {
             const checked = color === COLOR_OF_INTENT[intent]
             return (
@@ -92,25 +87,25 @@ export function ReviewBar({ className }: { className?: string }) {
                   data-intent={intent}
                   onClick={() => useStore.getState().setMarkColor(COLOR_OF_INTENT[intent])}
                   className={cn(
-                    'press h-11 flex-none gap-2.5 rounded-pill pr-4 pl-4 text-heading font-medium text-ink-2 transition-colors duration-fast hover:text-ink aria-checked:text-ink',
+                    'press h-9 flex-none gap-2 rounded-pill px-3 text-body font-medium text-ink-2 transition-colors duration-fast hover:text-ink aria-checked:text-ink',
                     INTENT_RING[intent],
                   )}
                 >
-                  <span aria-hidden className={cn('size-2.5 rounded-pill', INTENT_DOT[intent])} />
+                  <span aria-hidden className={cn('size-2 rounded-pill', INTENT_DOT[intent])} />
                   {t(INTENT_LABEL[intent])}
-                  <span className="font-mono text-caption text-ink-3">{count(intent)}</span>
+                  <span className="text-meta text-ink-2 tabular-nums">{count(intent)}</span>
                 </Pressable>
               </Tooltip>
             )
           })}
         </div>
-        <span aria-hidden className="mx-1.5 h-[22px] w-px flex-none bg-line" />
+        <BarSeparator />
         <Tooltip label={t('editor.reviewErase')} side="top">
           <span className="inline-flex">
             <ToolbarButton
               aria-label={t('editor.reviewErase')}
               disabled={!last}
-              className="size-11 min-h-11 min-w-11 rounded-pill text-ink-2 hover:bg-well hover:text-ink disabled:opacity-45 sm:size-11 [&_svg]:size-5"
+              className={cn(barButton, 'hover:bg-well disabled:opacity-45')}
               onClick={() => {
                 if (last) api.deleteMark(last.id).catch(() => setState('failed'))
               }}
@@ -119,22 +114,22 @@ export function ReviewBar({ className }: { className?: string }) {
             </ToolbarButton>
           </span>
         </Tooltip>
-        <span aria-hidden className="mx-1.5 h-[22px] w-px flex-none bg-line" />
+        <BarSeparator />
         <Button
           variant="bare"
           data-send-review=""
           disabled={!draft || !canSend || marks.length === 0 || state === 'sending'}
-          className="press h-11 flex-none gap-2.5 rounded-pill bg-action pr-4 pl-5 text-heading font-medium text-on-action hover:bg-action hover:text-on-action"
+          className="press h-9 flex-none gap-2 rounded-pill bg-action px-3.5 text-body font-medium text-on-action hover:bg-action hover:text-on-action"
           onClick={send}
         >
           {state === 'sending' ? t('ink.sending') : t('ink.sendReview')}
-          <span className="font-mono text-caption">{marks.length}</span>
+          <span className="text-meta tabular-nums">{marks.length}</span>
         </Button>
         <Tooltip label={<span className="flex items-center gap-2">{t('editor.reviewClose')}</span>} side="top">
           <span className="inline-flex">
             <ToolbarButton
               aria-label={t('editor.reviewClose')}
-              className="size-11 min-h-11 min-w-11 rounded-pill text-ink-2 hover:bg-well hover:text-ink sm:size-11 [&_svg]:size-5"
+              className={cn(barButton, 'hover:bg-well')}
               onClick={() => useStore.getState().setTool('select')}
             >
               <XIcon />
@@ -152,9 +147,9 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
   return (
     <p
       data-review-hint=""
-      className="glass pointer-events-auto absolute bottom-full mb-3 flex h-9 w-max max-w-[calc(100vw-16px)] items-center gap-2 rounded-pill px-3.5 text-body text-ink-2 max-sm:hidden"
+      className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-pill px-3 text-meta text-ink-2 max-sm:hidden"
     >
-      <span aria-hidden className="size-2 flex-none rounded-pill bg-fix" />
+      <span aria-hidden className="size-1.5 flex-none rounded-pill bg-fix" />
       {failed ? (
         <span className="text-danger">{t('ink.sendFailed')}</span>
       ) : needsEdit ? (

@@ -8,7 +8,7 @@ import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter } from '../lib/keys'
 import { isCanvasElement } from '../lib/drawing'
-import { isResidentLimit } from './TeamAllowance'
+import { autosize, reportLimit } from '../lib/agentUi'
 import { refreshLocalRepo, useLocalRepo } from '../lib/localRepo'
 import { ModelPicker } from './ModelPicker'
 import { DiazoAgentMark } from './Logo'
@@ -30,7 +30,6 @@ import { Card } from './ui/card'
 import { Badge } from './ui/badge'
 import { Avatar } from './ui/avatar'
 import { Chip } from './ui/chip'
-import { Kbd } from './ui/kbd'
 import { StatusLabel } from './ui/status-label'
 import { Note } from './ui/note'
 import {
@@ -57,26 +56,11 @@ const GROUP_WINDOW_MS = 5 * 60_000
 /** the conversation's reading width when the panel is docked wide */
 const COLUMN = 'mx-auto w-full max-w-[640px]'
 
-/* feedback and plan launches are metered like any other resident task — a
-   403 means the free tier ran out, so raise the connect wall */
 /** The composer's model pick rides on every ask, like a prompt-bar card's,
  *  so the chat answers on what the picker beside the send button shows. */
 function runnerArg() {
   const runner = currentRunnerPick()
   return runner ? { runner } : {}
-}
-
-function reportLimit(err: unknown) {
-  if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-  else console.error(err)
-}
-
-/** Size the field to its draft, up to MAX_COMPOSER_LINES. */
-function autosize(ta: HTMLTextAreaElement) {
-  ta.style.height = 'auto'
-  if (!ta.scrollHeight) return
-  const line = parseFloat(getComputedStyle(ta).lineHeight) || 20
-  ta.style.height = `${Math.min(ta.scrollHeight, Math.round(line * MAX_COMPOSER_LINES))}px`
 }
 
 function atEnd(el: HTMLElement) {
@@ -857,7 +841,7 @@ function ChatComposer({
   }
 
   useLayoutEffect(() => {
-    if (inputRef.current) autosize(inputRef.current)
+    if (inputRef.current) autosize(inputRef.current, MAX_COMPOSER_LINES)
   }, [text])
 
   /* Reply on a thread, or a picked suggestion, puts the keyboard here */
@@ -965,22 +949,17 @@ function ChatComposer({
           {canEdit && <SkillMenu disabled={sending} onPick={pickSkill} />}
           {canEdit && <ModelPicker disabled={sending} />}
           <span className="flex-1" />
-          {ready && (
-            <span aria-hidden className="flex flex-none items-center gap-1 pr-1 text-caption text-ink-faint">
-              <Kbd>↩</Kbd>
-            </span>
-          )}
-          {/* the one blue action of the composer, in words (Abyss: no arrow
-              send button); at rest a quiet well, not a dimmed blue */}
+          {/* a word, not an arrow (Abyss rule 4); ↩ sends, ⇧↩ breaks the line */}
           <Button
             variant="action"
-            size="md"
+            size="sm"
             type="submit"
+            data-composer-send=""
             aria-label={sending ? t('panels.chatSending') : t('panels.chatSend')}
             title={t('panels.chatSendTitle')}
             disabled={!ready}
             className={cn(
-              'rounded-full px-3.5 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+              'h-7 rounded-pill px-3 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
               sending && 'animate-pulse',
             )}
           >

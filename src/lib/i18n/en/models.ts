@@ -54,6 +54,12 @@ export const models = {
   effortHighBlurb: 'More thinking per turn — for layouts that have to be right',
   effortXhighBlurb: 'The most thinking, and the slowest and priciest turns',
   effortServerDefault: 'The server’s default',
+  effortLowHint: 'quick edits',
+  effortMediumHint: 'everyday work',
+  effortHighHint: 'careful layouts',
+  effortXhighHint: 'deepest, slowest',
+  effortMaxHint: 'everything it has',
+  effortDefaultHint: 'its own setting',
 
   /* ModelAccount */
   signInIncomplete: 'That sign-in did not complete',

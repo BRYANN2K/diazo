@@ -10,6 +10,7 @@ import { Note } from './ui/note'
 import { Tooltip } from './ui/tooltip'
 import { DiazoMark } from './Logo'
 import { AttachmentIcon, DuelIcon, FrameIcon, XIcon } from './ui/icons'
+import { autosize } from '../lib/agentUi'
 import { ModelPicker } from './ModelPicker'
 import { DuelDialog } from './DuelDialog'
 import { currentRunnerPick, useRunnerPick } from '../lib/runnerPick'
@@ -184,14 +185,6 @@ async function sendPrompt(args: {
   }
 }
 
-/** Size the field to its draft, up to MAX_COMPOSER_LINES. */
-function autosize(ta: HTMLTextAreaElement) {
-  ta.style.height = 'auto'
-  if (!ta.scrollHeight) return // not laid out (hidden, or a DOM without layout)
-  const line = parseFloat(getComputedStyle(ta).lineHeight) || 20
-  ta.style.height = `${Math.min(ta.scrollHeight, Math.round(line * MAX_COMPOSER_LINES))}px`
-}
-
 interface Attachment {
   file: File
   /** object URL for the thumbnail, revoked on removal/submit */
@@ -255,7 +248,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   }, [canvasId, hydrateDraft])
 
   useLayoutEffect(() => {
-    if (inputRef.current) autosize(inputRef.current)
+    if (inputRef.current) autosize(inputRef.current, MAX_COMPOSER_LINES)
   }, [text])
 
   /* ⌘/: the page has opened the panel on this tab — take the keyboard. The
@@ -457,7 +450,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           <Button
             variant="ghost"
             size="sm"
-            className="h-[26px] flex-none rounded-pill px-[9px] text-label text-ink-2 shadow-ring hover:text-ink @max-[300px]/foot:px-[6px]"
+            className="h-7 flex-none rounded-pill px-2.5 text-label text-ink-2 shadow-ring hover:text-ink @max-[300px]/foot:px-[7px]"
             title={t('duel.openTitle')}
             disabled={busy}
             onClick={() => setDuelOpen(true)}
@@ -477,23 +470,24 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
               tabIndex={busy || !text.trim() ? 0 : -1}
               aria-label={meter ?? undefined}
             >
+              {/* a word, not an arrow (Abyss rule 4): blue once there is text */}
               <Button
                 variant="action"
-                size="md"
+                size="sm"
+                data-composer-send=""
                 className={cn(
-                  'rounded-full px-3.5 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
-                  busy &&
-                    'size-[30px] px-0 disabled:bg-ink shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)] disabled:shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
+                  'h-7 rounded-pill px-3 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+                  busy && 'disabled:text-ink-2',
                 )}
                 type="submit"
                 aria-label={t('panels.promptSend')}
                 disabled={busy || !text.trim()}
               >
                 {busy ? (
-                  <span
-                    aria-hidden
-                    className="size-2.5 rounded-[2px] bg-on-ink animate-[stop-in_320ms_var(--spring-snap)_both]"
-                  />
+                  <>
+                    <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-life" />
+                    {t('panels.chatSending')}
+                  </>
                 ) : (
                   t('panels.promptSend')
                 )}

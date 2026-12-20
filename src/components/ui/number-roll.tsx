@@ -18,7 +18,8 @@ function NumberRoll({
 }: Omit<React.ComponentProps<'span'>, 'children'> & {
   /** the formatted value ("$0.497", "12,480 tokens") */
   value: string
-  /** sm 13px in rows and meters, lg 28px for Usage totals */
+  /** sm 13px in rows, meters and the Usage total (the editor chrome stays at
+   *  13px); lg 28px for a total shown outside the editor */
   size?: 'sm' | 'lg'
 }) {
   /* the value shown before this one, kept from the last change (the

@@ -30,17 +30,18 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
-- **Abyss editor shell** — the canvas comes first: no side panel opens by default. One quiet top
-  line (the Diazo mark's menu with Home, Settings, help and shortcuts, the canvas name, the page
-  switcher, a Layers toggle, presence, Play, Share) and one glass bar at the bottom centre: Talk
-  and Ask, Select, Hand, Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo,
-  the vector path and zoom tools, Import, Export, Motion, find, history, canvas info, the agent
-  views). Talk is dictation through the browser's speech recognition (`useDictation`, hidden
+- **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two glass
+  islands at the top, so no chrome sits on a frame (left: the Diazo mark's menu with Home,
+  Settings, help and shortcuts, the canvas name, the page switcher, a Layers toggle; right:
+  presence, Play, Share) and one 44px glass bar at the bottom centre: Talk and Ask, Select, Hand,
+  Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
+  tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
+  info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk is dictation through the browser's speech recognition (`useDictation`, hidden
   where there is none) into Ask, the agent composer rising from the bar in place of the right
   chat panel. Agent tasks are glass cards above the bar (two, then "n more"); Layers is summoned
   (toggle or L) and the Inspector follows the selection, both as glass islands. Frame names carry
-  a status dot, with their tags on hover, selection or in review; the zoom level is quiet text in
-  the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
+  a status dot, with their tags on hover, selection or in review; the zoom level is a small glass
+  pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review, and each note sits beside its mark ([design/abyss.md](design/abyss.md)).
 - **Abyss dialogs** — every dialog, sheet and confirm shares one glass language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus

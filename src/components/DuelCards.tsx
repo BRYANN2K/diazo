@@ -5,16 +5,11 @@ import { api, errorMessage } from '../lib/api'
 import { useStore } from '../lib/store'
 import { effortLabel } from '../lib/effortLabels'
 import { useT } from '../lib/i18n'
+import { formatDuration } from '../lib/agentUi'
 import { FramePreview } from './FramePreview'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ListSection } from './ui/list'
-
-function elapsed(ms: number | undefined): string {
-  if (ms === undefined) return '—'
-  const s = Math.max(0, Math.round(ms / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`
-}
 
 /** The open model duels of this canvas, one comparison card each: every
  *  entry's render, cost, time and lint score side by side, and the button
@@ -91,7 +86,7 @@ function DuelCard({
             <span className="text-caption text-ink-faint">
               {[
                 formatCost(entry.costUsd),
-                elapsed(entry.durationMs),
+                entry.durationMs === undefined ? '—' : formatDuration(entry.durationMs),
                 entry.runner.effort ? effortLabel(entry.runner.effort, undefined, t) : '',
                 entry.lintScore !== undefined ? t('duel.lint', { score: entry.lintScore }) : '',
               ]
