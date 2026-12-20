@@ -13,7 +13,8 @@ import { Callout } from '../components/ui/callout'
 import { Skeleton } from '../components/ui/skeleton'
 import { Toast } from '../components/ui/toast'
 import { ConfirmDialog } from '../components/ui/alert-dialog'
-import { DashContent, DashHeader, DashLayout, DashMain, DashTitle } from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader } from '../components/ui/page'
 import { t as translate, useT } from '../lib/i18n'
 
 /** Meta plus every registered extension — what the disconnect dialog names. */
@@ -108,25 +109,21 @@ export function Integrations() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="integrations" canvases={canvases} />
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare">
-          <span className="flex-1" />
-        </DashHeader>
+      <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <PageHeader title={t('rail.integrations')} />
 
-        <DashContent className="pt-2 md:pt-3">
-          <DashTitle className="mb-5">{t('rail.integrations')}</DashTitle>
-
+        <PageBody width="settings" className="pt-3">
           {notice && (
-            <Callout tone={notice.tone} className="mb-4 max-w-[720px]">
+            <Callout tone={notice.tone} className="mb-5 max-w-[720px]">
               {notice.text}
             </Callout>
           )}
 
-          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="flex max-w-[880px] flex-col">
             {!meta || !status ? (
               <>
-                <Skeleton shape="card" />
-                <Skeleton shape="card" />
+                <Skeleton shape="row" />
+                <Skeleton index={1} shape="row" />
               </>
             ) : (
               <>
@@ -208,14 +205,14 @@ export function Integrations() {
                   }
                 >
                   {meta.connected && meta.expiresAt && meta.expiresAt < soon && (
-                    <p className="text-caption text-accent-ink">{t('automations.metaExpiresSoon')}</p>
+                    <p className="text-caption text-danger">{t('automations.metaExpiresSoon')}</p>
                   )}
-                  {!meta.enabled && <p className="text-caption text-ink-faint">{t('automations.metaNotConfigured')}</p>}
+                  {!meta.enabled && <p className="text-caption text-ink-3">{t('automations.metaNotConfigured')}</p>}
                 </IntegrationCard>
               </>
             )}
           </div>
-        </DashContent>
+        </PageBody>
       </DashMain>
       <ConfirmDialog
         open={!!confirmDisconnect}

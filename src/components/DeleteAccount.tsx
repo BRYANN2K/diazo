@@ -61,7 +61,7 @@ export function DeleteAccountCard() {
       <CardRow
         label={t('account.deleteRow')}
         action={
-          <Button size="sm" variant="danger" disabled={checking} onClick={() => void begin()}>
+          <Button size="sm" disabled={checking} onClick={() => void begin()}>
             {t('account.deleteButton')}
           </Button>
         }

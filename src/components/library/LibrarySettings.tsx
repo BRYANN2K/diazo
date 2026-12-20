@@ -120,7 +120,7 @@ export function LibrarySettings({ detail, onChanged }: { detail: LibraryDetail; 
         <CardRow
           label={t('library.stopLabel')}
           action={
-            <Button size="sm" variant="danger" onClick={() => setConfirming(true)}>
+            <Button size="sm" onClick={() => setConfirming(true)}>
               {t('library.stop')}
             </Button>
           }

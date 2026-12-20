@@ -19,7 +19,7 @@ const badgeVariants = cva(
         /* neutral: counts, Default */
         default: 'bg-well text-ink-2',
         /* selected, You */
-        signal: 'bg-signal-wash text-signal',
+        signal: 'bg-signal-wash text-action-ink',
         /* Writing, Queued for Orca, agent-made */
         agent: cn('bg-agent-wash text-agent-ink before:bg-agent', dot),
         /* Connected, Passed */
@@ -28,7 +28,7 @@ const badgeVariants = cva(
         caution: 'bg-[color-mix(in_srgb,var(--caution)_22%,transparent)] text-caution-ink',
         /* Failed: always with its text */
         danger: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
-        admin: 'bg-signal-wash text-signal',
+        admin: 'bg-signal-wash text-action-ink',
         banned: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
         accent: 'bg-danger-wash text-danger',
         outline: 'bg-transparent text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]',

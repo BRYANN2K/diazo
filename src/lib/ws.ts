@@ -26,6 +26,7 @@ export function connect(canvasId: string, guest = false) {
   /* a fresh attempt for a (possibly different) id — any not-found from a
      previous canvas must not leak into this one */
   useStore.getState().setCanvasNotFound(false)
+  useStore.getState().setCanvasForbidden(false)
   stopLoading?.()
   stopLoading = watchOpenPage()
   open()
@@ -139,9 +140,11 @@ function open() {
       return
     }
     if (ev.code === 4403) {
-      /* the owner locked this canvas — retrying would loop forever */
+      /* the owner locked this canvas, or it was never shared with this
+         account — retrying would loop forever. CanvasPage says so and offers
+         the way back to Home. */
       currentCanvasId = null
-      location.href = '/'
+      useStore.getState().setCanvasForbidden(true)
       return
     }
     if (ev.code === 4404) {

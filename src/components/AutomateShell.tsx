@@ -87,7 +87,7 @@ export function StepChain({
   ]
   steps.forEach((s, i) => {
     if (s.type === 'pull')
-      marks.push(<PullMark key={`p${i}`} provider={s.provider} size={size} className="border border-line bg-surface" />)
+      marks.push(<PullMark key={`p${i}`} provider={s.provider} size={size} className="bg-surface shadow-ring" />)
     else if (s.type === 'slack' || s.type === 'linear')
       marks.push(<PullMark key={`d${i}`} provider={s.type} size={size} />)
     else if (s.type === 'agent')

@@ -33,9 +33,9 @@ import {
  *  connected but switched off (its credential kept). */
 export type ConnectionState = 'none' | 'on' | 'off'
 
-/** One of the lists, as a card with its heading inside (Settings · Diazo
- *  Agent): `grid` lays the rows out as tiles, the way "Add an agent" offers
- *  the providers not connected yet. */
+/** One of the lists (Settings · Diazo Agent): a quiet heading, then calm
+ *  hairline rows with no box around them (Abyss). `grid` sets the rows in
+ *  columns, the way "Add an agent" offers the providers not connected yet. */
 export function ConnectionSection({
   title,
   caption,
@@ -50,46 +50,41 @@ export function ConnectionSection({
   children: ReactNode
 }) {
   return (
-    <section aria-label={title} className={cn('max-w-[1000px]', className)}>
-      <div className="overflow-hidden rounded-panel bg-paper shadow-ring">
-        <header className="flex items-baseline gap-2 border-b border-line px-4 py-3">
-          <h3 className="text-body font-semibold">{title}</h3>
-          {caption && <span className="truncate text-caption text-ink-3">{caption}</span>}
-        </header>
-        <div
-          role="list"
-          data-layout={layout}
-          className={cn(
-            'group/conn',
-            layout === 'grid' && 'grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3 stagger-children',
-          )}
-        >
-          {children}
-        </div>
+    <section aria-label={title} className={cn('max-w-[880px]', className)}>
+      <header className="flex items-baseline gap-3 pb-3">
+        <h3 className="text-heading font-medium text-ink">{title}</h3>
+        {caption && <span className="truncate text-caption text-ink-3">{caption}</span>}
+      </header>
+      <div
+        role="list"
+        data-layout={layout}
+        className={cn('group/conn', layout === 'grid' && 'grid grid-cols-1 gap-x-8 sm:grid-cols-2')}
+      >
+        {children}
       </div>
     </section>
   )
 }
 
 /* tile · name and line · controls, then whatever opens under the row */
-const rowClass = 'border-b border-line-soft last:border-b-0'
-const rowLine = 'flex items-center gap-[14px] px-4 py-3 max-md:flex-wrap max-md:gap-y-2'
+const rowClass = 'border-t border-line-soft'
+const rowLine = 'flex min-h-[60px] items-center gap-[14px] py-2.5 max-md:flex-wrap max-md:gap-y-2'
 
 function RowName({ name, sub, badges }: { name: string; sub?: ReactNode; badges?: ReactNode }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-2">
-        <span className="truncate text-copy font-medium">{name}</span>
+        <span className="truncate text-body font-medium text-ink">{name}</span>
         {badges}
       </div>
-      {sub && <div className="truncate text-label text-ink-faint">{sub}</div>}
+      {sub && <div className="truncate text-caption text-ink-3">{sub}</div>}
     </div>
   )
 }
 
 /** What opens under a row, indented to its name. */
 function RowPanel({ children }: { children: ReactNode }) {
-  return <div className="pb-[14px] pl-[66px] pr-4 text-label text-ink-soft max-md:pl-4">{children}</div>
+  return <div className="pb-[14px] pl-[54px] text-label text-ink-2 max-md:pl-0">{children}</div>
 }
 
 /** A connected provider. */
@@ -173,9 +168,7 @@ export function ConnectionRow({
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-accent-ink data-[highlighted]:text-accent-ink" onSelect={onDisconnect}>
-              {t('models.disconnect')}
-            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onDisconnect}>{t('models.disconnect')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -218,20 +211,8 @@ export function AvailableRow({
   open?: boolean
 }) {
   return (
-    <div
-      role="listitem"
-      className={cn(
-        rowClass,
-        'group-data-[layout=grid]/conn:rounded-card group-data-[layout=grid]/conn:border-b-0 group-data-[layout=grid]/conn:bg-surface group-data-[layout=grid]/conn:shadow-ring',
-        open && panel && 'bg-well group-data-[layout=grid]/conn:col-span-full',
-      )}
-    >
-      <div
-        className={cn(
-          rowLine,
-          'group-data-[layout=grid]/conn:gap-3 group-data-[layout=grid]/conn:px-3 group-data-[layout=grid]/conn:py-2.5',
-        )}
-      >
+    <div role="listitem" className={cn(rowClass, open && panel && 'group-data-[layout=grid]/conn:col-span-full')}>
+      <div className={cn(rowLine, 'group-data-[layout=grid]/conn:gap-3')}>
         <span aria-hidden className="flex-none">
           {mark}
         </span>

@@ -63,7 +63,7 @@ export function ReferenceLibraryCard() {
         <CardTitle>{t('settings.libraryTitle')}</CardTitle>
         <CardDescription>{t('settings.libraryDescription')}</CardDescription>
       </CardHeader>
-      <div className="px-4 pb-5 pt-4 sm:px-[22px]">
+      <div className="pb-2 pt-1">
         {canvases.length === 0 ? (
           <p className="text-body text-ink-faint">{t('settings.libraryNoCanvases')}</p>
         ) : (
@@ -75,7 +75,7 @@ export function ReferenceLibraryCard() {
                 <li key={c.id}>
                   <label
                     className={cn(
-                      'relative flex cursor-pointer items-center gap-2.5 rounded-control px-1.5 py-1.5 hover:bg-paper-deep',
+                      'relative -mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-row px-1.5 py-1.5 transition-colors duration-fast hover:bg-well',
                       disabled && 'cursor-default opacity-60',
                     )}
                   >

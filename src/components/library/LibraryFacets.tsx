@@ -1,10 +1,12 @@
 import type { LibraryFacet } from '../../../shared/library'
 import { useT } from '../../lib/i18n'
+import { cn } from '@/lib/utils'
 import { DashNavItem, DashSectionLabel } from '../ui/dash'
-import { ToggleChipGroup, ToggleChipItem } from '../ui/toggle-chip'
+import { Pressable } from '../ui/pressable'
 
-/** The gallery's left column: kinds as chips, then the categories with their
- *  family counts. The empty value is "all". */
+/** The gallery's left column: kinds as quiet text filters (Home's scope
+ *  style: colour says which is on), then the categories with their family
+ *  counts. The empty value is "all". */
 export function LibraryFacets({
   kinds,
   categories,
@@ -22,27 +24,36 @@ export function LibraryFacets({
 }) {
   const t = useT()
   return (
-    <aside className="flex w-56 flex-none flex-col gap-3" aria-label={t('library.facets')}>
+    <aside className="flex w-52 flex-none flex-col gap-2 max-md:w-full" aria-label={t('library.facets')}>
       {kinds.length > 0 && (
-        <ToggleChipGroup
-          className="gap-1"
+        <div
+          role="group"
           aria-label={t('library.kinds')}
-          value={kind || 'all'}
-          onValueChange={(next) => onKind(next === 'all' ? '' : next)}
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-[11px]"
         >
-          <ToggleChipItem size="sm" value="all">
-            {t('library.allKinds')}
-          </ToggleChipItem>
-          {kinds.map((k) => (
-            <ToggleChipItem key={k.value} size="sm" value={k.value}>
+          {[{ value: '', label: t('library.allKinds') }, ...kinds].map((k) => (
+            <Pressable
+              key={k.value || 'all'}
+              layout="inline"
+              focus="ring"
+              aria-pressed={kind === k.value}
+              className={cn(
+                'h-7 whitespace-nowrap rounded-row text-body transition-colors duration-fast',
+                kind === k.value ? 'text-ink' : 'text-ink-2 hover:text-ink',
+              )}
+              onClick={() => onKind(k.value)}
+            >
               {k.label}
-            </ToggleChipItem>
+            </Pressable>
           ))}
-        </ToggleChipGroup>
+        </div>
       )}
       <div>
         <DashSectionLabel density="rail">{t('library.categories')}</DashSectionLabel>
-        <nav className="flex flex-col gap-0.5" data-testid="library-categories-nav">
+        <nav
+          className="flex flex-col gap-0.5 max-md:flex-row max-md:overflow-x-auto"
+          data-testid="library-categories-nav"
+        >
           <DashNavItem density="rail" active={!category} onClick={() => onCategory('')}>
             {t('library.allCategories')}
           </DashNavItem>

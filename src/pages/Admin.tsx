@@ -9,39 +9,20 @@ import {
 } from '../lib/api'
 import { navigate } from '../App'
 import { timeAgo } from '../lib/time'
-import { railLayout } from '../components/AppRail'
-import { AccountMenu } from '../components/DashShell'
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  GridIcon,
-  LockIcon,
-  MessageSquareIcon,
-  UsersIcon,
-} from '../components/ui/icons'
+import { AppRail, railLayout } from '../components/AppRail'
 import { SignInSettings } from '../components/SignInSettings'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Button } from '../components/ui/button'
+import { Pressable } from '../components/ui/pressable'
 import { ConfirmDialog } from '../components/ui/alert-dialog'
 import { Badge } from '../components/ui/badge'
-import { ToggleChipGroup, ToggleChipItem } from '../components/ui/toggle-chip'
 import type { AgentFeedbackKind } from '../../shared/agentFeedback'
 import { SearchField } from '../components/ui/search-field'
 import { MetaLine, Tile, TileBody, TileCover } from '../components/ui/tile'
 import { Skeleton } from '../components/ui/skeleton'
 import { FramePreview } from '../components/FramePreview'
-import {
-  DashContent,
-  DashHeader,
-  DashLayout,
-  DashMain,
-  DashNavItem,
-  DashSectionLabel,
-  DashSidebar,
-  DashSidebarBrand,
-  DashSubtitle,
-  DashTitle,
-} from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader, PageState, PageTab, PageTabs } from '../components/ui/page'
+import { cn } from '@/lib/utils'
 import type { LinkAccess } from '../../shared/canvasRole'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
@@ -75,8 +56,9 @@ const SEARCH_LABEL: Partial<Record<Tab, PlainMessageKey>> = {
  * read-only, 15-minute) session as its owner rather than granting admins a
  * privileged read path through the canvas gate.
  *
- * Its own screen, like Settings: a rail of its panes and the way back,
- * rather than the app rail with the instance tacked on under everything else.
+ * It wears the shell every secondary page wears (Abyss): the slim rail, a
+ * quiet title with the instance's counts, its panes as text tabs, and the
+ * search in the header while a pane is a list.
  */
 export function Admin() {
   const t = useT()
@@ -124,15 +106,20 @@ export function Admin() {
 
   if (denied) {
     return (
-      <div className="h-full overflow-y-auto [background:radial-gradient(circle,var(--dot)_1px,transparent_1px)_0_0/26px_26px,var(--paper)]">
-        <div className="mx-auto max-w-[1060px] px-10 pt-[72px] pb-[120px]">
-          <DashTitle className="mt-16">{t('admin.notFound')}</DashTitle>
-          <p className="mt-3.5 max-w-[44em] text-lead leading-[1.6] text-ink-soft">{t('admin.notFoundBody')}</p>
-          <Button variant="ghost" className="mt-5" onClick={() => navigate('/')}>
-            {t('admin.back')}
-          </Button>
-        </div>
-      </div>
+      <DashLayout className={railLayout}>
+        <AppRail active={null} />
+        <DashMain className="overflow-y-auto [background:var(--ground)]">
+          <PageState
+            title={t('admin.notFound')}
+            description={t('admin.notFoundBody')}
+            action={
+              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+                {t('admin.back')}
+              </Button>
+            }
+          />
+        </DashMain>
+      </DashLayout>
     )
   }
 
@@ -151,70 +138,19 @@ export function Admin() {
 
   return (
     <DashLayout className={railLayout}>
-      <DashSidebar variant="rail">
-        <DashSidebarBrand />
-        <nav className="flex flex-col gap-0.5">
-          <DashNavItem density="rail" icon={<ChevronLeftIcon size="rail" />} onClick={() => navigate('/')}>
-            {t('admin.backToCanvases')}
-          </DashNavItem>
-        </nav>
-        <DashSectionLabel density="rail">{t('admin.instance')}</DashSectionLabel>
-        <nav className="flex flex-col gap-0.5">
-          <DashNavItem
-            density="rail"
-            icon={<GridIcon size="rail" />}
-            count={stats?.canvases ?? ''}
-            active={tab === 'canvases'}
-            onClick={() => setTab('canvases')}
-          >
-            {t('admin.canvases')}
-          </DashNavItem>
-          <DashNavItem
-            density="rail"
-            icon={<UsersIcon size="rail" />}
-            count={stats?.users ?? ''}
-            active={tab === 'users'}
-            onClick={() => setTab('users')}
-          >
-            {t('admin.accounts')}
-          </DashNavItem>
-          <DashNavItem
-            density="rail"
-            icon={<MessageSquareIcon size="rail" />}
-            count={stats?.agentFeedback ?? ''}
-            active={tab === 'feedback'}
-            onClick={() => setTab('feedback')}
-          >
-            {t('admin.feedbackNav')}
-          </DashNavItem>
-          <DashNavItem
-            density="rail"
-            icon={<LockIcon size="rail" />}
-            active={tab === 'signin'}
-            onClick={() => setTab('signin')}
-          >
-            {t('admin.signInNav')}
-          </DashNavItem>
-        </nav>
-        <div className="mt-auto flex items-center gap-2.5 px-1 pt-4">
-          <AccountMenu face side="top" align="start" />
-        </div>
-      </DashSidebar>
+      <AppRail active={null} />
 
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare" className="max-md:min-h-[104px]">
-          <nav className="flex items-center gap-2 text-body text-ink-faint" aria-label={t('admin.breadcrumb')}>
-            <Button
-              variant="link"
-              size="sm"
-              className="px-0 py-0 text-body font-normal text-ink-faint hover:text-ink"
-              onClick={() => navigate('/')}
-            >
-              {t('admin.home')}
-            </Button>
-            <ChevronRightIcon size={12} />
-            <b className="font-semibold text-ink">{t('admin.admin')}</b>
-          </nav>
+      <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <PageHeader
+          title={t('admin.admin')}
+          meta={
+            stats
+              ? `${t('admin.accountCount', { count: stats.users })} · ${t('admin.canvasCount', {
+                  count: stats.canvases,
+                })} · ${t('admin.frameCount', { count: stats.frames })}`
+              : undefined
+          }
+        >
           {searchLabel && (
             <SearchField
               size="header"
@@ -224,50 +160,32 @@ export function Admin() {
               aria-label={t(searchLabel)}
             />
           )}
-        </DashHeader>
+        </PageHeader>
 
-        <DashContent>
-          <div className="flex items-start gap-4 md:items-end">
-            <div>
-              <DashTitle>
-                {t('admin.title')}
-                <em className="not-italic text-brand">.</em>
-              </DashTitle>
-              <DashSubtitle>
-                {stats
-                  ? `${t('admin.accountCount', { count: stats.users })} · ${t('admin.canvasCount', {
-                      count: stats.canvases,
-                    })} · ${t('admin.frameCount', { count: stats.frames })}`
-                  : '…'}
-              </DashSubtitle>
-            </div>
-          </div>
-
-          <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="mt-4 flex md:hidden">
-            <TabsList variant="card">
-              <TabsTrigger value="canvases">
-                <GridIcon size="rail" /> {t('admin.canvasesTab', { count: stats?.canvases ?? '…' })}
-              </TabsTrigger>
-              <TabsTrigger value="users">
-                <UsersIcon size="rail" /> {t('admin.accountsTab', { count: stats?.users ?? '…' })}
-              </TabsTrigger>
-              <TabsTrigger value="feedback">
-                <MessageSquareIcon size="rail" /> {t('admin.feedbackTab', { count: stats?.agentFeedback ?? '…' })}
-              </TabsTrigger>
-              <TabsTrigger value="signin">
-                <LockIcon size="rail" /> {t('admin.signInTab')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <PageBody>
+          <PageTabs aria-label={t('admin.instance')}>
+            <PageTab active={tab === 'canvases'} count={stats?.canvases} onClick={() => setTab('canvases')}>
+              {t('admin.canvases')}
+            </PageTab>
+            <PageTab active={tab === 'users'} count={stats?.users} onClick={() => setTab('users')}>
+              {t('admin.accounts')}
+            </PageTab>
+            <PageTab active={tab === 'feedback'} count={stats?.agentFeedback} onClick={() => setTab('feedback')}>
+              {t('admin.feedbackNav')}
+            </PageTab>
+            <PageTab active={tab === 'signin'} onClick={() => setTab('signin')}>
+              {t('admin.signInNav')}
+            </PageTab>
+          </PageTabs>
 
           {tab === 'canvases' ? (
             <>
               {data && data.total > data.canvases.length && (
-                <div className="mt-[18px] flex flex-wrap items-center gap-2.5 text-xs text-ink-faint">
-                  <span>{t('admin.showingRecent', { shown: data.canvases.length, total: data.total })}</span>
-                </div>
+                <p className="mt-6 text-caption text-ink-3">
+                  {t('admin.showingRecent', { shown: data.canvases.length, total: data.total })}
+                </p>
               )}
-              <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 xs:grid-cols-[repeat(auto-fill,minmax(214px,1fr))] md:gap-4">
+              <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-7 xs:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
                 {data === null && [0, 1, 2, 3].map((i) => <Skeleton key={i} index={i} shape="tile" aspect="4/3" />)}
                 {canvases.map((c) => (
                   <Tile key={c.id} tone="solid">
@@ -275,12 +193,12 @@ export function Admin() {
                       <FramePreview frameId={c.previewFrameId} />
                     </TileCover>
                     <TileBody className="flex flex-1 flex-col">
-                      <div className="truncate font-display text-copy font-semibold">{c.name}</div>
+                      <div className="truncate text-body font-medium text-ink">{c.name}</div>
                       <MetaLine
                         className="mt-[5px] min-h-0 flex-wrap content-start xs:min-h-[30px]"
                         trailing={
                           c.linkAccess !== 'none' && (
-                            <Badge className="px-[5px] py-px text-micro" title={t(LINK_TITLE[c.linkAccess])}>
+                            <Badge tone="outline" title={t(LINK_TITLE[c.linkAccess])}>
                               {t(LINK_BADGE[c.linkAccess])}
                             </Badge>
                           )
@@ -295,7 +213,7 @@ export function Admin() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="mt-auto self-start"
+                          className="mt-auto -ml-[9px] self-start"
                           onClick={() => viewAs(c.owner!.id)}
                         >
                           {t('admin.viewAsName', { name: c.owner.name.split(' ')[0] ?? '' })}
@@ -309,26 +227,28 @@ export function Admin() {
           ) : tab === 'feedback' ? (
             <AgentFeedbackList q={q} />
           ) : tab === 'signin' ? (
-            <SignInSettings />
+            <div className="max-w-[880px]">
+              <SignInSettings />
+            </div>
           ) : (
-            <div className="mt-4 overflow-hidden rounded-panel border border-line bg-surface shadow-card">
-              {users === null && <p className="mt-7 text-copy text-ink-soft">…</p>}
+            <div className="mt-6 max-w-[880px]">
+              {users === null && <p className="text-body text-ink-2">…</p>}
               {shownUsers.map((u) => (
                 <div
                   key={u.id}
-                  className="flex flex-col items-stretch justify-between gap-2.5 border-b border-line-soft p-3.5 last:border-b-0 md:flex-row md:items-center md:gap-4 md:px-[18px] md:py-[13px]"
+                  className="flex min-h-[60px] flex-col items-stretch justify-between gap-2.5 border-t border-line-soft py-3 md:flex-row md:items-center md:gap-4"
                 >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 font-display text-copy font-semibold">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-body font-medium text-ink">
                       {u.name}
                       {u.role === 'admin' && <Badge tone="admin">{t('admin.roleAdmin')}</Badge>}
                       {u.banned && <Badge tone="banned">{t('admin.banned')}</Badge>}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body text-ink-faint">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-ink-3">
                       <span>{u.email}</span>
-                      <span>·</span>
+                      <span aria-hidden>·</span>
                       <span>{t('admin.canvasCount', { count: u.canvasCount })}</span>
-                      <span>·</span>
+                      <span aria-hidden>·</span>
                       <span>{t('admin.joined', { time: timeAgo(u.createdAt) })}</span>
                     </div>
                   </div>
@@ -340,7 +260,7 @@ export function Admin() {
                         </Button>
                       )}
                       <Button
-                        variant={u.banned ? 'ghost' : 'danger'}
+                        variant={u.banned ? 'ghost' : 'default'}
                         size="sm"
                         onClick={() => setConfirmBan({ user: u, banned: !u.banned })}
                       >
@@ -352,7 +272,7 @@ export function Admin() {
               ))}
             </div>
           )}
-        </DashContent>
+        </PageBody>
       </DashMain>
       <ConfirmDialog
         open={!!confirmBan}
@@ -419,42 +339,49 @@ function FeedbackPages({
       .finally(() => setLoading(false))
   }
 
-  // eslint-disable-next-line react/exhaustive-deps -- the first page loads once; a new filter remounts this component
+  // oxlint-disable-next-line react/exhaustive-deps -- the first page loads once; a new filter remounts this component
   useEffect(() => load(), [])
 
   const counts = page?.counts
   const total = counts ? counts.issue + counts.feedback : null
-  if (total === 0 && !search) return <p className="mt-7 text-copy text-ink-soft">{t('admin.feedbackEmpty')}</p>
+  if (total === 0 && !search) return <p className="mt-6 text-body text-ink-2">{t('admin.feedbackEmpty')}</p>
+  const filters: { value: KindFilter; label: string }[] = [
+    { value: 'all', label: t('admin.feedbackAll', { count: total ?? '…' }) },
+    { value: 'issue', label: t('admin.feedbackIssues', { count: counts?.issue ?? '…' }) },
+    { value: 'feedback', label: t('admin.feedbackIdeas', { count: counts?.feedback ?? '…' }) },
+  ]
   return (
-    <>
-      <ToggleChipGroup
-        className="mt-4 gap-1.5"
-        aria-label={t('admin.feedbackKind')}
-        value={kind}
-        onValueChange={(next) => next && onKind(next as KindFilter)}
-      >
-        <ToggleChipItem value="all" size="sm">
-          {t('admin.feedbackAll', { count: total ?? '…' })}
-        </ToggleChipItem>
-        <ToggleChipItem value="issue" size="sm">
-          {t('admin.feedbackIssues', { count: counts?.issue ?? '…' })}
-        </ToggleChipItem>
-        <ToggleChipItem value="feedback" size="sm">
-          {t('admin.feedbackIdeas', { count: counts?.feedback ?? '…' })}
-        </ToggleChipItem>
-      </ToggleChipGroup>
+    <div className="max-w-[880px]">
+      {/* the kind filter, quiet like Home's scope: colour says which is on */}
+      <div role="group" aria-label={t('admin.feedbackKind')} className="mt-6 flex flex-wrap items-center gap-3.5">
+        {filters.map((f) => (
+          <Pressable
+            key={f.value}
+            layout="inline"
+            focus="ring"
+            aria-pressed={kind === f.value}
+            className={cn(
+              'h-7 whitespace-nowrap rounded-row text-body transition-colors duration-fast',
+              kind === f.value ? 'text-ink' : 'text-ink-2 hover:text-ink',
+            )}
+            onClick={() => onKind(f.value)}
+          >
+            {f.label}
+          </Pressable>
+        ))}
+      </div>
       {reports.length > 0 && (
-        <div className="mt-3 overflow-hidden rounded-panel border border-line bg-surface shadow-card">
+        <div className="mt-3">
           {reports.map((f) => (
-            <div key={f.id} className="border-b border-line-soft p-3.5 last:border-b-0 md:px-[18px] md:py-[13px]">
+            <div key={f.id} className="border-t border-line-soft py-3.5">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={f.kind === 'issue' ? 'accent' : 'success'}>
+                <Badge tone={f.kind === 'issue' ? 'caution' : 'ok'}>
                   {f.kind === 'issue' ? t('admin.feedbackIssue') : t('admin.feedbackIdea')}
                 </Badge>
                 <Badge tone="outline">{f.category.replaceAll('_', ' ')}</Badge>
-                {f.tool && <span className="font-mono text-caption text-ink-soft">{f.tool}</span>}
+                {f.tool && <span className="font-mono text-caption text-ink-3">{f.tool}</span>}
               </div>
-              <p className="mt-1.5 text-copy whitespace-pre-wrap text-ink">{f.message}</p>
+              <p className="mt-1.5 whitespace-pre-wrap text-copy text-ink">{f.message}</p>
               <MetaLine className="mt-1.5">
                 <span>{f.agentName ?? t('admin.unnamedAgent')}</span>
                 <span>{f.source === 'resident' ? 'Diazo Agent' : (f.client ?? 'MCP')}</span>
@@ -467,12 +394,12 @@ function FeedbackPages({
         </div>
       )}
       {page && !loading && !failed && reports.length === 0 && (
-        <p className="mt-4 text-copy text-ink-soft">{t('admin.feedbackNoMatch')}</p>
+        <p className="mt-4 text-body text-ink-2">{t('admin.feedbackNoMatch')}</p>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2.5 text-body text-ink-faint">
+      <div className="mt-3 flex flex-wrap items-center gap-2.5 text-body text-ink-3">
         {failed ? (
           <>
-            <span className="text-accent-ink">{t('admin.feedbackLoadFailed')}</span>
+            <span className="text-danger">{t('admin.feedbackLoadFailed')}</span>
             <Button variant="ghost" size="sm" onClick={() => load(reports.at(-1))}>
               {t('admin.tryAgain')}
             </Button>
@@ -495,6 +422,6 @@ function FeedbackPages({
           )
         )}
       </div>
-    </>
+    </div>
   )
 }

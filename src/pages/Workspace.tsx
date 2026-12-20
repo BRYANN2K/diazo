@@ -19,11 +19,10 @@ import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { PersonRow } from '../components/ui/list'
 import { Skeleton } from '../components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Toast } from '../components/ui/toast'
-import { ChevronRightIcon } from '../components/ui/icons'
 import { FontLibrary } from '../components/FontLibrary'
-import { DashContent, DashHeader, DashLayout, DashMain, DashSubtitle, DashTitle } from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader, PageState, PageTab, PageTabs } from '../components/ui/page'
 import { timeAgo } from '../lib/time'
 import { getLocale, t as translate, useT, type PlainMessageKey } from '../lib/i18n'
 
@@ -50,12 +49,12 @@ const ROLE_LABEL = {
   member: 'workspace.roleMember',
 } as const satisfies Record<WorkspaceRole, PlainMessageKey>
 
-/* the phone's pane switcher, where billing has room for one word */
+/* the pane tabs, after Canvases (which goes to Home, scoped to the workspace) */
 const TAB_LABEL = {
-  members: 'workspace.people',
-  fonts: 'workspace.fonts',
-  billing: 'workspace.billing',
-  general: 'workspace.general',
+  members: 'rail.workspacePeople',
+  fonts: 'rail.workspaceFonts',
+  billing: 'rail.workspaceBilling',
+  general: 'rail.workspaceSettings',
 } as const satisfies Record<Pane, PlainMessageKey>
 
 /** A date in the app's language. */
@@ -64,8 +63,9 @@ function dateText(at: number): string {
 }
 
 /**
- * One workspace's settings, in the dashboard shell: who is in it, what it
- * costs, and the name. Stripe's hosted pages do the money — this page only
+ * One workspace's settings, on the slim rail like Home: the workspace's name
+ * as a quiet title, its panes as a row of text tabs (Canvases goes back to
+ * Home scoped to it), then who is in it, what it costs, and the name. Stripe's hosted pages do the money — this page only
  * opens them and mirrors what they did. It is also where Checkout lands
  * back (?checkout=success), so the plan takes effect on the screen they see.
  */
@@ -161,15 +161,16 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
     return (
       <DashLayout className={railLayout}>
         <AppRail active={null} />
-        <DashMain className="[background:var(--paper)]">
-          <DashHeader variant="bare" />
-          <DashContent>
-            <DashTitle>{t('workspace.notFound')}</DashTitle>
-            <DashSubtitle>{t('workspace.notFoundBody')}</DashSubtitle>
-            <Button className="mt-5" onClick={() => navigate('/')}>
-              {t('workspace.backToCanvases')}
-            </Button>
-          </DashContent>
+        <DashMain className="overflow-y-auto [background:var(--ground)]">
+          <PageState
+            title={t('workspace.notFound')}
+            description={t('workspace.notFoundBody')}
+            action={
+              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+                {t('workspace.backToCanvases')}
+              </Button>
+            }
+          />
         </DashMain>
       </DashLayout>
     )
@@ -177,71 +178,53 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
 
   return (
     <DashLayout className={railLayout}>
-      {/* the app rail, lit on this workspace, with its panes open under its row */}
-      <AppRail active={`ws:${workspaceId}`} workspaces={spaces} workspacePane={pane} onWorkspacePane={setPane} />
+      {/* the app rail, lit on Home: the workspace's panes are the page's own tabs */}
+      <AppRail active={`ws:${workspaceId}`} workspaces={spaces} />
 
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare">
-          <nav className="flex items-center gap-2 text-body text-ink-faint" aria-label={t('workspace.breadcrumb')}>
-            <Button
-              variant="link"
-              size="sm"
-              className="px-0 py-0 text-body font-normal text-ink-faint hover:text-ink"
-              onClick={() => navigate('/')}
-            >
-              {t('workspace.home')}
-            </Button>
-            <ChevronRightIcon size={12} />
-            <b className="truncate font-semibold text-ink">{ws?.name ?? '…'}</b>
-          </nav>
-        </DashHeader>
+      <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <PageHeader
+          title={ws?.name ?? '…'}
+          meta={
+            ws
+              ? `${t('workspace.memberCount', { count: ws.memberCount })} · ${t('workspace.canvasCount', {
+                  count: ws.canvasCount,
+                })} · ${ws.billing.enabled ? t(STATUS_LABEL[ws.status]) : t('workspace.selfHostedIncluded')}`
+              : undefined
+          }
+        />
 
-        <DashContent>
-          <div className="flex items-start gap-4 md:items-end">
-            <div className="min-w-0">
-              <DashTitle className="truncate">{ws?.name ?? '…'}</DashTitle>
-              <DashSubtitle>
-                {ws
-                  ? `${t('workspace.memberCount', { count: ws.memberCount })} · ${t('workspace.canvasCount', {
-                      count: ws.canvasCount,
-                    })} · ${ws.billing.enabled ? t(STATUS_LABEL[ws.status]) : t('workspace.selfHostedIncluded')}`
-                  : '…'}
-              </DashSubtitle>
-            </div>
-          </div>
-
-          <Tabs value={pane} onValueChange={(next) => setPane(next as Pane)} className="mt-4 flex md:hidden">
-            <TabsList variant="card">
-              {panes.map((p) => (
-                <TabsTrigger key={p} value={p}>
-                  {t(TAB_LABEL[p])}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+        <PageBody width="settings">
+          <PageTabs aria-label={ws?.name ?? t('workspace.breadcrumb')}>
+            <PageTab onClick={() => navigate(`/?scope=ws:${workspaceId}`)}>{t('rail.workspaceCanvases')}</PageTab>
+            {panes.map((p) => (
+              <PageTab key={p} active={pane === p} onClick={() => setPane(p)}>
+                {t(TAB_LABEL[p])}
+              </PageTab>
+            ))}
+          </PageTabs>
 
           {ws && ws.billing.enabled && !ws.active && (
-            <Callout className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Callout className="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center">
               <span className="flex-1">
-                <b>{t('workspace.noPlanYet')}</b> {t('workspace.noPlanBody')}
+                <b className="font-medium">{t('workspace.noPlanYet')}</b> {t('workspace.noPlanBody')}
                 {ws.status === 'canceled' ? t('workspace.canceledBody') : ''}
               </span>
               {isOwner && (
-                <Button variant="primary" size="sm" onClick={() => setUpgrade('')}>
+                <Button variant="action" size="sm" onClick={() => setUpgrade('')}>
                   {ws.status === 'canceled' ? t('workspace.reactivate') : t('workspace.choosePlan')}
                 </Button>
               )}
             </Callout>
           )}
           {ws && ws.status === 'past_due' && (
-            <Callout tone="error" className="mt-4">
-              <b>{t('workspace.paymentFailed')}</b> {t('workspace.paymentFailedBody')}
+            <Callout tone="error" className="mt-6">
+              <b className="font-medium">{t('workspace.paymentFailed')}</b> {t('workspace.paymentFailedBody')}
             </Callout>
           )}
 
-          {ws && <WorkspaceLibraries workspaceId={ws.id} />}
+          {ws && pane === 'members' && <WorkspaceLibraries workspaceId={ws.id} />}
           {!ws ? (
-            <Skeleton shape="card" className="mt-5 max-w-[1000px]" />
+            <Skeleton shape="card" className="mt-8 max-w-[880px]" />
           ) : pane === 'members' ? (
             <MembersPane ws={ws} meId={meId} admin={admin} onChange={reload} onError={handle} onToast={showToast} />
           ) : pane === 'fonts' ? (
@@ -257,7 +240,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
           ) : (
             <GeneralPane ws={ws} admin={admin} isOwner={isOwner} onChange={reload} onToast={showToast} />
           )}
-        </DashContent>
+        </PageBody>
       </DashMain>
 
       {upgrade !== null && (
@@ -376,7 +359,7 @@ function MembersPane({
               </SelectTrigger>
               <RoleOptions />
             </Select>
-            <Button variant="primary" className="justify-center" disabled={busy || !email.trim()} onClick={invite}>
+            <Button variant="action" className="justify-center" disabled={busy || !email.trim()} onClick={invite}>
               {busy ? t('workspace.inviting') : t('workspace.invite')}
             </Button>
           </div>
@@ -392,7 +375,7 @@ function MembersPane({
               className="py-3"
               action={
                 isOwnerRow ? (
-                  <Badge tone="accent">{t('workspace.roleOwner')}</Badge>
+                  <Badge>{t('workspace.roleOwner')}</Badge>
                 ) : admin ? (
                   <>
                     <Select value={m.role} onValueChange={(value) => changeRole(m.userId, value as WorkspaceRole)}>
@@ -402,7 +385,7 @@ function MembersPane({
                       <RoleOptions />
                     </Select>
                     <Button
-                      variant="bare-danger"
+                      variant="bare"
                       size="sm"
                       onClick={() => setRemoving({ userId: m.userId, name: self ? 'yourself' : m.name })}
                     >
@@ -414,7 +397,7 @@ function MembersPane({
                     <Badge>{t(ROLE_LABEL[m.role])}</Badge>
                     {self && (
                       <Button
-                        variant="bare-danger"
+                        variant="bare"
                         size="sm"
                         onClick={() => setRemoving({ userId: m.userId, name: 'yourself' })}
                       >
@@ -435,13 +418,13 @@ function MembersPane({
           )
         })}
         {ws.invites.length > 0 && (
-          <CardBody className="border-t border-line-soft bg-paper/60">
-            <span className="text-caption text-ink-faint">{t('workspace.waitingToSignUp')}</span>
+          <CardBody className="mt-4">
+            <span className="text-caption text-ink-3">{t('workspace.waitingToSignUp')}</span>
             {ws.invites.map((inv) => (
               <div key={inv.id} className="mt-2 flex items-center gap-3 text-body">
                 <span className="min-w-0 flex-1 truncate">
                   {inv.email}{' '}
-                  <span className="text-ink-faint">
+                  <span className="text-ink-3">
                     {t('workspace.invitedBy', { role: t(ROLE_LABEL[inv.role]), name: inv.invitedByName })}
                   </span>
                 </span>
@@ -529,20 +512,20 @@ function BillingPane({
         </CardDescription>
       </CardHeader>
       <CardRow label={t('workspace.plan')}>
-        <b className="text-copy">
+        <span className="text-body font-medium text-ink">
           {paid
             ? t('workspace.planTeam')
             : ws.billing.enabled
               ? t('workspace.planPersonal')
               : t('workspace.planSelfHosted')}
-        </b>
+        </span>
         {ws.billing.enabled && (
           <Badge
             tone={
               ws.status === 'active' || ws.status === 'trialing'
-                ? 'accent'
+                ? 'ok'
                 : ws.status === 'past_due'
-                  ? 'banned'
+                  ? 'danger'
                   : 'default'
             }
           >
@@ -558,9 +541,9 @@ function BillingPane({
       {paid && (
         <>
           <CardRow label={t('workspace.seats')}>
-            <span className="text-copy">
+            <span className="text-body">
               {t('workspace.seatsMath', { seats: ws.seats, price: formatUsd(perSeat) })}{' '}
-              <b>{formatUsd(ws.seats * perSeat)}</b>{' '}
+              <span className="font-medium text-ink">{formatUsd(ws.seats * perSeat)}</span>{' '}
               {ws.interval === 'year' ? t('workspace.perYear') : t('workspace.perMonth')}
             </span>
             {ws.seats !== ws.memberCount && (
@@ -571,7 +554,7 @@ function BillingPane({
           </CardRow>
           {ws.currentPeriodEnd && (
             <CardRow label={ws.cancelAtPeriodEnd ? t('workspace.ends') : t('workspace.renews')}>
-              <span className="text-copy">{dateText(ws.currentPeriodEnd)}</span>
+              <span className="text-body">{dateText(ws.currentPeriodEnd)}</span>
             </CardRow>
           )}
         </>
@@ -581,7 +564,7 @@ function BillingPane({
           {isOwner ? (
             <>
               {!ws.active || !paid ? (
-                <Button variant="primary" onClick={onUpgrade}>
+                <Button variant="action" onClick={onUpgrade}>
                   {ws.status === 'canceled' ? t('workspace.reactivateTeam') : t('workspace.choosePlan')}
                 </Button>
               ) : null}
@@ -693,16 +676,16 @@ function GeneralPane({
         </CardRow>
       </SettingsCard>
       {isOwner && (
-        <SettingsCard tone="flat" className="border-accent-ink/30">
+        <SettingsCard>
           <CardHeader>
-            <CardTitle className="text-accent-ink">{t('workspace.deleteWorkspace')}</CardTitle>
+            <CardTitle>{t('workspace.deleteWorkspace')}</CardTitle>
             <CardDescription>
               {t('workspace.deleteDescription')}
               {ws.billing.enabled && ws.plan ? t('workspace.deleteCancelsTeam') : ''}
             </CardDescription>
           </CardHeader>
-          <CardBody>
-            <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
+          <CardBody className="border-t border-line-soft">
+            <Button disabled={busy} onClick={() => setConfirmDelete(true)}>
               {t('workspace.deleteNamed', { name: ws.name })}
             </Button>
           </CardBody>

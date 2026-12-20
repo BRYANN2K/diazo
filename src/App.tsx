@@ -34,6 +34,7 @@ import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWh
 import { useMe } from './lib/me'
 import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
+import { Dot } from './components/ui/dot'
 import { AuthScreen } from './components/ui/screen'
 import { DesktopTabs, ShellDragBar } from './components/DesktopTabs'
 import { setTabsUser } from './lib/desktop'
@@ -303,13 +304,20 @@ export function App() {
 function ImpersonationBanner({ name }: { name: string }) {
   const t = useT()
   const [leaving, setLeaving] = useState(false)
+  /* Abyss: a calm bar, but never one to miss — the warn colour (a risky
+     state), a still dot and the person's name, over every page */
   return (
-    <div className="fixed inset-x-0 top-0 z-[900] flex min-h-14 items-center justify-between gap-2 border-b border-accent-ink px-2.5 py-[7px] text-[11.5px] leading-tight text-accent-ink backdrop-blur-[6px] [background:repeating-linear-gradient(-45deg,rgba(208,52,31,0.16)_0_10px,rgba(208,52,31,0.08)_10px_20px)] sm:h-10 sm:min-h-0 sm:justify-center sm:gap-4 sm:text-[13px]">
-      <span>
-        {t('auth.viewingAsBefore')} <strong>{name}</strong> {t('auth.viewingAsAfter')}
+    <div
+      role="status"
+      className="fixed inset-x-0 top-0 z-[900] flex min-h-14 items-center justify-between gap-2 border-b border-warn/40 px-3 py-[7px] text-label text-ink [background:color-mix(in_srgb,var(--warn)_16%,var(--ground))] sm:h-10 sm:min-h-0 sm:justify-center sm:gap-4 sm:text-body"
+    >
+      <span className="flex items-center gap-2">
+        <Dot size="sm" className="flex-none bg-warn" />
+        <span>
+          {t('auth.viewingAsBefore')} <span className="font-medium">{name}</span> {t('auth.viewingAsAfter')}
+        </span>
       </span>
       <Button
-        variant="ghost"
         size="sm"
         disabled={leaving}
         onClick={() => {

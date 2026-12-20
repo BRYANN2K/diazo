@@ -65,7 +65,7 @@ export const models = {
   saveKey: 'Save key',
   deviceStep1Before: 'One-time setup: turn on ',
   deviceStep1Bold: 'device code authorization',
-  deviceStep1After: ' in ChatGPT → Settings → Security. (On a workspace account an admin has to allow it.)',
+  deviceStep1After: ' in ChatGPT, under Settings, then Security. (On a workspace account an admin has to allow it.)',
   deviceStep2Before: 'Open',
   deviceStep2After: 'and enter this code:',
   waitingApproval: 'Waiting for approval…',

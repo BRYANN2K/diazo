@@ -145,6 +145,9 @@ interface State {
    *  or the id in the URL was never one) — CanvasPage shows a not-found
    *  screen instead of an unusable, unresponsive canvas UI */
   canvasNotFound: boolean
+  /** the server refused this account a canvas it may not open (4403) —
+   *  CanvasPage says so in one calm state instead of bouncing to Home */
+  canvasForbidden: boolean
   /** a signed-out guest's join was refused (a private canvas, or the owner
    *  turned the link off mid-visit) — App shows the sign-in form instead */
   signInRequired: boolean
@@ -201,6 +204,7 @@ interface State {
   setCanvas(c: Canvas | null, pageId?: string): void
   setConnected(v: boolean): void
   setCanvasNotFound(v: boolean): void
+  setCanvasForbidden(v: boolean): void
   setSignInRequired(v: boolean): void
   setUpdateReady(v: boolean): void
   setPresences(list: Presence[]): void
@@ -399,6 +403,7 @@ export const useStore = create<State>((set, get) => ({
   layersCollapseAt: 0,
   connected: false,
   canvasNotFound: false,
+  canvasForbidden: false,
   signInRequired: false,
   updateReady: false,
   notice: null,
@@ -477,6 +482,7 @@ export const useStore = create<State>((set, get) => ({
     }),
   setConnected: (connected) => set({ connected }),
   setCanvasNotFound: (canvasNotFound) => set({ canvasNotFound }),
+  setCanvasForbidden: (canvasForbidden) => set({ canvasForbidden }),
   setSignInRequired: (signInRequired) => set({ signInRequired }),
   setUpdateReady: (updateReady) => set({ updateReady }),
   setPresences: (list) =>

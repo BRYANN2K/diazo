@@ -35,6 +35,7 @@ import {
   AlignJustify,
   AlignLeft,
   AlignRight,
+  AppWindow,
   ArrowLeft,
   ArrowDown,
   ArrowRight,
@@ -305,6 +306,8 @@ export const SyncIcon = icon(RefreshCw)
 export const ImportIcon = icon(Download)
 /** Import's counterpart: the arrow leaving the box. */
 export const ExportIcon = icon(ExternalLink)
+/** a window of its own: "open in a new tab" without an arrow (abyss rule 4) */
+export const NewTabIcon = icon(AppWindow)
 export const PulseIcon = icon(Activity)
 export const ReplyIcon = icon(Reply)
 export const BellIcon = icon(Bell)

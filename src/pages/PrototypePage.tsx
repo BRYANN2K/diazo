@@ -6,7 +6,7 @@ import { useStore } from '../lib/store'
 import { navigate } from '../lib/navigate'
 import { PrototypePlayer } from '../components/PrototypePlayer'
 import { Button } from '../components/ui/button'
-import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
+import { PageStateScreen } from '../components/ui/page'
 import { useT } from '@/lib/i18n'
 
 /**
@@ -19,6 +19,7 @@ import { useT } from '@/lib/i18n'
 export function PrototypePage({ canvasId }: { canvasId: string }) {
   const canvas = useStore((s) => s.canvas)
   const notFound = useStore((s) => s.canvasNotFound)
+  const forbidden = useStore((s) => s.canvasForbidden)
   /* read once: later navigations rewrite ?frame= as the flow moves on */
   const [query] = useState(() => new URLSearchParams(location.search))
   const t = useT()
@@ -29,19 +30,33 @@ export function PrototypePage({ canvasId }: { canvasId: string }) {
       disconnect()
       useStore.getState().setCanvas(null)
       useStore.getState().setCanvasNotFound(false)
+      useStore.getState().setCanvasForbidden(false)
     }
   }, [canvasId])
 
+  if (forbidden)
+    return (
+      <PageStateScreen
+        title={t('canvas.noAccessTitle')}
+        description={t('canvas.noAccessBody')}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+            {t('canvas.backToCanvases')}
+          </Button>
+        }
+      />
+    )
   if (notFound)
     return (
-      <AuthScreen>
-        <AuthCard title={t('panels.protoNotFound')} align="center">
-          <AuthCardText>{t('panels.protoNotFoundText')}</AuthCardText>
-          <Button className="self-center" onClick={() => navigate('/')}>
+      <PageStateScreen
+        title={t('panels.protoNotFound')}
+        description={t('panels.protoNotFoundText')}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
             {t('panels.protoBackToCanvases')}
           </Button>
-        </AuthCard>
-      </AuthScreen>
+        }
+      />
     )
   if (canvas?.id !== canvasId) return <div className="fixed inset-0 bg-code" aria-busy />
 
@@ -50,14 +65,15 @@ export function PrototypePage({ canvasId }: { canvasId: string }) {
   const start = canvas.frames.find((f) => f.id === requested) ?? flowStartFrame(canvas, pageId)
   if (!start)
     return (
-      <AuthScreen>
-        <AuthCard title={t('panels.protoNothing')} align="center">
-          <AuthCardText>{t('panels.protoNothingText')}</AuthCardText>
-          <Button className="self-center" onClick={() => navigate(`/c/${canvasId}`)}>
+      <PageStateScreen
+        title={t('panels.protoNothing')}
+        description={t('panels.protoNothingText')}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate(`/c/${canvasId}`)}>
             {t('panels.protoOpenCanvas')}
           </Button>
-        </AuthCard>
-      </AuthScreen>
+        }
+      />
     )
   return <PrototypePlayer startFrameId={start.id} syncUrl />
 }

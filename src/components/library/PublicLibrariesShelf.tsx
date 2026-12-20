@@ -28,9 +28,9 @@ export function PublicLibrariesShelf() {
   }
 
   return (
-    <section className="mt-6" data-testid="public-libraries">
-      <h2 className="mb-2 text-label font-medium text-ink-soft">{t('library.shelfTitle')}</h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+    <section className="mb-10" data-testid="public-libraries">
+      <h2 className="mb-3 text-heading font-medium text-ink">{t('library.shelfTitle')}</h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-7">
         {libraries.map((l) => (
           <div key={l.id} className="flex flex-col gap-2">
             <LibraryTile library={l} onOpen={() => navigate(`/l/${l.id}`)} />
@@ -53,7 +53,7 @@ export function PublicLibrariesShelf() {
           </div>
         ))}
       </div>
-      {notice && <p className="mt-2 text-caption text-ink-faint">{notice}</p>}
+      {notice && <p className="mt-2 text-caption text-ink-3">{notice}</p>}
     </section>
   )
 }

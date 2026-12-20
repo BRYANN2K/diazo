@@ -20,7 +20,7 @@ import {
 } from '../lib/prototypePlayer'
 import { prototypePath } from '../lib/prototype'
 import { IconButton } from './ui/icon-button'
-import { ArrowLeftIcon, ExportIcon, HistoryIcon, HotspotIcon, ScalingIcon, XIcon } from './ui/icons'
+import { ChevronLeftIcon, HistoryIcon, HotspotIcon, NewTabIcon, ScalingIcon, XIcon } from './ui/icons'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -434,7 +434,7 @@ export function PrototypePlayer({
     <div
       ref={rootRef}
       /* below the shell's tab strip, by the --app-inset contract (App.tsx) */
-      className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] z-[80] overflow-hidden bg-code"
+      className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] z-[80] overflow-hidden [background:var(--ground)]"
       role="dialog"
       aria-label={t('panels.protoAria', { name: shownFrame?.name ?? t('panels.protoMissingLower') })}
       data-prototype-player=""
@@ -474,7 +474,7 @@ export function PrototypePlayer({
           : 1
         return (
           <div key={entry.key} className="absolute inset-0 z-[5] grid place-items-center">
-            <div className="absolute inset-0 bg-black/45" data-proto-scrim="" onClick={closeOverlay} />
+            <div className="absolute inset-0 [background:var(--scrim)]" data-proto-scrim="" onClick={closeOverlay} />
             <div
               ref={(el) => {
                 if (el) wrappers.current.set(entry.key, el)
@@ -495,8 +495,8 @@ export function PrototypePlayer({
         )
       })}
 
-      <div className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-pill bg-black/55 p-1 text-code-ink opacity-70 backdrop-blur-[6px] transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100">
-        <span className="max-w-[180px] truncate px-2 text-caption text-code-ink/80" data-proto-current="">
+      <div className="glass-strong absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-pill p-1 text-ink shadow-panel">
+        <span className="max-w-[180px] truncate px-2.5 text-label text-ink-2" data-proto-current="">
           {shownFrame?.name ?? t('panels.protoMissing')}
         </span>
         <IconButton
@@ -506,7 +506,7 @@ export function PrototypePlayer({
           disabled={stack.length < 2 && !overlays.length}
           onClick={() => back()}
         >
-          <ArrowLeftIcon size="rail" />
+          <ChevronLeftIcon size="rail" />
         </IconButton>
         <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoRestart')} onClick={restart}>
           <HistoryIcon size="rail" />
@@ -522,7 +522,7 @@ export function PrototypePlayer({
             aria-label={t('panels.protoNewTab')}
             onClick={() => window.open(prototypePath(canvasId, current.frameId), '_blank', 'noopener')}
           >
-            <ExportIcon size="rail" />
+            <NewTabIcon size="rail" />
           </IconButton>
         )}
         {onClose && (
@@ -538,7 +538,7 @@ export function PrototypePlayer({
         )}
       </div>
       {notice && (
-        <div className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill bg-black/70 px-3 py-1.5 text-body text-code-ink">
+        <div className="glass-strong absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill px-3.5 py-1.5 text-body text-ink shadow-pop">
           {notice}
         </div>
       )}
@@ -546,7 +546,7 @@ export function PrototypePlayer({
   )
 }
 
-const playerBtn = 'text-code-ink/80 hover:bg-white/10 hover:text-code-ink'
+const playerBtn = 'rounded-pill text-ink-2 hover:bg-well hover:text-ink'
 
 /** How the player scales its screens: the two recommended choices, then
  *  the scaled ones. */
@@ -727,7 +727,7 @@ function ProtoScreen({
     iframe.contentWindow?.postMessage({ type: 'doop:proto', on: interactive, reqId }, '*')
   }, [shown, interactive])
 
-  if (!frame || !layout) return <div className="text-body text-code-ink/70">{t('panels.protoDeleted')}</div>
+  if (!frame || !layout) return <div className="text-body text-ink-3">{t('panels.protoDeleted')}</div>
 
   const { width, height, scale } = layout
   const box: CSSProperties = { width: Math.round(width * scale), height: Math.round(height * scale) }

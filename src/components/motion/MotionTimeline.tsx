@@ -212,19 +212,19 @@ export function MotionTimeline({
       aria-label={t('motion.timelineAria')}
       data-slot="motion-timeline"
       className={cn(
-        '@container pointer-events-auto absolute z-[45] flex flex-col overflow-hidden rounded-panel bg-paper text-label text-ink shadow-panel animate-enter',
+        '@container glass-strong pointer-events-auto absolute z-[45] flex flex-col overflow-hidden rounded-panel text-label text-ink shadow-panel animate-enter',
         className,
       )}
       style={{ height: MOTION_TIMELINE_H, ...style }}
     >
-      <header className="flex h-[42px] flex-none items-center gap-2 border-b border-line px-2.5 whitespace-nowrap">
+      <header className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap">
         <IconButton
           variant="primary"
           shape="round"
           aria-label={playing ? t('motion.pause') : t('motion.play')}
           disabled={!comp}
           onClick={() => setPlaying((p) => !p)}
-          className="size-7 active:scale-[0.97]"
+          className="press size-7"
         >
           {playing ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
         </IconButton>
@@ -250,7 +250,7 @@ export function MotionTimeline({
             })}
           </span>
         )}
-        <span aria-hidden className="h-[18px] w-px flex-none bg-line" />
+        <span aria-hidden className="h-[18px] w-px flex-none bg-line-soft" />
         {/* the strip's labels fold to their glyph, each named by a tooltip, as
             the timeline narrows: the key actions first (760px, a 1280 window
             with both panels open), then the agent action (600px) */}
@@ -304,7 +304,7 @@ export function MotionTimeline({
       {state.status === 'error' && <p className="p-4 text-body text-danger">! {t('motion.loadFailed')}</p>}
       {state.status === 'ready' && !comp && (
         <div className="flex flex-1 flex-col items-start justify-center gap-2 px-5">
-          <b className="font-display text-heading font-semibold">{t('motion.emptyTitle')}</b>
+          <h2 className="text-heading font-medium text-ink">{t('motion.emptyTitle')}</h2>
           <p className="max-w-[62ch] text-body text-ink-2">{t('motion.emptyBody')}</p>
           <div className="mt-1 flex flex-wrap gap-2">
             <Button variant="primary" onClick={() => void create({ ...NEW_COMPOSITION })}>
@@ -384,7 +384,7 @@ function Lanes({
       onPointerUp={() => (scrubbing.current = false)}
       onPointerCancel={() => (scrubbing.current = false)}
     >
-      <div className="grid h-6 border-b border-line" style={{ gridTemplateColumns: `${LABEL_W}px 1fr` }}>
+      <div className="grid h-6 border-b border-line-soft" style={{ gridTemplateColumns: `${LABEL_W}px 1fr` }}>
         <span className={cn(head, 'font-mono text-micro text-ink-3')}>{timecode(time, comp.fps)}</span>
         <div className="relative min-w-0">
           {seconds
