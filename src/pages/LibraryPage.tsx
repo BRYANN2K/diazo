@@ -33,7 +33,8 @@ import { Badge } from '../components/ui/badge'
 import { Kbd } from '../components/ui/kbd'
 import { SearchField } from '../components/ui/search-field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { DashContent, DashHeader, DashLayout, DashMain, DashTitle } from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader, PageState } from '../components/ui/page'
 
 const PAGE = 60
 /** How often the gallery asks how the preview prewarm is going. */
@@ -180,73 +181,95 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
   }, [curator, libraryId, panel])
   const itemPath = (id: string) => `/l/${libraryId}/i/${encodeURIComponent(id)}${location.search}`
 
+  if (missing) {
+    return (
+      <DashLayout className={railLayout}>
+        <AppRail active="libraries" />
+        <DashMain className="overflow-y-auto [background:var(--ground)]">
+          <PageState
+            title={t('library.notFound')}
+            description={t('library.notFoundBody')}
+            action={
+              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/libraries')}>
+                {t('library.backToLibraries')}
+              </Button>
+            }
+          />
+        </DashMain>
+      </DashLayout>
+    )
+  }
+
   return (
     <DashLayout className={railLayout}>
       <AppRail active="libraries" />
-      <DashMain className="flex min-h-0 flex-col [background:var(--paper)]">
-        <DashHeader variant="bare">
+      <DashMain className="flex min-h-0 flex-col overflow-y-auto [background:var(--ground)]">
+        <PageHeader
+          title={detail?.name ?? ''}
+          actions={
+            <>
+              <Select value={query.sort} onValueChange={(sort) => set({ sort: sort as GallerySort })}>
+                <SelectTrigger size="sm" className="w-36 max-md:hidden" aria-label={t('library.sort')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="relevance">{t('library.sortRelevance')}</SelectItem>
+                  <SelectItem value="used">{t('library.sortUsed')}</SelectItem>
+                  <SelectItem value="newest">{t('library.sortNewest')}</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate(`/c/${libraryId}`)}>
+                {t('library.openCanvas')}
+              </Button>
+              {curator && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <MenuButton aria-label={t('library.menu')}>
+                      {t('library.menu')}
+                      {drafts > 0 && (
+                        <Badge tone="signal" data-testid="inbox-badge">
+                          {drafts}
+                        </Badge>
+                      )}
+                    </MenuButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent width="md" align="end">
+                    {detail?.role === 'manage' && (
+                      <DropdownMenuItem onSelect={() => setPanel('settings')}>{t('library.settings')}</DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={() => setPanel('inbox')}>
+                      {drafts ? t('library.inboxCount', { count: drafts }) : t('library.inbox')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void api.reindexLibrary(libraryId)}>
+                      {t('library.reindex')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </>
+          }
+        >
           <SearchField
             ref={searchRef}
             size="header"
+            className="max-md:order-last"
             value={query.q}
             onChange={(e) => set({ q: e.target.value })}
             placeholder={t('library.searchPlaceholder')}
             aria-label={t('library.searchPlaceholder')}
             trailing={<Kbd>⌘F</Kbd>}
           />
-          <span className="flex-1" />
-          <Select value={query.sort} onValueChange={(sort) => set({ sort: sort as GallerySort })}>
-            <SelectTrigger size="sm" className="w-36" aria-label={t('library.sort')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="relevance">{t('library.sortRelevance')}</SelectItem>
-              <SelectItem value="used">{t('library.sortUsed')}</SelectItem>
-              <SelectItem value="newest">{t('library.sortNewest')}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button size="bar" onClick={() => navigate(`/c/${libraryId}`)}>
-            {t('library.openCanvas')}
-          </Button>
-          {curator && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <MenuButton aria-label={t('library.menu')}>
-                  {t('library.menu')}
-                  {drafts > 0 && (
-                    <Badge tone="accent" data-testid="inbox-badge">
-                      {drafts}
-                    </Badge>
-                  )}
-                </MenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent width="md" align="end">
-                {detail?.role === 'manage' && (
-                  <DropdownMenuItem onSelect={() => setPanel('settings')}>{t('library.settings')}</DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={() => setPanel('inbox')}>
-                  {drafts ? t('library.inboxCount', { count: drafts }) : t('library.inbox')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void api.reindexLibrary(libraryId)}>
-                  {t('library.reindex')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </DashHeader>
-        <DashContent className="flex min-h-0 flex-1 flex-col pt-2 md:pt-3">
-          <DashTitle className={preparing ? 'mb-1' : 'mb-4'}>
-            {detail?.name ?? (missing ? t('library.notFound') : '')}
-          </DashTitle>
+        </PageHeader>
+        <PageBody className="flex min-h-0 flex-col">
           {preparing && (
-            <p className="mb-4 text-caption text-ink-faint" role="status" data-testid="previews-preparing">
+            <p className="mb-4 text-caption text-ink-3" role="status" data-testid="previews-preparing">
               {t('library.previewsPreparing', {
                 ready: preparing.ready.toLocaleString(),
                 total: preparing.total.toLocaleString(),
               })}
             </p>
           )}
-          <div className="flex min-h-0 flex-1 gap-6">
+          <div className="flex min-h-0 flex-1 gap-8 max-md:flex-col max-md:gap-4">
             <LibraryFacets
               kinds={result?.facets.kind ?? []}
               categories={result?.facets.category ?? []}
@@ -262,7 +285,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
                 description={t('library.galleryEmptyDescription')}
                 action={
                   <ul
-                    className="flex list-disc flex-col gap-1.5 pl-5 text-copy text-ink-soft"
+                    className="flex list-disc flex-col gap-1.5 pl-5 text-body text-ink-2"
                     data-testid="library-empty-ways"
                   >
                     <li>{t('library.galleryEmptyFrame')}</li>
@@ -311,7 +334,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
               renderUse={(item) => <UseItemButton libraryId={libraryId} item={item} origin={origin} />}
             />
           )}
-        </DashContent>
+        </PageBody>
       </DashMain>
     </DashLayout>
   )

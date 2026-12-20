@@ -216,12 +216,13 @@ Each has a story.
   `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a
   pill track filled to a round thumb, a dot per step, a native range input underneath.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
-  `SettingsCard` - one section of a settings pane (Settings, Workspace): a `Card` at the 1000px
-  settings width with the section spacing, any `tone`; `CardRow` - its labelled row, whose
+  `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 15px
+  title and a line of description, its rows on hairlines, separated from the next section by
+  space (`tone` is accepted and ignored); `CardRow` - its labelled row, whose
   `control` slot holds the field at one width (`controlWidth` md 280px, lg 420px) so a card's
   fields line up, full width on phones; `EmptyState` (`card` hero on a list page, `dashed` with an `illustration` row on a table page:
   title, description, one `action`), `Tile` (the cover-and-meta grid tile on Home, Community and
-  Admin: `tone` frosted/solid, `TileCover aspect="5/3|16/10|4/3"` the dotted well, `TileBody`,
+  Admin: `tone` frosted/solid, `TileCover aspect="5/3|16/10|4/3"` the well with Home's card shadow, `TileBody`,
   and `MetaLine`, which joins its parts with the quiet `·` and takes a separator-free `trailing`
   badge), `Callout`, `Note`, `Badge` (`tone` default/accent/outline/
   admin/banned, `brand` for the one highlighted option, `success` for a confirmed state; `shape`
@@ -262,8 +263,15 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   for you), and `description` on an item or radio item for the caption sub-line under its label.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
+- `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
+  `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
+  (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 15px title
+  with the page's actions at the right edge (one `action` button at most), quiet text tabs for
+  panes (the lit one on the well), and one calm full-page state for not found, no access and
+  nothing yet: a still jellyfish, a 15px title, one sentence, one action (`PageStateScreen` adds
+  the wordmark when there is no rail, as for a canvas).
 - `AuthScreen` + `AuthCard` (`screen.tsx`) - every signed-out screen (sign-in, OAuth consent, the
-  desktop hand-offs, a missing canvas): the wordmark and a `DashTitle` on one card, with
+  desktop hand-offs): the wordmark and a `DashTitle` on one card, with
   `AuthCardText` for its prose and `align="center"` for a centred card. `InstallBlock` - an agent's
   one-click install in Connect AI (Codex, Claude Desktop, Cursor): `action`, a `status` line, an
   `error`, and the `manual` steps in a `Disclosure`.

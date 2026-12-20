@@ -219,7 +219,7 @@ export const automations: Catalog['automations'] = {
     'A captura automática de design precisa de um app do Linear configurado pelo administrador deste servidor.',
   replaceKey: 'Substituir chave',
   linearKeyBefore: 'Crie uma chave de API pessoal no Linear em',
-  linearKeyLink: 'Settings → Security & access',
+  linearKeyLink: 'Settings, Security & access',
   linearKeyAfter:
     'com acesso de leitura aos times que você quer que os agentes vejam. A chave fica guardada no servidor.',
   linearKeyLabel: 'Chave de API pessoal do Linear',

@@ -64,7 +64,7 @@ export function ImageDescriptionsCard() {
         <CardTitle>{t('settings.imageDescriptionsTitle')}</CardTitle>
         <CardDescription>{t('settings.imageDescriptionsDescription')}</CardDescription>
       </CardHeader>
-      <div className="px-4 pb-5 pt-4 sm:px-[22px]">
+      <div className="pb-2 pt-1">
         <Segmented
           aria-label={t('settings.imageDescriptionsAria')}
           value={preference.mode}

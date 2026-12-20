@@ -15,7 +15,8 @@ import { PlusIcon } from '../components/ui/icons'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Skeleton } from '../components/ui/skeleton'
-import { DashContent, DashHeader, DashLayout, DashMain, DashTitle } from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader } from '../components/ui/page'
 
 /**
  * Libraries (`/libraries`): every design library this person can use, as
@@ -40,20 +41,28 @@ export function Libraries() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="libraries" />
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare">
-          <span className="flex-1" />
-          <Button size="bar" variant="agent" onClick={() => setCurating(true)} title={t('library.curateHint')}>
-            {t('library.curateOpen')}
-          </Button>
-          <Button variant="primary" size="bar" onClick={() => setStarting(true)}>
-            <PlusIcon width={15} height={15} strokeWidth={1.75} /> {t('library.newLibrary')}
-          </Button>
-        </DashHeader>
-        <DashContent className="pt-2 md:pt-3">
-          <DashTitle className="mb-5">{t('rail.libraries')}</DashTitle>
+      <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <PageHeader
+          title={t('rail.libraries')}
+          actions={
+            <>
+              <Button
+                variant="glass"
+                className="h-9 rounded-pill px-3.5"
+                onClick={() => setCurating(true)}
+                title={t('library.curateHint')}
+              >
+                {t('library.curateOpen')}
+              </Button>
+              <Button variant="action" className="h-9 gap-2 rounded-pill pl-3 pr-3.5" onClick={() => setStarting(true)}>
+                <PlusIcon size={16} /> {t('library.newLibrary')}
+              </Button>
+            </>
+          }
+        />
+        <PageBody className="pt-3">
           {libraries === null ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-7">
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} index={i} shape="tile" aspect="16/10" />
               ))}
@@ -63,19 +72,22 @@ export function Libraries() {
               title={t('library.emptyTitle')}
               description={t('library.emptyDescription')}
               action={
-                <Button variant="primary" onClick={() => setPicking(true)}>
+                <Button variant="action" onClick={() => setPicking(true)}>
                   {t('library.emptyAction')}
                 </Button>
               }
             />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4" data-testid="library-tiles">
+            <div
+              className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-7"
+              data-testid="library-tiles"
+            >
               {libraries.map((library) => (
                 <LibraryTile key={library.id} library={library} onOpen={() => navigate(`/l/${library.id}`)} />
               ))}
             </div>
           )}
-        </DashContent>
+        </PageBody>
       </DashMain>
       {picking && (
         <CanvasPicker

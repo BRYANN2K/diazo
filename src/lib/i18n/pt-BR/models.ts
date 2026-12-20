@@ -70,7 +70,7 @@ export const models: Catalog['models'] = {
   deviceStep1Before: 'Configuração única: ative a ',
   deviceStep1Bold: 'autorização por código de dispositivo',
   deviceStep1After:
-    ' no ChatGPT → Configurações → Segurança. (Em uma conta de workspace, um administrador precisa permitir.)',
+    ' no ChatGPT, em Configurações, depois Segurança. (Em uma conta de workspace, um administrador precisa permitir.)',
   deviceStep2Before: 'Abra',
   deviceStep2After: 'e digite este código:',
   waitingApproval: 'Aguardando aprovação…',

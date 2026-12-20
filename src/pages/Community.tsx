@@ -21,11 +21,12 @@ import { MetaLine, Tile, TileBody, TileCover } from '../components/ui/tile'
 import { EmptyState } from '../components/ui/empty-state'
 import { Skeleton } from '../components/ui/skeleton'
 import { Segmented, SegmentedItem } from '../components/ui/segmented'
-import { ToggleChipGroup, ToggleChipItem } from '../components/ui/toggle-chip'
 import { Modal, ModalEyebrow, ModalTitle } from '../components/ui/modal'
 import { CopyIcon } from '../components/ui/icons'
 import { Toast } from '../components/ui/toast'
-import { DashContent, DashHeader, DashLayout, DashMain, DashSubtitle, DashTitle } from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader } from '../components/ui/page'
+import { cn } from '@/lib/utils'
 import { PublicLibrariesShelf } from '../components/library/PublicLibrariesShelf'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
@@ -130,27 +131,51 @@ export function Community() {
     <DashLayout className={railLayout}>
       <AppRail active="community" searchShortcut={false} />
 
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare" className="max-md:min-h-[104px]">
+      <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <PageHeader
+          title={t('community.title')}
+          meta={items === null ? '…' : t('community.subtitle', { count: items.length })}
+        >
           <SearchField
             ref={searchRef}
             size="header"
+            className="max-md:order-last"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('community.searchGallery')}
             aria-label={t('community.searchGallery')}
             trailing={<Kbd className="hidden md:inline-flex">⌘K</Kbd>}
           />
-          <span className="flex-1" />
-        </DashHeader>
+        </PageHeader>
 
-        <DashContent>
+        <PageBody className="pt-3">
           <PublicLibrariesShelf />
-          <div className="flex items-start gap-4 md:items-end">
-            <div>
-              <DashTitle>{t('community.title')}</DashTitle>
-              <DashSubtitle>{items === null ? '…' : t('community.subtitle', { count: items.length })}</DashSubtitle>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {shelves.length > 0 && (
+              <div
+                role="group"
+                aria-label={t('community.shelf')}
+                className="flex flex-wrap items-center gap-x-3.5 gap-y-1"
+              >
+                {(['all', ...shelves] as Shelf[]).map((c) => (
+                  <Pressable
+                    key={c}
+                    layout="inline"
+                    focus="ring"
+                    aria-pressed={shelf === c}
+                    className={cn(
+                      'h-7 whitespace-nowrap rounded-row text-body transition-colors duration-fast',
+                      shelf === c ? 'text-ink' : 'text-ink-2 hover:text-ink',
+                    )}
+                    onClick={() => setShelf(c)}
+                  >
+                    {c === 'all'
+                      ? t('community.allCount', { count: counts.get('all') ?? 0 })
+                      : t('community.shelfCount', { shelf: t(CATEGORY_LABEL[c]), count: counts.get(c) ?? 0 })}
+                  </Pressable>
+                ))}
+              </div>
+            )}
             <Segmented
               className="ml-auto flex-none"
               aria-label={t('community.sort')}
@@ -162,31 +187,13 @@ export function Community() {
             </Segmented>
           </div>
 
-          {shelves.length > 0 && (
-            <ToggleChipGroup
-              className="mt-4 gap-1.5 md:hidden"
-              aria-label={t('community.shelf')}
-              value={shelf}
-              onValueChange={(next) => setShelf(next as Shelf)}
-            >
-              <ToggleChipItem value="all" size="sm">
-                {t('community.allCount', { count: counts.get('all') ?? 0 })}
-              </ToggleChipItem>
-              {shelves.map((c) => (
-                <ToggleChipItem key={c} value={c} size="sm">
-                  {t('community.shelfCount', { shelf: t(CATEGORY_LABEL[c]), count: counts.get(c) ?? 0 })}
-                </ToggleChipItem>
-              ))}
-            </ToggleChipGroup>
-          )}
-
           {empty ? (
             <EmptyState
-              className="mt-7"
+              className="mt-8"
               title={t('community.emptyTitle')}
               description={t('community.emptyDescription')}
               action={
-                <Button variant="primary" onClick={() => navigate('/')}>
+                <Button variant="action" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
                   {t('community.pickCanvas')}
                 </Button>
               }
@@ -194,14 +201,14 @@ export function Community() {
           ) : (
             <>
               {items !== null && (query.trim() || shelf !== 'all') && (
-                <div className="mt-[18px] text-caption text-ink-faint">
+                <div className="mt-4 text-caption text-ink-3">
                   {t('community.visibleOf', { visible: visible.length, total: items.length })}
                 </div>
               )}
               {items !== null && visible.length === 0 ? (
-                <p className="mt-7 text-copy text-ink-soft">{t('community.noMatch')}</p>
+                <p className="mt-7 text-body text-ink-2">{t('community.noMatch')}</p>
               ) : (
-                <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 xs:grid-cols-[repeat(auto-fill,minmax(250px,1fr))] md:gap-4">
+                <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-7 xs:grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
                   {items === null &&
                     [0, 1, 2, 3].map((i) => <Skeleton key={i} index={i} shape="tile" aspect="16/10" />)}
                   {visible.map((item) => (
@@ -217,7 +224,7 @@ export function Community() {
               )}
             </>
           )}
-        </DashContent>
+        </PageBody>
       </DashMain>
 
       {open && (
@@ -249,7 +256,7 @@ function GalleryCard({
   const cover = item.frames[0]
   return (
     <Tile>
-      <Pressable onClick={onOpen}>
+      <Pressable focus="ring" className="rounded-card" onClick={onOpen}>
         <TileCover aspect="16/10">
           <FramePreview frameId={cover?.id} empty={t('community.noPreview')} />
           {item.frames.length > 1 && (
@@ -259,9 +266,9 @@ function GalleryCard({
           )}
         </TileCover>
         <TileBody>
-          <div className="truncate font-display text-copy font-semibold">{item.name}</div>
-          {item.description && <p className="mt-1 line-clamp-2 text-label text-ink-soft">{item.description}</p>}
-          <MetaLine className="mt-[7px]">
+          <div className="truncate text-body font-medium text-ink">{item.name}</div>
+          {item.description && <p className="mt-0.5 line-clamp-2 text-caption text-ink-2">{item.description}</p>}
+          <MetaLine className="mt-1">
             <span className="truncate">{t('community.byAuthor', { name: item.authorName })}</span>
             <span className="flex-none">{t('community.copies', { count: item.copyCount })}</span>
           </MetaLine>
@@ -269,10 +276,10 @@ function GalleryCard({
       </Pressable>
       <Button
         size="sm"
-        variant="primary"
+        variant="glass"
         disabled={copying}
         onClick={onCopy}
-        className="absolute right-2 top-2 opacity-100 shadow-pop md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+        className="absolute right-2 top-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
       >
         <CopyIcon className="size-3.5" /> {copying ? t('community.copying') : t('community.useThis')}
       </Button>

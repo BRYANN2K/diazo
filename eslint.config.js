@@ -45,15 +45,10 @@ const LEGACY_CHROME = [
   'src/components/ImportSources.tsx',
   'src/components/LocalClaude.tsx',
   'src/components/Onboarding.tsx',
-  /* the automation editor */
-  'src/pages/AutomationEditor.tsx',
-  /* settings panes and the sign-in form (an oxlint disable ESLint cannot
-     resolve): small, next in line */
-  'src/components/ModelAccount.tsx',
+  /* the limit wall (a modal) and the sign-in form (an oxlint disable ESLint
+     cannot resolve) */
   'src/components/TeamAllowance.tsx',
-  'src/pages/Admin.tsx',
   'src/pages/AuthPage.tsx',
-  'src/pages/Workspace.tsx',
 ]
 
 const COMPONENT_LAYER_MESSAGE =

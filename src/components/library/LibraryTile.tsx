@@ -36,7 +36,7 @@ export function LibraryTile({
   const items = covers ?? fetched ?? []
   return (
     <Tile data-library-id={library.id}>
-      <Pressable onClick={onOpen} aria-label={library.name}>
+      <Pressable focus="ring" className="rounded-card" onClick={onOpen} aria-label={library.name}>
         <TileCover aspect="16/10" className="grid-cols-2 grid-rows-2 gap-px p-px">
           {items.slice(0, 4).map((item) => (
             <span key={item.id} className="h-full w-full overflow-hidden bg-surface">
@@ -45,8 +45,8 @@ export function LibraryTile({
           ))}
         </TileCover>
         <TileBody>
-          <div className="truncate font-display text-copy font-semibold">{library.name}</div>
-          <MetaLine className="mt-[7px]">
+          <div className="truncate text-body font-medium text-ink">{library.name}</div>
+          <MetaLine className="mt-0.5">
             <span>{t('library.countFamilies', { count: library.library.items })}</span>
             <span>{t('library.countVariants', { count: library.library.variants })}</span>
             <span>{t(`library.role_${library.role}`)}</span>

@@ -184,6 +184,6 @@ export function LibraryItemView({
 }
 
 function SheetTitleOrHeading({ sheet, children }: { sheet: boolean; children: ReactNode }) {
-  if (sheet) return <SheetTitle className="text-heading font-semibold text-ink">{children}</SheetTitle>
-  return <h2 className="text-heading font-semibold text-ink">{children}</h2>
+  if (sheet) return <SheetTitle className="text-heading font-medium text-ink">{children}</SheetTitle>
+  return <h2 className="text-heading font-medium text-ink">{children}</h2>
 }
