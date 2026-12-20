@@ -25,15 +25,15 @@
     U+2325-2326, U+232B, U+238B, U+23CE, U+2423;
 }
 
-/* Diazo type, direction B "Hyperlegible" (redesign 2026-11): Atkinson
-   Hyperlegible Next for the chrome, its Mono for values, Familjen Grotesk for
-   display (20px and up). Self-hosted variable woff2 (latin + latin-ext), so no
-   page ever asks Google Fonts for the UI's own faces. Licences: OFL, beside the
-   files in src/assets/fonts. */
+/* Diazo type, Abyss (2026-12): Geist for the chrome and the headings, Geist
+   Mono for meta, shortcuts and the jellyfish's ASCII. Self-hosted variable
+   woff2 (latin + latin-ext, instanced to the weights the UI uses), so no page
+   ever asks Google Fonts for the UI's own faces (ADR 0012). Licences: OFL,
+   beside the files in src/assets/fonts. */
 @font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  src: url('./assets/fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2');
-  font-weight: 200 800;
+  font-family: 'Geist';
+  src: url('./assets/fonts/geist-latin.woff2') format('woff2');
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
   unicode-range:
@@ -41,29 +41,19 @@
     U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  src: url('./assets/fonts/atkinson-hyperlegible-next-latin-ext.woff2') format('woff2');
-  font-weight: 200 800;
+  font-family: 'Geist';
+  src: url('./assets/fonts/geist-latin-ext.woff2') format('woff2');
+  font-weight: 400 600;
   font-style: normal;
   font-display: swap;
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
-    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  src: url('./assets/fonts/atkinson-hyperlegible-next-latin-italic.woff2') format('woff2');
-  font-weight: 200 800;
-  font-style: italic;
-  font-display: swap;
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
-    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Atkinson Hyperlegible Mono';
-  src: url('./assets/fonts/atkinson-hyperlegible-mono-latin.woff2') format('woff2');
-  font-weight: 200 800;
+  font-family: 'Geist Mono';
+  src: url('./assets/fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 400 500;
   font-style: normal;
   font-display: swap;
   unicode-range:
@@ -71,40 +61,23 @@
     U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'Atkinson Hyperlegible Mono';
-  src: url('./assets/fonts/atkinson-hyperlegible-mono-latin-ext.woff2') format('woff2');
-  font-weight: 200 800;
+  font-family: 'Geist Mono';
+  src: url('./assets/fonts/geist-mono-latin-ext.woff2') format('woff2');
+  font-weight: 400 500;
   font-style: normal;
   font-display: swap;
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
-    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Familjen Grotesk';
-  src: url('./assets/fonts/familjen-grotesk-latin.woff2') format('woff2');
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
-    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Familjen Grotesk';
-  src: url('./assets/fonts/familjen-grotesk-latin-ext.woff2') format('woff2');
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
-    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 /* Tailwind is the utility API for the design system. The role tokens in
-   :root (ground, paper, surface, well, line, ink, ink-2, ink-3, signal,
-   agent, ok, caution, danger) are the source of truth, taken from the
-   "redoop — Redesign 2026-11" canvas (Cyanotype bench). The older names
+   :root and .dark (ground, paper, surface, well, line, ink, ink-2, ink-3,
+   signal, agent, ok, caution, danger) are the source of truth. Since Abyss
+   (2026-12, docs/design/abyss.md) they carry the Abyss palette: deep water
+   dark first, clear water light. Abyss adds life (the agent's cyan, which
+   --agent now resolves to), action (the one blue action fill), the Review
+   Ink marks (fix, keep, idea), warn, and the glass surfaces. The older names
    (paper-deep, sub, ink-soft, ink-faint, brand, accent-ink, success,
    warning) stay as aliases of those roles, so every screen speaks the new
    palette without being rewritten. */
@@ -131,6 +104,24 @@
   --color-ok-wash: var(--ok-wash);
   --color-caution: var(--caution);
   --color-caution-ink: var(--caution-ink);
+  /* Abyss: life is the agent's cyan and nothing else; action the one blue
+     action fill (Talk, Invite, Send review); fix / keep / idea the Review
+     Ink marks; warn a pending or risky state; glass the chrome's material */
+  --color-life: var(--life);
+  --color-life-ink: var(--life-ink);
+  --color-life-wash: var(--life-wash);
+  --color-action: var(--action);
+  --color-action-ink: var(--action-ink);
+  --color-on-action: var(--on-action);
+  --color-fix: var(--fix);
+  --color-fix-wash: var(--fix-wash);
+  --color-keep: var(--keep);
+  --color-keep-wash: var(--keep-wash);
+  --color-idea: var(--idea);
+  --color-idea-wash: var(--idea-wash);
+  --color-warn: var(--warn);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
   /* aliases kept for the screens written before the redesign */
   --color-canvas: var(--canvas);
   --color-paper-deep: var(--paper-deep);
@@ -165,6 +156,10 @@
   --shadow-elevation-1-hover: var(--shadow-elevation-1-hover);
   --shadow-elevation-1-focus: var(--shadow-elevation-1-focus);
   --shadow-elevation-2: var(--shadow-elevation-2);
+  /* the glass recipe's shadow: a 7% inner highlight, a hairline, a soft deep
+     drop (`glass` and `glass-strong` below carry it with the blur) */
+  --shadow-glass: var(--shadow-glass);
+  --shadow-glass-strong: var(--shadow-glass-strong);
   /* Motion (redoop-system "Motion"): `ease-out` enters, `ease-in-out` moves
      between two states, `ease-exit` leaves, and the three springs are CSS
      linear() curves, each meant for its own duration (`duration-spring-*`).
@@ -175,6 +170,8 @@
   --ease-spring-soft: var(--spring-soft);
   --ease-spring-snap: var(--spring-snap);
   --ease-spring-pop: var(--spring-pop);
+  /* Abyss: slow and organic, the one curve for chrome that moves */
+  --ease-abyss: var(--ease-abyss);
   --ease-out-quad: var(--ease-out);
   --ease-out-cubic: var(--ease-out);
   --ease-out-quint: var(--ease-out);
@@ -220,6 +217,8 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  /* the Abyss radius scale: 6 / 10 / 16 / 22 / 999 */
+  --radius-xs: var(--r-xs);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -230,77 +229,98 @@
   /* Named corners, by what they sit on: a tag (badge, checkbox square), a
      control (button, field), a row in a list, menu or rail, a pill (chips,
      fully round), a card or tile, a floating island, a sheet (dialogs).
+     Each resolves onto the Abyss scale (6 / 10 / 16 / 22 / 999).
      `rounded-[Npx]` is for a one-off. */
-  --radius-tag: 4px;
-  --radius-control: 7px;
-  --radius-row: 8px;
-  --radius-pill: 999px;
-  --radius-card: 12px;
-  --radius-panel: 14px;
-  --radius-sheet: 20px;
-  /* The type scale, by role. Atkinson runs wide, so the chrome speaks in
-     `text-body` 12.5px with a hair of negative tracking; everything else is
-     a named step away. Line heights and tracking ride along, so one class
-     sets all three. Familjen (font-display) from `text-heading` up only. */
-  --text-micro: 10.5px;
+  --radius-tag: var(--r-xs);
+  --radius-control: var(--r-sm);
+  --radius-row: var(--r-sm);
+  --radius-pill: var(--r-full);
+  --radius-card: var(--r-md);
+  --radius-panel: var(--r-md);
+  --radius-sheet: var(--r-lg);
+  /* The type scale, by role, on Abyss's four sizes: 11 (meta), 13 (the
+     chrome's voice), 15 (titles, ledes) and 36 (display). The role names
+     stay so screens keep their meaning; several now share a size. Line
+     heights and tracking ride along, so one class sets all three. */
+  --text-micro: 11px;
   --text-micro--line-height: 1.4;
   --text-caption: 11px;
-  --text-caption--line-height: 1.4;
-  --text-label: 12px;
+  --text-caption--line-height: 1.45;
+  --text-label: 13px;
   --text-label--line-height: 1.4;
   --text-label--letter-spacing: -0.005em;
-  --text-body: 12.5px;
-  --text-body--line-height: 1.4;
+  --text-body: 13px;
+  --text-body--line-height: 1.45;
   --text-body--letter-spacing: -0.005em;
-  --text-copy: 13.5px;
+  --text-copy: 13px;
   --text-copy--line-height: 1.55;
   --text-copy--letter-spacing: -0.005em;
   --text-lead: 15px;
   --text-lead--line-height: 1.5;
-  --text-lead--letter-spacing: -0.005em;
-  --text-heading: 20px;
-  --text-heading--line-height: 1.15;
-  --text-heading--letter-spacing: -0.015em;
-  --text-title: 28px;
-  --text-title--line-height: 1.15;
-  --text-title--letter-spacing: -0.03em;
-  --text-display: 44px;
-  --text-display--line-height: 1.05;
-  --text-display--letter-spacing: -0.03em;
+  --text-lead--letter-spacing: -0.012em;
+  --text-heading: 15px;
+  --text-heading--line-height: 1.35;
+  --text-heading--letter-spacing: -0.012em;
+  --text-title: 36px;
+  --text-title--line-height: 1.08;
+  --text-title--letter-spacing: -0.035em;
+  --text-display: 36px;
+  --text-display--line-height: 1.08;
+  --text-display--letter-spacing: -0.035em;
 }
 
 :root {
   color-scheme: light;
-  /* Cyanotype bench, light: a quiet graphite bench. --ground is the stage
-     and the app backdrop, --paper a page, --surface an island or card,
-     --well a filled field or a hovered row. */
-  --ground: #eef0f2;
-  --paper: #fbfbfc;
+  /* Abyss, light ("clear water"): the same structure as the dark theme with
+     its contrasts recomputed. --ground is the canvas and the app backdrop,
+     --paper a page, --surface an island or card, --well a filled field or a
+     hovered row. Every text role holds 4.5:1 on paper, surface and ground. */
+  --ground: #edf0f3;
+  --paper: #f6f8fa;
   --surface: #ffffff;
-  --well: #f1f3f5;
-  --line: #e1e4e8;
-  --line-soft: #eceef1;
-  --ink: #15171c;
-  --ink-2: #5b616b;
+  --well: #ebeef1;
+  --line: rgba(12, 24, 40, 0.12);
+  --line-soft: rgba(12, 24, 40, 0.08);
+  --ink: #0c1420;
+  --ink-2: #465264;
   /* tertiary text (captions, timestamps, a quiet action): 4.5:1 on
-     --surface and --paper, so 11-12px text stays readable */
-  --ink-3: #6b717b;
+     --ground, --paper and --surface, so 11px meta stays readable */
+  --ink-3: #5a6576;
   --on-ink: #ffffff;
-  /* Signal blue = people and selection. Agent orange = anything an agent
-     does. Never swap them, and never show an agent by colour alone. */
-  --signal: #1f5fff;
-  --signal-wash: #1f5fff1a;
-  --agent: #e8650a;
-  --agent-ink: #b54a00;
-  --agent-wash: #e8650a1a;
-  /* Danger (red ink) only for failure, always with an icon and text.
-     Caution (yellow pencil) only on hover or a selected frame. */
-  --danger: #c8202f;
-  --danger-wash: #c8202f14;
-  --ok: #1e8e62;
-  --ok-wash: #1e8e6214;
-  --caution: #e3b341;
-  --caution-ink: #8a6400;
+  /* Signal blue = people, selection and focus. Life cyan = the agent and
+     nothing else (--agent resolves to it). Never swap them, and never show
+     an agent by colour alone. */
+  --signal: #2563eb;
+  --signal-wash: rgba(37, 99, 235, 0.12);
+  --life: #087268;
+  --life-ink: #087268;
+  --life-wash: rgba(8, 114, 104, 0.1);
+  --agent: var(--life);
+  --agent-ink: var(--life-ink);
+  --agent-wash: var(--life-wash);
+  /* the one blue action fill (Talk, Invite, Send review), its text on the
+     page, and the text on the fill */
+  --action: #1f5af0;
+  --action-ink: #1a4fd6;
+  --on-action: #ffffff;
+  /* Review Ink: what to fix, what to keep, an idea */
+  --fix: #d93a3f;
+  --fix-wash: rgba(217, 58, 63, 0.1);
+  --keep: #13865a;
+  --keep-wash: rgba(19, 134, 90, 0.1);
+  --idea: #2563eb;
+  --idea-wash: rgba(37, 99, 235, 0.1);
+  --warn: #a86206;
+  /* Danger only for failure, always with an icon and text; ok for done.
+     Both darker than fix and keep so their text holds 4.5:1 on paper, and
+     on a translucent wash over the canvas grid. Caution (warn) only on
+     hover or a selected frame. */
+  --danger: #c42f35;
+  --danger-wash: rgba(196, 47, 53, 0.08);
+  --ok: #0b6646;
+  --ok-wash: rgba(11, 102, 70, 0.08);
+  --caution: var(--warn);
+  --caution-ink: #93560a;
   /* aliases */
   --canvas: var(--ground);
   --paper-deep: var(--well);
@@ -308,13 +328,13 @@
   --ink-soft: var(--ink-2);
   --ink-faint: var(--ink-3);
   /* the quietest text: placeholders, unit letters inside fields */
-  --ink-ghost: #b4b9c1;
+  --ink-ghost: #7d8796;
   /* the code well (CodeBlock, the HTML editors): dark in both themes */
-  --code: #15171b;
-  --code-ink: #eceef2;
+  --code: #0a0d13;
+  --code-ink: #edf1f7;
   --brand: var(--signal);
   --accent-ink: var(--danger);
-  --dot: #d7dbe0;
+  --dot: rgba(20, 40, 70, 0.1);
   --success: var(--ok);
   --success-ink: var(--ok);
   --success-on-ink: #6fd8a8;
@@ -322,21 +342,52 @@
   --warning-ink: var(--caution-ink);
   /* the ring an agent at work wears in the presence pill */
   --glaze-ring: var(--agent);
-  /* Diazo's marks (Logo.tsx): the print's signal blue, the agent's orange */
+  /* Diazo's marks (Logo.tsx): the print's signal blue, the agent's cyan */
   --diazo-signal: var(--signal);
   --diazo-agent: var(--agent);
-  --font-ui: 'Atkinson Hyperlegible Next', 'Doop Keys', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Familjen Grotesk', 'Atkinson Hyperlegible Next', 'Doop Keys', system-ui, sans-serif;
+  /* Type: Geist for everything the chrome says and its headings, Geist
+     Mono for meta, shortcuts and the ASCII. 'Doop Keys' draws the key
+     symbols after each face. */
+  --font-ui: 'Geist', 'Doop Keys', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Geist', 'Doop Keys', ui-sans-serif, system-ui, sans-serif;
   /* the home greeting: the display face, nothing else */
   --font-hero: var(--font-display);
-  --font-mono: 'Atkinson Hyperlegible Mono', 'Doop Keys', ui-monospace, monospace;
-  /* Elevation. No borders on controls: a 1px ring draws the edge. */
+  --font-mono: 'Geist Mono', 'Doop Keys', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* The Abyss scales, theme-independent. Radius 6 / 10 / 16 / 22 / 999;
+     space 4 / 8 / 12 / 16 / 24 / 32 / 48 (Tailwind's p-1 … p-12 are the same
+     steps, so prefer those classes; these are for CSS and inline styles). */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-full: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  /* Glass, light: white frost. --glass-solid is what a browser without
+     backdrop-filter, or a person who asks for less transparency, gets. */
+  --glass: rgba(255, 255, 255, 0.8);
+  --glass-strong: rgba(255, 255, 255, 0.95);
+  --glass-solid: #fbfcfd;
+  --glass-strong-solid: #ffffff;
+  --shadow-glass:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(12, 24, 40, 0.06),
+    0 16px 40px -14px rgba(16, 32, 60, 0.22), 0 3px 10px -4px rgba(16, 32, 60, 0.12);
+  --shadow-glass-strong:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95), 0 0 0 1px rgba(12, 24, 40, 0.07),
+    0 40px 90px -24px rgba(16, 32, 60, 0.35), 0 8px 24px -8px rgba(16, 32, 60, 0.16);
+  /* Elevation. No borders on controls: a 1px ring draws the edge. Islands,
+     menus and dialogs wear the glass shadows. */
   --shadow-ring: 0 0 0 1px var(--line);
-  --shadow-ring-hover: 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
-  --shadow-panel: 0 0 0 1px var(--line), 0 8px 24px -12px rgba(21, 23, 28, 0.18);
-  --shadow-pop: 0 0 0 1px var(--line), 0 16px 40px -12px rgba(21, 23, 28, 0.24);
-  --shadow-modal: 0 0 0 1px var(--line), 0 32px 80px -20px rgba(21, 23, 28, 0.32);
-  --scrim: rgba(12, 13, 16, 0.24);
+  --shadow-ring-hover: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
+  --shadow-panel: var(--shadow-glass);
+  --shadow-pop: var(--shadow-glass);
+  --shadow-modal: var(--shadow-glass-strong);
+  --scrim: rgba(12, 20, 32, 0.28);
   --shadow-float: var(--shadow-panel);
   --shadow-card: var(--shadow-ring);
   --shadow-elevation-1: var(--shadow-ring);
@@ -353,7 +404,11 @@
   --dur-slow: 280ms;
   --dur-slower: 420ms;
   --stagger: 30ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Abyss: press is scale(.97) over 160ms; the jellyfish draw at 30 fps */
+  --dur-press: 160ms;
+  /* Abyss's slow, organic curve. It is also the enter curve (ease-out). */
+  --ease-abyss: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: var(--ease-abyss);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-exit: cubic-bezier(0.4, 0, 0.6, 1);
   --spring-soft: linear(
@@ -466,7 +521,7 @@
   --chart-3: var(--ok);
   --chart-4: var(--caution);
   --chart-5: var(--ink-3);
-  --radius: 0.5rem;
+  --radius: 0.625rem;
   --sidebar: var(--paper);
   --sidebar-foreground: var(--ink);
   --sidebar-primary: var(--ink);
@@ -646,42 +701,71 @@
 
 .dark {
   color-scheme: dark;
-  /* Cyanotype bench, dark: graphite, not OLED black. The same layers one
-     step apart, so islands keep their edge; signal and agent lifted for a
-     dark ground. The aliases in :root resolve through these. */
-  --ground: #0c0d10;
-  --paper: #15171b;
-  --surface: #1c1f24;
-  /* a well, then the soft rule, then the line, each a step above
+  /* Abyss, dark ("deep water"), the default theme: near-black water, one
+     step of lift per layer so islands keep their edge, signal and life
+     bright enough for text. The aliases in :root resolve through these. */
+  --ground: #07090e;
+  --paper: #0c1017;
+  --surface: #11151d;
+  /* a well (filled field, hovered row), then the rules, each a step above
      --surface, so bubbles, hovered rows and dividers still show */
-  --well: #2a2e35;
-  --line: #3a3f47;
-  --line-soft: #31353d;
-  --ink: #eceef2;
-  --ink-2: #a3a9b3;
-  /* tertiary text at 4.5:1 on --surface, as in light */
-  --ink-3: #8b919b;
-  --on-ink: #15171c;
-  --signal: #5b8cff;
-  --signal-wash: #5b8cff26;
-  --agent: #ff8f45;
-  --agent-ink: #ff8f45;
-  --agent-wash: #ff8f4526;
-  --danger: #ff6b6b;
-  --danger-wash: #ff6b6b1f;
-  --ok: #3cc48a;
-  --ok-wash: #3cc48a1f;
-  --caution: #e3b341;
-  --caution-ink: #e3b341;
-  --ink-ghost: #4f545c;
-  --dot: rgba(255, 255, 255, 0.07);
+  --well: #1a1f28;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-soft: rgba(255, 255, 255, 0.06);
+  --ink: #edf1f7;
+  --ink-2: #a8b2c1;
+  /* tertiary text at 4.5:1 on --well, as in light */
+  --ink-3: #8a95a8;
+  --on-ink: #0a0d13;
+  --signal: #4c82ff;
+  --signal-wash: rgba(76, 130, 255, 0.18);
+  --life: #5ee6d6;
+  --life-ink: #5ee6d6;
+  --life-wash: rgba(94, 230, 214, 0.12);
+  --action: #2e64f5;
+  --action-ink: #8cb0ff;
+  --on-action: #ffffff;
+  --fix: #ff6b6e;
+  --fix-wash: rgba(255, 107, 110, 0.14);
+  --keep: #3ddc97;
+  --keep-wash: rgba(61, 220, 151, 0.12);
+  --idea: #6ea8ff;
+  --idea-wash: rgba(110, 168, 255, 0.14);
+  --warn: #f5b65b;
+  --danger: var(--fix);
+  --danger-wash: var(--fix-wash);
+  --ok: var(--keep);
+  --ok-wash: var(--keep-wash);
+  --caution: var(--warn);
+  --caution-ink: var(--warn);
+  --ink-ghost: #6b7586;
+  --code: #05070b;
+  --code-ink: #edf1f7;
+  --dot: rgba(170, 195, 235, 0.07);
   --success-on-ink: #0f6a45;
+  /* glass, dark: blur 24 and saturate 165% over rgba(16,20,29,.80), a 7%
+     inner highlight, a soft deep shadow; strong (dialogs) is denser */
+  --glass: rgba(16, 20, 29, 0.8);
+  --glass-strong: rgba(19, 24, 34, 0.92);
+  --glass-solid: #10141d;
+  --glass-strong-solid: #131822;
+  --shadow-glass:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.045),
+    0 16px 44px -12px rgba(0, 0, 0, 0.7), 0 3px 10px -3px rgba(0, 0, 0, 0.45);
+  --shadow-glass-strong:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 40px 90px -24px rgba(0, 0, 0, 0.8), 0 8px 24px -8px rgba(0, 0, 0, 0.5);
   --shadow-ring: 0 0 0 1px rgba(255, 255, 255, 0.08);
   --shadow-ring-hover: 0 0 0 1px rgba(255, 255, 255, 0.16);
-  --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px -10px rgba(0, 0, 0, 0.6);
-  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 18px 48px -12px rgba(0, 0, 0, 0.7);
-  --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 36px 90px -20px rgba(0, 0, 0, 0.8);
-  --scrim: rgba(0, 0, 0, 0.5);
+  --scrim: rgba(2, 4, 8, 0.6);
+  /* restated so a `.dark` island inside a light page (a story, a preview)
+     resolves them against its own values, not the page's */
+  --agent: var(--life);
+  --agent-ink: var(--life-ink);
+  --agent-wash: var(--life-wash);
+  --shadow-panel: var(--shadow-glass);
+  --shadow-pop: var(--shadow-glass);
+  --shadow-modal: var(--shadow-glass-strong);
 }
 
 /* While a canvas panel's edge is dragged, the chrome positioned off its width
@@ -1232,11 +1316,45 @@ body[data-panel-resizing] * {
 @utility word-in {
   animation: word-in 160ms var(--ease-out) both;
 }
-/* press feedback: scale to .97 over 140ms */
+/* press feedback: scale to .97 over 160ms on the Abyss curve */
 @utility press {
-  transition: transform var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-press) var(--ease-abyss);
   &:active:not(:disabled) {
     transform: scale(0.97);
+  }
+}
+
+/* Glass, the chrome's one material (Abyss): blur 24 and saturate 165% over
+   the translucent --glass fill, a 7% inner highlight and a soft deep shadow.
+   `glass-strong` is the denser one for dialogs (blur 30). A browser without
+   backdrop-filter, or a person who asks for less transparency, gets the
+   solid fill instead, so text on glass never depends on what is behind it. */
+@utility glass {
+  background-color: var(--glass-solid);
+  box-shadow: var(--shadow-glass);
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background-color: var(--glass);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    backdrop-filter: blur(24px) saturate(165%);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@utility glass-strong {
+  background-color: var(--glass-strong-solid);
+  box-shadow: var(--shadow-glass-strong);
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background-color: var(--glass-strong);
+    -webkit-backdrop-filter: blur(30px) saturate(170%);
+    backdrop-filter: blur(30px) saturate(170%);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-strong-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

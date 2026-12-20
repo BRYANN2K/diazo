@@ -30,8 +30,12 @@ function readStored(): Theme | null {
   }
 }
 
+/* Abyss is dark first: a browser that never chose a theme starts in dark.
+   The OS setting only counts once the person picks "system". */
+export const DEFAULT_THEME: Theme = 'dark'
+
 export function getTheme(): Theme {
-  if (!active) active = readStored() ?? 'system'
+  if (!active) active = readStored() ?? DEFAULT_THEME
   return active
 }
 

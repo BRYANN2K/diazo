@@ -7,85 +7,95 @@ rather than hand-rolling primitives; it writes into `src/components/ui` per the 
 
 ## Source of truth
 
-The UI follows the redesign frames on the canvas "redoop — Redesign 2026-11" (`bIK8evKpnI`): its
-design tokens (`get_tokens`), the guidelines `redoop-system` and `redoop-build-notes`, the
-components of 01 Foundations, and the pages "00 Brand — Diazo" and "18 Motion Studio". The direction
-is the **Cyanotype bench**: a quiet graphite bench with one blueprint-blue signal for people and one
-marker-orange for agents; type does the hierarchy; motion is physical, short and tied to a cause.
+The UI follows **Abyss** (December 2026): the rules, tokens, glass recipe, motion and the jellyfish
+are in [docs/design/abyss.md](design/abyss.md), the validated mockups in the Abyss canvas page
+"Refonte". The direction: the canvas is deep water, the chrome thin glass that appears when needed,
+one blue action colour, cyan life for the agent only, dark first with a real light theme. Abyss
+replaced the "Cyanotype bench" of November 2026; the role names below stayed, their values changed.
 
 ## Palette
 
 Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg-<role>`,
-`text-<role>`.
+`text-<role>`. Full table and rules: [abyss.md, Colour](design/abyss.md#colour).
 
-- `--ground` `#eef0f2` / `#0c0d10` - the stage and the app backdrop (`bg-ground`; `--canvas` is
+- `--ground` `#edf0f3` / `#07090e` - the canvas and the app backdrop (`bg-ground`; `--canvas` is
   its alias).
-- `--paper` `#fbfbfc` / `#15171b` - a page. `--surface` `#ffffff` / `#1c1f24` - islands, cards,
-  menus. `--well` `#f1f3f5` / `#22252b` - a filled field, a hovered or pressed row.
-- `--line` `#e1e4e8` / `#2a2e35` - the 1px ring; `--line-soft` the quieter divider.
-- `--ink` `#15171c` / `#eceef2`, `--ink-2` `#5b616b` / `#a3a9b3`, `--ink-3` `#9298a2` / `#6d737d` -
-  text in descending emphasis; `--on-ink` is text on an ink fill. `--ink-ghost` - placeholders, unit
-  letters.
-- `--signal` `#1f5fff` / `#5b8cff` (+ `--signal-wash`) - **people and selection**: selection, focus,
+- `--paper` `#f6f8fa` / `#0c1017` - a page. `--surface` `#ffffff` / `#11151d` - islands, cards,
+  menus. `--well` `#ebeef1` / `#1a1f28` - a filled field, a hovered or pressed row.
+- `--line` (ink 12% / white 10%) - the 1px ring; `--line-soft` the quieter divider.
+- `--ink` `#0c1420` / `#edf1f7`, `--ink-2` `#465264` / `#a8b2c1`, `--ink-3` `#5a6576` / `#8a95a8` -
+  text in descending emphasis, each at 4.5:1 or more; `--on-ink` is text on an ink fill.
+  `--ink-ghost` - placeholders, unit letters.
+- `--action` `#1f5af0` / `#2e64f5` (+ `--action-ink`, `--on-action`) - **the one action colour**:
+  Talk, Invite, Send review. White text goes on `--action`, never on `--signal`.
+- `--signal` `#2563eb` / `#4c82ff` (+ `--signal-wash`) - **people and selection**: selection, focus,
   a person's presence, a checked menu row, an on chip.
-- `--agent` `#e8650a` / `#ff8f45` (+ `--agent-ink`, `--agent-wash`) - **anything an agent does**:
-  presence, cursor, the beam round a frame being written, thinking and streaming, agent badges.
-  Never swapped with signal, and never shown by colour alone (mark + beam pattern).
+- `--life` `#087268` / `#5ee6d6` (+ `--life-ink`, `--life-wash`) - **the agent, and only the agent**:
+  presence, cursor, the beam round a frame being written, thinking and streaming, task cards, the
+  jellyfish. `--agent`, `--agent-ink` and `--agent-wash` resolve to it. Never shown by colour alone
+  (mark + beam pattern).
+- `--fix`, `--keep`, `--idea` (+ washes) - the Review Ink marks. `--warn` - pending or risky, a
+  hovered frame (`--caution` resolves to it).
 - `--danger` (+ wash) - failure only, always icon + text. Delete is ink + confirm, not red.
-  `--ok` (+ wash) - connected, passed, done. `--caution` / `--caution-ink` - hover or a selected
-  frame only.
+  `--ok` (+ wash) - connected, passed, done.
 - `--code` / `--code-ink` - the dark code well of `CodeBlock` and the HTML editors, both themes.
+- `--glass`, `--glass-strong` and their solid fallbacks - the chrome's material; use the `glass` and
+  `glass-strong` utilities, not the raw values.
 - Aliases kept for older screens, all resolving to the roles: `--paper-deep` and `--sub` → well,
   `--ink-soft` → ink-2, `--ink-faint` → ink-3, `--brand` → signal, `--accent-ink` → danger,
   `--success*` → ok, `--warning*` → caution, `--glaze-ring` → agent. New code uses the role names.
-- The primary button is ink with `--on-ink` text, one per screen.
+- The primary button is ink with `--on-ink` text (the inverse button), one per screen.
 
 ## Typography
 
-- Direction **B Hyperlegible**: `--font-ui` Atkinson Hyperlegible Next (the chrome), `--font-mono`
-  Atkinson Hyperlegible Mono (values only: ids, sizes, numbers, key caps, code, costs),
-  `--font-display` Familjen Grotesk (headings at 20px and up only; `--font-hero`, the home
-  greeting, is the same face). Self-hosted variable woff2 (latin + latin-ext) in `src/assets/fonts`
-  with their OFL licences; no Google Fonts request for the UI's own faces. Every stack lists
-  `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋,
-  arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its `unicode-range` and the
-  subset (rebuild steps in `src/styles.css`).
-- Atkinson runs wide: the chrome is `text-body` 12.5px with `-0.005em` tracking (carried by the
-  step), rows and menu items 30px, chips 26px, and labels never wrap (`whitespace-nowrap` +
+- **Geist** (400 / 500 / 600) for the chrome and its headings (`--font-ui`, `--font-display`,
+  `--font-hero`), **Geist Mono** (400 / 500) for meta only: counts, timings, ids, sizes, key caps,
+  code, the jellyfish's ASCII (`--font-mono`). Self-hosted variable woff2 (latin + latin-ext) in
+  `src/assets/fonts` with their OFL licences; no Google Fonts request for the UI's own faces. Every
+  stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
+  (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
+  `unicode-range` and the subset (rebuild steps in `src/styles.css`).
+- Rows and menu items stay 30px, chips 26px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`).
-- **The scale** is named by role, as `--text-*` tokens (each carries its line height and tracking,
-  so one class sets all three). `text-[Npx]` is for a one-off the scale cannot name.
+- **The scale** has four sizes, 11 / 13 / 15 / 36. The `--text-*` role tokens resolve onto them
+  (each carries its line height and tracking, so one class sets all three). `text-[Npx]` is for a
+  one-off the scale cannot name.
 
-  | class          | size   | used for                                                    |
-  | -------------- | ------ | ----------------------------------------------------------- |
-  | `text-micro`   | 10.5px | key caps, mono captions                                     |
-  | `text-caption` | 11px   | timestamps, counts, hints, badges, the line under a row     |
-  | `text-label`   | 12px   | chrome labels, field labels, small buttons                  |
-  | `text-body`    | 12.5px | the chrome's voice: rail rows, buttons, chips, menus, lists |
-  | `text-copy`    | 13.5px | prose inside cards and dialogs, large buttons               |
-  | `text-lead`    | 15px   | a dialog's lede, the composer's placeholder                 |
-  | `text-heading` | 20px   | card and dialog headings (`font-display`)                   |
-  | `text-title`   | 28px   | page titles (`DashTitle`, `font-display`)                   |
-  | `text-display` | 44px   | the home greeting (`font-display`)                          |
+  | class          | size | used for                                                    |
+  | -------------- | ---- | ----------------------------------------------------------- |
+  | `text-micro`   | 11px | key caps, mono meta                                         |
+  | `text-caption` | 11px | timestamps, counts, hints, badges, the line under a row     |
+  | `text-label`   | 13px | chrome labels, field labels, small buttons                  |
+  | `text-body`    | 13px | the chrome's voice: rail rows, buttons, chips, menus, lists |
+  | `text-copy`    | 13px | prose inside cards and dialogs (looser leading)             |
+  | `text-lead`    | 15px | a dialog's lede, the composer's placeholder                 |
+  | `text-heading` | 15px | card, panel and dialog titles                               |
+  | `text-title`   | 36px | page titles (`DashTitle`)                                   |
+  | `text-display` | 36px | the display line, the home greeting                         |
 
-- **Weights**: 400 for text, 500 for labels, buttons and emphasis, 600 for headings and badges.
+- **Weights**: 400 for text, 500 for labels, buttons, titles and the display line, 600 for badges.
 - Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px, and
-  nowhere else. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
+  nowhere else. No arrow icons in buttons or links (abyss.md, rule 4); chevrons for dropdowns and
+  trees only. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
   in view fold to their icon first (`PanelIconTab compact`), then the open one, each keeping its
   label as the accessible name and in a `Tooltip`. One glyph per destination: Community is `WebIcon`,
   Automations `WorkflowIcon`, Integrations `BlocksIcon`.
 
 ## Shape and depth
 
-- Named corners: `rounded-tag` (4px, badges and checkbox squares), `rounded-control` (7px, buttons
-  and fields), `rounded-row` (8px, list, menu and rail rows), `rounded-pill` (fully round, chips),
-  `rounded-card` (12px, cards and tiles), `rounded-panel` (14px, floating islands), `rounded-sheet`
-  (20px, dialogs). Reach for these before a `rounded-[Npx]`.
+- Named corners on the Abyss radius scale (6 / 10 / 16 / 22 / 999, `--r-xs` … `--r-full`):
+  `rounded-tag` (6px, badges and checkbox squares), `rounded-control` (10px, buttons and fields),
+  `rounded-row` (10px, list, menu and rail rows), `rounded-pill` (fully round, chips, the bar),
+  `rounded-card` (16px, cards and tiles), `rounded-panel` (16px, floating islands),
+  `rounded-sheet` (22px, dialogs). Reach for these before a `rounded-[Npx]`.
 - Elevation, no borders on controls: 1 `shadow-ring` (a 1px `--line` ring, resting controls), 2
-  `shadow-panel` (islands over the stage; `shadow-float` is its alias), 3 `shadow-pop` (menus,
-  toasts), 4 `shadow-modal` (dialogs, over `--scrim`). Focus is a 2px signal outline offset 2px, or
-  for a field a signal ring plus a 3px signal wash.
-- The editor is a **floating shell** by default: islands on elevation 2, radius 14, a 12px gutter.
+  `shadow-panel` (islands over the stage, the glass shadow; `shadow-float` is its alias), 3
+  `shadow-pop` (menus, toasts), 4 `shadow-modal` (dialogs, the strong glass shadow, over `--scrim`).
+  Focus is a 2px signal outline offset 2px, or for a field a signal ring plus a 3px signal wash.
+- Glass: the `glass` utility (blur 24, saturate 165%) for the bar, menus and task cards,
+  `glass-strong` (blur 30) for dialogs; both fall back to a solid fill without `backdrop-filter` or
+  under `prefers-reduced-transparency`.
+- The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
   Docked is an option (Settings → Appearance).
 
 ## Motion
@@ -94,16 +104,17 @@ Tokens in `src/styles.css` and mirrored for script in `src/lib/motion.ts` (`DURA
 `SPRING`, `staggerDelay`, `useReducedMotion`, `animate`); `tests/motion.test.ts` keeps the two in
 step.
 
-- Durations: `--dur-instant` 80ms (hover in), `--dur-fast` 140ms (hover out, press), `--dur-base`
-  200ms (enters, tab glide), `--dur-slow` 280ms (panels, shared expand), `--dur-slower` 420ms (number
-  roll). Tailwind: `duration-instant|fast|normal|slow|slower`.
-- Curves: `ease-out` (enter), `ease-in-out` (between two states), `ease-exit` (leave), and three
+- Durations: `--dur-instant` 80ms (hover in), `--dur-fast` 140ms (hover out), `--dur-press` 160ms
+  (press), `--dur-base` 200ms (enters, tab glide), `--dur-slow` 280ms (panels, shared expand),
+  `--dur-slower` 420ms (number roll). Tailwind: `duration-instant|fast|normal|slow|slower`.
+- Curves: `ease-abyss` (`cubic-bezier(.23,1,.32,1)`, every chrome move; `ease-out`, the enter
+  curve, is the same), `ease-in-out` (between two states), `ease-exit` (leave), and three
   springs as CSS `linear()`: `ease-spring-soft` (400ms: dialogs, toasts, shared expand),
   `ease-spring-snap` (320ms: segmented pill, chips), `ease-spring-pop` (450ms: something landing).
 - Enter: opacity 0→1, 6px up, .98→1 (`animate-enter`, keyframes `enter`). Exit at 70% of the time on
   `ease-exit`, no overshoot. Stagger 30ms over the first eight items (`stagger-children`). Hover is
-  colour only, 80ms in / 140ms out. Press scales to .97 over 140ms (`press`).
-- AI states are agent orange: the status label rolls through steps under a 2s shimmer
+  colour only, 80ms in / 140ms out. Press scales to .97 over 160ms (`press`).
+- AI states are agent cyan (life): the status label rolls through steps under a 2s shimmer
   (`shimmer-text`) and folds to "Thought for 12s"; streamed words fade in from a 4px blur
   (`word-in`); a 1px conic beam travels round a frame being written (`agent-beam`).
 - Never animate zoom, pan, arrow nudges, undo/redo, typing or Tab selection.
@@ -112,7 +123,8 @@ step.
 
 ## Theme
 
-- Light is the default; `.dark` on `<html>` switches every token above. The shadcn semantic set
+- **Dark is the default** (Abyss is dark first): a browser with no stored preference starts in dark,
+  and only "system" follows the OS. `.dark` on `<html>` switches every token above. The shadcn semantic set
   resolves through `--paper` / `--ink`, so `.dark` redefines only the primitives and shadows.
 - The preference (`light` / `dark` / `system`) lives in `localStorage` under `doop-theme`, per
   browser. `index.html` paints it before the bundle loads; `src/lib/theme.ts` owns it after that
@@ -120,8 +132,9 @@ step.
   the account menu.
 - `--ok`, `--caution`, `--danger` and their washes are the status colours; use them (`bg-ok-wash`,
   `text-ok`) rather than literal greens. Text on an ink fill is `text-on-ink`, never `text-white`,
-  so it flips with the theme. `text-white` is for signal and agent fills and for dark overlays,
-  which stay dark in both themes.
+  so it flips with the theme. Text on the blue action fill is `text-on-action`; white text on a
+  `--signal` fill fails contrast in dark, so blue fills with text use `bg-action`. `text-white` is
+  for dark overlays, which stay dark in both themes.
 
 ## Marks (Diazo)
 
@@ -141,13 +154,16 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
 - **The reveal** (`DiazoMark animated`, the home greeting): the original draws its outline, then the
   print lands on it from the top left. Once, never looped; a plain fade under reduced motion.
 - **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes): its own face,
-  `DiazoAgentMark`, the two Ds smaller in agent orange (`--diazo-agent`: `#e8650a`, `#ff8f45` in
-  dark) on a ringed surface disc. `working` animates it (an arc chases the ring, the original is
+  `DiazoAgentMark`, the two Ds smaller in the agent's life cyan (`--diazo-agent`: `#087268`,
+  `#5ee6d6` in dark) on a ringed surface disc. `working` animates it (an arc chases the ring, the original is
   redrawn, the print pulses), the presence pill's glaze state; at rest under reduced motion.
   `solid` is white Ds on a filled disc: `RoleMark` uses it in each role's crew colour. An outside
   agent never wears it: a known brand gets its `BrandMark`, an unknown MCP client the mono mark.
-- **Colours** are the marks' only: `--brand` (`#0177d3`) stays the UI accent for selection and
-  focus. The app icon (`desktop/app-icon.png`, from `app-icon-1024.svg`) is the colour mark on a
+- **Colours**: the print is `--diazo-signal` (the signal blue), the agent `--diazo-agent` (life).
+- **The jellyfish** (`src/components/abyss/`): `AsciiJellyfish` is the agent's living signature, an
+  ASCII field for the Sign in and Home heroes (`variant="hero"`) or one pulsing jelly of dots
+  (`variant="mini"`); `JellyGlyph` is the agent's working indicator (18 / 20 / 24 / 32 / 48px).
+  Usage and rules: [abyss.md, The jellyfish](design/abyss.md#the-jellyfish). The app icon (`desktop/app-icon.png`, from `app-icon-1024.svg`) is the colour mark on a
   pale gridded tile; favicons are `public/favicon.svg` (follows the OS theme) plus PNG/ICO
   fallbacks in the light colours.
 
