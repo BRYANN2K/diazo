@@ -53,11 +53,8 @@ export const home: Catalog['home'] = {
 
   /* list body */
   emptyTitle: 'Comece seu primeiro canvas',
-  emptyDescription:
-    'Um canvas é um espaço compartilhado de frames HTML ao vivo — você desenha no navegador, seus agentes de IA desenham via MCP e todos acompanham tudo acontecer em tempo real.',
-  createCanvas: '+ Criar um canvas',
+  emptyDescription: 'Descreva uma tela acima e o Diazo Agent faz um rascunho, ou comece de um canvas em branco.',
   nothingHere: 'Nada aqui ainda — tente outro filtro.',
-  createNewCanvasAria: 'Criar um novo canvas',
   frames: { one: '{count} frame', other: '{count} frames' },
 
   /* delete */
@@ -82,25 +79,37 @@ export const home: Catalog['home'] = {
   move: 'Mover…',
   moveToWorkspace: 'Mover para um workspace…',
 
-  /* hero */
-  greeting: 'Me diga o que desenhar',
-  chipLanding: 'Criar uma landing page',
-  chipLandingPrompt: 'Crie uma landing page para ',
+  /* hero: o composer */
   chipAutomation: 'Rodar uma automação',
   chipAgents: 'Conectar seus agentes',
   chipImport: 'Importar um design',
   chipIntegrations: 'Explorar integrações',
   chipTemplates: 'Explorar modelos',
-  composerPlaceholder: 'Descreva uma tela, um fluxo ou um site inteiro…',
   composerAria: 'Diga ao Diazo o que desenhar',
   attachTitle: 'Anexe um design para começar',
-  files: 'Arquivos',
+  addAria: 'Adicionar ao pedido',
   draftsAria: 'Rascunhos por prompt: {count}',
   drafts: { one: '{count} rascunho', other: '{count} rascunhos' },
   draftsCaption: 'Rascunhos por prompt',
   draftsDescription: { one: 'Uma versão do briefing', other: '{count} versões, lado a lado, para escolher' },
-  send: 'Enviar',
-  connectDesigns: 'Conecte seus designs existentes para resultados melhores',
+  create: 'Criar',
+  connectDesigns: 'Conecte seus designs existentes',
+  connectDesignsHint: 'Figma, GitHub, Canva e Photoshop',
+  suggest1: 'Página de preços com opção anual',
+  suggest2: 'Cadastro em três etapas para um app',
+  suggest3: 'Landing page para uma torrefação de café',
+  suggest4: 'Painel de métricas no celular',
+  tabKey: 'Tab',
+  ghostDescription: 'Sugestão: {text}. Pressione Tab para usar.',
+  suggestionsCaption: 'Sugestões',
+  commandsCaption: 'Comandos',
+
+  /* recentes */
+  recent: 'Recentes',
+  scopeAria: 'Mostrar',
+  scopeAll: 'Todos',
+  agentMarker: 'agente',
+  agentsHere: 'Agentes neste canvas: {names}',
 
   /* agent allowance */
   meterGeminiCloud: 'Diazo Agent na sua conexão do Gemini na nuvem',

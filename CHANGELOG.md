@@ -13,6 +13,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   one click away in Settings, Appearance), Geist and Geist Mono self-hosted,
   softer radii, glass surfaces and the slow Abyss easing. The agent's colour
   is now a cyan "life"; blue stays the action colour.
+- Sign in and Home on Abyss: one glass card over the jellyfish for every
+  signed-out screen; on Home the composer is the hero, with a suggestion you
+  take with Tab and the commands under it, then your recent canvases (All,
+  Owned by me, Shared with me). The sidebar is now a slim icon rail;
+  workspaces are in the switcher at the top of Home, Integrations and your
+  agents in the account menu.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

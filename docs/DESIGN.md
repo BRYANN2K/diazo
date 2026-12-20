@@ -190,7 +190,9 @@ Each has a story.
 
 - `Button` - the ring button, one black `primary` per screen (`size="bar"` is the 32px header
   and toolbar action with a leading glyph: Import, New canvas; `size="inline"` is a boxless text
-  action at the caption step, `bare` in a selection bar, `link` in a card or callout);
+  action at the caption step, `bare` in a selection bar, `link` in a card or callout;
+  `variant="action"` is the blue fill with `--on-action` text, the one action of a screen such as
+  Sign in or Connect; `glass` is the frosted pill over the jellyfish);
   `IconButton` - a glyph in a quiet square (sm 24px / md 32px / lg 34px, `round` for row actions,
   `on` keeps the paper-deep fill, `aria-label` required; `variant="primary"` is the ink send
   button, `frosted` the chip over a preview image, `danger` a row's remove ✕, and
@@ -202,7 +204,8 @@ Each has a story.
   (`ToggleChipItem size="sm"` for the compact shelf filters).
 - `Input` / `Textarea` / `Field` / `Checkbox` / `Segmented` - form controls (`variant="well"`
   is the filled field of a modal or form: paper inside a hairline, no focus glow;
-  `Textarea variant="code"` is the dark HTML editor); `Switch` - an on/off that applies at once
+  `Textarea variant="code"` is the dark HTML editor, `hero` the borderless 22 / 36px composer
+  line of Home, whose type `heroTextClass` repeats for the ghost suggestion over it); `Switch` - an on/off that applies at once
   (brand track, `size` sm 26x16 / md 34x20); `Select` - one value from a short list
   (`SelectTrigger` `size` sm 32px / md 36px, a ring control like `Input`; `value=""` shows the
   placeholder and no `SelectItem` may use the empty string, so a real "none" needs a sentinel);
@@ -231,14 +234,19 @@ Each has a story.
   counter), `Tabs` (`TabsList variant="card"` is the phone's full-width pane
   switcher), `Dash*` (the dashboard frame; on a phone `DashHeader` draws the
   brand row itself, a rail toggle plus wordmark, whenever an `AppRail` is mounted, and the rail
-  opens as a left drawer that closes on any pick) - surfaces and content. The rail is built from
-  the same parts: `DashSidebar variant="rail"` (borderless, `bg-sub`, 236px), `DashSidebarBrand`
+  opens as a left drawer that closes on any pick) - surfaces and content. `AppRail` is a slim
+  icon column, `DashSidebar variant="slim"` (64px, transparent): the mark, then Home, Search,
+  Shared with me, Libraries, Automations and Community as 40px `IconButton`s with a `Tooltip`,
+  Settings and the account face at the foot; the account menu carries Integrations and the
+  agents. On a phone it opens as the labelled drawer. `WorkspaceSwitcher` is the quiet label and
+  chevron over Home that picks All canvases or a workspace and opens its panes. Settings and
+  Admin draw the wide rail from the same parts: `DashSidebar variant="rail"` (borderless, `bg-sub`, 236px), `DashSidebarBrand`
   (the Diazo mark as the home button, with the rail's own controls as children), `DashSectionLabel
 density="rail"` (the group caption with its chevron) and `DashNavItem density="rail"` (the 31px
   row; `as="div"` for a static row such as an agent, `count` for a mono number, `trailing` for
   anything else). `DashHeader variant="bare"` drops the fill and the rule on the rail pages.
-  Home, Automations, Integrations, Community, Workspace and Admin all mount `AppRail`, passing
-  their own group as children; Settings draws its own rail from the same parts.
+  Home, Libraries, Automations, Integrations, Community and Workspace mount `AppRail`, passing
+  their own group of glyphs as children.
   `src/components/FramePreview.tsx` is the one frame-image-with-fallbacks (empty / failed, failure
   keyed per frame id) every thumbnail, card cover and gallery figure renders through. Its
   `src/components/library/ItemThumb.tsx` is a library item's image (its own thumbnail, else the

@@ -10,10 +10,10 @@ import { CODEX_SETUP_PATH } from '../lib/codexConnection'
 import { signupLanding } from '../../shared/firstCanvas'
 import { isDesktopShell } from '../lib/shell'
 import { posthog } from '../lib/posthog'
-import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
+import { AuthCard, AuthScreen } from '../components/ui/screen'
 import { ServerSettings } from '../components/ServerSettings'
 import { Button } from '../components/ui/button'
-import { ArrowRightIcon } from '../components/ui/icons'
+import { KeyIcon } from '../components/ui/icons'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
 import { Callout } from '../components/ui/callout'
@@ -401,12 +401,15 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
   if (autoRedirect && !error) {
     return (
       <AuthScreen>
-        <AuthCard title={t('auth.redirectingTo', { provider: oidc.displayName ?? '' })} align="center">
-          <AuthCardText>{t('auth.taglineSignin')}</AuthCardText>
+        <AuthCard
+          title={t('auth.redirectingTo', { provider: oidc.displayName ?? '' })}
+          lede={t('auth.taglineSignin')}
+          align="center"
+        >
           <Button
-            variant="link"
-            size="sm"
-            className="p-1.5 text-[13px] font-normal text-ink-faint hover:text-ink"
+            variant="ghost"
+            size="md"
+            className="self-center font-normal"
             onClick={() => {
               /* keep the rest of the query: an interrupted MCP connect or a
                  redirect_to must survive the switch to the card */
@@ -422,134 +425,95 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
     )
   }
 
+  /* the screen's switch, top right: sign-up from the sign-in form (when the
+     instance allows it), and the way back to sign-in from everywhere else */
+  const switchTo = mode === 'signin' ? (oidc.emailPasswordSignup ? 'signup' : null) : 'signin'
+  const providers =
+    (oidc.enabled || oidc.google || oidc.microsoft || oidc.apple) && (mode === 'signin' || mode === 'signup')
+  const providerLabel = (provider: string) => t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider })
+  /* the providers sit under the form as the quiet alternative */
+  const providerButton = 'h-[42px] gap-2.5 bg-well text-copy shadow-none hover:bg-line'
+
   return (
-    <AuthScreen>
-      <ServerSettings />
-      <AuthCard as="form" title={t(TITLES[mode])} onSubmit={submit}>
-        <AuthCardText className="mb-2">
-          {mode === 'forgot' ? (
-            t('auth.forgotBlurb')
-          ) : mode === 'reset' ? (
-            t('auth.resetBlurb')
-          ) : (
-            <>
-              {t('auth.taglineBefore')} <em className="not-italic text-agent-ink">{t('auth.taglineEmphasis')}</em>
-              {t('auth.taglineAfter')} {mode === 'signin' ? t('auth.taglineSignin') : t('auth.taglineSignup')}
-            </>
-          )}
-        </AuthCardText>
-        {(oidc.enabled || oidc.google || oidc.microsoft || oidc.apple) && (mode === 'signin' || mode === 'signup') && (
-          <>
-            {oidc.google && (
-              <Button
-                variant="default"
-                size="lg"
-                block
-                className="border-line"
-                type="button"
-                onClick={() => socialSignIn('google')}
-                disabled={busy}
-              >
-                <GoogleMark />
-                {t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider: 'Google' })}
-              </Button>
-            )}
-            {oidc.microsoft && (
-              <Button
-                variant="default"
-                size="lg"
-                block
-                className="border-line"
-                type="button"
-                onClick={() => socialSignIn('microsoft')}
-                disabled={busy}
-              >
-                <MicrosoftMark />
-                {t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider: 'Microsoft' })}
-              </Button>
-            )}
-            {oidc.apple && (
-              <Button
-                variant="default"
-                size="lg"
-                block
-                className="border-line"
-                type="button"
-                onClick={() => socialSignIn('apple')}
-                disabled={busy}
-              >
-                <AppleMark />
-                {t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider: 'Apple' })}
-              </Button>
-            )}
-            {oidc.enabled && (
-              <Button
-                variant="default"
-                size="lg"
-                block
-                className="border-line"
-                type="button"
-                onClick={ssoSignIn}
-                disabled={busy}
-              >
-                {t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider: oidc.displayName ?? '' })}
-              </Button>
-            )}
-            <div className="flex items-center gap-3 text-[11px] uppercase tracking-wide text-ink-faint">
-              <span className="h-px flex-1 bg-line" />
-              {t('auth.or')}
-              <span className="h-px flex-1 bg-line" />
-            </div>
-          </>
-        )}
-        {mode === 'signup' && (
-          <Field label={t('auth.nameLabel')} labelVariant="form">
-            <Input
-              variant="well"
-              value={name}
-              onChange={(e) => setNameField(e.target.value)}
-              placeholder="Kevin"
-              autoComplete="name"
-            />
-          </Field>
-        )}
-        {mode !== 'reset' && (
-          <Field label={t('auth.emailLabel')} labelVariant="form">
-            <Input
-              variant="well"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('auth.emailPlaceholder')}
-              autoComplete="email"
-            />
-          </Field>
-        )}
-        {mode !== 'forgot' && (
-          <Field label={t(mode === 'reset' ? 'auth.newPasswordLabel' : 'auth.passwordLabel')} labelVariant="form">
-            <Input
-              variant="well"
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === 'signin' ? '••••••••' : t('auth.passwordPlaceholder')}
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-            />
-          </Field>
-        )}
-        {mode === 'signin' && (
-          <Button
-            variant="link"
-            size="inline"
-            className="-mt-1.5 self-end font-normal text-ink-faint hover:text-ink"
-            onClick={() => switchMode('forgot')}
-          >
-            {t('auth.forgotPassword')}
+    <AuthScreen
+      aside={
+        switchTo && (
+          <Button variant="glass" className="h-[34px] rounded-pill px-3.5" onClick={() => switchMode(switchTo)}>
+            {t(switchTo === 'signup' ? 'auth.createAccount' : 'auth.signIn')}
           </Button>
-        )}
+        )
+      }
+    >
+      <ServerSettings />
+      <AuthCard
+        as="form"
+        title={t(TITLES[mode])}
+        lede={
+          mode === 'forgot'
+            ? t('auth.forgotBlurb')
+            : mode === 'reset'
+              ? t('auth.resetBlurb')
+              : t(mode === 'signin' ? 'auth.ledeSignin' : 'auth.ledeSignup')
+        }
+        onSubmit={submit}
+      >
+        <div className="mt-3 flex flex-col gap-3.5">
+          {mode === 'signup' && (
+            <Field label={t('auth.nameLabel')} labelVariant="form">
+              <Input
+                variant="well"
+                inputSize="lg"
+                value={name}
+                onChange={(e) => setNameField(e.target.value)}
+                placeholder="Kevin"
+                autoComplete="name"
+              />
+            </Field>
+          )}
+          {mode !== 'reset' && (
+            <Field label={t('auth.emailLabel')} labelVariant="form">
+              <Input
+                variant="well"
+                inputSize="lg"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t('auth.emailPlaceholder')}
+                autoComplete="email"
+              />
+            </Field>
+          )}
+          {mode !== 'forgot' && (
+            /* "Forgot?" sits on the label's row but follows the field in the
+               DOM, so Tab still goes from the email to the password */
+            <div className="relative">
+              <Field label={t(mode === 'reset' ? 'auth.newPasswordLabel' : 'auth.passwordLabel')} labelVariant="form">
+                <Input
+                  variant="well"
+                  inputSize="lg"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === 'signin' ? '••••••••' : t('auth.passwordPlaceholder')}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                />
+              </Field>
+              {mode === 'signin' && (
+                <Button
+                  variant="link"
+                  size="inline"
+                  className="absolute right-0 top-0 text-label font-normal text-ink-2 hover:text-ink"
+                  onClick={() => switchMode('forgot')}
+                >
+                  {t('auth.forgotPassword')}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
         {notice && <Callout>{notice}</Callout>}
         {error && (
           <Callout tone="error">
@@ -558,28 +522,26 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
               <Button
                 variant="link"
                 size="inline"
-                className="mt-1.5 flex text-accent-ink underline"
+                className="mt-1.5 flex text-action-ink underline"
                 onClick={() => switchMode(suggestMode)}
               >
                 {t(suggestMode === 'signup' ? 'auth.createAccountInstead' : 'auth.signInInstead')}
-                <ArrowRightIcon size={12} />
               </Button>
             )}
             {unverified && (
               <Button
                 variant="link"
                 size="inline"
-                className="mt-1.5 flex text-accent-ink underline"
+                className="mt-1.5 flex text-action-ink underline"
                 onClick={resendVerification}
                 disabled={busy}
               >
                 {t('auth.resendVerification')}
-                <ArrowRightIcon size={12} />
               </Button>
             )}
           </Callout>
         )}
-        <Button variant="primary" size="lg" block className="mt-2" type="submit" disabled={busy}>
+        <Button variant="action" size="lg" block className="mt-2 h-11 text-lead" type="submit" disabled={busy}>
           {busy
             ? '…'
             : mode === 'signin'
@@ -590,15 +552,44 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
                   ? t('auth.sendResetLink')
                   : t('auth.setNewPassword')}
         </Button>
-        {(oidc.emailPasswordSignup || mode !== 'signin') && (
-          <Button
-            variant="link"
-            size="sm"
-            className="p-1.5 text-[13px] font-normal text-ink-faint hover:text-ink"
-            onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-          >
-            {t(mode === 'signin' ? 'auth.noAccountSignUp' : 'auth.haveAccountSignIn')}
-          </Button>
+        {providers && (
+          <>
+            <div className="my-1 flex items-center gap-3 font-mono text-micro text-ink-3">
+              <span className="h-px flex-1 bg-line-soft" />
+              {t('auth.or')}
+              <span className="h-px flex-1 bg-line-soft" />
+            </div>
+            {oidc.google && (
+              <Button size="lg" block className={providerButton} onClick={() => socialSignIn('google')} disabled={busy}>
+                <GoogleMark />
+                {providerLabel('Google')}
+              </Button>
+            )}
+            {oidc.microsoft && (
+              <Button
+                size="lg"
+                block
+                className={providerButton}
+                onClick={() => socialSignIn('microsoft')}
+                disabled={busy}
+              >
+                <MicrosoftMark />
+                {providerLabel('Microsoft')}
+              </Button>
+            )}
+            {oidc.apple && (
+              <Button size="lg" block className={providerButton} onClick={() => socialSignIn('apple')} disabled={busy}>
+                <AppleMark />
+                {providerLabel('Apple')}
+              </Button>
+            )}
+            {oidc.enabled && (
+              <Button size="lg" block className={providerButton} onClick={ssoSignIn} disabled={busy}>
+                <KeyIcon size={16} className="text-ink-2" />
+                {providerLabel(oidc.displayName ?? '')}
+              </Button>
+            )}
+          </>
         )}
       </AuthCard>
     </AuthScreen>

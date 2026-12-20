@@ -2,6 +2,8 @@ import type { Catalog } from '..'
 
 export const rail: Catalog['rail'] = {
   navigation: 'Navegação',
+  home: 'Início',
+  switchWorkspace: 'Trocar de workspace: {name}',
   showSidebar: 'Mostrar barra lateral',
   hideSidebar: 'Ocultar barra lateral',
   searchCanvasesShortcut: 'Buscar canvases (⌘K)',
