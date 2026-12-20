@@ -125,7 +125,8 @@ export interface CanvasMeta {
   createdAt: number
   updatedAt: number
   frameCount: number
-  /** most recently updated frame — render /i/<id>.jpg for a canvas preview */
+  /** the picked thumbnail, else the most recently updated frame — render
+   *  /i/<id>.jpg for a canvas preview */
   previewFrameId?: string
   /** agents that have worked on this canvas (most recent first) */
   agents?: { name: string; owner?: string; lastAt?: number }[]
@@ -220,6 +221,10 @@ export interface Canvas {
    *  canvas). Set on the copy a canvas GET or a room `init` hands out; never
    *  stored. Unset reads as the defaults */
   frameStatuses?: FrameStatus[]
+  /** the frame someone picked as the canvas's preview on Home and in search
+   *  ("Set as thumbnail"); unset = none picked, the most recently edited frame
+   *  stands in (store.previewFrameOf) */
+  thumbnailFrameId?: string
   /** set while the owner lists this canvas in the community gallery. The
    *  gallery shows previews and hands out copies — it never opens the
    *  canvas itself, so publishing does not change who can edit it. */
@@ -822,6 +827,8 @@ export type ServerMessage =
   /** a frame-checks pass landed (responsive + accessibility) */
   | { type: 'frame:checks'; frameId: string; checks: FrameChecks; actor: Actor }
   | { type: 'canvas:renamed'; name: string; actor: Actor }
+  /** "Set as thumbnail": the frame Home previews the canvas by, null = the default */
+  | { type: 'canvas:thumbnail'; frameId: string | null; actor: Actor }
   | { type: 'canvas:pages'; pages: CanvasPageInfo[]; actor: Actor }
   /** a ruler guide was added or moved (guide set) or removed (null) */
   | { type: 'guide'; id: string; guide: CanvasGuide | null; actor: Actor }

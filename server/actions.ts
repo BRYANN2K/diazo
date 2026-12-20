@@ -1448,6 +1448,7 @@ export function sendReview(
       actorKind: 'user',
     })
   }
+  emitCanvasEvent(review.canvasId, { type: 'review.sent', review, marks, by })
   logActivity(
     review.canvasId,
     resolveActor({ name: by, kind: 'user' }),
@@ -2690,6 +2691,7 @@ export function appendFrameHtml(
   if (opts.done) {
     finishStream(frameId, true)
     if (prepared.changed.length) propagateComponents(frame.canvasId, prepared.changed, actor, frameId)
+    emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
   }
 
   touch(frame.canvasId, actor, frameId)
@@ -2894,6 +2896,7 @@ export function updateFrame(
     changedComponents = prepared.changed
   }
   const prevName = before.name
+  const prevPageId = before.pageId
   const prevHtml = before.html
   const prevHidden = !!before.hidden
   const prevLocked = !!before.locked
@@ -2947,6 +2950,13 @@ export function updateFrame(
   }
 
   if (changedComponents.length) propagateComponents(frame.canvasId, changedComponents, actor, frameId)
+  /* outbound hooks hear design, name, size and page changes; a drag or a restack is not one */
+  const reshaped =
+    (patch.name !== undefined && patch.name !== prevName) ||
+    prior.width !== frame.width ||
+    prior.height !== frame.height ||
+    prevPageId !== frame.pageId
+  if (htmlChanged || reshaped) emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
   touch(frame.canvasId, actor, frame.id)
   return frame
 }
@@ -3126,7 +3136,27 @@ export function deleteCanvas(canvasId: string): boolean {
   return true
 }
 
+/** "Set as thumbnail": the frame Home and search preview the canvas by, or
+ *  null to go back to the default (its most recently edited frame). Undefined
+ *  when the canvas or the frame on it is gone. */
+export function setCanvasThumbnail(canvasId: string, frameId: string | null, actor: Actor) {
+  const canvas = store.setThumbnail(canvasId, frameId)
+  if (!canvas) return undefined
+  broadcast(canvasId, { type: 'canvas:thumbnail', frameId, actor })
+  const frame = frameId ? store.getFrame(frameId) : undefined
+  logActivity(
+    canvasId,
+    actor,
+    frame ? `set “${frame.name}” as the canvas thumbnail` : 'reset the canvas thumbnail',
+    frame?.id,
+  )
+  return canvas
+}
+
 export function renameCanvas(canvasId: string, name: string, actor: Actor) {
+  /* the same name changes nothing, so nobody is told it did */
+  const current = store.getCanvas(canvasId)
+  if (current?.name === name) return current
   const canvas = store.renameCanvas(canvasId, name)
   if (!canvas) return undefined
   broadcast(canvasId, { type: 'canvas:renamed', name, actor })

@@ -350,6 +350,14 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
 | #449 | Auth rate limits read the client IP from a configured header.                           |
 | #280 | Security: the GitHub frame base href escapes the branch and directory.                  |
 | #871 | Hashed assets are cached as immutable.                                                  |
+| #515 | `get_canvas` and the resident kickoff carry `existingStyle` (colours, fonts, repeats).  |
+| #501 | Whole-frame writes answer with the blocks and colours to reuse as components or tokens. |
+| #573 | Guide order tokens, components, screens (libraries first) and `create_components`.      |
+| #716 | Canvas-scoped webhooks over MCP, and the `frame.updated` and `review.sent` events.      |
+| #509 | `export_layer` (PNG, JPG, SVG) over MCP, in the resident and in the Design panel.       |
+| —    | Set as thumbnail (frame menu, `set_canvas_thumbnail`): Home previews that frame.        |
+| #658 | Following an agent tracks the frame it works on, through its idle spells.               |
+| #547 | `update_canvas` renames a canvas; `duplicate_canvas` copies one over MCP.               |
 
 Dropped: **#299** (older component library). Merging it would add a second component system next
 to upstream's.

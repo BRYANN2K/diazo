@@ -165,6 +165,14 @@ export function isActive(ws: WorkspaceRecord): boolean {
   return !billing.billingEnabled() || isWorkspaceActive(ws.status)
 }
 
+/** Where a copy of a canvas goes for this user: the source's workspace when
+ *  they are a member of it and it may still take canvases, otherwise their
+ *  personal space (undefined). The duplicate route and MCP `duplicate_canvas`. */
+export function copyWorkspaceFor(source: { workspaceId?: string }, userId: string): string | undefined {
+  const ws = source.workspaceId ? getWorkspace(source.workspaceId) : undefined
+  return ws && isWorkspaceMember(ws.id, userId) && isActive(ws) ? ws.id : undefined
+}
+
 /** 'team' when the user belongs to at least one live paid workspace. */
 export function planFor(userId: string): 'free' | 'team' {
   if (!billing.billingEnabled()) return 'free'

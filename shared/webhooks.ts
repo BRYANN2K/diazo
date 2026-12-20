@@ -5,6 +5,8 @@ export const WEBHOOK_EVENTS = [
   'comment.replied',
   'comment.resolved',
   'frame.created',
+  'frame.updated',
+  'review.sent',
   'task.completed',
   'task.failed',
 ] as const
@@ -16,6 +18,8 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEventType, string> = {
   'comment.replied': 'A reply lands in a comment thread',
   'comment.resolved': 'A comment thread is resolved',
   'frame.created': 'A frame is created',
+  'frame.updated': 'A frame’s design, name or size changes',
+  'review.sent': 'A Review Ink review is sent to the agents',
   'task.completed': 'An agent finishes a board card',
   'task.failed': 'An agent fails a board card',
 }
@@ -33,7 +37,21 @@ export interface WebhookInfo {
   lastError: string | null
   /** consecutive failed deliveries; resets on the first success */
   failures: number
+  /** the one canvas it hears from; null = every canvas the owner can reach */
+  canvasId: string | null
+  /** the agent_name of the MCP agent that made it; null when its owner did */
+  createdByAgent: string | null
+  /** the canvas's name, for Settings to show; null for an account-wide hook
+   *  or a canvas that is gone */
+  canvasName?: string | null
 }
+
+/** Hooks an MCP agent may keep on one canvas (within the account's cap). */
+export const MAX_AGENT_WEBHOOKS_PER_CANVAS = 3
+
+/** A frame's changes reach a hook at most once per this quiet spell: a
+ *  stream or a burst of edits is one `frame.updated` delivery, the last state. */
+export const FRAME_UPDATE_QUIET_MS = 5_000
 
 export interface WebhookDeliveryResult {
   ok: boolean

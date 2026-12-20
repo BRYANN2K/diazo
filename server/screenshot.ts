@@ -5,6 +5,7 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types.ts'
 import { guardPublicPageRequests } from './publicUrl.ts'
 import { renderedHeight } from './renderLimits.ts'
+import { LayerNotFoundError, layerBox, layerSvg } from './layerExport.ts'
 import {
   createRenderer,
   remoteConnectFailure,
@@ -457,6 +458,58 @@ export interface RenderOptions extends PageOptions {
   omitBackground?: boolean
   /** capture this region of the frame only (frame px), e.g. a library item's box */
   clip?: { x: number; y: number; width: number; height: number }
+  /** a layer export: cut the render to the box of the first element this CSS
+   *  selector matches; rejects with LayerNotFoundError when nothing visible matches */
+  layer?: string
+}
+
+type LayerRect = { left: number; top: number; right: number; bottom: number }
+
+/** The first match's rendered box in document px, 'invalid' for a selector
+ *  the page cannot parse, null when nothing matches. */
+async function layerRect(page: Page, selector: string): Promise<LayerRect> {
+  const rect = await page.evaluate((sel: string) => {
+    let el: Element | null
+    try {
+      el = document.querySelector(sel)
+    } catch {
+      return 'invalid' as const
+    }
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return {
+      left: r.left + window.scrollX,
+      top: r.top + window.scrollY,
+      right: r.right + window.scrollX,
+      bottom: r.bottom + window.scrollY,
+    }
+  }, selector)
+  if (rect === 'invalid') throw new LayerNotFoundError(`"${selector}" is not a valid CSS selector`)
+  if (!rect) throw new LayerNotFoundError(`no element matches ${selector}`)
+  return rect
+}
+
+/** A layer of a frame as an SVG file (server/layerExport.ts): the document
+ *  as it rendered, scripts left out, cropped to the layer's box. */
+export function renderLayerSvg(frame: Frame, selector: string, opts: PageOptions = {}): Promise<Buffer> {
+  return renderer.withPage(
+    'rendering the layer',
+    RENDER_TIMEOUT_MS,
+    async (page) => {
+      await loadFrameInto(page, frame)
+      const width = Math.max(1, Math.round(frame.width))
+      const height = Math.max(1, Math.round(frame.height))
+      await page.setViewport({ width, height, deviceScaleFactor: 1 })
+      const clip = layerBox(selector, await layerRect(page, selector), frame)
+      const xhtml = await page.evaluate(() => {
+        const root = document.documentElement.cloneNode(true) as HTMLElement
+        for (const script of root.querySelectorAll('script')) script.remove()
+        return new XMLSerializer().serializeToString(root)
+      })
+      return Buffer.from(layerSvg(xhtml, frame, clip))
+    },
+    { priority: opts.priority },
+  )
 }
 
 export function renderFrame(
@@ -485,7 +538,9 @@ async function screenshotOn(page: Page, frame: Frame, scale: number, opts: Rende
      pixel budget bounds only the captured image below */
   await page.setViewport({ width, height: fullHeight, deviceScaleFactor: scale })
   const type = opts.type ?? 'png'
-  const clip = opts.clip ?? (height < fullHeight ? { x: 0, y: 0, width, height } : undefined)
+  const clip = opts.layer
+    ? layerBox(opts.layer, await layerRect(page, opts.layer), frame, scale)
+    : (opts.clip ?? (height < fullHeight ? { x: 0, y: 0, width, height } : undefined))
   const buf = await page.screenshot({
     type,
     omitBackground: opts.omitBackground,

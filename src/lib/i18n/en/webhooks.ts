@@ -13,6 +13,8 @@ export const webhooks = {
   eventCommentReplied: 'A reply lands in a comment thread',
   eventCommentResolved: 'A comment thread is resolved',
   eventFrameCreated: 'A frame is created',
+  eventFrameUpdated: 'A frame’s design, name or size changes',
+  eventReviewSent: 'A Review Ink review is sent to the agents',
   eventTaskCompleted: 'An agent finishes a board card',
   eventTaskFailed: 'An agent fails a board card',
 
@@ -54,4 +56,8 @@ export const webhooks = {
   removeConfirmTitle: 'Remove the webhook for {host}?',
   rotateConfirmDescription: 'Deliveries signed with the old secret stop verifying.',
   removeWebhook: 'Remove webhook',
+
+  madeByAgent: 'Added by {agent} over MCP · only {canvas}',
+  scopedToCanvas: 'Only {canvas}',
+  canvasGone: 'a canvas that is gone',
 } as const

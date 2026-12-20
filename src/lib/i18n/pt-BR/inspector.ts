@@ -10,6 +10,9 @@ export const inspector: Catalog['inspector'] = {
   groupExport: 'Exportar',
   groupMemory: 'Memória',
   exportImageTitle: 'Baixar o frame na escala e no formato escolhidos acima',
+  exportLayerTitle:
+    'Baixar esta camada na escala e no formato escolhidos acima, recortada do frame como o canvas a mostra',
+  exportLayer: 'Exportar {name}',
   copyPngTitle: 'Copiar a imagem ({scale}) para colar em qualquer lugar',
   copyPng: 'Copiar como PNG',
   copyImageUrlTitle:

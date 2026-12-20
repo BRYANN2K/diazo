@@ -22,6 +22,8 @@ import {
   usageOf,
 } from './componentActions.ts'
 import * as actions from './actions.ts'
+import { componentReuseNotes, frameReuseNotes } from './reuseNotes.ts'
+import { store } from './store.ts'
 
 /**
  * The component tools every agent gets, over MCP (server/mcp.ts) or in the server
@@ -67,6 +69,17 @@ interface ComponentTool {
   destructive?: boolean
   shape: z.ZodRawShape
   run(input: Record<string, unknown>, context: ToolContext): ToolResult
+}
+
+/** One create_components call: a canvas's starting kit, not its whole library. */
+export const MAX_BATCH_COMPONENTS = 12
+
+/** The components a markup names in <doop-use component="…">, as written. */
+function nestedNames(html: string): string[] {
+  const names = [
+    ...html.matchAll(new RegExp(`<${USE_TAG}\\b[^>]*\\bcomponent\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'gi')),
+  ].map((match) => (match[1] ?? match[2] ?? '').trim())
+  return [...new Set(names)]
 }
 
 const COMPONENT_REF = z.string().describe('Component name or id')
@@ -185,7 +198,10 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
         )
         return {
           data: { ok: true, component: summary(canvas, def), main_frame_id: def.mainFrameId },
-          note: `Use it with ${usageExample(def)}. Call get_frame_screenshot on main_frame_id, and resize that frame to fit with update_frame.`,
+          note: [
+            `Use it with ${usageExample(def)}. Call get_frame_screenshot on main_frame_id, and resize that frame to fit with update_frame.`,
+            ...componentReuseNotes(canvas, def, shared.autoProps),
+          ].join('\n'),
           frames: outcomeFrames({ canvas } as ToolContext, def),
         }
       }
@@ -208,12 +224,102 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
           main_frame_id: component.mainFrameId,
           converted,
         },
-        note: `Use it with ${usageExample(component)}.`,
+        note: [
+          `Use it with ${usageExample(component)}.`,
+          ...componentReuseNotes(canvas, component, shared.autoProps),
+        ].join('\n'),
         frames: outcomeFrames(
           { canvas } as ToolContext,
           component,
           converted.map((entry) => entry.frameId),
         ),
+      }
+    },
+  },
+  {
+    name: 'create_components',
+    title: 'Create several components',
+    description: `Make up to ${MAX_BATCH_COMPONENTS} components from new markup in one call: the way to set up a canvas's component system (the primitives and patterns its screens are built from) before the first screen, once the design libraries had nothing to reuse (search_library, list_components with libraries=true). Each entry takes what create_component takes from html: name, description, html (one root element), css, width, height, props, auto_props, code. Entries are made in order, so a later one can <${USE_TAG}> an earlier one: list primitives first (Button, Input, Badge), then what is built from them (Card, NavItem, Sidebar). Each entry stands alone: one that is refused is reported with its reason and the others are still made. The mains land on the Components page and no instance is placed anywhere; use them with <${USE_TAG}> in frame HTML. To make a component from an element already in a frame, use create_component.`,
+    readOnly: false,
+    shape: {
+      components: z
+        .array(
+          z.object({
+            name: z.string().describe('Short and unique, e.g. "Button"'),
+            description: z.string().optional().describe('When to use this. Later agents choose by it'),
+            html: z.string().describe('Markup, one root element'),
+            css: z.string().optional().describe('The rules it needs, unscoped; they get scoped for you'),
+            width: z.number().optional().describe('The main frame width, default 480'),
+            height: z.number().optional().describe('The main frame height, default 240'),
+            props: z.array(propSchema).optional().describe('Enum props, and metadata for bound ones'),
+            auto_props: z.boolean().optional().describe('false = do not infer props'),
+            code: codeSchema.optional(),
+          }),
+        )
+        .min(1)
+        .max(MAX_BATCH_COMPONENTS)
+        .describe('In dependency order: a component another one nests comes first'),
+    },
+    run(input, { canvas, actor }) {
+      const entries = (Array.isArray(input.components) ? input.components : []) as Record<string, unknown>[]
+      if (!entries.length) throw new ComponentError('pass at least one component')
+      if (entries.length > MAX_BATCH_COMPONENTS)
+        throw new ComponentError(`at most ${MAX_BATCH_COMPONENTS} components per call; send the rest in another call`)
+      const made: ComponentDef[] = []
+      const refused: string[] = []
+      const notes: string[] = []
+      const results = entries.map((entry, index) => {
+        const name = String(entry.name ?? '')
+        const html = String(entry.html ?? '')
+        try {
+          /* a <doop-use> naming nothing renders as nothing: saved, the entry would lose that part for
+             good, so it is refused before anything is made, and can be sent again once that one exists */
+          const missing = nestedNames(html).filter((ref) => !ref || !findComponent(canvas.id, ref))
+          if (missing.length)
+            throw new ComponentError(
+              `it nests ${missing.map((ref) => (ref ? `“${ref}”` : 'a <doop-use> without a component name')).join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} not a component on this canvas${refused.length ? ' (an entry this call refused, or one never made)' : ''}; nothing was made for it`,
+            )
+          const def = createComponentFromHtml(
+            canvas.id,
+            {
+              name,
+              description: entry.description as string | undefined,
+              props: entry.props as never,
+              code: entry.code as never,
+              autoProps: entry.auto_props as boolean | undefined,
+              html,
+              css: entry.css as string | undefined,
+              width: entry.width as number | undefined,
+              height: entry.height as number | undefined,
+            },
+            actor,
+          )
+          made.push(def)
+          notes.push(...componentReuseNotes(canvas, def, entry.auto_props as boolean | undefined))
+          return { index, ok: true as const, component: summary(canvas, def), main_frame_id: def.mainFrameId }
+        } catch (error) {
+          /* a refusal is this entry's alone; anything else is a bug and fails the call */
+          if (!(error instanceof ComponentError)) throw error
+          refused.push(name)
+          return { index, ok: false as const, name, error: error.message }
+        }
+      })
+      const failed = results.filter((result) => !result.ok)
+      const usage = made.map((def) => usageExample(def)).join('\n')
+      return {
+        data: { ok: failed.length === 0, created: made.length, failed: failed.length, results },
+        note: [
+          made.length
+            ? `Made ${made.length} component${made.length === 1 ? '' : 's'} on the Components page. No instance was placed: compose screens from them with\n${usage}\nCall get_frame_screenshot on a main_frame_id or two, and resize a main to fit with update_frame.`
+            : 'Nothing was made.',
+          ...(failed.length
+            ? [
+                `${failed.length} entr${failed.length === 1 ? 'y was' : 'ies were'} refused (see results): fix ${failed.length === 1 ? 'it' : 'them'} and send ${failed.length === 1 ? 'it' : 'them'} again. An entry that nests a refused one is refused too.`,
+              ]
+            : []),
+          ...notes,
+        ].join('\n'),
+        frames: made.flatMap((def) => outcomeFrames({ canvas } as ToolContext, def)),
       }
     },
   },
@@ -261,7 +367,10 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
         data: { ok: true, ...result, component: summary(canvas, result.component), rev: result.component.rev },
         ...(result.dry_run
           ? {}
-          : { note: IMPACT_NOTE, frames: outcomeFrames({ canvas } as ToolContext, result.component) }),
+          : {
+              note: [IMPACT_NOTE, ...componentReuseNotes(canvas, result.component)].join('\n'),
+              frames: outcomeFrames({ canvas } as ToolContext, result.component),
+            }),
       }
     },
   },
@@ -444,9 +553,13 @@ export function runComponentTool(
   }
 }
 
-/** What an agent should hear after writing a frame: what could not be done, and components it redrew by hand. */
-export function componentWriteNotes(frame: Frame): string[] {
+/** What an agent should hear after writing a frame: what could not be done, and components it redrew by hand.
+ *  `review` is a whole-frame write (create, replace, a finished stream), which also hears what it should
+ *  have reused: the canvas's component system, blocks repeated by hand and colours the canvas has as tokens. */
+export function componentWriteNotes(frame: Frame, { review = false }: { review?: boolean } = {}): string[] {
   const notes = actions.takeComponentIssues(frame.id).map((issue) => `COMPONENT: ${issue.message}`)
+  const canvas = review ? store.getCanvas(frame.canvasId) : undefined
+  if (canvas) notes.push(...frameReuseNotes(canvas, frame))
   for (const lookalike of lookalikesIn(frame)) {
     notes.push(
       `COMPONENT: ${lookalike.occurrences} element${lookalike.occurrences === 1 ? '' : 's'} in this frame match${lookalike.occurrences === 1 ? 'es' : ''} “${lookalike.component}” but ${lookalike.occurrences === 1 ? 'is' : 'are'} not linked to it, so ${lookalike.occurrences === 1 ? 'it' : 'they'} will not follow changes. Use ${lookalike.usage} instead.`,

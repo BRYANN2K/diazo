@@ -330,6 +330,23 @@ describe('get_review and get_comments', () => {
     }
   })
 
+  it('announces a sent review on the canvas event bus, for webhooks', async () => {
+    const { onCanvasEvent } = await import('../server/events.ts')
+    const heard: { canvasId: string; type: string; marks?: number; by?: string }[] = []
+    const off = onCanvasEvent((canvasId, event) => {
+      if (event.type === 'review.sent')
+        heard.push({ canvasId, type: event.type, marks: event.marks.length, by: event.by })
+    })
+    try {
+      drawThree()
+      const review = actions.getReviews(CANVAS.id)[0]!
+      actions.sendReview(review.id, 'Bryan')
+      expect(heard).toEqual([{ canvasId: CANVAS.id, type: 'review.sent', marks: 3, by: 'Bryan' }])
+    } finally {
+      off()
+    }
+  })
+
   it('works a mark with reply_to_comment and resolve_comment, and finishes the review', async () => {
     const { circle, strike, arrow } = drawThree()
     const review = actions.getReviews(CANVAS.id)[0]!
