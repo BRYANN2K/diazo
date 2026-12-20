@@ -47,13 +47,12 @@ const LEGACY_CHROME = [
   'src/components/Onboarding.tsx',
   /* the automation editor */
   'src/pages/AutomationEditor.tsx',
-  /* settings panes and the signed-out screens: small, next in line */
+  /* settings panes and the sign-in form (an oxlint disable ESLint cannot
+     resolve): small, next in line */
   'src/components/ModelAccount.tsx',
   'src/components/TeamAllowance.tsx',
   'src/pages/Admin.tsx',
   'src/pages/AuthPage.tsx',
-  'src/pages/DesktopHandoff.tsx',
-  'src/pages/DesktopSignIn.tsx',
   'src/pages/Workspace.tsx',
 ]
 

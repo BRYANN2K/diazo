@@ -1,6 +1,8 @@
 /** The signed-in shell's rail (AppRail) and its ⌘K canvas search palette. */
 export const rail = {
   navigation: 'Navigation',
+  home: 'Home',
+  switchWorkspace: 'Switch workspace: {name}',
   showSidebar: 'Show sidebar',
   hideSidebar: 'Hide sidebar',
   searchCanvasesShortcut: 'Search canvases (⌘K)',

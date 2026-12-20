@@ -180,6 +180,8 @@ export interface JellyOptionsInput {
   density?: number
   seed?: number
   avoid?: readonly (readonly [number, number])[]
+  /** hero: where the first jellies start, by hand (an approved composition) */
+  jellies?: readonly JellySpec[]
   /** mini: cyan (0) or violet (1) */
   tint?: 0 | 1
 }
@@ -234,6 +236,7 @@ export function jellyOptions(input: JellyOptionsInput): JellyOptions {
     cell: [HERO.cell[0] / density, HERO.cell[1] / density],
     count: Math.max(0, Math.round(input.count ?? HERO.count)),
     avoid: input.avoid ?? [],
+    jellies: input.jellies?.length ? input.jellies : null,
   }
 }
 

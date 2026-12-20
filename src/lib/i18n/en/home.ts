@@ -52,11 +52,8 @@ export const home = {
 
   /* list body */
   emptyTitle: 'Start your first canvas',
-  emptyDescription:
-    'A canvas is a shared space of live HTML frames — you design in the browser, your AI agents design through MCP, and everyone watches everything happen in real time.',
-  createCanvas: '+ Create a canvas',
+  emptyDescription: 'Describe a screen above and the Diazo Agent drafts it, or start from a blank canvas.',
   nothingHere: 'Nothing here yet — try another scope.',
-  createNewCanvasAria: 'Create a new canvas',
   frames: { one: '{count} frame', other: '{count} frames' },
 
   /* delete */
@@ -81,25 +78,38 @@ export const home = {
   move: 'Move…',
   moveToWorkspace: 'Move to workspace…',
 
-  /* hero */
-  greeting: 'Ask me what to design',
-  chipLanding: 'Draft a landing page',
-  chipLandingPrompt: 'Draft a landing page for ',
+  /* hero: the composer */
   chipAutomation: 'Run an automation',
   chipAgents: 'Connect your agents',
   chipImport: 'Import a design',
   chipIntegrations: 'Explore integrations',
   chipTemplates: 'Explore templates',
-  composerPlaceholder: 'Describe a screen, a flow or a whole site…',
   composerAria: 'Ask Diazo what to design',
   attachTitle: 'Attach a design to start from',
-  files: 'Files',
+  addAria: 'Add to the brief',
   draftsAria: 'Drafts per prompt: {count}',
   drafts: { one: '{count} draft', other: '{count} drafts' },
   draftsCaption: 'Drafts per prompt',
   draftsDescription: { one: 'One take on the brief', other: '{count} takes, side by side, to pick from' },
-  send: 'Send',
-  connectDesigns: 'Connect your existing designs for better results',
+  create: 'Create',
+  connectDesigns: 'Connect your existing designs',
+  connectDesignsHint: 'Figma, GitHub, Canva and Photoshop',
+  /* the ghost suggestion typed inside the empty composer; Tab takes it */
+  suggest1: 'Pricing page with a yearly toggle',
+  suggest2: 'Three-step signup for a mobile app',
+  suggest3: 'Landing page for a coffee roaster',
+  suggest4: 'Analytics dashboard on a phone',
+  tabKey: 'Tab',
+  ghostDescription: 'Suggestion: {text}. Press Tab to use it.',
+  suggestionsCaption: 'Suggestions',
+  commandsCaption: 'Commands',
+
+  /* recent */
+  recent: 'Recent',
+  scopeAria: 'Show',
+  scopeAll: 'All',
+  agentMarker: 'agent',
+  agentsHere: 'Agents on this canvas: {names}',
 
   /* agent allowance */
   meterGeminiCloud: 'Diazo Agent on your Gemini cloud connection',

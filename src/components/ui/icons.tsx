@@ -56,6 +56,7 @@ import {
   CodeXml,
   Clock,
   Hourglass,
+  House,
   Timer,
   Copy,
   CreditCard,
@@ -339,6 +340,7 @@ export const ArrowLeftIcon = icon(ArrowLeft)
 export const ArrowRightIcon = icon(ArrowRight)
 export const ChevronLeftIcon = icon(ChevronLeft)
 export const GridIcon = icon(LayoutGrid)
+export const HomeIcon = icon(House)
 export const ListIcon = icon(Menu)
 export const UserIcon = icon(User)
 export const UsersIcon = icon(Users)

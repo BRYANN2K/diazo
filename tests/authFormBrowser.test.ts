@@ -33,7 +33,7 @@ describe.skipIf(!findBrowserPath())('sign-up form error handling', { timeout: 30
     await page.goto(fixtureUrl('authForm.html'))
     await page.waitForFunction(() => typeof window.setSignUpResponse === 'function')
     await page.evaluate((response) => window.setSignUpResponse(response.status, response.body), { status, body })
-    await clickButton('No account yet? Sign up')
+    await clickButton('Create an account')
     await type('input[autocomplete="name"]', 'New Person')
     await type('input[autocomplete="email"]', 'newcomer@example.test')
     await type('input[autocomplete="new-password"]', 'password12345')
@@ -130,14 +130,14 @@ describe.skipIf(!findBrowserPath())('sign-in policy', { timeout: 30_000 }, () =>
 
   it('offers sign-up by default', async () => {
     await open({})
-    expect(await buttonLabels()).toContain('No account yet? Sign up')
+    expect(await buttonLabels()).toContain('Create an account')
   })
 
   it('hides sign-up when email/password sign-up is off', async () => {
     await open({ emailPasswordSignup: false })
     const labels = await buttonLabels()
     expect(labels).toContain('Sign in')
-    expect(labels).not.toContain('No account yet? Sign up')
+    expect(labels).not.toContain('Create an account')
   })
 
   it('goes straight to the provider when the policy says so', async () => {

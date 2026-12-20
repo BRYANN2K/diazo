@@ -25,7 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { DesktopIcon, ExportIcon, GearIcon, HelpIcon, LogOutIcon, ShieldIcon } from './ui/icons'
+import { DesktopIcon, GearIcon, HelpIcon, LogOutIcon, ShieldIcon, WebIcon } from './ui/icons'
 import { DOWNLOAD_URL, WEBSITE_URL } from '../lib/siteLinks'
 import { purgeComposerDrafts } from '../lib/composerDrafts'
 
@@ -36,11 +36,14 @@ export function AccountMenu({
   face = false,
   side,
   align,
+  children,
 }: {
   /** the round presence face the editor's rail wears, instead of the ink square */
   face?: boolean
   side?: React.ComponentProps<typeof DropdownMenuContent>['side']
   align?: React.ComponentProps<typeof DropdownMenuContent>['align']
+  /** the shell's own rows (the app rail's integrations and agents), after the links */
+  children?: React.ReactNode
 } = {}) {
   const { data: session } = authClient.useSession()
   const me = useMe(session?.user.id)
@@ -133,9 +136,10 @@ export function AccountMenu({
         )}
         <DropdownMenuItem asChild>
           <a href={WEBSITE_URL} target="_blank" rel="noopener noreferrer">
-            <ExportIcon size="rail" /> {t('shell.website')}
+            <WebIcon size="rail" /> {t('shell.website')}
           </a>
         </DropdownMenuItem>
+        {children}
         <DropdownMenuSeparator />
         {/* the theme is one click from every page; picking one keeps the menu
             open so the change can be seen, and judged, before it closes */}

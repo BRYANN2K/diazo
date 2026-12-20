@@ -1,42 +1,49 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DRAFT_OPTIONS, DRAFTS_STORAGE_KEY, isDraftCount, readStoredDrafts, type DraftCount } from '../lib/homePrompt'
 import { setPromptBoxHidden, usePromptBoxHidden } from '../lib/homePreferences'
-import { DiazoMark } from './Logo'
+import { ghostRuns, useGhostSuggestion } from '../lib/ghostSuggestion'
+import { useReducedMotion } from '../lib/motion'
+import { cn } from '@/lib/utils'
+import { JellyGlyph } from './abyss/JellyGlyph'
 import { ModelPicker } from './ModelPicker'
-import { BrandMark } from './ui/brand-mark'
 import { IconButton } from './ui/icon-button'
-import { Chip } from './ui/chip'
 import { MenuButton } from './ui/menu-button'
-import { Pressable } from './ui/pressable'
-import { Textarea } from './ui/textarea'
+import { Kbd } from './ui/kbd'
+import { Textarea, heroTextClass } from './ui/textarea'
 import { Button } from './ui/button'
 import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import {
   DropdownMenu,
   DropdownMenuCaption,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 import {
-  ArrowUpIcon,
   AttachmentIcon,
   BlocksIcon,
-  ChevronRightIcon,
   CirclePlusIcon,
   CopyIcon,
-  LayoutTemplateIcon,
-  UploadIcon,
+  FolderIcon,
+  PlusIcon,
+  SparkIcon,
   WebIcon,
+  WorkflowIcon,
   XIcon,
 } from './ui/icons'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
 /**
- * The home page's front door: the Diazo mark revealing itself, a greeting, a strip of
- * suggestion chips, the composer that starts a canvas from a prompt, and the
- * "connect your designs" bar under it — all over the brand's gradient wave.
+ * Home's hero is its composer (Abyss 03): one large field, centred over the
+ * jellyfish, with the agent's mini jelly beside it. Empty, it types a
+ * suggestion as ghost text with a Tab hint (Tab takes it, typing replaces it,
+ * Esc clears the field). In focus and empty, or after a "/", a menu under it
+ * offers the suggestions and the commands the home page used to show as a
+ * chip row: import, automations, agents, integrations, templates. The "+"
+ * menu holds the same actions and "Connect your existing designs".
  *
  * The composer does not design on this page. A send makes a new canvas, queues
  * the brief as its first board card and opens it, where the agent's work
@@ -52,73 +59,116 @@ export interface HeroActions {
   onCommunity: () => void
 }
 
-/** a chip either fills the composer with a brief or runs an action */
-interface Chip {
+type ActionKey = keyof Omit<HeroActions, 'onPrompt'>
+
+/** a command the menu offers after a "/", and in focus with an empty field */
+interface Command {
   id: string
+  /** what the person types after the slash */
+  name: string
   label: PlainMessageKey
   icon: ReactNode
-  prompt?: PlainMessageKey
-  action?: keyof Omit<HeroActions, 'onPrompt'>
+  action: ActionKey
 }
 
-const chipIcon = { width: 13, height: 13 } as const
+const menuIcon = { size: 'rail' } as const
 
-const CHIPS: Chip[] = [
-  {
-    id: 'landing',
-    label: 'home.chipLanding',
-    icon: <LayoutTemplateIcon {...chipIcon} />,
-    prompt: 'home.chipLandingPrompt',
-  },
+const COMMANDS: readonly Command[] = [
+  { id: 'import', name: 'import', label: 'home.chipImport', icon: <FolderIcon {...menuIcon} />, action: 'onImport' },
   {
     id: 'automation',
+    name: 'automation',
     label: 'home.chipAutomation',
-    icon: <span className="font-mono text-caption">/</span>,
+    icon: <WorkflowIcon {...menuIcon} />,
     action: 'onAutomations',
   },
-  { id: 'agents', label: 'home.chipAgents', icon: <CirclePlusIcon {...chipIcon} />, action: 'onConnectAgents' },
-  { id: 'import', label: 'home.chipImport', icon: <UploadIcon {...chipIcon} />, action: 'onImport' },
+  {
+    id: 'agents',
+    name: 'agents',
+    label: 'home.chipAgents',
+    icon: <CirclePlusIcon {...menuIcon} />,
+    action: 'onConnectAgents',
+  },
   {
     id: 'integrations',
+    name: 'integrations',
     label: 'home.chipIntegrations',
-    icon: <BlocksIcon {...chipIcon} />,
+    icon: <BlocksIcon {...menuIcon} />,
     action: 'onIntegrations',
   },
-  { id: 'templates', label: 'home.chipTemplates', icon: <WebIcon {...chipIcon} />, action: 'onCommunity' },
+  {
+    id: 'templates',
+    name: 'templates',
+    label: 'home.chipTemplates',
+    icon: <WebIcon {...menuIcon} />,
+    action: 'onCommunity',
+  },
 ]
 
-/** the beam walks the strip while nobody hovers, like a slow carousel */
-const MAX_COMPOSER_LINES = 6
+const SUGGESTIONS: readonly PlainMessageKey[] = ['home.suggest1', 'home.suggest2', 'home.suggest3', 'home.suggest4']
+
+/** the field grows with the brief up to this many lines, then scrolls */
+const MAX_COMPOSER_LINES = 5
 
 function autosize(ta: HTMLTextAreaElement) {
   ta.style.height = 'auto'
   if (!ta.scrollHeight) return
-  const line = parseFloat(getComputedStyle(ta).lineHeight) || 22
+  const line = parseFloat(getComputedStyle(ta).lineHeight) || 40
   ta.style.height = `${Math.min(ta.scrollHeight, Math.round(line * MAX_COMPOSER_LINES))}px`
 }
 
+/** what the menu lists for the field as it stands: nothing once a brief is
+ *  being written, everything when it is empty, matching commands after a "/" */
+export function composerMenu(text: string, suggestions: readonly string[]) {
+  if (text === '') return { suggestions, commands: COMMANDS }
+  if (!text.startsWith('/') || /\s/.test(text)) return { suggestions: [], commands: [] }
+  const query = text.slice(1).toLowerCase()
+  return { suggestions: [], commands: COMMANDS.filter((c) => c.name.startsWith(query)) }
+}
+
 export function HomeHero({
-  firstName,
   busy,
   actions,
   focusAt,
 }: {
-  firstName?: string
   /** a send in flight: the composer locks until the canvas opens */
   busy: boolean
   actions: HeroActions
-  /** a timestamp — the rail's "Ask Doop" and ⌘/ ask for the keyboard */
+  /** a timestamp: ⌘/ asks for the keyboard */
   focusAt: number
 }) {
   const hidden = usePromptBoxHidden()
   const [confirmHide, setConfirmHide] = useState(false)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [text, setText] = useState('')
+  const [focused, setFocused] = useState(false)
+  /* Esc puts the menu away until the field changes or is entered again */
+  const [dismissed, setDismissed] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
   const [drafts, setDrafts] = useState<DraftCount>(() =>
     readStoredDrafts(typeof localStorage === 'undefined' ? undefined : localStorage),
   )
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const t = useT()
+  const id = useId()
+  const reducedMotion = useReducedMotion()
+
+  const suggestions = useMemo(() => SUGGESTIONS.map((key) => t(key)), [t])
+  const ghost = useGhostSuggestion(
+    suggestions,
+    ghostRuns({ empty: text === '', focused, reducedMotion }) && !busy && !hidden,
+  )
+
+  const menu = composerMenu(text, suggestions)
+  const options = [
+    ...menu.suggestions.map((s, i) => ({ id: `${id}-s${i}`, kind: 'suggestion' as const, text: s })),
+    ...menu.commands.map((c) => ({ id: `${id}-${c.id}`, kind: 'command' as const, command: c })),
+  ]
+  const menuOpen = focused && !dismissed && !busy && options.length > 0
+  /* after a "/" the first match is ready for Enter; on an empty field
+     nothing is, so Enter never sends a suggestion by surprise */
+  const active = menuOpen ? (activeIndex >= 0 ? activeIndex : text.startsWith('/') ? 0 : -1) : -1
+  const activeOption = active >= 0 ? options[active] : undefined
 
   useLayoutEffect(() => {
     if (inputRef.current) autosize(inputRef.current)
@@ -137,44 +187,254 @@ export function HomeHero({
     }
   }
 
+  function edit(next: string) {
+    setText(next)
+    setDismissed(false)
+    setActiveIndex(-1)
+  }
+
   function submit() {
     const trimmed = text.trim()
-    if (!trimmed || busy) return
+    if (!trimmed || busy || trimmed.startsWith('/')) return
     void actions.onPrompt(trimmed, drafts)
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault()
-      submit()
+  function pick(option: (typeof options)[number]) {
+    if (option.kind === 'suggestion') {
+      edit(option.text)
+      inputRef.current?.focus()
+      return
     }
+    edit('')
+    inputRef.current?.blur()
+    actions[option.command.action]()
   }
 
-  function runChip(chip: Chip) {
-    if (chip.action) return actions[chip.action]()
-    if (chip.prompt) {
-      setText(t(chip.prompt))
-      inputRef.current?.focus()
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'Tab' && !e.shiftKey && text === '' && ghost.full) {
+      e.preventDefault()
+      edit(ghost.full)
+      setDismissed(true)
+      return
+    }
+    if (menuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActiveIndex((active + step + options.length + (active < 0 && step < 0 ? 1 : 0)) % options.length)
+      return
+    }
+    if (e.key === 'Escape' && (text !== '' || menuOpen)) {
+      e.preventDefault()
+      edit('')
+      setDismissed(true)
+      return
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      if (activeOption) pick(activeOption)
+      else submit()
     }
   }
 
   if (hidden) return null
 
+  const showGhost = text === '' && !!ghost.full
+
   return (
-    /* a dotted bench card: the canvas ground the product works on, with the
-       agent's mark, the greeting, the composer and a row of suggestions */
-    <section
-      className="relative mx-3 overflow-hidden rounded-panel bg-paper bg-[radial-gradient(var(--dot)_1px,transparent_1px)] bg-size-[16px_16px] pb-10 shadow-ring md:mx-8"
-      data-slot="home-hero"
-    >
-      <IconButton
-        aria-label={t('home.hidePromptBox')}
-        className="absolute top-3 right-3 z-10 text-ink-3"
-        disabled={busy}
-        onClick={() => setConfirmHide(true)}
+    <div data-slot="home-hero" className="group/composer relative w-full">
+      <div
+        className={cn(
+          'glass-strong relative rounded-sheet px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
+          'focus-within:shadow-[var(--shadow-glass-strong),inset_0_0_0_1px_color-mix(in_srgb,var(--signal)_55%,transparent),0_0_0_4px_color-mix(in_srgb,var(--action)_14%,transparent)]',
+        )}
       >
-        <XIcon className="size-4" />
-      </IconButton>
+        <IconButton
+          aria-label={t('home.hidePromptBox')}
+          size="sm"
+          className="absolute right-3 top-3 z-[1] text-ink-3 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/composer:opacity-100"
+          disabled={busy}
+          onClick={() => setConfirmHide(true)}
+        >
+          <XIcon className="size-3.5" />
+        </IconButton>
+        <div className="flex items-start gap-[18px]">
+          <JellyGlyph size={48} className="max-md:hidden" />
+          <div className="relative min-w-0 flex-1 pr-7 md:py-1">
+            {showGhost ? (
+              <div
+                aria-hidden
+                className={cn(
+                  'pointer-events-none absolute inset-x-0 top-0 flex items-center gap-4 whitespace-nowrap text-ink-3 md:top-1',
+                  heroTextClass,
+                )}
+              >
+                <span className="min-w-0 truncate">{ghost.shown}</span>
+                <Kbd className="h-[26px] bg-well px-2 font-sans text-micro shadow-none max-md:hidden">
+                  {t('home.tabKey')}
+                </Kbd>
+              </div>
+            ) : null}
+            <Textarea
+              ref={inputRef}
+              variant="hero"
+              rows={1}
+              value={text}
+              disabled={busy}
+              role="combobox"
+              aria-label={t('home.composerAria')}
+              aria-describedby={showGhost ? `${id}-ghost` : undefined}
+              aria-expanded={menuOpen}
+              aria-controls={`${id}-menu`}
+              aria-autocomplete="list"
+              aria-activedescendant={activeOption?.id}
+              onChange={(e) => edit(e.target.value)}
+              onKeyDown={onKeyDown}
+              onFocus={() => {
+                setFocused(true)
+                setDismissed(false)
+              }}
+              onBlur={() => {
+                setFocused(false)
+                setActiveIndex(-1)
+              }}
+              className="relative block min-h-[28px] caret-signal md:min-h-[42px]"
+            />
+            <span id={`${id}-ghost`} className="sr-only">
+              {t('home.ghostDescription', { text: ghost.full })}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 flex items-center gap-1 md:mt-4">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton aria-label={t('home.addAria')} shape="round" size="lg" disabled={busy}>
+                <PlusIcon size={18} />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="bottom" align="start" width="lg">
+              <DropdownMenuItem onSelect={actions.onImport}>
+                <FolderIcon {...menuIcon} /> {t('home.chipImport')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={actions.onIntegrations} description={t('home.connectDesignsHint')}>
+                <BlocksIcon {...menuIcon} /> {t('home.connectDesigns')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={actions.onConnectAgents}>
+                <CirclePlusIcon {...menuIcon} /> {t('home.chipAgents')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={actions.onAutomations}>
+                <WorkflowIcon {...menuIcon} /> {t('home.chipAutomation')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={actions.onCommunity}>
+                <WebIcon {...menuIcon} /> {t('home.chipTemplates')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {/* on a phone the "+" menu's Import a design does the same, and the drafts need the room */}
+          <IconButton
+            aria-label={t('home.attachTitle')}
+            shape="round"
+            size="lg"
+            className="max-xs:hidden"
+            disabled={busy}
+            onClick={actions.onImport}
+          >
+            <AttachmentIcon size={17} />
+          </IconButton>
+          <span className="flex-1" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <MenuButton
+                variant="quiet"
+                aria-label={t('home.draftsAria', { count: drafts })}
+                className="whitespace-nowrap text-ink-2"
+                icon={<CopyIcon width={14} height={14} />}
+              >
+                <span className="max-xs:hidden">{t('home.drafts', { count: drafts })}</span>
+                <span className="xs:hidden">{drafts}</span>
+              </MenuButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" width="md">
+              <DropdownMenuCaption>{t('home.draftsCaption')}</DropdownMenuCaption>
+              <DropdownMenuRadioGroup
+                value={String(drafts)}
+                onValueChange={(next) => {
+                  const n = Number(next)
+                  if (isDraftCount(n)) pickDrafts(n)
+                }}
+              >
+                {DRAFT_OPTIONS.map((n) => (
+                  <DropdownMenuRadioItem
+                    key={n}
+                    value={String(n)}
+                    description={t('home.draftsDescription', { count: n })}
+                  >
+                    {t('home.drafts', { count: n })}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {/* the model and effort pills, quiet here: no ring on the glass */}
+          <span className="flex min-w-0 items-center gap-1 [&_[data-slot=menu-button]]:shadow-none">
+            <ModelPicker disabled={busy} />
+          </span>
+          <Button
+            variant="action"
+            className="ml-1.5 h-[34px] rounded-pill px-4 text-body disabled:bg-well disabled:text-ink-2 disabled:opacity-100 disabled:shadow-none"
+            disabled={busy || !text.trim() || text.trim().startsWith('/')}
+            onClick={submit}
+          >
+            {t('home.create')}
+          </Button>
+        </div>
+      </div>
+
+      {menuOpen ? (
+        <div
+          id={`${id}-menu`}
+          role="listbox"
+          aria-label={t('home.composerAria')}
+          className="glass absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-panel p-1.5 animate-enter md:grid-cols-2"
+        >
+          {menu.suggestions.length ? (
+            <div role="group" aria-labelledby={`${id}-suggestions`} className="min-w-0">
+              <div id={`${id}-suggestions`} className="px-2.5 pb-1 pt-1.5 text-caption text-ink-3">
+                {t('home.suggestionsCaption')}
+              </div>
+              {options
+                .filter((o) => o.kind === 'suggestion')
+                .map((o) => (
+                  <MenuOption key={o.id} id={o.id} active={activeOption?.id === o.id} onPick={() => pick(o)}>
+                    <SparkIcon {...menuIcon} className="flex-none text-ink-3" />
+                    <span className="truncate">{o.kind === 'suggestion' ? o.text : null}</span>
+                  </MenuOption>
+                ))}
+            </div>
+          ) : null}
+          {menu.commands.length ? (
+            <div role="group" aria-labelledby={`${id}-commands`} className="min-w-0">
+              <div id={`${id}-commands`} className="px-2.5 pb-1 pt-1.5 text-caption text-ink-3">
+                {t('home.commandsCaption')}
+              </div>
+              {options
+                .filter((o) => o.kind === 'command')
+                .map((o) =>
+                  o.kind === 'command' ? (
+                    <MenuOption key={o.id} id={o.id} active={activeOption?.id === o.id} onPick={() => pick(o)}>
+                      <span className="flex-none text-ink-3">{o.command.icon}</span>
+                      <span className="truncate">{t(o.command.label)}</span>
+                      <span className="ml-auto flex-none pl-3 font-mono text-micro text-ink-3">/{o.command.name}</span>
+                    </MenuOption>
+                  ) : null,
+                )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {confirmHide && (
         <Modal
           size="sm"
@@ -202,123 +462,36 @@ export function HomeHero({
           </ModalActions>
         </Modal>
       )}
-      <div className="relative px-4 pt-10 text-center md:pt-14">
-        <span className="mx-auto mb-4 block size-[40px] text-ink md:mb-5 md:size-[44px]">
-          <DiazoMark animated size="fill" className="block" />
-        </span>
-        <h1 className="font-display text-title font-semibold leading-none text-ink md:text-display">
-          {t('home.greeting')}
-          {firstName ? ', ' : ''}
-          {firstName}
-        </h1>
-      </div>
+    </div>
+  )
+}
 
-      {/* the composer */}
-      <div className="relative mx-auto mt-6 w-full max-w-[740px] px-4 md:mt-7 md:px-0">
-        <div className="rounded-card bg-surface pt-3 pr-2.5 pb-2 pl-3 shadow-ring transition-shadow duration-fast focus-within:shadow-[0_0_0_1px_var(--signal),0_0_0_3px_var(--signal-wash)]">
-          <Textarea
-            ref={inputRef}
-            variant="bare"
-            rows={1}
-            value={text}
-            disabled={busy}
-            placeholder={t('home.composerPlaceholder')}
-            aria-label={t('home.composerAria')}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-            className="min-h-[46px] text-copy placeholder:text-ink-3 md:text-copy"
-          />
-          <div className="mt-1 flex items-center gap-3 text-body text-ink-soft md:gap-5">
-            <Pressable
-              layout="inline"
-              focus="ring"
-              className="gap-[7px] rounded-row text-ink-soft transition-colors hover:text-ink"
-              onClick={actions.onImport}
-              title={t('home.attachTitle')}
-            >
-              <AttachmentIcon width={14} height={14} /> {t('home.files')}
-            </Pressable>
-            <span className="flex-1" />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <MenuButton
-                  variant="quiet"
-                  aria-label={t('home.draftsAria', { count: drafts })}
-                  className="whitespace-nowrap"
-                  icon={<CopyIcon width={14} height={14} />}
-                >
-                  {t('home.drafts', { count: drafts })}
-                </MenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" width="md">
-                <DropdownMenuCaption>{t('home.draftsCaption')}</DropdownMenuCaption>
-                <DropdownMenuRadioGroup
-                  value={String(drafts)}
-                  onValueChange={(next) => {
-                    const n = Number(next)
-                    if (isDraftCount(n)) pickDrafts(n)
-                  }}
-                >
-                  {DRAFT_OPTIONS.map((n) => (
-                    <DropdownMenuRadioItem
-                      key={n}
-                      value={String(n)}
-                      description={t('home.draftsDescription', { count: n })}
-                    >
-                      {t('home.drafts', { count: n })}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <ModelPicker disabled={busy} />
-            <IconButton
-              variant="primary"
-              size="lg"
-              shape="round"
-              aria-label={t('home.send')}
-              disabled={busy || !text.trim()}
-              onClick={submit}
-            >
-              <ArrowUpIcon width={14} height={14} strokeWidth={1.75} />
-            </IconButton>
-          </div>
-        </div>
-        <Pressable
-          focus="ring"
-          onClick={actions.onIntegrations}
-          className="group mx-[14px] flex w-[calc(100%-28px)] items-center rounded-b-card bg-sub px-5 pb-2.5 pt-3 text-body text-ink-soft transition-colors hover:text-ink"
-        >
-          {t('home.connectDesigns')}
-          <ChevronRightIcon
-            width={12}
-            height={12}
-            className="ml-1.5 -translate-x-0.5 text-ink-faint opacity-0 blur-[2px] transition-[opacity,transform,filter] duration-fast ease-out-quad group-hover:translate-x-0 group-hover:opacity-100 group-hover:blur-none motion-reduce:transition-none"
-            aria-hidden
-          />
-          {/* the marks rest a little faded and desaturated; the bar's hover wakes the
-              row, and the mark under the pointer comes fully to life and lifts */}
-          <span
-            className="marks ml-auto flex items-center gap-[9px] [&>*]:opacity-75 [&>*]:saturate-[.8] [&>*]:transition-[opacity,filter,transform] [&>*]:duration-fast [&>*]:ease-out-quad group-hover:[&>*]:opacity-90 group-hover:[&>*]:saturate-[.95] [&>*:hover]:-translate-y-px [&>*:hover]:!opacity-100 [&>*:hover]:!saturate-100 motion-reduce:[&>*]:transition-none"
-            aria-hidden
-          >
-            <span className="grid size-4 place-items-center rounded-tag bg-surface shadow-ring">
-              <BrandMark brand="figma" size={12} />
-            </span>
-            <BrandMark brand="github" size={16} className="text-ink" />
-            <BrandMark brand="canva" size={16} />
-            <BrandMark brand="photoshop" size={16} />
-          </span>
-        </Pressable>
-      </div>
-      {/* suggestions under the composer, as the redesign lays them out */}
-      <div className="relative mx-auto mt-4 hidden max-w-[740px] flex-wrap justify-center gap-1.5 px-4 md:flex">
-        {CHIPS.map((chip) => (
-          <Chip key={chip.id} icon={chip.icon} onClick={() => runChip(chip)}>
-            {t(chip.label)}
-          </Chip>
-        ))}
-      </div>
-    </section>
+/** One row of the composer's menu. It never takes focus: the field keeps it
+ *  and points at the row (aria-activedescendant); a press picks it. */
+function MenuOption({
+  id,
+  active,
+  onPick,
+  children,
+}: {
+  id: string
+  active: boolean
+  onPick: () => void
+  children: ReactNode
+}) {
+  return (
+    <div
+      id={id}
+      role="option"
+      aria-selected={active}
+      className={cn(
+        'flex h-8 cursor-pointer items-center gap-2.5 rounded-row px-2.5 text-body text-ink transition-colors duration-fast hover:bg-well',
+        active && 'bg-well',
+      )}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+    >
+      {children}
+    </div>
   )
 }

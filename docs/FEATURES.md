@@ -23,6 +23,13 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   action colour and cyan "life" for the agent only. The agent's living signature is an ASCII
   jellyfish (`AsciiJellyfish`, `JellyGlyph`): 30 fps at most, paused when hidden, still under
   reduced motion ([design/abyss.md](design/abyss.md)).
+- **Abyss Home and sign-in** — signed-out screens (sign in, sign up, password reset, OAuth consent,
+  the desktop hand-offs) are one glass card over the jellyfish. Home's composer is the hero: a
+  rotating suggestion as ghost text (Tab takes it, Esc clears it, still under reduced motion), the
+  suggestions and slash commands in a menu under it, Import and "Connect your existing designs" in
+  its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
+  icon column; workspaces moved into a switcher over the page, Integrations and the agents list
+  into the account menu.
 
 - **⌘F across every page** — a palette: This canvas (this page or all pages), Library or All as
   one segmented control, results in sections (canvas matches, then library items with their

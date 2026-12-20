@@ -6,20 +6,17 @@ export const auth = {
   somethingWentWrong: 'Something went wrong',
   somethingWentWrongTitle: 'Something went wrong.',
 
-  titleSignin: 'Welcome back.',
-  titleSignup: 'Create your account.',
-  titleForgot: 'Reset your password.',
-  titleReset: 'Pick a new password.',
+  titleSignin: 'Welcome back',
+  titleSignup: 'Create your account',
+  titleForgot: 'Reset your password',
+  titleReset: 'Pick a new password',
 
   forgotBlurb: 'Enter your account email and we’ll send you a reset link.',
   resetBlurb: 'Choose a new password for your account.',
-  /* "A shared canvas for humans & agents. Sign in to your canvases." —
-     "& agents" is set in the brand colour */
-  taglineBefore: 'A shared canvas for humans',
-  taglineEmphasis: '& agents',
-  taglineAfter: '.',
+  /* the line under the card's title */
+  ledeSignin: 'One canvas for you, your team and your agents.',
+  ledeSignup: 'Design on one canvas with your team and your agents.',
   taglineSignin: 'Sign in to your canvases.',
-  taglineSignup: 'Sign up to start designing.',
 
   signInWith: 'Sign in with {provider}',
   signUpWith: 'Sign up with {provider}',
@@ -31,14 +28,14 @@ export const auth = {
   passwordLabel: 'Password',
   newPasswordLabel: 'New password',
   passwordPlaceholder: 'At least 8 characters',
-  forgotPassword: 'Forgot password?',
+  forgotPassword: 'Forgot?',
 
   signIn: 'Sign in',
   signUp: 'Sign up',
   sendResetLink: 'Send reset link',
   setNewPassword: 'Set new password',
-  noAccountSignUp: 'No account yet? Sign up',
-  haveAccountSignIn: 'Have an account? Sign in',
+  /* the switch at the top right of the screen */
+  createAccount: 'Create an account',
   createAccountInstead: 'Create an account instead',
   signInInstead: 'Sign in instead',
   resendVerification: 'Resend verification email',
