@@ -81,7 +81,7 @@ export function ImageModelCard() {
   }
 
   return (
-    <ConnectionSection title={t('models.imageModelTitle')} className="mt-7">
+    <ConnectionSection title={t('models.imageModelTitle')} className="mt-10 sm:mt-12">
       <div role="radiogroup" aria-label={t('models.imageModelTitle')}>
         {IMAGE_MODELS.map((option) => {
           const status = models.find((m) => m.id === option.id)
@@ -95,25 +95,25 @@ export function ImageModelCard() {
               aria-checked={chosen}
               disabled={busy || !available}
               onClick={() => void pick(option.id)}
-              className="flex w-full items-center gap-[14px] border-b border-line-soft px-4 py-3 text-left last:border-b-0 enabled:hover:bg-sub disabled:cursor-default"
+              className="-mx-2 flex w-[calc(100%+16px)] items-center gap-[14px] rounded-row border-t border-line-soft px-2 py-2.5 text-left transition-colors duration-fast enabled:hover:bg-well enabled:hover:duration-instant disabled:cursor-default"
             >
               <span aria-hidden className={cn('flex-none', !available && 'opacity-55')}>
                 {TILES[option.provider]}
               </span>
               <span className="min-w-0 flex-1">
-                <span className={cn('block truncate text-copy font-medium', !available && 'text-ink-soft')}>
+                <span className={cn('block truncate text-body font-medium text-ink', !available && 'text-ink-2')}>
                   {option.name}
                 </span>
-                <span className="block truncate text-label text-ink-faint">
+                <span className="block truncate text-caption text-ink-3">
                   {available ? blurbOf(option) : t(UNAVAILABLE_HINTS[option.provider])}
                 </span>
               </span>
-              {chosen && <CheckIcon size={16} strokeWidth={2.2} className="flex-none text-brand" aria-hidden />}
+              {chosen && <CheckIcon size={16} strokeWidth={2.2} className="flex-none text-signal" aria-hidden />}
             </Pressable>
           )
         })}
       </div>
-      {error && <p className="border-t border-line-soft px-4 py-3 text-body text-accent-ink">{error}</p>}
+      {error && <p className="border-t border-line-soft py-3 text-body text-danger">{error}</p>}
     </ConnectionSection>
   )
 }

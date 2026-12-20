@@ -78,7 +78,7 @@ import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
-import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
+import { PageStateScreen } from '../components/ui/page'
 import { ArrowLeftIcon, BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
 import { Badge } from '../components/ui/badge'
 import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar'
@@ -360,6 +360,7 @@ export function CanvasPage({
   const updateReady = useStore((s) => s.updateReady)
   const limitWall = useStore((s) => s.limitWall)
   const canvasNotFound = useStore((s) => s.canvasNotFound)
+  const canvasForbidden = useStore((s) => s.canvasForbidden)
 
   /* keep the desktop shell's tab label in step with the live canvas name.
      The store's canvas briefly lags a navigation (the previous page's data
@@ -376,6 +377,7 @@ export function CanvasPage({
       useStore.getState().setCanvas(null)
       useStore.getState().setPresences([])
       useStore.getState().setCanvasNotFound(false)
+      useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
       clearHistory()
@@ -866,19 +868,35 @@ export function CanvasPage({
     setShowConnect(true)
   }
 
+  /* the canvas is there but not for this account: say so, with the way
+     back, rather than bouncing to Home without a word */
+  if (canvasForbidden) {
+    return (
+      <PageStateScreen
+        title={t('canvas.noAccessTitle')}
+        description={t('canvas.noAccessBody')}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+            {t('canvas.backToCanvases')}
+          </Button>
+        }
+      />
+    )
+  }
   /* the id in the URL isn't a canvas — a typo, a stale link, or one someone
      just deleted. Say so plainly rather than opening a canvas shell that
      can't load anything and never will. */
   if (canvasNotFound) {
     return (
-      <AuthScreen>
-        <AuthCard title={t('canvas.notFoundTitle')} align="center">
-          <AuthCardText>{t('canvas.notFoundBody', { id: canvasId })}</AuthCardText>
-          <Button className="self-center" onClick={() => navigate('/')}>
+      <PageStateScreen
+        title={t('canvas.notFoundTitle')}
+        description={t('canvas.notFoundBody', { id: canvasId })}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
-        </AuthCard>
-      </AuthScreen>
+        }
+      />
     )
   }
 

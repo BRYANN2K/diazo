@@ -53,6 +53,8 @@ export function LibraryItemTile({
       }}
     >
       <Pressable
+        focus="ring"
+        className="rounded-card"
         onClick={(e) => {
           /* a plain click grows the cover into the item view; a modified
              click (new tab, new window) opens as before */
@@ -68,8 +70,8 @@ export function LibraryItemTile({
         <TileBody>
           <div className="truncate text-body font-medium text-ink">{item.label}</div>
           <div className="truncate font-mono text-micro text-ink-3">{item.id}</div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {variantCount > 0 && <Badge>{t('library.countVariants', { count: variantCount })}</Badge>}
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-ink-3">
+            {variantCount > 0 && <span>{t('library.countVariants', { count: variantCount })}</span>}
             {showStatus && <Badge tone="outline">{t(`library.status_${item.status}`)}</Badge>}
           </div>
         </TileBody>

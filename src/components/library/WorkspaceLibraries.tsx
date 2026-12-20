@@ -17,9 +17,9 @@ export function WorkspaceLibraries({ workspaceId }: { workspaceId: string }) {
   }, [workspaceId])
   if (!libraries.length) return null
   return (
-    <section className="mt-5 max-w-[1000px]" data-testid="workspace-libraries">
-      <h2 className="mb-2 text-label font-medium text-ink-soft">{t('library.workspaceLibraries')}</h2>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+    <section className="mt-8 max-w-[880px]" data-testid="workspace-libraries">
+      <h2 className="mb-3 text-heading font-medium text-ink">{t('library.workspaceLibraries')}</h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-6 gap-y-7">
         {libraries.map((l) => (
           <LibraryTile key={l.id} library={l} onOpen={() => navigate(`/l/${l.id}`)} />
         ))}

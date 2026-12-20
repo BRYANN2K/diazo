@@ -23,7 +23,10 @@ import { api, ApiError, type IntegrationsStatus } from '../lib/api'
 import { navigate } from '../App'
 import { posthog } from '../lib/posthog'
 import { FrameThumb } from '../components/FramePreview'
-import { BarDivider, TopBar, TopBarHome, TopBarTitle, barGhostBtn, barPrimaryBtn } from '../components/TopBar'
+import { TopBarTitle } from '../components/TopBar'
+import { DiazoMark } from '../components/Logo'
+import { PageState } from '../components/ui/page'
+import { Pressable } from '../components/ui/pressable'
 import {
   ApprovalTile,
   PullMark,
@@ -66,14 +69,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
-import {
-  ArrowRightIcon,
-  ChevronDownIcon,
-  PanelCollapseRightIcon,
-  PlayIcon,
-  PulseIcon,
-  XIcon,
-} from '../components/ui/icons'
+import { ChevronDownIcon, PanelCollapseRightIcon, PlayIcon, PulseIcon, XIcon } from '../components/ui/icons'
 import { cn } from '@/lib/utils'
 import { useT, type PlainMessageKey, type Translate } from '@/lib/i18n'
 
@@ -384,21 +380,51 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
   const incomplete = incompleteRaw && incompleteText(t, incompleteRaw)
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] flex flex-col">
-      <TopBar>
+    /* the ground is the canvas's deep water with its dot grid; the top line
+       floats on it, as the canvas editor's does */
+    <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] flex flex-col [background:radial-gradient(circle,var(--dot)_1.2px,transparent_1.2px)_0_0/26px_26px,var(--ground)]">
+      <header
+        data-slot="top-bar"
+        className="relative z-40 flex h-[72px] flex-none items-center gap-3 px-5 max-md:h-14 max-md:gap-2 max-md:px-3 max-xs:h-auto max-xs:flex-wrap max-xs:gap-y-1.5 max-xs:py-2"
+      >
         <div className="flex min-w-0 items-center gap-1.5 max-xs:basis-full">
-          <TopBarHome label={t('rail.automations')} to="/automations" />
-          <TopBarTitle
-            loading={!draft}
-            value={draft?.name ?? ''}
-            placeholder={t('automations.untitledAutomation')}
-            onCommit={(name) => void rename(name)}
-          />
+          <Tooltip label={t('rail.automations')} side="bottom" align="start">
+            <Button
+              variant="bare"
+              className="press size-9 flex-none rounded-control p-0 hover:bg-well"
+              onClick={() => navigate('/automations')}
+              aria-label={t('rail.automations')}
+            >
+              <DiazoMark size={24} tone="color" className="block" />
+            </Button>
+          </Tooltip>
+          <Pressable
+            layout="inline"
+            focus="ring"
+            className="flex-none rounded-control px-1 text-heading text-ink-3 transition-colors duration-fast hover:text-ink hover:duration-instant max-md:hidden"
+            onClick={() => navigate('/automations')}
+          >
+            {t('rail.automations')}
+          </Pressable>
+          {missing ? null : (
+            <span aria-hidden className="text-heading text-ink-3 max-md:hidden">
+              /
+            </span>
+          )}
+          {missing ? null : (
+            <TopBarTitle
+              editor
+              loading={!draft}
+              value={draft?.name ?? ''}
+              placeholder={t('automations.untitledAutomation')}
+              onCommit={(name) => void rename(name)}
+            />
+          )}
         </div>
         {automation && (
-          <div className="ml-auto flex items-center gap-2.5">
+          <div className="ml-auto flex flex-none items-center gap-3 max-md:gap-2">
             <span className="inline-flex items-center gap-2">
-              <span className="text-caption text-ink-soft">
+              <span className="text-caption text-ink-3">
                 {automation.enabled ? t('automations.on') : t('automations.off')}
               </span>
               <Switch
@@ -407,35 +433,38 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                 aria-label={t('automations.automationToggle')}
               />
             </span>
-            <BarDivider />
             <Button
               variant="ghost"
-              className={barGhostBtn}
+              className="press h-8 gap-1.5 rounded-pill px-3 text-body text-ink-2 hover:bg-well hover:text-ink"
               disabled={runningNow || !!incomplete || !automation.enabled}
               onClick={runNow}
               title={incomplete ? t('automations.reasonFirst', { reason: incomplete }) : t('automations.runNowTitle')}
             >
-              <PlayIcon className="size-3.5" />
+              <PlayIcon size={14} />
               {runningNow ? t('automations.runningEllipsis') : t('automations.runNow')}
             </Button>
-            <Button variant="primary" className={barPrimaryBtn} disabled={!dirty || saving} onClick={() => void save()}>
+            <Button
+              variant="action"
+              className="press h-8 rounded-pill px-3.5 text-body"
+              disabled={!dirty || saving}
+              onClick={() => void save()}
+            >
               {saving ? t('automations.saving') : t('common.save')}
             </Button>
           </div>
         )}
-      </TopBar>
+      </header>
 
-      <div
-        ref={panGround}
-        className="relative flex-1 touch-none overflow-hidden [background:radial-gradient(circle,var(--dot)_1.2px,transparent_1.2px)_0_0/26px_26px,var(--paper)]"
-      >
+      <div ref={panGround} className="relative flex-1 touch-none overflow-hidden">
         {missing ? (
-          <div className="mx-auto max-w-[360px] pt-14 text-center">
-            <p className="text-copy text-ink-soft">{t('automations.missing')}</p>
-            <Button variant="ghost" className="mt-3" onClick={() => navigate('/automations')}>
-              {t('automations.backToAutomations')}
-            </Button>
-          </div>
+          <PageState
+            title={t('automations.missing')}
+            action={
+              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/automations')}>
+                {t('automations.backToAutomations')}
+              </Button>
+            }
+          />
         ) : !draft || !automation ? (
           <div className="mx-auto flex w-[360px] flex-col gap-11 pt-14">
             <Skeleton shape="card" />
@@ -502,31 +531,31 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                   <Button
                     variant="bare"
                     disabled={draft.steps.length >= MAX_STEPS}
-                    className="mt-5 justify-center text-body font-semibold text-ink-faint hover:bg-transparent hover:text-ink"
+                    className="mx-auto mt-5 h-8 justify-center rounded-pill px-3 text-body font-medium text-ink-2 hover:bg-well hover:text-ink"
                     onClick={() => setAdding(true)}
                   >
                     {t('automations.addStep')}
                   </Button>
                 )}
                 {incomplete && draft.steps.length > 0 && (
-                  <p className="mt-3 text-center text-label text-ink-faint">
+                  <p className="mt-3 text-center text-label text-ink-3">
                     {t('automations.reasonToTurnOn', { reason: incomplete })}
                   </p>
                 )}
               </div>
               {draft.steps.length === 0 && (
                 <aside data-pan-node className="absolute left-[calc(50%+240px)] top-14 hidden w-[260px] lg:block">
-                  <div className="mb-2 text-caption text-ink-faint">{t('automations.orStartFromExample')}</div>
+                  <div className="mb-2 px-2.5 text-caption text-ink-3">{t('automations.orStartFromExample')}</div>
                   {AUTOMATION_EXAMPLES.map((e) => (
-                    <button
+                    <Pressable
                       key={e.id}
-                      type="button"
-                      className="mb-1.5 flex w-full items-center gap-2 rounded-[9px] border border-line bg-surface px-2.5 py-2 text-left text-body font-semibold tracking-[-0.01em] transition-colors hover:border-ink-faint"
+                      focus="ring"
+                      className="flex h-[34px] w-full items-center gap-2 rounded-row px-2.5 text-left text-body font-medium text-ink transition-colors duration-fast hover:bg-well hover:duration-instant"
                       onClick={() => applyExample(e)}
                     >
                       <StepChain steps={e.steps} size={18} joined={false} approval={e.trigger === 'approval'} />
                       <span className="min-w-0 truncate">{exampleName(t, e)}</span>
-                      <small className="ml-auto text-micro font-normal text-ink-faint">
+                      <span className="ml-auto flex-none text-caption font-normal text-ink-3">
                         {e.trigger === 'approval'
                           ? t('automations.onApproval')
                           : e.schedule.kind === 'daily'
@@ -534,8 +563,8 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                             : e.schedule.kind === 'weekdays'
                               ? t('automations.weekdays')
                               : weekdayShort(e.schedule.weekday)}
-                      </small>
-                    </button>
+                      </span>
+                    </Pressable>
                   ))}
                 </aside>
               )}
@@ -565,7 +594,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                       onClick={() => toggleRuns(true)}
                     >
                       <PulseIcon />
-                      {automation.lastRun?.status === 'failed' && <ToolbarDot className="bg-accent-ink" />}
+                      {automation.lastRun?.status === 'failed' && <ToolbarDot className="bg-danger" />}
                     </ToolbarControl>
                   </Toolbar>
                 )}
@@ -582,8 +611,8 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
 /* ------------------------------------------------------------------ */
 /* Nodes                                                               */
 
-const nodeCls = 'relative rounded-card border border-line bg-surface px-3.5 py-3 shadow-card'
-const kCls = 'text-caption text-ink-faint'
+const nodeCls = 'relative rounded-card bg-surface px-3.5 py-3 shadow-panel'
+const kCls = 'text-caption text-ink-3'
 
 /** A port: the small circle where an edge meets a node. */
 function Port({ side, dashed }: { side: 'in' | 'out'; dashed?: boolean }) {
@@ -592,7 +621,7 @@ function Port({ side, dashed }: { side: 'in' | 'out'; dashed?: boolean }) {
       className={cn(
         'absolute left-1/2 z-10 size-3 -translate-x-1/2 rounded-full border-[1.5px] bg-surface',
         side === 'in' ? '-top-[7px]' : '-bottom-[7px]',
-        dashed ? 'border-dashed border-ink-faint' : 'border-ink',
+        dashed ? 'border-dashed border-ink-3' : 'border-ink',
       )}
       aria-hidden
     />
@@ -601,7 +630,7 @@ function Port({ side, dashed }: { side: 'in' | 'out'; dashed?: boolean }) {
 
 /** The connector between nodes. */
 function Edge() {
-  return <div className="mx-auto h-11 w-px bg-[#b9b5ac]" aria-hidden />
+  return <div className="mx-auto h-11 w-px bg-ink-3/50" aria-hidden />
 }
 
 function pad(n: number) {
@@ -648,7 +677,7 @@ function WhenNode({
   if (!times.includes(time)) times.push(time)
   times.sort()
   return (
-    <div data-pan-node className={cn(nodeCls, 'border-ink')}>
+    <div data-pan-node className={cn(nodeCls, 'ring-1 ring-ink-3/50')}>
       <Port side="out" />
       <div className="flex items-center gap-[9px]">
         {trigger.type === 'approval' ? <ApprovalTile /> : <ClockTile size={24} />}
@@ -674,11 +703,11 @@ function WhenNode({
             canvases={canvases}
             onChange={(canvasId) => onTriggerChange({ ...trigger, canvasId })}
           />
-          <p className="mt-2 text-caption text-ink-faint">{t('automations.approvalHint')}</p>
+          <p className="mt-2 text-caption text-ink-3">{t('automations.approvalHint')}</p>
         </>
       ) : (
         <div className="mt-2.5 flex items-center gap-2 text-copy">
-          <span className="text-ink-soft">{t('automations.every')}</span>
+          <span className="text-ink-2">{t('automations.every')}</span>
           <Select
             value={dayValue}
             onValueChange={(v) => {
@@ -699,7 +728,7 @@ function WhenNode({
               <SelectItem value="daily">{t('automations.dayOptionDaily')}</SelectItem>
             </SelectContent>
           </Select>
-          <span className="text-ink-soft">{t('automations.at')}</span>
+          <span className="text-ink-2">{t('automations.at')}</span>
           <Select
             value={time}
             onValueChange={(v) => {
@@ -740,34 +769,30 @@ function CanvasPicker({
   const t = useT()
   const current = canvases.find((c) => c.id === value)
   return (
-    <div className="mt-2.5 flex items-center gap-2 text-body text-ink-soft">
+    <div className="mt-2.5 flex items-center gap-2 text-body text-ink-2">
       <span>{word}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
+          <Pressable
+            focus="ring"
             className={cn(
-              'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-left text-copy font-semibold tracking-[-0.01em] text-ink transition-colors hover:border-ink-faint focus-visible:outline-2 focus-visible:outline-brand',
-              !current && 'font-medium text-ink-faint',
+              'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface px-2.5 text-body font-medium text-ink shadow-ring transition-colors duration-fast hover:bg-well hover:duration-instant data-[state=open]:bg-well',
+              !current && 'text-ink-3',
             )}
           >
             {current && <FrameThumb size="xs" frameId={current.previewFrameId} />}
             <span className="min-w-0 flex-1 truncate">{current?.name ?? t('automations.chooseCanvas')}</span>
-            <ChevronDownIcon width={12} height={12} className="flex-none text-ink-faint" />
-          </button>
+            <ChevronDownIcon width={12} height={12} className="flex-none text-ink-3" />
+          </Pressable>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" width="lg" className="max-h-[320px] overflow-y-auto">
           {canvases.length === 0 && (
-            <DropdownMenuLabel className="text-label font-normal text-ink-faint">
+            <DropdownMenuLabel className="text-label font-normal text-ink-3">
               {t('automations.noCanvases')}
             </DropdownMenuLabel>
           )}
           {canvases.map((c) => (
-            <DropdownMenuItem
-              key={c.id}
-              onSelect={() => onChange(c.id)}
-              className={cn(c.id === value && 'bg-paper-deep')}
-            >
+            <DropdownMenuItem key={c.id} onSelect={() => onChange(c.id)} className={cn(c.id === value && 'bg-well')}>
               <FrameThumb size="xs" frameId={c.previewFrameId} />
               <span className="min-w-0 flex-1 truncate">{c.name}</span>
             </DropdownMenuItem>
@@ -820,7 +845,7 @@ function DeliveryNode({
       <Port side="out" />
       <div className="flex items-center gap-2">
         <PullMark provider={step.type} />
-        <span className="text-copy font-semibold">
+        <span className="text-body font-medium text-ink">
           {step.type === 'slack' ? t('automations.postToSlack') : t('automations.createLinearTicket')}
         </span>
         <RemoveStep onRemove={onRemove} />
@@ -839,7 +864,7 @@ function DeliveryNode({
             value={step.channelId}
             onChange={(e) => onChange({ channelId: e.target.value.trim() })}
           />
-          <p className="mt-1 text-caption text-ink-faint">{t('automations.slackChannelHint')}</p>
+          <p className="mt-1 text-caption text-ink-3">{t('automations.slackChannelHint')}</p>
           <Textarea
             className="mt-2"
             aria-label={t('automations.slackMessageLabel')}
@@ -863,7 +888,7 @@ function DeliveryNode({
             </SelectContent>
           </Select>
           {teamsFailed && (
-            <p role="alert" className="mt-1 text-caption text-accent-ink">
+            <p role="alert" className="mt-1 text-caption text-danger">
               {t('automations.loadTeamsFailed')}
             </p>
           )}
@@ -885,7 +910,7 @@ function DeliveryNode({
           />
         </>
       )}
-      <p className="mt-2 text-caption text-ink-faint">{t('automations.deliveryHint')}</p>
+      <p className="mt-2 text-caption text-ink-3">{t('automations.deliveryHint')}</p>
       <CanvasPicker
         word={t('automations.canvasFor')}
         value={step.canvasId}
@@ -903,7 +928,7 @@ function RemoveStep({ onRemove }: { onRemove: () => void }) {
       <Button
         variant="bare"
         size="icon-sm"
-        className="ml-auto size-6 text-ink-faint hover:text-accent-ink"
+        className="ml-auto size-6 text-ink-3 hover:text-danger"
         aria-label={t('automations.removeStep')}
         onClick={onRemove}
       >
@@ -937,7 +962,7 @@ function PullNode({
         <MetaTile size={24} />
         <div className="min-w-0">
           <div className={kCls}>{t('automations.pullMeta')}</div>
-          <div className="text-copy font-semibold tracking-[-0.012em]">{t('automations.adCreatives')}</div>
+          <div className="text-body font-medium text-ink">{t('automations.adCreatives')}</div>
         </div>
         {meta && (
           <StatusLabel tone={meta.connected ? 'done' : 'muted'} className="ml-auto">
@@ -947,10 +972,10 @@ function PullNode({
         <RemoveStep onRemove={onRemove} />
       </div>
       {!meta ? (
-        <div className="mt-2.5 text-body text-ink-faint">…</div>
+        <div className="mt-2.5 text-body text-ink-3">…</div>
       ) : !meta.connected ? (
         <div className="mt-2.5 flex items-center gap-3">
-          <span className="text-body text-ink-soft">{t('automations.notConnectedYet')}</span>
+          <span className="text-body text-ink-2">{t('automations.notConnectedYet')}</span>
           <Button variant="solid" size="sm" className="ml-auto h-8" onClick={() => navigate('/integrations')}>
             {t('automations.connectMeta')}
           </Button>
@@ -1020,14 +1045,14 @@ function AgentNode({
             variant="bare"
             inputSize="auto"
             placeholder={t('automations.untitledTask')}
-            className="w-full text-copy font-semibold tracking-[-0.012em] md:text-copy"
+            className="w-full text-body font-medium text-ink md:text-body"
             onChange={(e) => onChange({ title: e.target.value })}
           />
         </div>
         <RemoveStep onRemove={onRemove} />
       </div>
       <Textarea
-        className="mt-2.5 min-h-[74px] w-full rounded-lg px-[11px] py-2.5 text-copy leading-[1.5] md:text-copy"
+        className="mt-2.5 min-h-[74px] w-full rounded-control px-[11px] py-2.5 text-copy md:text-copy"
         value={step.prompt}
         maxLength={MAX_PROMPT}
         placeholder={t('automations.agentPromptPlaceholder')}
@@ -1044,8 +1069,8 @@ function AgentNode({
               role="radio"
               aria-checked={on}
               className={cn(
-                'gap-1 rounded-full px-2 py-1 text-caption text-ink-soft hover:border-ink-soft hover:bg-transparent',
-                on && 'border-ink bg-ink text-paper hover:border-ink hover:bg-ink hover:text-paper',
+                'h-[26px] gap-1 rounded-pill px-2 text-caption text-ink-2 hover:bg-well hover:text-ink',
+                on && 'bg-signal-wash text-ink shadow-[inset_0_0_0_1px_var(--signal)] hover:bg-signal-wash',
               )}
               title={roleBlurb(t, role.id, role.blurb)}
               onClick={() => onChange({ roles: [role.id] })}
@@ -1056,7 +1081,7 @@ function AgentNode({
           )
         })}
       </div>
-      <p className="mt-2 text-caption text-ink-faint">{t('automations.picksUp', { role: roleName(roles[0]) })}</p>
+      <p className="mt-2 text-caption text-ink-3">{t('automations.picksUp', { role: roleName(roles[0]) })}</p>
       <CanvasPicker
         word={t('automations.canvasOn')}
         value={step.canvasId}
@@ -1072,23 +1097,21 @@ function AgentNode({
 function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCancel?: () => void }) {
   const t = useT()
   const tile =
-    'flex flex-col items-start gap-2 rounded-[9px] border border-line bg-surface px-3 pb-[11px] pt-3 text-left shadow-card transition-colors hover:border-ink-faint focus-visible:outline-2 focus-visible:outline-brand'
+    'flex flex-col items-start gap-2 rounded-row bg-surface px-3 pb-[11px] pt-3 shadow-ring transition-colors duration-fast hover:bg-well hover:duration-instant'
   return (
     <div
       data-pan-node
-      className="relative rounded-card border-[1.5px] border-dashed border-line bg-paper-deep/60 p-3.5"
+      className="relative rounded-card border border-dashed border-line bg-surface/60 p-3.5"
       onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}
     >
       <Port side="in" dashed />
       <div className="flex items-center">
-        <span className="flex-1 text-center text-copy font-semibold tracking-[-0.012em]">
-          {t('automations.whatShouldRun')}
-        </span>
+        <span className="flex-1 text-center text-body font-medium text-ink">{t('automations.whatShouldRun')}</span>
         {onCancel && (
           <Button
             variant="bare"
             size="icon-sm"
-            className="absolute right-2 top-2 size-6 text-ink-faint hover:text-ink"
+            className="absolute right-2 top-2 size-6 text-ink-3 hover:text-ink"
             aria-label={t('common.cancel')}
             onClick={onCancel}
           >
@@ -1098,35 +1121,35 @@ function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCa
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {AUTOMATION_EXAMPLES.filter((e) => e.trigger === 'approval').map((e) => (
-          <button type="button" key={e.id} className={tile} onClick={() => onPick(e.id)}>
+          <Pressable focus="ring" key={e.id} className={tile} onClick={() => onPick(e.id)}>
             <RoleMark role={roleById('doop')} size={22} />
-            <b className="text-body font-medium">{exampleName(t, e)}</b>
-            <span className="text-caption text-ink-soft">{exampleBlurb(t, e)}</span>
-          </button>
+            <span className="text-body font-medium text-ink">{exampleName(t, e)}</span>
+            <span className="text-caption text-ink-2">{exampleBlurb(t, e)}</span>
+          </Pressable>
         ))}
         {(['linear', 'slack'] as const).map((provider) => (
-          <button type="button" key={provider} className={tile} onClick={() => onPick(provider)}>
+          <Pressable focus="ring" key={provider} className={tile} onClick={() => onPick(provider)}>
             <PullMark provider={provider} size={22} />
-            <b className="text-body font-medium">
+            <span className="text-body font-medium text-ink">
               {provider === 'linear' ? t('automations.createLinearTicket') : t('automations.postToSlack')}
-            </b>
-            <span className="text-caption text-ink-soft">{t('automations.shareResults')}</span>
-          </button>
+            </span>
+            <span className="text-caption text-ink-2">{t('automations.shareResults')}</span>
+          </Pressable>
         ))}
-        <button type="button" className={tile} autoFocus={!!onCancel} onClick={() => onPick('pull')}>
+        <Pressable focus="ring" className={tile} autoFocus={!!onCancel} onClick={() => onPick('pull')}>
           <MetaTile size={22} />
-          <b className="text-body font-semibold tracking-[-0.012em]">Meta Ads</b>
-          <span className="text-caption leading-[1.45] text-ink-soft">{t('automations.metaPullBlurb')}</span>
-        </button>
-        <button type="button" className={tile} onClick={() => onPick('agent')}>
+          <span className="text-body font-medium text-ink">Meta Ads</span>
+          <span className="text-caption text-ink-2">{t('automations.metaPullBlurb')}</span>
+        </Pressable>
+        <Pressable focus="ring" className={tile} onClick={() => onPick('agent')}>
           <span className="flex">
             {AGENT_ROLES.slice(0, 4).map((r, i) => (
               <RoleMark key={r.id} role={r} size={22} className={cn(i > 0 && '-ml-1.5 ring-[1.5px] ring-surface')} />
             ))}
           </span>
-          <b className="text-body font-semibold tracking-[-0.012em]">{t('automations.agentTask')}</b>
-          <span className="text-caption leading-[1.45] text-ink-soft">{t('automations.agentTaskBlurb')}</span>
-        </button>
+          <span className="text-body font-medium text-ink">{t('automations.agentTask')}</span>
+          <span className="text-caption text-ink-2">{t('automations.agentTaskBlurb')}</span>
+        </Pressable>
       </div>
     </div>
   )
@@ -1203,7 +1226,7 @@ function RunsPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="shrink-0 text-ink-faint hover:bg-paper-deep hover:text-ink"
+              className="shrink-0 text-ink-3 hover:bg-well hover:text-ink"
               aria-label={t('automations.collapsePanel')}
               onClick={onClose}
             >
@@ -1213,14 +1236,14 @@ function RunsPanel({
         </PanelHeader>
         <PanelTabPanel value="runs">
           <PanelBody className="py-2">
-            <ListItem className="bg-paper/60">
+            <ListItem className="bg-well/50">
               <span className="flex items-center gap-2">
                 {automation.trigger.type === 'approval' ? (
                   <ApprovalTile size={14} />
                 ) : (
                   <ClockTile size={14} className={cn(!automation.nextRunAt && 'opacity-40')} />
                 )}
-                <ListTitle className="text-ink-soft">
+                <ListTitle className="text-ink-2">
                   {automation.nextRunAt && !dirty
                     ? t('automations.nextRun')
                     : automation.enabled
@@ -1247,7 +1270,7 @@ function RunsPanel({
                 <Skeleton shape="row" />
               </div>
             ) : runs.length === 0 ? (
-              <div className="px-4 py-3 text-xs leading-[1.5] text-ink-faint">
+              <div className="px-4 py-3 text-caption text-ink-3">
                 {t('automations.noRunsYet')}{' '}
                 {automation.trigger.type === 'approval'
                   ? t('automations.noRunsApproval')
@@ -1270,7 +1293,7 @@ function RunsPanel({
                     <ListMeta className="ml-auto">{r.endedAt ? duration(t, r.endedAt - r.startedAt) : ''}</ListMeta>
                   </span>
                   <ListSummary
-                    className={cn('whitespace-normal', r.status === 'failed' && 'text-accent-ink')}
+                    className={cn('whitespace-normal', r.status === 'failed' && 'text-danger')}
                     title={r.error ?? r.summary ?? undefined}
                   >
                     {r.status === 'running'
@@ -1280,34 +1303,34 @@ function RunsPanel({
                         : (r.summary ?? t('automations.nothingNew'))}
                   </ListSummary>
                   {r.failure === 'reconnect' ? (
-                    <button
-                      type="button"
-                      className="self-start text-xs font-semibold text-accent-ink hover:underline"
+                    <Pressable
+                      layout="inline"
+                      focus="ring"
+                      className="self-start rounded-tag text-caption font-medium text-danger hover:underline"
                       onClick={() => navigate('/integrations')}
                     >
                       {t('automations.reconnectMeta')}
-                    </button>
+                    </Pressable>
                   ) : r.canvasId && r.status === 'ok' ? (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 self-start text-xs font-semibold text-accent-ink hover:underline"
+                    <Pressable
+                      layout="inline"
+                      focus="ring"
+                      className="self-start rounded-tag text-caption font-medium text-ink hover:underline"
                       onClick={() => navigate(`/c/${r.canvasId}`)}
                     >
                       {t('automations.openCanvas', { name: canvasName(r.canvasId) ?? t('automations.canvasLower') })}
-                      <ArrowRightIcon size={12} />
-                    </button>
+                    </Pressable>
                   ) : null}
                 </ListItem>
               ))
             )}
             {more && (
-              <button
-                type="button"
-                className="w-full px-4 py-2.5 text-left text-xs text-ink-soft transition-colors hover:bg-paper hover:text-ink"
+              <Pressable
+                className="w-full px-4 py-2.5 text-caption text-ink-2 transition-colors duration-fast hover:bg-well hover:text-ink"
                 onClick={older}
               >
                 {t('automations.showOlder')}
-              </button>
+              </Pressable>
             )}
           </PanelBody>
         </PanelTabPanel>

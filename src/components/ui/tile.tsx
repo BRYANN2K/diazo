@@ -3,23 +3,18 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
 
-/* A tile is a card with a cover image over a short body: a canvas on Home, a
-   design in the Community gallery, a canvas in the admin index. The shell is
-   the raised Card surface with the panel corner; `frosted` lets the dotted
-   page show through at 72% and lifts on hover, `solid` is the plain surface. */
-const tileVariants = cva(
-  'group relative z-[2] flex min-w-0 transform-gpu flex-col overflow-hidden rounded-panel corner-squircle text-left text-ink shadow-elevation-1',
-  {
-    variants: {
-      tone: {
-        frosted:
-          'bg-[color-mix(in_srgb,var(--surface)_72%,transparent)] backdrop-blur-[6px] transition-[box-shadow] duration-normal ease-out-quad hover:shadow-elevation-1-hover',
-        solid: 'bg-surface',
-      },
-    },
-    defaultVariants: { tone: 'frosted' },
+/* A tile is a cover image over a short caption: a design in the Community
+   gallery, a library, a canvas in the admin index. Since Abyss it is drawn the
+   way Home draws a canvas card (03): the cover alone is the card, a rounded
+   well with a hairline and a soft drop that deepens under the pointer, and the
+   caption sits on the page under it. `frosted` and `solid` stay for callers
+   and now look the same. */
+const tileVariants = cva('group relative flex min-w-0 flex-col text-left text-ink', {
+  variants: {
+    tone: { frosted: '', solid: '' },
   },
-)
+  defaultVariants: { tone: 'frosted' },
+})
 
 function Tile({ className, tone, ...props }: React.ComponentProps<'div'> & VariantProps<typeof tileVariants>) {
   return <div data-slot="tile" className={cn(tileVariants({ tone, className }))} {...props} />
@@ -34,15 +29,16 @@ const TILE_ASPECTS = {
 
 type TileAspect = keyof typeof TILE_ASPECTS
 
-/** The cover well: a frame preview centred on the dotted paper, with room for
+/** The cover well: a frame preview centred in the rounded well, with room for
  *  overlays (an agent stack, a frame count) pinned to its corners. */
 function TileCover({ className, aspect = '5/3', ...props }: React.ComponentProps<'div'> & { aspect?: TileAspect }) {
   return (
     <div
       data-slot="tile-cover"
       className={cn(
-        'relative grid place-items-center overflow-hidden border-b border-line-soft',
-        '[background:radial-gradient(circle,var(--dot)_1px,transparent_1px)_0_0/18px_18px,var(--paper-deep)]',
+        'relative grid place-items-center overflow-hidden rounded-card bg-well transition-shadow duration-fast',
+        'shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)]',
+        'dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]',
         TILE_ASPECTS[aspect],
         className,
       )}
@@ -52,7 +48,7 @@ function TileCover({ className, aspect = '5/3', ...props }: React.ComponentProps
 }
 
 function TileBody({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="tile-body" className={cn('px-3 pb-3 pt-2.5', className)} {...props} />
+  return <div data-slot="tile-body" className={cn('px-0.5 pb-1 pt-3', className)} {...props} />
 }
 
 /** The caption line under a title: its parts joined by a quiet `·`. Empty
@@ -68,7 +64,7 @@ function MetaLine({
   return (
     <div
       data-slot="meta-line"
-      className={cn('flex min-w-0 items-center gap-1.5 text-caption text-ink-faint', className)}
+      className={cn('flex min-w-0 items-center gap-1.5 text-caption text-ink-3', className)}
       {...props}
     >
       {parts.map((part, i) => (

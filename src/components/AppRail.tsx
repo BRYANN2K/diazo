@@ -58,7 +58,16 @@ import {
 
 /** which glyph is lit: a home scope, a workspace, or one of the other pages */
 export type RailActive =
-  'all' | 'mine' | 'shared' | 'automations' | 'integrations' | 'community' | 'libraries' | `ws:${string}` | null
+  | 'all'
+  | 'mine'
+  | 'shared'
+  | 'automations'
+  | 'integrations'
+  | 'community'
+  | 'libraries'
+  | 'settings'
+  | `ws:${string}`
+  | null
 
 /** the Workspace page's panes, in the order the rail lists them */
 export type WorkspacePane = 'members' | 'fonts' | 'billing' | 'general'
@@ -372,7 +381,7 @@ export function AppRail({
           </>
         ) : null}
         <div className="mt-auto flex flex-col items-center gap-1.5 pt-4">
-          <RailButton label={t('shell.settings')} on={false} onClick={() => go('/settings')}>
+          <RailButton label={t('shell.settings')} on={active === 'settings'} onClick={() => go('/settings')}>
             <GearIcon size={18} />
           </RailButton>
           <div className="mt-1.5">
@@ -406,7 +415,12 @@ export function AppRail({
               >
                 {t('rail.integrations')}
               </DashNavItem>
-              <DashNavItem density="rail" icon={<GearIcon size={18} />} onClick={() => go('/settings')}>
+              <DashNavItem
+                density="rail"
+                icon={<GearIcon size={18} />}
+                active={active === 'settings'}
+                onClick={() => go('/settings')}
+              >
                 {t('shell.settings')}
               </DashNavItem>
             </nav>

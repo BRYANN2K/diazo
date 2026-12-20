@@ -24,6 +24,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   with a selection, the agent's tasks as cards above the bar and the chat as an
   Ask sheet rising from it. Talk dictates into Ask where the browser supports
   speech recognition. Review mode turns the bar into Fix / Keep / Idea.
+- Settings, Workspace, Libraries, Automations, Integrations, Community and
+  Admin on Abyss: the slim rail, a quiet title with the page's one action,
+  panes as quiet tabs, sections without boxes and lists as calm rows. A
+  canvas, library, automation or workspace that is not there, or a canvas you
+  may not open, now says so on one calm page with the way back (a canvas you
+  may not open used to send you to Home without a word).
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

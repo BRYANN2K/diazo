@@ -226,7 +226,7 @@ export const automations = {
   linearNeedsApp: 'Automatic design pickup needs a Linear app configured by this server’s administrator.',
   replaceKey: 'Replace key',
   linearKeyBefore: 'Create a personal API key in Linear under',
-  linearKeyLink: 'Settings → Security & access',
+  linearKeyLink: 'Settings, Security & access',
   linearKeyAfter: 'with read access to the teams you want agents to see. The key is stored on the server.',
   linearKeyLabel: 'Linear personal API key',
   checking: 'Checking…',

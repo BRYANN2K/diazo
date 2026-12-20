@@ -177,14 +177,14 @@ const EFFORT_LABELS: Record<ReasoningEffort, { name: PlainMessageKey; blurb: Pla
   xhigh: { name: 'models.effortXhigh', blurb: 'models.effortXhighBlurb' },
 }
 
-const maSteps = 'mb-3 ml-[18px] mt-[10px] text-body leading-[1.7] text-ink-soft [&_code]:font-mono [&_code]:text-label'
+const maSteps = 'mb-3 ml-[18px] mt-[10px] text-copy text-ink-2 [&_code]:font-mono [&_code]:text-label'
 const maWaiting = 'mt-[10px] flex items-center gap-[9px] text-body text-ink-soft'
 const maActions = 'mt-3 flex items-center gap-[10px] max-md:flex-col max-md:items-stretch'
 /* the "or paste the redirect instead" style link under a flow */
 const maToggle = 'mt-4 block px-0 py-0 text-left text-body font-normal text-ink-faint hover:bg-transparent'
 /* the paste-your-redirect field: ink-bordered so it reads as the live step */
 const maInput =
-  'rounded-control border-ink px-3 py-[10px] font-mono focus:ring-0 aria-invalid:border-accent-ink md:text-xs'
+  'rounded-control border-ink px-3 py-[10px] font-mono text-label focus:ring-0 aria-invalid:border-danger md:text-label'
 /* buttons in the responsive action rows centre their label once stacked */
 const rowBtn = 'max-md:justify-center'
 
@@ -448,7 +448,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   /* the key form, under a row being connected or having its key replaced */
   const keyForm = (kind: ModelAccountKind, placeholder: string) => (
     <>
-      <p className="leading-[1.55]">{t('models.keyStoredNote')}</p>
+      <p className="text-copy">{t('models.keyStoredNote')}</p>
       <div className="mt-[10px] flex gap-2 max-md:flex-col">
         <Input
           className={cn(maInput, 'flex-1')}
@@ -850,7 +850,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   const unconnected = entries.filter((entry) => !entry.connected)
 
   return (
-    <div className="mt-4 flex flex-col gap-7 sm:mt-5">
+    <div className="mt-8 flex flex-col gap-10 sm:mt-10 sm:gap-12">
       {connected.length > 0 ? (
         <ConnectionSection
           title={t('models.connectedTitle')}
@@ -859,7 +859,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
           {connected.map((entry) => entry.node)}
         </ConnectionSection>
       ) : (
-        <p className="ml-1 text-body text-ink-soft">{t('models.noConnections')}</p>
+        <p className="text-body text-ink-2">{t('models.noConnections')}</p>
       )}
       {unconnected.length > 0 && (
         <ConnectionSection title={t('models.addConnection')} layout="grid">
@@ -867,7 +867,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
         </ConnectionSection>
       )}
       {error && !errorAt && (
-        <p role="alert" className="ml-1 text-body text-accent-ink">
+        <p role="alert" className="text-body text-danger">
           {error}
         </p>
       )}

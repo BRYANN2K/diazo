@@ -23,23 +23,24 @@ export function IntegrationCard({
   children?: ReactNode
 }) {
   const t = useT()
+  /* a calm row on the Integrations page (Abyss): the tile, the name and its
+     line, the status in a dot and a word, the actions at the right edge; what
+     the provider needs to say sits under the name, then the footnote */
   return (
-    <div className="flex min-h-[150px] flex-col gap-3 rounded-panel border border-line bg-surface px-[18px] pb-4 pt-[18px] shadow-card">
-      <div className="flex items-center gap-[11px]">
+    <div data-slot="integration-row" className="flex flex-col gap-2 border-t border-line-soft py-4">
+      <div className="flex items-center gap-[14px] max-md:flex-wrap max-md:gap-y-2.5">
         {tile}
-        <div className="min-w-0">
-          <div className="text-copy font-medium">{name}</div>
-          <div className="mt-0.5 truncate text-label text-ink-soft">{detail}</div>
+        <div className="min-w-0 flex-1">
+          <div className="text-body font-medium text-ink">{name}</div>
+          <div className="mt-0.5 truncate text-caption text-ink-3">{detail}</div>
         </div>
-        <StatusLabel tone={connected ? 'done' : 'muted'} className="ml-auto">
+        <StatusLabel tone={connected ? 'done' : 'muted'} className="flex-none">
           {connected ? t('automations.connected') : t('automations.notConnected')}
         </StatusLabel>
+        <div className="flex flex-none items-center gap-1.5 max-md:basis-full max-md:pl-[50px]">{actions}</div>
       </div>
-      {children}
-      <div className="mt-auto flex items-center gap-2">
-        <span className="flex-1 text-label text-ink-faint">{footnote}</span>
-        {actions}
-      </div>
+      {children ? <div className="flex flex-col gap-1 pl-[50px] max-md:pl-0">{children}</div> : null}
+      {footnote ? <p className="pl-[50px] text-caption text-ink-3 max-md:pl-0">{footnote}</p> : null}
     </div>
   )
 }
@@ -47,7 +48,7 @@ export function IntegrationCard({
 export function DisconnectButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   const t = useT()
   return (
-    <Button variant="bare" size="sm" className="text-ink-soft" disabled={disabled} onClick={onClick}>
+    <Button variant="bare" size="sm" className="text-ink-2" disabled={disabled} onClick={onClick}>
       {t('automations.disconnect')}
     </Button>
   )
