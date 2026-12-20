@@ -16,9 +16,9 @@ export const built = {
   rotateConfirm: 'Trocar o segredo? O que o seu CI guarda deixa de funcionar.',
   remove: 'Excluir hook',
   removeConfirm: 'Excluir este hook? Os deploys deixam de chegar. A página Built fica.',
-  mappings: 'Rota → frame',
+  mappings: 'Rotas e frames',
   mappingsHint:
-    'Uma por linha: a rota, um espaço, o nome do frame. Rotas fora da lista casam com frames pelo nome (/pricing → “Pricing”).',
+    'Uma por linha: a rota, um espaço, o nome do frame. Rotas fora da lista casam com frames pelo nome (/pricing casa com “Pricing”).',
   mappingsPlaceholder: '/ Home\n/pricing Pricing page',
   saveMappings: 'Salvar mapeamentos',
   mappingsSaved: 'Mapeamentos salvos',

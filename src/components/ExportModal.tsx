@@ -129,7 +129,7 @@ export function ExportModal({
         <Button variant="ghost" onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button variant="primary" disabled={!chosen.length || overPdfLimit} onClick={run}>
+        <Button variant="action" disabled={!chosen.length || overPdfLimit} onClick={run}>
           {chosen.length > 1
             ? t('panels.exportDownloadPdfPages', { count: chosen.length })
             : t('panels.exportDownloadPdf')}

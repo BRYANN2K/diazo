@@ -8,7 +8,7 @@ export const home: Catalog['home'] = {
   hidePromptBox: 'Ocultar a caixa de prompt',
   hidePromptBoxTitle: 'Ocultar a caixa de prompt?',
   hidePromptBoxLede:
-    'Isso remove a caixa de prompt do seu painel inicial. Você pode ativá-la de novo quando quiser em Configurações → Geral.',
+    'Isso remove a caixa de prompt do seu painel inicial. Você pode ativá-la de novo quando quiser em Configurações, na seção Geral.',
 
   /* failures and toasts */
   createCanvasFailed: 'Não foi possível criar o canvas',
@@ -93,6 +93,9 @@ export const home: Catalog['home'] = {
   draftsCaption: 'Rascunhos por prompt',
   draftsDescription: { one: 'Uma versão do briefing', other: '{count} versões, lado a lado, para escolher' },
   create: 'Criar',
+  dictate: 'Ditar',
+  dictateStop: 'Parar o ditado',
+  dictateDenied: 'O Diazo não conseguiu usar o microfone ({error}).',
   connectDesigns: 'Conecte seus designs existentes',
   connectDesignsHint: 'Figma, GitHub, Canva e Photoshop',
   suggest1: 'Página de preços com opção anual',
@@ -141,7 +144,6 @@ export const home: Catalog['home'] = {
   wallMcpLink: 'Veja como conectá-lo',
 
   /* create a workspace */
-  workspacesEyebrow: 'Workspaces',
   nameWorkspace: 'Dê um nome ao seu workspace',
   createWorkspaceLede:
     'Um workspace é a casa compartilhada da sua equipe: todos nele podem abrir qualquer canvas que estiver lá dentro. Você pode mover canvases existentes para ele depois.',
@@ -151,7 +153,7 @@ export const home: Catalog['home'] = {
   createWorkspaceFailed: 'Não foi possível criar o workspace',
 
   /* the upgrade wall */
-  upgradeEyebrow: 'Plano Team · {price} por assento por mês',
+  upgradePrice: 'Plano Team · {price} por assento por mês',
   plansFor: 'Planos para {name}',
   unlock: 'Desbloquear {name}',
   plans: 'Planos',

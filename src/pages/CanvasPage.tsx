@@ -79,8 +79,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
 import { PageStateScreen } from '../components/ui/page'
-import { ArrowLeftIcon, BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
-import { Badge } from '../components/ui/badge'
+import { BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
 import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
@@ -89,7 +88,7 @@ import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
 import { Textarea } from '../components/ui/textarea'
-import { Modal, ModalActions, ModalEyebrow, ModalLede, ModalTitle } from '../components/ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
 import { RULER_PX } from '../components/Rulers'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
@@ -1500,15 +1499,9 @@ function ImportModal({
       <>
         {repoReview ? (
           <>
-            <div className="flex flex-col items-start justify-between gap-2.5 sm:flex-row sm:gap-6">
-              <div className="flex flex-col gap-[5px]">
-                <ModalEyebrow>{t('canvas.reviewBeforeImport')}</ModalEyebrow>
-                <ModalTitle>{t('canvas.repoTitle')}</ModalTitle>
-              </div>
-              <Badge shape="pill">
-                {repoReview.connection.repo}@{repoReview.connection.branch}
-              </Badge>
-            </div>
+            <ModalTitle context={`${repoReview.connection.repo}@${repoReview.connection.branch}`}>
+              {t('canvas.repoTitle')}
+            </ModalTitle>
             <ModalLede>
               {repoReview.manifest.framework
                 ? `${t('canvas.repoFramework', { framework: repoReview.manifest.framework })} `
@@ -1605,11 +1598,10 @@ function ImportModal({
                   setError(null)
                 }}
               >
-                <ArrowLeftIcon size={14} />
                 {t('common.back')}
               </Button>
               <Button
-                variant="primary"
+                variant="action"
                 disabled={!!busy || (!repoSelected.size && !extractSystem)}
                 onClick={importRepoScreens}
               >
@@ -1623,8 +1615,9 @@ function ImportModal({
           <>
             {source === null ? (
               <>
-                <DialogFamilyTabs active="import" />
-                <SourcePicker onPick={setSource} sources={importSources()} />
+                <SourcePicker onPick={setSource} sources={importSources()}>
+                  <DialogFamilyTabs active="import" />
+                </SourcePicker>
               </>
             ) : source === 'website' ? (
               <>
@@ -1662,20 +1655,13 @@ function ImportModal({
                     setWholeSite(next)
                     setError(null)
                   }}
-                  title={
-                    <>
-                      {t('canvas.wholeSiteTitle')}{' '}
-                      <em className="ml-[7px] rounded-full bg-paper-deep px-1.5 py-px text-micro font-medium not-italic text-ink-faint">
-                        {t('canvas.optional')}
-                      </em>
-                    </>
-                  }
+                  title={t('canvas.wholeSiteTitle')}
                   description={t('canvas.wholeSiteDescription')}
                 />
                 {error && <p className={errorNoteCls}>{error}</p>}
                 <ImportStepFooter note={t('canvas.websiteNote')} onBack={() => setSource(null)} backDisabled={!!busy}>
                   <Button
-                    variant="primary"
+                    variant="action"
                     disabled={!!busy || !url.trim()}
                     onClick={wholeSite ? discover : runSinglePage}
                   >
@@ -1711,13 +1697,7 @@ function ImportModal({
           </>
         ) : (
           <>
-            <div className="flex flex-col items-start justify-between gap-2.5 sm:flex-row sm:gap-6">
-              <div className="flex flex-col gap-[5px]">
-                <ModalEyebrow>{t('canvas.reviewBeforeImport')}</ModalEyebrow>
-                <ModalTitle>{t('canvas.choosePages')}</ModalTitle>
-              </div>
-              <Badge shape="pill">{new URL(discovery.siteUrl).hostname}</Badge>
-            </div>
+            <ModalTitle context={new URL(discovery.siteUrl).hostname}>{t('canvas.choosePages')}</ModalTitle>
             <ModalLede>{t('canvas.pagesFound', { count: discovery.pages.length })}</ModalLede>
             <SelectionBar
               className="mt-5"
@@ -1793,10 +1773,9 @@ function ImportModal({
                   setError(null)
                 }}
               >
-                <ArrowLeftIcon size={14} />
                 {t('common.back')}
               </Button>
-              <Button variant="primary" disabled={!!busy || !selectedCount} onClick={importSelected}>
+              <Button variant="action" disabled={!!busy || !selectedCount} onClick={importSelected}>
                 {busy === 'importing'
                   ? t('canvas.importingCount', { count: selectedCount })
                   : t('canvas.importPages', { count: selectedCount })}
@@ -1852,7 +1831,7 @@ function RenameSelfModal({ current, onClose }: { current: string; onClose: () =>
           <Button variant="ghost" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={busy || !clean || clean === current} onClick={save}>
+          <Button variant="action" disabled={busy || !clean || clean === current} onClick={save}>
             {busy ? t('canvas.saving') : t('canvas.saveName')}
           </Button>
         </ModalActions>
@@ -1994,7 +1973,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           />
         </Field>
         <Button
-          variant="primary"
+          variant="action"
           className="justify-center self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
@@ -2235,7 +2214,7 @@ function GithubSection({
           </div>
         )}
         {appEnabled && !pickerRepos && (
-          <Button variant="primary" className="justify-center self-start" disabled={!!busy} onClick={startInstall}>
+          <Button variant="action" className="justify-center self-start" disabled={!!busy} onClick={startInstall}>
             {busy === 'connecting' ? t('canvas.openingGithub') : t('canvas.connectGithub')}
           </Button>
         )}
@@ -2278,7 +2257,7 @@ function GithubSection({
               />
             </div>
             <Button
-              variant="primary"
+              variant="action"
               className="justify-center self-start"
               disabled={!!busy || !repo.trim() || !token.trim()}
               onClick={connectRepo}

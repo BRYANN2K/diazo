@@ -141,7 +141,7 @@ function FramePick({
       </div>
       <ModalActions>
         <Button onClick={onClose}>{t('library.cancel')}</Button>
-        <Button variant="primary" disabled={!picked} onClick={() => onPick(picked)}>
+        <Button variant="action" disabled={!picked} onClick={() => onPick(picked)}>
           {t('library.insert')}
         </Button>
       </ModalActions>

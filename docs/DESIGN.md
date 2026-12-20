@@ -75,8 +75,11 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 
 - **Weights**: 400 for text, 500 for labels, buttons, titles and the display line, 600 for badges.
 - Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px, and
-  nowhere else. No arrow icons in buttons or links (abyss.md, rule 4); chevrons for dropdowns and
-  trees only. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
+  nowhere else. No arrows in the UI (abyss.md, rule 4): no arrow icon in a button or link, no
+  arrow character (`→`, `↗`, `->`…) in JSX or a catalogue string; chevrons for dropdowns, trees and
+  previous / next only. ESLint holds all of `src` to it (`no-restricted-imports` on lucide's arrow,
+  move, external-link, undo / redo and corner icons, `no-restricted-syntax` on the characters), with
+  no exemption list; key symbols (`⌘ ⇧ ↵ ↑ ↓`) are not arrows. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
   in view fold to their icon first (`PanelIconTab compact`), then the open one, each keeping its
   label as the accessible name and in a `Tooltip`. One glyph per destination: Community is `WebIcon`,
   Automations `WorkflowIcon`, Integrations `BlocksIcon`.
@@ -207,7 +210,9 @@ Each has a story.
   `Textarea variant="code"` is the dark HTML editor, `hero` the borderless 22 / 36px composer
   line of Home, whose type `heroTextClass` repeats for the ghost suggestion over it); `Switch` - an on/off that applies at once
   (brand track, `size` sm 26x16 / md 34x20); `Select` - one value from a short list
-  (`SelectTrigger` `size` sm 32px / md 36px, a ring control like `Input`; `value=""` shows the
+  (`SelectTrigger` `size` sm 32px / md 36px / auto, `variant` ring, a ring control like `Input`, or
+  quiet, the bare ink-2 label and chevron of a row's detail line, as Share sets its link access;
+  `value=""` shows the
   placeholder and no `SelectItem` may use the empty string, so a real "none" needs a sentinel);
   `SearchField` - the leading-glyph search
   (`ring` 30px pill, `bar` the palette's 48px top line; `size="header"` puts the ring on its own
@@ -257,6 +262,16 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   paper-deep fill): `size` xs 34x22 (table rows, menu items), sm 64x40 (list rows, the search
   palette, the export checklist), md 96px tall at its column's width (frame strips).
 - `Modal`, `Sheet`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Toast` - overlays.
+  Every dialog speaks one language (abyss.md, Dialogs; Share is the reference, mockup 09):
+  `glass-strong` over the blurred `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 15px
+  `ModalTitle` (its `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a
+  price, never an eyebrow pill), 13px `ModalLede` and body in ink-2, the round × in the corner after
+  the content in focus order, and `ModalActions` right-aligned with at most one blue
+  `variant="action"` button; Cancel and Close stay ghost or ring. It enters 6px up from .98 over
+  280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the blue action, or
+  ink for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same glass on its
+  side's two corners. The command palette is a `Modal` around `Command`: a 56px search line at
+  15px, ink-3 group captions, 32px rows and each chord as a `Kbd` (`CommandShortcut`).
   A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px;
   unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
   group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn

@@ -54,7 +54,7 @@ it('shows the diff and what the export imported, inlined and tokenized', async (
   expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toBe(PATCH)
   const text = document.body.textContent ?? ''
   expect(text).toContain('src/components/Pricing.tsx (new) +1 −0')
-  expect(text).toContain('Button ← ./ui/Button')
+  expect(text).toContain('Button (./ui/Button)')
   expect(text).toContain('inlined as markup: Card')
   expect(text).toContain('--color-brand')
 })

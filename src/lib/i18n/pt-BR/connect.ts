@@ -127,7 +127,7 @@ export const connect: Catalog['connect'] = {
   agentKeyCreateTitle: 'Crie uma chave de agente',
   agentKeyCreateBody:
     'Dê a ela o nome do agente que vai usá-la. Copie a chave quando ela aparecer: ela só é mostrada uma vez, e você pode revogá-la lá a qualquer momento.',
-  agentKeyOpen: 'Abrir Configurações → Chaves de agente',
+  agentKeyOpen: 'Abrir Chaves de agente nas Configurações',
   agentKeySendTitle: 'Envie-a em cada requisição',
   agentKeySendBody:
     'Adicione o servidor com sua chave como cabeçalho bearer, substituindo dpk_… por ela. O nó MCP Client do n8n, o MCPClient do Mastra e a maioria dos SDKs MCP aceitam cabeçalhos assim.',

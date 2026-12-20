@@ -36,7 +36,7 @@ import { DOWNLOAD_URL } from '../lib/siteLinks'
 
 /* a path or command inside the panel's prose */
 const codeChip =
-  'inline-block rounded-[6px] bg-surface px-[7px] py-px font-mono text-[11.5px] text-ink shadow-ring [overflow-wrap:anywhere]'
+  'inline-block rounded-tag bg-well px-[7px] py-px font-mono text-caption text-ink [overflow-wrap:anywhere]'
 
 /** How the desktop found the Claude Code it runs, beside its version. */
 const CLI_SOURCE_NOTE: Record<'chosen' | 'shell' | 'found', PlainMessageKey> = {
@@ -89,7 +89,7 @@ function DesktopOnlyClaudeRow({ active }: { active: boolean }) {
       sub={active ? t('models.waitingDesktop') : t('models.desktopOnly')}
       action={
         <a
-          className="inline-flex items-center gap-[6px] py-1 text-[12.5px] font-medium text-brand hover:underline"
+          className="inline-flex items-center gap-[6px] py-1 text-label font-medium text-action-ink hover:underline"
           href={DOWNLOAD_URL}
           target="_blank"
           rel="noreferrer"

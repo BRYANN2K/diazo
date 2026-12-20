@@ -155,11 +155,9 @@ export const canvas = {
   saveName: 'Save name',
 
   /* import: shared */
-  reviewBeforeImport: 'Review before import',
   selectAll: 'Select all',
   clear: 'Clear',
   importing: 'Importing…',
-  optional: 'Optional',
 
   /* import: repository review */
   repoTitle: 'Import the design system',

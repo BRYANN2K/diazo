@@ -120,7 +120,7 @@ export function LiveFrameSection({
       </div>
       {error && <p className="mt-2.5 text-body text-accent-ink">{error}</p>}
       <ImportStepFooter note={t('canvas.liveFrameNote')} onBack={onBack} backDisabled={busy}>
-        <Button variant="primary" disabled={busy || !parsed} onClick={() => void create()}>
+        <Button variant="action" disabled={busy || !parsed} onClick={() => void create()}>
           {busy ? t('canvas.liveFrameCreating') : t('canvas.liveFrameCreate')}
         </Button>
       </ImportStepFooter>

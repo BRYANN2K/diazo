@@ -38,7 +38,13 @@ export function CommandPalette({ onClose, onAsk }: { onClose: () => void; onAsk:
   }
 
   return (
-    <Modal size="lg" onClose={onClose} className="p-0 sm:p-0" aria-label={t('actions.palette')}>
+    <Modal
+      size="lg"
+      showClose={false}
+      onClose={onClose}
+      className="top-[14vh] max-h-[calc(100dvh-28vh)] translate-y-0 p-0 sm:p-0"
+      aria-label={t('actions.palette')}
+    >
       <Command loop>
         <CommandInput
           autoFocus
@@ -80,7 +86,7 @@ export function CommandPalette({ onClose, onAsk }: { onClose: () => void; onAsk:
                   onAsk(ask)
                 }}
               >
-                <SparkIcon width={14} height={14} aria-hidden className="flex-none text-brand" />
+                <SparkIcon width={14} height={14} aria-hidden className="flex-none text-ink-2" />
                 <span className="min-w-0 flex-1 truncate">{t('actions.paletteAsk', { query: ask })}</span>
               </CommandItem>
             </CommandGroup>

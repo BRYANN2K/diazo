@@ -42,6 +42,13 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   a status dot, with their tags on hover, selection or in review; the zoom level is quiet text in
   the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review, and each note sits beside its mark ([design/abyss.md](design/abyss.md)).
+- **Abyss dialogs** — every dialog, sheet and confirm shares one glass language: a 15px title with
+  quiet context after it, right-aligned actions with one blue action at most, the × last in focus
+  order. Share follows mockup 09 (invite line, people with their access, link access and workspace
+  as rows, the community gallery as a switch). The command palette has a big quiet search line and
+  key caps. Arrows are gone from the UI and ESLint keeps them out. Home's composer has a mic before
+  Create that dictates into the field where the browser has speech recognition
+  ([design/abyss.md, Dialogs](design/abyss.md#dialogs)).
 
 - **⌘F across every page** — a palette: This canvas (this page or all pages), Library or All as
   one segmented control, results in sections (canvas matches, then library items with their

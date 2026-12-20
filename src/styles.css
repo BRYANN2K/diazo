@@ -852,6 +852,23 @@ body[data-panel-resizing] * {
   }
 }
 
+/* Abyss dialogs (mockup 09): in on the Abyss curve from 6px below at .98,
+   out at 70% of that on the exit curve. The global reduced-motion rule turns
+   both into a short fade. */
+@keyframes dialog-in {
+  from {
+    transform: translateY(6px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    transform: translateY(4px) scale(0.98);
+    opacity: 0;
+  }
+}
+
 @keyframes fade-out {
   to {
     opacity: 0;

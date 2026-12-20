@@ -284,7 +284,7 @@ export const library = {
   addCategory: 'Category',
   addCategoryByRules: 'By the library’s rules',
   /* duplicates on import */
-  alreadyIn: 'already in {library} → {category}: {name}',
+  alreadyIn: 'already in {library}, {category}: {name}',
   curateExisting: {
     one: '{count} item is already in another of your libraries (kept here; move it out of every category to leave it out)',
     other:

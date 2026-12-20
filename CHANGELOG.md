@@ -30,6 +30,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   canvas, library, automation or workspace that is not there, or a canvas you
   may not open, now says so on one calm page with the way back (a canvas you
   may not open used to send you to Home without a word).
+- Give every dialog the same calm glass look: Share is rebuilt (invite, people,
+  link access and workspace on one card), actions sit on the right with one blue
+  button at most, and the command palette shows shortcuts as key caps. Arrows
+  are gone from buttons and labels. Home's composer gets a mic to dictate a
+  brief where the browser supports speech recognition.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

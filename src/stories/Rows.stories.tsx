@@ -112,7 +112,7 @@ export const HowTo: Story = {
   render: () => (
     <Steps className="max-w-[420px]">
       <Step>Copy your frames below.</Step>
-      <Step>In Figma, run Plugins → “Diazo — Editable import”.</Step>
+      <Step>In Figma, run the “Diazo — Editable import” plugin.</Step>
       <Step>Paste, then add to your current page.</Step>
     </Steps>
   ),

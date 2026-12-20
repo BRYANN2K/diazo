@@ -4,7 +4,6 @@ import { api } from '../lib/api'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { getLocale, useT } from '@/lib/i18n'
 import { ConfirmDialog } from './ui/alert-dialog'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Field } from './ui/field'
 import { Input } from './ui/input'
@@ -110,7 +109,7 @@ export function SkillModal({
             {t('common.cancel')}
           </Button>
           <Button
-            variant="primary"
+            variant="action"
             disabled={busy || !slug || !description.trim() || !markdown.trim()}
             onClick={() => void save()}
           >
@@ -135,12 +134,9 @@ export function SkillModal({
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-baseline gap-2.5">
-            <ModalTitle>/{skill.name}</ModalTitle>
-            <Badge tone="outline">{t('panels.skillBadge')}</Badge>
-          </div>
-          <p className="mt-1.5 text-copy text-ink-soft">{skill.description}</p>
-          <p className="mt-1 text-caption text-ink-faint">
+          <ModalTitle context={t('panels.skillBadge')}>/{skill.name}</ModalTitle>
+          <p className="mt-1 text-copy text-ink-2">{skill.description}</p>
+          <p className="mt-1 text-caption text-ink-3">
             {t('panels.memoryEditedBy', {
               name: skill.updatedBy,
               date: new Date(skill.updatedAt).toLocaleString(getLocale()),
@@ -169,7 +165,7 @@ export function SkillModal({
             </Button>
             {!readOnly && (
               <Button
-                variant="primary"
+                variant="action"
                 disabled={busy}
                 onClick={() => {
                   setDescription(skill.description)

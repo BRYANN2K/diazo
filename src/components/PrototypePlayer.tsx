@@ -20,7 +20,7 @@ import {
 } from '../lib/prototypePlayer'
 import { prototypePath } from '../lib/prototype'
 import { IconButton } from './ui/icon-button'
-import { ChevronLeftIcon, HistoryIcon, HotspotIcon, NewTabIcon, ScalingIcon, XIcon } from './ui/icons'
+import { ChevronLeftIcon, HistoryIcon, HotspotIcon, NewWindowIcon, ScalingIcon, XIcon } from './ui/icons'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -522,7 +522,7 @@ export function PrototypePlayer({
             aria-label={t('panels.protoNewTab')}
             onClick={() => window.open(prototypePath(canvasId, current.frameId), '_blank', 'noopener')}
           >
-            <NewTabIcon size="rail" />
+            <NewWindowIcon size="rail" />
           </IconButton>
         )}
         {onClose && (

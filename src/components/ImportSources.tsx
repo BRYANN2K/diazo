@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { ChoiceList, ChoiceRow } from './ui/choice-list'
-import { ArrowLeftIcon } from './ui/icons'
 import { ModalLede, ModalTitle } from './ui/modal'
 import { useT } from '@/lib/i18n'
 
@@ -23,12 +22,22 @@ export interface ImportSource {
   soon?: boolean
 }
 
-export function SourcePicker({ sources, onPick }: { sources: ImportSource[]; onPick: (id: string) => void }) {
+export function SourcePicker({
+  sources,
+  onPick,
+  children,
+}: {
+  sources: ImportSource[]
+  onPick: (id: string) => void
+  /** under the lede, before the sources: the canvas page's Share / Export / Import strip */
+  children?: ReactNode
+}) {
   const t = useT()
   return (
     <>
       <ModalTitle>{t('panels.importTitle')}</ModalTitle>
       <ModalLede>{t('panels.importLede')}</ModalLede>
+      {children}
       <ChoiceList className="mt-5">
         {sources.map((source) => (
           <ChoiceRow
@@ -75,9 +84,8 @@ export function ImportStepFooter({
   const t = useT()
   return (
     <div className="mt-6 flex items-center gap-2.5 border-t border-line-soft pt-[18px]">
-      <span className="mr-auto min-w-0 text-label leading-[1.4] text-ink-faint">{note}</span>
-      <Button variant="ghost" className="flex-none gap-2" disabled={backDisabled} onClick={onBack}>
-        <ArrowLeftIcon className="size-3.5" />
+      <span className="mr-auto min-w-0 text-label text-ink-3">{note}</span>
+      <Button variant="ghost" className="flex-none" disabled={backDisabled} onClick={onBack}>
         {t('common.back')}
       </Button>
       {children}

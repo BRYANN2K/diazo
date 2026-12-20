@@ -5,7 +5,7 @@ import { replaceElementImage, type ElementInfo, type StylePatch } from '../lib/f
 import { isLayerLocked } from '../lib/layerEdits'
 import { useStore } from '../lib/store'
 import { Button } from './ui/button'
-import { ArrowRightIcon, UploadIcon, XIcon } from './ui/icons'
+import { UploadIcon, XIcon } from './ui/icons'
 import { Input } from './ui/input'
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover'
 import { PropertyRow, SelectField } from './ui/property-field'
@@ -207,13 +207,13 @@ export function ImageFill({
                 <Button
                   type="submit"
                   variant="bare"
-                  size="icon-sm"
-                  className="size-8 flex-none rounded-row bg-sub"
+                  size="sm"
+                  className="h-8 flex-none rounded-row bg-sub px-2.5 text-ink"
                   aria-label={t('inspector.applyImageUrl')}
                   title={t('inspector.applyImageUrl')}
                   disabled={!!busy || locked || !draft.trim() || draft.trim() === image.src}
                 >
-                  <ArrowRightIcon size="rail" />
+                  {t('inspector.applyShort')}
                 </Button>
               </div>
             </form>

@@ -149,11 +149,9 @@ export const canvas: Catalog['canvas'] = {
   saving: 'Salvando…',
   saveName: 'Salvar nome',
 
-  reviewBeforeImport: 'Revise antes de importar',
   selectAll: 'Selecionar tudo',
   clear: 'Limpar',
   importing: 'Importando…',
-  optional: 'Opcional',
 
   repoTitle: 'Importar o design system',
   repoFramework: 'Um app {framework}.',

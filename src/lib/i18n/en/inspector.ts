@@ -45,6 +45,7 @@ export const inspector = {
   tabPrototype: 'Prototype',
   inParent: 'in {parent}',
   selectParent: 'Select parent',
+  parent: 'Parent',
   readingElement: 'Reading the element…',
   sectionAlignment: 'Alignment',
   sectionPosition: 'Position',
@@ -203,6 +204,7 @@ export const inspector = {
   closeImageSettings: 'Close image settings',
   imageUrl: 'Image URL',
   applyImageUrl: 'Apply image URL',
+  applyShort: 'Apply',
   uploadImage: 'Upload image',
   currentImage: 'Current image',
   uploading: 'Uploading…',
@@ -294,7 +296,6 @@ export const inspector = {
   // frame → code export
   frameCodeAction: 'Export as code',
   frameCodeActionTitle: 'Turn this frame into a React or Astro component in the linked repo',
-  frameCodeEyebrow: 'Frame → code',
   frameCodeTitle: 'Export this frame as a component',
   frameCodePath: 'Output file',
   frameCodeRefresh: 'Preview',

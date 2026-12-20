@@ -78,10 +78,10 @@ export const Disclosures: Story = {
   render: () => (
     <div className="flex max-w-[420px] flex-col gap-4 text-label text-ink-soft">
       <Disclosure label="Connection help">
-        <p>Use Customize → Connectors → Add custom connector with this address.</p>
+        <p>Use Customize / Connectors / Add custom connector with this address.</p>
       </Disclosure>
       <Disclosure label="Connection help" defaultOpen>
-        <p>Use Customize → Connectors → Add custom connector with this address.</p>
+        <p>Use Customize / Connectors / Add custom connector with this address.</p>
       </Disclosure>
     </div>
   ),
