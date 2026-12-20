@@ -28,16 +28,24 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('follows the system when nothing is stored, and ignores garbage', () => {
-  expect(theme.getTheme()).toBe('system')
+it('starts dark when nothing is stored, and ignores garbage', () => {
+  expect(theme.getTheme()).toBe('dark')
   theme.initTheme()
-  /* happy-dom reports no dark preference */
-  expect(root().classList.contains('dark')).toBe(false)
-  expect(root().style.colorScheme).toBe('light')
+  expect(root().classList.contains('dark')).toBe(true)
+  expect(root().style.colorScheme).toBe('dark')
 
   storage.setItem(theme.THEME_STORAGE_KEY, 'blue')
   vi.resetModules()
-  return import('../src/lib/theme').then((fresh) => expect(fresh.getTheme()).toBe('system'))
+  return import('../src/lib/theme').then((fresh) => expect(fresh.getTheme()).toBe('dark'))
+})
+
+it('follows the system only once "system" is chosen', () => {
+  storage.setItem(theme.THEME_STORAGE_KEY, 'system')
+  theme.initTheme()
+  /* happy-dom reports no dark preference */
+  expect(theme.getTheme()).toBe('system')
+  expect(root().classList.contains('dark')).toBe(false)
+  expect(root().style.colorScheme).toBe('light')
 })
 
 it('paints the stored preference before React mounts', () => {
@@ -57,7 +65,11 @@ it('setTheme persists, repaints, and re-renders the hook', async () => {
   }
   const app = createRoot(container)
   await act(async () => app.render(<Probe />))
+  expect(container.textContent).toBe('dark/dark')
+
+  await act(async () => theme.setTheme('system'))
   expect(container.textContent).toBe('system/light')
+  expect(root().classList.contains('dark')).toBe(false)
 
   await act(async () => theme.setTheme('dark'))
   expect(container.textContent).toBe('dark/dark')

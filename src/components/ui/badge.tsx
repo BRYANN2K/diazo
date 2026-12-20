@@ -33,7 +33,7 @@ const badgeVariants = cva(
         accent: 'bg-danger-wash text-danger',
         outline: 'bg-transparent text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]',
         /* the one highlighted option in a set ("Popular") */
-        brand: 'bg-signal text-white',
+        brand: 'bg-action text-on-action',
         /* a confirmed state ("verified") */
         success: cn('bg-ok-wash text-ok before:bg-ok', dot),
       },

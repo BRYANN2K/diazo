@@ -197,7 +197,7 @@ export function ActivityPanel({
               <IconButton size="sm" aria-label={t('panels.activityMore')} className="relative size-6 flex-none">
                 <MoreHorizontalIcon className="size-4" />
                 {openThreads > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-signal px-[3px] font-mono text-[8px] font-medium text-white">
+                  <span className="absolute -top-0.5 -right-0.5 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-action px-[3px] font-mono text-[8px] font-medium text-on-action">
                     {openThreads > 99 ? '99+' : openThreads}
                   </span>
                 )}

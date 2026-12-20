@@ -11,12 +11,18 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 ## Features added in this fork
 
 - **Diazo's own identity** — doop's name and logo are trademarks, so the fork is Diazo: its mark
-  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's face in agent
-  orange (animated while it works), Diazo in every interface string, email and agent guide,
+  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's face in the
+  agent's colour (animated while it works), Diazo in every interface string, email and agent guide,
   `@diazo` mentions (`@doop` still routes), the desktop app `Diazo.app` (`dev.bryann2k.diazo`,
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
   ([DESIGN.md, Marks](DESIGN.md#marks-diazo)).
+- **Abyss, the look** — dark first (deep water) with a real light theme, Geist and Geist Mono
+  self-hosted, the radius scale 6 / 10 / 16 / 22 / 999, glass surfaces (`glass`, `glass-strong`,
+  solid without `backdrop-filter` or under reduced transparency), the slow Abyss easing, one blue
+  action colour and cyan "life" for the agent only. The agent's living signature is an ASCII
+  jellyfish (`AsciiJellyfish`, `JellyGlyph`): 30 fps at most, paused when hidden, still under
+  reduced motion ([design/abyss.md](design/abyss.md)).
 
 - **⌘F across every page** — a palette: This canvas (this page or all pages), Library or All as
   one segmented control, results in sections (canvas matches, then library items with their

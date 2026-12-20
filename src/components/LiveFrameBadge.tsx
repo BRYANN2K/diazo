@@ -76,7 +76,7 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
               layout="inline"
               focus="none"
               className={cn(
-                'gap-1 rounded-pill bg-brand px-1.5 py-0.5 text-micro font-medium text-white',
+                'gap-1 rounded-pill bg-action px-1.5 py-0.5 text-micro font-medium text-on-action',
                 'data-[state=open]:bg-brand/80 animate-[chip-in_0.25s_ease]',
               )}
               onPointerDown={(e) => e.stopPropagation()}

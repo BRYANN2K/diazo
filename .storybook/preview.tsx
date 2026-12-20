@@ -4,7 +4,8 @@ import '../src/styles.css'
 
 /* Stories render on the app's paper with the app's tokens. The toolbar's
    theme switch flips `.dark` on <html>, exactly as src/lib/theme.ts does, so
-   every story can be checked in both themes without a second decorator. */
+   every story can be checked in both themes without a second decorator.
+   Dark first, as the app. */
 const preview: Preview = {
   globalTypes: {
     theme: {
@@ -20,7 +21,7 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { theme: 'light' },
+  initialGlobals: { theme: 'dark' },
   parameters: {
     layout: 'padded',
     backgrounds: { disable: true },
