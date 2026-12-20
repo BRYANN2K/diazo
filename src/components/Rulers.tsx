@@ -392,7 +392,7 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement> }) {
           data-guide-position=""
           className={cn(
             'pointer-events-none absolute z-[29] whitespace-nowrap rounded-tag px-1.5 py-0.5 font-mono text-micro tabular-nums shadow-pop',
-            drag.removing ? 'bg-surface text-ink-faint' : 'bg-brand text-white',
+            drag.removing ? 'bg-surface text-ink-faint' : 'bg-action text-on-action',
           )}
           style={{ left: drag.x + 12, top: drag.y + 12 }}
         >

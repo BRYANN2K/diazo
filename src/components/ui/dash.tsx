@@ -290,7 +290,7 @@ function DashContent({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 function DashTitle({ className, ...props }: React.ComponentProps<'h1'>) {
-  return <h1 data-slot="dash-title" className={cn('font-display text-title font-semibold', className)} {...props} />
+  return <h1 data-slot="dash-title" className={cn('font-display text-title font-medium', className)} {...props} />
 }
 
 function DashSubtitle({ className, ...props }: React.ComponentProps<'p'>) {

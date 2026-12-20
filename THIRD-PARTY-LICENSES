@@ -23,12 +23,14 @@ Doop Keys (a subset of Inter 4.1, inlined in src/styles.css)
   SIL Open Font License 1.1. Copyright The Inter Project Authors.
   License: src/assets/fonts/inter-LICENSE.txt
 
-Inter, Hanken Grotesk, Geist Mono (UI faces, loaded from Google Fonts)
-  SIL Open Font License 1.1. Not stored in the repository today.
-  The frontend redesign (.workflow/changes/frontend-redesign) replaces them
-  with self-hosted Atkinson Hyperlegible Next and Mono and Familjen Grotesk,
-  also OFL 1.1, with their license files in src/assets/fonts (ADR 0012).
-  Their rows are added here when that change merges.
+Geist and Geist Mono (the UI faces, Abyss; self-hosted woff2 in src/assets/fonts)
+  SIL Open Font License 1.1. Copyright (c) 2023 Vercel, in collaboration
+  with basement.studio.
+  License: src/assets/fonts/geist-LICENSE.txt, src/assets/fonts/geist-mono-LICENSE.txt
+
+Atkinson Hyperlegible Next and Mono, Familjen Grotesk (the previous UI faces)
+  SIL Open Font License 1.1. Still stored in src/assets/fonts with their
+  license files; the stylesheet no longer loads them since Abyss (Geist).
 
 Nunito Sans Bold Italic (test fixture, tests/fixtures/fonts)
   SIL Open Font License 1.1. Copyright The Nunito Sans Project Authors.

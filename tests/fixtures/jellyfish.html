@@ -1,0 +1,32 @@
+<!doctype html>
+<html class="dark">
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { flushSync } from 'react-dom'
+      import { AsciiJellyfish } from '/src/components/abyss/AsciiJellyfish.tsx'
+      import { JellyGlyph } from '/src/components/abyss/JellyGlyph.tsx'
+      import '/src/styles.css'
+
+      const h = React.createElement
+
+      /* a hero field in a 480x320 box and a 32px working glyph, as a test page */
+      function Page(props) {
+        return h(
+          'div',
+          { style: { display: 'flex', gap: '16px', alignItems: 'center' } },
+          h('div', { id: 'hero', style: { width: '480px', height: '320px' } }, h(AsciiJellyfish, props)),
+          h(JellyGlyph, { size: 32, label: 'Diazo is working' }),
+        )
+      }
+
+      const root = createRoot(document.getElementById('root'))
+      window.mountJelly = (props) => flushSync(() => root.render(h(Page, props)))
+    </script>
+  </body>
+</html>

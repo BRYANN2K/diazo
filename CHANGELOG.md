@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Restyle Diazo with Abyss: a deep-water dark theme by default (light stays
+  one click away in Settings, Appearance), Geist and Geist Mono self-hosted,
+  softer radii, glass surfaces and the slow Abyss easing. The agent's colour
+  is now a cyan "life"; blue stays the action colour.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

@@ -1,11 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * The motion tokens of the redesign (canvas "redoop — Redesign 2026-11",
- * guideline redoop-build-notes), for code that animates from script: Web
- * Animations, a FLIP, a number roll. CSS reads the same values from the
- * custom properties in src/styles.css (`--dur-*`, `--ease-*`, `--spring-*`);
- * keep the two in step.
+ * The motion tokens (Abyss, docs/design/abyss.md), for code that animates
+ * from script: Web Animations, a FLIP, a number roll. CSS reads the same
+ * values from the custom properties in src/styles.css (`--dur-*`, `--ease-*`,
+ * `--spring-*`); keep the two in step.
  */
 export const DURATION = {
   /** hover in, an active row */
@@ -18,6 +17,8 @@ export const DURATION = {
   slow: 280,
   /** a number roll, a long move */
   slower: 420,
+  /** a press: scale(.97) on the Abyss curve */
+  press: 160,
 } as const
 
 export type DurationName = keyof typeof DURATION
@@ -27,7 +28,9 @@ export const STAGGER_MS = 30
 export const STAGGER_MAX_ITEMS = 8
 
 export const EASE = {
-  out: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  /** Abyss's slow, organic curve; also the enter curve */
+  abyss: 'cubic-bezier(0.23, 1, 0.32, 1)',
+  out: 'cubic-bezier(0.23, 1, 0.32, 1)',
   inOut: 'cubic-bezier(0.65, 0, 0.35, 1)',
   exit: 'cubic-bezier(0.4, 0, 0.6, 1)',
 } as const
