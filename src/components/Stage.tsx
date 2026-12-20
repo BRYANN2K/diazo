@@ -1276,10 +1276,13 @@ export function Stage({
               )}
             </div>
           )}
+          {/* on a phone the row holds every tool plus Comment: buttons sit
+              flush at 38px wide (still 40px tall), so it stays inside a 360px
+              screen with Review Ink's Mark tool in it */}
           <Toolbar
             aria-label={t('stage.canvasTools')}
             className={cn(
-              'md:w-10 md:flex-col',
+              'max-sm:gap-0 md:w-10 md:flex-col',
               docked && 'md:h-full md:rounded-none md:border-r md:border-line-soft md:shadow-none',
             )}
           >
@@ -1296,7 +1299,7 @@ export function Stage({
                   <ToolbarButton
                     aria-label={t(entry.label)}
                     aria-pressed={tool === entry.id}
-                    className="relative z-[1] hover:bg-transparent aria-pressed:text-ink"
+                    className="relative z-[1] hover:bg-transparent aria-pressed:text-ink max-sm:min-w-[38px]"
                     onClick={() => setTool(entry.id)}
                   >
                     {TOOL_ICONS[entry.id]}
@@ -1389,7 +1392,7 @@ function ModeSwitch({ canComment }: { canComment: boolean }) {
             aria-checked={mode === m.id}
             tabIndex={mode === m.id ? 0 : -1}
             className={cn(
-              'aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-ring',
+              'aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-ring max-sm:min-w-[38px]',
               m.id !== 'comment' && 'max-sm:hidden',
             )}
             onClick={() => pick(m.id)}
