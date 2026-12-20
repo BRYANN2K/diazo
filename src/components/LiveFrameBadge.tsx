@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { Tooltip } from './ui/tooltip'
 import { Pressable } from './ui/pressable'
 import { IconButton } from './ui/icon-button'
-import { ChevronDownIcon, CopyIcon, ExportIcon, ImageIcon, SyncIcon } from './ui/icons'
+import { ChevronDownIcon, CopyIcon, ImageIcon, SyncIcon, WebIcon } from './ui/icons'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -109,7 +109,7 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => (openExternal(url) ? undefined : window.open(url, '_blank'))}>
-            <ExportIcon width={14} height={14} className="text-ink-soft" />
+            <WebIcon width={14} height={14} className="text-ink-soft" />
             {t('stage.liveOpenBrowser')}
           </DropdownMenuItem>
           <DropdownMenuItem

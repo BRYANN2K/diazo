@@ -16,9 +16,9 @@ export const built = {
   rotateConfirm: 'Rotate the secret? The one your CI holds stops working.',
   remove: 'Delete hook',
   removeConfirm: 'Delete this hook? Deploys stop landing. The Built page stays.',
-  mappings: 'Route → frame',
+  mappings: 'Routes and frames',
   mappingsHint:
-    'One per line: the route, a space, the frame name. Routes left out match frames by name (/pricing → “Pricing”).',
+    'One per line: the route, a space, the frame name. Routes left out match frames by name (/pricing matches “Pricing”).',
   mappingsPlaceholder: '/ Home\n/pricing Pricing page',
   saveMappings: 'Save mappings',
   mappingsSaved: 'Mappings saved',

@@ -605,7 +605,7 @@ export function TokenModal({
           {t('common.cancel')}
         </Button>
         {!readOnly && (
-          <Button variant="primary" disabled={!canSave} onClick={() => void save()}>
+          <Button variant="action" disabled={!canSave} onClick={() => void save()}>
             {busy ? t('panels.tokensSaving') : t('common.save')}
           </Button>
         )}

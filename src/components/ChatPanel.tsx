@@ -34,8 +34,6 @@ import { Kbd } from './ui/kbd'
 import { StatusLabel } from './ui/status-label'
 import { Note } from './ui/note'
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
   CheckIcon,
   ClockIcon,
   EyeIcon,
@@ -193,10 +191,9 @@ export function ChatPanel({ canvasId }: { canvasId: string }) {
         {away && (
           <Button
             size="pill"
-            className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-1 py-1 pr-2.5 pl-2 shadow-float hover:shadow-float"
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 shadow-float hover:shadow-float"
             onClick={jumpToLatest}
           >
-            <ArrowDownIcon size={12} />
             {latestId !== seenId ? t('panels.chatNewMessages') : t('panels.chatJumpLatest')}
           </Button>
         )}
@@ -973,20 +970,22 @@ function ChatComposer({
               <Kbd>↩</Kbd>
             </span>
           )}
-          <IconButton
-            variant="primary"
+          {/* the one blue action of the composer, in words (Abyss: no arrow
+              send button); at rest a quiet well, not a dimmed blue */}
+          <Button
+            variant="action"
             size="md"
-            shape="round"
             type="submit"
             aria-label={sending ? t('panels.chatSending') : t('panels.chatSend')}
             title={t('panels.chatSendTitle')}
             disabled={!ready}
-            /* at rest the button is a quiet well, not a dimmed ink disc that
-               reads as muddy grey on the dark surface */
-            className="disabled:bg-paper-deep disabled:text-ink-faint disabled:opacity-100"
+            className={cn(
+              'rounded-full px-3.5 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+              sending && 'animate-pulse',
+            )}
           >
-            <ArrowUpIcon className={cn(sending && 'animate-pulse')} />
-          </IconButton>
+            {sending ? t('panels.chatSending') : t('panels.chatSend')}
+          </Button>
         </div>
       </div>
       {error && (

@@ -8,9 +8,9 @@ import { posthog } from '../lib/posthog'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Callout } from './ui/callout'
-import { ArrowRightIcon, CheckIcon } from './ui/icons'
+import { CheckIcon } from './ui/icons'
 import { Input } from './ui/input'
-import { Modal, ModalActions, ModalEyebrow, ModalLede, ModalTitle } from './ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { Segmented, SegmentedItem } from './ui/segmented'
 import { Skeleton } from './ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
@@ -62,8 +62,7 @@ export function CreateWorkspaceModal({
   return (
     <Modal size="sm" onClose={onClose}>
       <>
-        <ModalEyebrow>{t('home.workspacesEyebrow')}</ModalEyebrow>
-        <ModalTitle className="mt-2">{t('home.nameWorkspace')}</ModalTitle>
+        <ModalTitle>{t('home.nameWorkspace')}</ModalTitle>
         <ModalLede>{t('home.createWorkspaceLede')}</ModalLede>
         <Input
           variant="well"
@@ -82,7 +81,7 @@ export function CreateWorkspaceModal({
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={create} disabled={busy || !name.trim()}>
+          <Button variant="action" onClick={create} disabled={busy || !name.trim()}>
             {busy ? t('home.creating') : t('home.createWorkspace')}
           </Button>
         </ModalActions>
@@ -157,8 +156,7 @@ export function UpgradeModal({
   return (
     <Modal size="xl" onClose={onClose}>
       <>
-        <ModalEyebrow>{t('home.upgradeEyebrow', { price: formatUsd(TEAM_SEAT_PRICE.month) })}</ModalEyebrow>
-        <ModalTitle className="mt-2">{title}</ModalTitle>
+        <ModalTitle context={t('home.upgradePrice', { price: formatUsd(TEAM_SEAT_PRICE.month) })}>{title}</ModalTitle>
         <ModalLede>
           {reason ?? t('home.upgradeDefaultReason')} {t('home.upgradeLede')}
         </ModalLede>
@@ -226,7 +224,7 @@ export function UpgradeModal({
                 </span>
               ) : (
                 <Button
-                  variant="primary"
+                  variant="action"
                   size="lg"
                   className="flex-none"
                   disabled={busy || !workspace || !plans || (workspace.active && !!workspace.plan)}
@@ -301,7 +299,6 @@ function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingIn
           href={ENTERPRISE_CONTACT}
         >
           {t('home.contactUs')}
-          <ArrowRightIcon size={14} />
         </a>
       )}
     </div>
@@ -378,7 +375,7 @@ export function MoveCanvasModal({
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={move} disabled={busy || (target || '') === (canvas.workspaceId ?? '')}>
+          <Button variant="action" onClick={move} disabled={busy || (target || '') === (canvas.workspaceId ?? '')}>
             {busy ? t('home.moving') : t('home.moveCanvas')}
           </Button>
         </ModalActions>

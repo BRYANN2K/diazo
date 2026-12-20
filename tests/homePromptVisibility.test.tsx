@@ -51,7 +51,7 @@ it('requires confirmation and keeps the prompt visible when cancelled or dismiss
   await click('[aria-label="Hide Prompt Box"]')
   const dialog = document.querySelector('[role="dialog"]')!
   expect(dialog.textContent).toContain('Hide Prompt Box?')
-  expect(dialog.textContent).toContain('Settings → General')
+  expect(dialog.textContent).toContain('Settings, under General')
   expect(document.activeElement?.textContent).toBe('Cancel')
   await act(async () => (document.activeElement as HTMLButtonElement).click())
   expect(document.querySelector('[role="dialog"]')).toBeNull()

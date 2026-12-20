@@ -207,13 +207,13 @@ export function MotionExportDialog({
           {t('motion.cancel')}
         </Button>
         {phase.kind === 'done' ? (
-          <Button variant="primary" asChild>
+          <Button variant="action" asChild>
             <a href={phase.url} download>
               {t('motion.download')}
             </a>
           </Button>
         ) : (
-          <Button variant="primary" disabled={running || unsupported} onClick={() => void render()}>
+          <Button variant="action" disabled={running || unsupported} onClick={() => void render()}>
             {t('motion.render')}
           </Button>
         )}

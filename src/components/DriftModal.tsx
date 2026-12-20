@@ -91,7 +91,11 @@ export function DriftModal({
           placeholder={t('stage.driftUrlPlaceholder')}
           className="flex-1"
         />
-        <Button onClick={() => void compare()} disabled={running || !url.trim() || localWithoutDesktop}>
+        <Button
+          variant="action"
+          onClick={() => void compare()}
+          disabled={running || !url.trim() || localWithoutDesktop}
+        >
           {running ? t('stage.driftComparing') : t('stage.driftCompare')}
         </Button>
       </div>

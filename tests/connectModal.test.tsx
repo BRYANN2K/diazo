@@ -103,7 +103,7 @@ it('switches the generic MCP screen between browser sign-in and an agent key', a
   await click('Agent key (headless)')
   expect(text()).toContain('"Authorization": "Bearer dpk_…"')
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
-  await click('Open Settings → Agent keys')
+  await click('Open Agent keys in Settings')
   expect(open).toHaveBeenCalledWith('/settings?pane=keys', '_blank', 'noopener')
   expect(mocks.navigate).not.toHaveBeenCalled()
 })
@@ -112,7 +112,7 @@ it('opens Agent keys in place in the desktop app, coming back to the canvas', as
   mocks.desktop = true
   await mount('c1')
   await pickAgent('Headless agent or server')
-  await click('Open Settings → Agent keys')
+  await click('Open Agent keys in Settings')
   expect(mocks.navigate).toHaveBeenCalledWith('/settings?pane=keys&from=%2Fc%2Fc1')
 })
 

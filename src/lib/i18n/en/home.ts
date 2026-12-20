@@ -7,7 +7,7 @@ export const home = {
   hidePromptBox: 'Hide Prompt Box',
   hidePromptBoxTitle: 'Hide Prompt Box?',
   hidePromptBoxLede:
-    'This removes the prompt box from your home dashboard. You can turn it back on anytime in Settings → General.',
+    'This removes the prompt box from your home dashboard. You can turn it back on anytime in Settings, under General.',
 
   /* failures and toasts */
   createCanvasFailed: 'Couldn’t create the canvas',
@@ -92,6 +92,9 @@ export const home = {
   draftsCaption: 'Drafts per prompt',
   draftsDescription: { one: 'One take on the brief', other: '{count} takes, side by side, to pick from' },
   create: 'Create',
+  dictate: 'Dictate',
+  dictateStop: 'Stop dictation',
+  dictateDenied: 'Diazo could not use the microphone ({error}).',
   connectDesigns: 'Connect your existing designs',
   connectDesignsHint: 'Figma, GitHub, Canva and Photoshop',
   /* the ghost suggestion typed inside the empty composer; Tab takes it */
@@ -141,7 +144,6 @@ export const home = {
   wallMcpLink: 'See how to connect it',
 
   /* create a workspace */
-  workspacesEyebrow: 'Workspaces',
   nameWorkspace: 'Name your workspace',
   createWorkspaceLede:
     'A workspace is your team’s shared home: everyone in it can open every canvas inside. You can move existing canvases in afterwards.',
@@ -151,7 +153,7 @@ export const home = {
   createWorkspaceFailed: 'Couldn’t create the workspace',
 
   /* the upgrade wall */
-  upgradeEyebrow: 'Team plan · {price} per seat per month',
+  upgradePrice: 'Team plan · {price} per seat per month',
   plansFor: 'Plans for {name}',
   unlock: 'Unlock {name}',
   plans: 'Plans',

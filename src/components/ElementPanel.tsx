@@ -74,7 +74,6 @@ import {
   AlignJustifyIcon,
   AlignLeftIcon,
   AlignRightIcon,
-  ArrowUpIcon,
   LinkIcon,
   UnlinkIcon,
   AlignStartVerticalIcon,
@@ -287,14 +286,14 @@ export function ElementPanel({
             <Tooltip label={t('inspector.selectParent')} side="bottom" align="end">
               <Button
                 variant="bare"
-                size="icon-sm"
-                className="size-[22px] text-ink-faint hover:bg-paper-deep hover:text-ink"
+                size="sm"
+                className="h-[22px] px-1.5 text-caption text-ink-3 hover:bg-paper-deep hover:text-ink"
                 aria-label={t('inspector.selectParent')}
                 onClick={() =>
                   useStore.getState().setSelectedElement({ frameId: frame.id, selector: parentNode.selector })
                 }
               >
-                <ArrowUpIcon className="size-3.5" />
+                {t('inspector.parent')}
               </Button>
             </Tooltip>
           )}

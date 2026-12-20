@@ -126,9 +126,7 @@ export const Typefaces: Story = {
           <p className="max-w-[60ch] text-caption text-ink-3">{f.role}</p>
         </div>
       ))}
-      <p className="text-caption text-ink-3">
-        Retired: Atkinson Hyperlegible and Familjen Grotesk. Numbers are tabular everywhere.
-      </p>
+      <p className="text-caption text-ink-3">Numbers are tabular everywhere.</p>
     </div>
   ),
 }

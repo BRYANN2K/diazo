@@ -7,24 +7,27 @@ import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
 
 /* 01 Foundations · Dialog: the one modal shell (Share, Export, Import, Skill,
-   token diff…). A paper sheet with 20px corners at elevation 4 over the scrim,
-   a Familjen title with a caption under it, a 30px close button in the
-   corner, the actions in a foot under a hairline. It opens on the soft spring
-   from .96 and closes at 70% of that on the exit curve. Built on Radix so it brings a focus trap, Escape and scroll-locking
-   with it — the hand-rolled backdrop divs it replaces had none of that. Call
-   sites mount it conditionally, so `open` defaults to true and `onClose` is
-   the only dismissal wiring they need. */
+   token diff…), in the Abyss dialog language (mockup 09, Share). A
+   glass-strong card with 22px corners over a dimmed, slightly blurred canvas;
+   a calm header, the 15px title with the context beside it in quiet text
+   (never an eyebrow above it); 13px body; at most one blue action, at the
+   right end of the foot. It enters over 280ms on the Abyss curve (fade, 6px
+   up, .98 to 1) and leaves at 70% of that on the exit curve; under reduced
+   motion the global rule turns both into a short fade. Built on Radix so it
+   brings a focus trap, Escape and scroll-locking with it. Call sites mount it
+   conditionally, so `open` defaults to true and `onClose` is the only
+   dismissal wiring they need. */
 const modalVariants = cva(
   [
     'fixed left-1/2 top-1/2 z-[60] w-full -translate-x-1/2 -translate-y-1/2 overflow-y-auto',
-    'rounded-sheet bg-paper p-5 text-body text-ink shadow-modal',
-    'outline-none motion-safe:data-[state=open]:animate-[modal-in_400ms_var(--spring-soft)] motion-safe:data-[state=closed]:animate-[modal-out_280ms_var(--ease-exit)_forwards]',
+    'glass-strong rounded-sheet px-6 pt-[22px] pb-5 text-body text-ink',
+    'outline-none motion-safe:data-[state=open]:animate-[dialog-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[dialog-out_200ms_var(--ease-exit)_forwards]',
     'max-h-[calc(100dvh-24px)] sm:max-h-[calc(100vh-96px)]',
   ],
   {
     variants: {
       size: {
-        sm: 'max-w-[min(460px,calc(100vw-24px))]',
+        sm: 'max-w-[min(480px,calc(100vw-24px))]',
         md: 'max-w-[min(560px,calc(100vw-24px))]',
         lg: 'max-w-[min(660px,calc(100vw-24px))]',
         xl: 'max-w-[min(760px,calc(100vw-24px))]',
@@ -34,8 +37,9 @@ const modalVariants = cva(
   },
 )
 
+/* the canvas stays in view behind a dialog, dimmed and softened (09) */
 const overlayCls =
-  'fixed inset-0 z-[60] bg-[var(--scrim)] motion-safe:data-[state=open]:animate-[fade-in_200ms_var(--ease-out)] motion-safe:data-[state=closed]:animate-[fade-out_280ms_var(--ease-exit)_forwards]'
+  'fixed inset-0 z-[60] bg-[var(--scrim)] backdrop-blur-[3px] motion-safe:data-[state=open]:animate-[fade-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[fade-out_200ms_var(--ease-exit)_forwards]'
 
 /* Call sites mount a Modal while it is open and unmount it to close, so by
    the time Radix could play a closing animation the node is gone. Instead,
@@ -129,22 +133,26 @@ function Modal({
           className={cn(modalVariants({ size, className }))}
           {...props}
         >
+          {children}
+          {/* after the content, so opening focuses the dialog's first control
+              rather than its ×; drawn in the corner all the same */}
           {showClose && (
             <DialogPrimitive.Close
               aria-label={t('common.close')}
-              className="absolute top-3.5 right-3.5 z-[1] grid size-[30px] place-items-center rounded-control text-ink-2 transition-colors duration-fast hover:bg-well hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal"
+              className="absolute top-4 right-[18px] z-[1] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-well hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
               <XIcon className="size-4" />
             </DialogPrimitive.Close>
           )}
-          {children}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
 }
 
-/** The small mono caption above a modal title. */
+/** A caption above a modal title. Abyss has no eyebrows (rule 5): put the
+ *  context beside the title with ModalTitle's `context` instead. Kept for
+ *  the pages that still use it until their own pass. */
 function ModalEyebrow({ className, ...props }: React.ComponentProps<'span'>) {
   return (
     <span
@@ -155,13 +163,28 @@ function ModalEyebrow({ className, ...props }: React.ComponentProps<'span'>) {
   )
 }
 
-function ModalTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+/** The dialog's 15px title. `context` names what it acts on ("Share ·
+ *  Fieldnote — Marketing site"), in quiet text on the same line; it is part
+ *  of the accessible name. */
+function ModalTitle({
+  className,
+  context,
+  children,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Title> & { context?: React.ReactNode }) {
   return (
     <DialogPrimitive.Title
       data-slot="modal-title"
-      className={cn('pr-10 font-display text-heading font-semibold text-ink', className)}
+      className={cn('min-h-[26px] pr-10 text-heading font-medium text-ink', className)}
       {...props}
-    />
+    >
+      {children}
+      {context ? (
+        <span data-slot="modal-title-context" className="ml-2.5 font-normal text-ink-3">
+          {context}
+        </span>
+      ) : null}
+    </DialogPrimitive.Title>
   )
 }
 
@@ -169,19 +192,20 @@ function ModalLede({ className, ...props }: React.ComponentProps<typeof DialogPr
   return (
     <DialogPrimitive.Description
       data-slot="modal-lede"
-      className={cn('mt-1 text-label text-ink-2', className)}
+      className={cn('mt-1 text-copy text-ink-2', className)}
       {...props}
     />
   )
 }
 
-/** Footer action row — buttons go full-width side by side on small phones. */
+/** The foot: actions at the right end, the main one last; on small phones
+ *  they share the row full width. */
 function ModalActions({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="modal-actions"
       className={cn(
-        '-mx-5 -mb-5 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 pt-3 pb-4 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center',
+        'mt-6 flex flex-wrap items-center justify-end gap-2 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center',
         className,
       )}
       {...props}
@@ -200,7 +224,7 @@ function MarkdownBlock({ className, ...props }: React.ComponentProps<'pre'>) {
     <pre
       data-slot="markdown-block"
       className={cn(
-        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card border border-line bg-well px-[18px] py-4 font-mono text-label leading-[1.65] text-ink [word-break:break-word]',
+        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card bg-well px-[18px] py-4 font-mono text-label leading-[1.65] text-ink [word-break:break-word]',
         className,
       )}
       {...props}

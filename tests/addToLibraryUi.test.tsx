@@ -73,7 +73,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find((
 
 it('says where it already is and offers the three ways on', async () => {
   const box = document.querySelector('[data-testid="add-duplicates"]')!.textContent
-  expect(box).toContain('already in Design Library → Sections/Chat: AI SDK UI')
+  expect(box).toContain('already in Design Library, Sections/Chat: AI SDK UI')
   expect(box).toContain('same page')
   expect(button('Add').disabled).toBe(true)
   await act(async () => button('Open').click())

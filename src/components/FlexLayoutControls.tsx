@@ -7,11 +7,11 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Pressable } from './ui/pressable'
 import {
-  ArrowDownIcon,
-  ArrowRightIcon,
+  ColumnDirectionIcon,
   ColumnGapIcon,
   FlipHorizontal2Icon,
   HorizontalPaddingIcon,
+  RowDirectionIcon,
   RowGapIcon,
   SquareDashedIcon,
   VerticalPaddingIcon,
@@ -148,8 +148,8 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
           onValueChange={(value) => apply({ 'flex-direction': `${value}${reverse ? '-reverse' : ''}` })}
         >
           {[
-            { value: 'row', label: t('inspector.rowDirection'), Icon: ArrowRightIcon },
-            { value: 'column', label: t('inspector.columnDirection'), Icon: ArrowDownIcon },
+            { value: 'row', label: t('inspector.rowDirection'), Icon: RowDirectionIcon },
+            { value: 'column', label: t('inspector.columnDirection'), Icon: ColumnDirectionIcon },
           ].map(({ value, label, Icon }) => (
             <SegmentedItem
               key={value}

@@ -203,7 +203,7 @@ export function AddToLibraryModal({
       <ModalActions>
         <Button onClick={onClose}>{t('library.cancel')}</Button>
         <Button
-          variant="primary"
+          variant="action"
           disabled={!shown || busy || (!!shown.duplicates?.length && !shown.frames.length)}
           onClick={() => void add()}
         >

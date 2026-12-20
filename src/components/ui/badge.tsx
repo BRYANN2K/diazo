@@ -25,7 +25,7 @@ const badgeVariants = cva(
         /* Connected, Passed */
         ok: cn('bg-ok-wash text-ok before:bg-ok', dot),
         /* hover or selection only */
-        caution: 'bg-[color-mix(in_srgb,var(--caution)_22%,transparent)] text-caution-ink',
+        caution: 'bg-[color-mix(in_srgb,var(--caution)_14%,transparent)] text-caution-ink',
         /* Failed: always with its text */
         danger: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
         admin: 'bg-signal-wash text-action-ink',

@@ -23,20 +23,29 @@ function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) 
 }
 
 const selectTriggerVariants = cva(
-  'flex min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-control bg-surface pl-2.5 pr-2 text-left text-ink shadow-ring transition-[background-color,box-shadow] duration-fast outline-none select-none hover:bg-well hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-60 data-[placeholder]:text-ink-3 *:data-[slot=select-value]:truncate',
+  'flex min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-control text-left transition-[background-color,box-shadow,color] duration-fast outline-none select-none hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-60 data-[placeholder]:text-ink-3 *:data-[slot=select-value]:truncate',
   {
     variants: {
+      /* ring: the field-like control; quiet: the value as a line of
+         secondary text with its chevron ("Can comment ⌄" under a row's title,
+         Share 09), no box until focus */
+      variant: {
+        ring: 'bg-surface pl-2.5 pr-2 text-ink shadow-ring hover:bg-well',
+        quiet: 'justify-start gap-1 rounded-tag bg-transparent px-0 text-ink-2 hover:text-ink',
+      },
       size: {
         sm: 'h-[30px] text-body',
         md: 'h-8 text-body',
+        auto: 'h-auto text-body',
       },
     },
-    defaultVariants: { size: 'md' },
+    defaultVariants: { variant: 'ring', size: 'md' },
   },
 )
 
 function SelectTrigger({
   className,
+  variant,
   size,
   children,
   ...props
@@ -45,12 +54,12 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size ?? 'md'}
-      className={cn(selectTriggerVariants({ size, className }))}
+      className={cn(selectTriggerVariants({ variant, size, className }))}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon width={12} height={12} className="flex-none text-ink-faint" />
+        <ChevronDownIcon width={12} height={12} className="flex-none text-ink-3" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )

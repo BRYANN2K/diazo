@@ -285,7 +285,7 @@ export const library = {
   addCategory: 'Categoria',
   addCategoryByRules: 'Pelas regras da biblioteca',
   /* duplicados na importação */
-  alreadyIn: 'já está em {library} → {category}: {name}',
+  alreadyIn: 'já está em {library}, {category}: {name}',
   curateExisting: {
     one: '{count} item já está em outra das suas bibliotecas (mantido aqui; tire-o de todas as categorias para deixá-lo de fora)',
     other:

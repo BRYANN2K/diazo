@@ -12,7 +12,6 @@ import { StepSlider } from '@/components/ui/step-slider'
 import { Toolbar, ToolbarControl, ToolbarDot } from '@/components/ui/toolbar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import {
-  ArrowUpIcon,
   CommentIcon,
   CopyIcon,
   GridIcon,
@@ -66,11 +65,11 @@ function IconButtonDemo() {
         </span>
       </div>
       <div className="flex items-center gap-2.5">
-        <IconButton variant="primary" size="lg" shape="round" aria-label="Send">
-          <ArrowUpIcon width={14} height={14} strokeWidth={1.75} />
+        <IconButton variant="primary" size="lg" shape="round" aria-label="Stop">
+          <XIcon width={14} height={14} strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="primary" size="lg" shape="round" aria-label="Send" disabled>
-          <ArrowUpIcon width={14} height={14} strokeWidth={1.75} />
+        <IconButton variant="primary" size="lg" shape="round" aria-label="Stop" disabled>
+          <XIcon width={14} height={14} strokeWidth={1.75} />
         </IconButton>
         <IconButton variant="danger" size="sm" aria-label="Remove Mia Chen">
           <XIcon width={14} height={14} />

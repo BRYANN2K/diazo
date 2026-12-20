@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { Modal, ModalActions, ModalEyebrow, ModalLede, ModalTitle } from '@/components/ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from '@/components/ui/modal'
 import { ConfirmDialog } from '@/components/ui/alert-dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
@@ -45,8 +45,7 @@ function ModalDemo() {
       <Button onClick={() => setOpen(true)}>Name a workspace</Button>
       {open && (
         <Modal size="sm" showClose onClose={() => setOpen(false)}>
-          <ModalEyebrow>Workspaces</ModalEyebrow>
-          <ModalTitle className="mt-2">Name your workspace</ModalTitle>
+          <ModalTitle context="Acme">Name your workspace</ModalTitle>
           <ModalLede>A workspace is your team’s shared home: everyone in it can open every canvas inside.</ModalLede>
           <Field label="Name" labelVariant="form" htmlFor="ws" className="mt-5">
             <Input id="ws" placeholder="Acme design" autoFocus />
@@ -55,7 +54,7 @@ function ModalDemo() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => setOpen(false)}>
+            <Button variant="action" onClick={() => setOpen(false)}>
               Create workspace
             </Button>
           </ModalActions>

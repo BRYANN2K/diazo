@@ -10,7 +10,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { ListItem, ListMeta, ListSection, ListSummary } from './ui/list'
-import { Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 
 /** Width of one side of a before/after pair. */
 const SIDE_W = 300
@@ -68,7 +68,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
       <ModalLede>
         {timeline?.run ? `${timeline.run.label} · ${timeAgo(timeline.run.startedAt)}` : t('replay.lede')}
       </ModalLede>
-      {error && <p className="mt-2 text-body text-muted-foreground">{error}</p>}
+      {error && <p className="mt-2 text-body text-ink-2">{error}</p>}
       {!timeline && !error && <ModalLede>{t('replay.loading')}</ModalLede>}
       {timeline && (
         <div className="mt-3 max-h-[60vh] overflow-y-auto">
@@ -91,12 +91,9 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
         </div>
       )}
       <ModalActions>
-        <Button variant="ghost" onClick={onClose}>
-          {t('replay.close')}
-        </Button>
-        <ModalSpacer />
+        <Button onClick={onClose}>{t('replay.close')}</Button>
         {timeline && timeline.frames.some((f) => f.exists) && (
-          <Button variant="primary" disabled={busy} onClick={() => void rollback(false)}>
+          <Button variant="action" disabled={busy} onClick={() => void rollback(false)}>
             {busy ? t('replay.rollingBack') : t('replay.rollback')}
           </Button>
         )}
