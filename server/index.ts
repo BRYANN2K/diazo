@@ -171,6 +171,7 @@ import { exportComposition } from './motionTools.ts'
 import { placeImage, placedImageResult } from './placeImage.ts'
 import * as ingest from './ingest.ts'
 import * as agentKeys from './agentKeys.ts'
+import * as mcpConnections from './mcpConnections.ts'
 import * as backgrounds from './backgrounds.ts'
 import * as storage from './storage.ts'
 import * as github from './github.ts'
@@ -2023,6 +2024,28 @@ app.delete('/api/agent-keys/:id', async (req, res) => {
   if (!(await agentKeys.deleteAgentKey(req.user!.id, req.params.id)))
     return res.status(404).json({ error: 'agent key not found' })
   res.json({ ok: true })
+})
+
+/* ---- Connected agents: the MCP clients this person authorized over OAuth
+   (server/mcpConnections.ts). Disconnect deletes the client's tokens and
+   consent for this account only; the next /mcp call it makes is refused. */
+
+app.get('/api/mcp-connections', async (req, res, next) => {
+  try {
+    res.json(await mcpConnections.listMcpConnections(req.user!.id))
+  } catch (error) {
+    next(error)
+  }
+})
+
+app.delete('/api/mcp-connections/:clientId', async (req, res, next) => {
+  try {
+    if (!(await mcpConnections.disconnectMcpClient(req.user!.id, req.params.clientId)))
+      return res.status(404).json({ error: 'connected agent not found' })
+    res.json({ ok: true })
+  } catch (error) {
+    next(error)
+  }
 })
 
 /* ---- the reference library (Settings → Agent): the canvases the chat
@@ -4580,6 +4603,10 @@ app.get('/sitemap.xml', (_req, res) => {
 /* production: serve the built client */
 if (env.isProduction) {
   const dist = path.join(process.cwd(), 'dist')
+  /* only Vite writes dist/assets, and every file it writes there has a content hash in its name:
+     a browser may keep one for good instead of revalidating it on every load. The rest of dist
+     (index.html, favicons, public/ files) keeps express.static's revalidated default. */
+  app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y' }))
   app.use(express.static(dist))
   /* a missing bundle or source map is a 404, not the app shell: HTML served
      as a .js or .map breaks module loads and source map resolution */

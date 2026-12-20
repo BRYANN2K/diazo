@@ -128,6 +128,7 @@ import {
   Type,
   Upload,
   Unlink,
+  Unplug,
   User,
   Users,
   Workflow,
@@ -229,6 +230,7 @@ export const AlignRightIcon = icon(AlignRight)
 export const AlignJustifyIcon = icon(AlignJustify)
 export const LinkIcon = icon(Link2)
 export const UnlinkIcon = icon(Unlink)
+export const UnplugIcon = icon(Unplug)
 /** Lucide dropped its brand marks; this is its last GitHub outline, kept on
  *  the same grid and stroke as the rest of the set. */
 export function GithubIcon(props: IconProps) {

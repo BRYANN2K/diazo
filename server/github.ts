@@ -449,7 +449,9 @@ export function wrapRepoHtml(
   const inject =
     markerMeta(conn.id, screen) +
     `<meta http-equiv="Content-Security-Policy" content="${SNAPSHOT_CSP}">` +
-    `<base href="${base}">`
+    /* the branch and directory are a repo's own names, written after the sanitizer
+       ran: a " in either would close the attribute and turn the rest into markup */
+    `<base href="${base.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`
   return injectHead(sanitizeSnapshotHtml(html), inject)
 }
 

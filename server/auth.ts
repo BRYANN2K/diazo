@@ -12,7 +12,8 @@ import { mailerConfigured, sendMail } from './mailer.ts'
 import { acceptInvites, joinDefaultWorkspace } from './workspaces.ts'
 import { getInstanceSettings } from './instanceSettings.ts'
 import { purgeUserData } from './accountDeletion.ts'
-import { MCP_REFRESH_TOKEN_TTL_S } from './mcpTokens.ts'
+import { MCP_REFRESH_TOKEN_TTL_S, mcpRefreshRotation } from './mcpTokens.ts'
+import { mcpConsentGuard, mcpSignInRedirect } from './mcpConsent.ts'
 import { createHash } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
@@ -359,11 +360,26 @@ function assertSignupDomainAllowed(email: string): void {
   })
 }
 
+/* Which request header holds the client IP, for Better Auth's per-client rate limits.
+   Unset, it reads only a single-hop X-Forwarded-For; behind a proxy that adds hops
+   (Fly, Cloudflare, Railway) it finds no IP and every visitor shares one bucket.
+   Lowercased: getIp also takes a plain headers object, whose lookup is case-sensitive. */
+export function loadIpAddressConfig() {
+  const ipAddressHeaders = env.AUTH_IP_HEADERS.map((h) => h.toLowerCase())
+  const trustedProxies = env.AUTH_TRUSTED_PROXIES
+  if (ipAddressHeaders.length === 0 && trustedProxies.length === 0) return null
+  return {
+    ...(ipAddressHeaders.length > 0 && { ipAddressHeaders }),
+    ...(trustedProxies.length > 0 && { trustedProxies }),
+  }
+}
+
 function buildAuth() {
   const oidc = loadOidcConfig()
   const google = loadGoogleConfig()
   const microsoft = loadMicrosoftConfig()
   const apple = loadAppleConfig()
+  const ipAddressConfig = loadIpAddressConfig()
   /* BETTER_AUTH_SECRET and BETTER_AUTH_URL are required in production; a
      missing one fails at boot in server/env.ts */
   const prod = env.isProduction
@@ -378,6 +394,7 @@ function buildAuth() {
     /* the provider tokens a social or SSO sign-in leaves on its account row,
        sealed with the auth secret; doop never reads them back */
     account: { encryptOAuthTokens: true },
+    ...(ipAddressConfig && { advanced: { ipAddress: ipAddressConfig } }),
     /* prod: the public origin, plus any extras from env, plus Apple when its
        web flow is on: Apple returns the authorization code by POSTing a form
        from appleid.apple.com to /api/auth/callback/apple, and better-auth's
@@ -534,10 +551,19 @@ function buildAuth() {
        so the gate's own default (matching, IdP-verified email) is what
        actually decides linking, as intended. */
     plugins: [
+      /* ahead of mcp(): its authorize issues a code without the consent page
+         unless the client asks for it (see server/mcpConsent.ts) */
+      mcpConsentGuard(),
       mcp({
         loginPage: '/',
         oidcConfig: { loginPage: '/', consentPage: '/oauth/consent', refreshTokenExpiresIn: MCP_REFRESH_TOKEN_TTL_S },
       }),
+      /* after mcp(): turns the redirect its sign-in hook sends into one the
+         email form's fetch can follow (see server/mcpConsent.ts) */
+      mcpSignInRedirect(),
+      /* after mcp(): a refresh token stops working a minute after it is
+         traded for a new one (see server/mcpTokens.ts) */
+      mcpRefreshRotation(),
       admin({ impersonationSessionDuration: 15 * 60 }),
       /* oneTimeToken: how a Google / Microsoft / SSO sign-in finished in the
          system browser reaches the desktop app (src/lib/desktopAuth.ts). The

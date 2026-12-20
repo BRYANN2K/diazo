@@ -38,6 +38,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Link a canvas to a local project through the desktop app: agents read and search the repository, frames map to code files, design tokens sync both ways as a reviewed patch, and a frame exports as a React or Astro component.
 - Live frames: a frame that shows a local app running on this Mac, in the desktop app.
 - Drift review: compare a frame with a live URL, from the canvas or from CI.
+- Settings → Agent keys → Connected agents: the agents you approved in the browser, with when each connected and was last used, and a Disconnect that signs one out at once.
 - Built page and preview-deploy webhooks.
 - Ready for dev → a Stip change pack, from the Inspector or `create_handoff`.
 - The `diazo` command line (`doop` kept as an alias): link a folder to a canvas, find, pull and push frames, and install the MCP server in Claude Code, Codex or Devin.
@@ -62,6 +63,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The model picker splits into two pills: the model opens a short searchable menu grouped by
   connection (recommended entries up front, the rest under "Older"), and the reasoning effort
   gets its own radio popover with a dial glyph on the pill. Duel slots split the same way.
+- Hashed app files (scripts, styles, fonts) are cached by the browser for a year; `index.html` is still checked on every load.
+- Auth rate limits can read the client IP from a header your proxy sets (`AUTH_IP_HEADERS`, or `AUTH_TRUSTED_PROXIES`), so visitors behind a multi-hop proxy no longer share one limit. Unset, nothing changes.
 
 ### Fixed
 
@@ -76,9 +79,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - `edit_frame_html` inserts its replacement text literally.
 - Settings → Diazo Agent: Connect on a Devin or Grok desktop agent did nothing — the shell refused the agent commands, and the row hid the error. Connect now shows progress and any error under the row.
 - An unsent Agents-tab composer draft survives a reload or an app relaunch: the text is parked per account and canvas in the browser, removed on sign-out, and pruned past 30 days or 50 canvases.
+- Connecting an agent after signing in with email and password now reaches the consent page instead of stopping on the sign-in form.
+- The Diazo Agent's calls to the component and design-library tools are checked against the same parameters as over MCP: a wrong type, a missing parameter or a value past its limit is refused with what is wrong.
 
 ### Security
 
+- An agent connecting over OAuth always shows the consent page the first time, even when it does not ask for it, and a code waiting for approval cannot be traded for a token. Before, anyone could register an agent and get a token to a signed-in person's account from one link. An agent already connected keeps working; one that never went through the consent page shows it once, the next time it signs in through the browser.
+- A refresh token stops working a minute after an agent trades it for a new one, so a copied token file no longer stays valid for 30 days.
+- A GitHub repository's branch and folder names are escaped in a synced frame's base address, so a quote in them cannot inject markup.
 - The desktop app no longer gives doop.design (upstream's hosted service, which this fork does not control) access to the app's native features. Only the server the app opens gets them. With nothing chosen the app now opens the Diazo server on this computer (`http://127.0.0.1:4400`) and offers to choose another when it does not answer. Needs a desktop release.
 
 [Unreleased]: https://github.com/BRYANN2K/diazo/compare/v0.14.0...main

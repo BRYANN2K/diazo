@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-11-17
+Status: current, updated 2026-12-20
 
 ## 1. Language and Runtime
 
@@ -922,7 +922,13 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   canvas. The components pass runs first on every write, then `withLibraryFaces`, so an expanded
   `<doop-use>` naming a library family gets its face. Agents read and write the short form
   (`get_frame`, `edit_frame_html`); tools live once in `server/componentTools.ts` for MCP and the
-  resident agent. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
+  resident agent. A resident call to a component or design-library tool, or `screenshot_component`,
+  is checked against that same zod shape before its handler runs, as MCP's SDK checks it
+  (`checkedInput` in `server/resident.ts`): a wrong type, a missing parameter or a value past its
+  bound is refused with what is wrong, null for an optional parameter counts as not given, and
+  parameters the shape does not list are kept. The speech and Blender tools check their shared
+  shape in their own runners; the resident tools with a hand-written JSON Schema are not checked
+  (Diazo has no shared shape for them yet). Tests: `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
   tab, beside Tokens) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
   or a double-click on its name in that tab, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow); an instance's row is not renamed on its own. Stored in `components`
@@ -1160,9 +1166,32 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   policy cases in `authFormBrowser.test.ts`.
 
 - MCP OAuth (better-auth `mcp()` plugin): 1h access tokens, 30-day refresh tokens
-  (`MCP_REFRESH_TOKEN_TTL_S` in `server/mcpTokens.ts`; the plugin neither rotates nor revokes
-  them). A daily prune deletes expired token rows but keeps the newest per user and client,
-  since `allowance.ts` reads any row as proof an agent once connected.
+  (`MCP_REFRESH_TOKEN_TTL_S` in `server/mcpTokens.ts`). A refresh issues a new refresh token in a
+  new row, and `mcpRefreshRotation`, an after hook on `/mcp/token`, moves the old one's expiry to a
+  minute later (`MCP_REFRESH_GRACE_MS`, so two processes refreshing on one token file are not
+  signed out), after which a copy of it is refused. A daily prune deletes token rows whose refresh
+  and access tokens have both expired, but keeps the newest per user and client, since
+  `allowance.ts` reads any row as proof an agent once connected. Settings → Agent keys lists the
+  clients a person approved that still hold a live token (`server/mcpConnections.ts`,
+  `GET /api/mcp-connections`: name from the OAuth application, first connected, last used, the
+  token row's `updated_at` touched at most once a minute by `/mcp`), and Disconnect
+  (`DELETE /api/mcp-connections/:clientId`) deletes that person's token rows and consent for the
+  client, so its next call is refused and reconnecting shows the consent page. Consent
+  (`server/mcpConsent.ts`, `mcpConsentGuard`, before hooks ahead of `mcp()`): the plugin's
+  authorize shows `/oauth/consent` only on `prompt=consent` and registration is open, so
+  `/mcp/authorize` is marked `prompt=consent` unless this person already approved this client for
+  every requested scope (`oauth_consent` rows, written when they press Connect), and always when
+  signed out; `/mcp/token` refuses a code still awaiting approval (the pending request is stored
+  under the consent page's own code), and `/oauth2/consent` approves only for the person who made
+  the request. After an email sign-in that resumes an authorize, `mcpSignInRedirect` (after
+  `mcp()`) answers the form's fetch with `{ redirect: true, url }` instead of a 302 it would follow
+  out of sight, and the auth client navigates to the consent page. Tests: `mcpConsent.test.ts`,
+  `mcpConnections.test.ts`, `mcpTokens.test.ts`.
+- Auth rate limits key on the client IP. Better Auth reads a single-hop `X-Forwarded-For` by
+  default; behind a proxy that adds hops, `AUTH_IP_HEADERS` names the one header the edge
+  overwrites (lowercased, first present wins), or `AUTH_TRUSTED_PROXIES` lists the proxies'
+  exact addresses (`loadIpAddressConfig` in `server/auth.ts`, `advanced.ipAddress`). Unset, the
+  default is unchanged. Tests: `authIpResolution.test.ts`.
 
 ## 6. Build and Dependency Management
 
@@ -1180,6 +1209,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Bun 1.3.10 - package manager; lockfile at `bun.lock`, installed with `bun install
 --frozen-lockfile` in CI.
 - Vite 8 (Rolldown-based) - frontend build tool (`vite build`), with `@vitejs/plugin-react` 6.
+  In production the server serves `dist/assets` (only Vite writes there, every file named after
+  its content hash) with `Cache-Control: public, max-age=31536000, immutable`; the rest of `dist`
+  (`index.html`, favicons, `public/` files) keeps `express.static`'s revalidated default, and a
+  missing asset is a 404, not the app shell. Tests: `builtAssetsCache.test.ts`.
 
 ## 7. Testing Stack
 
