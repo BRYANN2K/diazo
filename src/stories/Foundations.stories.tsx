@@ -157,6 +157,14 @@ const SIZES = [
     steps: 'text-body, text-label, text-copy',
   },
   {
+    px: '12',
+    name: 'Editor meta',
+    spec: '12 / 400',
+    cls: 'text-meta',
+    sample: 'Claude Code · step 3 of 5 · 0:42',
+    steps: 'text-meta',
+  },
+  {
     px: '11',
     name: 'Meta · mono',
     spec: '11 / 400',
@@ -166,7 +174,7 @@ const SIZES = [
   },
 ] as const
 
-/** Four sizes. The role steps the screens use resolve onto them. */
+/** Five sizes. The role steps the screens use resolve onto them. */
 export const TypeScale: Story = {
   name: 'Type scale',
   render: () => (

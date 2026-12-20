@@ -99,8 +99,9 @@ import { NO_INSETS, type StageInsets } from '../lib/viewFit'
 import { usePanelLayout } from '../lib/panelLayout'
 
 /* The Abyss shell's geometry, in px from the window's edges (docs/design/abyss.md).
-   The canvas takes the whole window; over it float a quiet top line, the bar
-   at the bottom centre (with the agent's task cards or the Ask sheet just
+   The canvas takes the whole window; over it float two glass islands at the
+   top (the canvas and its page on the left, presence and Share on the right),
+   the bar at the bottom centre (with the agent's task cards or the Ask sheet just
    above it), and two summoned panels: Layers on the left when someone opens
    it, the Inspector on the right while a frame is selected. --chrome-left /
    --chrome-right mark where the open canvas begins and ends, for the find
@@ -117,14 +118,15 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
 }
 const LAYERS_W = 252
 const INSPECTOR_W = 272
-/* the top line on desktop; panels hang 8px under its controls' row */
-const TOP_H = 72
-const PANEL_TOP = 64
+/* the top line on desktop: two 40px islands 12px from the top; panels hang
+   8px under them */
+const TOP_H = 52
+const PANEL_TOP = 60
 /* the docked top line is a flat strip */
 const DOCKED_TOP_H = 56
-/* the bar: 60px tall, 24px off the bottom; what floats above it starts 12px higher */
-const BAR_BOTTOM = 24
-const BAR_H = 60
+/* the bar: 44px tall, 16px off the bottom; what floats above it starts 12px higher */
+const BAR_BOTTOM = 16
+const BAR_H = 44
 const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
 /* the narrowest stage docked panels squeeze it to, while their minimums allow */
 const DOCKED_STAGE_MIN = 320
@@ -1059,7 +1061,7 @@ export function CanvasPage({
               draft's chip, or the Ask sheet */}
           <div
             data-bar-dock=""
-            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-3 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
+            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM }}
           >
             {askShown && (
@@ -1083,6 +1085,7 @@ export function CanvasPage({
               onDictate={dictate}
               menu={{
                 onConnectAi: readOnly ? undefined : openConnect,
+                onPresent: isMobile && playFrom ? () => setPresenting(playFrom) : undefined,
                 motionOpen,
                 onToggleMotion: guest || readOnly || isMobile ? undefined : () => setMotionOpen((open) => !open),
                 onPageSettings:

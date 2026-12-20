@@ -149,6 +149,12 @@ import {
   Space,
   ZoomIn,
   Reply,
+  StepBack,
+  StepForward,
+  Keyboard,
+  Info,
+  FilePlus2,
+  Images,
 } from 'lucide-react'
 
 type SvgProps = Omit<SVGProps<SVGSVGElement>, 'ref'>
@@ -434,3 +440,13 @@ export const MessageSquareIcon = icon(MessageSquare)
 /** draft a page: a page skeleton */
 export const LayoutTemplateIcon = icon(LayoutTemplate)
 /** the ⌘ key, in shortcut hints */
+
+/* The editor's "…" and Diazo mark menus lead every row with a glyph, and
+   rule 4 keeps arrows out of the chrome: undo and redo are a step back and a
+   step forward, import a page joining the canvas, export a stack of images. */
+export const UndoStepIcon = icon(StepBack)
+export const RedoStepIcon = icon(StepForward)
+export const KeyboardIcon = icon(Keyboard)
+export const InfoIcon = icon(Info)
+export const AddFileIcon = icon(FilePlus2)
+export const ImagesIcon = icon(Images)

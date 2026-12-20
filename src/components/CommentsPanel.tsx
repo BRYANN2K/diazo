@@ -17,7 +17,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
 import { Disclosure } from './ui/collapsible'
-import { isResidentLimit } from './TeamAllowance'
+import { reportLimit } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 
 const emptyNote = 'px-4 py-6 text-center text-label leading-[1.45] text-ink-faint'
@@ -95,13 +95,6 @@ function FilterTab({
       <span className={cn('text-caption tabular-nums', active ? 'text-ink-soft' : 'text-ink-faint')}>{count}</span>
     </button>
   )
-}
-
-/* replies and resolves are metered like any other resident task when they
-   @mention an agent — a 403 means the free tier ran out, so raise the wall */
-function reportLimit(err: unknown) {
-  if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-  else console.error(err)
 }
 
 /** One thread, in the same shape as a task row: who and when on the first

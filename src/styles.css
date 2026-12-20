@@ -238,14 +238,19 @@
   --radius-card: var(--r-md);
   --radius-panel: var(--r-md);
   --radius-sheet: var(--r-lg);
-  /* The type scale, by role, on Abyss's four sizes: 11 (meta), 13 (the
-     chrome's voice), 15 (titles, ledes) and 36 (display). The role names
+  /* The type scale, by role, on Abyss's sizes: 11 (captions), 12 (the
+     editor's meta), 13 (the chrome's voice), 15 (titles, ledes) and 36
+     (display). The role names
      stay so screens keep their meaning; several now share a size. Line
      heights and tracking ride along, so one class sets all three. */
   --text-micro: 11px;
   --text-micro--line-height: 1.4;
   --text-caption: 11px;
   --text-caption--line-height: 1.45;
+  /* the editor chrome's meta line (a task card's agent and time, a frame's
+     name over the canvas, the zoom): one step over the caption, Geist sans */
+  --text-meta: 12px;
+  --text-meta--line-height: 1.4;
   --text-label: 13px;
   --text-label--line-height: 1.4;
   --text-label--letter-spacing: -0.005em;
