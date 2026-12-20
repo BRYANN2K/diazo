@@ -143,7 +143,8 @@ import * as persist from './db/persist.ts'
 import { handleMcpRequest } from './mcp.ts'
 import { RendererBusyError } from './renderBrowser.ts'
 import {
-  getAsset,
+  readServedAsset,
+  servedAssetHeaders,
   reconcileAssetRefs,
   beginTicketUpload,
   endTicketUpload,
@@ -712,18 +713,9 @@ app.get('/i/:id.:ext', async (req, res) => {
 app.get('/a/:id.:ext', async (req, res) => {
   const { id, ext } = req.params as { id: string; ext: string }
   try {
-    const found = await getAsset(id)
-    if (!found || found.meta.ext !== ext) return res.status(404).end()
-    res.set('Content-Type', found.meta.mime)
-    res.set('Cache-Control', 'public, max-age=31536000, immutable')
-    res.set('X-Content-Type-Options', 'nosniff')
-    /* Fonts load with CORS from sandboxed frames with opaque origins.
-       Assets are public by unguessable id. */
-    res.set('Access-Control-Allow-Origin', '*')
-    /* svg can script when opened as a document — neuter it; <img> embeds
-       are unaffected */
-    if (found.meta.mime === 'image/svg+xml')
-      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+    const found = await readServedAsset(id, ext)
+    if (!found) return res.status(404).end()
+    res.set(servedAssetHeaders(found.meta.mime))
     if (req.query.download !== undefined) res.set('Content-Disposition', `attachment; filename="${id}.${ext}"`)
     res.send(found.buf)
   } catch (e) {

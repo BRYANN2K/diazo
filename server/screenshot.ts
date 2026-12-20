@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types.ts'
-import { guardPublicPageRequests } from './publicUrl.ts'
+import { servedAssetResponse } from './assets.ts'
+import { guardPublicPageRequests, type fetchPinnedPublicUrl } from './publicUrl.ts'
 import { renderedHeight } from './renderLimits.ts'
 import { LayerNotFoundError, layerBox, layerSvg } from './layerExport.ts'
 import {
@@ -188,16 +189,29 @@ export async function loadFramePage(frame: Frame, options?: PageOptions): Promis
   }
 }
 
-async function loadFrameInto(page: Page, frame: Frame): Promise<void> {
-  const assetOrigin = new URL(env.BETTER_AUTH_URL).origin
+/** The request rules of every page holding frame or library HTML. The app's
+ *  own uploads (/a/ on its public origin) come straight from storage: that
+ *  origin may not be reachable from the server at all (a tailnet-only name),
+ *  so nothing under it is fetched. Webfonts from Google Fonts go direct
+ *  (imports request the source design's families there); everything else
+ *  takes the public-network guard. `fetchUrl` stands in for the guard's
+ *  pinned fetch in tests. */
+export async function guardFramePageRequests(
+  page: Page,
+  options: { appOrigin?: string; fetchUrl?: typeof fetchPinnedPublicUrl } = {},
+): Promise<void> {
+  const appOrigin = new URL(options.appOrigin ?? env.BETTER_AUTH_URL).origin
   await guardPublicPageRequests(page, {
-    allowUrl: (url) =>
-      (url.origin === assetOrigin && url.pathname.startsWith('/a/')) ||
-      /* webfonts referenced by imported frames (imports request the
-         source design's families from Google Fonts) */
-      url.origin === 'https://fonts.googleapis.com' ||
-      url.origin === 'https://fonts.gstatic.com',
+    localResponse: (url) =>
+      url.origin === appOrigin && url.pathname.startsWith('/a/') ? servedAssetResponse(url.pathname) : undefined,
+    allowUrl: (url) => url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',
+    fetchUrl: options.fetchUrl,
   })
+}
+
+async function loadFrameInto(page: Page, frame: Frame): Promise<void> {
+  await guardFramePageRequests(page)
+  const assetOrigin = new URL(env.BETTER_AUTH_URL).origin
   await page.setViewport({
     width: Math.max(1, Math.round(frame.width)),
     /* A viewport does not need to span an entire imported landing page for
