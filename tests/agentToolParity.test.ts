@@ -30,6 +30,11 @@ const BY_CONTEXT = [
   'get_review', // a mark the resident claims arrives in the kickoff with its ink described (describeCommentAnchor)
   'list_canvases', // a resident run is scoped to its canvas
   'create_canvas',
+  'duplicate_canvas', // a copy is a new canvas; a resident run stays on the one it serves
+  'create_webhook', // a webhook reaches outside the canvas and mails its owner: only an agent the person connected sets one
+  'list_webhooks',
+  'test_webhook',
+  'delete_webhook',
   'get_profile',
   'get_usage', // the harness meters a resident run itself; the ledger is for the humans and connected agents
 ]
@@ -83,6 +88,12 @@ it('keeps the exception lists honest', async () => {
     expect(resident.has(name), `${name} is now a resident tool; drop it from the exceptions`).toBe(false)
   }
   for (const names of Object.values(EQUIVALENT)) for (const name of names) expect(resident.has(name)).toBe(true)
+})
+
+it('gives resident agents the canvas and export tools ported with agent quality', () => {
+  expect(RESIDENT_TOOL_NAMES).toEqual(
+    expect.arrayContaining(['update_canvas', 'set_canvas_thumbnail', 'create_components', 'export_layer']),
+  )
 })
 
 it('gives resident agents the prototype tools', () => {

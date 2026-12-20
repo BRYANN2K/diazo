@@ -14,6 +14,8 @@ export const webhooks: Catalog['webhooks'] = {
   eventCommentReplied: 'Uma resposta chega em uma conversa de comentários',
   eventCommentResolved: 'Uma conversa de comentários é resolvida',
   eventFrameCreated: 'Um frame é criado',
+  eventFrameUpdated: 'O design, o nome ou o tamanho de um frame muda',
+  eventReviewSent: 'Uma revisão Review Ink é enviada aos agentes',
   eventTaskCompleted: 'Um agente conclui um card do quadro',
   eventTaskFailed: 'Um agente falha em um card do quadro',
 
@@ -55,4 +57,8 @@ export const webhooks: Catalog['webhooks'] = {
   removeConfirmTitle: 'Remover o webhook de {host}?',
   rotateConfirmDescription: 'Entregas assinadas com o segredo antigo deixam de ser verificadas.',
   removeWebhook: 'Remover webhook',
+
+  madeByAgent: 'Adicionado por {agent} via MCP · só {canvas}',
+  scopedToCanvas: 'Só {canvas}',
+  canvasGone: 'um canvas que não existe mais',
 }

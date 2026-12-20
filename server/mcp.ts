@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import * as authSchema from './db/auth-schema.ts'
-import { canvasPages, framePageId, MAX_PAGE_NAME } from '../shared/pages.ts'
+import { canvasPages, framePageId, MAX_CANVAS_NAME, MAX_PAGE_NAME } from '../shared/pages.ts'
 import { liveFrameHtml, parseLiveUrl } from '../shared/liveFrame.ts'
 import { normalizePageBackground } from '../shared/pageBackground.ts'
 import { prototypeReport, prototypeUrl, setPrototypeStart } from './prototypeTools.ts'
@@ -29,6 +29,7 @@ import {
   TOKEN_TYPES,
   describeTokens,
   tokensBrief,
+  NO_TOKENS_BRIEF,
   tokensCss,
   tokensMarkdown,
   tokensTailwind,
@@ -70,7 +71,7 @@ import {
 } from './motionProTools.ts'
 import { checkScene, critiqueScene, sceneSnapshot } from './motionSnapshot.ts'
 import type { Direction, EffectInstance } from '../shared/motion.ts'
-import { canvasRole } from './access.ts'
+import { canvasRole, hasDurableCanvasAccess } from './access.ts'
 import { roleAllows, type CanvasRole } from '../shared/canvasRole.ts'
 import { isAgentKeySecret, verifyAgentKey } from './agentKeys.ts'
 import { touchMcpToken } from './mcpConnections.ts'
@@ -116,7 +117,7 @@ import {
   fitExportScale,
   parseExportScale,
 } from '../shared/exportScale.ts'
-import { DOOP_GUIDE, GUIDE_TOPICS } from './guide.ts'
+import { COMPOSE_CHECK, DOOP_GUIDE, GUIDE_TOPICS } from './guide.ts'
 import {
   describeInspiration,
   INSPIRATION_NO_MATCH_NOTE,
@@ -159,6 +160,10 @@ import {
 } from '../shared/agentFeedback.ts'
 import { catalogEntry, compactFrameHtml, findComponent, instancesIn } from './componentActions.ts'
 import { COMPONENT_TOOLS, componentWriteNotes, runComponentTool } from './componentTools.ts'
+import { existingStyle, existingStyleBrief } from './existingStyle.ts'
+import { registerWebhookTools } from './mcpWebhooks.ts'
+import { MAX_LAYER_SELECTOR_CHARS, layerExport } from './layerExport.ts'
+import { componentSystemPlan } from './reuseNotes.ts'
 import { readableReview, reviewBrief, reviewFrameStatuses, reviewImages, sentReviews } from './reviewBrief.ts'
 import { inkSummary, isMark, markNumbers, type MarkComment } from '../shared/reviewInk.ts'
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
@@ -180,7 +185,8 @@ You MUST call get_guide({ topic: "diazo-instructions" }) once before using other
 - Creating: create_frame, then stream the design with append_frame_html one complete section at a time (~1–4 KB chunks; start=true on the first, done=true on the last). Each chunk renders the moment it arrives — viewers watch you work.
 - Review: after every create or significant edit you MUST call get_frame_screenshot and fix what looks wrong before moving on.
 - Small edits: edit_frame_html (exact find/replace — the change morphs into the rendered frame in place). Full redesigns: set_frame_html or a new stream. Rename/move/resize: update_frame.
-- Components: anything reusable lives as a component (get_canvas lists them). Use it by writing <doop-use component="Button" label="Buy"></doop-use> in frame HTML, never by redrawing it: instances follow their main and read back in that short form. Repeating a block? create_component, then use that. Change every instance at once with update_component (guide → Components).
+- Order: tokens, then components, then screens. Before the first screen, create the canvas's tokens (create_tokens) and its component system: look in the design libraries first (search_library; list_components with libraries=true, then import_component), then create_components for the primitives and patterns still missing (Button, Input, nav, card, list row), and compose screens from them (guide → Before anything else).
+- Components: anything reusable lives as a component (get_canvas lists them). Use it by writing <doop-use component="Button" label="Buy"></doop-use> in frame HTML, never by redrawing it: instances follow their main and read back in that short form. A reusable piece the system lacks? create_component, then use that. Change every instance at once with update_component (guide → Components).
 - Clickable prototypes: wire screens with data-doop-on / data-doop-action attributes in frame HTML (guide → Prototypes), set the flow start with set_prototype_start, and check the wiring with get_prototype.
 - History: every replace and stream files the design it overwrote. list_frame_versions shows a frame's earlier states; restore_frame_version brings one back (HTML and size) when a human asks for the previous version or your rework turned out worse.
 - Images: real imagery makes designs. search_images finds stock photos (you SEE thumbnails and pick), search_icons finds 200k+ UI icons as hotlinkable SVGs, search_logos finds real company logos by brand name or domain — call it once per brand BEFORE writing any logo wall, integration row, press bar or testimonial, and never ship a placeholder tile, "LOGO" text or an invented wordmark in its place, list_backgrounds shows a page of curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly scenes) as thumbnails — browse it when a section wants atmosphere rather than defaulting to a flat CSS gradient, judge by eye whether one fits the frame, and draw your own when none does, upload_asset stores your own file (remote file → source_url; local file → local_file=true, returns a curl command) and returns a permanent URL; add place to also drop it onto the canvas as a free-standing image, as a person dragging a file in does. generate_image makes a new image from a prompt (a full-bleed hero background in the frame's exact palette, illustration, a product render, brand-specific hero art that stock cannot supply) and stores it as a permanent asset — reach for it when search_images cannot deliver the exact visual, or when the human asks for a generated image; it costs the human money or quota, so one considered prompt beats five drafts. Never inline images as data: URIs.
@@ -263,8 +269,13 @@ function withEscapeNote<T extends { content: { type: 'text' | 'image'; [k: strin
 }
 
 /** What a frame write could not do with components, and components it redrew by hand. */
-function withComponentNotes<T extends ToolContent>(result: T, frame: Frame): T {
-  for (const note of componentWriteNotes(frame)) result.content.push({ type: 'text' as const, text: note })
+function withComponentNotes<T extends ToolContent>(result: T, frame: Frame, options?: { review?: boolean }): T {
+  return withNotesFirst(result, componentWriteNotes(frame, options))
+}
+
+/** Notes right after the result's data, ahead of the generic nudges: they name the call to make. */
+function withNotesFirst<T extends ToolContent>(result: T, notes: string[]): T {
+  result.content.splice(1, 0, ...notes.map((note) => ({ type: 'text' as const, text: note })))
   return result
 }
 
@@ -728,6 +739,88 @@ export function buildMcpServer(
   )
 
   server.registerTool(
+    'update_canvas',
+    {
+      title: 'Rename a canvas',
+      description:
+        'Rename a canvas: the name on its tab, on Home and in get_canvas. Everyone viewing it sees the new name at once. Pages are renamed with set_canvas_pages, frames with update_frame.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        canvas_id: z.string(),
+        name: z.string().trim().min(1).max(MAX_CANVAS_NAME).describe('The new canvas name'),
+        agent_name: agentName,
+      },
+    },
+    async ({ canvas_id, name, agent_name }) => {
+      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
+      const actor = actorFrom(agent_name)
+      const canvas = actions.renameCanvas(canvas_id, name, actor)
+      if (!canvas) return noCanvas(canvas_id)
+      return withFeedback(text({ ok: true, id: canvas.id, name: canvas.name }), canvas_id, actor)
+    },
+  )
+
+  server.registerTool(
+    'set_canvas_thumbnail',
+    {
+      title: 'Set the canvas thumbnail',
+      description:
+        'Pick the frame people see for this canvas on Home and in search, as Figma\'s "Set as thumbnail" does: your strongest direction, the finished cover. Pass frame_id null to go back to the default, the most recently edited frame. get_canvas reports it as `thumbnailFrameId`.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        canvas_id: z.string(),
+        frame_id: z.string().nullable().describe('The frame to show, or null for the default'),
+        agent_name: agentName,
+      },
+    },
+    async ({ canvas_id, frame_id, agent_name }) => {
+      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
+      const actor = actorFrom(agent_name)
+      const saved = actions.setCanvasThumbnail(canvas_id, frame_id?.trim() || null, actor)
+      if (!saved) return err(`no frame ${frame_id} on canvas ${canvas_id}`)
+      return withFeedback(text({ ok: true, thumbnailFrameId: saved.thumbnailFrameId ?? null }), canvas_id, actor)
+    },
+  )
+
+  server.registerTool(
+    'duplicate_canvas',
+    {
+      title: 'Duplicate a canvas',
+      description:
+        'Copy a canvas to a new one: its pages, frames, components, tokens and guidelines, without its comments, collaborators or activity. The copy stays in the same workspace when this account is a member that may still add canvases, otherwise it lands in your personal space. Needs lasting access to the source (owner, invited, or workspace member): a share link is not enough. Only do this when the person you work for asked for it.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: {
+        canvas_id: z.string(),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_CANVAS_NAME)
+          .optional()
+          .describe('Name of the copy; default "<name> copy"'),
+        agent_name: agentName.optional(),
+      },
+    },
+    async ({ canvas_id, name }) => {
+      const source = canvasFor(canvas_id, 'view')
+      if (!source || !ownerId) return noCanvas(canvas_id)
+      if (!hasDurableCanvasAccess(ownerId, source))
+        return err(
+          'duplicating needs lasting access to the canvas (owner, invited, or workspace member); a share link is not enough',
+        )
+      const workspaceId = workspaces.copyWorkspaceFor(source, ownerId)
+      const copy = await store.duplicateCanvas(source.id, ownerId, owner ?? 'Agent', { name, workspaceId })
+      if (!copy) return noCanvas(canvas_id)
+      return text({
+        id: copy.id,
+        name: copy.name,
+        url: `/c/${copy.id}`,
+        ...(copy.workspaceId ? { workspace_id: copy.workspaceId } : {}),
+      })
+    },
+  )
+
+  server.registerTool(
     'get_canvas',
     {
       title: 'Get a canvas and its frames',
@@ -775,6 +868,8 @@ export function buildMcpServer(
       const library = fontsForCanvas(c)
       const tokens = store.getTokens(canvas_id)
       const tokenThemes = store.getTokenThemes(canvas_id)
+      /* a canvas that already has a look: what its frames share, so new work reuses it */
+      const established = existingStyle(c)
       /* design-synced canvases carry a flow map: real user navigation between
          the synced screens — context a redesign must respect */
       const flow = describeSyncFlow(await getSyncFlow(c), c.frames)
@@ -799,7 +894,8 @@ export function buildMcpServer(
           : []),
         ...(library.length ? [libraryBrief(library)] : []),
         webFontsBrief(),
-        ...(tokens.length ? [tokensBrief(tokens, tokenThemes)] : []),
+        ...(tokens.length ? [tokensBrief(tokens, tokenThemes)] : established ? [] : [NO_TOKENS_BRIEF]),
+        ...(established ? [existingStyleBrief(established, { tokens: tokens.length > 0 })] : []),
         ...(refs.length
           ? [
               'This canvas has pinned style references — exemplar designs humans marked as "more like this". Call get_reference on the relevant one and match its look (palette, type, spacing) in what you design.',
@@ -818,6 +914,7 @@ export function buildMcpServer(
             name: c.name,
             pages: canvasPages(c),
             frameStatuses: statusesForAgents(frameStatuses),
+            ...(store.thumbnailOf(c) ? { thumbnailFrameId: store.thumbnailOf(c) } : {}),
             frames: shown.map((f) => frameSummary(f, images.get(f.id))),
             guidelines: docs.map((d) => ({
               name: d.name,
@@ -840,6 +937,7 @@ export function buildMcpServer(
             webFonts: webFontFamilies(),
             ...(tokens.length ? { tokens: describeTokens(tokens) } : {}),
             ...(tokenThemes.length ? { tokenThemes } : {}),
+            ...(established ? { existingStyle: established } : {}),
             ...(flow.length ? { flow } : {}),
             ...(devTasks.length ? { dev_tasks: devTasks } : {}),
             ...(notes.length ? { note: notes.join(' ') } : {}),
@@ -1664,6 +1762,8 @@ export function buildMcpServer(
     (input) => tellDoopTeam('feedback', input),
   )
 
+  registerWebhookTools(server, { ownerId, canvasFor, noCanvas, arrive, text, err })
+
   server.registerTool(
     'set_canvas_pages',
     {
@@ -1801,7 +1901,8 @@ export function buildMcpServer(
          has no card either). The review screenshot after the stream is the
          first card the person sees. */
       description:
-        'Create a new frame on a canvas with an HTML design. A frame is a rectangular artboard that renders a full HTML document (no external network access needed). Put the styles of an element in its style attribute; a <style> block is for what an attribute cannot say (keyframes, states, pseudo-elements, media queries, the reset), and <script> is allowed. If x/y are omitted the frame is auto-placed to the right of existing frames. Everyone viewing the canvas sees it appear live. Use <doop-use> for anything get_canvas lists under components.',
+        'Create a new frame on a canvas with an HTML design. A frame is a rectangular artboard that renders a full HTML document (no external network access needed). Put the styles of an element in its style attribute; a <style> block is for what an attribute cannot say (keyframes, states, pseudo-elements, media queries, the reset), and <script> is allowed. If x/y are omitted the frame is auto-placed to the right of existing frames. Everyone viewing the canvas sees it appear live. Use <doop-use> for anything get_canvas lists under components. ' +
+        COMPOSE_CHECK,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -1823,14 +1924,18 @@ export function buildMcpServer(
       if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
       const frame = actions.createFrame(canvas_id, { name, pageId, html, x, y, width, height }, actorFrom(agent_name))
       if (!frame) return noCanvas(canvas_id)
+      const canvas = store.getCanvas(canvas_id)
       const result = withComponentNotes(
         withEscapeNote(
           frame.html.length > 0
             ? textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE)
-            : text({ ok: true, frame: frameSummary(frame) }),
+            : canvas
+              ? textWithNudge({ ok: true, frame: frameSummary(frame) }, componentSystemPlan(canvas))
+              : text({ ok: true, frame: frameSummary(frame) }),
           html,
         ),
         frame,
+        { review: frame.html.length > 0 },
       )
       return withGuidelinesNudge(
         withStatusNudge(withFeedback(result, canvas_id, actorFrom(agent_name)), canvas_id, actorFrom(agent_name)),
@@ -1940,7 +2045,8 @@ export function buildMcpServer(
       title: 'Replace a frame’s HTML',
       _meta: previewToolMeta('Redesigning the frame…', 'Frame redesigned'),
       description:
-        'Replace the HTML design of a frame in one shot. The change renders live for everyone viewing the canvas. For new or heavily reworked designs, prefer append_frame_html so viewers can watch the design stream in. Keep data-doop-* attributes on elements you carry over: comments and links point at data-doop-id, prototype wiring and locks ride on the others.',
+        'Replace the HTML design of a frame in one shot. The change renders live for everyone viewing the canvas. For new or heavily reworked designs, prefer append_frame_html so viewers can watch the design stream in. Keep data-doop-* attributes on elements you carry over: comments and links point at data-doop-id, prototype wiring and locks ride on the others. ' +
+        COMPOSE_CHECK,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       inputSchema: { frame_id: z.string(), html: z.string(), agent_name: agentName },
     },
@@ -1955,6 +2061,7 @@ export function buildMcpServer(
               withComponentNotes(
                 withEscapeNote(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), html),
                 frame,
+                { review: true },
               ),
               frame.canvasId,
               actorFrom(agent_name),
@@ -2959,6 +3066,43 @@ export function buildMcpServer(
   )
 
   server.registerTool(
+    'export_layer',
+    {
+      title: 'Export one layer of a frame',
+      description:
+        "Export ONE element (layer) of a frame as PNG, JPG or SVG: the frame's CURRENT design rendered whole, then cut to that element's box, so inherited styles and whatever paints behind it are in the picture (as Figma exports a layer). Returns public URLs that re-render when the frame changes. Name the element by element_id (its data-doop-id attribute, as get_frame shows it) or, when it has none, by selector (any CSS selector; the first match is used). The SVG is the rendered HTML inside a foreignObject, cropped to the box: it opens in any browser, it is not editable vector art. For the whole frame use export_frame.",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        frame_id: z.string(),
+        element_id: z.string().optional().describe("the element's data-doop-id; preferred, it survives edits"),
+        selector: z
+          .string()
+          .max(MAX_LAYER_SELECTOR_CHARS)
+          .optional()
+          .describe('a CSS selector for an element without a data-doop-id, e.g. "#pricing .card:nth-of-type(2)"'),
+        format: z.enum(['png', 'jpg', 'svg']).optional().describe('default png'),
+        quality: z.number().min(1).max(100).optional().describe('jpg only, default 90'),
+        scale: z
+          .number()
+          .min(MIN_EXPORT_SCALE)
+          .max(MAX_EXPORT_SCALE)
+          .optional()
+          .describe(`pixel density for png and jpg, default ${DEFAULT_EXPORT_SCALE}`),
+      },
+    },
+    ({ frame_id, element_id, selector, format, quality, scale }) => {
+      const f = frameFor(frame_id, 'view')
+      if (!f) return noFrame(frame_id)
+      if (!element_id === !selector) return err('pass exactly one of element_id or selector')
+      const ref = element_id ? { elementId: element_id } : { selector: selector ?? '' }
+      const result = layerExport(f, ref, { format, quality, scale })
+      if (!result.ok) return err(result.error)
+      const { ok: _ok, ...urls } = result
+      return text(urls)
+    },
+  )
+
+  server.registerTool(
     'upload_asset',
     {
       title: 'Upload an image asset',
@@ -3925,7 +4069,8 @@ export function buildMcpServer(
     {
       title: 'Stream HTML into a frame',
       description:
-        'Stream a design into a frame section by section — every chunk renders for viewers the moment it arrives, so they watch the design build up live. Prefer this over set_frame_html when creating or reworking a whole design. Send the HTML in document order, ONE complete section per call (head+styles first, then the hero, then each following section), roughly 1–4 KB per chunk. Set start=true on the FIRST chunk (replaces any existing content and shows a live "designing…" badge) and done=true on the LAST chunk. End chunks at element boundaries — partial HTML is healed, but a complete section paints cleanly. When reworking, keep data-doop-* attributes on elements you carry over (comments and links point at data-doop-id).',
+        'Stream a design into a frame section by section — every chunk renders for viewers the moment it arrives, so they watch the design build up live. Prefer this over set_frame_html when creating or reworking a whole design. Send the HTML in document order, ONE complete section per call (head+styles first, then the hero, then each following section), roughly 1–4 KB per chunk. Set start=true on the FIRST chunk (replaces any existing content and shows a live "designing…" badge) and done=true on the LAST chunk. End chunks at element boundaries — partial HTML is healed, but a complete section paints cleanly. When reworking, keep data-doop-* attributes on elements you carry over (comments and links point at data-doop-id). ' +
+        COMPOSE_CHECK,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         frame_id: z.string(),
@@ -3948,6 +4093,7 @@ export function buildMcpServer(
               `Stream complete. ${REVIEW_NUDGE}`,
             ),
             frame,
+            { review: true },
           )
         : text({ ok: true, streaming: true, htmlBytes: frame.html.length })
       /* nudge only on the first chunk — mid-stream results should stay lean.

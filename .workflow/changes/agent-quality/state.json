@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "agent-quality",
+  "target": "agent-quality",
+  "extensions": ["frontend-engineering", "backend-engineering"],
+  "target_before": null,
+  "created_at": "2026-12-20T12:30:00+00:00",
+  "phase": "applied",
+  "updated_at": "2026-12-20T14:30:00+00:00",
+  "approval": null,
+  "contract_source": "Orca dispatch ctx_2c36b1c4b1fb (task task_930d1e12c6bd): criteria AC-1..AC-9 as given by the coordinator; owner approval not recorded here",
+  "base_head": "dd2747f3305511a6aec228ddb58d48b4bf1ae959"
+}

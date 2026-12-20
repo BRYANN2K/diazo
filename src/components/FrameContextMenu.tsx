@@ -1,6 +1,6 @@
 import { useRef, useState, type MutableRefObject } from 'react'
 import type { Frame } from '../../shared/types'
-import { errorMessage } from '../lib/api'
+import { api, errorMessage } from '../lib/api'
 import { copyFrames, duplicateFrames, hasFrameClip, pasteFrameAtScreen } from '../lib/frameClipboard'
 import { cutWith, writeCanvasClipboard } from '../lib/canvasClipboard'
 import { copyFramePng } from '../lib/frameExport'
@@ -21,6 +21,20 @@ import { MenuHint } from './ui/menu'
 import { DriftModal } from './DriftModal'
 import { FrameExportModal } from './FrameExportModal'
 import { FrameHistoryModal } from './FrameHistoryModal'
+
+/** "Set as thumbnail" (or back to the default): shown at once, put back if the save fails. */
+async function setThumbnail(frame: Frame, picked: boolean) {
+  const s = useStore.getState()
+  const before = s.canvas?.thumbnailFrameId ?? null
+  const next = picked ? frame.id : null
+  s.setThumbnailLocal(next)
+  try {
+    await api.setCanvasThumbnail(frame.canvasId, next)
+  } catch (err) {
+    if ((useStore.getState().canvas?.thumbnailFrameId ?? null) === next) useStore.getState().setThumbnailLocal(before)
+    s.pushNotice(errorMessage(err, translate('stage.thumbnailFailed')))
+  }
+}
 
 async function copyImageUrl(frame: Frame) {
   const notify = useStore.getState().pushNotice
@@ -55,6 +69,7 @@ export function FrameContextMenu({
   const selectedIds = useStore((s) => s.selectedIds)
   /* a view or comment link keeps the items that only read the frame */
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
+  const isThumbnail = useStore((s) => s.canvas?.thumbnailFrameId === frame.id)
   const groupIds = selectedIds.includes(frame.id) ? selectedIds : [frame.id]
   const groupSize = groupIds.length
   const pendingSave = useFrameSaves((s) => groupIds.some((id) => !!s.pending[id]))
@@ -184,6 +199,11 @@ export function FrameContextMenu({
         <ContextMenuItem onSelect={() => void copyImageUrl(frame)}>{t('stage.copyImageUrl')}</ContextMenuItem>
         <ContextMenuItem onSelect={() => setExportFrames(groupFrames())}>{t('stage.exportEllipsis')}</ContextMenuItem>
         <ContextMenuItem onSelect={() => setHistoryOpen(true)}>{t('stage.versionHistory')}</ContextMenuItem>
+        {!readOnly && groupSize === 1 && (
+          <ContextMenuItem onSelect={() => void setThumbnail(frame, !isThumbnail)}>
+            {isThumbnail ? t('stage.removeThumbnail') : t('stage.setAsThumbnail')}
+          </ContextMenuItem>
+        )}
         {liveUrl && (
           <>
             <ContextMenuSeparator />

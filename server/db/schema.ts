@@ -118,6 +118,10 @@ export const canvases = pgTable('canvases', {
   /** the shared workspace this canvas lives in; null = the owner's personal
    *  space. Every workspace member can open a workspace canvas. */
   workspaceId: text('workspace_id'),
+  /** the frame a person or agent picked as the canvas's preview on Home and in
+   *  search ("Set as thumbnail"); null = none picked, the most recently edited
+   *  frame stands in */
+  thumbnailFrameId: text('thumbnail_frame_id'),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
@@ -1022,6 +1026,11 @@ export const webhooks = pgTable(
     lastError: text('last_error'),
     /** consecutive failed deliveries; the hook pauses itself past a ceiling */
     failures: integer('failures').notNull().default(0),
+    /** null = every canvas the owner can reach (made in Settings); set = only
+     *  this canvas's events (every hook an agent makes over MCP) */
+    canvasId: text('canvas_id'),
+    /** the agent_name of the MCP agent that made it; null when a person did */
+    createdByAgent: text('created_by_agent'),
   },
   (t) => [index('webhooks_user_idx').on(t.userId)],
 )

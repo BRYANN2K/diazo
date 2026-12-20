@@ -11,6 +11,9 @@ export const inspector = {
   groupExport: 'Export',
   groupMemory: 'Memory',
   exportImageTitle: 'Download the frame at the scale and format picked above',
+  exportLayerTitle:
+    'Download this layer at the scale and format picked above, cut from its frame as the canvas shows it',
+  exportLayer: 'Export {name}',
   copyPngTitle: 'Copy the image ({scale}) to paste anywhere',
   copyPng: 'Copy as PNG',
   copyImageUrlTitle:

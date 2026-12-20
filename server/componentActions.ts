@@ -1,5 +1,5 @@
 import { parse, parseFragment, serializeOuter, type DefaultTreeAdapterTypes as Tree } from 'parse5'
-import { canvasPages } from '../shared/pages.ts'
+import { canvasPages, COMPONENTS_PAGE } from '../shared/pages.ts'
 import {
   BIND_ATTR,
   COMPONENT_ATTR,
@@ -65,8 +65,6 @@ import { store } from './store.ts'
 export class ComponentError extends Error {}
 
 type Element = Tree.Element
-
-const COMPONENTS_PAGE = 'Components'
 
 function fail(message: string): never {
   throw new ComponentError(message)
@@ -934,18 +932,21 @@ function suggestedName(el: Element): string {
 }
 
 /** Repeated structures on a canvas, largest payoff first: what an agent or a person
- *  should turn into components, typically in a canvas that grew without any. */
-export function findComponentCandidates(canvas: Canvas, limit = 12) {
+ *  should turn into components, typically in a canvas that grew without any. Groups
+ *  under `minOccurrences`, or spread over fewer than `minFrames` frames, never hide the
+ *  repeats inside them. */
+export function findComponentCandidates(canvas: Canvas, limit = 12, minOccurrences = 2, minFrames = 1) {
   const { shapes, sizes } = collectShapes(canvas)
   const groups = [...shapes]
-    .filter(([, occurrences]) => occurrences.length >= 2)
+    .filter(([, occurrences]) => occurrences.length >= minOccurrences)
     .map(([shape, occurrences]) => ({ shape, occurrences, size: sizes.get(occurrences[0]!.el) ?? 1 }))
     .sort((a, b) => b.size * b.occurrences.length - a.size * a.occurrences.length)
   const covered = new Set<Element>()
   const candidates: ReturnType<typeof describeCandidate>[] = []
   for (const group of groups) {
     const fresh = group.occurrences.filter((occurrence) => !covered.has(occurrence.el))
-    if (fresh.length < 2) continue
+    if (fresh.length < minOccurrences) continue
+    if (new Set(fresh.map((occurrence) => occurrence.frame.id)).size < minFrames) continue
     /* everything inside a repeated block is repeated as well: the block is the finding */
     for (const occurrence of fresh) markCovered(occurrence.el, covered)
     candidates.push(describeCandidate(group.shape, fresh, group.size))

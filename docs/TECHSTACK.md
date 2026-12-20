@@ -397,7 +397,17 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `copyElementPng`): the frame is rendered whole and cut to the element's live box
   (`doop:inspect` rect, `clipToFrame`, the raster's `clip` option), so every style it inherits
   and whatever paints behind it stay in the picture; a server render is cropped here the same
-  way (`cropRaster`), and a frame off screen says so. Tests: `frameRaster.test.ts`,
+  way (`cropRaster`), and a frame off screen says so. The element panel's Design tab ends with the
+  same Export section (`LayerExportSection.tsx`: the shared scale and format, "Export <layer>",
+  Copy as PNG). Agents export a layer with `export_layer` (MCP and the resident,
+  `server/layerExport.ts`), named by `element_id` (its `data-doop-id`) or a CSS `selector`: PNG and
+  JPG are `/i/<frameId>.<png|jpg>?scale=&element=` (or `&selector=`), the frame rendered whole and
+  screenshotted to the first match's box clipped to the frame (`layer` in `renderFrame`, with its
+  own pixel budget so a layer low on a tall frame still renders); SVG is `/i/<frameId>.svg?element=`,
+  the rendered document serialized into a `foreignObject` and cropped by `viewBox`
+  (`renderLayerSvg`). A missing, invalid or empty match is a 404; `/i/<id>.svg` without a layer is
+  a 404 too. Tests: `layerExport.test.ts`, `layerExportHttp.test.ts`,
+  `layerExportSection.test.tsx`. Tests: `frameRaster.test.ts`,
   `frameRasterBrowser.test.ts` (pixels in Chromium, the live runtime included),
   `frameExport.test.ts`. Scale and format (`shared/exportScale.ts`, `src/lib/exportSettings.ts`,
   `ExportOptions.tsx`): the Inspector's Export group and the Export… dialog (frames, and elements
@@ -1374,3 +1384,43 @@ Contract and limitations: [speech-api.md](speech-api.md). Tests:
 and `tests/agentRunners.test.ts`. The desktop engine worker, installer, model
 release manifests and actual sidecar remain pending. No speech engine is
 bundled or downloaded by this change.
+
+## Agent quality (ported from doop)
+
+Ports of upstream doop #515, #501, #573, #716, #509, #658, #547 and the canvas thumbnail, built on
+Diazo's own systems. Migration `0085_agent_quality` adds `canvases.thumbnail_frame_id`,
+`webhooks.canvas_id` and `webhooks.created_by_agent` (all nullable).
+
+- Existing style (`server/existingStyle.ts`): with two or more of the user's frames loaded (demo
+  frames and the Components page left out), `get_canvas` and the resident kickoff carry the
+  colours and fonts they share (only while the canvas has no tokens) and the blocks two or more
+  frames repeat (`findComponentCandidates` with a frame threshold, skipped over 2 MB of HTML).
+  `existingStyleBrief` tells the agent to make tokens and components from them and leave the
+  frames alone. Tests: `existingStyle.test.ts`.
+- Reuse notes (`server/reuseNotes.ts`): whole-frame writes (`create_frame`, `set_frame_html`, a
+  finished stream, the resident's rewrites) answer with REUSE, TOKENS and COMPONENT SYSTEM notes;
+  component writes with the repeats inside a main. The guide opens with `SYSTEM_FIRST` (tokens,
+  then components from the design libraries first, then screens) and every whole-frame tool
+  description carries `COMPOSE_CHECK`. `create_components` makes up to 12 in order and refuses an
+  entry that nests a missing one before anything is made. Tests: `reuseNotes.test.ts`,
+  `componentSystemGuidance.test.ts`, `componentTools.test.ts`.
+- Agent webhooks (`server/mcpWebhooks.ts` over `server/webhooks.ts`): `create_webhook`,
+  `list_webhooks`, `test_webhook` and `delete_webhook` reach only hooks scoped to the canvas named
+  (`canvas_id`, `created_by_agent`), three per canvas, for an account with durable access (not a
+  share link); the owner is emailed. Delivery reuses the signing, address screening and retries;
+  `frame.updated` is debounced per frame (`FRAME_UPDATE_QUIET_MS`) and re-reads the frame, and
+  `review.sent` carries the review and its marks. Tests: `mcpWebhooks.test.ts`,
+  `webhooks.test.ts`, `frameUpdatedEvents.test.ts`, `reviewTools.test.ts`.
+- Canvas thumbnail: `PUT /api/canvases/:id/thumbnail`, the frame menu's "Set as thumbnail" and
+  `set_canvas_thumbnail` (MCP and resident) store `thumbnailFrameId`; `store.previewFrameOf` serves
+  it as Home's `previewFrameId` while the frame exists, else the most recently touched frame. A
+  canvas copy keeps it. Tests: `canvasThumbnail.server.test.ts`, `canvasThumbnailMcp.test.ts`.
+- Follow an agent (`src/lib/follow.ts`, `Stage.tsx`): every face in the presence stack is a
+  toggle. An agent is followed to the frame it works on (`agentFollowFrame`, by `locatePresence`),
+  onto its page first, and again when that frame changes, moves or widens (not as a stream makes it
+  taller). Idle agents leave the roster and return as the same `agent:<name>` clientId, so the
+  follow outlives that (`followedAgent`) and ends on a camera move of our own, Esc, the pill's ✕ or
+  another canvas. Tests: `follow.test.ts`.
+- Canvas tools: `update_canvas` (MCP and resident, 1–100 characters, no broadcast when unchanged)
+  and `duplicate_canvas` (MCP, durable access, the same copy as the REST route). Tests:
+  `mcp-tools.test.ts`, `residentPageTools.test.ts`, `agentToolParity.test.ts`.

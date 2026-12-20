@@ -68,6 +68,7 @@ import { api } from '../lib/api'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BracesIcon, PlusIcon } from './ui/icons'
 import type { FieldToken } from './ui/property-field'
+import { LayerExportSection } from './LayerExportSection'
 import {
   AlignCenterIcon,
   AlignJustifyIcon,
@@ -312,6 +313,7 @@ export function ElementPanel({
             ) : (
               <Waiting hasText={hasText} />
             )}
+            <LayerExportSection frame={frame} target={{ selector, name: name ?? 'element' }} />
           </PanelBody>
         </PanelTabPanel>
         <PanelTabPanel value="html">
