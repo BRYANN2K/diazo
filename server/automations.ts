@@ -2,6 +2,7 @@ import express from 'express'
 import { and, desc, eq, inArray, isNotNull, lte, ne } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from './db/index.ts'
+import { approvalCategory } from '../shared/frameStatuses.ts'
 import { automationApprovals, automationRuns, automations, tasks } from './db/schema.ts'
 import { store } from './store.ts'
 import * as actions from './actions.ts'
@@ -323,7 +324,8 @@ function sourceIsCurrent(source: ApprovedSource): boolean {
   const frame = store.getFrame(source.id)
   return (
     frame?.canvasId === source.canvasId &&
-    frame.approval?.status === 'ready_for_dev' &&
+    !!frame.approval &&
+    approvalCategory(frame.approval) === 'approved' &&
     frame.approval.approvedAt === source.approval.approvedAt &&
     frame.approval.approvedFrameUpdatedAt === source.approval.approvedFrameUpdatedAt
   )
@@ -569,8 +571,10 @@ export async function runAutomation(
         .where(eq(automationApprovals.automationId, id))
       const handled = new Set(receipts.map((receipt) => `${receipt.frameId}:${receipt.approvedAt}`))
       for (const frame of canvas.frames) {
+        /* an approval workflow fires on sign-off (the approved category), not on a move to done */
         if (
-          frame.approval?.status !== 'ready_for_dev' ||
+          !frame.approval ||
+          approvalCategory(frame.approval) !== 'approved' ||
           (opts.approved && frame.approval.approvedAt < row.approvalSince)
         )
           continue

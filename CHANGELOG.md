@@ -23,6 +23,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ### Added
 
+- Frame statuses: each workspace lists its own (Draft, Changes requested, Ready for review, Approved and Implemented by default), shown above every frame and picked in the Inspector. Sending a review moves frames with a red mark to Changes requested; resolving their last mark moves them to Ready for review. Only a person approves.
+- `diazo wait` blocks until a review is sent or a comment for an agent arrives on the linked canvas, then prints its id and a one-line summary (`--json` for the whole payload, `--timeout` to give up).
+- Frame checks report layout problems at the frame's own size: content past its edge, text cut off, and text or controls overlapping.
+- Agents read frame statuses in `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` when a person asks.
 - Review Ink: draw on frames with the Mark tool (key M) in red (fix), green (keep) or blue (idea), add a note to each numbered mark, check the list in the review panel and send the review to your agents in one go. Agents read it with `get_review`: each mark, the elements under it and pictures of the ink.
 - Design libraries: turn a canvas into a library with rules, then browse it in a gallery (`/libraries`, `/l/<id>`), search it from ⌘F and the Layers panel's Library tab, and insert an item into a frame as a linked block that offers updates.
 - Library imports with a dry run, a lint gate and token mapping, an inbox for review, public libraries on the Community page, and item thumbnails rendered in the background.

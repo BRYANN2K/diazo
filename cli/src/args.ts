@@ -13,6 +13,11 @@ export interface Flags {
   output?: string
   frame?: string
   limit?: number
+  /** wait: seconds before giving up (0 = no limit) */
+  timeout?: number
+  /** wait: seconds between two looks at the canvas */
+  interval?: number
+  json: boolean
   all: boolean
   yes: boolean
   force: boolean
@@ -33,6 +38,7 @@ const COMMANDS: Record<string, [number, number]> = {
   find: [1, 1],
   pull: [1, 1],
   push: [1, 1],
+  wait: [0, 0],
   'mcp install': [0, 3],
 }
 
@@ -51,6 +57,9 @@ export function parseInvocation(argv: string[]): Invocation {
     output: values.output,
     frame: values.frame,
     limit: values.limit === undefined ? undefined : parseLimit(values.limit),
+    timeout: values.timeout === undefined ? undefined : parseSeconds(values.timeout, 'timeout', 0),
+    interval: values.interval === undefined ? undefined : parseSeconds(values.interval, 'interval', 1),
+    json: values.json ?? false,
     all: values.all ?? false,
     yes: values.yes ?? false,
     force: values.force ?? false,
@@ -81,6 +90,9 @@ function parse(argv: string[]) {
       output: { type: 'string', short: 'o' },
       frame: { type: 'string', short: 'f' },
       limit: { type: 'string', short: 'n' },
+      timeout: { type: 'string', short: 't' },
+      interval: { type: 'string' },
+      json: { type: 'boolean' },
       all: { type: 'boolean', short: 'a' },
       yes: { type: 'boolean', short: 'y' },
       force: { type: 'boolean' },
@@ -95,6 +107,14 @@ function parse(argv: string[]) {
 function parseLimit(raw: string): number {
   const n = Number(raw)
   if (!Number.isInteger(n) || n < 1 || n > 500) throw new UsageError('--limit takes a whole number from 1 to 500')
+  return n
+}
+
+/** A number of seconds, at least `min`; `--timeout 0` waits without limit. */
+function parseSeconds(raw: string, flag: string, min: number): number {
+  const n = Number(raw)
+  if (!/^\d+(\.\d+)?$/.test(raw.trim()) || !Number.isFinite(n) || n < min)
+    throw new UsageError(`--${flag} takes a number of seconds${min > 0 ? ` (at least ${min})` : ''}, got "${raw}"`)
   return n
 }
 
@@ -127,6 +147,8 @@ Usage
   diazo find <query>          Search the linked canvas (--all: every canvas)
   diazo pull <frame>          Write a frame's HTML to a file (-o file)
   diazo push <file>           Replace the frame's HTML with the file, after a check
+  diazo wait                  Block until a person sends a review (or a comment for
+                              an agent) on the linked canvas, print it and exit
   diazo mcp install [client…] Add Diazo's MCP server to claude, codex and devin
   diazo config                Show the server URL and where the agent key comes from
 
@@ -136,11 +158,17 @@ Options
   -o, --output     File for pull
   -f, --frame      Frame id for push when the file is not in .diazo.json
   -n, --limit      Max search hits (1-500)
+  -t, --timeout    wait: give up after this many seconds (default 1800, 0 = never)
+  --interval       wait: seconds between two looks (default 3)
+  --json           wait: print the review or comments as JSON
   -a, --all        find across every canvas you can open
   -y, --yes        Do not ask for confirmation
   --force          push over a frame changed since the pull
   --dry-run        mcp install: show the diffs, write nothing
   --match-case     Case-sensitive find
+
+Exit codes
+  0 done, 1 failed, 2 bad usage, 3 wait timed out
 
 Auth
   An agent key (Settings -> Agent keys) from DOOP_AGENT_KEY or the "agentKey"

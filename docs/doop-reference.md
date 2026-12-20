@@ -243,29 +243,43 @@ based on sibling positions can change when the HTML is restructured.
 
 ## Approve screens for development
 
-Select a frame and turn on **Development → Mark as approved** in the inspector,
-or right-click one or more frames and choose **Mark ready for dev**. A green badge
-appears above the screen and in Layers. Hover the toggle row or a badge to see
-who approved it and when. Turn the toggle off to move an approved screen back to draft.
+Every frame has a **status**. A workspace lists its own statuses; each one belongs to a fixed
+**category**: `draft`, `review`, `approved` or `done`. The default list is Draft and Changes
+requested (draft), Ready for review (review), Approved (approved) and Implemented (done).
+Approved and done count as sign-off. Older data reads as before: `ready_for_dev` is Approved and
+`needs_review` is Ready for review, with no manual step.
 
-Changing the HTML or frame dimensions switches an approved screen to **Needs review**;
-review it and turn **Mark as approved** on again. Moving, renaming, hiding, locking, or moving
-between pages keeps approval. Copies start as drafts. An approval checks the frame
-revision so a concurrent edit cannot accidentally be approved, and waits for live
-design streams to finish.
+Select a frame and pick a status under **Development → Status** in the inspector, or turn on
+**Mark as approved**; right-click one or more frames and choose **Mark ready for dev** to approve
+them together. The status shows above the screen and in Layers. Hover the toggle row or a badge to
+see who set it and when.
 
-Agents can read `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`) and
-`approval` attribution in `get_canvas` and `get_frame`. Call
-`get_canvas({ canvas_id, approval_status: "ready_for_dev" })` to find approved
-screens, then re-read `get_frame` before implementing. Only `ready_for_dev` is
-current sign-off. Approval is set by people in the app. In **Automations**, choose
-**Designs are approved** to run a workflow when frames on a selected canvas become
-ready for dev. Without an enabled workflow, approval only records sign-off.
+Changing the HTML or frame dimensions moves a signed-off screen to **Ready for review**, marked
+**Needs review**; review it and approve it again. Moving, renaming, hiding, locking, or moving
+between pages keeps the status. Copies start as drafts. A sign-off checks the frame revision so a
+concurrent edit cannot accidentally be approved, and waits for live design streams to finish.
 
-The REST equivalent is `PUT /api/frames/:id/approval` with
-`{ status: "ready_for_dev" | "draft", expectedUpdatedAt }`. The signed-in user's
-identity supplies the attribution; the endpoint uses the same canvas access rules
-as editing and returns `409` when the reviewed revision is stale.
+Review ink moves statuses on its own, never to sign-off. Sending a review moves each frame with a
+red (fix) mark to **Changes requested**. Resolving the last open mark on a frame in a draft status
+moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
+person asked.
+
+Agents read `status`, `statusCategory`, `approvalStatus` (`draft`, `ready_for_dev`,
+`needs_review`) and `approval` attribution in `get_canvas` and `get_frame`; `get_canvas` also lists
+the canvas's `frameStatuses`, and `get_review` lists each marked frame's status and open marks.
+Call `get_canvas({ canvas_id, status: "approved" })` (a status id, name or category) or
+`get_canvas({ canvas_id, approval_status: "ready_for_dev" })` to find approved screens, then
+re-read `get_frame` before implementing. `set_frame_approval({ frame_id, status })` sets a status,
+only when a person asks for it. In **Automations**, choose **Designs are approved** to run a
+workflow when frames on a selected canvas reach the approved category. Without an enabled
+workflow, a status only records progress.
+
+The REST equivalent is `PUT /api/frames/:id/approval` with `{ statusId, expectedUpdatedAt }` (or
+the older `{ status: "ready_for_dev" | "draft", expectedUpdatedAt }`). The signed-in user's
+identity supplies the attribution; the endpoint uses the same canvas access rules as editing and
+returns `409` when the reviewed revision is stale. A workspace admin replaces the list with
+`PUT /api/workspaces/:id/frame-statuses` and `{ statuses: [{ id, name, color, category }] }`
+(`null` restores the defaults; at most 20, at least one per category).
 
 ## Clickable prototypes
 

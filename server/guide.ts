@@ -321,6 +321,22 @@ Humans also review by drawing on frames with the Mark tool, then sending the who
 review at once. Each mark is a comment thread with ink on it; get_comments shows its
 \`ink\` summary and \`review_id\`, and drafts never reach you.
 
+The loop, start to finish:
+
+1. Wait: \`diazo wait\` (alias \`doop wait\`) in the linked project folder blocks until a
+   person sends a review (or leaves a comment for an agent), prints the review id and
+   exits. Run it as a background command and pick up when it returns.
+2. Read: get_review({ canvas_id, review_id, agent_name, claim: true }).
+3. Fix: change each frame as its marks say.
+4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
+   (content past the frame's edge, text cut off by its box, overlapping text or controls).
+5. Resolve: resolve_comment(commentId) for each mark you finished.
+
+Frame statuses follow the loop on their own: sending the review moved every frame with
+a red mark to Changes requested; once its last open mark is resolved the frame moves to
+Ready for review, for the person to look again. Never set Approved yourself: sign-off is
+the person's (set_frame_approval only when they ask).
+
 - Read it with get_review({ canvas_id, agent_name, claim: true }): the newest sent
   review with open marks, its open marks now claimed by you. You get a JSON brief, one
   entry per mark, a picture of each frame with the ink, and a close-up per mark.
@@ -333,8 +349,8 @@ review at once. Each mark is a comment thread with ink on it; get_comments shows
   in frame px), or an image region on a pasted screenshot. \`refs\` are other frames a
   stroke reached: "make it like this". If \`frameChanged\` is true, the frame was edited
   after the mark was drawn: check the target still exists.
-- For each mark: make the change, check it with get_frame_screenshot, then
-  resolve_comment(commentId). The review closes when every mark is resolved.
+- For each mark: make the change, check it with check_frame and get_frame_screenshot,
+  then resolve_comment(commentId). The review closes when every mark is resolved.
 - Blue, or any mark you cannot read with confidence: ask with
   reply_to_comment(commentId) before you change anything, and leave it open.
 
@@ -389,11 +405,15 @@ Viewers watch designs assemble live. Stream with append_frame_html:
 
 ## Frames and HTML
 
-- Human sign-off: get_canvas and get_frame expose approvalStatus (draft, ready_for_dev,
-  needs_review) and approval attribution. Filter get_canvas with approval_status="ready_for_dev"
-  to find approved screens, then re-read get_frame before implementing. HTML and size edits
-  invalidate sign-off; needs_review requires another human approval. Approval alone does not
-  assign an implementation job — follow the human's request.
+- Frame statuses and human sign-off: get_canvas lists the workspace's frameStatuses and
+  gives each frame a status (Draft, Changes requested, Ready for review, Approved,
+  Implemented by default), its statusCategory (draft, review, approved, done), the older
+  approvalStatus (draft, ready_for_dev, needs_review) and who set it. Filter get_canvas
+  with status="approved" to find approved screens, then re-read get_frame before
+  implementing. HTML and size edits move a signed-off frame back to review; it needs
+  another human approval. Approval alone does not assign an implementation job — follow
+  the human's request. When a human asks you to change a frame's status, set_frame_approval
+  does it in their name; never sign off your own work unasked.
 - A frame renders a complete HTML document in a sandboxed iframe. <style> and <script>
   work; Google Fonts via <link> work.
 ${FRAME_STYLES}

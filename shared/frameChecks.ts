@@ -12,13 +12,27 @@
  * own width; these checks answer the questions one rendering cannot — does
  * the layout survive a phone, are the controls touchable, does a keyboard
  * user see where focus is.
+ *
+ * One more pass lays the frame out at its own size (width × height), the box
+ * people see on the canvas, and reports what a reviewer would flag there:
+ * content past the frame's edge (FC-OFF-FRAME), text its box cuts off
+ * (FC-CLIP) and text or controls on top of each other (FC-OVERLAP), each
+ * measured on what clipping ancestors leave visible.
  */
 import { contrastRatio, cssColorToRgba } from './slopRules.ts'
 
 export type FrameCheckSeverity = 'error' | 'warning'
 
 export type FrameCheckRuleId =
-  'FC-OVERFLOW' | 'FC-CLIP' | 'FC-TAP' | 'FC-CONTRAST' | 'FC-FOCUS-VISIBLE' | 'FC-TAB-ORDER' | 'FC-TAB-REACH'
+  | 'FC-OVERFLOW'
+  | 'FC-CLIP'
+  | 'FC-TAP'
+  | 'FC-CONTRAST'
+  | 'FC-FOCUS-VISIBLE'
+  | 'FC-TAB-ORDER'
+  | 'FC-TAB-REACH'
+  | 'FC-OFF-FRAME'
+  | 'FC-OVERLAP'
 
 export interface FrameCheckRule {
   id: FrameCheckRuleId
@@ -34,6 +48,8 @@ export const FRAME_CHECK_RULES: FrameCheckRule[] = [
   { id: 'FC-FOCUS-VISIBLE', severity: 'error', title: 'No visible keyboard focus' },
   { id: 'FC-TAB-ORDER', severity: 'warning', title: 'Tab order' },
   { id: 'FC-TAB-REACH', severity: 'warning', title: 'Unreachable by keyboard' },
+  { id: 'FC-OFF-FRAME', severity: 'error', title: 'Content past the frame edge' },
+  { id: 'FC-OVERLAP', severity: 'warning', title: 'Overlapping text or controls' },
 ]
 
 /** The widths every frame is laid out at: phone, tablet, desktop. */
@@ -57,7 +73,7 @@ export const TAP_TARGET_MIN_PX = 44
 export const FOCUS_AUDIT_WIDTH = 1440
 
 /** Bump when check behaviour changes, so stale results are recognizable. */
-export const FRAME_CHECKS_VERSION = 1
+export const FRAME_CHECKS_VERSION = 2
 
 export interface FrameCheckIssue {
   ruleId: FrameCheckRuleId
@@ -102,6 +118,9 @@ export interface FrameChecks {
   version: number
   /** an element walk hit its cap — a very large document may not be fully checked */
   truncated?: boolean
+  /** the frame's own size, where the layout pass ran (FC-OFF-FRAME,
+   *  FC-OVERLAP); unset when it did not run */
+  layout?: { width: number; height: number; problems: number }
 }
 
 /* ---- what the collector measures at one width ---- */
@@ -138,6 +157,42 @@ export interface ViewportSnapshot {
   scrollWidth: number
   elements: CheckElement[]
   truncated?: boolean
+}
+
+/* ---- what the layout pass measures at the frame's own size ---- */
+
+/** An element as a layout problem names it. */
+export interface LayoutElement {
+  selector: string
+  elementId?: string
+  tag: string
+  label?: string
+}
+
+export interface LayoutProblem extends LayoutElement {
+  /** off-frame: past the frame's edge, where the canvas cuts it off; clipped:
+   *  text its own box cuts off (overflow hidden, an ellipsis); overlap: two
+   *  pieces of text or controls on top of each other */
+  type: 'off-frame' | 'clipped' | 'overlap'
+  /** what is visible of it, in frame px */
+  rect: CheckRect
+  /** off-frame: px past each edge it runs over */
+  past?: { left?: number; right?: number; bottom?: number }
+  /** off-frame below the frame's height: how many elements run there (this one is the topmost) */
+  below?: number
+  /** clipped: the box ends its text with an ellipsis */
+  ellipsis?: boolean
+  /** overlap: the element on top of it, and the size of the overlap */
+  other?: LayoutElement
+  overlap?: { w: number; h: number }
+}
+
+export interface LayoutSnapshot {
+  width: number
+  height: number
+  problems: LayoutProblem[]
+  /** problems found, past the ones kept */
+  problemCount: number
 }
 
 /* ---- what the keyboard walk records ---- */
@@ -233,6 +288,8 @@ interface Draft {
   elementId?: string
   selector?: string
   detail?: string
+  /** what makes two findings one issue; default the selector (or the message) */
+  key?: string
 }
 
 /** Merge per-width findings: the same rule on the same element is one issue
@@ -242,7 +299,7 @@ function merge(drafts: Draft[]): FrameCheckIssue[] {
   const perRule = new Map<string, number>()
   const out: FrameCheckIssue[] = []
   for (const d of drafts) {
-    const key = `${d.ruleId}|${d.selector ?? d.message}`
+    const key = `${d.ruleId}|${d.key ?? d.selector ?? d.message}`
     const existing = byKey.get(key)
     if (existing) {
       if (d.width !== undefined && !existing.widths.includes(d.width)) existing.widths.push(d.width)
@@ -339,6 +396,53 @@ export function checkViewport(snap: ViewportSnapshot): Draft[] {
   return drafts
 }
 
+/** Findings of the layout pass at the frame's own size. */
+export function checkLayout(snap: LayoutSnapshot): Draft[] {
+  const width = snap.width
+  return snap.problems.map((p): Draft => {
+    const at = { width, selector: p.selector, ...(p.elementId ? { elementId: p.elementId } : {}) }
+    if (p.type === 'overlap' && p.other) {
+      const size = `${Math.round(p.overlap?.w ?? 0)}×${Math.round(p.overlap?.h ?? 0)}px`
+      return {
+        ruleId: 'FC-OVERLAP',
+        message: `${named(p)} overlaps ${named(p.other)} by ${size}`,
+        detail: `with ${p.other.selector}`,
+        key: `${p.selector}|${p.other.selector}`,
+        ...at,
+      }
+    }
+    if (p.type === 'clipped') {
+      return {
+        ruleId: 'FC-CLIP',
+        message: p.ellipsis
+          ? `${named(p)} text is cut off with an ellipsis at the frame's size`
+          : `${named(p)} text is cut off by its box at the frame's size`,
+        detail: `${width}×${snap.height}`,
+        ...at,
+      }
+    }
+    if (p.below !== undefined) {
+      const px = Math.round(p.past?.bottom ?? 0)
+      return {
+        ruleId: 'FC-OFF-FRAME',
+        message: `content runs ${px}px below the frame's ${snap.height}px height (${p.below} element${p.below === 1 ? '' : 's'}, from ${named(p)} down): raise the frame's height or shorten the content`,
+        detail: `${px}px below`,
+        key: 'below',
+        ...at,
+      }
+    }
+    const sides = (['left', 'right'] as const)
+      .filter((side) => (p.past?.[side] ?? 0) > 0)
+      .map((side) => `${Math.round(p.past?.[side] ?? 0)}px past the frame's ${side} edge`)
+    return {
+      ruleId: 'FC-OFF-FRAME',
+      message: `${named(p)} runs ${sides.join(' and ')}`,
+      detail: sides.join(', '),
+      ...at,
+    }
+  })
+}
+
 /** Findings of the keyboard walk. */
 export function checkFocus(audit: FocusAudit): { drafts: Draft[]; summary: FrameFocusSummary } {
   const drafts: Draft[] = []
@@ -413,10 +517,14 @@ export function checkFocus(audit: FocusAudit): { drafts: Draft[]; summary: Frame
 export function scoreFrameChecks(input: {
   viewports: ViewportSnapshot[]
   focus: FocusAudit | null
+  /** the pass at the frame's own size; null when it did not run */
+  layout?: LayoutSnapshot | null
   htmlHash: string
   checkedAt?: number
 }): FrameChecks {
   const drafts: Draft[] = []
+  /* the frame's own size first: it is what people see on the canvas */
+  if (input.layout) drafts.push(...checkLayout(input.layout))
   for (const vp of input.viewports) drafts.push(...checkViewport(vp))
   const focus = input.focus ? checkFocus(input.focus) : null
   if (focus) drafts.push(...focus.drafts)
@@ -440,6 +548,15 @@ export function scoreFrameChecks(input: {
     checkedAt: input.checkedAt ?? Date.now(),
     version: FRAME_CHECKS_VERSION,
     ...(truncated ? { truncated: true } : {}),
+    ...(input.layout
+      ? {
+          layout: {
+            width: input.layout.width,
+            height: input.layout.height,
+            problems: input.layout.problemCount,
+          },
+        }
+      : {}),
   }
 }
 

@@ -29,6 +29,7 @@ import { FRAME_COMMENT_SELECTOR, isCanvasComment, type CommentAnchorInput } from
 import {
   INTENT_OF_COLOR,
   isMark,
+  type MarkComment,
   type MarkInk,
   type MarkIntent,
   type MarkRef,
@@ -36,6 +37,22 @@ import {
   type Review,
 } from '../shared/reviewInk.ts'
 import { isElementId } from '../shared/elementId.ts'
+import {
+  approvalCategory,
+  changesRequestedStatus,
+  DEFAULT_FRAME_STATUSES,
+  findFrameStatus,
+  frameStatusOf,
+  isApproved,
+  isReopened,
+  isSignOff,
+  readyForReviewStatus,
+  statusRecord,
+  statusView,
+  type FrameStatus,
+  type FrameStatusView,
+} from '../shared/frameStatuses.ts'
+import { frameStatusesOf } from './frameStatusLists.ts'
 import {
   MAX_SKILL_CHARS,
   MAX_SKILL_DESCRIPTION_CHARS,
@@ -1196,7 +1213,10 @@ export function handBackComment(commentId: string, by: string): ElementComment |
   return undefined
 }
 
-export function resolveComment(commentId: string, by: string): ElementComment | undefined {
+/** Resolve a thread. `statusBy` is who a frame status move the review loop
+ *  makes is attributed to (the person, and the agent working for them); by
+ *  default the resolver by name. */
+export function resolveComment(commentId: string, by: string, statusBy?: StatusBy): ElementComment | undefined {
   for (const [canvasId, list] of commentLog) {
     const c = list.find((x) => x.id === commentId)
     if (!c) continue
@@ -1228,7 +1248,10 @@ export function resolveComment(commentId: string, by: string): ElementComment | 
       frame: c.frameId ? store.getFrame(c.frameId) : undefined,
       by,
     })
-    if (isMark(c)) settleReview(c.reviewId)
+    if (isMark(c)) {
+      settleReview(c.reviewId)
+      settleMarkedFrame(c, statusBy ?? { user: { id: '', name: by } })
+    }
     return c
   }
   return undefined
@@ -1402,7 +1425,7 @@ export function deleteMark(markId: string): boolean {
 export function sendReview(
   reviewId: string,
   by: string,
-  { wakeResident = true }: { wakeResident?: boolean } = {},
+  { wakeResident = true, userId }: { wakeResident?: boolean; userId?: string } = {},
 ): Review | undefined {
   const review = findReview(reviewId)
   if (!review || review.status !== 'draft') return undefined
@@ -1430,6 +1453,7 @@ export function sendReview(
     resolveActor({ name: by, kind: 'user' }),
     `sent a review with ${marks.length} mark${marks.length === 1 ? '' : 's'}`,
   )
+  requestChanges(review, marks, { user: { id: userId ?? review.authorUserId ?? '', name: by } })
   /* the resident agent picks the marks up like any @mention (no-op without a model) */
   if (wakeResident) import('./resident.ts').then((r) => r.onFeedback(review.canvasId)).catch(() => {})
   return review
@@ -1449,6 +1473,43 @@ export function claimMarks(reviewId: string, agentName: string): ElementComment[
     broadcast(review.canvasId, { type: 'comment', comment: mark })
   }
   return open
+}
+
+/* The review loop (shared/frameStatuses.ts): a sent review puts every frame
+   with a fix mark in Changes requested; resolving the last open mark on a
+   frame puts it in Ready for review. Neither ever signs a frame off. */
+
+/** The open marks of sent reviews drawn over a frame. */
+export function openMarksOn(canvasId: string, frameId: string): MarkComment[] {
+  return getComments(canvasId).filter(
+    (c): c is MarkComment =>
+      isMark(c) && c.ink.frameId === frameId && !c.resolvedAt && findReview(c.reviewId)?.status === 'sent',
+  )
+}
+
+/** Sending a review asks for changes on every frame it has a fix mark on. */
+function requestChanges(review: Review, marks: readonly ElementComment[], by: StatusBy) {
+  const frameIds = new Set(
+    marks.flatMap((m) => (isMark(m) && m.intent === 'fix' && m.ink.frameId ? [m.ink.frameId] : [])),
+  )
+  for (const frameId of frameIds) {
+    const frame = store.getFrame(frameId)
+    if (!frame || frame.canvasId !== review.canvasId) continue
+    setFrameStatus(frame.id, changesRequestedStatus(frameStatusesFor(frame.canvasId)), by)
+  }
+}
+
+/** Once the last open mark on a frame is resolved, a frame in a draft status
+ *  (Changes requested, or Draft) is ready for another look. A frame in review
+ *  stays; a signed-off frame stays too: resolving is not a sign-off, and an
+ *  edit that fixed it has already reopened it. */
+function settleMarkedFrame(mark: MarkComment, by: StatusBy) {
+  if (findReview(mark.reviewId)?.status === 'draft') return
+  const frame = mark.ink.frameId ? store.getFrame(mark.ink.frameId) : undefined
+  if (!frame || frame.canvasId !== mark.canvasId) return
+  if (openMarksOn(frame.canvasId, frame.id).length) return
+  if (approvalCategory(frame.approval) !== 'draft') return
+  setFrameStatus(frame.id, readyForReviewStatus(frameStatusesFor(frame.canvasId)), by)
 }
 
 /** A sent review is done once every mark is resolved. */
@@ -2902,34 +2963,100 @@ export function restackFrames(canvasId: string, writes: StackWrite[], actor: Act
   return frames
 }
 
-/** Sign-off is a human action, separate from ordinary frame editing. */
-export function setFrameApproval(
-  frameId: string,
-  ready: boolean,
-  user: { id: string; name: string },
-): Frame | undefined {
+/** The statuses a frame's canvas offers: its workspace's, or the defaults. */
+export function frameStatusesFor(canvasId: string): FrameStatus[] {
+  return frameStatusesOf(store.getCanvas(canvasId)?.workspaceId)
+}
+
+/** A frame's status as agents read it (shared/frameStatuses.ts statusView),
+ *  against its canvas's statuses; the defaults for a frame not on a canvas. */
+export function frameStatusView(frame: { canvasId?: string; approval?: Frame['approval'] }): FrameStatusView {
+  return statusView(frame.approval, frame.canvasId ? frameStatusesFor(frame.canvasId) : DEFAULT_FRAME_STATUSES)
+}
+
+/** A workspace changed its frame statuses: every canvas of it hears the list. */
+export function broadcastFrameStatuses(workspaceId: string, canvasIds: Iterable<string>) {
+  const statuses = frameStatusesOf(workspaceId)
+  for (const canvasId of canvasIds) {
+    if (store.getCanvas(canvasId)?.workspaceId === workspaceId)
+      broadcast(canvasId, { type: 'frame-statuses', statuses })
+  }
+}
+
+/** Who moves a frame to a status: the person, and the agent that does it
+ *  for them when one does. */
+export interface StatusBy {
+  user: { id: string; name: string }
+  agent?: Actor
+}
+
+/** Set a frame's status (shared/frameStatuses.ts). A status is a human call,
+ *  separate from ordinary frame editing; entering a signed-off category
+ *  (approved, done) is a sign-off of the version the person saw. An agent may
+ *  set it for the person it works for: the status stays theirs (`approvedBy`),
+ *  with the agent recorded as `approvedVia` and as the actor of the broadcast
+ *  and activity line. The first draft status clears the record. */
+export function setFrameStatus(frameId: string, status: FrameStatus, { user, agent }: StatusBy): Frame | undefined {
   const current = store.getFrame(frameId)
   if (!current) return undefined
-  if (ready && current.approval?.status === 'ready_for_dev') return current
-  const actor = resolveActor({ name: user.name, kind: 'user' })
-  const approval = ready
-    ? {
-        status: 'ready_for_dev' as const,
-        approvedBy: user.name,
-        approvedByUserId: user.id,
-        approvedAt: Math.max(Date.now(), current.updatedAt + 1),
-        approvedFrameUpdatedAt: current.updatedAt,
-      }
-    : null
-  const frame = store.updateFrame(frameId, { approval }, user.name)!
+  const statuses = frameStatusesFor(current.canvasId)
+  const before = frameStatusOf(current.approval, statuses)
+  if (before.id === status.id && !isReopened(current.approval)) return current
+  const actor = agent ?? resolveActor({ name: user.name, kind: 'user' })
+  const approval = statusRecord(status, statuses, {
+    user,
+    agentName: agent?.name,
+    at: Math.max(Date.now(), current.updatedAt + 1),
+    frameUpdatedAt: current.updatedAt,
+  })
+  const frame = store.updateFrame(frameId, { approval }, actor.name)!
   broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
   logActivity(
     frame.canvasId,
     actor,
-    ready ? `marked “${frame.name}” ready for dev` : `moved “${frame.name}” back to draft`,
+    `moved “${frame.name}” to ${status.name}${agent ? ` for ${user.name}` : ''}`,
     frameId,
   )
   return frame
+}
+
+/** Sign a frame off (the workspace's first approved status) or move it back to
+ *  its first draft status: the pre-statuses toggle. */
+export function setFrameApproval(
+  frameId: string,
+  ready: boolean,
+  user: { id: string; name: string },
+  agent?: Actor,
+): Frame | undefined {
+  const current = store.getFrame(frameId)
+  if (!current) return undefined
+  if (ready && isApproved(current.approval)) return current
+  const status = findFrameStatus(frameStatusesFor(current.canvasId), ready ? 'approved' : 'draft')!
+  return setFrameStatus(frameId, status, { user, agent })
+}
+
+/** An agent's status request (MCP set_frame_approval): `status` names one the
+ *  way findFrameStatus reads it (a name, an id, a category, or the legacy
+ *  ready_for_dev / draft). */
+export function agentSetFrameStatus(
+  frameId: string,
+  status: string,
+  user: { id: string; name: string },
+  agent: Actor,
+): { ok: true; frame: Frame; status: FrameStatus } | { ok: false; error: string } {
+  const current = store.getFrame(frameId)
+  if (!current) return { ok: false, error: `no frame with id ${frameId}` }
+  const statuses = frameStatusesFor(current.canvasId)
+  const target = findFrameStatus(statuses, status)
+  if (!target)
+    return {
+      ok: false,
+      error: `no frame status “${status}” on this canvas; its statuses are ${statuses.map((s) => `“${s.name}” (${s.category})`).join(', ')}`,
+    }
+  if (isSignOff(target.category) && isFrameStreaming(frameId))
+    return { ok: false, error: 'the design is still streaming — wait for it to finish before signing it off' }
+  const frame = setFrameStatus(frameId, target, { user, agent })
+  return frame ? { ok: true, frame, status: target } : { ok: false, error: `no frame with id ${frameId}` }
 }
 
 /** Record a lint pass and tell the room — a small dedicated message rather

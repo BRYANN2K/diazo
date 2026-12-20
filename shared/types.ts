@@ -10,6 +10,7 @@ import type { FrameLint } from './slopRules.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
 import type { MarkInk, MarkIntent, MarkRef, MarkTarget, Review } from './reviewInk.ts'
+import type { FrameStatus, FrameStatusCategory } from './frameStatuses.ts'
 
 export interface Frame {
   id: string
@@ -42,8 +43,9 @@ export interface Frame {
   /** Degrees clockwise about the frame's centre (shared/frameRotation.ts);
    *  `x`/`y`/`width`/`height` stay the unrotated box. Unset is 0. */
   rotation?: number
-  /** Human sign-off for implementation. Missing/null means draft. Design
-   * edits retain the attribution but change the status to needs_review. */
+  /** The frame's status (shared/frameStatuses.ts) and who set it. Missing/null
+   * means the first draft status. A design edit moves a signed-off frame
+   * (approved or done) to the first review status, keeping the attribution. */
   approval?: FrameApproval | null
   /** Set on a frame sent without its HTML: it lives on a page the receiver
    *  is not looking at. The HTML follows on request (`frames:load`); a frame
@@ -65,12 +67,27 @@ export interface FrameHtml {
 }
 
 export interface FrameApproval {
-  status: 'ready_for_dev' | 'needs_review'
+  /** The pre-statuses reading, kept for older clients and agents:
+   *  ready_for_dev for a signed-off category (approved, done), needs_review
+   *  for review, draft for a draft status other than the first. */
+  status: 'ready_for_dev' | 'needs_review' | 'draft'
+  /** the workspace status the frame is in (FrameStatus.id); unset on records
+   *  from before statuses and after an edit reopened a sign-off */
+  statusId?: string
+  /** the status's category; unset on records from before statuses */
+  category?: FrameStatusCategory
+  /** a design edit moved the frame out of a sign-off; the attribution is the
+   *  sign-off it lost */
+  reopened?: boolean
+  /** who set the status (for a sign-off, who approved) */
   approvedBy: string
   approvedByUserId: string
+  /** when the status was set */
   approvedAt: number
-  /** The frame revision the person reviewed before approving. */
+  /** The frame revision the person saw when they set the status. */
   approvedFrameUpdatedAt: number
+  /** The agent that set the status on the person's behalf, when an agent did. */
+  approvedVia?: string
 }
 
 /** One entry of a frame's design history: the HTML (and size) the frame had
@@ -199,6 +216,10 @@ export interface Canvas {
    *  can open it, on top of the owner and invited members. Unset = the
    *  owner's personal space. */
   workspaceId?: string
+  /** the frame statuses its workspace defines (the defaults on a personal
+   *  canvas). Set on the copy a canvas GET or a room `init` hands out; never
+   *  stored. Unset reads as the defaults */
+  frameStatuses?: FrameStatus[]
   /** set while the owner lists this canvas in the community gallery. The
    *  gallery shows previews and hands out copies — it never opens the
    *  canvas itself, so publishing does not change who can edit it. */
@@ -261,6 +282,10 @@ export interface WorkspaceSummary {
   /** next renewal (or the end, when cancelAtPeriodEnd) — epoch ms */
   currentPeriodEnd?: number
   cancelAtPeriodEnd: boolean
+  /** its frame statuses (the defaults until an admin changes them) */
+  frameStatuses: FrameStatus[]
+  /** an admin has changed them: false while it uses the defaults */
+  frameStatusesCustom: boolean
   createdAt: number
   updatedAt: number
 }
@@ -774,6 +799,8 @@ export type ServerMessage =
   | { type: 'comment:deleted'; id: string }
   /** a review was started, sent or finished */
   | { type: 'review'; review: Review }
+  /** the canvas's workspace changed its frame statuses */
+  | { type: 'frame-statuses'; statuses: FrameStatus[] }
   | { type: 'chat'; message: ChatMessage }
   | {
       type: 'frame:drag'

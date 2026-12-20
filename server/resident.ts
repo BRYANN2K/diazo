@@ -222,7 +222,7 @@ Rules:
 - Queued cards are standalone work requests from the board. A card may be routed through several agents in turn — you own your stage of it and nothing else. If your specialty is to originate work: a new-asset card means create_frame sized for the job, a change request means editing the existing frame. One card, one deliverable.
 - Later stages inherit whatever earlier stages left. Read the frame as it is now; never undo a previous agent's work because you would have done it differently.
 - Resolve frame references against the numbered frame list in the request. A literal frame name wins; otherwise "Frame 1" means the first listed frame, and "the other frame" means the only remaining frame when there are two.
-- Each frame includes human approval metadata. Only ready_for_dev means the current design is approved for implementation; draft and needs_review are not approved. Content or size edits invalidate sign-off. Approval is context, not a new assignment: do only the requested work, and re-read the frame's approval before using it for implementation.
+- Each frame includes its status and human approval metadata. Only an approved or done status (approvalStatus ready_for_dev) means the current design is approved for implementation; draft and review statuses (Draft, Changes requested, Ready for review) are not approved. Content or size edits invalidate sign-off. Approval is context, not a new assignment: do only the requested work, and re-read the frame's approval before using it for implementation.
 - Choose a size-aware strategy. For documents over 60,000 characters, call inspect_frame before reading HTML. Use get_frame_html with a query or bounded range only when markup is needed.
 - For requests to copy, match, or borrow another frame's design: screenshot and inspect BOTH the target and reference before editing. Use the reference screenshot and computed design tokens as the source of visual truth. Read target HTML only when you need to preserve its content; do not load a large reference document just to learn its style. For a full redesign, use begin_frame_rewrite, append_frame_rewrite in chunks under 12,000 characters, and commit_frame_rewrite; then screenshot the changed frame.
 - Element comments are pinned to ONE element (you get its data-doop-id and an HTML excerpt at comment time). Change that element or its immediate context — never rework unrelated parts of the frame because of an element comment.
@@ -1944,7 +1944,8 @@ export function settleComments(
       const posted = replyInThread(canvasId, c.id, words, actor, runState)
       if (!posted.ok) console.warn(`[resident] could not reply in thread ${rootId}: ${posted.error}`)
     }
-    if (outcome.ok) actions.resolveComment(c.id, actor.name)
+    if (outcome.ok)
+      actions.resolveComment(c.id, actor.name, { user: { id: c.fromUserId ?? '', name: c.from }, agent: actor })
     else actions.failComment(c.id, outcome.reason)
   }
 }
@@ -2558,7 +2559,7 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: 'check_frame',
     description:
-      'Render a frame at 375, 768 and 1440px and walk it with the Tab key: horizontal overflow, clipped text, tap targets under 44px, WCAG AA text contrast, visible keyboard focus and tab order. Returns a score and findings, each with the widths it shows at. Unchanged html returns the stored result unless force is true.',
+      'Render a frame at its own size, then at 375, 768 and 1440px, and walk it with the Tab key: at its own size content past the frame edge, text cut off by its box and overlapping text or controls; at every width horizontal overflow, clipped text, tap targets under 44px and WCAG AA text contrast; then visible keyboard focus and tab order. Returns a score and findings, each with the widths it shows at and the element it blames. Unchanged html returns the stored result unless force is true.',
     input_schema: {
       type: 'object',
       properties: { frame_id: { type: 'string' }, force: { type: 'boolean' } },
@@ -3228,7 +3229,7 @@ export function describeFrameList(frames: Frame[], images: Map<string, FrameImag
   const lines = frames.map((f, index) => {
     const shown = images.get(f.id) ?? []
     const pasted = shown.length === 1 && isStandaloneImage(f.html) ? ' (pasted image)' : ''
-    const head = `- Frame ${index + 1}: id=${f.id}, name="${f.name}"${pasted}, page=${canvas ? framePageId(canvas, f) : (f.pageId ?? '?')}, at (${Math.round(f.x)}, ${Math.round(f.y)}), ${Math.round(f.width)}x${Math.round(f.height)} (last edit: ${f.updatedBy}, ${f.html.length} bytes${f.html.length > LARGE_HTML_CHARS ? '; large document — avoid a full read for visual-reference work' : ''}); approval=${JSON.stringify(f.approval ?? { status: 'draft' })}`
+    const head = `- Frame ${index + 1}: id=${f.id}, name="${f.name}"${pasted}, page=${canvas ? framePageId(canvas, f) : (f.pageId ?? '?')}, at (${Math.round(f.x)}, ${Math.round(f.y)}), ${Math.round(f.width)}x${Math.round(f.height)} (last edit: ${f.updatedBy}, ${f.html.length} bytes${f.html.length > LARGE_HTML_CHARS ? '; large document — avoid a full read for visual-reference work' : ''}); status=${JSON.stringify(actions.frameStatusView(f).status)}; approval=${JSON.stringify(f.approval ?? { status: 'draft' })}`
     const pictures = shown.map(
       (image) =>
         `    image ${image.src}: ${image.description ? image.description.slice(0, KICKOFF_IMAGE_CHARS) : '(description pending)'}`,
@@ -3397,7 +3398,7 @@ export async function execTool(
         return ok(
           JSON.stringify({
             ...inspection,
-            approvalStatus: f.approval?.status ?? 'draft',
+            ...actions.frameStatusView(f),
             approval: f.approval ?? null,
           }),
         )
@@ -3837,7 +3838,10 @@ export async function execTool(
         const found = actions.findComment(id)
         if (!found || found.canvasId !== canvasId) return fail('no such comment on this canvas')
         const already = found.resolvedAt !== undefined
-        actions.resolveComment(id, actor.name)
+        actions.resolveComment(id, actor.name, {
+          user: { id: found.fromUserId ?? '', name: found.from },
+          agent: actor,
+        })
         return ok(already ? 'that thread was already resolved' : 'resolved')
       }
       case 'post_drift_finding': {

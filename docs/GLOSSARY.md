@@ -49,8 +49,16 @@ Code: `ink`, `intent`, `targets`, `refs`, `review_id` on `comments`. Avoid: anno
 **Review.** One person's batch of marks on a page. It is a draft until "Send review", then agents read it with `get_review`; it is done once every mark is resolved.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
-**Approval.** A person's sign-off that a frame is ready for development; any HTML or size edit clears it.
-Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`).
+**Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Sending a review moves a frame with a fix mark to Changes requested; resolving its last mark moves it to Ready for review.
+Code: `approval.statusId`, `workspaces.frame_statuses`, `shared/frameStatuses.ts`. Avoid: state, stage.
+
+**Status category.** The fixed kind a frame status belongs to: `draft`, `review`, `approved` or `done`. Code and automations read the category, never a status name.
+Code: `approval.category`, `statusCategory`.
+
+**Approval.** A person's sign-off that a frame is ready for development: a status in the approved or done category. Any HTML or size edit reopens it to Ready for review.
+Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`), kept for older clients.
+
+**Review loop.** How an agent works through a sent review: `diazo wait`, `get_review`, fix, `check_frame`, then `resolve_comment` on each mark.
 
 ## Libraries
 

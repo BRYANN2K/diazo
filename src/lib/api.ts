@@ -907,10 +907,17 @@ export const api = {
     req<Frame[]>(`/api/canvases/${canvasId}/stack`, { method: 'PUT', body: JSON.stringify({ frames }) }),
   deleteFrame: (frameId: string, expectedUpdatedAt?: number) =>
     req('/api/frames/' + frameId, { method: 'DELETE', body: JSON.stringify({ expectedUpdatedAt, actor: actor() }) }),
+  /* the sign-off toggle: the first approved status, or back to the first draft status */
   setFrameApproval: (frameId: string, status: 'ready_for_dev' | 'draft', expectedUpdatedAt: number) =>
     req<Frame>(`/api/frames/${frameId}/approval`, {
       method: 'PUT',
       body: JSON.stringify({ status, expectedUpdatedAt }),
+    }),
+  /* a frame's status: one of its canvas's frame statuses (shared/frameStatuses.ts) */
+  setFrameStatus: (frameId: string, statusId: string, expectedUpdatedAt: number) =>
+    req<Frame>(`/api/frames/${frameId}/approval`, {
+      method: 'PUT',
+      body: JSON.stringify({ statusId, expectedUpdatedAt }),
     }),
   /* design history: the states earlier edits replaced, newest first (no HTML) */
   frame: (frameId: string) => req<Frame>(`/api/frames/${frameId}`),

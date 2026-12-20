@@ -5,7 +5,10 @@
  *   1. for each width of FRAME_CHECK_WIDTHS, the viewport is resized and the
  *      viewport collector measures overflow, clipped text, tap targets and
  *      text contrast;
- *   2. at FOCUS_AUDIT_WIDTH, real Tab key presses walk the page and each stop
+ *   2. at the frame's own size, the layout collector reports content past
+ *      the frame's edge, text cut off by its box and overlapping text or
+ *      controls (what a reviewer sees on the canvas);
+ *   3. at FOCUS_AUDIT_WIDTH, real Tab key presses walk the page and each stop
  *      is compared with how the element painted unfocused.
  *
  * The checks need a rendered page; without a renderer they do not run (the
@@ -25,9 +28,15 @@ import {
   type FocusStep,
   type FocusableInfo,
   type FrameChecks,
+  type LayoutSnapshot,
   type ViewportSnapshot,
 } from '../shared/frameChecks.ts'
-import { FOCUS_SETUP_EXPR, FOCUS_STEP_EXPR, VIEWPORT_CHECKS_EXPR } from '../shared/frameChecksCollect.ts'
+import {
+  FOCUS_SETUP_EXPR,
+  FOCUS_STEP_EXPR,
+  layoutProblemsExpr,
+  VIEWPORT_CHECKS_EXPR,
+} from '../shared/frameChecksCollect.ts'
 import type { RenderPriority } from './renderBrowser.ts'
 import * as actions from './actions.ts'
 import { loadFramePage, rendererAvailable } from './screenshot.ts'
@@ -54,6 +63,19 @@ async function measureWidth(page: CheckPage, width: number): Promise<ViewportSna
   return { ...snap, width }
 }
 
+/** The tallest viewport the layout pass opens; a taller frame is still
+ *  measured whole, against its own height (the page scrolls, the DOM is all there). */
+const MAX_LAYOUT_VIEWPORT_HEIGHT = 4000
+
+/** Lay the page out at the frame's own size and collect its layout problems. */
+export async function measureLayout(page: CheckPage, size: { width: number; height: number }): Promise<LayoutSnapshot> {
+  const width = Math.max(1, Math.round(size.width))
+  const height = Math.max(1, Math.round(size.height))
+  await page.setViewport({ width, height: Math.min(height, MAX_LAYOUT_VIEWPORT_HEIGHT), deviceScaleFactor: 1 })
+  await page.evaluate(SETTLE_EXPR)
+  return (await page.evaluate(layoutProblemsExpr(width, height))) as LayoutSnapshot
+}
+
 /** Walk the page with the Tab key and record every stop. */
 export async function walkFocus(page: CheckPage): Promise<FocusAudit> {
   await page.setViewport({
@@ -78,10 +100,17 @@ export async function walkFocus(page: CheckPage): Promise<FocusAudit> {
   return { focusables, steps, wrapped: wrapped || focusables.length === 0 }
 }
 
-/** Every measurement, on a page that already holds the frame's document. */
-export async function runChecksOnPage(page: CheckPage, html: string, checkedAt = Date.now()): Promise<FrameChecks> {
+/** Every measurement, on a page that already holds the frame's document.
+ *  `frameSize` adds the layout pass at the frame's own size. */
+export async function runChecksOnPage(
+  page: CheckPage,
+  html: string,
+  checkedAt = Date.now(),
+  frameSize?: { width: number; height: number },
+): Promise<FrameChecks> {
   /* the tsx/esbuild __name shim the lint and inspect paths install too */
   await page.evaluate('globalThis.__name = (target) => target')
+  const layout = frameSize ? await measureLayout(page, frameSize) : null
   const viewports: ViewportSnapshot[] = []
   for (const width of FRAME_CHECK_WIDTHS) viewports.push(await measureWidth(page, width))
   let focus: FocusAudit | null = null
@@ -90,7 +119,7 @@ export async function runChecksOnPage(page: CheckPage, html: string, checkedAt =
   } catch (error) {
     console.warn('[frame-checks] keyboard walk failed', error)
   }
-  return scoreFrameChecks({ viewports, focus, htmlHash: htmlFingerprint(html), checkedAt })
+  return scoreFrameChecks({ viewports, focus, layout, htmlHash: htmlFingerprint(html), checkedAt })
 }
 
 /** Check one frame in the renderer. Null when no renderer is configured. */
@@ -98,7 +127,7 @@ export async function checkFrame(frame: Frame, priority: RenderPriority = 'inter
   if (!rendererAvailable()) return null
   const loaded = await loadFramePage(frame, { priority })
   try {
-    return await runChecksOnPage(loaded.page, frame.html)
+    return await runChecksOnPage(loaded.page, frame.html, Date.now(), { width: frame.width, height: frame.height })
   } finally {
     await loaded.close()
   }
@@ -172,6 +201,7 @@ export function checkOutcomeForAgent(outcome: CheckOutcome): Record<string, unkn
       errors: c.errors,
       warnings: c.warnings,
       checkedAt: c.checkedAt,
+      ...(c.layout ? { frameSize: c.layout } : {}),
       viewports: c.viewports,
       focus: c.focus,
       issues: c.issues.map((i) => ({

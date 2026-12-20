@@ -121,7 +121,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Frame checks** — the server renderer lays each frame out at 375, 768 and 1440px (horizontal
   overflow, clipped text, tap targets under 44px) and walks it with the Tab key (WCAG AA text
   contrast, visible focus, tab order). An A11y badge on the frame and the Inspector's Quality
-  section show the result, stored on the frame. Agents call `check_frame`.
+  section show the result, stored on the frame. Agents call `check_frame`. A first pass at the
+  frame's own size reports layout problems with the element and a short message: content past the
+  frame's right or bottom edge (`FC-OFF-FRAME`), text cut off by an ellipsis or its box (`FC-CLIP`)
+  and text or controls overlapping by more than 4px (`FC-OVERLAP`).
 - **Send to Orca** (desktop app) — a ready-for-dev frame can be sent to an Orca worktree on
   this Mac or a paired environment (the `vps` target): the desktop app creates the worktree
   and starts a coding agent in it after a native confirmation, and the canvas watches the
@@ -187,8 +190,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   and then maps the frame to its new file. Agents call `export_frame_code` (returns the files).
 - **`doop` CLI** — `bun run doop`, code in `cli/` ([usage](cli.md)): link a project folder to a
   canvas with `.doop.json`, `open` it, `find` frames, `pull` / `push` a frame as an HTML file
-  (a push is refused when the frame changed on the canvas since the pull), and `doop mcp install`
-  for Claude Code, Codex and Devin. It authenticates with an agent key.
+  (a push is refused when the frame changed on the canvas since the pull), `doop wait` (blocks
+  until a review is sent or a comment for an agent arrives, then prints its id and a one-line
+  summary), and `doop mcp install` for Claude Code, Codex and Devin. It authenticates with an
+  agent key.
 - **Model picker** — the composer's foot carries two pills: the model and, where the connection
   has one, its reasoning effort. The model menu opens on a search field (model, id or connection
   name; typing anywhere in the menu goes to it) over the connections, each showing its
@@ -308,6 +313,15 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
   agents a JSON brief plus one picture per frame with the ink and badges and a 2× close-up per
   mark, numbered as on the canvas; `claim: true` takes the open marks. `get_comments` adds an
   `ink` summary, and `reply_to_comment` and `resolve_comment` work on marks as on any thread.
+- **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
+  fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
+  Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
+  as Approved / Ready for review (`workspaces.frame_statuses`, migration 0084). The Inspector's
+  Development section picks one; the badge above the frame and in Layers shows it. Sending a
+  review moves each frame with a fix mark to Changes requested; resolving its last open mark moves
+  it to Ready for review; nothing reaches Approved on its own. Agents see the status in
+  `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a
+  person asks. The loop: `doop wait`, `get_review`, fix, `check_frame`, `resolve_comment`.
 
 ## Merged upstream PRs
 

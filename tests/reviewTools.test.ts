@@ -210,6 +210,12 @@ beforeEach(() => {
   })
   vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? CANVAS : undefined))
   vi.spyOn(store, 'getFrame').mockImplementation((id) => CANVAS.frames.find((f) => f.id === id))
+  /* a sent review writes frame statuses (the review loop): onto the fixtures, without a new revision */
+  for (const frame of CANVAS.frames) delete frame.approval
+  vi.spyOn(store, 'updateFrame').mockImplementation((id, patch) => {
+    const frame = CANVAS.frames.find((f) => f.id === id)
+    return frame && Object.assign(frame, patch)
+  })
   vi.spyOn(actions, 'heartbeatAgent').mockImplementation(() => {})
 })
 

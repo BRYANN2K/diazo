@@ -52,6 +52,7 @@ const MISSING = [
   'update_dev_task', // only the Orca coding agent reports on its own task; a resident has none
   'export_frame_code', // frame → code is written through the UI's diff preview and the desktop dialog
   'suggest_code_links', // a resident run with a linked project searches it itself with repo_search
+  'set_frame_approval', // a status only when a person asks; resident runs leave sign-off to people (the review loop moves statuses itself)
 ]
 
 async function mcpToolNames(): Promise<string[]> {
