@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-11-16
+Status: current, updated 2026-12-20
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -296,6 +296,18 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
   word-timed media transcripts and voice-over audio clips with their recipes.
   REST, MCP and resident tools share one service. Installers and real local engines
   are pending; unpinned catalog downloads are blocked. Contract: [speech-api.md](speech-api.md).
+
+- **Review Ink** — the Mark tool (rail, key M) draws on frames: a smoothed pen, a straight arrow
+  with Shift, and three inks, red fix, green keep and blue idea (keys 1, 2, 3). Ink sits above the
+  frames in canvas space and never changes their HTML. Strokes drawn close together in time and
+  space form one numbered mark with a note. Each mark is a root comment thread with `ink`,
+  `intent`, `targets`, `refs` and `review_id`, kept as a draft in its author's review (`reviews`
+  table) until "Send review" hands every mark to the agents. The hit-test records the elements a
+  mark encloses, crosses or points at (`data-doop-id` or a selector, tag, text, box in frame px),
+  an image region on a pasted screenshot, and the frame a stroke ran on to. `get_review` gives
+  agents a JSON brief plus one picture per frame with the ink and badges and a 2× close-up per
+  mark, numbered as on the canvas; `claim: true` takes the open marks. `get_comments` adds an
+  `ink` summary, and `reply_to_comment` and `resolve_comment` work on marks as on any thread.
 
 ## Merged upstream PRs
 

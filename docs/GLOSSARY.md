@@ -1,7 +1,7 @@
 # Glossary
 
 Plain definitions of the terms used in Diazo's code, UI, docs and specs. Read by contributors, agents and curious users.
-Status: current, updated 2026-11-16
+Status: current, updated 2026-12-20
 
 ## How to use this glossary
 
@@ -42,6 +42,12 @@ Code: `<style data-doop-tokens>`. Avoid: variable (in UI copy).
 
 **Version.** A snapshot of a frame's HTML taken before a redesign, stream or restore replaced it.
 Code: `frame_versions`.
+
+**Mark.** Ink a person draws over frames with the Mark tool: red fix, green keep or blue idea, numbered in its review, with a note. It is a root comment thread with ink attached, never written into the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
+Code: `ink`, `intent`, `targets`, `refs`, `review_id` on `comments`. Avoid: annotation, scribble.
+
+**Review.** One person's batch of marks on a page. It is a draft until "Send review", then agents read it with `get_review`; it is done once every mark is resolved.
+Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
 **Approval.** A person's sign-off that a frame is ready for development; any HTML or size edit clears it.
 Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`).

@@ -9,6 +9,7 @@ export const canvas = {
   toolPath: 'Vector path',
   toolText: 'Text',
   toolComment: 'Comment',
+  toolMark: 'Mark',
   toolZoom: 'Zoom',
 
   /* top bar */

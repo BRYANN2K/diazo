@@ -17,6 +17,7 @@ import { open, seal } from '../secretBox.ts'
 import type { CanvasGuide, CanvasPageInfo, ChatPlan, FrameApproval } from '../../shared/types.ts'
 import type { FrameLint } from '../../shared/slopRules.ts'
 import type { FrameChecks } from '../../shared/frameChecks.ts'
+import type { MarkInk, MarkRef, MarkTarget } from '../../shared/reviewInk.ts'
 import type { BuiltDelivery } from '../../shared/built.ts'
 import type {
   ItemBox,
@@ -465,8 +466,35 @@ export const comments = pgTable(
        time range the thread is about (seconds) */
     timeStart: doublePrecision('time_start'),
     timeEnd: doublePrecision('time_end'),
+    /* Review Ink (shared/reviewInk.ts): a root comment with ink is a mark —
+       its strokes, colour and bounds (world and frame px), what it is about
+       and the review it belongs to */
+    ink: jsonb('ink').$type<MarkInk>(),
+    intent: text('intent'),
+    targets: jsonb('targets').$type<MarkTarget[]>(),
+    refs: jsonb('refs').$type<MarkRef[]>(),
+    reviewId: text('review_id'),
   },
   (t) => [index('comments_canvas_idx').on(t.canvasId)],
+)
+
+/** Review Ink: a batch of marks one person drew on one page of a canvas.
+ *  `draft` while they draw (agents never see it), `sent` once handed to
+ *  agents, `done` when every mark is resolved. */
+export const reviews = pgTable(
+  'reviews',
+  {
+    id: text('id').primaryKey(),
+    canvasId: text('canvas_id').notNull(),
+    pageId: text('page_id').notNull(),
+    status: text('status').notNull().default('draft'),
+    authorName: text('author_name').notNull(),
+    authorUserId: text('author_user_id'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    sentAt: bigint('sent_at', { mode: 'number' }),
+    doneAt: bigint('done_at', { mode: 'number' }),
+  },
+  (t) => [index('reviews_canvas_idx').on(t.canvasId)],
 )
 
 /** Canvas chat: human messages and the resident agent's answers, including

@@ -151,6 +151,8 @@ import {
 } from '../shared/agentFeedback.ts'
 import { catalogEntry, compactFrameHtml, findComponent, instancesIn } from './componentActions.ts'
 import { COMPONENT_TOOLS, componentWriteNotes, runComponentTool } from './componentTools.ts'
+import { readableReview, reviewBrief, reviewImages, sentReviews } from './reviewBrief.ts'
+import { inkSummary, isMark, markNumbers, type MarkComment } from '../shared/reviewInk.ts'
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
 import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
@@ -196,6 +198,24 @@ function text(data: unknown) {
 }
 
 /** Result payload plus a workflow nudge the agent reads at its decision point. */
+/** A comment as get_comments shows it: a mark carries a short `ink`
+ *  summary instead of its stroke points (get_review has those), and every
+ *  comment of a review its `review_id`. */
+/** The frame a mark was drawn over, sized, so its box stays inside it. */
+function markFrame(mark: MarkComment) {
+  const frame = mark.ink.frameId ? store.getFrame(mark.ink.frameId) : undefined
+  return frame && { name: frame.name, updatedAt: frame.updatedAt, width: frame.width, height: frame.height }
+}
+
+function commentForAgent(comment: ElementComment, numbers: ReadonlyMap<string, number>) {
+  const { ink: _ink, targets: _targets, refs: _refs, reviewId, ...rest } = comment
+  return {
+    ...rest,
+    ...(reviewId ? { review_id: reviewId } : {}),
+    ...(isMark(comment) ? { ink: inkSummary(comment, numbers.get(comment.id), markFrame(comment)) } : {}),
+  }
+}
+
 function textWithNudge(data: unknown, nudge: string) {
   return {
     content: [
@@ -208,7 +228,7 @@ function textWithNudge(data: unknown, nudge: string) {
 const REVIEW_NUDGE =
   'You have not seen this design yet. Call get_frame_screenshot on it now, judge it against the review checkpoints (fit, spacing, hierarchy, contrast, alignment, realism), and fix any issues before moving on.'
 
-import type { Actor, Frame } from '../shared/types.ts'
+import type { Actor, ElementComment, Frame } from '../shared/types.ts'
 import { loadToolTargets } from './toolLoads.ts'
 
 /** Reaches agents whose session predates set_status (or who skipped the guide). */
@@ -1334,12 +1354,81 @@ export function buildMcpServer(
         if (!frame || frame.canvasId !== canvas_id) return noFrame(frame_id)
       }
       arrive(canvas_id, agent_name)
-      const comments = actions
-        .getComments(canvas_id)
-        .filter((comment) => frame_id === undefined || comment.frameId === frame_id)
+      const all = actions.getComments(canvas_id)
+      const numbers = markNumbers(all)
+      const comments = all
+        /* a review is its author's draft until sent: agents never see it */
+        .filter((comment) => !comment.reviewId || actions.findReview(comment.reviewId)?.status !== 'draft')
+        .filter((comment) => frame_id === undefined || (comment.frameId ?? comment.ink?.frameId) === frame_id)
         .filter((comment) => include_resolved || comment.resolvedAt === undefined)
+        .map((comment) => commentForAgent(comment, numbers))
       // Deliberately omit withFeedback: inspecting comments must not claim work.
       return text(comments)
+    },
+  )
+
+  server.registerTool(
+    'get_review',
+    {
+      title: 'Read a review (marks drawn on frames)',
+      description:
+        'Read a review: numbered marks a human drew over frames with the Mark tool (red = fix, green = keep, blue = idea or question), each one a comment thread. Returns a JSON brief with one entry per mark (n, intent, color, frame, frameVersion, targets — the elements under the ink by data-doop-id or selector, with tag, text and box in frame px, or an image region on a pasted screenshot — refs to other frames its strokes reached, the note, status and commentId), then per frame a PNG with the ink and the numbered badges drawn on it and one close-up per mark. The numbers in the pictures are the n of the JSON. Defaults to the newest sent review that still has open marks. Pass claim=true with your agent_name to take its open marks before you start: they read “on it” on the canvas and the Diazo Agent leaves them alone. Work each mark, then close it with resolve_comment(commentId); ask with reply_to_comment when its intent is idea or unclear.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: {
+        canvas_id: z.string(),
+        review_id: z
+          .string()
+          .optional()
+          .describe(
+            'A review id (from a comment’s review_id or an earlier get_review). Default: the newest sent review with open marks.',
+          ),
+        include_images: z
+          .boolean()
+          .default(true)
+          .describe('Add the frame pictures with the ink and one close-up per mark. Default true.'),
+        claim: z
+          .boolean()
+          .default(false)
+          .describe(
+            'Take the review’s open marks for agent_name before reading (needs comment access). Default false: reading alone claims nothing.',
+          ),
+        agent_name: agentName.optional(),
+      },
+    },
+    async ({ canvas_id, review_id, include_images, claim, agent_name }) => {
+      if (!canvasFor(canvas_id, 'view')) return noCanvas(canvas_id)
+      if (claim && !agent_name) return err('claim needs your agent_name')
+      if (claim && !canvasFor(canvas_id, 'comment')) return err('claiming marks needs comment access')
+      arrive(canvas_id, agent_name)
+      const review = readableReview(canvas_id, review_id)
+      if (!review) {
+        if (review_id) return err(`no sent review ${review_id} on this canvas`)
+        return text({
+          review: null,
+          note: 'No sent review with open marks on this canvas. Pass review_id to read an earlier one.',
+          reviews: sentReviews(canvas_id),
+        })
+      }
+      if (claim && agent_name) actions.claimMarks(review.id, actorFrom(agent_name).name)
+      const brief = reviewBrief(review)
+      const content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = [
+        {
+          type: 'text' as const,
+          text: JSON.stringify({
+            ...brief,
+            how: 'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. Resolve each mark with resolve_comment once done.',
+          }),
+        },
+      ]
+      if (include_images) {
+        const { images, notes } = await reviewImages(review, brief)
+        for (const image of images) {
+          content.push({ type: 'text' as const, text: image.caption })
+          content.push({ type: 'image' as const, data: image.png.toString('base64'), mimeType: 'image/png' })
+        }
+        if (notes.length) content.push({ type: 'text' as const, text: notes.join('\n') })
+      }
+      return withFeedbackNotice({ content }, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
     },
   )
 

@@ -98,6 +98,7 @@ import {
   Pencil,
   PencilRuler,
   PenTool,
+  Highlighter,
   Play,
   Pause,
   SkipBack,
@@ -277,6 +278,8 @@ export const BoxIcon = icon(Square)
 export const TextIcon = icon(Type)
 export const ImageIcon = icon(Image)
 export const VectorIcon = icon(PenTool)
+/** the Mark tool: review ink drawn over screens */
+export const MarkIcon = icon(Highlighter)
 export const PlayIcon = icon(Play)
 export const PauseIcon = icon(Pause)
 export const SkipBackIcon = icon(SkipBack)

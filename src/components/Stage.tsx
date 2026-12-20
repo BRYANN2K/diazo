@@ -44,10 +44,13 @@ import {
   PrototypeModeIcon,
   TextIcon,
   VectorIcon,
+  MarkIcon,
   ZoomInIcon,
 } from './ui/icons'
 import { TOOLS, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
+import { useMarkTool } from './CanvasInk'
+import { ReviewPanel } from './ReviewPanel'
 import { FrameLabelLayer } from './FrameLabelLayer'
 import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
@@ -153,6 +156,7 @@ const TOOL_ICONS: Record<Tool, React.ReactNode> = {
   hand: <HandIcon />,
   zoom: <ZoomInIcon />,
   comment: <CommentIcon />,
+  mark: <MarkIcon />,
   rectangle: <BoxIcon />,
   circle: <CircleIcon />,
   path: <VectorIcon />,
@@ -234,6 +238,7 @@ export function Stage({
     [],
   )
   const drawing = useCanvasDrawing(ref)
+  const marking = useMarkTool(ref)
   const worldRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
@@ -1144,16 +1149,21 @@ export function Stage({
                     ? ZOOM_CURSOR[altHeld ? 'out' : 'in']
                     : tool === 'comment'
                       ? COMMENT_CURSOR
-                      : isDrawingTool(tool)
-                        ? tool === 'text'
-                          ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
-                          : tool === 'path'
-                            ? PEN_CURSOR[drawing.penCursor]
-                            : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
-                        : 'cursor-default',
+                      : tool === 'mark'
+                        ? 'cursor-crosshair! [&_:not([data-ink-ui]_*):not([data-comment-ui]_*)]:cursor-crosshair!'
+                        : isDrawingTool(tool)
+                          ? tool === 'text'
+                            ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
+                            : tool === 'path'
+                              ? PEN_CURSOR[drawing.penCursor]
+                              : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
+                          : 'cursor-default',
             )}
             style={{ ...bounds, ...paperStyle(paper) }}
-            onPointerDownCapture={drawing.onPointerDown}
+            onPointerDownCapture={(e) => {
+              marking.onPointerDown(e)
+              drawing.onPointerDown(e)
+            }}
             onDoubleClickCapture={drawing.onDoubleClick}
             onTouchStartCapture={drawing.onTouchStart}
             onPointerDown={onPointerDown}
@@ -1203,6 +1213,7 @@ export function Stage({
               <PrototypeOverlay />
               <SnapGuides />
               <CanvasComments composeAt={composeAt} onComposeDone={dismissCompose} />
+              {marking.layer}
               {showCursors && <Cursors />}
               {drawing.preview}
               {marquee && (
@@ -1233,6 +1244,7 @@ export function Stage({
             uiHidden && 'hidden',
           )}
         >
+          <ReviewPanel />
           {isDrawingTool(tool) && (
             <div
               data-drawing-hint

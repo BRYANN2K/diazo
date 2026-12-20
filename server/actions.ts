@@ -26,6 +26,15 @@ import {
 } from '../shared/motion.ts'
 import { dropRenderJobs } from './motionJobs.ts'
 import { FRAME_COMMENT_SELECTOR, isCanvasComment, type CommentAnchorInput } from '../shared/comments.ts'
+import {
+  INTENT_OF_COLOR,
+  isMark,
+  type MarkInk,
+  type MarkIntent,
+  type MarkRef,
+  type MarkTarget,
+  type Review,
+} from '../shared/reviewInk.ts'
 import { isElementId } from '../shared/elementId.ts'
 import {
   MAX_SKILL_CHARS,
@@ -126,7 +135,9 @@ export function hydrateLogs(data: {
   activity: Map<string, ActivityItem[]>
   decisions: Map<string, DesignDecision[]>
   proposals: Map<string, MemoryProposal[]>
+  reviews?: Map<string, Review[]>
 }) {
+  for (const [canvasId, list] of data.reviews ?? []) reviewLog.set(canvasId, list)
   for (const [canvasId, list] of data.tasks) taskLog.set(canvasId, list)
   for (const [canvasId, list] of data.feedback) feedbackLog.set(canvasId, list)
   for (const [canvasId, list] of data.comments) commentLog.set(canvasId, list)
@@ -1046,6 +1057,8 @@ function postComment(
      after a restart, so two messages must never share a timestamp */
   const at = Math.max(Date.now(), (list[0]?.at ?? 0) + 1)
   const frame = 'frame' in anchor ? anchor.frame : undefined
+  /* a reply in a mark's thread belongs to its review, so it stays in memory as long as the review */
+  const reviewId = parentId ? findComment(parentId)?.reviewId : undefined
   const comment: ElementComment = {
     id: nanoid(8),
     canvasId,
@@ -1056,9 +1069,10 @@ function postComment(
     at,
     ...(mentioned ? { forAgent: true, targetAgent: mentioned.name } : {}),
     ...(parentId ? { parentId } : {}),
+    ...(reviewId ? { reviewId } : {}),
   }
   list.unshift(comment)
-  if (list.length > 100) list.length = 100
+  trimCommentLog(list)
   commentLog.set(canvasId, list)
   persist.saveComment(comment)
   broadcast(canvasId, { type: 'comment', comment })
@@ -1196,8 +1210,9 @@ export function resolveComment(commentId: string, by: string): ElementComment | 
       persist.saveComment(item)
       broadcast(canvasId, { type: 'comment', comment: item })
       /* a resolved @agent comment was an instruction that got carried out —
-         capture it as a decision (plain human-to-human notes are not) */
-      if (item.forAgent) {
+         capture it as a decision (plain human-to-human notes are not; nor
+         is a mark with no note, whose words are its ink) */
+      if (item.forAgent && item.text.trim()) {
         captureDecision(canvasId, {
           text: item.text,
           source: 'comment',
@@ -1213,9 +1228,246 @@ export function resolveComment(commentId: string, by: string): ElementComment | 
       frame: c.frameId ? store.getFrame(c.frameId) : undefined,
       by,
     })
+    if (isMark(c)) settleReview(c.reviewId)
     return c
   }
   return undefined
+}
+
+/* ------------------------------------------------------------------ */
+/* Review Ink (shared/reviewInk.ts): a mark is a root comment with ink, */
+/* pinned to the canvas at its badge. Marks are drafts in their        */
+/* author's review until it is sent; sending hands every mark to the   */
+/* agents (forAgent) and get_review serves them.                       */
+/* ------------------------------------------------------------------ */
+
+const reviewLog = new Map<string, Review[]>() // canvasId -> reviews (newest first)
+
+/** The newest comments stay in memory, plus every comment of a review not
+ *  yet done: a long conversation must never push an open mark out. */
+const COMMENT_WINDOW = 100
+
+function trimCommentLog(list: ElementComment[]) {
+  if (list.length <= COMMENT_WINDOW) return
+  const kept = list.filter((c, i) => i < COMMENT_WINDOW || (c.reviewId && findReview(c.reviewId)?.status !== 'done'))
+  list.splice(0, list.length, ...kept)
+}
+
+export function getReviews(canvasId: string): Review[] {
+  return reviewLog.get(canvasId) ?? []
+}
+
+export function findReview(reviewId: string): Review | undefined {
+  for (const list of reviewLog.values()) {
+    const found = list.find((r) => r.id === reviewId)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** The marks of a review, in the order they were drawn. */
+export function reviewMarks(review: Review): ElementComment[] {
+  return getComments(review.canvasId)
+    .filter((c) => isMark(c) && c.reviewId === review.id)
+    .sort((a, b) => a.at - b.at)
+}
+
+/** The author's draft on that page, started on their first mark. */
+function draftReview(canvasId: string, pageId: string, author: string, authorUserId?: string): Review {
+  const list = reviewLog.get(canvasId) ?? []
+  const open = list.find(
+    (r) =>
+      r.status === 'draft' &&
+      r.pageId === pageId &&
+      (authorUserId ? r.authorUserId === authorUserId : !r.authorUserId && r.authorName === author),
+  )
+  if (open) return open
+  const review: Review = {
+    id: nanoid(10),
+    canvasId,
+    pageId,
+    status: 'draft',
+    authorName: author,
+    ...(authorUserId ? { authorUserId } : {}),
+    createdAt: Date.now(),
+  }
+  list.unshift(review)
+  reviewLog.set(canvasId, list)
+  persist.saveReview(review)
+  broadcast(canvasId, { type: 'review', review })
+  return review
+}
+
+export interface MarkInput {
+  pageId: string
+  ink: MarkInk
+  intent?: MarkIntent
+  targets?: MarkTarget[]
+  refs?: MarkRef[]
+  note?: string
+}
+
+/** Where a mark's thread is pinned: its badge, at the top-left of its ink. */
+function markPin(ink: MarkInk): { x: number; y: number } {
+  return { x: Math.round(ink.bbox.x), y: Math.round(ink.bbox.y) }
+}
+
+/** A new draft mark in its author's review on the page. The ink is never
+ *  written into a frame: the frame it was drawn over is `ink.frameId`. */
+export function addMark(
+  canvasId: string,
+  input: MarkInput,
+  from: string,
+  fromUserId?: string,
+): ElementComment | undefined {
+  const canvas = store.getCanvas(canvasId)
+  if (!canvas || !canvasPages(canvas).some((page) => page.id === input.pageId)) return undefined
+  const review = draftReview(canvasId, input.pageId, from, fromUserId)
+  const list = commentLog.get(canvasId) ?? []
+  const at = Math.max(Date.now(), (list[0]?.at ?? 0) + 1)
+  const mark: ElementComment = {
+    id: nanoid(8),
+    canvasId,
+    snippet: '',
+    pageId: input.pageId,
+    ...markPin(input.ink),
+    from,
+    ...(fromUserId ? { fromUserId } : {}),
+    text: (input.note ?? '').trim(),
+    at,
+    ink: input.ink,
+    intent: input.intent ?? INTENT_OF_COLOR[input.ink.color],
+    targets: input.targets ?? [],
+    refs: input.refs ?? [],
+    reviewId: review.id,
+  }
+  list.unshift(mark)
+  trimCommentLog(list)
+  commentLog.set(canvasId, list)
+  persist.saveComment(mark)
+  broadcast(canvasId, { type: 'comment', comment: mark })
+  return mark
+}
+
+/** A mark may be edited while its review is a draft, by its author only. */
+export function draftMark(markId: string): { mark: ElementComment; review: Review } | undefined {
+  const mark = findComment(markId)
+  if (!mark || !isMark(mark)) return undefined
+  const review = findReview(mark.reviewId)
+  return review?.status === 'draft' ? { mark, review } : undefined
+}
+
+/** Change a draft mark's note or intent. */
+export function updateMark(markId: string, patch: { note?: string; intent?: MarkIntent }): ElementComment | undefined {
+  const found = draftMark(markId)
+  if (!found) return undefined
+  const { mark } = found
+  if (patch.note !== undefined) mark.text = patch.note.trim()
+  if (patch.intent !== undefined) mark.intent = patch.intent
+  persist.saveComment(mark)
+  broadcast(mark.canvasId, { type: 'comment', comment: mark })
+  return mark
+}
+
+/** Drop a draft mark (and any reply under it); a review left empty goes too. */
+export function deleteMark(markId: string): boolean {
+  const found = draftMark(markId)
+  if (!found) return false
+  const { mark, review } = found
+  const list = commentLog.get(mark.canvasId) ?? []
+  const gone = list.filter((c) => c.id === mark.id || c.parentId === mark.id)
+  commentLog.set(
+    mark.canvasId,
+    list.filter((c) => !gone.includes(c)),
+  )
+  for (const c of gone) {
+    persist.deleteComment(c.id)
+    broadcast(mark.canvasId, { type: 'comment:deleted', id: c.id })
+  }
+  if (!reviewMarks(review).length) {
+    reviewLog.set(
+      review.canvasId,
+      getReviews(review.canvasId).filter((r) => r.id !== review.id),
+    )
+    persist.deleteReview(review.id)
+  }
+  return true
+}
+
+/** Hand a draft review to the agents: every mark becomes an open request
+ *  (forAgent, for the default agent unless one is mentioned in its note)
+ *  that MCP agents read with get_review. `wakeResident` starts the Diazo
+ *  Agent on it now (the caller had a resident task to spend). Undefined when
+ *  it is not a draft or holds no mark. */
+export function sendReview(
+  reviewId: string,
+  by: string,
+  { wakeResident = true }: { wakeResident?: boolean } = {},
+): Review | undefined {
+  const review = findReview(reviewId)
+  if (!review || review.status !== 'draft') return undefined
+  const marks = reviewMarks(review)
+  if (!marks.length) return undefined
+  review.status = 'sent'
+  review.sentAt = Date.now()
+  persist.saveReview(review)
+  broadcast(review.canvasId, { type: 'review', review })
+  for (const mark of marks) {
+    const mentioned = mentionedRole(mark.text)
+    mark.forAgent = true
+    if (mentioned) mark.targetAgent = mentioned.name
+    persist.saveComment(mark)
+    broadcast(review.canvasId, { type: 'comment', comment: mark })
+    emitCanvasEvent(review.canvasId, {
+      type: 'comment.created',
+      comment: mark,
+      frame: mark.ink?.frameId ? store.getFrame(mark.ink.frameId) : undefined,
+      actorKind: 'user',
+    })
+  }
+  logActivity(
+    review.canvasId,
+    resolveActor({ name: by, kind: 'user' }),
+    `sent a review with ${marks.length} mark${marks.length === 1 ? '' : 's'}`,
+  )
+  /* the resident agent picks the marks up like any @mention (no-op without a model) */
+  if (wakeResident) import('./resident.ts').then((r) => r.onFeedback(review.canvasId)).catch(() => {})
+  return review
+}
+
+/** An agent takes a sent review's open marks: they read "on it" on the
+ *  canvas and the Diazo Agent leaves them alone. Marks already claimed,
+ *  failed or resolved stay as they are. Returns the marks it claimed. */
+export function claimMarks(reviewId: string, agentName: string): ElementComment[] {
+  const review = findReview(reviewId)
+  if (!review || review.status !== 'sent') return []
+  const open = reviewMarks(review).filter((m) => !m.claimedBy && !m.failedAt && !m.resolvedAt)
+  for (const mark of open) {
+    mark.claimedBy = agentName
+    mark.claimedAt = Date.now()
+    persist.saveComment(mark)
+    broadcast(review.canvasId, { type: 'comment', comment: mark })
+  }
+  return open
+}
+
+/** A sent review is done once every mark is resolved. */
+function settleReview(reviewId: string) {
+  const review = findReview(reviewId)
+  if (!review || review.status !== 'sent') return
+  if (reviewMarks(review).some((m) => !m.resolvedAt)) return
+  review.status = 'done'
+  review.doneAt = Date.now()
+  persist.saveReview(review)
+  broadcast(review.canvasId, { type: 'review', review })
+}
+
+/** The review `get_review` reads by default: the newest sent one that still has an open mark. */
+export function latestOpenReview(canvasId: string): Review | undefined {
+  return getReviews(canvasId)
+    .filter((r) => r.status === 'sent')
+    .sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0))
+    .find((r) => reviewMarks(r).some((m) => !m.resolvedAt))
 }
 
 /* ------------------------------------------------------------------ */
@@ -2740,6 +2992,7 @@ export function deleteCanvas(canvasId: string): boolean {
   taskLog.delete(canvasId)
   feedbackLog.delete(canvasId)
   commentLog.delete(canvasId)
+  reviewLog.delete(canvasId)
   activityLog.delete(canvasId)
   decisionLog.delete(canvasId)
   proposalLog.delete(canvasId)
