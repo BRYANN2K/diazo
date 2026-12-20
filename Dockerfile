@@ -27,7 +27,10 @@ RUN bun run build
 FROM oven/bun:1 AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production
+# Drizzle Kit is an optional peer used for development only. Its legacy
+# esbuild binaries are unrelated to the esbuild version used by tsx.
+RUN bun install --frozen-lockfile --production \
+  && rm -rf node_modules/drizzle-kit node_modules/@esbuild-kit node_modules/.bin/drizzle-kit
 
 # ---- runtime ----
 # Node, not bun: the server runs under tsx, and puppeteer-core, PGlite and ws
@@ -43,7 +46,8 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends chromium \
     fonts-liberation fonts-dejavu-core fonts-noto-color-emoji \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/corepack
 
 ENV NODE_ENV=production \
     CHROME_PATH=/usr/bin/chromium \
@@ -75,6 +79,8 @@ ENV DOOP_BUILD_SHA=$DOOP_BUILD_SHA \
 RUN groupadd -r -g 10001 doop && useradd -r -u 10001 -g doop -d /app -s /usr/sbin/nologin doop \
   && mkdir -p /app/data && chown -R doop:doop /app
 USER doop
+RUN node_modules/.bin/tsx -e "require('drizzle-orm'); require('sharp')" \
+  && test ! -e node_modules/drizzle-kit && ! command -v npm
 # uploads, thumbnails and the embedded database live here: a container run
 # without its own volume still keeps them across restarts and image updates
 VOLUME ["/app/data"]
