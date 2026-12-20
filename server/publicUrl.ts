@@ -1,7 +1,7 @@
 import dns from 'node:dns/promises'
 import net from 'node:net'
 import type { LookupFunction } from 'node:net'
-import type { Page } from 'puppeteer-core'
+import type { Page, ResponseForRequest } from 'puppeteer-core'
 import { Agent, fetch as undiciFetch, type RequestInit as UndiciRequestInit } from 'undici'
 import { env } from './env.ts'
 
@@ -250,6 +250,10 @@ export async function guardPublicPageRequests(
      *  is the origin pin inside the bridged fetchUrl, not the public-address
      *  rules — localhost is precisely what the desktop can reach */
     privateHosts?: boolean
+    /** answers a request from the server itself, checked before every
+     *  other rule: the response to fulfil it with, or undefined to apply
+     *  the rules. A request it answers never reaches the network. */
+    localResponse?: (url: URL) => Promise<Partial<ResponseForRequest>> | undefined
   } = {},
 ): Promise<void> {
   const fetchUrl = options.fetchUrl ?? fetchPinnedPublicUrl
@@ -270,6 +274,11 @@ export async function guardPublicPageRequests(
       }
       try {
         const requested = new URL(raw)
+        const local = options.localResponse?.(requested)
+        if (local) {
+          await request.respond(await local)
+          return
+        }
         if (options.allowUrl?.(requested)) {
           await request.continue()
           return
