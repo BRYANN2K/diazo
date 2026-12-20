@@ -3,6 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 import type { Frame } from '../shared/types'
+import { canvasImageHtml } from '../shared/canvasImage'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
 
 /* the fixture's harness: the same declaration as elementResizeBrowser.test.ts,
@@ -46,15 +47,23 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
     })
   }
-  async function drag(name: string, dx: number, dy: number, { shift = false } = {}) {
+  async function drag(
+    name: string,
+    dx: number,
+    dy: number,
+    { shift = false, key }: { shift?: boolean; key?: 'Alt' | 'Meta' | 'Control' } = {},
+  ) {
     const before = saves
     const from = await handle(name)
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
     if (shift) await page.keyboard.down('Shift')
+    /* held after the press, as a person does: ⌃ before it is a right-click on a Mac */
+    if (key) await page.keyboard.down(key)
     await page.mouse.move(from.x + dx / 2, from.y + dy / 2)
     await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 })
     await page.mouse.up()
+    if (key) await page.keyboard.up(key)
     if (shift) await page.keyboard.up('Shift')
     await expect.poll(() => saves).toBe(before + 1)
   }
@@ -173,12 +182,75 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
 
   it('keeps the aspect ratio with Shift', async () => {
     await drag('e', 300, 0, { shift: true })
-    expect(rect()).toEqual({ x: 40, y: 60, width: 900, height: 750 })
+    /* the height grows about the west edge's centre */
+    expect(rect()).toEqual({ x: 40, y: -65, width: 900, height: 750 })
   })
 
   it('lets a frame shrink to a single pixel', async () => {
     await drag('se', -700, -600)
     expect(rect()).toEqual({ x: 40, y: 60, width: 1, height: 1 })
     expect(await page.$eval('[data-frame-size]', (el) => el.textContent)).toBe('1 × 1')
+  })
+
+  it('resizes from the centre with ⌥', async () => {
+    await drag('se', 50, 30, { key: 'Alt' })
+    expect(rect()).toEqual({ x: -10, y: 30, width: 700, height: 560 })
+  })
+
+  describe('a pasted image', () => {
+    /* a 400×200 picture in its standalone shell, the way a paste places it */
+    const PICTURE =
+      'data:image/svg+xml,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#3c82f6"/></svg>',
+      )
+    const IMAGE = canvasImageHtml(PICTURE, 'Shot')
+    const CROP_KEY = process.platform === 'darwin' ? 'Meta' : 'Control'
+    /* the saved markup's <img> box, read by the page's own parser */
+    const imageStyle = () =>
+      page.evaluate((html) => {
+        const { left, top, width, height, objectFit } = new DOMParser()
+          .parseFromString(html, 'text/html')
+          .querySelector('img')!.style
+        return { left, top, width, height, objectFit }
+      }, saved.html)
+
+    beforeEach(async () => {
+      saved = { ...saved, width: 400, height: 200, html: IMAGE }
+      await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
+      await page.evaluate(() => window.elementPanelHarness.selectFrame())
+      await page.waitForSelector('[data-frame-resize-handles]')
+      await expect.poll(() => page.$eval('[data-frame-size]', (el) => el.textContent)).toBe('400 × 200')
+    })
+
+    it('scales in proportion from an edge, and one undo puts it back', async () => {
+      await drag('e', 100, 0)
+      /* the height follows about the west edge's centre */
+      expect(rect()).toEqual({ x: 40, y: 35, width: 500, height: 250 })
+      expect(await imageStyle()).toMatchObject({ left: '0%', top: '0%', width: '100%', height: '100%' })
+      await page.evaluate(() => window.elementPanelHarness.undo())
+      await expect.poll(() => rect()).toEqual({ x: 40, y: 60, width: 400, height: 200 })
+      expect(saved.html).toBe(IMAGE)
+    })
+
+    it('crops with ⌘ (Ctrl elsewhere): the picture stays put while the edge cuts it, and undo restores it', async () => {
+      await drag('e', -100, 0, { key: CROP_KEY })
+      expect(rect()).toEqual({ x: 40, y: 60, width: 300, height: 200 })
+      /* the picture keeps its 400px: a third of it now past the edge */
+      const cropped = await imageStyle()
+      expect(cropped).toMatchObject({ left: '0%', height: '100%' })
+      expect(parseFloat(cropped.width)).toBeCloseTo(133.333, 2)
+      /* the stand-in drawn during the drag goes once the document shows the crop */
+      await expect.poll(() => page.$$eval('[data-frame-surface] > img', (els) => els.length)).toBe(0)
+      await page.evaluate(() => window.elementPanelHarness.undo())
+      await expect.poll(() => rect()).toEqual({ x: 40, y: 60, width: 400, height: 200 })
+      expect(saved.html).toBe(IMAGE)
+    })
+
+    it.skipIf(process.platform !== 'darwin')('squishes with ⌃ on a Mac, stretching the picture', async () => {
+      await drag('s', 0, 100, { key: 'Control' })
+      expect(rect()).toEqual({ x: 40, y: 60, width: 400, height: 300 })
+      expect((await imageStyle()).objectFit).toBe('fill')
+    })
   })
 })

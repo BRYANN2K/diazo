@@ -7,6 +7,7 @@
 import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
 import type { TextFormatCommand } from './richText'
+import { isStandIn } from './frameStandIns'
 
 export interface LayoutDrop {
   target: DropTarget
@@ -129,7 +130,12 @@ export function nudgeElements(frameId: string, selectors: string[], dx: number, 
 }
 
 export function settleFrames() {
-  return Promise.all([...windows.keys()].map((frameId) => requestFrame(frameId, 'doop:settle', {})))
+  /* an ⌥ drag's stand-in is never written, so there is nothing of it to wait for */
+  return Promise.all(
+    [...windows.keys()]
+      .filter((frameId) => !isStandIn(frameId))
+      .map((frameId) => requestFrame(frameId, 'doop:settle', {})),
+  )
 }
 
 export async function editElementGeometry(
@@ -305,6 +311,26 @@ export async function snapshotFrame(frameId: string): Promise<FrameSnapshot | nu
 /* the runtime's replies carry the element summary under `info` */
 function infoOf(reply: Record<string, unknown> | null): ElementInfo | null {
   return reply && typeof reply.info === 'object' ? (reply.info as ElementInfo | null) : null
+}
+
+/** What ⌥ measures from the picked elements: their boxes (the primary's
+ *  first), the box around the primary, and what sits at the design point when
+ *  that is none of them. */
+export interface ElementMeasure {
+  rects: ElementInfo['rect'][]
+  parent: ElementInfo['rect']
+  over: ElementInfo['rect'] | null
+}
+
+/** Null when the selector no longer resolves or the frame is not mounted. */
+export async function measureElement(
+  frameId: string,
+  selector: string,
+  at: { x: number; y: number },
+  selected: string[],
+): Promise<ElementMeasure | null> {
+  const reply = await requestFrame(frameId, 'doop:measure', { selector, x: at.x, y: at.y, selected })
+  return (reply?.measure as ElementMeasure | null | undefined) ?? null
 }
 
 /** Computed properties of the element, or null when the selector no longer resolves. */

@@ -723,6 +723,34 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   Completed saves survive navigation; unfinished drafts are cancelled. Drawing shortcuts leave
   native fields and rich-text editors alone, except for the drawing textarea's keys: ⌘/Ctrl+Enter,
   Esc and a blur all commit the typed text (an empty draft is dropped).
+- The Text tool (T) edits the text layer under the pointer instead of stacking a new one on it
+  (`src/lib/textToolTarget.ts`). Over a frame, the hover probe runs in text mode (`doop:hover`
+  with `text`, `textHoverProbe` in the runtime) and outlines only text a click can edit; the
+  press asks the frame under it (`textEditUnder`, 300 ms budget) and, on a hit, enters inline
+  editing with the caret at the click (`doop:edit` with `caret`). A click on empty space, or one
+  the frame does not answer in time, still drafts a new text layer; a click while a text edit is
+  open only ends that edit. Tests: the text-tool cases in `drawingShapesBrowser.test.ts`.
+- Holding ⌥ with something selected (Select tool) shows distances, as in Figma
+  (`src/components/MeasureOverlay.tsx`, geometry in `src/lib/measure.ts`, key state in
+  `src/lib/measureKey.ts`): from the selected frame or element to the frame, element or drawing
+  under the pointer (`doop:measure` in the runtime, through `measureElement` in `frameBridge.ts`;
+  the parent when the pointer is over the selection itself), as red lines labelled with their
+  length. Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
+  pressed button (a drag owns ⌥) or a focused text field shows nothing. Tests:
+  `measure.test.ts`, `measureBrowser.test.ts`.
+- ⌥-drag duplicates, as in Figma (it was ⌥⇧ before). On a frame (`FrameView` `startDrag`), the
+  original stays and a live copy follows the pointer; the copies exist only locally
+  (`src/lib/frameStandIns.ts`: never saved, skipped by `settleFrames` and by snapping) until the
+  release creates them through `api.createFrame` inside `trackSave`, one undo step that removes
+  them. Releasing ⌥ mid-drag turns the copy back into a move of the original; pressing it again
+  brings the copy back. On a layer (`ElementMove.tsx`), the original stays in place under a
+  stand-in iframe (`data-origin-copy`) and the dragged copy is inserted at the release, one step
+  as well. A multi-pick of layers ignores ⌥ and moves (upstream's multi-layer copy is not
+  ported). ⌃ (Control) held
+  mid-drag skips snapping on every move, frame, drawing or layer, as in Figma, since ⌥ now means
+  duplicate (`snapBypassHeld`, `replayWithKeys` in `src/lib/keys.ts`). Tests:
+  `frameRotateBrowser.test.ts`, `drawingMoveBrowser.test.ts`, `drawingGeometryBrowser.test.ts`,
+  `rulersBrowser.test.ts`.
 - `ElementMove.tsx` moves a drawing as an unclipped copy under the pointer and highlights the
   destination frame; the original is hidden in its frame (`doop:drawing-moving`) once the copy
   paints, and the copy stays until the frames show the save, so the shape itself follows the drag.
@@ -762,12 +790,30 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   dragged edges snap to neighbours and guides (`snapFrame` takes the handle). Frames go down to
   1×1 (`MIN_FRAME_SIZE`, also the Inspector's floor). `tests/frameResize.test.ts` covers the
   geometry, `tests/frameResizeBrowser.test.ts` drags the grips in Chromium.
+  ⌥ on a grip resizes from the centre (no snapping while held), and an edge grip with the ratio
+  kept (Shift, or a pasted image's locked one) grows the other axis about the opposite edge's
+  centre. A pasted image (a standalone `<img data-doop-drawing="image">` shell,
+  `shared/canvasImage.ts`) resizes as in Figma (`src/lib/imageCrop.ts`): a plain drag keeps its
+  proportions and scales the whole picture; ⌃ on a Mac squishes it (`object-fit: fill`, from any
+  grip; the grips swallow ⌃-click's context menu); ⌘ (Ctrl elsewhere) crops it, the picture
+  keeping its size and place on the canvas (in the frame's own axes when it is turned) while the
+  edges cut it or uncover more. The `<img>` box is percentages of the shell and the document clips
+  it. While dragging, the frame's document is hidden and a plain `<img>` with the image's own
+  styles shows each move (`flushSync` with the store's resize, so a crop is never drawn against
+  the old size); the markup is written once at the release with the new box, one PATCH and one
+  undo step, and the stand-in stays until the document shows it. Tests: `imageCrop.test.ts`,
+  the pasted-image cases in `frameResizeBrowser.test.ts`. The interactive crop mode (double-click
+  an image, move it inside its crop, confirm or cancel) is not ported yet.
   The frame Inspector's X / Y / W / H are the same `NumberField` the element panel uses
-  (`src/components/ui/property-field.tsx`): the `px` unit is the drag handle (`useValueScrub`,
-  Shift ×10, Alt ×0.1, Esc cancels) and ↑/↓ nudge. A drag previews every step through
-  `patchFrameLocal` and, through `PropertyScrubContext`, commits once on release as one discrete
-  undo step and one PATCH; Esc puts the frame's box back and saves nothing. Tests:
-  `inspectorScrub.test.tsx`.
+  (`src/components/ui/property-field.tsx`): the field's icon is the drag handle, the unit when it
+  has none (`useValueScrub`, `data-scrub`; Shift ×10, Alt ×0.1, Esc cancels) and ↑/↓ nudge. A drag
+  previews every step through `patchFrameLocal` and, through `PropertyScrubContext`, commits once
+  on release as one discrete undo step and one PATCH; Esc puts the frame's box back and saves
+  nothing. A field given `slider={[min, max]}` (element and fill opacity, corner radius) is also a
+  slider (`useValueSlide`): hover shows the value as a fill and thumb across the field, and a drag
+  anywhere else on it moves the value by the share of the width travelled (never jumping to the
+  pointer); a click still types, mouse and pen only. Tests: `inspectorScrub.test.tsx`,
+  `valueSlide.test.tsx`.
 - Frame rotation (`shared/frameRotation.ts`, `src/lib/frameRotate.ts`): a selected frame wears a
   zone just outside each corner (`data-frame-rotate-handle`, 18 screen px, clear of the corner
   grip) that shows Figma's curved double-arrow cursor, turned to curve around its corner and with
@@ -915,6 +961,26 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`actions.handBackComment`: unclaimed, no longer an agent item in memory and in its row, the thread open), so the
   person's `@mention` answer queues fresh work carrying the whole conversation. MCP agents have
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
+- People are @mentioned the same way (`shared/personMentions.ts`): `@` and the person's name as
+  their account spells it, matched without case, longest name first. Typing `@` in a comment, a
+  reply, the Comments panel or a Review Ink note opens a picker (`src/components/MentionPicker.tsx`,
+  ↑/↓, ↩ or Tab, Esc) listing the people the canvas is shared with (`GET
+/api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members, banned
+  accounts left out, names only) and, for those who may edit, the agents. The text is the whole
+  record: nothing new is stored. A name several people share goes to the ones picked (the
+  `mentions` ids sent with a comment or reply), and to nobody otherwise. A person's name is
+  blanked before the agent matcher reads the text (`roleText`), so `@Doop Fan` never routes to
+  the Diazo Agent; agents' own replies keep people's mentions (`withoutAgentMentions`). The
+  server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and
+  `sendReview` (per mark), emits them on `comment.created` / `comment.replied`, and
+  `server/commentNotifications.ts` emails each mentioned person at once (`mentionEmail`) and
+  leaves them out of the two-minute digest. A thread's pin, its Comments panel row, its popover
+  and a mark's note and review row copy a link to it (`src/lib/commentLink.ts`, the same
+  `?frame=…&comment=` / `?page=…&comment=` shape as the email's): the canvas opens on the thread,
+  on the frame the root is pinned to now, or on the mark with its note open. Tests:
+  `personMentions.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
+  `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
+  `residentComments.test.ts`, `reviewTools.test.ts`.
 - Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPin`): anyone who may
   comment drags a thread's root pin; a ghost rides the pointer in the world layer
   (`CanvasComments`), above every frame, since the pin itself sits inside a clipped frame surface.

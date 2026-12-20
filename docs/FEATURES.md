@@ -358,9 +358,21 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
 | —    | Set as thumbnail (frame menu, `set_canvas_thumbnail`): Home previews that frame.        |
 | #658 | Following an agent tracks the frame it works on, through its idle spells.               |
 | #547 | `update_canvas` renames a canvas; `duplicate_canvas` copies one over MCP.               |
+| #612 | ⌥ held shows distances from the selection to what the pointer is over.                  |
+| #707 | ⌥-drag duplicates live (was ⌥⇧); Ctrl mid-drag skips snapping.                          |
+| #741 | Pasted images resize in proportion; ⌃ squishes (Mac), ⌘/Ctrl crops; ⌥ from the centre.  |
+| #857 | The Text tool edits the text layer under the pointer.                                   |
+| #594 | @mention people in comments and Review Ink notes (emailed); copy a link to a thread.    |
+| #543 | Number fields double as sliders; their icon or unit scrubs the value.                   |
 
 Dropped: **#299** (older component library). Merging it would add a second component system next
 to upstream's.
+
+Partial: **#707** copies one layer per ⌥-drag; a multi-pick of layers moves instead, since Diazo
+lacks upstream's multi-layer copy. **#594** sends the picked ids with comments and replies only: a
+Review Ink note stores its text alone, so a name several people share reaches nobody there.
+**#748** (interactive crop mode) is not merged: it targets every image and CSS background inside
+a frame through runtime messages Diazo's single-file frame runtime does not have yet.
 
 Partial: **#784** checks only the resident tools that already share a zod shape with MCP. Upstream
 also checks the 36 tools that **#782** moved into `server/agentToolShapes.ts`; Diazo has not taken

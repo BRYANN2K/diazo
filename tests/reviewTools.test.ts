@@ -266,6 +266,35 @@ describe('drawing marks into a draft review', () => {
   })
 })
 
+describe('@mentions in mark notes', () => {
+  it("tells the people a sent mark mentions, and reads a name like an agent's as the person's", async () => {
+    const { onCanvasEvent } = await import('../server/events.ts')
+    const { resolvePersonMentions } = await import('../shared/personMentions.ts')
+    const { circle, strike } = drawThree()
+    const people = [{ id: 'u-fan', name: 'Doop Fan' }]
+    actions.updateMark(circle.id, { note: '@Doop Fan can you check this' })
+    actions.updateMark(strike.id, { note: '@ux tighten the spacing' })
+    const review = actions.getReviews(CANVAS.id)[0]!
+    const mentions = new Map(
+      actions.reviewMarks(review).map((mark) => [mark.id, resolvePersonMentions(mark.text, people)] as const),
+    )
+    const created: { id: string; mentions?: string[] }[] = []
+    const stop = onCanvasEvent((_canvasId, event) => {
+      if (event.type === 'comment.created') created.push({ id: event.comment.id, mentions: event.mentions })
+    })
+    try {
+      actions.sendReview(review.id, 'Bryan', { wakeResident: false, mentions })
+    } finally {
+      stop()
+    }
+    expect(created.find((c) => c.id === circle.id)?.mentions).toEqual(['u-fan'])
+    expect(created.find((c) => c.id === strike.id)?.mentions).toBeUndefined()
+    /* `@Doop Fan` is the person, so the mark keeps the default agent */
+    expect(actions.findComment(circle.id)?.targetAgent).toBeUndefined()
+    expect(actions.findComment(strike.id)?.targetAgent).toBe('UX Lead')
+  })
+})
+
 describe('get_review and get_comments', () => {
   it('keeps drafts away from agents', async () => {
     drawThree()

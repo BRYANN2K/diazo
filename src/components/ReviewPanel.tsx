@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, ApiError } from '../lib/api'
 import { authClient } from '../lib/auth'
@@ -20,7 +20,9 @@ import { IconButton } from './ui/icon-button'
 import { Input } from './ui/input'
 import { Pressable } from './ui/pressable'
 import { Segmented, SegmentedItem } from './ui/segmented'
-import { TrashIcon } from './ui/icons'
+import { LinkIcon, TrashIcon } from './ui/icons'
+import { useMentionPicker } from './MentionPicker'
+import { copyCommentLink } from '../lib/commentLink'
 import { cn } from '@/lib/utils'
 
 /**
@@ -144,6 +146,9 @@ function MarkRow({ mark, n }: { mark: MarkComment; n: number }) {
     setNote(mark.text)
   }
   const [failed, setFailed] = useState(false)
+  const fieldRef = useRef<HTMLInputElement>(null)
+  /* people a note @mentions are told when the review is sent */
+  const mentions = useMentionPicker({ value: note, onChange: setNote, fieldRef })
 
   function patch(change: { note?: string; intent?: MarkIntent }) {
     setFailed(false)
@@ -168,6 +173,14 @@ function MarkRow({ mark, n }: { mark: MarkComment; n: number }) {
         </span>
         <IconButton
           size="sm"
+          aria-label={t('stage.copyCommentLink')}
+          title={t('stage.copyCommentLink')}
+          onClick={() => void copyCommentLink(mark)}
+        >
+          <LinkIcon size="rail" />
+        </IconButton>
+        <IconButton
+          size="sm"
           variant="danger"
           aria-label={t('ink.deleteMark', { n })}
           onClick={() => {
@@ -188,17 +201,29 @@ function MarkRow({ mark, n }: { mark: MarkComment; n: number }) {
           </SegmentedItem>
         ))}
       </Segmented>
-      <Input
-        inputSize="sm"
-        aria-label={t('ink.noteLabel', { n })}
-        placeholder={t('ink.notePlaceholder')}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        onBlur={() => note.trim() !== mark.text.trim() && patch({ note })}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        }}
-      />
+      <div className="relative">
+        <Input
+          ref={fieldRef}
+          inputSize="sm"
+          aria-label={t('ink.noteLabel', { n })}
+          placeholder={t('ink.notePlaceholder')}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value)
+            mentions.onCaret(e)
+          }}
+          {...mentions.fieldProps}
+          onBlur={() => {
+            mentions.fieldProps.onBlur()
+            if (note.trim() !== mark.text.trim()) patch({ note })
+          }}
+          onKeyDown={(e) => {
+            if (mentions.onKeyDown(e)) return
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          }}
+        />
+        {mentions.list}
+      </div>
       {failed && <span className="text-caption text-danger">{t('ink.saveFailed')}</span>}
     </li>
   )

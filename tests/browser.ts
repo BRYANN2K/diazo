@@ -272,3 +272,51 @@ export function pagePerTest(options: { permissions?: Permission[] } = {}): TestP
 export function fixtureUrl(file: string): string {
   return `${rig().fixtureOrigin}${FIXTURES}/${file}`
 }
+
+/** Two animation frames in the page: React has committed the last change and run its effects. */
+export function nextFrames(page: Page): Promise<void> {
+  return page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+}
+
+/**
+ * Resolves once the frame document in `iframe` (a CSS selector) has answered a
+ * read-only request, with two animation frames on either side: the ones before
+ * let the page send what the last change asks of the frame, the ones after let
+ * it draw what came back. The runtime handles its messages in order, so the
+ * answer comes after everything it posted before. For a check that nothing
+ * (more) came of an action.
+ */
+export async function frameBarrier(page: Page, iframe = 'iframe'): Promise<void> {
+  await nextFrames(page)
+  await page.evaluate(async (selector) => {
+    const win = document.querySelector<HTMLIFrameElement>(selector)?.contentWindow
+    if (!win) throw new Error(`frameBarrier: no frame at ${selector}`)
+    const reqId = `barrier-${Math.random().toString(36).slice(2)}`
+    await new Promise<void>((resolve, reject) => {
+      /* a select of nothing reads the document and changes nothing; a
+         document still loading has no runtime listening yet, so the request
+         goes again until one answers */
+      const ask = () => win.postMessage({ type: 'doop:select', reqId, selector: null }, '*')
+      const again = setInterval(ask, 50)
+      const giveUp = setTimeout(() => {
+        done()
+        reject(new Error(`frameBarrier: the frame at ${selector} never answered`))
+      }, 10_000)
+      function done() {
+        clearInterval(again)
+        clearTimeout(giveUp)
+        removeEventListener('message', answered)
+      }
+      function answered(event: MessageEvent) {
+        if (event.source !== win || (event.data as { reqId?: unknown } | null)?.reqId !== reqId) return
+        done()
+        resolve()
+      }
+      addEventListener('message', answered)
+      ask()
+    })
+  }, iframe)
+  await nextFrames(page)
+}

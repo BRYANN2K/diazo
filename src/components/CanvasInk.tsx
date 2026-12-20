@@ -41,6 +41,10 @@ import {
 import { Pressable } from './ui/pressable'
 import { Textarea } from './ui/textarea'
 import { Button } from './ui/button'
+import { IconButton } from './ui/icon-button'
+import { LinkIcon } from './ui/icons'
+import { MentionText, useMentionPicker } from './MentionPicker'
+import { copyCommentLink } from '../lib/commentLink'
 
 /**
  * Review Ink on the stage: the Mark tool draws strokes in world space above
@@ -137,6 +141,20 @@ export function useMarkTool(stage: RefObject<HTMLDivElement>) {
     pendingRef.current = value
     renderPending(value)
   }, [])
+
+  /* a link to a mark (?comment=) or its row in the Comments panel asks for
+     it: its note opens. Consumed once open, like a comment pin's request. */
+  const requestedMark = useStore((s) =>
+    s.threadRequest && s.comments.some((c) => c.id === s.threadRequest?.id && isMark(c)) ? s.threadRequest : null,
+  )
+  const [seenMark, setSeenMark] = useState<typeof requestedMark>(null)
+  if (requestedMark !== seenMark) {
+    setSeenMark(requestedMark)
+    if (requestedMark) setNoteFor(requestedMark.id)
+  }
+  useEffect(() => {
+    if (requestedMark) useStore.getState().clearThreadRequest()
+  }, [requestedMark])
 
   /** Close the open mark: save it, then open its note. */
   const flush = useCallback(() => {
@@ -423,6 +441,9 @@ function MarkNote({
   const [note, setNote] = useState(mark.text)
   const [failed, setFailed] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  /* people a note @mentions are told when the review is sent */
+  const mentions = useMentionPicker({ value: note, onChange: setNote, fieldRef })
 
   const save = useCallback(() => {
     if (!editable || note.trim() === mark.text.trim()) return Promise.resolve(true)
@@ -465,27 +486,44 @@ function MarkNote({
         </span>
         <span className="truncate">{t('ink.markLabel', { n })}</span>
         <span className="ml-auto text-caption text-ink-3">{intentLabel}</span>
+        <IconButton
+          size="sm"
+          aria-label={t('stage.copyCommentLink')}
+          title={t('stage.copyCommentLink')}
+          onClick={() => void copyCommentLink(mark)}
+        >
+          <LinkIcon size="rail" />
+        </IconButton>
       </div>
       {editable ? (
         <>
-          <Textarea
-            autoFocus
-            rows={2}
-            aria-label={t('ink.noteLabel', { n })}
-            placeholder={t('ink.notePlaceholder')}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void save().then((ok) => ok && onClose())
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                void save().then(() => onClose())
-              }
-            }}
-          />
+          <div className="relative">
+            <Textarea
+              ref={fieldRef}
+              autoFocus
+              rows={2}
+              aria-label={t('ink.noteLabel', { n })}
+              placeholder={t('ink.notePlaceholder')}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value)
+                mentions.onCaret(e)
+              }}
+              {...mentions.fieldProps}
+              onKeyDown={(e) => {
+                if (mentions.onKeyDown(e)) return
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  void save().then((ok) => ok && onClose())
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  void save().then(() => onClose())
+                }
+              }}
+            />
+            {mentions.list}
+          </div>
           <div className="flex items-center justify-between gap-2">
             {failed ? <span className="text-caption text-danger">{t('ink.saveFailed')}</span> : <span />}
             <Button size="sm" onClick={() => void save().then((ok) => ok && onClose())}>
@@ -494,7 +532,9 @@ function MarkNote({
           </div>
         </>
       ) : (
-        <p className="m-0 whitespace-pre-wrap text-body text-ink-2">{mark.text || t('ink.noNote')}</p>
+        <p className="m-0 whitespace-pre-wrap text-body text-ink-2">
+          {mark.text ? <MentionText text={mark.text} /> : t('ink.noNote')}
+        </p>
       )}
     </div>
   )
