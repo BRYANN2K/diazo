@@ -110,7 +110,7 @@ export function MemoryPanel() {
           <p className="break-words text-copy font-medium text-ink">{p.rule.replace(/^-\s*/, '')}</p>
           <p className="break-words text-caption text-ink-2">{p.rationale}</p>
           <p className="truncate text-caption text-ink-3" title={p.guideTitle ?? guideTitle({ name: p.guideName })}>
-            {t('panels.memoryFromDecisions', { count: p.basedOn.length })} →{' '}
+            {t('panels.memoryFromDecisions', { count: p.basedOn.length })} ·{' '}
             <span className="font-medium text-ink-2">{p.guideTitle ?? guideTitle({ name: p.guideName })}</span>
           </p>
           <div className="flex justify-end gap-1.5">
@@ -199,7 +199,7 @@ export function MemoryPanel() {
               <span className="break-words text-body leading-[1.45] text-ink">{d.summary ?? `“${d.text}”`}</span>
               <ListMeta>
                 {d.from}
-                {d.agentName ? ` → ${d.agentName}` : ''} · {timeAgo(d.at)}
+                {d.agentName ? ` ${t('panels.memoryToAgent', { agent: d.agentName })}` : ''} · {timeAgo(d.at)}
                 {d.distilledAt ? ` · ${t('panels.memoryDistilled')}` : ''}
               </ListMeta>
             </ListItem>

@@ -36,10 +36,6 @@ import {
   AlignLeft,
   AlignRight,
   AppWindow,
-  ArrowLeft,
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
   Bell,
   Blocks,
   Component as LucideComponent,
@@ -52,6 +48,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  Columns3,
+  Rows3,
+  Crosshair,
   ChevronsDownUp,
   Circle,
   CircleHelp,
@@ -69,7 +69,6 @@ import {
   Plug,
   Eye,
   EyeOff,
-  ExternalLink,
   Folder,
   FolderPlus,
   File,
@@ -198,7 +197,6 @@ export const BulletListIcon = icon(List)
 export const OrderedListIcon = icon(ListOrdered)
 
 export const XIcon = icon(X)
-export const ArrowDownIcon = icon(ArrowDown)
 export const HorizontalPaddingIcon = icon(AlignHorizontalSpaceAround)
 export const VerticalPaddingIcon = icon(AlignVerticalSpaceAround)
 /** the space between columns (`column-gap`) */
@@ -304,10 +302,8 @@ export function GithubIcon(props: IconProps) {
 }
 export const SyncIcon = icon(RefreshCw)
 export const ImportIcon = icon(Download)
-/** Import's counterpart: the arrow leaving the box. */
-export const ExportIcon = icon(ExternalLink)
-/** a window of its own: "open in a new tab" without an arrow (abyss rule 4) */
-export const NewTabIcon = icon(AppWindow)
+/** A page opened in its own window or tab (no arrow: Abyss rule 4). */
+export const NewWindowIcon = icon(AppWindow)
 export const PulseIcon = icon(Activity)
 export const ReplyIcon = icon(Reply)
 export const BellIcon = icon(Bell)
@@ -344,10 +340,13 @@ export const PlayIcon = icon(Play)
 export const PauseIcon = icon(Pause)
 export const SkipBackIcon = icon(SkipBack)
 export const ClapperboardIcon = icon(Clapperboard)
-export const ArrowUpIcon = icon(ArrowUp)
-export const ArrowLeftIcon = icon(ArrowLeft)
-export const ArrowRightIcon = icon(ArrowRight)
 export const ChevronLeftIcon = icon(ChevronLeft)
+export const ChevronUpIcon = icon(ChevronUp)
+/** Flex direction: children side by side, or stacked */
+export const RowDirectionIcon = icon(Columns3)
+export const ColumnDirectionIcon = icon(Rows3)
+/** a place on the page to go to (scroll-to in a prototype) */
+export const TargetIcon = icon(Crosshair)
 export const GridIcon = icon(LayoutGrid)
 export const HomeIcon = icon(House)
 export const ListIcon = icon(Menu)

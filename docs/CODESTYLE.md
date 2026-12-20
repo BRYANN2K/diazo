@@ -24,7 +24,11 @@
   `border-[#…]` (compose `src/components/ui`, the named scale and the colour tokens instead;
   `src/components/ui/**` and the `LEGACY_CHROME` list of unmigrated editor files are exempt), and
   `no-undef` for the plain JavaScript in `scripts/`, `ios/scripts/` and `public/` that no type
-  check sees; it loads no type information.
+  check sees; it loads no type information. It also carries the no-arrow rule for all of `src`
+  (Abyss rule 4, no exemption list): `no-restricted-imports` bans lucide's arrow, move,
+  external-link, undo / redo and corner icons, and `no-restricted-syntax` bans arrow characters
+  (`← → ↗ ⇒ ➜`…, and `->`) in JSX text, attributes and expressions and in every string of
+  `src/lib/i18n/**`. `tests/arrowLint.test.ts` pins both.
 - `react/set-state-in-effect` and `react/exhaustive-deps` are at `error` for `src/`. Reset state
   from a changed prop during render (the `seen`/`setSeen` pattern), not in an effect; a genuine
   external-system sync may carry a scoped `eslint-disable-next-line` with a reason (oxlint honours

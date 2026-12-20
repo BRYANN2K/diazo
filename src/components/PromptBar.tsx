@@ -9,7 +9,7 @@ import { Textarea } from './ui/textarea'
 import { Note } from './ui/note'
 import { Tooltip } from './ui/tooltip'
 import { DiazoMark } from './Logo'
-import { ArrowUpIcon, AttachmentIcon, DuelIcon, FrameIcon, XIcon } from './ui/icons'
+import { AttachmentIcon, DuelIcon, FrameIcon, XIcon } from './ui/icons'
 import { ModelPicker } from './ModelPicker'
 import { DuelDialog } from './DuelDialog'
 import { currentRunnerPick, useRunnerPick } from '../lib/runnerPick'
@@ -478,11 +478,12 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
               aria-label={meter ?? undefined}
             >
               <Button
-                variant="primary"
-                size="icon-sm"
+                variant="action"
+                size="md"
                 className={cn(
-                  'size-[30px] rounded-full disabled:bg-ink-3 disabled:opacity-100',
-                  busy && 'disabled:bg-ink shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
+                  'rounded-full px-3.5 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+                  busy &&
+                    'size-[30px] px-0 disabled:bg-ink shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)] disabled:shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
                 )}
                 type="submit"
                 aria-label={t('panels.promptSend')}
@@ -494,7 +495,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
                     className="size-2.5 rounded-[2px] bg-on-ink animate-[stop-in_320ms_var(--spring-snap)_both]"
                   />
                 ) : (
-                  <ArrowUpIcon className="size-3.5" strokeWidth={2} />
+                  t('panels.promptSend')
                 )}
               </Button>
             </span>

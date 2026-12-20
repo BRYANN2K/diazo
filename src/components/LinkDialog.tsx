@@ -52,7 +52,7 @@ export function LinkDialog({ onClose }: { onClose: () => void }) {
             </Button>
           )}
           <ModalSpacer />
-          <Button variant="primary" type="submit" disabled={!href.trim()}>
+          <Button variant="action" type="submit" disabled={!href.trim()}>
             {t('actions.linkApply')}
           </Button>
         </ModalActions>

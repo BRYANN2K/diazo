@@ -16,7 +16,7 @@ import { ChoiceList, ChoiceRow } from './ui/choice-list'
 import { CodeBlock } from './ui/code-block'
 import { Disclosure } from './ui/collapsible'
 import { Dot } from './ui/dot'
-import { CheckIcon, ChevronLeftIcon } from './ui/icons'
+import { CheckIcon } from './ui/icons'
 import { Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
 import { cn } from '@/lib/utils'
 import { isDesktopShell } from '../lib/shell'
@@ -502,12 +502,12 @@ function AgentSteps({
               key={step.title}
               className={cn('grid grid-cols-[28px_1fr] gap-3.5', i > 0 && 'mt-3.5 border-t border-line-soft pt-3.5')}
             >
-              <span className="mt-px grid size-[26px] place-items-center rounded-full bg-ink text-xs font-bold text-paper">
+              <span className="mt-px grid size-[26px] place-items-center rounded-full bg-well font-mono text-caption font-medium text-ink-2">
                 {i + 1}
               </span>
               <div>
-                <h4 className="text-copy font-semibold text-ink">{step.title}</h4>
-                <p className="mt-0.5 text-body leading-[1.5] text-ink-soft [&_code]:rounded-[4px] [&_code]:bg-paper-deep [&_code]:px-1 [&_code]:font-mono [&_code]:text-caption [&_code]:text-ink">
+                <h4 className="text-copy font-medium text-ink">{step.title}</h4>
+                <p className="mt-0.5 text-copy text-ink-2 [&_code]:rounded-tag [&_code]:bg-well [&_code]:px-1 [&_code]:font-mono [&_code]:text-caption [&_code]:text-ink">
                   {step.body}
                 </p>
                 {step.code && <CodeBlock text={step.code} className="mt-2.5" />}
@@ -522,7 +522,7 @@ function AgentSteps({
             <p>
               {t('connect.helpBefore')}
               {/* Claude's own menu path */}
-              <strong>Customize → Connectors → Add custom connector</strong>
+              <strong>Customize / Connectors / Add custom connector</strong>
               {t('connect.helpAfter')}
             </p>
             <CodeBlock text={mcpUrl} className="mt-2" />
@@ -532,14 +532,9 @@ function AgentSteps({
 
       <ModalActions className={footer}>
         {canvasId && showAgentStatus ? <AgentArrival name={name} /> : <ModalSpacer />}
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-sm px-2 py-2 text-xs font-medium text-ink-soft hover:text-ink"
-          onClick={onBack}
-        >
-          <ChevronLeftIcon width={14} height={14} />
+        <Button variant="ghost" onClick={onBack}>
           {t('common.back')}
-        </button>
+        </Button>
         <Button onClick={onClose}>{t('connect.done')}</Button>
       </ModalActions>
     </>

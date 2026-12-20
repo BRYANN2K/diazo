@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FrameCodeFramework, FrameCodePreview } from '../../shared/frameCode'
 import { api, errorMessage } from '../lib/api'
 import { t as translate, useT } from '../lib/i18n'
-import { Modal, ModalActions, ModalEyebrow, ModalLede, ModalTitle } from './ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Segmented, SegmentedItem } from './ui/segmented'
@@ -86,7 +86,6 @@ export function FrameCodeModal({ frameId, onClose }: { frameId: string; onClose:
   if (written)
     return (
       <Modal size="md" onClose={onClose} aria-label={t('inspector.frameCodeTitle')}>
-        <ModalEyebrow>{t('inspector.frameCodeEyebrow')}</ModalEyebrow>
         <ModalTitle>{t('inspector.frameCodeTitle')}</ModalTitle>
         <ModalLede className="mt-4">
           {t('inspector.frameCodeWritten', { repo: written.repo, path: written.path })}
@@ -97,15 +96,12 @@ export function FrameCodeModal({ frameId, onClose }: { frameId: string; onClose:
           ))}
         </ul>
         <ModalActions>
-          <Button variant="primary" onClick={onClose}>
-            {t('common.close')}
-          </Button>
+          <Button onClick={onClose}>{t('common.close')}</Button>
         </ModalActions>
       </Modal>
     )
   return (
     <Modal size="xl" onClose={onClose} aria-label={t('inspector.frameCodeTitle')}>
-      <ModalEyebrow>{t('inspector.frameCodeEyebrow')}</ModalEyebrow>
       <ModalTitle>{t('inspector.frameCodeTitle')}</ModalTitle>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Segmented value={framework} onValueChange={(v) => pickFramework(v as FrameCodeFramework)}>
@@ -157,7 +153,7 @@ export function FrameCodeModal({ frameId, onClose }: { frameId: string; onClose:
           <ul className="mt-2 space-y-0.5 text-caption text-ink-faint">
             {code.imports.length > 0 && (
               <li>
-                {t('inspector.frameCodeImports', { list: code.imports.map((i) => `${i.name} ← ${i.from}`).join(', ') })}
+                {t('inspector.frameCodeImports', { list: code.imports.map((i) => `${i.name} (${i.from})`).join(', ') })}
               </li>
             )}
             {code.unmapped.length > 0 && (
@@ -173,7 +169,7 @@ export function FrameCodeModal({ frameId, onClose }: { frameId: string; onClose:
           {t('common.cancel')}
         </Button>
         <Button
-          variant="primary"
+          variant="action"
           disabled={busy || !preview?.patch}
           title={t('inspector.frameCodeWriteTitle')}
           onClick={() => void write()}

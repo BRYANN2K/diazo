@@ -1,7 +1,7 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: current, updated 2026-12-20 (lot A: tokens, type, glass, jellyfish; lot C: the editor bar).
+Status: current, updated 2026-12-20 (lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule).
 
 Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome is thin glass that shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
 
@@ -14,7 +14,7 @@ These eight rules are Bryan's. They are not open to debate in a pull request; ch
 1. **Canvas first.** The editor has no permanent side panels. People summon Layers, and the inspector shows up with a selection.
 2. **One bar**, at the bottom centre of the editor. It holds Talk and Ask, then Select, Hand and Mark, then Frame, Rectangle, Ellipse and Text, then Comment, then "…" (the approved light editor, 08). Undo and redo are not in the bar: they are ⌘Z, ⇧⌘Z and an entry in "…", with the tools the bar does not show (the vector path, zoom) and the canvas's other commands.
 3. **Agent tasks stack just above the bar.** Show two at most, then "n more". They never go in a side panel.
-4. **No arrows.** Buttons and links carry no ↗ or → icons. The visible chrome has no undo or redo arrows, and nothing has decorative or hand-drawn arrows. Chevrons on dropdowns and trees are allowed, and so is the pointer of the Select tool.
+4. **No arrows.** Buttons and links carry no ↗ or → icons. The visible chrome has no undo or redo arrows, and nothing has decorative or hand-drawn arrows. Chevrons on dropdowns and trees are allowed, and so is the pointer of the Select tool. ESLint enforces it across `src` (arrow icons and arrow characters; see [CODESTYLE.md](../CODESTYLE.md)).
 5. **No AI-template tropes.** No eyebrow pill above a heading, no mono tagline in a pill, no decorative row of chips. No coloured accent word in a headline. No centred stack of pill, headline, input and chips.
 6. **Cyan life is the agent's colour.** Use it for a frame the agent is drawing, its cursor, its task cards and the jellyfish. Blue is the only action colour.
 7. **Dark first, with a real light theme.** Text contrast is at least 4.5:1, or 3:1 from 18px up.
@@ -87,6 +87,18 @@ Some browsers have no `backdrop-filter`, and some people turn on `prefers-reduce
 <div className="glass rounded-pill p-2">…the bar…</div>
 <div className="glass-strong rounded-sheet p-5">…a dialog…</div>
 ```
+
+## Dialogs
+
+Every modal, sheet and confirm is one dialog, built on `Modal` (`src/components/ui/modal.tsx`), `Sheet` or `ConfirmDialog`. Share (mockup 09) is the reference.
+
+- **Surface**: `glass-strong`, `rounded-sheet` (22px), 22px on top and 24px at the sides, over the `--scrim` with a 3px blur.
+- **Header**: a 15px title at weight 500. Quiet context follows it in ink-3 (`ModalTitle context`): the canvas name, a repo, a price. No eyebrow, no badge, no icon tile unless the dialog is about that source or format (`AppIcon`, 40px).
+- **Body**: 13px, the lede and secondary text in ink-2 or ink-3. Lists sit in a `ChoiceList` or a well, not in a bordered box of chips.
+- **Footer**: actions right-aligned. At most one blue `action` button; Cancel and Close are ghost or ring. A destructive confirm is ink.
+- **Focus**: the first control takes focus; the × comes after the content. The focus ring is the 2px signal outline.
+- **Motion**: in over 280ms on the Abyss curve, 6px up from .98; out in 200ms on `ease-exit`. Reduced motion keeps the fade only.
+- **Command palette**: a big quiet search line (15px, 56px tall), results grouped under ink-3 captions, each shortcut a small `Kbd`.
 
 ## Motion
 

@@ -21,7 +21,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from './ui/dropdown-menu'
 import { PlusIcon } from './ui/icons'
 import { MenuButton } from './ui/menu-button'
 import { Textarea } from './ui/textarea'
-import { Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 
 export interface DuelChoice {
   /** the model's stable id: the connection and the model; the effort is a pick detail */
@@ -164,7 +164,7 @@ function DuelSlot({
           key={picked ? runnerKey(pick) : 'empty'}
           className="flex min-w-0 flex-1 flex-col gap-1 motion-safe:animate-[pop-in_320ms_var(--spring-snap)_both]"
         >
-          <span className="font-mono text-micro text-ink-3">{t('duel.slot', { n })}</span>
+          <span className="text-caption text-ink-3">{t('duel.slot', { n })}</span>
           {picked && (
             <span className="flex min-w-0 items-center gap-1.5">
               <span aria-hidden className="size-1.5 flex-none rounded-full bg-agent" />
@@ -313,8 +313,7 @@ export function DuelDialog({
         <Button variant="ghost" onClick={onClose}>
           {t('duel.cancel')}
         </Button>
-        <ModalSpacer />
-        <Button variant="primary" disabled={!!problem || busy} onClick={() => void start()}>
+        <Button variant="action" disabled={!!problem || busy} onClick={() => void start()}>
           {busy ? t('duel.starting') : t('duel.start', { count: picks.length })}
         </Button>
       </ModalActions>

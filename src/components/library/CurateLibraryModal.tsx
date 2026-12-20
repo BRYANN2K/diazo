@@ -208,7 +208,7 @@ function SourcesStep({
       <ModalActions>
         <ModalSpacer />
         <Button onClick={onClose}>{t('library.cancel')}</Button>
-        <Button variant="primary" disabled={!picked.length || busy} onClick={() => void start()}>
+        <Button variant="action" disabled={!picked.length || busy} onClick={() => void start()}>
           {busy ? t('library.curateStarting') : t('library.curateStart')}
         </Button>
       </ModalActions>
@@ -288,7 +288,7 @@ function ProgressStep({
         <ModalSpacer />
         <Button onClick={onClose}>{t('library.curateClose')}</Button>
         {job.status === 'failed' ? (
-          <Button variant="primary" onClick={() => act(() => api.retryCuration(job.id))}>
+          <Button variant="action" onClick={() => act(() => api.retryCuration(job.id))}>
             {t('library.curateRetry')}
           </Button>
         ) : phase !== 'applying' ? (
@@ -590,7 +590,7 @@ function ReviewStep({
         </label>
         <ModalSpacer />
         <Button onClick={onClose}>{t('library.curateClose')}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void create()}>
+        <Button variant="action" disabled={busy} onClick={() => void create()}>
           {t('library.curateApply')}
         </Button>
       </ModalActions>
@@ -686,7 +686,7 @@ function AppliedStep({ job, onClose }: { job: CurationJobView; onClose: () => vo
         <ModalSpacer />
         <Button onClick={onClose}>{t('library.curateClose')}</Button>
         {job.canvasId && (
-          <Button variant="primary" onClick={() => navigate(`/l/${job.canvasId}`)}>
+          <Button variant="action" onClick={() => navigate(`/l/${job.canvasId}`)}>
             {t('library.curateOpenLibrary')}
           </Button>
         )}

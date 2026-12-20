@@ -48,7 +48,7 @@ export const Variants: Story = {
       <Button variant="agent">Ask Diazo</Button>
       <Button variant="danger">Disconnect</Button>
       <Button variant="bare">Cancel</Button>
-      <Button variant="link">Codex &amp; other clients →</Button>
+      <Button variant="link">Codex &amp; other clients</Button>
       <Button variant="danger-solid">Retry</Button>
       <Button variant="solid" size="sm">
         Copy
@@ -101,7 +101,7 @@ export const InlineActions: Story = {
         </span>
       </div>
       <Button variant="link" size="inline" className="self-start text-accent-ink">
-        Codex &amp; other clients →
+        Codex &amp; other clients
       </Button>
     </div>
   ),
