@@ -19,6 +19,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   Owned by me, Shared with me). The sidebar is now a slim icon rail;
   workspaces are in the switcher at the top of Home, Integrations and your
   agents in the account menu.
+- Rework the editor around the canvas: one quiet top line, one glass bar at the
+  bottom (Talk, Ask, the tools and "…"), Layers on demand (L), the Inspector only
+  with a selection, the agent's tasks as cards above the bar and the chat as an
+  Ask sheet rising from it. Talk dictates into Ask where the browser supports
+  speech recognition. Review mode turns the bar into Fix / Keep / Idea.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

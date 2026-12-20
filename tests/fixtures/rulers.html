@@ -15,6 +15,7 @@
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import '/src/styles.css'
       import { installActionKeys } from '/tests/fixtures/actionKeys.ts'
+      import { withEditorBar } from '/tests/fixtures/editorBar.ts'
       /* the canvas page dispatches the registry's chords (⇧R among them) */
       installActionKeys()
       window.rulersHarness = {
@@ -36,7 +37,7 @@
         redo,
       }
       createRoot(document.getElementById('root')).render(
-        React.createElement(TooltipProvider, null, React.createElement(Stage, { onAddFrame: () => {} })),
+        React.createElement(TooltipProvider, null, withEditorBar(React.createElement(Stage, { onAddFrame: () => {} }))),
       )
     </script>
   </body>

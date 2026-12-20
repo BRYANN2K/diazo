@@ -328,11 +328,12 @@ const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
+/* canvas first: Layers is summoned, so it starts closed unless it was left open */
 function readLayersOpen(): boolean {
   try {
-    return localStorage.getItem(LAYERS_OPEN_KEY) !== '0'
+    return localStorage.getItem(LAYERS_OPEN_KEY) === '1'
   } catch {
-    return true
+    return false
   }
 }
 

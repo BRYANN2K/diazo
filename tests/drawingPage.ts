@@ -152,6 +152,13 @@ export async function drag(from: [number, number], to: [number, number]) {
   await page.mouse.move(...to, { steps: 5 })
   await page.mouse.up()
 }
+/** Turns the vector pen on: it lives in the editor bar's "…" menu, not on the bar. */
+export async function pickVectorPath() {
+  await page.click('[data-editor-more]')
+  const item = await page.waitForSelector('[role="menuitemcheckbox"][aria-label="Vector path"]')
+  await item!.click()
+  await page.waitForSelector('[data-editor-menu]', { hidden: true })
+}
 /** From now on the app gets no `type` reply from a frame, as a busy frame answers late. */
 export async function holdReplies(type: `doop:${string}-result`) {
   await page.evaluate((type) => {

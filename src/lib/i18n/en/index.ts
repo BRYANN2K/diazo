@@ -31,6 +31,7 @@ import { library } from './library'
 import { updates } from './updates'
 import { motion } from './motion'
 import { ink } from './ink'
+import { editor } from './editor'
 
 /** The source catalog, one namespace per area of the app. */
 export const en = {
@@ -67,4 +68,5 @@ export const en = {
   updates,
   motion,
   ink,
+  editor,
 }

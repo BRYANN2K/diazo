@@ -13,6 +13,9 @@
 import type { ComponentType, SVGProps } from 'react'
 import {
   Bold,
+  Eraser,
+  Mic,
+  PenLine,
   Italic,
   Underline,
   Strikethrough,
@@ -99,7 +102,6 @@ import {
   Pencil,
   PencilRuler,
   PenTool,
-  Highlighter,
   Play,
   Pause,
   SkipBack,
@@ -329,8 +331,12 @@ export const BoxIcon = icon(Square)
 export const TextIcon = icon(Type)
 export const ImageIcon = icon(Image)
 export const VectorIcon = icon(PenTool)
-/** the Mark tool: review ink drawn over screens */
-export const MarkIcon = icon(Highlighter)
+/** the Mark tool: review ink drawn over screens (the pencil of the Abyss bar) */
+export const MarkIcon = icon(PenLine)
+/** Review Ink's eraser: takes back the last mark */
+export const EraserIcon = icon(Eraser)
+/** Talk: dictation into the Ask composer */
+export const MicIcon = icon(Mic)
 export const PlayIcon = icon(Play)
 export const PauseIcon = icon(Pause)
 export const SkipBackIcon = icon(SkipBack)

@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type HTMLAttributes,
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -70,7 +71,6 @@ import { TokensSection } from './TokensPanel'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Tooltip } from './ui/tooltip'
-import { Toolbar, ToolbarControl } from './ui/toolbar'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { ElementContextMenu } from './ElementContextMenu'
 import {
@@ -87,7 +87,6 @@ import {
   LockIcon,
   LockOpenIcon,
   PanelCollapseIcon,
-  PanelExpandIcon,
   PlusIcon,
   SearchIcon,
 } from './ui/icons'
@@ -229,8 +228,12 @@ export function LayersPanel({
   surface = 'floating',
   onClose,
   resize,
+  style,
 }: {
   onAddFrame: () => void
+  /** carries the panel's top and bottom: the page keeps it clear of the top
+   *  line and the bar */
+  style?: CSSProperties
   /* 'inline' when the panel is filling a mobile Sheet rather than floating */
   surface?: PanelSurface
   /** inline only: the sheet's close, in the collapse control's place */
@@ -547,10 +550,13 @@ export function LayersPanel({
     <Panel
       surface={surface}
       resize={resize}
+      data-layers-panel=""
       className={cn(
-        surface === 'floating' && 'top-2.5 bottom-3.5 left-3.5 w-[264px]',
+        /* summoned (Abyss): glass over the canvas, in from the left */
+        surface === 'floating' && 'top-16 bottom-24 left-3 w-[264px] animate-enter',
         surface === 'docked' && 'left-0 w-[264px] border-r',
       )}
+      style={style}
     >
       {/* the panel's two faces as icon tabs, the collapse control at the far end */}
       <PanelTabsRoot value={tab} onValueChange={(next) => setTab(next as typeof tab)} className="flex-none">
@@ -715,60 +721,6 @@ export function LayersPanel({
         </>
       )}
     </Panel>
-  )
-}
-
-/** The collapsed rail: a narrow column at the panel's spot with the expand
- *  control and the Layers mark. The frame count lives in the tooltip only. */
-export function LayersRailToggle({ docked = false }: { docked?: boolean }) {
-  const setLayersOpen = useStore((s) => s.setLayersOpen)
-  const count = usePageCanvas()?.frames.length ?? 0
-  const t = useT()
-  return (
-    <Toolbar
-      aria-label={t('panels.layersRailAria')}
-      orientation="vertical"
-      className={cn(
-        'pointer-events-auto absolute z-[35]',
-        docked
-          ? 'inset-y-0 left-0 w-10 items-center rounded-none border-r border-line-soft shadow-none'
-          : 'top-2.5 left-3.5',
-      )}
-    >
-      <ToolbarControl label={t('panels.layersExpandPanel')} side="right" onClick={() => setLayersOpen(true)}>
-        <PanelExpandIcon />
-      </ToolbarControl>
-      <ToolbarControl
-        label={t('panels.layersRailCount', { count })}
-        side="right"
-        onClick={() => {
-          useStore.getState().setLayersTab('layers')
-          setLayersOpen(true)
-        }}
-      >
-        <LayersIcon />
-      </ToolbarControl>
-      <ToolbarControl
-        label={t('components.title')}
-        side="right"
-        onClick={() => {
-          useStore.getState().setLayersTab('components')
-          setLayersOpen(true)
-        }}
-      >
-        <ComponentIcon />
-      </ToolbarControl>
-      <ToolbarControl
-        label={t('panels.layersTabTokens')}
-        side="right"
-        onClick={() => {
-          useStore.getState().setLayersTab('tokens')
-          setLayersOpen(true)
-        }}
-      >
-        <BracesIcon />
-      </ToolbarControl>
-    </Toolbar>
   )
 }
 

@@ -57,7 +57,7 @@ export const actions: Catalog['actions'] = {
   showUi: 'Mostrar/ocultar interface',
   cursors: 'Cursores dos participantes',
   layersPanel: 'Painel de camadas',
-  agentsPanel: 'Painel de agentes',
+  agentsPanel: 'Perguntar',
   zoomIn: 'Aumentar zoom',
   zoomOut: 'Diminuir zoom',
   zoom100: 'Zoom em 100%',
