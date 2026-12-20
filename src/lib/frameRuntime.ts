@@ -871,6 +871,47 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
+  /* Review Ink: the elements a mark's ink may be about, measured in design
+     px. Every visible element whose box meets the ink's area, in document
+     order, each with the index of its nearest listed ancestor; the parent
+     hit-tests them (shared/reviewInk.ts). Reads only: ink never writes the
+     document. */
+  function inkElements(box) {
+    var out = []
+    var index = new Map()
+    var skip = { SCRIPT: 1, STYLE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, NOSCRIPT: 1, TEMPLATE: 1 }
+    var all = document.body ? document.body.querySelectorAll('*') : []
+    var bx = box && typeof box.x === 'number' ? box : null
+    var sx = window.scrollX || 0
+    var sy = window.scrollY || 0
+    for (var i = 0; i < all.length && out.length < 1500; i++) {
+      var el = all[i]
+      if (skip[el.tagName]) continue
+      var r = el.getBoundingClientRect()
+      if (!(r.width > 0) || !(r.height > 0)) continue
+      var x = r.left + sx
+      var y = r.top + sy
+      if (bx && (x + r.width < bx.x || x > bx.x + bx.width || y + r.height < bx.y || y > bx.y + bx.height)) continue
+      var cs = getComputedStyle(el)
+      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue
+      var parentIndex = -1
+      for (var p = el.parentElement; p; p = p.parentElement) {
+        if (index.has(p)) { parentIndex = index.get(p); break }
+      }
+      index.set(el, out.length)
+      var words = typeof el.innerText === 'string' ? el.innerText : el.textContent
+      out.push({
+        parent: parentIndex,
+        elementId: el.getAttribute('data-doop-id') || undefined,
+        selector: cssPath(el),
+        tag: el.tagName.toLowerCase(),
+        text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
+        box: { x: x, y: y, width: r.width, height: r.height }
+      })
+    }
+    return out
+  }
+
   function probe(x, y) {
     var el = elementAt(x, y)
     if (el) el = el.closest('[data-doop-drawing]') || el
@@ -1644,6 +1685,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         } else lockEl.removeAttribute('data-doop-locked')
       }
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
+    }
+    if (d.type === 'doop:ink-elements') {
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box) }, '*')
     }
     if (d.type === 'doop:probe') {
       parent.postMessage({ type: 'doop:probe-result', reqId: d.reqId, hit: probe(d.x, d.y) }, '*')

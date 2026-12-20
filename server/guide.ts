@@ -164,7 +164,30 @@ function of time t, nothing else.
   or GSAP — a seek must redraw the same pixels. Bind motion to keyframes on tracks, or to the
   page's data-doop-time attributes. lint_motion flags every violation; run it before rendering.
 - render_composition queues a video job (mp4/webm): a browser tab or the desktop app claims it,
-  renders deterministically and the file lands as an /a/ asset. Progress shows in the room.`
+  renders deterministically and the file lands as an /a/ asset. Progress shows in the room.
+
+The director's kit — how a film is judged:
+- Write the treatment before you shoot: set_direction puts the film's intent on the composition —
+  treatment paragraph, beats ({seconds, note, transition: cut|move|push|whip|fade}), look,
+  references, rhythm, palette, passes (critique budget, default 3, max 5). Pass it to
+  animate_storyboard: beats set per-shot seconds and how the camera hands over between shots.
+  An unknown transition is a cut, never invented motion.
+- Preset tools write ordinary editable keyframes and clips, nothing opaque: list_motion_presets is
+  the vocabulary, apply_camera_preset lands the 13 named moves at t composing with the camera
+  already there, apply_transition sets a clip's dissolve/push/wipe/zoom/shared-element, and
+  apply_text_animation rides a frame's data-doop-motion block over a line/word/char split while the
+  element's text stays one editable string.
+- See your own render before you ship: get_scene_snapshot returns a labelled contact sheet drawn by
+  the same compositor every render target uses, plus per-cell luminance/contrast, motion energy and
+  measured text boxes. check_scene is the numbers pass — lint, pacing with dead beats, safe zones
+  (90%/80%), effective text px, per-track stack cost. critique_scene folds that into the fixed
+  rubric and counts a pass each time you call it on a new revision; stop when it says so or the
+  budget runs out.
+- The effect stack is a P1 layer: list_motion_effects is the registry (~30 effects with params,
+  ranges, cost), add_effect/update_effect/remove_effect/set_effects manage a track's ordered stack,
+  apply_look lays a named grade as an adjustment track, set_blend composites the layer, and
+  set_motion_blur is the filmic shutter — deterministic sub-seek averaging, 0 clears. Effect params
+  keyframe through fx:<instanceId>.<param> lanes.`
 
 export const COMPONENTS = `A component is one design used in many places: change its main and every instance follows.
 get_canvas and list_components show a canvas's components with their props.
@@ -291,6 +314,29 @@ get_feedback to claim them. When you see one:
   on the pricing card").
 - Pass your agent_name on every call, including get_canvas, get_frame and
   get_frame_screenshot — open requests can only reach agents that identify themselves.
+
+## Reading review ink
+
+Humans also review by drawing on frames with the Mark tool, then sending the whole
+review at once. Each mark is a comment thread with ink on it; get_comments shows its
+\`ink\` summary and \`review_id\`, and drafts never reach you.
+
+- Read it with get_review({ canvas_id, agent_name, claim: true }): the newest sent
+  review with open marks, its open marks now claimed by you. You get a JSON brief, one
+  entry per mark, a picture of each frame with the ink, and a close-up per mark.
+- Numbers: the badge number in every picture is the mark's \`n\` in the JSON. Work the
+  marks in that order.
+- Colours: red = fix (change it as the note says; a strike or cross with no note means
+  remove it), green = keep (do not regress it while you work), blue = idea (a question
+  or a suggestion, not an order).
+- \`targets\` name the elements under the ink (data-doop-id or selector, tag, text, box
+  in frame px), or an image region on a pasted screenshot. \`refs\` are other frames a
+  stroke reached: "make it like this". If \`frameChanged\` is true, the frame was edited
+  after the mark was drawn: check the target still exists.
+- For each mark: make the change, check it with get_frame_screenshot, then
+  resolve_comment(commentId). The review closes when every mark is resolved.
+- Blue, or any mark you cannot read with confidence: ask with
+  reply_to_comment(commentId) before you change anything, and leave it open.
 
 ## Review checkpoints — MANDATORY
 

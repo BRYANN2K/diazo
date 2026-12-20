@@ -24,7 +24,6 @@ import { components } from './components'
 import { actions } from './actions'
 import { lint } from './lint'
 import { checks } from './checks'
-import { handoff } from './handoff'
 import { built } from './built'
 import { usage } from './usage'
 import { replay } from './replay'
@@ -32,6 +31,7 @@ import { duel } from './duel'
 import { library } from './library'
 import { updates } from './updates'
 import { motion } from './motion'
+import { ink } from './ink'
 
 export const ptBR: Catalog = {
   common,
@@ -59,7 +59,6 @@ export const ptBR: Catalog = {
   actions,
   lint,
   checks,
-  handoff,
   built,
   usage,
   replay,
@@ -67,4 +66,5 @@ export const ptBR: Catalog = {
   library,
   updates,
   motion,
+  ink,
 }

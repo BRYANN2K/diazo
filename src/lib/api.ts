@@ -9,7 +9,6 @@ import type { DuelView, ModelDuel } from '../../shared/duel'
 import type { LocalAgentPreference, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import type { AcpAgent, AcpAgentPreference, AcpCatalogModel } from '../../shared/acpAgent'
 import type { RepoLink, RepoLinkStatus, RepoRequest, RepoResult } from '../../shared/localRepo'
-import type { HandoffFile, HandoffPack, HandoffWriteResult } from '../../shared/handoff'
 import type { DriftComparison, DriftFetchRequest, DriftFetchResult } from '../../shared/drift'
 import type { BuiltHookInfo } from '../../shared/built'
 import type { CodeLink, CodeLinkInput, CodeLinkKind } from '../../shared/codeLinks'
@@ -35,6 +34,7 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
+import type { InkStroke, MarkColor, MarkIntent, MarkRef, MarkTarget, Review } from '../../shared/reviewInk'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -444,6 +444,18 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
+/** A mark as the Mark tool posts it: world strokes, the frame under it, and what the hit-test found. */
+export interface MarkPost {
+  pageId: string
+  color: MarkColor
+  strokes: InkStroke[]
+  frameId?: string
+  intent?: MarkIntent
+  targets?: MarkTarget[]
+  refs?: MarkRef[]
+  note?: string
+}
+
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json' },
@@ -525,18 +537,6 @@ export const api = {
     req<{ ok: boolean }>(`/api/local-repo/finish/${id}`, {
       method: 'POST',
       body: JSON.stringify({ deviceId, ...result }),
-    }),
-  /* Ready for dev → Stip: draft the pack, then write it into the linked
-     project through the desktop app's confirmed write */
-  buildHandoff: (canvasId: string, input: { frameIds?: string[]; planMessageId?: string; title?: string }) =>
-    req<{ pack: HandoffPack; link: { name: string } | null; writable: boolean }>(`/api/canvases/${canvasId}/handoff`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  writeHandoff: (canvasId: string, changeId: string, files: HandoffFile[]) =>
-    req<{ ok: boolean; result: HandoffWriteResult }>(`/api/canvases/${canvasId}/handoff/write`, {
-      method: 'POST',
-      body: JSON.stringify({ changeId, files }),
     }),
   /* component ↔ file mapping: where a component or frame lives in the linked repo */
   codeLinks: (canvasId: string) => req<{ links: CodeLink[] }>(`/api/canvases/${canvasId}/code-links`),
@@ -1045,6 +1045,14 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
+  /* Review Ink (shared/reviewInk.ts): a draft mark, its edits, and sending the review */
+  addMark: (canvasId: string, input: MarkPost) =>
+    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body: JSON.stringify(input) }),
+  updateMark: (markId: string, patch: { note?: string; intent?: MarkIntent }) =>
+    req<ElementComment>(`/api/comments/${markId}/mark`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteMark: (markId: string) => req<{ ok: boolean }>(`/api/comments/${markId}/mark`, { method: 'DELETE' }),
+  sendReview: (canvasId: string, reviewId: string) =>
+    req<Review>(`/api/canvases/${canvasId}/reviews/${reviewId}/send`, { method: 'POST' }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),

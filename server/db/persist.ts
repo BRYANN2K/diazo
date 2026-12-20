@@ -24,6 +24,7 @@ import { parseRunnerPick } from '../../shared/agentRunner.ts'
 import type { CurationJob } from '../../shared/libraryCuration.ts'
 import { cleanPlanReferences } from '../../shared/chat.ts'
 import { byStack } from '../../shared/frameStack.ts'
+import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
 import { unloadHtml } from '../frameHtml.ts'
 import type {
   ActivityItem,
@@ -279,6 +280,8 @@ function compositionRow(c: Composition) {
     height: c.height,
     posterTime: c.posterTime ?? null,
     tracks: c.tracks,
+    direction: c.direction ?? null,
+    motionBlur: c.motionBlur ?? null,
     revision: c.revision,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
@@ -300,6 +303,8 @@ export function saveComposition(c: Composition) {
           height: c.height,
           posterTime: c.posterTime ?? null,
           tracks: c.tracks,
+          direction: c.direction ?? null,
+          motionBlur: c.motionBlur ?? null,
           revision: c.revision,
           updatedAt: c.updatedAt,
           updatedBy: c.updatedBy,
@@ -1107,6 +1112,7 @@ export function deleteCanvas(canvasId: string) {
   swallow(db.delete(t.tasks).where(eq(t.tasks.canvasId, canvasId)))
   swallow(db.delete(t.feedback).where(eq(t.feedback.canvasId, canvasId)))
   swallow(db.delete(t.comments).where(eq(t.comments.canvasId, canvasId)))
+  swallow(db.delete(t.reviews).where(eq(t.reviews.canvasId, canvasId)))
   swallow(db.delete(t.activity).where(eq(t.activity.canvasId, canvasId)))
   swallow(db.delete(t.guidelines).where(eq(t.guidelines.canvasId, canvasId)))
   swallow(db.delete(t.canvasSkills).where(eq(t.canvasSkills.canvasId, canvasId)))
@@ -1321,6 +1327,11 @@ async function writeComment(c: ElementComment): Promise<void> {
     timeEnd: c.timeEnd ?? null,
     resolvedAt: c.resolvedAt ?? null,
     parentId: c.parentId ?? null,
+    ink: c.ink ?? null,
+    intent: c.intent ?? null,
+    targets: c.targets ?? null,
+    refs: c.refs ?? null,
+    reviewId: c.reviewId ?? null,
   }
   await db
     .insert(t.comments)
@@ -1347,8 +1358,47 @@ async function writeComment(c: ElementComment): Promise<void> {
         resolvedAt: row.resolvedAt,
         timeStart: row.timeStart,
         timeEnd: row.timeEnd,
+        /* a draft mark's note, intent and ink are edited in place */
+        text: row.text,
+        ink: row.ink,
+        intent: row.intent,
+        targets: row.targets,
+        refs: row.refs,
+        reviewId: row.reviewId,
       },
     })
+}
+
+/** Only a draft mark is ever deleted: drafts are their author's scratch. */
+export function deleteComment(id: string) {
+  swallow(db.delete(t.comments).where(eq(t.comments.id, id)))
+}
+
+export function saveReview(r: Review) {
+  const row = {
+    id: r.id,
+    canvasId: r.canvasId,
+    pageId: r.pageId,
+    status: r.status,
+    authorName: r.authorName,
+    authorUserId: r.authorUserId ?? null,
+    createdAt: r.createdAt,
+    sentAt: r.sentAt ?? null,
+    doneAt: r.doneAt ?? null,
+  }
+  swallow(
+    db
+      .insert(t.reviews)
+      .values(row)
+      .onConflictDoUpdate({
+        target: t.reviews.id,
+        set: { status: row.status, sentAt: row.sentAt, doneAt: row.doneAt },
+      }),
+  )
+}
+
+export function deleteReview(id: string) {
+  swallow(db.delete(t.reviews).where(eq(t.reviews.id, id)))
 }
 
 export function saveChatMessage(m: ChatMessage) {
@@ -1440,6 +1490,8 @@ export interface Hydrated {
   activity: Map<string, ActivityItem[]>
   decisions: Map<string, DesignDecision[]>
   proposals: Map<string, MemoryProposal[]>
+  /** Review Ink: every review, newest first per canvas */
+  reviews: Map<string, Review[]>
 }
 
 const LOG_CAP = 100
@@ -1463,6 +1515,7 @@ export async function hydrate(): Promise<Hydrated> {
     memberRows,
     compositionRows,
     renderJobRows,
+    reviewRows,
   ] = await Promise.all([
     db.select().from(t.canvases),
     /* every column but html: frame HTML is most of the database and loads
@@ -1483,6 +1536,7 @@ export async function hydrate(): Promise<Hydrated> {
     db.select().from(t.canvasMembers).orderBy(t.canvasMembers.addedAt),
     db.select().from(t.compositions),
     db.select().from(t.renderJobs).orderBy(desc(t.renderJobs.createdAt)),
+    db.select().from(t.reviews).orderBy(desc(t.reviews.createdAt)),
   ])
 
   const canvases: Canvas[] = canvasRows.map((c) => ({
@@ -1574,6 +1628,8 @@ export async function hydrate(): Promise<Hydrated> {
       height: row.height,
       ...(row.posterTime != null ? { posterTime: row.posterTime } : {}),
       tracks: row.tracks,
+      ...(row.direction != null ? { direction: row.direction } : {}),
+      ...(row.motionBlur != null ? { motionBlur: row.motionBlur } : {}),
       revision: row.revision,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -1676,11 +1732,36 @@ export async function hydrate(): Promise<Hydrated> {
     feedback.set(row.canvasId, list)
   }
 
+  const reviews = new Map<string, Review[]>()
+  for (const row of reviewRows) {
+    const list = reviews.get(row.canvasId) ?? []
+    list.push({
+      id: row.id,
+      canvasId: row.canvasId,
+      pageId: row.pageId,
+      status: isReviewStatus(row.status) ? row.status : 'draft',
+      authorName: row.authorName,
+      ...(row.authorUserId != null ? { authorUserId: row.authorUserId } : {}),
+      createdAt: row.createdAt,
+      ...(row.sentAt != null ? { sentAt: row.sentAt } : {}),
+      ...(row.doneAt != null ? { doneAt: row.doneAt } : {}),
+    })
+    reviews.set(row.canvasId, list)
+  }
+  /* the comment window keeps the newest LOG_CAP, plus every comment of a
+     review still in progress, so an open review never loses a mark */
+  const liveReviews = new Set(
+    [...reviews.values()]
+      .flat()
+      .filter((r) => r.status !== 'done')
+      .map((r) => r.id),
+  )
+
   const comments = new Map<string, ElementComment[]>()
   const legacyCommentSelectors = new Map<string, string>()
   for (const row of commentRows) {
     const list = comments.get(row.canvasId) ?? []
-    if (list.length >= LOG_CAP) continue
+    if (list.length >= LOG_CAP && !(row.reviewId != null && liveReviews.has(row.reviewId))) continue
     if (row.elementId == null && row.frameId != null && row.selector && row.selector !== 'body') {
       legacyCommentSelectors.set(row.id, row.selector)
     }
@@ -1713,6 +1794,11 @@ export async function hydrate(): Promise<Hydrated> {
       ...(row.parentId != null ? { parentId: row.parentId } : {}),
       ...(row.timeStart != null ? { timeStart: row.timeStart } : {}),
       ...(row.timeEnd != null ? { timeEnd: row.timeEnd } : {}),
+      ...(row.ink != null ? { ink: row.ink } : {}),
+      ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
+      ...(row.targets != null ? { targets: row.targets } : {}),
+      ...(row.refs != null ? { refs: row.refs } : {}),
+      ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
     })
     comments.set(row.canvasId, list)
   }
@@ -1857,6 +1943,7 @@ export async function hydrate(): Promise<Hydrated> {
     decisions,
     proposals,
     renderJobs,
+    reviews,
   }
 }
 

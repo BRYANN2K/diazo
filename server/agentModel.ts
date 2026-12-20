@@ -1,4 +1,5 @@
 import { env } from './env.ts'
+import packageJson from '../package.json' with { type: 'json' }
 import { DESCRIBER_ANTHROPIC_MODEL, DESCRIBER_MODELS } from '../shared/modelMenu.ts'
 import { readConnections, usableAccount, type Connections } from './agentDefaults.ts'
 import { geminiCloudRuns, geminiCloudWorkerFor } from './geminiCloudRuns.ts'
@@ -19,6 +20,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { withFreshToken, accountModelFor, accountVisionFor, accountWithPick, customModelFor } from './modelAccounts.ts'
 import type { AccountKind, BuiltinAccountKind, ModelAccount } from './modelAccounts.ts'
 import { customProviderFetch } from './customProviderFetch.ts'
+import { envHeaderNames, resolvedHeaders } from './anthropicHeaders.ts'
+import { personAnthropicClient } from './personAnthropicClient.ts'
 import { isCustomProviderKind, type CustomModel, type CustomProviderConfig } from '../shared/customProvider.ts'
 import { ModelAuthError, ModelUnavailableError, effortFor, runAzureTurn, runOpenAiTurn } from './openaiAgent.ts'
 import type { StopReason, TurnBlock } from './openaiAgent.ts'
@@ -265,6 +268,16 @@ export interface CustomTarget {
   headers?: Record<string, string>
 }
 
+/* the SDK sets these on every request itself: an env line naming one is
+   nulled like every other and a fixed value goes out instead — the operator's
+   gateway User-Agent is not a custom endpoint's business, and a strict
+   gateway still gets the anthropic-version it needs to answer */
+const SDK_OWN_HEADERS: Record<string, string> = {
+  'anthropic-version': '2023-06-01',
+  Accept: 'application/json',
+  'User-Agent': `Diazo/${packageJson.version}`,
+}
+
 /**
  * One turn on a custom provider's model, over the API type its person
  * picked. Every request goes through customProviderFetch (public addresses
@@ -276,11 +289,31 @@ export function customTurn(target: CustomTarget, model: CustomModel): AgentModel
   const budget = (req: AgentTurnRequest) => Math.min(req.maxTokens, model.maxOutputTokens ?? req.maxTokens)
   if (config.apiType === 'anthropic') {
     const client = new Anthropic({
-      apiKey: apiKey || null,
+      /* the person's key, or a sentinel when they gave none: a null key makes
+         the SDK resolve this machine's own Anthropic credentials (env vars,
+         ~/.config/anthropic profiles) and send them to the endpoint */
+      apiKey: apiKey || 'custom-provider',
+      /* ANTHROPIC_AUTH_TOKEN from the server's environment is not theirs */
+      authToken: null,
       baseURL: config.baseUrl,
       fetch: customProviderFetch,
-      /* no key: say so explicitly, or the SDK refuses to send anything */
-      defaultHeaders: { ...headers, ...(apiKey ? {} : { 'X-Api-Key': null }) },
+      /* precedence, lowest first: every env name nulled, the SDK's own names
+         restated fixed, the person's key, then their own headers — each name
+         resolved case-insensitively and restated under every spelling it
+         enters the merge with, or an env re-spelling read last would win */
+      defaultHeaders: resolvedHeaders(
+        /* the server's env headers must not reach an endpoint a person named */
+        envHeaderNames().map((name): [string, string | null] => [name, null]),
+        /* the nulls strip the SDK's own headers along with the env's; fixed
+           values go back in their place */
+        Object.entries(SDK_OWN_HEADERS),
+        /* without a key, drop the sentinel's header explicitly or the SDK
+           refuses to send anything; with one, restate it so an env X-Api-Key
+           cannot smuggle the server's in */
+        [['X-Api-Key', apiKey || null]],
+        /* the person's own headers win over all of it */
+        Object.entries(headers),
+      ),
     })
     return async (req) => {
       try {
@@ -365,7 +398,7 @@ function byoModel(account: ModelAccount): AgentModel {
   if (isCustomProviderKind(kind)) return customModel(account)
   if (kind === 'anthropic-key') {
     if (!account.apiKey) throw new ModelAuthError('Reconnect your Claude API key in Settings.')
-    const client = new Anthropic({ apiKey: account.apiKey })
+    const client = personAnthropicClient(account.apiKey)
     const model = accountModelFor(account)
     return {
       provider: account.kind,

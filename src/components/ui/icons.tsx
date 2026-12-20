@@ -98,6 +98,7 @@ import {
   Pencil,
   PencilRuler,
   PenTool,
+  Highlighter,
   Play,
   Pause,
   SkipBack,
@@ -120,6 +121,7 @@ import {
   SquareDashed,
   Shield,
   Sparkles,
+  Swords,
   Square,
   Sun,
   Trash2,
@@ -254,6 +256,8 @@ export const PulseIcon = icon(Activity)
 export const ReplyIcon = icon(Reply)
 export const BellIcon = icon(Bell)
 export const SparkIcon = icon(Sparkles)
+/** the model duel: two models compared on one brief */
+export const DuelIcon = icon(Swords)
 export const SearchIcon = icon(Search)
 export const PlusIcon = icon(Plus)
 export const CollapseAllIcon = icon(ChevronsDownUp)
@@ -274,6 +278,8 @@ export const BoxIcon = icon(Square)
 export const TextIcon = icon(Type)
 export const ImageIcon = icon(Image)
 export const VectorIcon = icon(PenTool)
+/** the Mark tool: review ink drawn over screens */
+export const MarkIcon = icon(Highlighter)
 export const PlayIcon = icon(Play)
 export const PauseIcon = icon(Pause)
 export const SkipBackIcon = icon(SkipBack)

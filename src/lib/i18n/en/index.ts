@@ -23,7 +23,6 @@ import { components } from './components'
 import { actions } from './actions'
 import { lint } from './lint'
 import { checks } from './checks'
-import { handoff } from './handoff'
 import { built } from './built'
 import { usage } from './usage'
 import { replay } from './replay'
@@ -31,6 +30,7 @@ import { duel } from './duel'
 import { library } from './library'
 import { updates } from './updates'
 import { motion } from './motion'
+import { ink } from './ink'
 
 /** The source catalog, one namespace per area of the app. */
 export const en = {
@@ -59,7 +59,6 @@ export const en = {
   actions,
   lint,
   checks,
-  handoff,
   built,
   usage,
   replay,
@@ -67,4 +66,5 @@ export const en = {
   library,
   updates,
   motion,
+  ink,
 }

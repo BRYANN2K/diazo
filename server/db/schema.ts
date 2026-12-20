@@ -17,6 +17,7 @@ import { open, seal } from '../secretBox.ts'
 import type { CanvasGuide, CanvasPageInfo, ChatPlan, FrameApproval } from '../../shared/types.ts'
 import type { FrameLint } from '../../shared/slopRules.ts'
 import type { FrameChecks } from '../../shared/frameChecks.ts'
+import type { MarkInk, MarkRef, MarkTarget } from '../../shared/reviewInk.ts'
 import type { BuiltDelivery } from '../../shared/built.ts'
 import type {
   ItemBox,
@@ -41,13 +42,13 @@ import type {
 import type {
   BlenderEngine,
   Composition,
+  Direction,
   MotionTrack,
   RenderFormat,
   RenderStatus,
   RenderTarget,
 } from '../../shared/motion.ts'
-import type { DevTaskDrift, DevTaskState } from '../../shared/devTasks.ts'
-import type { HandoffPack } from '../../shared/handoff.ts'
+import type { DevTaskBrief, DevTaskDrift, DevTaskState } from '../../shared/devTasks.ts'
 import type { GenerationRecipe, Transcript } from '../../shared/motionMedia.ts'
 import type { CustomModel, SpeechInstall, SpeechJob, SpeechPreferences, Voice } from '../../shared/speech.ts'
 
@@ -465,8 +466,35 @@ export const comments = pgTable(
        time range the thread is about (seconds) */
     timeStart: doublePrecision('time_start'),
     timeEnd: doublePrecision('time_end'),
+    /* Review Ink (shared/reviewInk.ts): a root comment with ink is a mark —
+       its strokes, colour and bounds (world and frame px), what it is about
+       and the review it belongs to */
+    ink: jsonb('ink').$type<MarkInk>(),
+    intent: text('intent'),
+    targets: jsonb('targets').$type<MarkTarget[]>(),
+    refs: jsonb('refs').$type<MarkRef[]>(),
+    reviewId: text('review_id'),
   },
   (t) => [index('comments_canvas_idx').on(t.canvasId)],
+)
+
+/** Review Ink: a batch of marks one person drew on one page of a canvas.
+ *  `draft` while they draw (agents never see it), `sent` once handed to
+ *  agents, `done` when every mark is resolved. */
+export const reviews = pgTable(
+  'reviews',
+  {
+    id: text('id').primaryKey(),
+    canvasId: text('canvas_id').notNull(),
+    pageId: text('page_id').notNull(),
+    status: text('status').notNull().default('draft'),
+    authorName: text('author_name').notNull(),
+    authorUserId: text('author_user_id'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    sentAt: bigint('sent_at', { mode: 'number' }),
+    doneAt: bigint('done_at', { mode: 'number' }),
+  },
+  (t) => [index('reviews_canvas_idx').on(t.canvasId)],
 )
 
 /** Canvas chat: human messages and the resident agent's answers, including
@@ -1389,6 +1417,8 @@ export const compositions = pgTable(
     height: integer('height').notNull(),
     posterTime: doublePrecision('poster_time'),
     tracks: jsonb('tracks').$type<MotionTrack[]>().notNull(),
+    direction: jsonb('direction').$type<Direction>(),
+    motionBlur: jsonb('motion_blur').$type<NonNullable<Composition['motionBlur']>>(),
     revision: integer('revision').notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
@@ -1461,16 +1491,15 @@ export const renderJobs = pgTable(
  *  path is never stored — `orca_identity` is the opaque `wt2:` key — and
  *  `agent_state` is the state the coding agent itself pushed through
  *  update_dev_task, which outranks device polls for pr_open/done. `handoff`
- *  is the full pack built at launch (get_handoff serves it verbatim), kept
+ *  is the brief stored at launch (get_handoff serves it verbatim), kept
  *  out of the row's public shape. */
 export const frameDevTasks = pgTable(
   'frame_dev_tasks',
   {
     id: text('id').primaryKey(),
     canvasId: text('canvas_id').notNull(),
-    /** one frame, or every frame a multi-frame pack covers */
+    /** one frame, or every frame a multi-frame brief covers */
     frameIds: jsonb('frame_ids').$type<string[]>().notNull(),
-    handoffChangeId: text('handoff_change_id').notNull(),
     /** `approval.approvedFrameUpdatedAt` at launch — flags a stale build */
     frameRevision: bigint('frame_revision', { mode: 'number' }),
     /** groups duel contestants; null for a solo launch */
@@ -1500,8 +1529,8 @@ export const frameDevTasks = pgTable(
     drift: jsonb('drift').$type<DevTaskDrift>(),
     /** the dev-server URL `orca ports` reported (phase 2) */
     devUrl: text('dev_url'),
-    /** the pack built at launch — get_handoff's payload, never broadcast */
-    handoff: jsonb('handoff').$type<HandoffPack>().notNull(),
+    /** the brief stored at launch — get_handoff's payload, never broadcast */
+    handoff: jsonb('handoff').$type<DevTaskBrief>().notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     finishedAt: bigint('finished_at', { mode: 'number' }),

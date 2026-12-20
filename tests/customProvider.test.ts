@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import http from 'node:http'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type Anthropic from '@anthropic-ai/sdk'
 import {
@@ -15,6 +18,7 @@ import { customTurn, withoutImages } from '../server/agentModel.ts'
 import { discoverCustomModels, takeProbeSlot, testCustomProvider } from '../server/customProviders.ts'
 import { IMAGE_OMITTED_NOTE } from '../server/chatCompletionsAgent.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
+import packageJson from '../package.json' with { type: 'json' }
 
 /**
  * Custom providers: the shared validator, the guarded fetch that is the only
@@ -188,6 +192,56 @@ const toolCall = {
   ],
 }
 
+/* a Messages-API turn that ends in the tool call, as an Anthropic-compatible
+   endpoint streams it; `input` is the tool call's JSON arguments */
+const anthropicToolCallWith = (input: string) => (_req: Seen, res: http.ServerResponse) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+  const events: [string, unknown][] = [
+    [
+      'message_start',
+      {
+        type: 'message_start',
+        message: {
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          model: 'glm-5',
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 1, output_tokens: 0 },
+        },
+      },
+    ],
+    [
+      'content_block_start',
+      {
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'tool_use', id: 'toolu_1', name: 'report_ready', input: {} },
+      },
+    ],
+    [
+      'content_block_delta',
+      { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: input } },
+    ],
+    ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+    [
+      'message_delta',
+      {
+        type: 'message_delta',
+        delta: { stop_reason: 'tool_use', stop_sequence: null },
+        usage: { output_tokens: 3 },
+      },
+    ],
+    ['message_stop', { type: 'message_stop' }],
+  ]
+  for (const [event, data] of events) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  res.end()
+}
+
+const anthropicToolCall = anthropicToolCallWith('{}')
+
 const TOOL: Anthropic.Tool = { name: 'report_ready', input_schema: { type: 'object', properties: {} } }
 
 const screenshot: Anthropic.MessageParam = {
@@ -246,51 +300,7 @@ describe('a custom provider’s turns', () => {
   })
 
   it('speaks the Messages API to an Anthropic-compatible endpoint, keyless', async () => {
-    reply = (_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-      const events: [string, unknown][] = [
-        [
-          'message_start',
-          {
-            type: 'message_start',
-            message: {
-              id: 'msg_1',
-              type: 'message',
-              role: 'assistant',
-              model: 'glm-5',
-              content: [],
-              stop_reason: null,
-              stop_sequence: null,
-              usage: { input_tokens: 1, output_tokens: 0 },
-            },
-          },
-        ],
-        [
-          'content_block_start',
-          {
-            type: 'content_block_start',
-            index: 0,
-            content_block: { type: 'tool_use', id: 'toolu_1', name: 'report_ready', input: {} },
-          },
-        ],
-        [
-          'content_block_delta',
-          { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } },
-        ],
-        ['content_block_stop', { type: 'content_block_stop', index: 0 }],
-        [
-          'message_delta',
-          {
-            type: 'message_delta',
-            delta: { stop_reason: 'tool_use', stop_sequence: null },
-            usage: { output_tokens: 3 },
-          },
-        ],
-        ['message_stop', { type: 'message_stop' }],
-      ]
-      for (const [event, data] of events) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-      res.end()
-    }
+    reply = anthropicToolCall
     const run = customTurn(
       {
         config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] },
@@ -388,6 +398,158 @@ describe('a custom provider’s turns', () => {
     }
     await expect(customProviderFetch(`${base}/v1/models`)).rejects.toThrow()
     expect(seen).toHaveLength(1)
+  })
+})
+
+describe('a server with Anthropic credentials of its own', () => {
+  /* fake config dirs the stub writes, removed after each test */
+  const configDirs: string[] = []
+
+  afterEach(async () => {
+    unstubAllEnvs()
+    seen.length = 0
+    await Promise.all(configDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+  })
+
+  /* the machine (or the shell that launched the server) has Claude
+     configured: an exported token, a custom header, and a user profile on
+     disk whose cached credentials the SDK's default chain would pick up.
+     Deliberately no Authorization line in the header stub: the null that
+     strips it would also strip the bearer a leaked authToken sends, and the
+     keyless and keyed tests would pass on a leaking client. That line is
+     covered by a test of its own below */
+  async function stubServerAnthropicEnv(customHeaders = 'X-Server-Header: server'): Promise<void> {
+    stubEnv('DOOP_CUSTOM_PROVIDER_PRIVATE_HOSTS', 'true')
+    stubEnv('ANTHROPIC_AUTH_TOKEN', 'server-oauth-token')
+    stubEnv('ANTHROPIC_CUSTOM_HEADERS', customHeaders)
+    const dir = await mkdtemp(join(tmpdir(), 'anthropic-config-'))
+    configDirs.push(dir)
+    await mkdir(join(dir, 'configs'))
+    await mkdir(join(dir, 'credentials'))
+    await writeFile(join(dir, 'configs', 'default.json'), JSON.stringify({ authentication: { type: 'user_oauth' } }))
+    /* fresh, so the chain would serve it without a refresh — and it must be
+       owner-only, or the SDK rejects the file before even reading it */
+    await writeFile(
+      join(dir, 'credentials', 'default.json'),
+      JSON.stringify({ access_token: 'profile-token', expires_at: 4_000_000_000 }),
+      { mode: 0o600 },
+    )
+    stubEnv('ANTHROPIC_CONFIG_DIR', dir)
+  }
+
+  it('keyless: nothing of the server’s reaches the custom endpoint', async () => {
+    reply = anthropicToolCall
+    await stubServerAnthropicEnv()
+    const run = customTurn(
+      { config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] } },
+      { id: 'glm-5', vision: true },
+    )
+    await run({ system: [{ text: 'sys' }], tools: [TOOL], messages: [screenshot], maxTokens: 1000 })
+    const headers = seen[0]!.headers
+    expect(headers['x-api-key']).toBeUndefined()
+    expect(headers.authorization).toBeUndefined()
+    expect(headers['x-server-header']).toBeUndefined()
+  })
+
+  it('keyed: only the person’s key reaches the custom endpoint', async () => {
+    reply = anthropicToolCall
+    await stubServerAnthropicEnv()
+    const run = customTurn(
+      {
+        config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] },
+        apiKey: 'sk-person',
+      },
+      { id: 'glm-5', vision: true },
+    )
+    await run({ system: [{ text: 'sys' }], tools: [TOOL], messages: [screenshot], maxTokens: 1000 })
+    const headers = seen[0]!.headers
+    expect(headers['x-api-key']).toBe('sk-person')
+    expect(headers.authorization).toBeUndefined()
+    expect(headers['x-server-header']).toBeUndefined()
+  })
+
+  it('Authorization and X-Api-Key lines in the env headers do not reach it either', async () => {
+    reply = anthropicToolCall
+    /* the env X-Api-Key is nulled like every other name; the person's key is
+       restated after the nulls, or the request would go out with no
+       credential at all */
+    await stubServerAnthropicEnv(
+      'X-Server-Header: server\nAuthorization: Bearer server-header-token\nX-Api-Key: sk-server-hdr',
+    )
+    const run = customTurn(
+      {
+        config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] },
+        apiKey: 'sk-person',
+      },
+      { id: 'glm-5', vision: true },
+    )
+    await run({ system: [{ text: 'sys' }], tools: [TOOL], messages: [screenshot], maxTokens: 1000 })
+    const headers = seen[0]!.headers
+    expect(headers['x-api-key']).toBe('sk-person')
+    expect(headers.authorization).toBeUndefined()
+    expect(headers['x-server-header']).toBeUndefined()
+  })
+
+  it('the headers the SDK sets itself go out as fixed values, not the env’s', async () => {
+    reply = anthropicToolCall
+    await stubServerAnthropicEnv(
+      'anthropic-version: 2999-01-01\nUser-Agent: server-agent\nAccept: application/x-custom',
+    )
+    const run = customTurn(
+      { config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] } },
+      { id: 'glm-5', vision: true },
+    )
+    await run({ system: [{ text: 'sys' }], tools: [TOOL], messages: [screenshot], maxTokens: 1000 })
+    const headers = seen[0]!.headers
+    expect(headers['anthropic-version']).toBe('2023-06-01')
+    expect(headers['user-agent']).toBe(`Diazo/${packageJson.version}`)
+    expect(headers.accept).toBe('application/json')
+  })
+
+  it('a person’s accept still wins when the env spells the name differently', async () => {
+    reply = anthropicToolCall
+    /* the env's "accept" and our fixed "Accept" are two keys for one HTTP
+       header; whichever spelling the merge reads last wins, so the person's
+       value must go out under every spelling — not sit early under its own */
+    await stubServerAnthropicEnv('accept: operator')
+    const run = customTurn(
+      {
+        config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] },
+        headers: { accept: 'application/vnd.person+json' },
+      },
+      { id: 'glm-5', vision: true },
+    )
+    await run({ system: [{ text: 'sys' }], tools: [TOOL], messages: [screenshot], maxTokens: 1000 })
+    expect(seen[0]!.headers.accept).toBe('application/vnd.person+json')
+  })
+
+  it('the fixed anthropic-version survives a second env spelling of the name', async () => {
+    reply = anthropicToolCall
+    /* two env lines for one header leave both spellings in the merge; a null
+       under the later one would delete the version a strict gateway needs */
+    await stubServerAnthropicEnv('anthropic-version: operator\nAnthropic-Version: other')
+    const run = customTurn(
+      { config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] } },
+      { id: 'glm-5', vision: true },
+    )
+    await run({ system: [{ text: 'sys' }], tools: [TOOL], messages: [screenshot], maxTokens: 1000 })
+    expect(seen[0]!.headers['anthropic-version']).toBe('2023-06-01')
+  })
+
+  it('the /test call is guarded the same way', async () => {
+    reply = anthropicToolCallWith('{"ready":true}')
+    await stubServerAnthropicEnv()
+    await testCustomProvider(
+      {
+        config: { name: 'Gateway', apiType: 'anthropic', baseUrl: `${base}/anthropic`, models: [] },
+        apiKey: 'sk-person',
+      },
+      { id: 'glm-5', vision: true },
+    )
+    const headers = seen[0]!.headers
+    expect(headers['x-api-key']).toBe('sk-person')
+    expect(headers.authorization).toBeUndefined()
+    expect(headers['x-server-header']).toBeUndefined()
   })
 })
 

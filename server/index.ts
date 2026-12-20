@@ -41,10 +41,11 @@ import type { CommentAnchorInput } from '../shared/comments.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
 import { localAgentRouter, handleLocalAgentMcp, wake as wakeUserWork } from './localAgent.ts'
-import { deleteLink, linkFor, localRepo, localRepoRouter, putLink, repoToolCall } from './localRepo.ts'
-import { buildHandoffPack, HandoffError } from './handoff.ts'
+import { FrameHtmlNotLoadedError } from './frameHtml.ts'
+import { deleteLink, linkFor, localRepo, localRepoRouter, putLink } from './localRepo.ts'
 import {
   applyDeviceReport,
+  buildDevTaskBrief,
   cancelDevTask,
   createDevTask,
   devTaskFor,
@@ -67,13 +68,6 @@ import {
   CODE_LINK_SOURCES,
   isCodeLinkKind,
 } from '../shared/codeLinks.ts'
-import {
-  handoffFilesProblem,
-  HANDOFF_MAX_FILE_BYTES,
-  HANDOFF_MAX_FILES,
-  type HandoffWriteResult,
-} from '../shared/handoff.ts'
-import { REPO_WRITE_TTL_MS, type RepoReadResult } from '../shared/localRepo.ts'
 import { localDriftRouter } from './driftBridge.ts'
 import * as built from './built.ts'
 import { BUILT_BODY_LIMIT, handleBuiltDelivery } from './builtRoutes.ts'
@@ -215,7 +209,16 @@ import { isPeerViewport } from '../shared/viewport.ts'
 import { exportScaleSuffix, fitExportScale, parseExportScale } from '../shared/exportScale.ts'
 import { emailShare } from './canvasShares.ts'
 import * as userEvents from './userEvents.ts'
-import type { Canvas, ChatMessage, ClientMessage, Frame, Presence, ServerMessage } from '../shared/types.ts'
+import type {
+  Canvas,
+  ChatMessage,
+  ClientMessage,
+  ElementComment,
+  Frame,
+  Presence,
+  ServerMessage,
+} from '../shared/types.ts'
+import { parseMarkInput, parseMarkPatch } from './reviewInput.ts'
 
 const PORT = env.PORT
 
@@ -351,6 +354,8 @@ const GUEST_HIDDEN: ReadonlySet<ServerMessage['type']> = new Set([
   'task',
   'feedback',
   'comment',
+  'comment:deleted',
+  'review',
   'activity',
   'decision',
   'proposal',
@@ -1375,9 +1380,8 @@ const devTaskCreateSchema = z
   })
   .refine((d) => !d.effort || d.model)
 
-/* a launch builds a handoff pack (frame renders, possibly a model call)
-   before the device's native confirm gates it — bound that build rate
-   like the importer's */
+/* a launch builds its brief (a frame render) before the device's native
+   confirm gates it — bound that build rate like the importer's */
 const devTaskLaunchHits = new Map<string, number[]>()
 function takeDevTaskLaunchSlot(userId: string): boolean {
   const now = Date.now()
@@ -1404,16 +1408,12 @@ app.post('/api/frames/:id/dev-tasks', async (req, res) => {
     return res.status(429).json({ error: 'too many dev task launches — wait a minute' })
   try {
     const codeLinks = await listCodeLinks(c.id).catch(() => [])
-    const pack = await buildHandoffPack(c.id, {
-      frameIds: [frame.id],
-      requesterId: req.user!.id,
-      codeLinks,
-    })
+    const brief = await buildDevTaskBrief(c, [frame], { codeLinks })
     const task = await createDevTask({
       canvasId: c.id,
       frameIds: [frame.id],
       frameRevision: frame.approval.approvedFrameUpdatedAt,
-      pack,
+      brief,
       link,
       userId: req.user!.id,
       userName: req.user!.name || 'someone',
@@ -1421,7 +1421,7 @@ app.post('/api/frames/:id/dev-tasks', async (req, res) => {
     })
     res.json({ task })
   } catch (e) {
-    if (e instanceof HandoffError) return res.status(e.status === 400 ? 503 : e.status).json({ error: e.message })
+    if (e instanceof FrameHtmlNotLoadedError) return res.status(503).json({ error: e.message })
     throw e
   }
 })
@@ -1488,86 +1488,6 @@ app.post('/api/dev-tasks/:id/cancel', async (req, res) => {
   const c = requireCanvas(req, res, task.canvasId, 'edit')
   if (!c) return
   res.json({ task: await cancelDevTask(task.id) })
-})
-
-/* ---- Ready for dev → Stip. The server drafts a Stip change pack from
-   frames and/or a plan card and hands it back for preview; the write rides
-   the same poll bridge as reads and lands through the desktop app's one
-   write command, repo_write_change — which re-checks the sandbox natively
-   and asks on-screen before creating anything. */
-
-const handoffBuildSchema = z.object({
-  frameIds: z.array(z.string().max(80)).max(24).optional(),
-  planMessageId: z.string().max(100).optional(),
-  title: z.string().max(200).optional(),
-})
-
-app.post('/api/canvases/:id/handoff', async (req, res) => {
-  const c = requireCanvas(req, res, req.params.id, 'view')
-  if (!c) return
-  const parsed = handoffBuildSchema.safeParse(req.body ?? {})
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid handoff request' })
-  try {
-    const link = await linkFor(req.user!.id, c.id)
-    const device = localRepo.deviceFor(req.user!.id)
-    const writable = !!link && !!device && device.grants.has(link.id)
-    /* state.json's target_before hashes an existing spec when the device can
-       look — best effort, reads already have their own caps */
-    const readRepo = writable
-      ? async (paths: string[]) => {
-          const r = await repoToolCall(req.user!.id, link!, 'read', { paths })
-          return r.ok ? (r.result as RepoReadResult) : undefined
-        }
-      : undefined
-    const codeLinks = await listCodeLinks(c.id).catch(() => [])
-    const pack = await buildHandoffPack(c.id, { ...parsed.data, requesterId: req.user!.id, readRepo, codeLinks })
-    res.json({ pack, link: link ? { name: link.name } : null, writable })
-  } catch (e) {
-    if (e instanceof HandoffError) return res.status(e.status).json({ error: e.message })
-    throw e
-  }
-})
-
-const handoffWriteSchema = z.object({
-  changeId: z.string().max(120),
-  files: z
-    .array(
-      z.object({
-        path: z.string().max(600),
-        text: z
-          .string()
-          .max(HANDOFF_MAX_FILE_BYTES + 100)
-          .optional(),
-        base64: z
-          .string()
-          .max(HANDOFF_MAX_FILE_BYTES * 2)
-          .optional(),
-      }),
-    )
-    .max(HANDOFF_MAX_FILES + 8),
-})
-
-app.post('/api/canvases/:id/handoff/write', async (req, res) => {
-  const c = requireCanvas(req, res, req.params.id, 'edit')
-  if (!c) return
-  const parsed = handoffWriteSchema.safeParse(req.body)
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid write request' })
-  const { changeId, files } = parsed.data
-  const bad = handoffFilesProblem(changeId, files)
-  if (bad) return res.status(400).json({ error: bad })
-  try {
-    const link = await linkFor(req.user!.id, c.id)
-    if (!link) return res.status(409).json({ error: 'no linked project — link this canvas to a folder first' })
-    const result = await repoToolCall(req.user!.id, link, 'write_change', { changeId, files }, REPO_WRITE_TTL_MS)
-    if (!result.ok) {
-      if (result.error === 'cancelled') return res.status(409).json({ error: 'cancelled' })
-      return res.status(502).json({ error: result.error ?? 'the write failed' })
-    }
-    res.json({ ok: true, result: result.result as HandoffWriteResult })
-  } catch (e) {
-    if (e instanceof HandoffError) return res.status(e.status).json({ error: e.message })
-    throw e
-  }
 })
 
 /* ---- component ↔ file mapping (shared/codeLinks.ts): where a component or
@@ -4188,6 +4108,8 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
   const found = actions.findComment(req.params.id)
   if (!found) return res.status(404).json({ error: 'comment not found' })
   if (!requireCanvas(req, res, found.canvasId, 'comment')) return
+  /* a mark is pinned where its ink is */
+  if (found.ink) return res.status(400).json({ error: 'a mark stays where it was drawn' })
   const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
   let anchor: CommentAnchorInput
   if (typeof frameId === 'string') {
@@ -4208,6 +4130,80 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
   const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
   if (!moved) return res.status(404).json({ error: 'frame or page not found' })
   res.json(moved)
+})
+
+/* ---- Review Ink (shared/reviewInk.ts): marks are drafts in their author's
+   review until it is sent. Drawing one needs what a comment needs; sending
+   asks agents to change the canvas, so it needs edit access. Agents
+   connected over MCP read a sent review whatever the meter says; the Diazo
+   Agent is woken for it only when a resident task is available, and that
+   send spends one, like an @mention. ---- */
+
+app.post('/api/canvases/:id/marks', (req, res) => {
+  const canvas = requireCanvas(req, res, req.params.id, 'comment')
+  if (!canvas) return
+  const frameOf = (id: string) => {
+    const frame = store.getFrame(id)
+    return frame?.canvasId === canvas.id ? frame : undefined
+  }
+  const parsed = parseMarkInput(req.body, frameOf)
+  if ('error' in parsed) return res.status(400).json(parsed)
+  const mark = actions.addMark(canvas.id, parsed, req.user!.name, req.user!.id)
+  if (!mark) return res.status(400).json({ error: 'page not found' })
+  res.json(mark)
+})
+
+/** The draft mark the caller may change: theirs, in a review not yet sent. */
+function ownDraftMark(req: express.Request, res: express.Response): ElementComment | undefined {
+  const found = actions.findComment(String(req.params.id))
+  if (!found) {
+    res.status(404).json({ error: 'mark not found' })
+    return undefined
+  }
+  if (!requireCanvas(req, res, found.canvasId, 'comment')) return undefined
+  const draft = actions.draftMark(found.id)
+  if (!draft) {
+    res.status(409).json({ error: 'only a mark of a review not yet sent can change' })
+    return undefined
+  }
+  if (draft.mark.fromUserId !== req.user!.id) {
+    res.status(403).json({ error: 'only the person who drew a mark can change it' })
+    return undefined
+  }
+  return draft.mark
+}
+
+app.patch('/api/comments/:id/mark', (req, res) => {
+  const mark = ownDraftMark(req, res)
+  if (!mark) return
+  const patch = parseMarkPatch(req.body)
+  if ('error' in patch) return res.status(400).json(patch)
+  res.json(actions.updateMark(mark.id, patch))
+})
+
+app.delete('/api/comments/:id/mark', (req, res) => {
+  const mark = ownDraftMark(req, res)
+  if (!mark) return
+  res.json({ ok: actions.deleteMark(mark.id) })
+})
+
+app.post('/api/canvases/:id/reviews/:reviewId/send', async (req, res) => {
+  const canvas = requireCanvas(req, res, req.params.id, 'edit')
+  if (!canvas) return
+  const review = actions.findReview(req.params.reviewId)
+  if (!review || review.canvasId !== canvas.id) return res.status(404).json({ error: 'review not found' })
+  if (review.authorUserId !== req.user!.id) return res.status(403).json({ error: 'only its author can send a review' })
+  if (review.status !== 'draft') return res.status(409).json({ error: 'this review was already sent' })
+  if (!actions.reviewMarks(review).length) return res.status(400).json({ error: 'a review needs at least one mark' })
+  const gate = await allowance.consumeResidentTask(req.user!.id)
+  const sent = actions.sendReview(review.id, req.user!.name, { wakeResident: gate.ok })
+  if (!sent) {
+    await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
+      console.error(`[reviews] could not refund a resident task for ${req.user!.id}:`, err)
+    })
+    return res.status(409).json({ error: 'this review changed meanwhile' })
+  }
+  res.json(sent)
 })
 
 app.post('/api/comments/:id/retry', async (req, res) => {
@@ -4751,6 +4747,7 @@ wss.on('connection', (ws, upgradeReq) => {
         tasks: actions.getTasks(msg.canvasId),
         feedback: actions.getFeedback(msg.canvasId),
         comments: actions.getComments(msg.canvasId),
+        reviews: actions.getReviews(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
         decisions: actions.getDecisions(msg.canvasId),
         proposals: actions.getProposals(msg.canvasId),

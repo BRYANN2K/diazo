@@ -54,7 +54,8 @@ export function CanvasComments({
   const all = useStore((s) => s.comments)
   /* only thread roots get a pin; replies live inside the root's popover */
   const roots = all.filter(
-    (c): c is CanvasComment => isCanvasComment(c) && c.pageId === pageId && !c.parentId && !c.resolvedAt,
+    /* a mark wears its numbered badge on the ink layer (CanvasInk.tsx), not a pin */
+    (c): c is CanvasComment => isCanvasComment(c) && c.pageId === pageId && !c.parentId && !c.resolvedAt && !c.ink,
   )
   const [openThread, setOpenThread] = useState<string | null>(null)
   /* ⇧C hides the pins (an open thread stays); the Comment tool shows them */

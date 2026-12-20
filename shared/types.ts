@@ -9,6 +9,7 @@ import type { RunnerPick } from './agentRunner.ts'
 import type { FrameLint } from './slopRules.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
+import type { MarkInk, MarkIntent, MarkRef, MarkTarget, Review } from './reviewInk.ts'
 
 export interface Frame {
   id: string
@@ -581,6 +582,17 @@ export interface ElementComment {
   /** set on a reply: the root comment of its thread. Replies inherit the
    *  root's anchor and are listed under its pin instead of getting their own */
   parentId?: string
+  /* Review Ink (shared/reviewInk.ts): a root comment with ink is a mark. It
+     is pinned to the canvas at its badge; the frame it was drawn over is
+     `ink.frameId`. Its text is the note, possibly empty. */
+  ink?: MarkInk
+  intent?: MarkIntent
+  /** the elements (or image region) under the ink */
+  targets?: MarkTarget[]
+  /** other frames its strokes ended on */
+  refs?: MarkRef[]
+  /** the review it belongs to: a draft until sent */
+  reviewId?: string
 }
 
 export interface ActivityItem {
@@ -736,6 +748,8 @@ export type ServerMessage =
       tasks: AgentTask[]
       feedback: TaskFeedback[]
       comments: ElementComment[]
+      /** Review Ink: the reviews of the canvas (drafts are their author's) */
+      reviews?: Review[]
       chat: ChatMessage[]
       decisions: DesignDecision[]
       proposals: MemoryProposal[]
@@ -756,6 +770,10 @@ export type ServerMessage =
   | { type: 'task'; task: AgentTask }
   | { type: 'feedback'; feedback: TaskFeedback }
   | { type: 'comment'; comment: ElementComment }
+  /** a draft mark was deleted (only drafts can be) */
+  | { type: 'comment:deleted'; id: string }
+  /** a review was started, sent or finished */
+  | { type: 'review'; review: Review }
   | { type: 'chat'; message: ChatMessage }
   | {
       type: 'frame:drag'
