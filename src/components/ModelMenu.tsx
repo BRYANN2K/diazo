@@ -231,7 +231,7 @@ function ModelMenuList({
   value: RunnerPick | undefined
   onModel: (runner: AgentRunner, model: string) => void
   modelsOf: (runner: AgentRunner) => RunnerOption[]
-  searchRef: RefObject<HTMLInputElement>
+  searchRef: RefObject<HTMLInputElement | null>
   query: string
   onQuery: (query: string) => void
   catalogError: string | undefined
