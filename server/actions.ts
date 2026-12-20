@@ -1,4 +1,5 @@
 import type { LibraryInfo } from '../shared/library.ts'
+import type { ResolvedMentions } from '../shared/personMentions.ts'
 import { nanoid } from 'nanoid'
 import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
 import { prepareChunk, prepareFrameHtml, referencesComponent } from './components.ts'
@@ -792,7 +793,7 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
 
 export async function addElementComment(
   frameId: string,
-  input: FrameAnchorInput & { text: string },
+  input: FrameAnchorInput & { text: string; mentions?: ResolvedMentions },
   from: string,
   fromUserId?: string,
   kind: ActorKind = 'user',
@@ -802,7 +803,7 @@ export async function addElementComment(
   const anchor = await frameAnchor(frame, input, from)
   /* a frame deleted while its element was being stamped takes no comment */
   if (!store.getFrame(frameId)) return undefined
-  return postComment(frame.canvasId, anchor, input.text, from, fromUserId, kind)
+  return postComment(frame.canvasId, anchor, input.text, from, fromUserId, kind, undefined, input.mentions)
 }
 
 /** The anchor as it is written onto a comment; what the anchor does not
@@ -972,7 +973,15 @@ export async function moveComment(
  *  between frames, or a spot where something should go. */
 export function addCanvasComment(
   canvasId: string,
-  input: { pageId: string; x: number; y: number; text: string; timeStart?: number; timeEnd?: number },
+  input: {
+    pageId: string
+    x: number
+    y: number
+    text: string
+    timeStart?: number
+    timeEnd?: number
+    mentions?: ResolvedMentions
+  },
   from: string,
   fromUserId?: string,
 ): ElementComment | undefined {
@@ -1007,6 +1016,9 @@ export function addCanvasComment(
     input.text,
     from,
     fromUserId,
+    'user',
+    undefined,
+    input.mentions,
   )
 }
 
@@ -1019,12 +1031,13 @@ export function replyToComment(
   from: string,
   fromUserId?: string,
   kind: ActorKind = 'user',
+  mentions?: ResolvedMentions,
 ): ElementComment | undefined {
   const open = openThread(commentId)
   if (!open) return undefined
   const anchor = replyAnchor(open)
   if (!anchor) return undefined
-  return postComment(open.root.canvasId, anchor, text, from, fromUserId, kind, open.root.id)
+  return postComment(open.root.canvasId, anchor, text, from, fromUserId, kind, open.root.id, mentions)
 }
 
 function replyAnchor({ root, frame }: { root: ElementComment; frame?: Frame }): CommentAnchor | undefined {
@@ -1064,11 +1077,14 @@ function postComment(
   fromUserId?: string,
   kind: ActorKind = 'user',
   parentId?: string,
+  /** the people the text @mentions, read by the caller (server/canvasPeople.ts) */
+  mentions?: ResolvedMentions,
 ): ElementComment | undefined {
   const clean = text.trim()
   if (!clean) return undefined
-  /* @Doop, @brand, @a11y… — whichever resident agent is mentioned picks it up */
-  const mentioned = mentionedRole(clean)
+  /* @Diazo, @brand, @a11y… — whichever resident agent is mentioned picks it
+     up; a person's name (`@Brand Smith`) is not an agent's */
+  const mentioned = mentionedRole(mentions?.roleText ?? clean)
   const list = commentLog.get(canvasId) ?? []
   /* strictly increasing per canvas: thread order is reconstructed from `at`
      after a restart, so two messages must never share a timestamp */
@@ -1115,6 +1131,7 @@ function postComment(
     comment,
     frame,
     actorKind: kind,
+    ...(mentions?.ids.length ? { mentions: mentions.ids } : {}),
   })
   return comment
 }
@@ -1425,7 +1442,16 @@ export function deleteMark(markId: string): boolean {
 export function sendReview(
   reviewId: string,
   by: string,
-  { wakeResident = true, userId }: { wakeResident?: boolean; userId?: string } = {},
+  {
+    wakeResident = true,
+    userId,
+    mentions,
+  }: {
+    wakeResident?: boolean
+    userId?: string
+    /** the people each mark's note @mentions, by mark id (server/canvasPeople.ts) */
+    mentions?: ReadonlyMap<string, ResolvedMentions>
+  } = {},
 ): Review | undefined {
   const review = findReview(reviewId)
   if (!review || review.status !== 'draft') return undefined
@@ -1436,7 +1462,9 @@ export function sendReview(
   persist.saveReview(review)
   broadcast(review.canvasId, { type: 'review', review })
   for (const mark of marks) {
-    const mentioned = mentionedRole(mark.text)
+    const people = mentions?.get(mark.id)
+    /* a person's name in the note (`@Brand Smith`) is not an agent's */
+    const mentioned = mentionedRole(people?.roleText ?? mark.text)
     mark.forAgent = true
     if (mentioned) mark.targetAgent = mentioned.name
     persist.saveComment(mark)
@@ -1446,6 +1474,7 @@ export function sendReview(
       comment: mark,
       frame: mark.ink?.frameId ? store.getFrame(mark.ink.frameId) : undefined,
       actorKind: 'user',
+      ...(people?.ids.length ? { mentions: people.ids } : {}),
     })
   }
   emitCanvasEvent(review.canvasId, { type: 'review.sent', review, marks, by })

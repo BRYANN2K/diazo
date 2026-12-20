@@ -962,6 +962,33 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return el ? { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el) } : null
   }
 
+  /* the Text tool's hover: the text layer under the point (the one a text
+     edit there would open), or null where a press would draw a new text */
+  function textHoverProbe(x, y) {
+    var el = candidate(document.elementFromPoint(x, y))
+    if (!el || el === document.body || el === document.documentElement) return null
+    return { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el) }
+  }
+
+  /* ⌥ measuring: where the picked elements are, the box around the primary
+     one, and what the pointer is over when that is none of them */
+  function measure(selector, x, y, selected) {
+    var picked = []
+    ;[selector].concat(Array.isArray(selected) ? selected : []).forEach(function (sel) {
+      var found = null
+      try { found = sel ? document.querySelector(sel) : null } catch (e) { /* bad selector */ }
+      if (found && found !== document.documentElement && found !== document.body && picked.indexOf(found) === -1) picked.push(found)
+    })
+    var el = picked[0]
+    if (!el || !el.matches(selector)) return null
+    var over = elementAt(x, y)
+    if (over) over = over.closest('[data-doop-drawing]') || over
+    return {
+      rects: picked.map(designRect), parent: parentBounds(el),
+      over: over && picked.indexOf(over) === -1 ? designRect(over) : null,
+    }
+  }
+
   /* full source of one element, with runtime markers stripped */
   function elementCode(selector) {
     var el = null
@@ -1627,7 +1654,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         var dblEl = candidate(document.elementFromPoint(d.x, d.y))
         if (dblEl) {
           activate(dblEl, d.x, d.y, true)
-          selectAllIn(dblEl)
+          /* the Text tool's click puts the caret where it landed; a double-click selects the whole text */
+          if (d.caret) placeCaret(d.x, d.y)
+          else selectAllIn(dblEl)
         }
       }
     }
@@ -1721,7 +1750,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:drawing-moving-result', reqId: d.reqId }, '*')
     }
     if (d.type === 'doop:hover') {
-      parent.postMessage({ type: 'doop:hover-result', reqId: d.reqId, hit: hoverProbe(d.x, d.y) }, '*')
+      parent.postMessage({ type: 'doop:hover-result', reqId: d.reqId, hit: d.text ? textHoverProbe(d.x, d.y) : hoverProbe(d.x, d.y) }, '*')
+    }
+    if (d.type === 'doop:measure') {
+      parent.postMessage({ type: 'doop:measure-result', reqId: d.reqId, measure: measure(d.selector, d.x, d.y, d.selected) }, '*')
     }
     if (d.type === 'doop:select') {
       parent.postMessage({ type: 'doop:select-result', reqId: d.reqId, hit: describe(d.selector) }, '*')
