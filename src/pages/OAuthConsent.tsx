@@ -67,11 +67,11 @@ export function OAuthConsent({ email }: { email: string }) {
         <AuthCardText className="break-all">{t('auth.consentSignedInAs', { email })}</AuthCardText>
         <AuthCardText>{t('auth.consentScope')}</AuthCardText>
         {error && <Callout tone="error">{'key' in error ? t(error.key) : error.text}</Callout>}
-        <div className="flex justify-end gap-2">
-          <Button disabled={!client || busy} onClick={() => void respond(false)}>
+        <div className="mt-2 flex justify-end gap-2">
+          <Button size="lg" disabled={!client || busy} onClick={() => void respond(false)}>
             {t('common.cancel')}
           </Button>
-          <Button variant="solid" disabled={!client || busy} onClick={() => void respond(true)}>
+          <Button variant="action" size="lg" disabled={!client || busy} onClick={() => void respond(true)}>
             {busy ? t('auth.connecting') : t('auth.connect')}
           </Button>
         </div>

@@ -14,8 +14,8 @@ function useSvgId(prefix: string): string {
   return `${prefix}${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 }
 
-function sizeStyle(size: number | 'fill' | undefined) {
-  if (size === undefined) return undefined
+function sizeStyle(size: number | 'fill' | null | undefined) {
+  if (size == null) return undefined
   return size === 'fill' ? { width: '100%', height: '100%' } : { width: size, height: size }
 }
 
@@ -23,7 +23,8 @@ function sizeStyle(size: number | 'fill' | undefined) {
  *  near-white in dark), the print the signal blue (`--diazo-signal`, which
  *  the theme lightens in dark). Size it with a `size-` class or `size`. */
 export function Logo({ className = 'size-[30px]', size }: { className?: string; size?: number }) {
-  return <DiazoMark tone="color" className={cn('text-ink', className)} size={size} />
+  /* null, not undefined: DiazoMark's 13px default would win over the size class */
+  return <DiazoMark tone="color" className={cn('text-ink', className)} size={size ?? null} />
 }
 
 /** The bare mark, sized like a letter by default (13px tall, on the text
@@ -32,7 +33,8 @@ export function Logo({ className = 'size-[30px]', size }: { className?: string; 
  *  paints both Ds in the text colour or `color`; `tone="color"` keeps the
  *  blue print. `animated` plays the reveal once: the outline draws, then the
  *  print lands on it (the home greeting; a plain fade under reduced motion).
- *  `size` is the height in px, or `fill` to take the box a parent sizes. */
+ *  `size` is the height in px, `fill` to take the box a parent sizes, or
+ *  `null` to leave it to a `size-` class. */
 export function DiazoMark({
   size = 13,
   color,
@@ -40,7 +42,7 @@ export function DiazoMark({
   animated = false,
   className = 'mr-px inline-block align-[-2px]',
 }: {
-  size?: number | 'fill'
+  size?: number | 'fill' | null
   color?: string
   tone?: 'mono' | 'color'
   animated?: boolean

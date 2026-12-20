@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { CanvasMeta, WorkspaceSummary } from '../../shared/types'
+import { useState } from 'react'
 import { AppRail, railLayout } from '@/components/AppRail'
+import { WorkspaceSwitcher, type Space } from '@/components/WorkspaceSwitcher'
 import { CanvasSearchModal } from '@/components/CanvasSearchModal'
 import { UpdateCardView } from '@/components/UpdateCard'
 import { ServerUpdateCardView } from '@/components/ServerUpdateCard'
@@ -70,13 +72,7 @@ export const Rail: Story = {
   render: () => (
     <div className="h-[720px] overflow-hidden rounded-panel shadow-ring">
       <DashLayout className={cn(railLayout, 'h-full')}>
-        <AppRail
-          active="all"
-          canvases={canvases}
-          workspaces={workspaces}
-          onScope={() => {}}
-          onCreateWorkspace={() => {}}
-        />
+        <AppRail active="all" canvases={canvases} workspaces={workspaces} onScope={() => {}} />
         <DashMain className="[background:var(--paper)]">
           <DashHeader variant="bare" />
           <DashContent className="pt-2 md:pt-3">
@@ -88,7 +84,7 @@ export const Rail: Story = {
   ),
 }
 
-/** A page's own group (Workspace's panes, Admin's indexes) goes in as children, after Resources. */
+/** A page's own group goes in as children: glyphs in the rail, labelled rows in the phone menu. */
 export const RailWithGroup: Story = {
   name: 'Rail with a page group',
   render: () => (
@@ -117,6 +113,46 @@ export const RailWithGroup: Story = {
       </DashLayout>
     </div>
   ),
+}
+
+/** On the Workspace page the workspace's panes join the rail as a group of glyphs. */
+export const RailOnWorkspace: Story = {
+  name: 'Rail on a workspace page',
+  render: () => (
+    <div className="h-[720px] overflow-hidden rounded-panel shadow-ring">
+      <DashLayout className={cn(railLayout, 'h-full')}>
+        <AppRail
+          active="ws:w1"
+          workspaces={workspaces}
+          canvases={canvases}
+          workspacePane="members"
+          onWorkspacePane={() => {}}
+        />
+        <DashMain className="[background:var(--paper)]">
+          <DashHeader variant="bare" />
+          <DashContent className="pt-2 md:pt-3">
+            <DashTitle>Diazo UI</DashTitle>
+          </DashContent>
+        </DashMain>
+      </DashLayout>
+    </div>
+  ),
+}
+
+/** Home's workspace switcher: what Home lists, the workspace's panes, a new workspace. */
+export const Switcher: Story = {
+  name: 'Workspace switcher',
+  render: () => {
+    function Demo() {
+      const [space, setSpace] = useState<Space>('ws:w1')
+      return (
+        <div className="h-[420px] bg-ground p-6">
+          <WorkspaceSwitcher space={space} workspaces={workspaces} onSpace={setSpace} onCreateWorkspace={() => {}} />
+        </div>
+      )
+    }
+    return <Demo />
+  },
 }
 
 export const SearchPalette: Story = {

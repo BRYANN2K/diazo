@@ -10,6 +10,7 @@ import {
   type JellyClock,
   type JellyLayer,
   type JellyPaletteName,
+  type JellySpec,
   type JellyVariant,
 } from './jellyField'
 import { useDocumentDark } from './useDocumentDark'
@@ -27,6 +28,9 @@ export interface AsciiJellyfishProps {
   /** hero: horizontal bands kept clear, as fractions of the width, e.g. the
    *  composer's column: [[0.3, 0.7]] */
   avoid?: readonly (readonly [number, number])[]
+  /** hero: where the first jellies start (fractions of the field, `R` in px),
+   *  in place of the seeded shoal; they rise and come back as usual */
+  jellies?: readonly JellySpec[]
   /** force a palette; by default it follows the theme (`.dark` on <html>) */
   palette?: JellyPaletteName
   /** hold one still frame, as under reduced motion */
@@ -69,6 +73,7 @@ export function AsciiJellyfish({
   density,
   seed,
   avoid,
+  jellies,
   palette,
   still = false,
   className,
@@ -78,12 +83,14 @@ export function AsciiJellyfish({
   const reducedMotion = useReducedMotion()
   const paletteName = pickPalette({ dark, palette })
   const avoidKey = JSON.stringify(avoid ?? [])
+  const jelliesKey = JSON.stringify(jellies ?? [])
 
   useEffect(() => {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     const bands = JSON.parse(avoidKey) as [number, number][]
+    const placed = JSON.parse(jelliesKey) as JellySpec[]
     let field: JellyField | null = null
     let fieldWidth = 0
     let onScreen = true
@@ -105,6 +112,7 @@ export function AsciiJellyfish({
           density,
           seed,
           avoid: bands,
+          jellies: placed,
         })
         field = new JellyField(options, makeLayer)
       }
@@ -153,7 +161,7 @@ export function AsciiJellyfish({
       visible?.disconnect()
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [variant, count, density, seed, avoidKey, paletteName, reducedMotion, still])
+  }, [variant, count, density, seed, avoidKey, jelliesKey, paletteName, reducedMotion, still])
 
   return (
     <canvas

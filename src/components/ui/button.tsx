@@ -24,6 +24,12 @@ const buttonVariants = cva(
         /* secondary, the workhorse: surface, line ring, the well under the pointer */
         default: 'border-transparent bg-surface text-ink shadow-ring hover:bg-well',
         primary: 'border-transparent bg-ink text-on-ink hover:bg-ink-2',
+        /* the one blue action of a screen (Sign in, Invite, Send review): white
+           on the action fill, never on signal, with a soft blue lift */
+        action:
+          'border-transparent bg-action text-on-action shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_16px_-6px_color-mix(in_srgb,var(--action)_70%,transparent)] hover:bg-[color-mix(in_srgb,var(--action)_88%,var(--ink))]',
+        /* chrome floating over the canvas or a hero: the glass material */
+        glass: 'glass border-transparent text-ink hover:text-ink',
         /* toolbars, menus, a dialog's Cancel: no ring until the pointer is on it */
         ghost: 'border-transparent bg-transparent text-ink-2 hover:bg-well hover:text-ink',
         /* an action an agent carries out (Ask Diazo): orange wash and the agent dot */

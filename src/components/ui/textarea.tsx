@@ -16,6 +16,8 @@ const textareaVariants = cva(
         code: 'border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
         /* composers: the surrounding card is the field, this is just the text */
         bare: 'border-0 bg-transparent p-0',
+        /* the home composer: the brief written at the display step */
+        hero: 'border-0 bg-transparent p-0 text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15]',
       },
     },
     defaultVariants: { variant: 'default' },
@@ -29,4 +31,8 @@ const Textarea = React.forwardRef<
   return <textarea ref={ref} data-slot="textarea" className={cn(textareaVariants({ variant, className }))} {...props} />
 })
 
-export { Textarea, textareaVariants }
+/** The hero variant's type, for text drawn over the field in its place (the
+ *  home composer's ghost suggestion): the same size, line and tracking. */
+const heroTextClass = 'text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15]'
+
+export { Textarea, textareaVariants, heroTextClass }

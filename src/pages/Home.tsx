@@ -2,37 +2,38 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Canvas, CanvasMeta, WorkspaceSummary } from '../../shared/types'
 import { colorFor } from '../../shared/types'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
-import { authClient } from '../lib/auth'
 import { useUserEvents } from '../hooks/use-user-events'
 import { navigate } from '../App'
 import { timeAgo } from '../lib/time'
 import { useStore } from '../lib/store'
 import { isResidentLimit } from '../components/TeamAllowance'
 import { canvasNameFromPrompt, draftsCardTitle, type DraftCount } from '../lib/homePrompt'
+import { usePromptBoxHidden } from '../lib/homePreferences'
 import { currentRunnerPick } from '../lib/runnerPick'
 import { AgentIcon } from '../components/AgentIcon'
-import { AppRail, railLayout } from '../components/AppRail'
+import { AsciiJellyfish } from '../components/abyss/AsciiJellyfish'
+import { AppRail, LIVE_WINDOW, railLayout } from '../components/AppRail'
 import { ConnectModal } from '../components/ConnectModal'
 import { FramePreview, FrameThumb } from '../components/FramePreview'
 import { HomeHero } from '../components/HomeHero'
 import { SourcePicker } from '../components/ImportSources'
 import { importSources } from '../components/importSourceList'
+import { WorkspaceSwitcher, type Space } from '../components/WorkspaceSwitcher'
 import { Modal } from '../components/ui/modal'
 import { ShareModal } from '../components/ShareModal'
 import { CreateWorkspaceModal, MoveCanvasModal, UpgradeModal } from '../components/WorkspaceModals'
 import { posthog } from '../lib/posthog'
 import { closeTab, openCanvasTab, pruneTabs } from '../lib/desktop'
 import { AvatarStack } from '../components/ui/avatar'
-import { EmptyState } from '../components/ui/empty-state'
 import { Button } from '../components/ui/button'
-import { IconButton, frostedSurface } from '../components/ui/icon-button'
+import { IconButton } from '../components/ui/icon-button'
+import { Kbd } from '../components/ui/kbd'
 import { MenuButton } from '../components/ui/menu-button'
 import { Pressable } from '../components/ui/pressable'
 import { Badge } from '../components/ui/badge'
-import { MetaLine, Tile, TileBody, TileCover } from '../components/ui/tile'
+import { MetaLine } from '../components/ui/tile'
 import { Skeleton } from '../components/ui/skeleton'
 import { Callout } from '../components/ui/callout'
-import { SegmentedIconItem, SegmentedIcons } from '../components/ui/segmented'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,17 +52,21 @@ import {
   PlusIcon,
   ShareIcon,
   TrashIcon,
-  UploadIcon,
 } from '../components/ui/icons'
 import { ConfirmDialog } from '../components/ui/alert-dialog'
 import { Toast } from '../components/ui/toast'
-import { DashContent, DashHeader, DashLayout, DashMain } from '../components/ui/dash'
+import { DashHeader, DashLayout, DashMain } from '../components/ui/dash'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { prefetchWorkspace } from '../lib/workspaceCache'
 import { cn } from '@/lib/utils'
 
-/** the three fixed views, or one workspace (`ws:<id>`) */
-type Scope = 'all' | 'mine' | 'shared' | `ws:${string}`
+/** whose canvases: every one, the ones I own, or the ones shared with me */
+type Scope = 'all' | 'mine' | 'shared'
+const SCOPES: Record<Scope, PlainMessageKey> = {
+  all: 'home.scopeAll',
+  mine: 'home.ownedByMe',
+  shared: 'home.sharedWithMe',
+}
 
 /** how the list is ordered; the default is what the server already sends */
 type Sort = 'updated' | 'name' | 'created'
@@ -72,19 +77,44 @@ const SORT_LABELS: Record<Sort, PlainMessageKey> = {
 }
 const isSort = (value: string): value is Sort => Object.hasOwn(SORT_LABELS, value)
 
-function workspaceOf(scope: Scope): string | undefined {
-  return scope.startsWith('ws:') ? scope.slice(3) : undefined
+function workspaceOf(space: Space): string | undefined {
+  return space.startsWith('ws:') ? space.slice(3) : undefined
 }
+
+/* the rail on another page sends people here with ?scope=mine|shared|ws:<id> */
+function scopeFromUrl(): { scope: Scope; space: Space } {
+  const wanted = new URLSearchParams(location.search).get('scope')
+  if (wanted?.startsWith('ws:')) return { scope: 'all', space: wanted as Space }
+  return { scope: wanted === 'mine' || wanted === 'shared' ? wanted : 'all', space: 'all' }
+}
+
+/** the N shortcut makes a canvas, unless the keyboard is busy elsewhere */
+function typingElsewhere(e: KeyboardEvent): boolean {
+  const target = e.target instanceof Element ? e.target : null
+  return (
+    !!target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]') ||
+    !!document.querySelector('[role="dialog"], [role="alertdialog"]')
+  )
+}
+
+/* the approved Home composition (Abyss mockup 03): two large jellies either side of the
+   composer, smaller ones behind them; then they rise and return like any shoal */
+const HOME_JELLIES = [
+  { x: 0.13, y: 0.62, R: 104, depth: 1 },
+  { x: 0.27, y: 0.26, R: 62, depth: 0.6 },
+  { x: 0.84, y: 0.66, R: 112, depth: 1 },
+  { x: 0.95, y: 0.2, R: 56, depth: 0.55, tint: 1 },
+  { x: 0.72, y: 0.98, R: 70, depth: 0.7 },
+] as const
 
 export function Home() {
   const [canvases, setCanvases] = useState<CanvasMeta[] | null>(null)
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
   /* an empty list is an answer too: someone removed from their last workspace */
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false)
-  const [scope, setScope] = useState<Scope>(() => {
-    const wanted = new URLSearchParams(location.search).get('scope')
-    return wanted === 'mine' || wanted === 'shared' || wanted?.startsWith('ws:') ? (wanted as Scope) : 'all'
-  })
+  const [initial] = useState(scopeFromUrl)
+  const [scope, setScope] = useState<Scope>(initial.scope)
+  const [space, setSpace] = useState<Space>(initial.space)
   const [sort, setSort] = useState<Sort>('updated')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [shareCanvas, setShareCanvas] = useState<Canvas | null>(null)
@@ -101,14 +131,24 @@ export function Home() {
   /* a prompt or import on its way to a fresh canvas */
   const [starting, setStarting] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
-  /* the rail's "Ask Doop" and ⌘/ hand the keyboard to the composer */
+  /* ⌘/ hands the keyboard to the composer */
   const [composerFocusAt, setComposerFocusAt] = useState(0)
-  const { data: session } = authClient.useSession()
+  const promptHidden = usePromptBoxHidden()
   const t = useT()
+  /* a clock the render can read: a canvas an agent just worked on shows it */
+  const [now, setNow] = useState(0)
+  useEffect(() => {
+    const start = window.setTimeout(() => setNow(Date.now()), 0)
+    const tick = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => {
+      window.clearTimeout(start)
+      window.clearInterval(tick)
+    }
+  }, [])
 
   useEffect(() => {
-    /* the rail on another page sends people here with a scope or a request
-       in the URL; it comes off once read so a reload does not replay it */
+    /* the scope or request in the URL comes off once read, so a reload does
+       not replay it */
     const url = new URL(location.href)
     if (url.searchParams.has('scope') || url.searchParams.has('workspace')) {
       url.searchParams.delete('scope')
@@ -136,10 +176,23 @@ export function Home() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  /* N makes a new canvas, as the button's key cap says; re-bound each render
+     so it files the canvas in the workspace in view */
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key.toLowerCase() !== 'n' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
+      if (typingElsewhere(e)) return
+      e.preventDefault()
+      void createCanvas()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   /* inside a workspace view the new canvas is filed there — and a workspace
      without a plan answers with the wall instead */
   async function createCanvas() {
-    const workspaceId = workspaceOf(scope)
+    const workspaceId = workspaceOf(space)
     try {
       const canvas = await api.createCanvas('Untitled canvas', workspaceId)
       posthog.capture('canvas_created', { workspace: !!workspaceId })
@@ -158,7 +211,7 @@ export function Home() {
   async function promptCanvas(text: string, drafts: DraftCount) {
     if (starting) return
     setStarting(true)
-    const workspaceId = workspaceOf(scope)
+    const workspaceId = workspaceOf(space)
     try {
       const canvas = await api.createCanvas(canvasNameFromPrompt(text), workspaceId)
       try {
@@ -197,7 +250,7 @@ export function Home() {
   async function importInto(source: string) {
     if (starting) return
     setStarting(true)
-    const workspaceId = workspaceOf(scope)
+    const workspaceId = workspaceOf(space)
     try {
       const canvas = await api.createCanvas('Imported design', workspaceId)
       posthog.capture('canvas_created', { workspace: !!workspaceId, via: 'import', source })
@@ -290,242 +343,269 @@ export function Home() {
       .catch(console.error)
   }
 
-  const first = session?.user.name?.split(' ')[0]
-  const scopedWorkspace = workspaceOf(scope)
+  const scopedWorkspace = workspaceOf(space)
   const currentWorkspace = scopedWorkspace ? workspaces.find((w) => w.id === scopedWorkspace) : undefined
-  /* its settings are one rail row away: have them ready to draw */
+  /* its settings are one menu row away: have them ready to draw */
   const currentWorkspaceId = currentWorkspace?.id
   useEffect(() => {
     if (currentWorkspaceId) prefetchWorkspace(currentWorkspaceId)
   }, [currentWorkspaceId])
   /* a workspace that vanished (deleted, or left) drops the view back to all */
-  const scopeGone = !!scopedWorkspace && workspacesLoaded && !currentWorkspace
-  const [seenScopeGone, setSeenScopeGone] = useState(false)
-  if (scopeGone !== seenScopeGone) {
-    setSeenScopeGone(scopeGone)
-    if (scopeGone) setScope('all')
+  const spaceGone = !!scopedWorkspace && workspacesLoaded && !currentWorkspace
+  const [seenSpaceGone, setSeenSpaceGone] = useState(false)
+  if (spaceGone !== seenSpaceGone) {
+    setSeenSpaceGone(spaceGone)
+    if (spaceGone) setSpace('all')
   }
 
   const visible = useMemo(() => {
-    const ws = workspaceOf(scope)
-    const list = (canvases ?? []).filter((c) =>
-      ws ? c.workspaceId === ws : scope === 'mine' ? !c.shared : scope === 'shared' ? !!c.shared : true,
+    const ws = workspaceOf(space)
+    const list = (canvases ?? []).filter(
+      (c) => (!ws || c.workspaceId === ws) && (scope === 'mine' ? !c.shared : scope === 'shared' ? !!c.shared : true),
     )
     if (sort === 'name') return [...list].sort((a, b) => a.name.localeCompare(b.name))
     if (sort === 'created') return [...list].sort((a, b) => b.createdAt - a.createdAt)
     return list
-  }, [canvases, scope, sort])
+  }, [canvases, scope, space, sort])
 
   const empty = canvases !== null && canvases.length === 0
-  const listTitle = currentWorkspace
-    ? currentWorkspace.name
-    : scope === 'mine'
-      ? t('home.ownedByMe')
-      : scope === 'shared'
-        ? t('home.sharedWithMe')
-        : t('home.allCanvases')
+  const actionsFor = (c: CanvasMeta) => ({
+    duplicating: duplicatingId === c.id,
+    onShare: () => void share(c),
+    onDuplicate: () => void duplicate(c),
+    onMove: workspaces.length && canManage(c) ? () => setMoveCanvas(c) : undefined,
+    onDelete: canManage(c) ? () => setDeleteCanvas(c) : undefined,
+  })
 
   return (
     <DashLayout className={railLayout}>
       <AppRail
-        active={scope}
+        active={scope === 'shared' ? 'shared' : 'all'}
         canvases={canvases}
         workspaces={workspacesLoaded ? workspaces : null}
-        onScope={setScope}
-        onCreateWorkspace={() => setCreatingWorkspace(true)}
+        onScope={(next) => {
+          setSpace('all')
+          setScope(next)
+        }}
       />
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare">
+      <DashMain className="relative overflow-y-auto [background:var(--ground)]">
+        {/* the hero field: the jellies rise behind the header and the composer,
+            and fade out before the list */}
+        {!promptHidden && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-[440px] [mask-image:linear-gradient(transparent,black_110px,black_60%,transparent)] md:h-[600px]"
+          >
+            <AsciiJellyfish
+              count={5}
+              seed={3}
+              avoid={[[0.22, 0.78]]}
+              jellies={HOME_JELLIES}
+              className="absolute inset-0"
+            />
+            <div className="absolute inset-0 [background:radial-gradient(620px_300px_at_50%_52%,color-mix(in_srgb,var(--ground)_90%,transparent),transparent_75%)]" />
+          </div>
+        )}
+        <DashHeader variant="bare" className="relative z-[2] flex-none flex-nowrap md:h-[76px] md:pl-4 md:pr-6">
+          <WorkspaceSwitcher
+            space={space}
+            workspaces={workspaces}
+            onSpace={setSpace}
+            onCreateWorkspace={() => setCreatingWorkspace(true)}
+          />
+          {currentWorkspace && (
+            <span className="hidden truncate text-caption text-ink-3 md:inline">
+              {t('home.people', { count: currentWorkspace.memberCount })} ·{' '}
+              {currentWorkspace.plan === 'team' && currentWorkspace.active
+                ? t('home.teamPlan')
+                : currentWorkspace.active
+                  ? t('home.sharedWorkspace')
+                  : t('home.noPlanYet')}
+            </span>
+          )}
           <span className="flex-1" />
-          <Button variant="default" size="bar" disabled={starting} onClick={() => setImporting(true)}>
-            <UploadIcon width={15} height={15} className="text-ink-soft" /> {t('home.import')}
+          {/* on a phone, Import lives in the composer's "+" menu while the composer shows */}
+          <Button
+            variant="glass"
+            className={cn('h-9 rounded-pill px-3.5', !promptHidden && 'max-md:hidden')}
+            disabled={starting}
+            onClick={() => setImporting(true)}
+          >
+            {t('home.import')}
           </Button>
-          <Button variant="primary" size="bar" onClick={createCanvas}>
-            <PlusIcon width={15} height={15} strokeWidth={1.75} />
+          <Button
+            variant="primary"
+            className="h-9 flex-none gap-2 rounded-pill pl-3 pr-2 max-md:pr-3.5"
+            onClick={createCanvas}
+          >
+            <PlusIcon size={16} />
             <span className="max-md:hidden">{t('home.newCanvas')}</span>
             <span className="hidden max-md:inline">{t('home.newShort')}</span>
+            <Kbd className="bg-on-ink/10 text-on-ink/70 shadow-none max-md:hidden">N</Kbd>
           </Button>
         </DashHeader>
 
-        <DashContent className="px-0 pt-0 md:px-0 md:pt-0">
-          <HomeHero
-            firstName={first}
-            busy={starting}
-            focusAt={composerFocusAt}
-            actions={{
-              onPrompt: promptCanvas,
-              onImport: () => setImporting(true),
-              onConnectAgents: () => setShowConnect(true),
-              onAutomations: () => navigate('/automations'),
-              onIntegrations: () => navigate('/integrations'),
-              onCommunity: () => navigate('/community'),
-            }}
-          />
+        {!promptHidden && (
+          <section className="relative z-[1] mx-auto w-full max-w-[840px] flex-none px-4 pb-10 pt-12 md:px-6 md:pb-[200px] md:pt-[174px] lg:px-0">
+            <HomeHero
+              busy={starting}
+              focusAt={composerFocusAt}
+              actions={{
+                onPrompt: promptCanvas,
+                onImport: () => setImporting(true),
+                onConnectAgents: () => setShowConnect(true),
+                onAutomations: () => navigate('/automations'),
+                onIntegrations: () => navigate('/integrations'),
+                onCommunity: () => navigate('/community'),
+              }}
+            />
+          </section>
+        )}
 
-          <div className="px-4 pt-8 md:px-8 md:pt-10">
-            {currentWorkspace && !currentWorkspace.active && (
-              <Callout className="mb-5 flex max-w-[760px] flex-col gap-2 sm:flex-row sm:items-center">
-                <span className="flex-1">
-                  <b>{t('home.noPlanTitle', { name: currentWorkspace.name })}</b>{' '}
-                  {currentWorkspace.role !== 'owner' ? t('home.noPlanAskOwner') : t('home.noPlanChoose')}
-                </span>
-                {currentWorkspace.role === 'owner' && (
-                  <Button variant="primary" size="sm" onClick={() => setUpgrade({ workspaceId: currentWorkspace.id })}>
-                    {t('home.choosePlan')}
-                  </Button>
-                )}
-              </Callout>
-            )}
+        <section className="relative flex-none px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
+          {currentWorkspace && !currentWorkspace.active && (
+            <Callout className="mb-6 flex max-w-[760px] flex-col gap-2 sm:flex-row sm:items-center">
+              <span className="flex-1">
+                <b>{t('home.noPlanTitle', { name: currentWorkspace.name })}</b>{' '}
+                {currentWorkspace.role !== 'owner' ? t('home.noPlanAskOwner') : t('home.noPlanChoose')}
+              </span>
+              {currentWorkspace.role === 'owner' && (
+                <Button variant="primary" size="sm" onClick={() => setUpgrade({ workspaceId: currentWorkspace.id })}>
+                  {t('home.choosePlan')}
+                </Button>
+              )}
+            </Callout>
+          )}
 
-            {/* the list's own header: what is listed, and the controls that narrow it */}
-            <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-              <h2 className="min-w-0 flex-1 truncate text-body font-medium text-ink">
-                {currentWorkspace && listTitle}
-                {currentWorkspace && (
-                  <span className="ml-2 font-normal text-ink-faint">
-                    {t('home.people', { count: currentWorkspace.memberCount })} ·{' '}
-                    {currentWorkspace.plan === 'team' && currentWorkspace.active
-                      ? t('home.teamPlan')
-                      : currentWorkspace.active
-                        ? t('home.sharedWorkspace')
-                        : t('home.noPlanYet')}
-                  </span>
-                )}
-              </h2>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <MenuButton aria-label={t('home.sortAria', { label: t(SORT_LABELS[sort]) })}>
-                    {t(SORT_LABELS[sort])}
-                  </MenuButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" width="sm">
-                  <DropdownMenuRadioGroup value={sort} onValueChange={(next) => isSort(next) && setSort(next)}>
-                    {(Object.keys(SORT_LABELS) as Sort[]).map((key) => (
-                      <DropdownMenuRadioItem key={key} value={key}>
-                        {t(SORT_LABELS[key])}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <SegmentedIcons
-                className="flex-none"
-                aria-label={t('home.viewAria')}
-                value={view}
-                onValueChange={(next) => setView(next as 'grid' | 'list')}
-              >
-                <SegmentedIconItem value="grid" aria-label={t('home.gridView')}>
-                  <GridIcon width={14} height={14} />
-                </SegmentedIconItem>
-                <SegmentedIconItem value="list" aria-label={t('home.listView')}>
-                  <ListIcon width={14} height={14} />
-                </SegmentedIconItem>
-              </SegmentedIcons>
+          {empty ? (
+            <div data-slot="home-empty" className="mx-auto flex max-w-[440px] flex-col items-center py-8 text-center">
+              <h2 className="text-heading font-medium text-ink">{t('home.emptyTitle')}</h2>
+              <p className="mt-2 text-copy text-ink-2">{t('home.emptyDescription')}</p>
+              <Button variant="glass" className="mt-5 h-9 gap-2 rounded-pill px-3.5" onClick={createCanvas}>
+                <PlusIcon size={16} /> {t('home.newCanvas')}
+              </Button>
             </div>
-
-            {empty ? (
-              <EmptyState
-                className="mt-5"
-                title={t('home.emptyTitle')}
-                description={t('home.emptyDescription')}
-                action={
-                  <Button variant="primary" onClick={createCanvas}>
-                    {t('home.createCanvas')}
-                  </Button>
-                }
-              />
-            ) : canvases !== null && visible.length === 0 ? (
-              <p className="mt-7 text-copy text-ink-soft">{t('home.nothingHere')}</p>
-            ) : view === 'grid' ? (
-              <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 xs:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] md:gap-[18px]">
-                {canvases === null && [0, 1, 2, 3].map((i) => <Skeleton key={i} index={i} shape="tile" aspect="5/3" />)}
-                {visible.map((c) => (
-                  <Tile key={c.id}>
-                    <Pressable onClick={() => open(c.id, c.name)}>
-                      <TileCover aspect="5/3">
-                        <FramePreview frameId={c.previewFrameId} />
-                        <AgentStack canvas={c} />
-                      </TileCover>
-                      <TileBody className="flex items-center gap-2.5">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-body font-medium">{c.name}</div>
-                          <Meta
-                            canvas={c}
-                            onClaim={reload}
-                            workspace={scopedWorkspace ? undefined : workspaceName(c.workspaceId)}
-                          />
-                        </div>
-                        <PeopleStack canvas={c} />
-                      </TileBody>
-                    </Pressable>
-                    <CanvasActions
-                      canvas={c}
-                      duplicating={duplicatingId === c.id}
-                      onShare={() => share(c)}
-                      onDuplicate={() => duplicate(c)}
-                      onMove={workspaces.length && canManage(c) ? () => setMoveCanvas(c) : undefined}
-                      onDelete={canManage(c) ? () => setDeleteCanvas(c) : undefined}
-                    />
-                  </Tile>
-                ))}
-                {canvases !== null && (
-                  <Pressable
-                    className="grid min-h-[132px] place-items-center content-center gap-2.5 rounded-panel border border-dashed border-line p-6 text-body text-ink-faint transition-colors hover:border-ink-faint hover:text-ink xs:min-h-full"
-                    aria-label={t('home.createNewCanvasAria')}
-                    onClick={createCanvas}
-                  >
-                    <span className="grid size-7 place-items-center rounded-full bg-surface text-ink-soft shadow-ring">
-                      <PlusIcon width={14} height={14} />
-                    </span>
-                    {t('home.newCanvas')}
-                  </Pressable>
-                )}
-              </div>
-            ) : (
-              <div className="mt-4 overflow-hidden rounded-panel border border-line bg-surface shadow-card">
-                {visible.map((c) => (
-                  <div
-                    key={c.id}
-                    className="group flex w-full items-center border-b border-line-soft transition-colors last:border-b-0 hover:bg-paper"
-                  >
+          ) : (
+            <>
+              {/* the list's own header: what is listed, and the controls that narrow it */}
+              <div className="mb-4 flex flex-wrap items-center gap-x-[18px] gap-y-2">
+                <h2 className="text-heading font-medium text-ink">{t('home.recent')}</h2>
+                <div role="group" aria-label={t('home.scopeAria')} className="flex items-center gap-3.5 md:ml-2">
+                  {(Object.keys(SCOPES) as Scope[]).map((key) => (
                     <Pressable
-                      className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 md:gap-[13px] md:px-3.5 md:py-[9px]"
-                      onClick={() => open(c.id, c.name)}
+                      key={key}
+                      layout="inline"
+                      focus="ring"
+                      aria-pressed={scope === key}
+                      className={cn(
+                        'h-7 whitespace-nowrap rounded-row text-body transition-colors duration-fast',
+                        scope === key ? 'text-ink' : 'text-ink-2 hover:text-ink',
+                      )}
+                      onClick={() => setScope(key)}
                     >
-                      <FrameThumb frameId={c.previewFrameId} />
-                      <span className="min-w-0 flex-1 truncate text-body font-medium">{c.name}</span>
-                      <span className="hidden w-[82px] flex-none text-caption text-ink-faint sm:block">
-                        {t('home.frames', { count: c.frameCount })}
-                      </span>
-                      <span className="hidden w-[72px] flex-none xs:flex">
-                        <PeopleStack canvas={c} />
-                      </span>
-                      <span className="hidden w-[62px] flex-none gap-[3px] xs:flex">
-                        {(c.agents ?? []).slice(0, 3).map((a) => (
-                          <AgentIcon key={a.name} name={a.name} size={11} color={colorFor(a.name)} />
-                        ))}
-                      </span>
-                      <span className="w-auto flex-none text-right text-caption text-ink-faint md:w-[66px]">
-                        {timeAgo(c.updatedAt)}
-                      </span>
+                      {t(SCOPES[key])}
                     </Pressable>
-                    <div className="mr-3 flex-none md:mr-3.5">
-                      <CanvasActions
-                        canvas={c}
-                        compact
-                        duplicating={duplicatingId === c.id}
-                        onShare={() => share(c)}
-                        onDuplicate={() => duplicate(c)}
-                        onMove={workspaces.length && canManage(c) ? () => setMoveCanvas(c) : undefined}
-                        onDelete={canManage(c) ? () => setDeleteCanvas(c) : undefined}
-                      />
-                    </div>
+                  ))}
+                </div>
+                <span className="flex-1" />
+                <div className="flex items-center gap-1">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <MenuButton
+                        variant="quiet"
+                        className="text-body text-ink-2"
+                        aria-label={t('home.sortAria', { label: t(SORT_LABELS[sort]) })}
+                      >
+                        {t(SORT_LABELS[sort])}
+                      </MenuButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" width="sm">
+                      <DropdownMenuRadioGroup value={sort} onValueChange={(next) => isSort(next) && setSort(next)}>
+                        {(Object.keys(SORT_LABELS) as Sort[]).map((key) => (
+                          <DropdownMenuRadioItem key={key} value={key}>
+                            {t(SORT_LABELS[key])}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <div role="group" aria-label={t('home.viewAria')} className="ml-2 flex items-center gap-0.5">
+                    <IconButton
+                      aria-label={t('home.gridView')}
+                      on={view === 'grid'}
+                      className="size-7 rounded-row data-[on]:shadow-none"
+                      onClick={() => setView('grid')}
+                    >
+                      <GridIcon size={15} />
+                    </IconButton>
+                    <IconButton
+                      aria-label={t('home.listView')}
+                      on={view === 'list'}
+                      className="size-7 rounded-row data-[on]:shadow-none"
+                      onClick={() => setView('list')}
+                    >
+                      <ListIcon size={15} />
+                    </IconButton>
                   </div>
-                ))}
+                </div>
               </div>
-            )}
-          </div>
-        </DashContent>
+
+              {canvases !== null && visible.length === 0 ? (
+                <p className="mt-7 text-copy text-ink-2">{t('home.nothingHere')}</p>
+              ) : view === 'grid' ? (
+                <div className="grid grid-cols-1 gap-x-6 gap-y-7 xs:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
+                  {canvases === null &&
+                    [0, 1, 2, 3].map((i) => <Skeleton key={i} index={i} shape="tile" aspect="16/10" />)}
+                  {visible.map((c) => (
+                    <CanvasCard
+                      key={c.id}
+                      canvas={c}
+                      now={now}
+                      workspace={scopedWorkspace ? undefined : workspaceName(c.workspaceId)}
+                      onOpen={() => open(c.id, c.name)}
+                      onClaim={reload}
+                      actions={actionsFor(c)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-card bg-surface shadow-ring">
+                  {visible.map((c) => (
+                    <div
+                      key={c.id}
+                      className="group flex w-full items-center border-b border-line-soft transition-colors last:border-b-0 hover:bg-well"
+                    >
+                      <Pressable
+                        className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 md:gap-[13px] md:px-3.5 md:py-[9px]"
+                        onClick={() => open(c.id, c.name)}
+                      >
+                        <FrameThumb frameId={c.previewFrameId} />
+                        <span className="min-w-0 flex-1 truncate text-body font-medium">{c.name}</span>
+                        <span className="hidden w-[82px] flex-none text-caption text-ink-3 sm:block">
+                          {t('home.frames', { count: c.frameCount })}
+                        </span>
+                        <span className="hidden w-[72px] flex-none xs:flex">
+                          <PeopleStack canvas={c} />
+                        </span>
+                        <span className="hidden w-[62px] flex-none gap-[3px] xs:flex">
+                          {(c.agents ?? []).slice(0, 3).map((a) => (
+                            <AgentIcon key={a.name} name={a.name} size={11} color={colorFor(a.name)} />
+                          ))}
+                        </span>
+                        <span className="w-auto flex-none text-right text-caption text-ink-3 md:w-[66px]">
+                          {timeAgo(c.updatedAt)}
+                        </span>
+                      </Pressable>
+                      <div className="mr-3 flex-none md:mr-3.5">
+                        <CanvasActions canvas={c} compact {...actionsFor(c)} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </DashMain>
       {showConnect && <ConnectModal onClose={() => setShowConnect(false)} />}
       {importing && (
@@ -557,7 +637,7 @@ export function Home() {
             /* only the list just asked for counts: one still in flight from
                before predates the workspace and would take it away again */
             shown.current.workspaces = reloadSeq.current
-            setScope(`ws:${ws.id}`)
+            setSpace(`ws:${ws.id}`)
             /* a workspace that cannot grow yet goes straight to the plan picker */
             if (!ws.active)
               setUpgrade({ workspaceId: ws.id, reason: t('home.reasonWorkspaceReady', { name: ws.name }) })
@@ -623,22 +703,64 @@ function remove(id: string, done: () => void) {
     .finally(done)
 }
 
-/** who has worked here, over the preview — the canvas's multiplayer at a glance */
-function AgentStack({ canvas }: { canvas: CanvasMeta }) {
-  const agents = (canvas.agents ?? []).slice(0, 3)
-  if (!agents.length) return null
+interface CardActions {
+  duplicating: boolean
+  onShare: () => void
+  onDuplicate: () => void
+  onMove?: () => void
+  onDelete?: () => void
+}
+
+/** One canvas in the grid (Abyss 03): a large thumbnail, the name, a quiet
+ *  meta line and, while an agent is working on it, the agent marker. */
+function CanvasCard({
+  canvas: c,
+  now,
+  workspace,
+  onOpen,
+  onClaim,
+  actions,
+}: {
+  canvas: CanvasMeta
+  now: number
+  workspace?: string
+  onOpen: () => void
+  onClaim: () => void
+  actions: CardActions
+}) {
   return (
-    <span className="absolute left-2 top-2 flex gap-1">
-      {agents.map((a) => (
-        <i
-          key={a.name}
-          className={cn('grid size-5 place-items-center rounded-row', frostedSurface)}
-          style={{ color: colorFor(a.name) }}
-          title={a.name}
-        >
-          <AgentIcon name={a.name} size={11} />
-        </i>
-      ))}
+    <div data-slot="canvas-card" className="group relative min-w-0">
+      <Pressable focus="ring" className="rounded-card" onClick={onOpen}>
+        <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-well shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] transition-shadow duration-fast group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)] dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]">
+          <FramePreview frameId={c.previewFrameId} />
+        </div>
+        <div className="mt-3 flex items-start gap-2 px-0.5">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-body font-medium text-ink">{c.name}</div>
+            <Meta canvas={c} onClaim={onClaim} workspace={workspace} />
+          </div>
+          <AgentMarker canvas={c} now={now} />
+        </div>
+      </Pressable>
+      <CanvasActions canvas={c} {...actions} />
+    </div>
+  )
+}
+
+/** The agent at work on a canvas, in its own colour and with its own word:
+ *  shown while an agent worked here in the last few minutes. */
+function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
+  const t = useT()
+  const agents = canvas.agents ?? []
+  const live = now > 0 && agents.some((a) => (a.lastAt ?? 0) > now - LIVE_WINDOW)
+  if (!live) return null
+  return (
+    <span
+      title={t('home.agentsHere', { names: agents.map((a) => a.name).join(', ') })}
+      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-life"
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-life shadow-[0_0_8px_var(--life)]" />
+      {t('home.agentMarker')}
     </span>
   )
 }
@@ -659,7 +781,7 @@ function Meta({ canvas: c, onClaim, workspace }: { canvas: CanvasMeta; onClaim: 
   const t = useT()
   return (
     <MetaLine
-      className="mt-[3px]"
+      className="mt-0.5 text-body text-ink-3 [&>[aria-hidden]]:opacity-100"
       trailing={
         !c.ownerId && (
           <Badge
@@ -719,7 +841,7 @@ function CanvasActions({
           className={
             compact
               ? 'text-ink-faint focus-visible:ring-brand'
-              : /* the frosted chip over the preview, revealed by the tile's hover */
+              : /* the frosted chip over the thumbnail, revealed by the card's hover */
                 'absolute right-2 top-2 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100'
           }
         >
