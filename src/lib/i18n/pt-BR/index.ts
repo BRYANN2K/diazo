@@ -32,6 +32,7 @@ import { library } from './library'
 import { updates } from './updates'
 import { motion } from './motion'
 import { ink } from './ink'
+import { editor } from './editor'
 
 export const ptBR: Catalog = {
   common,
@@ -67,4 +68,5 @@ export const ptBR: Catalog = {
   updates,
   motion,
   ink,
+  editor,
 }

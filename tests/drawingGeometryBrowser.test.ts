@@ -6,6 +6,7 @@ import {
   drawingPage,
   page,
   patchRequests,
+  pickVectorPath,
   saved,
   seedFrames,
   visibleDrawing,
@@ -405,7 +406,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(await page.$eval(reply, (el) => el.value)).toBe('Reply text')
     expect(await page.$eval(reply, (el) => getComputedStyle(el).cursor)).not.toBe('crosshair')
     expect(saved).toHaveLength(0)
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await page.mouse.click(800, 200)
     await page.mouse.click(900, 220)
     await page.click('[title="Alice: Keep this"]')

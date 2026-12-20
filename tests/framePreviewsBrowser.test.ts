@@ -85,6 +85,14 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', () => {
     await page.keyboard.down('Shift')
     await page.keyboard.press('Digit1')
     await page.keyboard.up('Shift')
+    /* canvas first, the fit has the whole window and stops at 17%, where
+       these screens are big enough to go live; type the zoomed-out level
+       the page had beside its old side panels (8%) */
+    await page.click('button[aria-label="Zoom level"]')
+    const field = await page.waitForSelector('input[aria-label="Zoom level"]')
+    await field!.type('8')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('input[aria-label="Zoom level"]', { hidden: true })
   }
 
   /** at least `n` decoded pictures on the stage */

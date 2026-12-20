@@ -1,4 +1,4 @@
-/** Review Ink: the Mark tool, its notes and the review it fills (src/components/CanvasInk.tsx, ReviewPanel.tsx). */
+/** Review Ink: the Mark tool, its notes and the review it fills (src/components/CanvasInk.tsx, editor/ReviewBar.tsx). */
 export const ink = {
   hint: 'Draw on a screen · Shift-drag for an arrow · 1 2 3 change colour',
   colorRed: 'Red: fix',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { roleOf, toolAllowed, useStore, type Viewport } from '../lib/store'
+import { roleOf, useStore, type Viewport } from '../lib/store'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
@@ -38,31 +38,14 @@ import { gesture } from '../lib/gesture'
 import { hasFrameClip, pasteFrameAtScreen } from '../lib/frameClipboard'
 import { MenuHint } from './ui/menu'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
-import { Toolbar, ToolbarButton, ToolbarDivider, ToolbarHighlight } from './ui/toolbar'
 import { ZoomControls } from './ZoomControls'
-import { Tooltip } from './ui/tooltip'
-import {
-  BoxIcon,
-  CircleIcon,
-  CommentIcon,
-  CursorIcon,
-  EditModeIcon,
-  FrameIcon,
-  HandIcon,
-  PrototypeModeIcon,
-  TextIcon,
-  VectorIcon,
-  MarkIcon,
-  ZoomInIcon,
-} from './ui/icons'
-import { TOOLS, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
+import { isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
-import { ReviewPanel } from './ReviewPanel'
 import { FrameLabelLayer } from './FrameLabelLayer'
 import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
-import { useT, type PlainMessageKey } from '../lib/i18n'
+import { useT } from '../lib/i18n'
 import { NO_INSETS, fitBox, type StageInsets } from '../lib/viewFit'
 import { spaceWouldScroll } from '../lib/spaceScroll'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
@@ -159,19 +142,6 @@ function zoomCentered(el: HTMLElement, next: number) {
   })
 }
 
-const TOOL_ICONS: Record<Tool, React.ReactNode> = {
-  select: <CursorIcon />,
-  hand: <HandIcon />,
-  zoom: <ZoomInIcon />,
-  comment: <CommentIcon />,
-  mark: <MarkIcon />,
-  rectangle: <BoxIcon />,
-  circle: <CircleIcon />,
-  path: <VectorIcon />,
-  text: <TextIcon />,
-  frame: <FrameIcon />,
-}
-
 const sendCursor = throttle((x: number, y: number) => sendWs({ type: 'cursor', x, y }), 50)
 /* the camera is shared so others can follow it — same cadence as the cursor */
 const sendViewport = throttle(
@@ -202,7 +172,6 @@ export function Stage({
   onAddFrame,
   insets = NO_INSETS,
   bounds,
-  docked = false,
 }: {
   onAddFrame: () => void
   /** px the top bar, floating panels and islands cover at each of the
@@ -212,8 +181,6 @@ export function Stage({
   /** where the stage sits inside the page when it is not the whole of it:
    *  docked panels leave it the gap between their columns */
   bounds?: StageInsets
-  /** the panels are docked, so the tool rail is a full-height column too */
-  docked?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   /* read by the fit callbacks, which outlive a render */
@@ -279,7 +246,6 @@ export function Stage({
   const role = useStore(roleOf)
   const readOnly = !roleAllows(role, 'edit')
   const t = useT()
-  const setTool = useStore((s) => s.setTool)
   const [panning, setPanning] = useState(false)
   /* the selection rectangle being dragged out, in world coordinates */
   /* Z held down: the tool to go back to on release */
@@ -1268,84 +1234,41 @@ export function Stage({
         </ContextMenuTrigger>
         <FollowFrame />
 
-        {/* the tool rail: a vertical island beside the Layers panel on desktop
-            (the page sets --rail-left and --chrome-top), a centred strip at
-            the bottom on phones */}
-        <div
-          className={cn(
-            'absolute bottom-[calc(8px+env(safe-area-inset-bottom))] left-1/2 z-[35] -translate-x-1/2 sm:bottom-4',
-            'md:top-[calc(var(--chrome-top,0px)+10px)] md:bottom-auto md:left-[var(--rail-left,14px)] md:translate-x-0 md:transition-[left] md:duration-150',
-            docked && 'md:top-[var(--chrome-top,0px)] md:bottom-0',
-            uiHidden && 'hidden',
-          )}
-        >
-          <ReviewPanel />
-          {isDrawingTool(tool) && (
-            <div
-              data-drawing-hint
-              className="absolute bottom-full left-1/2 mb-2 flex w-max max-w-[min(340px,90vw)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-[10px] bg-surface px-3 py-2 text-center text-[12px] text-ink-soft shadow-pop md:top-0 md:bottom-auto md:left-full md:mb-0 md:ml-2.5 md:translate-x-0 md:justify-start md:text-left"
-            >
-              <span>
-                {tool === 'path'
-                  ? t('stage.hintPath')
-                  : tool === 'text'
-                    ? t('stage.hintText', { mod: MOD_KEY })
-                    : tool === 'circle'
-                      ? t('stage.hintCircle')
-                      : t('stage.hintShape')}
-              </span>
-              {drawing.pathActive && (
-                <>
-                  <button
-                    type="button"
-                    className="font-semibold text-brand disabled:opacity-40"
-                    disabled={!drawing.canFinishPath}
-                    onClick={drawing.finish}
-                  >
-                    {t('stage.finishPath')}
-                  </button>
-                  <button type="button" onClick={drawing.cancel}>
-                    {t('common.cancel')}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          {/* on a phone the row holds every tool plus Comment: buttons sit
-              flush at 38px wide (still 40px tall), so it stays inside a 360px
-              screen with Review Ink's Mark tool in it */}
-          <Toolbar
-            aria-label={t('stage.canvasTools')}
-            className={cn(
-              'max-sm:gap-0 md:w-10 md:flex-col',
-              docked && 'md:h-full md:rounded-none md:border-r md:border-line-soft md:shadow-none',
-            )}
+        {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
+            glass line under the top line; the tools themselves are in the
+            page's bottom bar (EditorBar) */}
+        {isDrawingTool(tool) && !uiHidden && (
+          <div
+            data-drawing-hint
+            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-pill px-4 py-2 text-center text-[13px] text-ink-2"
+            style={{ top: 'calc(var(--chrome-top, 56px) + 8px)' }}
           >
-            {/* one fill slides between tools; the buttons themselves stay
-                transparent so the pill is the only thing that moves */}
-            <ToolbarHighlight activeKey={tool} />
-            {TOOLS.filter((entry) => entry.id !== 'comment' && entry.id !== 'zoom' && toolAllowed(entry.id, role)).map(
-              (entry) => (
-                <Tooltip
-                  key={entry.id}
-                  label={t('stage.toolTooltip', { label: t(entry.label), key: entry.key })}
-                  side="right"
+            <span>
+              {tool === 'path'
+                ? t('stage.hintPath')
+                : tool === 'text'
+                  ? t('stage.hintText', { mod: MOD_KEY })
+                  : tool === 'circle'
+                    ? t('stage.hintCircle')
+                    : t('stage.hintShape')}
+            </span>
+            {drawing.pathActive && (
+              <>
+                <button
+                  type="button"
+                  className="font-medium text-action-ink disabled:opacity-40"
+                  disabled={!drawing.canFinishPath}
+                  onClick={drawing.finish}
                 >
-                  <ToolbarButton
-                    aria-label={t(entry.label)}
-                    aria-pressed={tool === entry.id}
-                    className="relative z-[1] hover:bg-transparent aria-pressed:text-ink max-sm:min-w-[38px]"
-                    onClick={() => setTool(entry.id)}
-                  >
-                    {TOOL_ICONS[entry.id]}
-                  </ToolbarButton>
-                </Tooltip>
-              ),
+                  {t('stage.finishPath')}
+                </button>
+                <button type="button" className="text-ink-2 hover:text-ink" onClick={drawing.cancel}>
+                  {t('common.cancel')}
+                </button>
+              </>
             )}
-            <ToolbarDivider className="md:mx-0 md:my-1 md:h-px md:w-[18px]" />
-            <ModeSwitch canComment={toolAllowed('comment', role)} />
-          </Toolbar>
-        </div>
+          </div>
+        )}
 
         <ZoomControls
           labelRef={zoomLabelRef}
@@ -1371,72 +1294,6 @@ export function Stage({
         )}
       </ContextMenu>
     </>
-  )
-}
-
-type Mode = 'edit' | 'prototype' | 'comment'
-
-const MODES: { id: Mode; label: PlainMessageKey; icon: React.ReactNode }[] = [
-  { id: 'edit', label: 'stage.modeEdit', icon: <EditModeIcon /> },
-  { id: 'prototype', label: 'stage.modePrototype', icon: <PrototypeModeIcon /> },
-  { id: 'comment', label: 'stage.modeComment', icon: <CommentIcon /> },
-]
-
-/** The rail's foot: Edit, Prototype or Comment mode. Comment mode is the
- *  Comment tool (C picks it, Esc drops it back to Select); the other two are
- *  `prototypeMode` with any other tool. Radios, not pressed buttons, so the
- *  tool highlight (which follows `aria-pressed`) never lands on them; the
- *  chosen mode wears a ring instead of the sliding fill. Like any radio
- *  group it is one tab stop, and the arrow keys move and pick. The phone
- *  strip has no room for all three at touch size, so it keeps Comment only
- *  (any tool leaves it; Prototype mode moves to the canvas actions sheet). */
-function ModeSwitch({ canComment }: { canComment: boolean }) {
-  const t = useT()
-  const mode = useStore((s): Mode => (s.tool === 'comment' ? 'comment' : s.prototypeMode ? 'prototype' : 'edit'))
-  const pick = (next: Mode) => {
-    const s = useStore.getState()
-    if (next === 'comment') return s.setTool('comment')
-    s.setPrototypeMode(next === 'prototype')
-    if (s.tool === 'comment') s.setTool('select')
-  }
-  const modes = MODES.filter((m) => m.id !== 'comment' || canComment)
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step =
-      e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
-    if (!step) return
-    e.preventDefault()
-    /* only the visible radios: the phone strip hides Edit and Prototype */
-    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => r.offsetParent)
-    const at = radios.indexOf(document.activeElement as HTMLElement)
-    const next = radios[(at + step + radios.length) % radios.length]
-    next?.focus()
-    next?.click()
-  }
-  return (
-    <div
-      role="radiogroup"
-      aria-label={t('stage.canvasMode')}
-      className="flex items-center gap-0.5 md:flex-col"
-      onKeyDown={onKeyDown}
-    >
-      {modes.map((m) => (
-        <Tooltip key={m.id} label={t(m.label)} side="right">
-          <ToolbarButton
-            role="radio"
-            aria-label={t(m.label)}
-            aria-checked={mode === m.id}
-            tabIndex={mode === m.id ? 0 : -1}
-            className={cn(
-              'aria-checked:bg-surface aria-checked:text-ink aria-checked:shadow-ring max-sm:min-w-[38px]',
-              m.id !== 'comment' && 'max-sm:hidden',
-            )}
-            onClick={() => pick(m.id)}
-          >
-            {m.icon}
-          </ToolbarButton>
-        </Tooltip>
-      ))}
-    </div>
   )
 }
 

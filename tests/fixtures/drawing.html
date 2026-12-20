@@ -17,6 +17,7 @@
       import { importSvgInBrowser } from '/src/lib/svgImport.ts'
       import '/src/styles.css'
       import { installActionKeys } from '/tests/fixtures/actionKeys.ts'
+      import { withEditorBar } from '/tests/fixtures/editorBar.ts'
       /* the canvas page dispatches the registry's chords (⇧C among them) */
       installActionKeys()
       window.drawingHarness = {
@@ -54,7 +55,7 @@
         React.createElement(
           TooltipProvider,
           null,
-          React.createElement(Stage, { onAddFrame: () => {}, sidePanelOpen: false }),
+          withEditorBar(React.createElement(Stage, { onAddFrame: () => {}, sidePanelOpen: false })),
         ),
       )
     </script>

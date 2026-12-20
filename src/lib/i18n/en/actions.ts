@@ -57,7 +57,7 @@ export const actions = {
   showUi: 'Show/Hide UI',
   cursors: 'Multiplayer cursors',
   layersPanel: 'Layers panel',
-  agentsPanel: 'Agents panel',
+  agentsPanel: 'Ask',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   zoom100: 'Zoom to 100%',

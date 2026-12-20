@@ -8,6 +8,7 @@ import {
   layerFrame,
   page,
   patchRequests,
+  pickVectorPath,
   saved,
   seedFrames,
   visibleDrawing,
@@ -60,7 +61,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await drag([450, 200], [600, 270])
     await page.keyboard.up('Shift')
     expect((await waitForFrames(2))[1]).toMatchObject({ width: 75, height: 75 })
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await page.mouse.click(220, 420)
     await page.mouse.click(320, 380)
     await page.mouse.click(420, 450)
@@ -112,7 +113,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   })
 
   it('draws smooth Bézier curves by dragging anchors, including a curved closed path', async () => {
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await drag([220, 300], [220, 180])
     await drag([520, 300], [520, 420])
     await page.keyboard.press('Enter')
@@ -181,7 +182,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
 
   it.each([0.5, 2, 3])('snaps the path preview and closes at the first anchor at zoom %s', async (zoom) => {
     await page.evaluate((zoom) => window.drawingHarness.viewport({ x: 40, y: 20, zoom }), zoom)
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await page.mouse.click(220, 250)
     await page.mouse.click(420, 250)
     await page.mouse.click(420, 450)
@@ -202,7 +203,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     page.$eval('.stage', (el) => decodeURIComponent(getComputedStyle(el).cursor).match(/data-cursor='([^']+)'/)?.[1])
 
   it('snaps to intermediate anchors and lets Alt place a point freely', async () => {
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     expect(await stageCursor()).toBe('pen')
     await page.mouse.click(220, 250)
     await page.mouse.click(420, 250)
@@ -249,7 +250,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   }
 
   it('edits anchors and handles, converts curves, deletes points, and undoes each change', async () => {
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await drag([220, 300], [220, 220])
     await drag([420, 300], [420, 380])
     await page.mouse.click(420, 450)
@@ -299,7 +300,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   })
 
   it('selects asymmetric handles and anchors without changing the path or saving', async () => {
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await drag([220, 300], [220, 220])
     await drag([420, 300], [420, 380])
     await page.mouse.click(560, 450)
@@ -463,7 +464,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   })
 
   it('snaps edited anchors, allows Alt to bypass snapping, and cancels on pointer cancellation', async () => {
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await page.mouse.click(220, 300)
     await page.mouse.click(420, 300)
     await page.mouse.click(420, 450)
@@ -517,7 +518,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   })
 
   it('leaves editing keys in unrelated fields alone while a vector path is unfinished', async () => {
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await page.mouse.click(220, 200)
     await page.mouse.click(320, 280)
     for (const kind of ['input', 'textarea', 'contenteditable']) {
@@ -921,17 +922,19 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(boxes.right).toBeLessThanOrEqual(390)
     expect(boxes.zoomBottom).toBeLessThan(boxes.top)
     await page.click('[aria-label="Rectangle"]')
-    const hintClear = await page.evaluate(
-      () =>
-        document.querySelector('[aria-label="Zoom level"]')!.getBoundingClientRect().bottom <
-        document.querySelector('[data-drawing-hint]')!.getBoundingClientRect().top,
-    )
+    /* the drawing hint sits under the top line, the zoom level above the bar:
+       neither covers the other */
+    const hintClear = await page.evaluate(() => {
+      const zoom = document.querySelector('[aria-label="Zoom level"]')!.getBoundingClientRect()
+      const hint = document.querySelector('[data-drawing-hint]')!.getBoundingClientRect()
+      return zoom.bottom <= hint.top || hint.bottom <= zoom.top
+    })
     expect(hintClear).toBe(true)
     await page.screenshot({ path: '/tmp/doop-drawing-mobile-tools.png' })
     await page.touchscreen.tap(180, 250)
     expect((await waitForFrames(1))[0]!.name).toBe('Rectangle')
     await page.screenshot({ path: '/tmp/doop-drawing-mobile.png' })
-    await page.click('[aria-label="Vector path"]')
+    await pickVectorPath()
     await page.touchscreen.touchStart(80, 450)
     await page.touchscreen.touchMove(80, 390)
     await page.touchscreen.touchEnd()

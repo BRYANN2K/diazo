@@ -1,6 +1,5 @@
 import { useState, type RefObject } from 'react'
 import { useStore } from '../lib/store'
-import { isDrawingTool } from '../lib/tools'
 import { useIsMobile } from '../hooks/use-mobile'
 import { ALT_KEY, MOD_KEY } from '../lib/keys'
 import { parseZoomPercent } from '../lib/viewOptions'
@@ -13,14 +12,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { Toolbar, ToolbarButton } from './ui/toolbar'
+import { ToolbarButton } from './ui/toolbar'
 import { Input } from './ui/input'
-import { MinusIcon, PlusIcon } from './ui/icons'
 import { useT } from '../lib/i18n'
 
-/* The zoom pill at the bottom right of the open canvas: step out, the current
-   level, step in. The level doubles as the trigger of a menu with the preset
-   zooms, a field to type one, the fits and what the canvas draws over the
+/* The zoom level, quiet text in the bottom right corner of the open canvas.
+   It is the trigger of a menu with a field to type a level, the steps in and
+   out, the preset zooms, the fits and what the canvas draws over the
    frames. The Stage writes the percentage into `labelRef` straight
    from its viewport subscription, so pan/zoom never re-renders this. */
 export function ZoomControls({
@@ -44,7 +42,6 @@ export function ZoomControls({
   const t = useT()
   const isMobile = useIsMobile()
   const hasSelection = useStore((s) => s.selectedIds.length > 0)
-  const drawing = useStore((s) => isDrawingTool(s.tool))
   const rulers = useStore((s) => s.rulers)
   const toggleRulers = useStore((s) => s.toggleRulers)
   const viewOptions = useStore((s) => s.viewOptions)
@@ -64,30 +61,26 @@ export function ZoomControls({
   }
   /* phones have no room for shortcut hints, and no keyboard to use them */
   const hint = (keys: string) => !isMobile && <MenuHint>{keys}</MenuHint>
-  const stepBtn = 'min-h-0'
 
   return (
-    <Toolbar
+    <div
+      data-zoom-controls=""
       className={cn(
-        /* above the Motion timeline while it is open (--chrome-bottom, set by the page);
-           on phones it jumps to its new place, as before */
-        'absolute bottom-[calc(64px+env(safe-area-inset-bottom))] z-[35] h-9 gap-0.5 px-1 py-0 transition-[right] duration-150 ease-[ease] md:bottom-[calc(var(--chrome-bottom,0px)+14px)] md:transition-[right,bottom]',
-        /* on phones the tool strip runs along the bottom, with its drawing hint above it */
-        drawing && 'max-md:bottom-[calc(124px+env(safe-area-inset-bottom))]',
-        /* beside the account island and whatever panels are open — the page
-           sets --chrome-right as they come and go */
-        isMobile ? 'left-1/2 -translate-x-1/2' : 'right-[var(--chrome-right,12px)]',
+        /* quiet text in the bottom right corner, level with the bar: above the
+           Motion timeline while it is open (--chrome-bottom) and clear of the
+           Inspector (--chrome-right), both set by the page */
+        'absolute z-[35] transition-[right,bottom] duration-slow ease-abyss',
+        isMobile
+          ? 'right-3 bottom-[calc(84px+env(safe-area-inset-bottom))]'
+          : 'right-[calc(var(--chrome-right,12px)+12px)] bottom-[calc(var(--chrome-bottom,0px)+36px)]',
         hidden && 'hidden',
       )}
     >
-      <ToolbarButton aria-label={t('canvas.zoomOut')} className={stepBtn} onClick={onZoomOut}>
-        <MinusIcon />
-      </ToolbarButton>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
           <ToolbarButton
             aria-label={t('canvas.zoomLevel')}
-            className={cn(stepBtn, 'w-auto min-w-[48px] px-1.5 font-mono text-[12px] text-ink sm:w-auto sm:px-1.5')}
+            className="h-7 min-h-0 w-auto rounded-pill bg-transparent px-2 font-mono text-[11px] text-ink-3 hover:bg-well hover:text-ink sm:w-auto sm:px-2 data-[state=open]:bg-well data-[state=open]:text-ink"
           >
             <span ref={labelRef}>100%</span>
           </ToolbarButton>
@@ -159,9 +152,6 @@ export function ZoomControls({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ToolbarButton aria-label={t('canvas.zoomIn')} className={stepBtn} onClick={onZoomIn}>
-        <PlusIcon />
-      </ToolbarButton>
-    </Toolbar>
+    </div>
   )
 }

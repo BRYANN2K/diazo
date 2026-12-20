@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { ElementComment, Frame } from '../../shared/types'
+import type { AgentTask, ElementComment, Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isLayerLocked, standaloneSelector } from '../lib/layerEdits'
@@ -46,7 +46,7 @@ import { gesture } from '../lib/gesture'
 import { setOpenTextEdit, setTextEditor } from '../lib/textToolTarget'
 import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
-import { FrameApprovalBadge } from './FrameApproval'
+import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
 import { FrameLintBadge } from './FrameLintBadge'
 import { scheduleFrameLint } from '../lib/frameLint'
 import { FrameChecksBadge } from './FrameChecksBadge'
@@ -150,6 +150,13 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
+/** The step a running task of the agent is at, as "3/5"; empty without steps. */
+function taskStepOf(tasks: readonly AgentTask[], agentName: string): string {
+  const task = tasks.find((t) => t.agentName === agentName && !t.endedAt && !t.failedAt)
+  const total = task?.pipeline?.length ?? 0
+  if (!task || total < 2) return ''
+  return `${Math.min(total, (task.stage ?? 0) + 1)}/${total}`
+}
 const EDITOR_CHIP =
   'inline-flex items-center gap-1 rounded-full px-[7px] py-0.5 text-[10px] font-bold text-white animate-[chip-in_0.25s_ease] @max-[180px]/title:px-[4px] @max-[180px]/title:py-[3px]'
 /* a frame narrower on screen than a chip's words keeps only its icon, so
@@ -327,6 +334,8 @@ export const FrameView = memo(function FrameView({
   const select = useStore((s) => s.select)
   const flash = useStore((s) => s.flashes[frame.id])
   const stream = useStore((s) => s.streams[frame.id])
+  /* "3/5" while the drafting agent runs a task with steps */
+  const draftStep = useStore((s) => (stream ? taskStepOf(s.tasks, stream.name) : ''))
   /* select the stable presences map, derive in render — a selector that
      builds a fresh array re-renders every frame on EVERY store update
      (zustand compares by identity), which defeats the memo above */
@@ -2061,7 +2070,7 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] font-semibold text-ink-soft group-data-[selected]:text-signal"
+              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2106,24 +2115,36 @@ export const FrameView = memo(function FrameView({
                 </Tooltip>
               )}
               {isLive && <LiveFrameBadge frame={frame} />}
-              <span className="min-w-0 overflow-hidden text-ellipsis">{frame.name}</span>
-              <FrameApprovalBadge frame={frame} />
-              <FrameLintBadge frame={frame} />
-              <FrameChecksBadge frame={frame} />
-              <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
-                {stream && (
-                  <span
-                    className={EDITOR_CHIP}
-                    style={{ background: 'var(--agent)' }}
-                    title={t('stage.isDesigning', { name: stream.name })}
-                  >
-                    <AgentIcon name={stream.name} size={9} color="#fff" />
-                    <span className={EDITOR_CHIP_TEXT}>
-                      {t('stage.isDesigning', { name: stream.name })}
-                      <span className="after:content-['…'] after:[animation:ellipsis_1.2s_steps(4)_infinite]" />
-                    </span>
-                  </span>
+              {/* the name and its status dot; the agent drafting the frame turns
+                  the dot to life and says so after the name */}
+              <FrameStatusDot frame={frame} drafting={!!stream} />
+              <span data-frame-name="" className="min-w-0 overflow-hidden text-ellipsis">
+                {frame.name}
+              </span>
+              {stream && (
+                <span
+                  data-frame-drafting=""
+                  className="shrink-0 font-mono text-caption text-life @max-[180px]/title:hidden"
+                  title={t('stage.isDesigning', { name: stream.name })}
+                >
+                  {draftStep ? `${t('editor.frameDrafting')} · ${draftStep}` : t('editor.frameDrafting')}
+                </span>
+              )}
+              {/* the status tag, lint and checks wait for a pointer, a
+                  selection or review mode, so the canvas reads as names */}
+              <span
+                data-frame-badges=""
+                className={cn(
+                  /* on a narrow frame the tags give way before the name */
+                  'min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex group-data-[selected]:flex',
+                  tool === 'mark' ? 'flex' : 'hidden',
                 )}
+              >
+                <FrameApprovalBadge frame={frame} />
+                <FrameLintBadge frame={frame} />
+                <FrameChecksBadge frame={frame} />
+              </span>
+              <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
                 {editors
                   .filter((p) => p.name !== stream?.name)
                   .map((p) => (

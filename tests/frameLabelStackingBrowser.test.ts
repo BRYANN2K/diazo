@@ -155,14 +155,14 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
     expect(onTop).toBe(true)
   })
 
-  it('keeps the name 12px type a fixed gap above the frame at every zoom', async () => {
+  it('keeps the name 13px type a fixed gap above the frame at every zoom', async () => {
     for (const zoom of [0.25, 1, 3]) {
       await seed([frame('only', 100, 100, 400, 300)], zoom)
       const box = await page.evaluate(() => {
         const el = document.querySelector<HTMLElement>('[data-frame-title]')!
         const title = el.getBoundingClientRect()
         const box = el.parentElement!.getBoundingClientRect()
-        const text = el.querySelector('span')!.getBoundingClientRect()
+        const text = el.querySelector('[data-frame-name]')!.getBoundingClientRect()
         return {
           left: title.left - box.left,
           gap: box.top - title.bottom,
@@ -173,8 +173,8 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
       expect(box.left).toBeCloseTo(0, 0)
       expect(box.gap).toBeCloseTo(6, 0)
       expect(box.right).toBeGreaterThanOrEqual(-0.5)
-      // 12px type on an 18px line, the same on screen whatever the zoom
-      expect(box.textHeight).toBeCloseTo(18, 0)
+      // 13px type on the body line (1.45), the same on screen whatever the zoom
+      expect(box.textHeight).toBeCloseTo(13 * 1.45, 0)
     }
   })
 })

@@ -1,7 +1,7 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: current, updated 2026-12-20 (lot A: tokens, type, glass, jellyfish).
+Status: current, updated 2026-12-20 (lot A: tokens, type, glass, jellyfish; lot C: the editor bar).
 
 Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome is thin glass that shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
 
@@ -12,7 +12,7 @@ The tokens live in [`src/styles.css`](../../src/styles.css), and the Storybook p
 These eight rules are Bryan's. They are not open to debate in a pull request; change them with him first.
 
 1. **Canvas first.** The editor has no permanent side panels. People summon Layers, and the inspector shows up with a selection.
-2. **One bar**, at the bottom centre of the editor. It holds Talk and Ask, then Select and Hand, then Frame, Shape, Pen and Text, then Mark and Comment, then "…". Shape draws a rectangle by default, with ellipse and line in a small flyout. Undo and redo are not in the bar: they are ⌘Z, ⇧⌘Z and an entry in "…".
+2. **One bar**, at the bottom centre of the editor. It holds Talk and Ask, then Select, Hand and Mark, then Frame, Rectangle, Ellipse and Text, then Comment, then "…" (the approved light editor, 08). Undo and redo are not in the bar: they are ⌘Z, ⇧⌘Z and an entry in "…", with the tools the bar does not show (the vector path, zoom) and the canvas's other commands.
 3. **Agent tasks stack just above the bar.** Show two at most, then "n more". They never go in a side panel.
 4. **No arrows.** Buttons and links carry no ↗ or → icons. The visible chrome has no undo or redo arrows, and nothing has decorative or hand-drawn arrows. Chevrons on dropdowns and trees are allowed, and so is the pointer of the Select tool.
 5. **No AI-template tropes.** No eyebrow pill above a heading, no mono tagline in a pill, no decorative row of chips. No coloured accent word in a headline. No centred stack of pill, headline, input and chips.
