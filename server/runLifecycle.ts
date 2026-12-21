@@ -2,7 +2,7 @@ import type { AgentTask, ChatMessage } from '../shared/types.ts'
 import type { RunnerPick } from '../shared/agentRunner.ts'
 import { chatThreadId } from '../shared/chat.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
-import { isOpen, toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
+import { isOpen, toRunEffort, type Run, type RunKind, type TransitionOptions } from '../shared/runs.ts'
 import * as runs from './runs.ts'
 
 /**
@@ -59,10 +59,24 @@ export function retagCard(cardId: string, kind: RunKind) {
   if (run) runs.updateRun(run.id, { kind })
 }
 
-export function cardClaimed(canvasId: string, card: AgentTask) {
+/** An agent took the card; an outside agent's claim says who (`by`). */
+export function cardClaimed(canvasId: string, card: AgentTask, claim: TransitionOptions = {}) {
   const run = cardRun(canvasId, card)
   runs.updateRun(run.id, { agent: card.agentName })
-  runs.moveRun(run.id, 'running')
+  runs.moveRun(run.id, 'running', claim)
+}
+
+/** The outside agent that claimed the card left: the run waits in the queue
+ *  again as a new attempt, for its stage's agent or anyone who claims it. */
+export function cardReleased(canvasId: string, card: AgentTask, reason: string) {
+  const run = cardRun(canvasId, card)
+  runs.updateRun(run.id, { agent: cardAgent(card) })
+  runs.moveRun(run.id, 'queued', { reason, newAttempt: true })
+}
+
+/** Why the card's agent could not finish it, ahead of the failure itself. */
+export function cardError(canvasId: string, card: AgentTask, reason: string) {
+  runs.emit(cardRun(canvasId, card).id, { type: 'error', payload: { reason, retryable: true } })
 }
 
 /** Down the pipeline: the run waits for the next stage's agent. */

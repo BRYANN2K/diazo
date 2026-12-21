@@ -75,6 +75,7 @@ import { compareFrameWithUrl, driftErrorMessage, getComparison, listComparisons 
 import { classifyDriftUrl } from '../shared/drift.ts'
 import { usageReport } from './agentRuns.ts'
 import { RUN_PAGE_MAX, canvasRuns, getRun, hydrateRuns, listRuns, readRun, wireRuns } from './runs.ts'
+import * as externalRuns from './externalRuns.ts'
 import { RollbackConflictError, rollbackRun, runTimeline } from './runReplay.ts'
 import { DuelInputError, listDuels, pickDuel, startDuel, startMotionDuel } from './duels.ts'
 import { handleGeminiCloudMcp } from './geminiCloudMcp.ts'
@@ -516,6 +517,8 @@ setInterval(() => {
       }
     }
   }
+  /* a claimed card outlives its agent's presence, up to CLAIM_IDLE_MS */
+  for (const { canvasId, agent } of externalRuns.idleClaims(now)) actions.endAgentTasks(canvasId, agent)
 }, 5000)
 
 actions.wire(broadcast, agentTouch)
@@ -4233,6 +4236,10 @@ app.post('/api/runs/:runId/stop', (req, res) => {
   } else if (run.taskId) {
     const card = actions.stopCard(run.canvasId, run.taskId, req.user!.name)
     if (!card) return res.status(404).json({ error: 'card not found' })
+  } else if (run.kind === 'external') {
+    /* an outside agent's own work: it ends stopped, and the agent reads why
+       in its next tool result (server/externalRuns.ts) */
+    if (!externalRuns.stopExternal(run.id, req.user!.name)) return res.status(409).json({ error: 'run is not running' })
   } else {
     return res.status(409).json({ error: 'this run cannot be stopped' })
   }

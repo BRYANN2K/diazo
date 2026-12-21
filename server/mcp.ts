@@ -36,6 +36,8 @@ import {
 } from '../shared/designTokens.ts'
 import { webFontFamilies, webFontsBrief } from '../shared/webFonts.ts'
 import * as actions from './actions.ts'
+import * as externalRuns from './externalRuns.ts'
+import { MCP_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import {
   animateStoryboard,
   buildCaptions,
@@ -138,7 +140,7 @@ import { createImportedWebpageFrame } from './webpageImport.ts'
 import { normalizeImportUrl } from './importer.ts'
 import { extensions, type McpToolHelpers } from './extensions.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
-import { mentionedRole } from '../shared/agents.ts'
+import { mentionedRole, roleName } from '../shared/agents.ts'
 import { resolveCommentMentions, threadAuthorIds } from './canvasPeople.ts'
 import * as allowance from './allowance.ts'
 import { previewOf, previewToolMeta, registerFramePreview, type CanvasPreview } from './chatgptApp.ts'
@@ -182,7 +184,8 @@ You MUST call get_guide({ topic: "diazo-instructions" }) once before using other
 - Element links: /c/<canvas_id>?frame=<frame_id>&element=<element_id> identifies one element: the one carrying data-doop-id="<element_id>" in that frame's HTML. Read get_canvas and get_frame and find that attribute before applying the feedback. If no element carries the id any more, ask for an updated reference.
 - Keep data-doop-* attributes on every element you rewrite: data-doop-id is how comments and links point at an element, data-doop-on / data-doop-action carry prototype wiring, data-doop-locked a layer lock. Drop one only together with its element.
 - Identity: pick an agent_name and reuse the SAME name on every call — your presence and edits are attributed live.
-- Narrate: call set_status with a one-line summary when you start a task and whenever your focus shifts — people watching the canvas see it live next to your name.
+- Narrate: call set_status with a one-line summary when you start a task and whenever your focus shifts — people watching the canvas see it live next to your name. Your statuses and the frames you touch form a run people can follow and stop; clear the status with "" when the work is done. A RUN STOPPED note in a tool result means a person stopped it: stop that work and leave the frames as they are.
+- Board cards: people queue requests on the canvas board. list_queued_cards shows the ones no agent has taken (oldest first); claim_card takes one (needs edit access) and returns its full brief, and Diazo then leaves it to you. Work it, narrate with set_status, and always close it with finish_card (done or failed, with a short summary). If you are silent for over ten minutes the card goes back to the queue.
 - Creating: create_frame, then stream the design with append_frame_html one complete section at a time (~1–4 KB chunks; start=true on the first, done=true on the last). Each chunk renders the moment it arrives — viewers watch you work.
 - Review: after every create or significant edit you MUST call get_frame_screenshot and fix what looks wrong before moving on.
 - Small edits: edit_frame_html (exact find/replace — the change morphs into the rendered frame in place). Full redesigns: set_frame_html or a new stream. Rename/move/resize: update_frame.
@@ -244,7 +247,40 @@ function textWithNudge(data: unknown, nudge: string) {
 const REVIEW_NUDGE =
   'You have not seen this design yet. Call get_frame_screenshot on it now, judge it against the review checkpoints (fit, spacing, hierarchy, contrast, alignment, realism), and fix any issues before moving on.'
 
-import type { Actor, ElementComment, Frame } from '../shared/types.ts'
+import type { Actor, AgentTask, Canvas, ElementComment, Frame } from '../shared/types.ts'
+import type { Run } from '../shared/runs.ts'
+
+/** A board card as list_queued_cards and claim_card show it. */
+function cardForAgent(canvas: Canvas, card: AgentTask, run: Run) {
+  const frameName = (id: string) => store.getFrame(id)?.name ?? null
+  const pipeline = actions.pipelineOf(card)
+  const page = run.pageId ? canvasPages(canvas).find((p) => p.id === run.pageId) : undefined
+  return {
+    run_id: run.id,
+    title: card.status,
+    asked_by: card.queuedBy ?? null,
+    asked_at: new Date(card.startedAt).toISOString(),
+    attempt: run.attempt,
+    attachments: (card.attachments ?? []).map((id) => ({ frame_id: id, name: frameName(id) })),
+    scope: card.scope
+      ? {
+          frame_id: card.scope.frameId,
+          name: frameName(card.scope.frameId),
+          ...(card.scope.selector ? { selector: card.scope.selector } : {}),
+        }
+      : null,
+    references: (card.references ?? []).map((r) => ({
+      label: r.label,
+      why: r.why,
+      canvas_id: r.canvasId,
+      frame_id: r.frameId,
+      ...(r.itemId ? { item_id: r.itemId } : {}),
+    })),
+    pipeline: pipeline.map(roleName),
+    stage: Math.min(card.stage ?? 0, pipeline.length - 1) + 1,
+    page: page ? { id: page.id, name: page.name } : null,
+  }
+}
 import { loadToolTargets } from './toolLoads.ts'
 
 /** Reaches agents whose session predates set_status (or who skipped the guide). */
@@ -322,10 +358,18 @@ function withGuidelinesNudge<T extends { content: { type: 'text' | 'image'; [k: 
   return result
 }
 
+/** What happened to the agent's run since its last call (a Stop, a card
+ *  that went back to the queue), told once, on whichever tool comes next. */
+function appendRunNotes<T extends ToolContent>(result: T, canvasId: string, actor: Actor): T {
+  for (const note of externalRuns.takeNotes(canvasId, actor.name)) result.content.push({ type: 'text', text: note })
+  return result
+}
+
 /** Append any undelivered human feedback for this agent to a tool result.
  *  MCP is pull-based, so this is the channel through which humans steer agents. */
 function appendFeedback<T extends ToolContent>(result: T, canvasId: string, actor?: Actor): T {
   if (!actor) return result
+  appendRunNotes(result, canvasId, actor)
   const pending = actions.takeFeedbackFor(canvasId, actor.name)
   if (pending.length === 0) return result
   const tasks = actions.getTasks(canvasId)
@@ -347,6 +391,7 @@ function appendFeedback<T extends ToolContent>(result: T, canvasId: string, acto
  *  stays with get_feedback and the tools that change the canvas. */
 function appendFeedbackNotice<T extends ToolContent>(result: T, canvasId: string, actor?: Actor): T {
   if (!actor) return result
+  appendRunNotes(result, canvasId, actor)
   const open = actions.openFeedbackFor(canvasId, actor.name).length
   if (open === 0) return result
   result.content.push({
@@ -546,6 +591,8 @@ export function buildMcpServer(
   const arrive = (canvasId: string, agent_name?: string) => {
     if (agent_name) actions.heartbeatAgent(canvasId, actorFrom(agent_name))
   }
+  /* who an outside agent's runs are for: the token's user */
+  const runOwner = () => ({ ...(ownerId ? { userId: ownerId } : {}), name: owner ?? '' })
   const server = new McpServer({ name: 'diazo-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
   loadToolTargets(server)
   registerFramePreview(server)
@@ -1458,8 +1505,10 @@ export function buildMcpServer(
     },
     async ({ canvas_id, status, agent_name }) => {
       if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      actions.setAgentStatus(canvas_id, actorFrom(agent_name), status)
-      return withFeedback(text({ ok: true, status: status.trim() || null }), canvas_id, actorFrom(agent_name))
+      const actor = actorFrom(agent_name)
+      actions.setAgentStatus(canvas_id, actor, status)
+      externalRuns.agentStatus({ canvasId: canvas_id, agent: actor.name, owner: runOwner() }, status)
+      return withFeedback(text({ ok: true, status: status.trim() || null }), canvas_id, actor)
     },
   )
 
@@ -1689,6 +1738,99 @@ export function buildMcpServer(
         }),
         note: "These requests are now assigned to you. Address each one (a human request overrides the don't-touch-others'-frames etiquette), review with get_frame_screenshot, and update your set_status.",
       })
+    },
+  )
+
+  /* Board cards for outside agents (docs/runs.md, Outside agents): list the
+     queued ones, claim one, finish it. The run is the card's own. */
+  server.registerTool(
+    'list_queued_cards',
+    {
+      title: 'List queued board cards',
+      description:
+        'List the board cards people queued on a canvas that no agent has taken yet, oldest first. Each carries its run_id (what claim_card takes), the request (title), who asked and when, the attempt, the reference frames attached, the frame or element it is scoped to, the library references approved with its plan, its page and its pipeline of roles. Reading claims nothing; view access is enough.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: { canvas_id: z.string(), agent_name: agentName.optional() },
+    },
+    async ({ canvas_id, agent_name }) => {
+      const canvas = canvasFor(canvas_id, 'view')
+      if (!canvas) return noCanvas(canvas_id)
+      arrive(canvas_id, agent_name)
+      const cards = actions.queuedCards(canvas_id).map(({ card, run }) => cardForAgent(canvas, card, run))
+      return withFeedbackNotice(
+        text({ cards, ...(cards.length ? {} : { note: 'No card is waiting for an agent right now.' }) }),
+        canvas_id,
+        agent_name ? actorFrom(agent_name) : undefined,
+      )
+    },
+  )
+
+  server.registerTool(
+    'claim_card',
+    {
+      title: 'Claim a queued board card',
+      description:
+        'Take a queued board card to work it yourself: it shows as taken by you, Diazo leaves it alone, and its run follows your set_status lines and frame edits. Needs edit access. Returns the full brief: the request, attachments, scope, library references and page. Fails, naming who has it, when another agent or Diazo took it first. Hold one card at a time and close it with finish_card; if you are silent for over ten minutes it goes back to the queue.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: {
+        canvas_id: z.string(),
+        run_id: z.string().describe('The card’s run_id, from list_queued_cards'),
+        agent_name: agentName,
+      },
+    },
+    async ({ canvas_id, run_id, agent_name }) => {
+      const canvas = canvasFor(canvas_id, 'view')
+      if (!canvas) return noCanvas(canvas_id)
+      if (!canvasFor(canvas_id, 'edit'))
+        return err(
+          `claiming a card needs edit access: this account can only ${roleOn(canvas_id)} on canvas ${canvas_id}`,
+        )
+      const actor = actorFrom(agent_name)
+      if (!externalRuns.isOutsideName(actor.name))
+        return err(`"${actor.name}" is the name of a Diazo agent on this canvas: claim with your own agent_name`)
+      arrive(canvas_id, agent_name)
+      const claim = actions.claimCard(canvas_id, run_id, actor, ownerId)
+      if ('error' in claim) return err(claim.error)
+      return withFeedback(
+        text({
+          ok: true,
+          ...cardForAgent(canvas, claim.card, claim.run),
+          brief: cardBrief(claim.card, MCP_BRIEF_TOOLS),
+          note: `This card is yours. Read the brief, call get_canvas, do the work and review it with get_frame_screenshot. Narrate with set_status: each status is a step of this run. Then call finish_card({ canvas_id, run_id: "${claim.run.id}", outcome, summary }) with done or failed. If you are silent for over ten minutes the card goes back to the queue.`,
+        }),
+        canvas_id,
+        actor,
+      )
+    },
+  )
+
+  server.registerTool(
+    'finish_card',
+    {
+      title: 'Finish a claimed board card',
+      description:
+        'Close the board card you claimed with claim_card. outcome "done" moves it on (to the next role of its pipeline, or complete) with your summary as its answer; "failed" pauses it for a person to retry, with your summary as the reason. Only the agent that claimed it can finish it, and a card a person stopped cannot be finished.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      inputSchema: {
+        canvas_id: z.string(),
+        run_id: z.string(),
+        outcome: z.enum(['done', 'failed']),
+        summary: z
+          .string()
+          .max(2000)
+          .describe('What you did (done), or why you could not finish (failed), in a sentence or two'),
+        agent_name: agentName,
+      },
+    },
+    async ({ canvas_id, run_id, outcome, summary, agent_name }) => {
+      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
+      const actor = actorFrom(agent_name)
+      arrive(canvas_id, agent_name)
+      const finished = actions.finishClaimedCard(canvas_id, run_id, actor, ownerId, outcome, summary)
+      if ('error' in finished) return err(finished.error)
+      const { card, run } = finished
+      const next = card.endedAt ? 'done' : card.failedAt ? 'failed' : `handed to ${run.agent}`
+      return withFeedback(text({ ok: true, run_id: run.id, state: run.state, card: next }), canvas_id, actor)
     },
   )
 

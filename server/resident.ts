@@ -28,7 +28,7 @@ import {
 import { RESIDENT_TASK_LIMIT } from './allowance.ts'
 import * as actions from './actions.ts'
 import { inspectFrame, renderFrame } from './screenshot.ts'
-import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName, roleName } from '../shared/agents.ts'
+import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName } from '../shared/agents.ts'
 import type { AgentRole } from '../shared/agents.ts'
 import { resolvePersonMentions, withoutAgentMentions, type Mentionable } from '../shared/personMentions.ts'
 import { commentPeople, threadAuthorIds } from './canvasPeople.ts'
@@ -105,7 +105,6 @@ import {
 } from './inspiration.ts'
 import type {
   Actor,
-  AgentTask,
   Canvas,
   ChatMessage,
   ChatPlan,
@@ -120,6 +119,7 @@ import { findInCanvas } from './canvasFind.ts'
 import { startRun } from './agentRuns.ts'
 import * as runs from './runs.ts'
 import * as runLifecycle from './runLifecycle.ts'
+import { RESIDENT_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import { RunTrace, toolCall } from './runTrace.ts'
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, MAX_CANVAS_NAME, MAX_PAGE_NAME, pageFrames, samePages } from '../shared/pages.ts'
@@ -756,60 +756,10 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
           items.map((i) => `- ${i.from} (about the work "${i.about}"): "${i.text}"`).join('\n'),
       )
     }
-    /* a card asked from a selection is about THAT frame or element: the
-       agent edits it in place instead of delivering something new elsewhere */
-    function describeScope(scope: AgentTask['scope']): string {
-      if (!scope) return ''
-      const f = store.getFrame(scope.frameId)
-      if (!f) {
-        /* the target is gone: say so rather than letting the request run
-           canvas-wide against something the human never pointed at */
-        return `\n  This request was scoped to frame ${scope.frameId}, which has since been deleted. Do not redesign anything else in its place: call set_status explaining that the frame it was about no longer exists, and finish.`
-      }
-      const where = `frame ${f.id} ("${f.name}")`
-      if (!scope.selector) {
-        return `\n  Scoped to ${where}: the request is about this frame. Edit it in place (edit_frame_html or set_frame_html); do not create a new frame unless the request explicitly asks for one.`
-      }
-      return (
-        `\n  Scoped to the element \`${scope.selector}\` inside ${where}: the request is about this element. ` +
-        `Call get_frame to read its HTML, change that element (and only what it needs) with edit_frame_html, and keep the rest of the frame as it is.`
-      )
-    }
     if (cards.length > 0) {
       sections.push(
         `Queued cards — work requests humans left on the board for you:\n` +
-          cards
-            .map((c) => {
-              const pipeline = actions.pipelineOf(c)
-              const stage = Math.min(c.stage ?? 0, pipeline.length - 1)
-              const route =
-                pipeline.length > 1
-                  ? ` [stage ${stage + 1} of ${pipeline.length}: ${pipeline.map(roleName).join(' → ')}` +
-                    (stage > 0 ? `; earlier stages have already run — build on what they left]` : `]`)
-                  : ''
-              const attached = (c.attachments ?? [])
-                .map((id) => {
-                  const f = store.getFrame(id)
-                  return f ? `${f.id} ("${f.name}")` : null
-                })
-                .filter(Boolean)
-              const refs =
-                attached.length > 0
-                  ? `\n  Attached reference images, already on the canvas as frames: ${attached.join(', ')}. ` +
-                    `Call screenshot_frame on each BEFORE designing and build from what you see. ` +
-                    `They are source material — leave them as they are and deliver in a separate frame.`
-                  : ''
-              const libRefs = (c.references ?? [])
-                .map((r) => `"${r.label}" (canvas_id=${r.canvasId}, frame_id=${r.frameId})`)
-                .join(', ')
-              const libBlock = libRefs
-                ? `\n  Library references the humans approved with the plan — this screen's design base, not optional inspiration: ${libRefs}. ` +
-                  `Open each BEFORE designing (get_frame_html or screenshot_frame with its canvas_id) and build from what is actually there.`
-                : ''
-              const scoped = describeScope(c.scope)
-              return `- from ${c.queuedBy}: "${c.status}"${route}${scoped}${refs}${libBlock}`
-            })
-            .join('\n'),
+          cards.map((c) => cardBrief(c, RESIDENT_BRIEF_TOOLS)).join('\n'),
       )
     }
     if (comments.length > 0) {

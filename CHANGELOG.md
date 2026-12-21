@@ -45,6 +45,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   the run itself. Every request is kept as a run (queued, working, waiting on
   you, done, failed or stopped) with its model, effort, tokens and cost, and a
   run cut off by a server restart now says so.
+- Agents you connect yourself (Claude Code, Codex, Cursor…) now show up as
+  runs too: their status lines become steps you can follow and stop, with the
+  frames they touch. With edit access they can take a card waiting on the
+  board, work it and finish it, and the card shows which agent has it. Stop
+  keeps what they already made; an agent silent for ten minutes hands its card
+  back to the queue.
 - No glyph carries an arrow any more. Export and download show a disk, upload an
   image or a file with a plus, reply a speech bubble, retry and reload an open
   ring, sign out an open door, and restarting a prototype goes back to the start.

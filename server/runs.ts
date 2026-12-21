@@ -318,11 +318,25 @@ export function runForChat(messageId: string): Run | undefined {
   return id ? entries.get(id)?.run : undefined
 }
 
+/** Told of every move after it is recorded: the run as it is now, the state
+ *  it left and what the move said (who, why). */
+export type RunMoveListener = (run: Run, from: RunState, options: TransitionOptions) => void
+
+const moveListeners = new Set<RunMoveListener>()
+
+/** Follow every run's moves (server/externalRuns.ts hears a Stop this way,
+ *  whichever route caused it). Returns the unsubscribe. */
+export function onRunMoved(listener: RunMoveListener): () => void {
+  moveListeners.add(listener)
+  return () => moveListeners.delete(listener)
+}
+
 /** Move a run through the state machine (shared/runs.ts); a move the machine
  *  does not allow changes nothing and returns undefined. */
 export function moveRun(id: string, to: RunState, options: TransitionOptions = {}): Run | undefined {
   const entry = entries.get(id)
   if (!entry) return undefined
+  const from = entry.run.state
   const moved = transition(entry.run, to, runDeps.now(), options)
   if (!moved) return undefined
   entry.run = moved.run
@@ -332,6 +346,13 @@ export function moveRun(id: string, to: RunState, options: TransitionOptions = {
   else {
     const at = settledOrder.indexOf(id)
     if (at >= 0) settledOrder.splice(at, 1)
+  }
+  for (const listener of moveListeners) {
+    try {
+      listener(entry.run, from, options)
+    } catch (err) {
+      console.error('[runs] a move listener failed', err)
+    }
   }
   return entry.run
 }
