@@ -626,7 +626,12 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       () => getComputedStyle(document.querySelector('#flex')!).justifyContent === 'space-between',
     )
     await page.click('[aria-label="Align children bottom right"]')
-    await frame.waitForFunction(() => getComputedStyle(document.querySelector('#flex')!).alignItems === 'flex-end')
+    await frame.waitForFunction(() => {
+      const flex = document.querySelector<HTMLElement>('#flex')!
+      return (
+        flex.style.alignItems === 'flex-end' && ['flex-end', 'flow-end'].includes(getComputedStyle(flex).alignItems)
+      )
+    })
     expect(await frame.$eval('#flex', (el) => getComputedStyle(el).justifyContent)).toBe('space-between')
     await number('Gap', 14)
     expect(await frame.$eval('#flex', (el) => getComputedStyle(el).rowGap)).toBe('7px')
