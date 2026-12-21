@@ -4,7 +4,13 @@ import { fixtureUrl } from './browser'
 
 declare global {
   interface Window {
-    canvasPageHarness: { seed: (frames: Frame[]) => void; frames: () => Frame[] }
+    canvasPageHarness: {
+      seed: (frames: Frame[]) => void
+      frames: () => Frame[]
+      /** resolves once the stage has done what the last camera move asked:
+       *  level of detail applied, pictures asked for and landed */
+      settled: () => Promise<void>
+    }
   }
 }
 
