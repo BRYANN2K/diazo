@@ -12,6 +12,8 @@
  * the state machine is a pure function so both sides agree on it.
  */
 
+import { roleByAgentName } from './agents.ts'
+
 export const RUN_KINDS = ['chat', 'task', 'review', 'duel', 'automation', 'external'] as const
 export type RunKind = (typeof RUN_KINDS)[number]
 
@@ -224,6 +226,9 @@ export interface TransitionOptions {
   reason?: string
   /** for `failed`: the reason the person reads */
   error?: string
+  /** `running` back to `queued` as a new attempt rather than a pipeline
+   *  hand-off: the outside agent that claimed it left before finishing */
+  newAttempt?: boolean
 }
 
 /**
@@ -248,7 +253,7 @@ export function transition(
     delete next.endedAt
     delete next.error
     /* a retry is a new attempt; a pipeline hand-off is the same one */
-    if (run.state === 'failed' || run.state === 'stopped') {
+    if (run.state === 'failed' || run.state === 'stopped' || options.newAttempt) {
       next.attempt = run.attempt + 1
       delete next.startedAt
     }
@@ -262,6 +267,19 @@ export function transition(
     ...((options.reason ?? options.error) ? { reason: options.reason ?? options.error } : {}),
   }
   return { run: next, event: { type: 'state', payload } }
+}
+
+/* ---- outside agents ---- */
+
+/**
+ * The outside agent (connected over MCP) working the run, by the name it
+ * gave: an external run's agent, or a card it claimed. Undefined when a
+ * resident role has it, or nobody yet.
+ */
+export function outsideAgent(run: Pick<Run, 'kind' | 'agent' | 'state'>): string | undefined {
+  if (run.kind === 'external') return run.agent || undefined
+  if (run.state === 'queued' || !run.agent || roleByAgentName(run.agent)) return undefined
+  return run.agent
 }
 
 /* ---- effort ---- */

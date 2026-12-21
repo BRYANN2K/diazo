@@ -26,6 +26,9 @@ const BY_CONTEXT = [
   'list_guidelines',
   'list_skills', // the skill list rides in the # Canvas skills system block
   'get_feedback', // feedback, cards and comments arrive in the kickoff
+  'list_queued_cards', // the resident takes its stage's cards in its own sweep (takeQueuedCardsFor)
+  'claim_card',
+  'finish_card', // a resident run settles its cards itself (advanceCard / failCard)
   'get_comments',
   'get_review', // a mark the resident claims arrives in the kickoff with its ink described (describeCommentAnchor)
   'list_canvases', // a resident run is scoped to its canvas

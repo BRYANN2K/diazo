@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { isOpen, runSteps, runText, type Run, type RunEvent, type RunState, type RunStep } from '../../shared/runs'
+import {
+  isOpen,
+  outsideAgent,
+  runSteps,
+  runText,
+  type Run,
+  type RunEvent,
+  type RunState,
+  type RunStep,
+} from '../../shared/runs'
 import { useStore } from '../lib/store'
 import { syncRun } from '../lib/runSync'
 import { formatClock } from '../lib/agentUi'
@@ -112,6 +121,9 @@ export function RunTimeline({ run, events, now, onStop, hideError = false, class
   const shownText = text.length > TEXT_SHOWN ? `…${fromWord(text.slice(-TEXT_SHOWN))}` : text
 
   const meta: string[] = []
+  /* an agent connected over MCP works it: say which one */
+  const agent = outsideAgent(run)
+  if (agent) meta.push(t('panels.runAgent', { name: agent }))
   if (run.state === 'stopped') {
     const by = stoppedBy(events)
     if (by) meta.push(t('panels.runStoppedBy', { name: by }))

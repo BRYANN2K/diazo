@@ -7,6 +7,7 @@ import {
   firstGap,
   fromRunEffort,
   mergeRunEvents,
+  outsideAgent,
   runSteps,
   runText,
   toRunEffort,
@@ -92,6 +93,30 @@ describe('the state machine', () => {
     expect(retried.run.startedAt).toBeUndefined()
     expect(retried.run.endedAt).toBeUndefined()
     expect(retried.event.payload).toEqual({ from: 'failed', to: 'queued', by: 'Ann' })
+  })
+
+  it('counts a run an outside agent left as a new attempt, back in the queue', () => {
+    const left = transition(run('running', { startedAt: 10, agent: 'Claude Code' }), 'queued', 20, {
+      reason: 'Claude Code left before finishing. Back in the queue.',
+      newAttempt: true,
+    })!
+    expect(left.run).toMatchObject({ state: 'queued', attempt: 2 })
+    expect(left.run.startedAt).toBeUndefined()
+    expect(left.event.payload).toEqual({
+      from: 'running',
+      to: 'queued',
+      reason: 'Claude Code left before finishing. Back in the queue.',
+    })
+  })
+
+  it('names the outside agent of an external run or a claimed card, never a resident role', () => {
+    expect(outsideAgent(run('running', { kind: 'external', agent: 'Codex' }))).toBe('Codex')
+    expect(outsideAgent(run('running', { agent: 'Claude Code' }))).toBe('Claude Code')
+    expect(outsideAgent(run('stopped', { agent: 'Claude Code' }))).toBe('Claude Code')
+    expect(outsideAgent(run('running', { agent: 'Diazo' }))).toBeUndefined()
+    expect(outsideAgent(run('running', { agent: 'UX Lead' }))).toBeUndefined()
+    /* a queued card waits for its stage's role, whatever it says */
+    expect(outsideAgent(run('queued', { agent: 'Claude Code' }))).toBeUndefined()
   })
 
   it('records who stopped a run', () => {

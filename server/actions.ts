@@ -7,6 +7,8 @@ import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../share
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import * as runLifecycle from './runLifecycle.ts'
+import * as externalRuns from './externalRuns.ts'
+import { getRun } from './runs.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
 import type { StackWrite } from '../shared/frameStack.ts'
@@ -19,7 +21,7 @@ import {
   roleName,
 } from '../shared/agents.ts'
 import { canvasPages, framePageId } from '../shared/pages.ts'
-import type { RunKind } from '../shared/runs.ts'
+import type { Run, RunKind } from '../shared/runs.ts'
 import {
   applyCompositionOps,
   newComposition,
@@ -141,7 +143,11 @@ let agentTouch: AgentTouch = () => {}
 
 export function wire(b: Broadcast, t: AgentTouch) {
   broadcast = b
-  agentTouch = t
+  /* every sign of life also keeps a claimed card with its agent */
+  agentTouch = (canvasId, agentName, ...rest) => {
+    externalRuns.seen(canvasId, agentName)
+    t(canvasId, agentName, ...rest)
+  }
 }
 
 const activityLog = new Map<string, ActivityItem[]>() // canvasId -> items (newest first)
@@ -1852,7 +1858,8 @@ const TASK_FRAMES_CAP = 20
 /** Note that the agent's open tasks touched a frame (most recent last), so a
  *  click on the task in the Agents panel can fly the camera there. A claimed
  *  card and a set_status task can be open side by side — both are the work. */
-function trackTaskFrame(canvasId: string, actor: Actor, frameId: string) {
+function trackTaskFrame(canvasId: string, actor: Actor, frameId: string, created = false) {
+  touchAgentRun(canvasId, actor, frameId, created)
   for (const open of taskLog.get(canvasId) ?? []) {
     if (!sameAgent(open, actor) || open.endedAt) continue
     if (open.frameIds?.at(-1) === frameId) continue
@@ -1862,14 +1869,25 @@ function trackTaskFrame(canvasId: string, actor: Actor, frameId: string) {
   }
 }
 
+/** An outside agent's live run (server/externalRuns.ts) touched the frame. */
+function touchAgentRun(canvasId: string, actor: Actor, frameId: string, created: boolean) {
+  if (actor.kind !== 'agent') return
+  const name = store.getFrame(frameId)?.name
+  externalRuns.frameTouched(canvasId, actor.name, frameId, {
+    ...(name ? { name } : {}),
+    ...(created ? { created } : {}),
+  })
+}
+
 /* Agents that never call set_status still get a task inferred from what
    they are visibly doing, so the Tasks panel is never silently empty. */
-function autoTask(canvasId: string, actor: Actor, status: string, frameId: string) {
+function autoTask(canvasId: string, actor: Actor, status: string, frameId: string, created = false) {
   const list = taskLog.get(canvasId) ?? []
   if (list.some((t) => sameAgent(t, actor) && !t.endedAt)) {
-    trackTaskFrame(canvasId, actor, frameId) // any open task wins — it just gains the frame
+    trackTaskFrame(canvasId, actor, frameId, created) // any open task wins — it just gains the frame
     return
   }
+  touchAgentRun(canvasId, actor, frameId, created)
   const task: AgentTask = {
     id: nanoid(8),
     agentName: actor.name,
@@ -1896,10 +1914,19 @@ function endAutoTask(canvasId: string, actor: Actor) {
   }
 }
 
-/** Close an agent's open tasks, e.g. when its presence expires. */
+/** Close an agent's open tasks, e.g. when its presence expires. A card an
+ *  outside agent claimed goes back to the queue for anyone to take once it
+ *  has been silent for CLAIM_IDLE_MS (externalRuns); until then it keeps it. */
 export function endAgentTasks(canvasId: string, agentName: string) {
+  const released = new Set(externalRuns.agentLeft(canvasId, agentName))
+  /* a card it still holds (silent for less than CLAIM_IDLE_MS) stays its own */
+  const held = externalRuns.claimOf(canvasId, agentName)?.taskId
   for (const t of taskLog.get(canvasId) ?? []) {
-    if (t.agentName === agentName && !t.endedAt) {
+    if (t.agentName === agentName && !t.endedAt && t.id !== held) {
+      if (t.queuedBy && released.has(t.id) && !t.failedAt) {
+        releaseCard(canvasId, t, agentName)
+        continue
+      }
       if (t.queuedBy) {
         /* Interrupted cards pause for a human decision; never auto-retry. */
         if (t.failedAt) continue
@@ -2295,6 +2322,118 @@ export function retryCard(canvasId: string, cardId: string, by: string): AgentTa
   logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), `retried a card: “${card.status}”`)
   import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
   return card
+}
+
+/* ------------------------------------------------------------------ */
+/* Outside agents and the board: an MCP agent with edit access lists    */
+/* the queued cards, claims one (the resident then leaves it alone),   */
+/* works it and finishes it. Its run is the card's own (docs/runs.md). */
+/* ------------------------------------------------------------------ */
+
+/** Prompt cards no agent has taken yet, oldest first. Structured cards (a
+ *  repository import, a drift review) need the resident's own runner. */
+export function queuedCards(canvasId: string): { card: AgentTask; run: Run }[] {
+  return (taskLog.get(canvasId) ?? [])
+    .filter((t) => t.queuedBy && !t.kind && !t.agentName && !t.failedAt && !t.endedAt)
+    .reverse()
+    .map((card) => ({ card, run: runLifecycle.cardRun(canvasId, card) }))
+    .filter(({ run }) => run.state === 'queued')
+}
+
+/** The card a run is, on this canvas. */
+function cardOfRun(canvasId: string, run: Run | undefined): AgentTask | undefined {
+  if (!run || run.canvasId !== canvasId || !run.taskId) return undefined
+  return (taskLog.get(canvasId) ?? []).find((t) => t.id === run.taskId && t.queuedBy)
+}
+
+export type CardClaim = { card: AgentTask; run: Run } | { error: string }
+
+/**
+ * An outside agent takes a queued card. Atomic: the card must still wait for
+ * an agent, and once it carries this agent's name the resident never picks
+ * it. The run moves to running under the agent, with a claim event.
+ */
+export function claimCard(canvasId: string, runId: string, actor: Actor, ownerId?: string): CardClaim {
+  const run = getRun(runId)
+  const card = cardOfRun(canvasId, run)
+  if (!run || !card)
+    return { error: `no board card with run id ${runId} on this canvas. list_queued_cards shows them.` }
+  if (card.agentName) return { error: `run ${runId} is already taken by ${card.agentName}.` }
+  if (card.kind) return { error: `run ${runId} is a ${card.kind} card that only Diazo works. Leave it in the queue.` }
+  if (card.endedAt || card.failedAt || run.state !== 'queued')
+    return { error: `run ${runId} is not waiting for an agent (it is ${run.state}).` }
+  const held = externalRuns.claimOf(canvasId, actor.name)
+  if (held)
+    return { error: `${actor.name} already holds run ${held.id} (“${held.title}”). Call finish_card for it first.` }
+
+  card.agentName = actor.name
+  card.color = actor.color
+  card.claimedAt = Date.now()
+  persist.saveTask(canvasId, card)
+  broadcast(canvasId, { type: 'task', task: card })
+  const owner = { ...(ownerId ? { userId: ownerId } : {}), name: actor.owner ?? '' }
+  externalRuns.claim({ canvasId, agent: actor.name, owner }, run.id, card.id)
+  runLifecycle.cardClaimed(canvasId, card, { by: actor.name, reason: `Claimed by ${actor.name}` })
+  logActivity(canvasId, actor, `claimed a card: “${card.status}”`)
+  return { card, run: getRun(run.id) ?? run }
+}
+
+/**
+ * The agent that claimed a card closes it. Done moves the card on the way
+ * the resident does (the next stage of its pipeline, or complete), with the
+ * summary as its answer; failed pauses it for a person's Retry.
+ */
+export function finishClaimedCard(
+  canvasId: string,
+  runId: string,
+  actor: Actor,
+  ownerId: string | undefined,
+  outcome: 'done' | 'failed',
+  summary: string,
+): CardClaim {
+  const run = getRun(runId)
+  const card = cardOfRun(canvasId, run)
+  if (!run || !card) return { error: `no board card with run id ${runId} on this canvas.` }
+  const holder = externalRuns.holderOf(runId)
+  if (!holder) {
+    if (run.state === 'stopped') {
+      externalRuns.dropNotes(canvasId, actor.name, runId)
+      return { error: `run ${runId} was stopped: stop working on it. The work done so far stays as it is.` }
+    }
+    const who = run.state === 'queued' ? 'back in the queue' : `${run.state}${run.agent ? ` with ${run.agent}` : ''}`
+    return { error: `run ${runId} is not held by ${actor.name}: it is ${who}.` }
+  }
+  if (holder.agent !== actor.name || (holder.ownerId && holder.ownerId !== ownerId))
+    return { error: `run ${runId} is held by ${holder.agent}; only it can finish the card.` }
+  const clean = summary.trim()
+  if (outcome === 'done') {
+    externalRuns.finishing(runId, clean)
+    agentSummary(canvasId, actor, clean)
+    advanceCard(canvasId, card.id, actor)
+  } else {
+    const reason = clean || `${actor.name} could not finish this card. Retry when you are ready.`
+    externalRuns.finishing(runId, '')
+    runLifecycle.cardError(canvasId, card, reason)
+    failCard(canvasId, card.id, reason)
+  }
+  return { card, run: getRun(runId) ?? run }
+}
+
+/** A claimed card whose agent left goes back to the queue as a new attempt,
+ *  for the resident or another agent to take. */
+function releaseCard(canvasId: string, card: AgentTask, agentName: string) {
+  card.agentName = ''
+  card.color = colorFor(card.queuedBy ?? '')
+  delete card.claimedAt
+  persist.saveTask(canvasId, card)
+  broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardReleased(canvasId, card, `${agentName} left before finishing. Back in the queue.`)
+  logActivity(
+    canvasId,
+    resolveActor({ name: agentName, kind: 'agent' }),
+    `left before finishing “${card.status}”: it is back in the queue`,
+  )
+  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
 }
 
 /* ------------------------------------------------------------------ */
@@ -2938,7 +3077,7 @@ export function createFrame(
     /* agent one-shot creation still plays back as a reveal */
     broadcast(canvasId, { type: 'frame:created', frame: { ...frame, html: '' }, actor })
     startReveal(frame, actor, 0)
-    autoTask(canvasId, actor, `Designing “${frame.name}”`, frame.id)
+    autoTask(canvasId, actor, `Designing “${frame.name}”`, frame.id, true)
   } else {
     broadcast(canvasId, { type: 'frame:created', frame, actor })
   }
