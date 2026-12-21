@@ -924,8 +924,10 @@ function queueVersionWrite(frameId: string, canvasId: string, work: () => Promis
   swallow(queued.finally(() => versionWrites.get(frameId)?.queued === queued && versionWrites.delete(frameId)))
 }
 
-export function saveFrameVersion(version: FrameVersion) {
-  queueVersionWrite(version.frameId, version.canvasId, () => appendFrameVersion(version))
+/** `always` files it even when the newest version holds the same state: its id
+ *  is written elsewhere (a run's "before", server/runFrames.ts). */
+export function saveFrameVersion(version: FrameVersion, { always = false }: { always?: boolean } = {}) {
+  queueVersionWrite(version.frameId, version.canvasId, () => appendFrameVersion(version, always))
 }
 
 /** Settles once every queued version write the filter picks has landed. */
@@ -934,7 +936,7 @@ function pendingVersionWrites(pick: (frameId: string, canvasId: string) => boole
   return Promise.allSettled(queued)
 }
 
-async function appendFrameVersion(version: FrameVersion) {
+async function appendFrameVersion(version: FrameVersion, always: boolean) {
   /* a burst that ended where it began (an edit typed and reverted) would
      snapshot the same state twice — the newest row already holds it. Size
      counts: the same document at another frame size is a state of its own */
@@ -951,6 +953,7 @@ async function appendFrameVersion(version: FrameVersion) {
     .limit(1)
   /* a run's first write still files its row: it is that run's "before" */
   if (
+    !always &&
     latest &&
     latest.html === version.html &&
     latest.width === version.width &&
@@ -976,14 +979,15 @@ async function appendFrameVersion(version: FrameVersion) {
     .where(eq(t.frameVersions.frameId, version.frameId))
     .orderBy(desc(t.frameVersions.savedAt))
     .offset(MAX_FRAME_VERSIONS)
-  if (excess.length) {
-    await db.delete(t.frameVersions).where(
-      inArray(
-        t.frameVersions.id,
-        excess.map((e) => e.id),
-      ),
-    )
-  }
+  if (!excess.length) return
+  /* what a review still to decide would put back outlives the cap */
+  const waiting = await db
+    .select({ id: t.runFrames.beforeVersionId })
+    .from(t.runFrames)
+    .where(and(eq(t.runFrames.frameId, version.frameId), eq(t.runFrames.decision, 'pending')))
+  const kept = new Set(waiting.map((row) => row.id))
+  const pruned = excess.filter((row) => !kept.has(row.id)).map((row) => row.id)
+  if (pruned.length) await db.delete(t.frameVersions).where(inArray(t.frameVersions.id, pruned))
 }
 
 function frameVersionKind(kind: string | null): ActorKind | undefined {
@@ -1064,6 +1068,7 @@ export async function listFrameRunIds(frameId: string): Promise<string[]> {
 /** One version in full; undefined when the id is unknown OR belongs to
  *  another frame, so a caller can never read across frames by id alone. */
 export async function getFrameVersion(frameId: string, versionId: string): Promise<FrameVersion | undefined> {
+  await pendingVersionWrites((id) => id === frameId)
   const [row] = await db
     .select()
     .from(t.frameVersions)
@@ -1143,6 +1148,7 @@ export function deleteCanvas(canvasId: string) {
       .where(inArray(t.runEvents.runId, db.select({ id: t.runs.id }).from(t.runs).where(eq(t.runs.canvasId, canvasId))))
       .then(() => db.delete(t.runs).where(eq(t.runs.canvasId, canvasId))),
   )
+  swallow(db.delete(t.runFrames).where(eq(t.runFrames.canvasId, canvasId)))
   swallow(db.delete(t.modelDuels).where(eq(t.modelDuels.canvasId, canvasId)))
   swallow(db.delete(t.canvasMembers).where(eq(t.canvasMembers.canvasId, canvasId)))
   /* dev tasks and their stored handoff packs go with the canvas */
@@ -1150,7 +1156,7 @@ export function deleteCanvas(canvasId: string) {
   swallow(db.delete(t.canvases).where(eq(t.canvases.id, canvasId)))
 }
 
-export function deleteFrame(frameId: string) {
+export function deleteFrame(frameId: string, { keepHistory = false }: { keepHistory?: boolean } = {}) {
   dirtyFrames.delete(frameId)
   const timer = frameTimers.get(frameId)
   if (timer) {
@@ -1159,6 +1165,7 @@ export function deleteFrame(frameId: string) {
   }
   swallow(db.delete(t.frames).where(eq(t.frames.id, frameId)))
   swallow(db.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId)))
+  if (keepHistory) return
   queueVersionWrite(frameId, versionWrites.get(frameId)?.canvasId ?? '', () =>
     db.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId)),
   )
@@ -1533,7 +1540,7 @@ export async function hydrate(): Promise<Hydrated> {
     compositionRows,
     renderJobRows,
     reviewRows,
-    runningRows,
+    openRunRows,
   ] = await Promise.all([
     db.select().from(t.canvases),
     /* every column but html: frame HTML is most of the database and loads
@@ -1555,15 +1562,23 @@ export async function hydrate(): Promise<Hydrated> {
     db.select().from(t.compositions),
     db.select().from(t.renderJobs).orderBy(desc(t.renderJobs.createdAt)),
     db.select().from(t.reviews).orderBy(desc(t.reviews.createdAt)),
-    /* the runs a restart cut off: their card or ask waits for the runner to
-       resume it (server/runner.ts) instead of failing here */
     db
-      .select({ kind: t.runs.kind, taskId: t.runs.taskId, chatMessageId: t.runs.chatMessageId })
+      .select({
+        kind: t.runs.kind,
+        state: t.runs.state,
+        taskId: t.runs.taskId,
+        chatMessageId: t.runs.chatMessageId,
+      })
       .from(t.runs)
-      .where(eq(t.runs.state, 'running')),
+      .where(inArray(t.runs.state, ['queued', 'running', 'needs_input'])),
   ])
-  const resuming = runningRows.filter((row) => isResumable(row))
-  const resumingCards = new Set(resuming.flatMap((row) => (row.taskId ? [row.taskId] : [])))
+  /* the runs a restart cut off: their card or ask waits for the runner to
+     resume it (server/runner.ts) instead of failing here; a card its agent
+     left with a question goes on waiting for the answer */
+  const resuming = openRunRows.filter((row) => row.state === 'running' && isResumable(row))
+  const heldCards = new Set(
+    [...resuming, ...openRunRows.filter((row) => row.state === 'needs_input')].flatMap((row) => row.taskId ?? []),
+  )
   const resumingAsks = new Set(resuming.flatMap((row) => (row.chatMessageId ? [row.chatMessageId] : [])))
 
   const canvases: Canvas[] = canvasRows.map((c) => ({
@@ -1693,7 +1708,7 @@ export async function hydrate(): Promise<Hydrated> {
        actions.trimTaskLog keeps in memory) */
     if (list.length >= LOG_CAP && !isOpenCard) continue
     const endedAt = isOpenCard ? undefined : (row.endedAt ?? now)
-    const interruptedCard = isOpenCard && !!row.agentName && !resumingCards.has(row.id)
+    const interruptedCard = isOpenCard && !!row.agentName && !heldCards.has(row.id)
     const failedAt = row.failedAt ?? (interruptedCard ? now : undefined)
     const failureReason = row.failureReason ?? (interruptedCard ? interruptedReason : undefined)
     const route = readCardRoute(row.route, row.routeAgent)
@@ -1834,10 +1849,14 @@ export async function hydrate(): Promise<Hydrated> {
     comments.set(row.canvasId, list)
   }
 
+  /* the window keeps the newest LOG_CAP lines, plus every ask still open and
+     the line that starts its thread: a question waits as long as it takes */
+  const openAsks = new Set(openRunRows.flatMap((row) => (row.chatMessageId ? [row.chatMessageId] : [])))
   const chat = new Map<string, ChatMessage[]>()
   for (const row of chatRows) {
     const list = chat.get(row.canvasId) ?? []
-    if (list.length >= LOG_CAP) continue
+    if (openAsks.has(row.id) && row.threadId != null) openAsks.add(row.threadId)
+    if (list.length >= LOG_CAP && !openAsks.has(row.id)) continue
     const interrupted =
       row.claimedBy != null && row.answeredAt == null && row.failedAt == null && !resumingAsks.has(row.id)
     const failedAt = row.failedAt ?? (interrupted ? now : undefined)

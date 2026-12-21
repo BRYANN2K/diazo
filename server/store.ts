@@ -1176,9 +1176,11 @@ class Store {
       rotation?: number
     },
     by: string,
+    /** the id a frame brought back had */
+    id: string = nanoid(10),
   ): Frame | undefined {
     const c = this.canvases.get(canvasId)
-    if (!c) return undefined
+    if (!c || this.frameIndex.has(id)) return undefined
     const pageId = input.pageId ?? canvasPages(c)[0]!.id
     if (!canvasPages(c).some((page) => page.id === pageId)) return undefined
     const frames = pageFrames(c, pageId)
@@ -1192,7 +1194,7 @@ class Store {
       y ??= 120
     }
     const frame: Frame = {
-      id: nanoid(10),
+      id,
       canvasId,
       pageId,
       name: input.name,
@@ -1344,7 +1346,8 @@ class Store {
     }
   }
 
-  deleteFrame(frameId: string): Frame | undefined {
+  /** `keepHistory` leaves the frame's versions, to bring it back from. */
+  deleteFrame(frameId: string, { keepHistory = false }: { keepHistory?: boolean } = {}): Frame | undefined {
     const canvasId = this.frameIndex.get(frameId)
     if (!canvasId) return undefined
     const c = this.canvases.get(canvasId)
@@ -1354,7 +1357,7 @@ class Store {
     const [frame] = c.frames.splice(idx, 1)
     c.updatedAt = Date.now()
     this.frameIndex.delete(frameId)
-    persist.deleteFrame(frameId)
+    persist.deleteFrame(frameId, { keepHistory })
     persist.saveCanvas(c)
     this.emitFrameWrite(canvasId, frameId, 'delete')
     return frame

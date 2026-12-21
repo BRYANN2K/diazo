@@ -2,7 +2,7 @@ import * as persist from './db/persist.ts'
 import { store } from './store.ts'
 import { getRun } from './agentRuns.ts'
 import * as actions from './actions.ts'
-import type { Actor } from '../shared/types.ts'
+import type { Actor, Frame, FrameVersion } from '../shared/types.ts'
 import { frameChange, type RollbackResult, type RunFrameChange, type RunTimeline } from '../shared/runReplay.ts'
 
 /* Run replay (shared/runReplay.ts): rebuild what one resident run did from
@@ -61,12 +61,74 @@ export class RollbackConflictError extends Error {
   }
 }
 
+/** The design of every frame on a canvas at one moment: what a revert checks
+ *  nobody wrote over while it was reading versions. */
+export type SeenDesigns = ReadonlyMap<string, Pick<Frame, 'html' | 'width' | 'height'>>
+
+export function seenDesigns(canvasId: string): SeenDesigns {
+  const frames = store.getCanvas(canvasId)?.frames ?? []
+  return new Map(frames.map(({ id, html, width, height }) => [id, { html, width, height }]))
+}
+
+export interface RevertOptions {
+  /** revert frames written over since the run too */
+  force?: boolean
+  /** take a created frame off the canvas; by default for good */
+  remove?: (frameId: string) => Frame | undefined
+  /** last look before anything is written; throwing leaves every frame as it is */
+  check?: () => void
+}
+
 /**
- * Undo a whole run: every frame it changed goes back to its state before
- * the run, every frame it created is removed. Each restore files the state
- * it replaces as a version, so the rollback is itself in the history. A
- * frame written over since the run is refused unless `force`, all or
- * nothing: the run comes back whole or not at all.
+ * Put every one of these frames back to its state before the run, and remove
+ * the ones it created. Each restore files the state it replaces as a version,
+ * so a revert is itself in the history. A frame written over since the run is
+ * refused unless `force`, all or nothing: every version is read first, then
+ * the writes follow without waiting for anything.
+ */
+export async function revertChanges(
+  changes: readonly RunFrameChange[],
+  seen: SeenDesigns,
+  actor: Actor,
+  { force = false, remove = (id) => actions.deleteFrame(id, actor), check }: RevertOptions = {},
+): Promise<RollbackResult> {
+  const targets = changes.filter((f) => f.exists && (f.created || f.beforeVersionId))
+  const refuse = (conflicts: RunFrameChange[]) => {
+    if (conflicts.length > 0 && !force) throw new RollbackConflictError(conflicts)
+  }
+  refuse(targets.filter((f) => f.editedSince))
+  const versions = new Map<string, FrameVersion>()
+  for (const { frameId, created, beforeVersionId } of targets) {
+    const version = created || !beforeVersionId ? undefined : await persist.getFrameVersion(frameId, beforeVersionId)
+    if (version) versions.set(frameId, version)
+  }
+  check?.()
+  refuse(targets.filter((f) => writtenOver(f.frameId, seen)))
+  const result: RollbackResult = { restored: [], deleted: [] }
+  for (const { frameId, created } of targets) {
+    if (created) {
+      const frame = remove(frameId)
+      if (frame) result.deleted.push(frame)
+      continue
+    }
+    const version = versions.get(frameId)
+    const restored = version && actions.applyFrameVersion(version, actor)
+    if (restored) result.restored.push(restored)
+  }
+  return result
+}
+
+function writtenOver(frameId: string, seen: SeenDesigns): boolean {
+  const live = store.getFrame(frameId)
+  const then = seen.get(frameId)
+  if (!live || !then) return false
+  return live.html !== then.html || live.width !== then.width || live.height !== then.height
+}
+
+/**
+ * Undo a whole resident run, named by its ledger id: every frame it changed
+ * goes back to its state before the run, every frame it created is removed
+ * (revertChanges: the run comes back whole or not at all).
  */
 export async function rollbackRun(
   canvasId: string,
@@ -74,20 +136,8 @@ export async function rollbackRun(
   actor: Actor,
   { force = false }: { force?: boolean } = {},
 ): Promise<RollbackResult | undefined> {
+  const seen = seenDesigns(canvasId)
   const timeline = await runTimeline(canvasId, runId)
   if (!timeline) return undefined
-  const targets = timeline.frames.filter((f) => f.exists && (f.created || f.beforeVersionId))
-  const conflicts = targets.filter((f) => f.editedSince)
-  if (conflicts.length > 0 && !force) throw new RollbackConflictError(conflicts)
-  const result: RollbackResult = { restored: [], deleted: [] }
-  for (const change of targets) {
-    if (change.created) {
-      const frame = actions.deleteFrame(change.frameId, actor)
-      if (frame) result.deleted.push(frame)
-    } else if (change.beforeVersionId) {
-      const restored = await actions.restoreFrameVersion(change.frameId, change.beforeVersionId, actor)
-      if (restored) result.restored.push(restored)
-    }
-  }
-  return result
+  return revertChanges(timeline.frames, seen, actor, { force })
 }

@@ -33,6 +33,7 @@ export const editor = {
   tasksLabel: 'Agent tasks',
   taskStep: 'step {step} of {total}',
   taskReady: '{frame} · ready for review',
+  taskAnswer: 'Answer',
   taskReview: 'Review',
   taskDone: 'Done',
   taskFailed: 'Failed',

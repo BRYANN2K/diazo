@@ -1,9 +1,21 @@
-import type { AgentTask, ChatMessage } from '../shared/types.ts'
+import type { AgentTask, ChatMessage, Frame } from '../shared/types.ts'
 import type { RunnerPick } from '../shared/agentRunner.ts'
-import { chatThreadId } from '../shared/chat.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
-import { isOpen, toRunEffort, type Run, type RunKind, type TransitionOptions } from '../shared/runs.ts'
+import {
+  isOpen,
+  isReviewed,
+  canAsk,
+  isWorkOver,
+  openAsk,
+  reviewOutcome,
+  toRunEffort,
+  type Run,
+  type RunAsk,
+  type RunKind,
+  type TransitionOptions,
+} from '../shared/runs.ts'
 import * as runs from './runs.ts'
+import * as runFrames from './runFrames.ts'
 
 /**
  * The board card and the chat ask, read as runs (docs/runs.md). actions.ts
@@ -99,7 +111,43 @@ export function cardDone(canvasId: string, card: AgentTask) {
   const run = cardRun(canvasId, card)
   /* a card marked done by hand before any agent took it */
   if (run.state === 'queued') runs.moveRun(run.id, 'running')
-  runs.moveRun(run.id, 'done')
+  workEnded(run)
+}
+
+/** The agent finished: the run waits for a person's decision on each frame it
+ *  left, when its kind is reviewed and there is one; else it is done. */
+function workEnded(run: Run) {
+  const reviewed = isReviewed(run.kind) && runFrames.hasPendingFrame(run.id)
+  runs.moveRun(run.id, reviewed ? 'needs_review' : 'done')
+}
+
+/** A run waiting for a review ends once none of its frames is left to decide
+ *  on, with how the review went. */
+export async function settleReview(runId: string, by: string): Promise<Run | undefined> {
+  const run = runs.getRun(runId)
+  if (run?.state !== 'needs_review') return run
+  const records = await runFrames.runFrameRecords(runId)
+  if (runs.getRun(runId)?.state !== 'needs_review' || records.some(runFrames.isUndecided)) return runs.getRun(runId)
+  const outcome = reviewOutcome(records.map((record) => record.decision))
+  return runs.moveRun(runId, 'done', { by, ...(outcome ? { outcome } : {}) })
+}
+
+/** A frame left the canvas by hand. A run still at work forgets it; for one
+ *  waiting on its review, deleting the frame is the decision. */
+export async function frameDeleted(frame: Pick<Frame, 'id' | 'name'>, by: string): Promise<void> {
+  runFrames.forgetDeleted(frame.id)
+  try {
+    for (const record of await runFrames.recordsOnFrame(frame.id)) {
+      if (record.decision !== 'pending') continue
+      const run = await runs.holdRun(record.runId)
+      if (run?.state !== 'needs_review') continue
+      runFrames.recordDecision(record, { decision: 'reverted', by: { name: by } })
+      runs.recordDecision(run.id, { frameId: frame.id, name: record.name, decision: 'revert', by, deleted: true })
+      await settleReview(run.id, by)
+    }
+  } catch (err) {
+    console.error('[runs] could not settle the reviews of a deleted frame', err)
+  }
 }
 
 export function cardFailed(canvasId: string, card: AgentTask, reason: string) {
@@ -147,12 +195,11 @@ export function chatClaimed(message: ChatMessage) {
   runs.moveRun(run.id, 'running')
 }
 
-/** The agent answered. A run that ended on a question waits for the person
- *  instead (needs_input) until they reply in the thread. */
+/** The agent answered. A run that ended on a question or a plan waits for the
+ *  person instead (chatWaits). */
 export function chatAnswered(message: ChatMessage) {
   const run = chatRun(message)
-  if (run.state === 'needs_input') return
-  runs.moveRun(run.id, 'done')
+  if (run.state !== 'needs_input') workEnded(run)
 }
 
 export function chatFailed(message: ChatMessage, reason: string) {
@@ -175,20 +222,99 @@ export function chatRetried(message: ChatMessage) {
   runs.moveRun(chatRun(message).id, 'queued', { reason: 'Retried' })
 }
 
+/* ---- a run waiting on the person ---- */
+
+/** the question or plan each run at work or waiting has put to the person */
+const openAsks = new Map<string, RunAsk>()
+
+/** The agent put a question or a plan to the person: each run it is for says
+ *  so, and waits on it once the agent's turn ends (chatWaits). */
+export function agentAsked(runIds: readonly string[], ask: RunAsk) {
+  for (const id of runIds) if (runs.emit(id, ask)) openAsks.set(id, ask)
+}
+
+/** The agent asked instead of finishing the card: its run waits on the
+ *  answer. The card stays with the agent, so nothing else takes it. */
+export function cardWaits(canvasId: string, card: AgentTask) {
+  runs.moveRun(cardRun(canvasId, card).id, 'needs_input')
+}
+
+/** What the run waits on, or will once its turn ends. */
+export function openAskOf(runId: string): RunAsk | undefined {
+  return openAsks.get(runId)
+}
+
+export function chatWaits(message: ChatMessage) {
+  runs.moveRun(chatRun(message).id, 'needs_input')
+}
+
+/** Boot: what the runs of the last process had asked. */
+export async function hydrateOpenAsks(): Promise<void> {
+  for (const run of runs.allOpenRuns()) {
+    if (!canAsk(run.kind) || isWorkOver(run.state)) continue
+    const ask = openAsk(await runs.readEventsOfTypes(run.id, ['question', 'plan', 'answer'], { last: 1 }))
+    if (ask) openAsks.set(run.id, ask)
+  }
+}
+
+runs.onRunMoved((run) => {
+  if (isWorkOver(run.state)) openAsks.delete(run.id)
+})
+runs.onRunForgotten((runId) => openAsks.delete(runId))
+
+/** The runs of a thread waiting on the person, each asked by the agent the
+ *  ask was for. */
+function waitingIn(thread: readonly ChatMessage[], agent?: string): Run[] {
+  return thread.flatMap((message) => {
+    if (agent !== undefined && (message.targetAgent ?? roleName(DEFAULT_ROLE_ID)) !== agent) return []
+    const run = runs.runForChat(message.id)
+    return run?.state === 'needs_input' ? [run] : []
+  })
+}
+
+const askedIn = (run: Run) => openAsks.get(run.id)?.payload.messageId
+
 /**
- * A person wrote in a thread: every run of that thread waiting on their
- * answer gets it and settles. The new line is an ask of its own when it is
- * for the agent, with its own run.
+ * The runs one answer settles: those waiting on the line `about` waits on, or
+ * without it on the last thing the thread's agent asked. Several asks worked
+ * together wait on the same line; another agent's question in the thread waits
+ * for its own answer.
  */
-export function threadReplied(message: ChatMessage, thread: readonly ChatMessage[]) {
-  if (message.agent) return
-  const root = chatThreadId(message)
-  for (const earlier of thread) {
-    if (earlier.id === message.id || chatThreadId(earlier) !== root) continue
-    const run = runs.runForChat(earlier.id)
-    if (run?.state !== 'needs_input') continue
-    runs.emit(run.id, { type: 'answer', payload: { text: message.text, by: message.from, messageId: message.id } })
-    runs.moveRun(run.id, 'done')
+export function answerable(thread: readonly ChatMessage[], of: { about?: Run; agent?: string } = {}): Run[] {
+  const waiting = waitingIn(thread, of.agent)
+  const lines = new Set(waiting.map(askedIn))
+  const line = of.about ? askedIn(of.about) : [...thread].reverse().find((message) => lines.has(message.id))?.id
+  return waiting.filter((run) => askedIn(run) === line)
+}
+
+/** The person answered: the same run goes back to the queue, its attempt
+ *  unchanged, and its next turn is given the answer (server/runAnswers.ts).
+ *  `line` is what they said; it has an id when it is in the chat. */
+export function answered(run: Run, line: Pick<ChatMessage, 'from' | 'text'> & { id?: string }, option?: string) {
+  const ask = openAsks.get(run.id)
+  const questionId = ask?.type === 'question' ? ask.payload.id : undefined
+  runs.emit(run.id, {
+    type: 'answer',
+    payload: {
+      text: line.text,
+      ...(questionId ? { questionId } : {}),
+      ...(option ? { option } : {}),
+      by: line.from,
+      ...(line.id ? { messageId: line.id } : {}),
+    },
+  })
+  openAsks.delete(run.id)
+  runs.moveRun(run.id, 'queued', { by: line.from, reason: `Answered by ${line.from}` })
+}
+
+/** A person decided on a plan card: the runs waiting on it end, done when it
+ *  was launched (its cards are runs of their own), stopped when canceled. */
+export function planDecided(plan: ChatMessage, thread: readonly ChatMessage[], to: 'done' | 'stopped', by: string) {
+  const reason = to === 'done' ? `Plan launched by ${by}.` : `Plan canceled by ${by}.`
+  for (const run of waitingIn(thread)) {
+    const ask = openAsks.get(run.id)
+    /* a plan from before its event named its line is the thread's open one */
+    if (ask?.type === 'plan' && (ask.payload.messageId ?? plan.id) === plan.id) runs.moveRun(run.id, to, { by, reason })
   }
 }
 

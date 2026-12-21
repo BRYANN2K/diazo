@@ -194,7 +194,7 @@ function handle(msg: ServerMessage) {
       s.setComments(msg.comments)
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
-      receiveRuns(msg.runs ?? [])
+      receiveRuns(msg.canvas.id, msg.runs ?? [])
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break

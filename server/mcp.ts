@@ -22,7 +22,9 @@ import { describeTokens, tokensBrief, NO_TOKENS_BRIEF } from '../shared/designTo
 import { webFontFamilies, webFontsBrief } from '../shared/webFonts.ts'
 import * as actions from './actions.ts'
 import * as externalRuns from './externalRuns.ts'
+import { loadRunFrames } from './runFrames.ts'
 import { MCP_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
+import { answersBrief } from './runAnswers.ts'
 import { canvasRole, hasDurableCanvasAccess } from './access.ts'
 import { roleAllows, type CanvasRole } from '../shared/canvasRole.ts'
 import { isAgentKeySecret, verifyAgentKey } from './agentKeys.ts'
@@ -339,7 +341,8 @@ export function buildMcpServer(
   ownerId?: string,
   clientName?: () => Promise<string | undefined>,
 ): McpServer {
-  const actorFrom = (agent_name?: string) => actions.resolveActor({ name: agent_name, kind: 'agent', owner })
+  const actorFrom = (agent_name?: string) =>
+    externalRuns.actingFor(actions.resolveActor({ name: agent_name, kind: 'agent', owner }), ownerId)
   /* Canvas access for agents mirrors the web UI: the OAuth user's id runs
      through the same canvasRole gate as browser sessions, so an agent
      connected by someone holding a view or comment link reads but cannot
@@ -1073,13 +1076,15 @@ export function buildMcpServer(
       if (!externalRuns.isOutsideName(actor.name))
         return err(`"${actor.name}" is the name of a Diazo agent on this canvas: claim with your own agent_name`)
       arrive(canvas_id, agent_name)
+      /* what an earlier attempt of the card changed, before this one writes */
+      await loadRunFrames([run_id])
       const claim = actions.claimCard(canvas_id, run_id, actor, ownerId)
       if ('error' in claim) return err(claim.error)
       return withFeedback(
         text({
           ok: true,
           ...cardForAgent(canvas, claim.card, claim.run),
-          brief: cardBrief(claim.card, MCP_BRIEF_TOOLS),
+          brief: [cardBrief(claim.card, MCP_BRIEF_TOOLS), await answersBrief(claim.run.id)].filter(Boolean).join('\n'),
           note: `This card is yours. Read the brief, call get_canvas, do the work and review it with get_frame_screenshot. Narrate with set_status: each status is a step of this run. Then call finish_card({ canvas_id, run_id: "${claim.run.id}", outcome, summary }) with done or failed. If you are silent for over ten minutes the card goes back to the queue.`,
         }),
         canvas_id,
@@ -1093,7 +1098,7 @@ export function buildMcpServer(
     {
       title: 'Finish a claimed board card',
       description:
-        'Close the board card you claimed with claim_card. outcome "done" moves it on (to the next role of its pipeline, or complete) with your summary as its answer; "failed" pauses it for a person to retry, with your summary as the reason. Only the agent that claimed it can finish it, and a card a person stopped cannot be finished.',
+        'Close the board card you claimed with claim_card. outcome "done" moves it on (to the next role of its pipeline, or complete) with your summary as its answer. A finished card that created or changed frames then waits for a person to keep or revert each one (state needs_review): your part is over. "failed" pauses it for a person to retry, with your summary as the reason. Only the agent that claimed it can finish it, and a card a person stopped cannot be finished.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),

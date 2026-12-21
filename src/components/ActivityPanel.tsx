@@ -47,6 +47,8 @@ import { CommentsPanel } from './CommentsPanel'
 import { ChatPanel } from './ChatPanel'
 import { PromptBar } from './PromptBar'
 import { LiveRunTimeline } from './RunTimeline'
+import { WaitingRuns } from './WaitingRuns'
+import { cardsWaiting } from '../lib/runs'
 import { taskFrameId } from '../lib/taskFrame'
 import { useOpenThreadCount } from '../lib/comments'
 import { useT } from '@/lib/i18n'
@@ -88,7 +90,10 @@ export function ActivityPanel({
   const tab = useStore((s) => (canEdit || s.panelTab === 'chat' ? s.panelTab : 'comments'))
   const [, tick] = useState(0)
   const openThreads = useOpenThreadCount()
-  const working = useStore((s) => s.tasks.filter((t) => t.agentName && !t.endedAt && !t.failedAt).length)
+  const working = useStore((s) => {
+    const waiting = cardsWaiting(s.runs)
+    return s.tasks.filter((t) => t.agentName && !t.endedAt && !t.failedAt && !waiting.has(t.id)).length
+  })
   const t = useT()
   /* the head folds to fit the panel's width: first the tabs not in view drop
      their labels, then Connect AI, then the open tab itself */
@@ -252,6 +257,7 @@ export function ActivityPanel({
         <PanelTabPanel value="tasks" className={tabEnter}>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
             {canEdit && <DuelCards canvasId={canvasId} />}
+            <WaitingRuns />
             <RecentTasks />
           </div>
           {/* the composer briefs agents to change frames: editors only */}
@@ -287,8 +293,13 @@ const RECENT_SHOWN = 3
 function RecentTasks() {
   const tasks = useStore((s) => s.tasks)
   const [all, setAll] = useState(false)
-  /* unclaimed board cards have no agent yet, so they are not activity */
-  const claimed = useMemo(() => tasks.filter((t) => t.agentName), [tasks])
+  const runs = useStore((s) => s.runs)
+  /* unclaimed board cards have no agent yet, so they are not activity; one
+     that waits on the person has its place above (WaitingRuns) */
+  const claimed = useMemo(() => {
+    const waiting = cardsWaiting(runs)
+    return tasks.filter((t) => t.agentName && !waiting.has(t.id))
+  }, [tasks, runs])
   const working = useMemo(() => claimed.filter((t) => !t.endedAt && !t.failedAt), [claimed])
   const finished = useMemo(() => claimed.filter((t) => t.endedAt || t.failedAt), [claimed])
   const t = useT()

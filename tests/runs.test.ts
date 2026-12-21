@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import {
+  RUN_KINDS,
   RUN_STATES,
   RUN_TRANSITIONS,
   canTransition,
   describeStep,
   firstGap,
   fromRunEffort,
+  isDecidable,
+  isReviewed,
+  isWorkOver,
   mergeRunEvents,
+  openAsk,
   outsideAgent,
+  questionChoices,
+  reviewOutcome,
   runSteps,
   runText,
   toRunEffort,
@@ -124,6 +131,57 @@ describe('the state machine', () => {
     expect(stopped.run).toMatchObject({ state: 'stopped', endedAt: 5 })
     expect(stopped.run.error).toBeUndefined()
     expect(stopped.event.payload).toEqual({ from: 'running', to: 'stopped', by: 'Bob', reason: 'Stopped by Bob.' })
+  })
+})
+
+describe('a run waiting for its review', () => {
+  it('counts as ended when it starts to wait, and the decisions do not move that', () => {
+    const waiting = transition(run('running', { startedAt: 2 }), 'needs_review', 5)!.run
+    expect(waiting).toMatchObject({ state: 'needs_review', endedAt: 5 })
+    const settled = transition(waiting, 'done', 900, { by: 'Ann', outcome: 'mixed' })!
+    expect(settled.run).toMatchObject({ state: 'done', endedAt: 5, outcome: 'mixed' })
+    expect(settled.event.payload).toMatchObject({ from: 'needs_review', to: 'done', by: 'Ann' })
+  })
+
+  it('names the kinds that wait, the states that decide and the ones whose work is over', () => {
+    expect(RUN_KINDS.filter(isReviewed)).toEqual(['chat', 'task'])
+    expect(RUN_STATES.filter(isDecidable)).toEqual(['needs_review', 'failed', 'stopped'])
+    expect(RUN_STATES.filter(isWorkOver)).toEqual(['needs_review', 'done', 'failed', 'stopped'])
+  })
+
+  it('sums the decisions up', () => {
+    expect(reviewOutcome(['kept', 'kept'])).toBe('kept')
+    expect(reviewOutcome(['reverted'])).toBe('reverted')
+    expect(reviewOutcome(['kept', 'reverted'])).toBe('mixed')
+    expect(reviewOutcome([])).toBeUndefined()
+  })
+})
+
+describe('what a run asks', () => {
+  it('keeps 2 to 4 distinct options, and a suggestion only when it is one of them', () => {
+    expect(
+      questionChoices({ options: ['Light', ' Dark ', 'Dark'], suggested: 'Dark', why: ' It  suits\nthe brand. ' }),
+    ).toEqual({
+      options: ['Light', 'Dark'],
+      suggested: 'Dark',
+      why: 'It suits the brand.',
+    })
+    expect(questionChoices({ options: ['1', '2', '3', '4', '5'], suggested: '5' })).toEqual({
+      options: ['1', '2', '3', '4'],
+    })
+    expect(questionChoices({ options: ['Only one'], suggested: 'Only one' })).toEqual({})
+    expect(questionChoices({ options: 'Light or dark', why: 3 })).toEqual({})
+  })
+
+  it('leaves the last question or plan open until an answer follows it', () => {
+    const at = (seq: number) => ({ runId: 'run_1', seq, at: seq })
+    const question: RunEvent = { ...at(1), type: 'question', payload: { id: 'q_1', text: 'Light or dark?' } }
+    const answer: RunEvent = { ...at(2), type: 'answer', payload: { text: 'Dark', questionId: 'q_1' } }
+    const plan: RunEvent = { ...at(3), type: 'plan', payload: { summary: 'Three screens', screens: ['Home'] } }
+    expect(openAsk([])).toBeUndefined()
+    expect(openAsk([question])).toEqual({ type: 'question', payload: question.payload })
+    expect(openAsk([question, answer])).toBeUndefined()
+    expect(openAsk([question, answer, plan])).toMatchObject({ type: 'plan' })
   })
 })
 

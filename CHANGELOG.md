@@ -9,6 +9,19 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The agent now waits for you instead of guessing or giving up. When a card or an Ask request
+  needs a decision, it asks, often with a few answers to pick from, and goes on with the same
+  request once you answer, in its thread or with one press. A card that is too vague gets a
+  question, no longer an error. A proposed plan waits the same way: Go design, Cancel, or say
+  what to change.
+- You decide what stays. When the agent has changed frames, the request waits for your review:
+  Keep or Revert each frame, or all of them. Revert puts a frame back as it was before, or
+  removes a new one, asks first if someone edited it since, and can be undone from the version
+  history. It works for cards finished by the agents you connect yourself too, and for what a
+  stopped or failed request left behind.
+- Ask, Agents opens on "Waiting for you": every question and review in one place.
+- Fix an Ask request that was still in the queue when the server restarted: it was never picked
+  up again.
 - Effort now does what it says on every model you connect: Low, Medium, High and Max
   reach each provider in its own terms, Max is the most a model offers, and a request
   with no choice runs at Medium. Before, a choice made for a request was ignored on an API

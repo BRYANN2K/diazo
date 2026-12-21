@@ -3,6 +3,8 @@ import { ModelAuthError, ModelUnavailableError, type AgentModel } from './agentM
 import type { TurnBlock } from './openaiAgent.ts'
 import { createAsset } from './assets.ts'
 import * as actions from './actions.ts'
+import * as runs from './runs.ts'
+import * as runFrames from './runFrames.ts'
 import { store } from './store.ts'
 import {
   fetchRepoBinary,
@@ -528,7 +530,9 @@ export async function runRepoCards(
               ? `Importing ${screen.title} from ${repo}`
               : `Sketching ${screen.title} from ${repo}`,
           )
-          await sketchScreen(canvasId, conn, screen, paths, model, actor)
+          await sketchScreen(canvasId, conn, screen, paths, model, actor, (frame) =>
+            noteCardFrame(card.id, actor, frame),
+          )
           markSynced(conn.id)
           actions.advanceCard(canvasId, card.id, actor)
         } catch (err) {
@@ -542,6 +546,15 @@ export async function runRepoCards(
     await Promise.all(Array.from({ length: Math.min(SKETCH_CONCURRENCY, queue.length) }, worker))
     console.log(`[github-recon] ${repo} done`)
   }
+}
+
+/** Two sketch cards run side by side under one execution, so the frame says
+ *  which card's run made it. */
+function noteCardFrame(cardId: string, actor: Actor, frame: Frame) {
+  const run = runs.runForTask(cardId)
+  if (!run) return
+  runs.touchFrame(run.id, frame.id, { name: frame.name, created: true })
+  runFrames.noteCreatedFor(run.id, actor.runId, frame)
 }
 
 /** Land one frame for a screen at the connection's next grid slot. */
@@ -571,10 +584,11 @@ async function sketchScreen(
   paths: string[],
   model: AgentModel,
   actor: Actor,
+  placed: (frame: Frame) => void,
 ): Promise<void> {
   if (screen.source === 'static') {
     const html = wrapRepoHtml(await fetchRepoFile(conn, screen.sourcePath), conn, screen)
-    placeRepoFrame(canvasId, conn, screen, html, PAGE_W, STATIC_H, actor)
+    placed(placeRepoFrame(canvasId, conn, screen, html, PAGE_W, STATIC_H, actor))
     return
   }
 
@@ -647,6 +661,7 @@ async function sketchScreen(
   const { html, height } = extractHtml((result?.content ?? []) as { type: string; text?: string }[])
   const withAssets = await resolveRepoAssets(conn, html, pathSet)
   let frame = placeRepoFrame(canvasId, conn, screen, wrapGeneratedHtml(withAssets, conn, screen), width, height, actor)
+  placed(frame)
 
   /* Doop's own doctrine: never ship without looking. Render the draft,
      show the model its own output, and let it fix what is visibly

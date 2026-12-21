@@ -30,6 +30,7 @@ export const editor: Catalog['editor'] = {
   tasksLabel: 'Tarefas dos agentes',
   taskStep: 'etapa {step} de {total}',
   taskReady: '{frame} · pronto para revisão',
+  taskAnswer: 'Responder',
   taskReview: 'Revisar',
   taskDone: 'Concluído',
   taskFailed: 'Falhou',

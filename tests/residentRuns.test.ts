@@ -105,7 +105,7 @@ async function settled(runId: string, state: Run['state']) {
 }
 
 describe('a board card is a run', () => {
-  it('goes queued, running, through its steps and words, to done, written and broadcast in order', async () => {
+  it('goes queued, running, through its steps and words, to its review, written and broadcast in order', async () => {
     const model = scripted([
       (req) => ({
         content: [
@@ -132,9 +132,9 @@ describe('a board card is a run', () => {
       title: 'Make the hero friendlier',
       owner: { userId: 'ann', name: 'Ann' },
     })
-    await settled(run.id, 'done')
+    await settled(run.id, 'needs_review')
 
-    expect(statesOf(run.id)).toEqual(['queued', 'running', 'done'])
+    expect(statesOf(run.id)).toEqual(['queued', 'running', 'needs_review'])
     const events = eventsOf(run.id)
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
     expect(events.map((e) => e.type)).toEqual([
@@ -147,7 +147,7 @@ describe('a board card is a run', () => {
       'frame_touched',
       'text',
       'usage',
-      'state', // done
+      'state', // needs_review
     ])
     const step = events.find((e) => e.type === 'step_start')
     expect(step?.payload).toMatchObject({ tool: 'edit_frame_html', summary: 'Edit Hero', frameId })
@@ -159,7 +159,7 @@ describe('a board card is a run', () => {
 
     /* the row: what ran it, what it cost in tokens, what it touched */
     expect(runs.getRun(run.id)).toMatchObject({
-      state: 'done',
+      state: 'needs_review',
       provider: 'anthropic-key',
       model: 'scripted-1',
       tokensIn: 240,
@@ -172,7 +172,7 @@ describe('a board card is a run', () => {
     expect(savedEvents.filter((e) => e.runId === run.id)).toEqual(events)
     const rowsBroadcast = runMessages().flatMap((m) => (m.type === 'run' ? [m.run.state] : []))
     expect(savedRuns.map((r) => r.state)).toEqual(rowsBroadcast)
-    expect(savedRuns.at(-1)?.state).toBe('done')
+    expect(savedRuns.at(-1)?.state).toBe('needs_review')
   })
 
   it('coalesces streamed text into one event per ~100 ms', async () => {
@@ -244,6 +244,123 @@ describe('a board card is a run', () => {
   })
 })
 
+describe('a card that ends on a question', () => {
+  const words =
+    (text: string): Turn =>
+    () => ({
+      content: text ? [{ type: 'text', text }] : [],
+      stop_reason: 'end_turn',
+      usage: USAGE,
+    })
+  const calls =
+    (name: string, input: Record<string, unknown>): Turn =>
+    () => ({
+      content: [{ type: 'tool_use', id: `call_${name}`, name, input }],
+      stop_reason: 'tool_use',
+      usage: USAGE,
+    })
+  const queue = (title: string) => {
+    const card = actions.addQueuedCard(canvasId, title, 'Ann', undefined, [], 'ann')!
+    return { card, run: runs.runForTask(card.id)! }
+  }
+  const questionsOf = (runId: string) => eventsOf(runId).flatMap((e) => (e.type === 'question' ? [e.payload.text] : []))
+  const Ann = { name: 'Ann', userId: 'ann' }
+
+  it('waits with its words when it changed nothing, on a desktop harness as in the loop', async () => {
+    const runHarness = vi.fn(async () => ({ success: true, text: 'What should I build?' }))
+    mocks.pickModel.mockResolvedValue({ ...scripted([]), provider: 'claude-local', runHarness })
+    const { card, run } = queue('test')
+    await settled(run.id, 'needs_input')
+    expect(questionsOf(run.id)).toEqual(['What should I build?'])
+    expect(eventsOf(run.id).some((e) => e.type === 'error')).toBe(false)
+    expect(runHarness.mock.calls[0]).toMatchObject([
+      { tools: expect.arrayContaining([expect.objectContaining({ name: 'ask_question' })]) },
+    ])
+    /* its agent goes quiet meanwhile, and long after: the card still waits */
+    actions.endAgentTasks(canvasId, 'Diazo')
+    for (let i = 0; i < 130; i++) actions.setAgentStatus(canvasId, actions.resolveActor({ name: 'Codex' }), `step ${i}`)
+    expect(actions.getTasks(canvasId).length).toBeLessThan(110)
+    expect(actions.tasksAtWork(canvasId).map((task) => task.id)).not.toContain(card.id)
+    expect(actions.cardQuestion(card)).toBe('What should I build?')
+    expect(actions.queuedCards(canvasId)).toEqual([])
+    mocks.pickModel.mockResolvedValue(null)
+    expect(actions.answerRun(run.id, { text: 'A pricing page' }, Ann)?.run).toMatchObject({
+      id: run.id,
+      state: 'queued',
+      attempt: 1,
+    })
+    expect(actions.queuedCards(canvasId).map((queued) => queued.run.id)).toEqual([run.id])
+  })
+
+  it('keeps the first words when the reminder to change something gets none', async () => {
+    mocks.pickModel.mockResolvedValue(scripted([words('Which page do you mean?'), words('')]))
+    const { run } = queue('Fix it')
+    await settled(run.id, 'needs_input')
+    expect(questionsOf(run.id)).toEqual(['Which page do you mean?'])
+  })
+
+  it('still fails when it changed nothing and said nothing', async () => {
+    mocks.pickModel.mockResolvedValue(scripted([words(''), words('')]))
+    const { run } = queue('test')
+    await settled(run.id, 'failed')
+    expect(runs.getRun(run.id)?.error).toMatch(/finished without changing a frame/)
+  })
+
+  it('ends its turn on the tool, and stops or starts over like any card', async () => {
+    const model = scripted([calls('ask_question', { question: 'Home or pricing?' })])
+    mocks.pickModel.mockResolvedValue(model)
+    const { card, run } = queue('Design a page')
+    await settled(run.id, 'needs_input')
+    expect(model.run).toHaveBeenCalledTimes(1)
+    actions.stopCard(canvasId, card.id, 'Bob')
+    expect(runs.getRun(run.id)?.state).toBe('stopped')
+    expect(actions.answerRun(run.id, { text: 'Home' }, Ann)).toBeUndefined()
+    mocks.pickModel.mockResolvedValue(null)
+    actions.retryCard(canvasId, card.id, 'Bob')
+    expect(runs.getRun(run.id)).toMatchObject({ state: 'queued', attempt: 2 })
+  })
+
+  it('asks about one card and goes on with the other', async () => {
+    /* both are in the queue before any model can take them, so one run serves them */
+    mocks.pickModel.mockResolvedValue(null)
+    const [vague, clear] = [queue('test'), queue('Say Bonjour on Hero')]
+    const model = scripted([
+      calls('ask_question', { question: 'Test what?' }),
+      calls('ask_question', { question: 'Test what?', card_id: vague.card.id }),
+      calls('edit_frame_html', { frame_id: frameId, find: 'Hello', replace: 'Bonjour' }),
+      words('Hero now says Bonjour.'),
+    ])
+    mocks.pickModel.mockResolvedValue(model)
+    const { onFeedback } = await import('../server/resident.ts')
+    onFeedback(canvasId)
+    await settled(clear.run.id, 'needs_review')
+    expect(runs.getRun(vague.run.id)?.state).toBe('needs_input')
+    expect(questionsOf(vague.run.id)).toEqual(['Test what?'])
+    expect(questionsOf(clear.run.id)).toEqual([])
+  })
+
+  it.each(['duel', 'automation'] as const)('a %s card has nobody to ask: it fails as before', async (kind) => {
+    const model = scripted([words('What should I build?'), words('What should I build?')])
+    const card = {
+      id: `card-${kind}`,
+      agentName: '',
+      color: '#111',
+      status: 'test',
+      startedAt: Date.now(),
+      queuedBy: 'Ann',
+      queuedByUserId: 'ann',
+    }
+    mocks.pickModel.mockResolvedValue(model)
+    actions.publishQueuedCard(canvasId, card, kind)
+    const { onFeedback } = await import('../server/resident.ts')
+    onFeedback(canvasId)
+    const run = runs.runForTask(card.id)!
+    await settled(run.id, 'failed')
+    expect(questionsOf(run.id)).toEqual([])
+    expect(JSON.stringify(model.run.mock.calls[0]?.[0].tools)).not.toContain('ask_question')
+  })
+})
+
 describe('a chat ask is a run', () => {
   const ask = (text: string) =>
     actions.postChatMessage(canvasId, { from: 'Ann', fromUserId: 'ann', text, askAgent: true })!
@@ -273,31 +390,98 @@ describe('a chat ask is a run', () => {
     expect(savedEvents.filter((e) => e.runId === run.id)).toEqual(eventsOf(run.id))
   })
 
-  it('waits on the person after a question, and settles when they answer in the thread', async () => {
-    mocks.pickModel.mockResolvedValue(
-      scripted([
-        () => ({
-          content: [{ type: 'tool_use', id: 'tu_q', name: 'ask_in_chat', input: { question: 'Dark or light?' } }],
-          stop_reason: 'tool_use',
-          usage: USAGE,
-        }),
-      ]),
-    )
+  /** The model asks this, then says the words it is given once answered. */
+  const asksThenSays = (input: Record<string, unknown>, words: string) =>
+    scripted([
+      () => ({
+        content: [{ type: 'tool_use', id: 'tu_q', name: 'ask_in_chat', input }],
+        stop_reason: 'tool_use',
+        usage: USAGE,
+      }),
+      (req) => ({ content: [say(req, words)], stop_reason: 'end_turn', usage: USAGE }),
+    ])
+
+  const reply = (text: string, threadId: string, as: { askAgent?: boolean } = { askAgent: true }) =>
+    actions.postChatMessage(canvasId, { from: 'Ann', fromUserId: 'ann', text, threadId, ...as })!
+
+  it('waits on the person after a question, and carries on when they answer in the thread', async () => {
+    const model = asksThenSays({ question: 'Dark or light?' }, 'Dark it is.')
+    mocks.pickModel.mockResolvedValue(model)
     const message = ask('Design a pricing page')
     const run = runs.runForChat(message.id)!
     await settled(run.id, 'needs_input')
-    expect(eventsOf(run.id).find((e) => e.type === 'question')?.payload).toEqual({ text: 'Dark or light?' })
-    /* the reply is a new ask with its own run; this one gets the answer */
-    mocks.pickModel.mockResolvedValue(null)
-    actions.postChatMessage(canvasId, {
-      from: 'Ann',
-      fromUserId: 'ann',
+    const asked = eventsOf(run.id).find((e) => e.type === 'question')
+    const line = actions.getChat(canvasId).find((m) => m.agent)!
+    expect(asked?.payload).toEqual({ id: expect.any(String), text: 'Dark or light?', messageId: line.id })
+
+    const answer = reply('Dark', message.id)
+    expect(answer.forAgent).toBeUndefined()
+    await settled(run.id, 'done')
+    expect(statesOf(run.id)).toEqual(['queued', 'running', 'needs_input', 'queued', 'running', 'done'])
+    expect(runs.getRun(run.id)?.attempt).toBe(1)
+    expect(runs.canvasRuns(canvasId)).toHaveLength(1)
+    expect(eventsOf(run.id).find((e) => e.type === 'answer')?.payload).toEqual({
       text: 'Dark',
-      threadId: message.id,
-      askAgent: true,
+      questionId: (asked!.payload as { id: string }).id,
+      by: 'Ann',
+      messageId: answer.id,
     })
-    expect(runs.getRun(run.id)?.state).toBe('done')
-    expect(eventsOf(run.id).find((e) => e.type === 'answer')?.payload).toMatchObject({ text: 'Dark', by: 'Ann' })
+    const kickoff = JSON.stringify(model.run.mock.calls[1]?.[0].messages[0])
+    expect(kickoff).toContain('You asked: \\"Dark or light?\\"')
+    expect(kickoff).toContain('Ann answered: \\"Dark\\"')
+  })
+
+  it('offers the options it was given, and drops a suggestion that is not one of them', async () => {
+    mocks.pickModel.mockResolvedValue(
+      asksThenSays(
+        { question: 'Which theme?', options: ['Dark', ' Light ', 'Dark'], suggested: 'Blue', why: 'Both fit.' },
+        'Fine.',
+      ),
+    )
+    const run = runs.runForChat(ask('Design a pricing page').id)!
+    await settled(run.id, 'needs_input')
+    expect(eventsOf(run.id).find((e) => e.type === 'question')?.payload).toMatchObject({
+      options: ['Dark', 'Light'],
+      why: 'Both fit.',
+    })
+    expect(eventsOf(run.id).find((e) => e.type === 'question')?.payload).not.toHaveProperty('suggested')
+  })
+
+  it('keeps waiting through a line that is no answer: a commenter’s, or one for another agent', async () => {
+    mocks.pickModel.mockResolvedValue(asksThenSays({ question: 'Dark or light?' }, 'Fine.'))
+    const message = ask('Design a pricing page')
+    const run = runs.runForChat(message.id)!
+    await settled(run.id, 'needs_input')
+    mocks.pickModel.mockResolvedValue(null)
+    reply('I like dark', message.id, {})
+    const other = reply('@UX Lead what do you think?', message.id)
+    expect(other).toMatchObject({ forAgent: true, targetAgent: 'UX Lead' })
+    expect(runs.runForChat(other.id)?.id).not.toBe(run.id)
+    expect(runs.getRun(run.id)?.state).toBe('needs_input')
+  })
+
+  it('stops while it waits, and Retry asks again', async () => {
+    mocks.pickModel.mockResolvedValue(asksThenSays({ question: 'Dark or light?' }, 'Fine.'))
+    const message = ask('Design a pricing page')
+    const run = runs.runForChat(message.id)!
+    await settled(run.id, 'needs_input')
+    expect(actions.stopChatAsk(message.id, 'Bob')).toMatchObject({ failureReason: 'Stopped by Bob.' })
+    expect(runs.getRun(run.id)?.state).toBe('stopped')
+    expect(actions.answerRun(run.id, { text: 'Dark' }, { name: 'Ann', userId: 'ann' })).toBeUndefined()
+    expect(actions.retryChatAsk(message.id)).toBeDefined()
+    await settled(run.id, 'done')
+    expect(runs.getRun(run.id)?.attempt).toBe(2)
+  })
+
+  it('keeps an ask it waits on in the log, however long the conversation goes on', async () => {
+    mocks.pickModel.mockResolvedValue(asksThenSays({ question: 'Dark or light?' }, 'Fine.'))
+    const message = ask('Design a pricing page')
+    const run = runs.runForChat(message.id)!
+    await settled(run.id, 'needs_input')
+    for (let i = 0; i < 260; i++) actions.postChatMessage(canvasId, { from: 'Bob', text: `line ${i}` })
+    expect(actions.getChat(canvasId).length).toBeLessThan(210)
+    expect(actions.answerRun(run.id, { text: 'Dark' }, { name: 'Ann', userId: 'ann' })).toBeDefined()
+    await settled(run.id, 'done')
   })
 
   it('ends `stopped` on Stop, aborting the model call', async () => {

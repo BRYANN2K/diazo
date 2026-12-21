@@ -101,6 +101,9 @@ Code: `dpk_…`.
 **Run.** One execution of an agent task, recorded with its tokens, time, cost and the frame versions it wrote.
 Code: `agent_runs`.
 
+**Run review.** The person's Keep or Revert on each frame a run created or changed. The last one ends the run with an **outcome**: kept, reverted or mixed. Not the frame's status, and not a review sent with Fix, Keep and Idea marks.
+Code: `run_frames`, `needs_review`.
+
 **Run replay.** The timeline of one run with each frame before and after, and a one-step rollback.
 
 **Duel.** One brief sent to two or three runner picks at once, each designing into its own sibling frame, compared side by side.

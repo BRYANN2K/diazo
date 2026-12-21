@@ -8,6 +8,7 @@ import { timeAgo } from '../../lib/time'
 import { formatClock, reportLimit } from '../../lib/agentUi'
 import { useT } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
+import { cardsWaiting } from '../../lib/runs'
 import { JellyGlyph } from '../abyss/JellyGlyph'
 import { Button } from '../ui/button'
 import { Pressable } from '../ui/pressable'
@@ -18,8 +19,8 @@ import { CheckIcon, ClockIcon, XIcon } from '../ui/icons'
    card per task that needs a look, two at most, then "n more", which opens
    the whole list in Ask. A card is one line of title and one of meta, its
    state as a small glyph, and one quiet action: working (the jelly, step x of
-   y, the time, Stop), ready for review (Review), done (dismiss), or failed
-   (Retry). Done cards leave on their own after a while; a failed one stays
+   y, the time, Stop), waiting on an answer (Answer), ready for review
+   (Review), done (dismiss), or failed (Retry). Done cards leave on their own after a while; a failed one stays
    until it is dismissed. */
 
 /** cards shown before "n more" */
@@ -31,29 +32,38 @@ const REVIEW_FOR_MS = 60 * 60_000
 /** a failure keeps its card this long, unless dismissed */
 const FAILED_FOR_MS = 60 * 60_000
 
-export type TaskCardKind = 'working' | 'review' | 'done' | 'failed'
+export type TaskCardKind = 'working' | 'question' | 'review' | 'done' | 'failed'
 
 export interface TaskCard {
   task: AgentTask
   kind: TaskCardKind
   frameId?: string
   frameName?: string
+  /** its run waits on the person: Ask holds what to answer or decide */
+  waits?: boolean
 }
 
 type State = ReturnType<typeof useStore.getState>
 
-/** The cards the stack would show, most pressing first: working, then ready
- *  for review, then failed, then done; one card per frame for the finished. */
+/** The cards the stack would show, most pressing first: a question, then
+ *  working, then ready for review, then failed, then done; one card per frame
+ *  for the finished. */
 export function taskCards(s: State, now: number, dismissed: ReadonlySet<string> = new Set()): TaskCard[] {
   const frames = s.canvas?.frames ?? []
   const cards: TaskCard[] = []
   const seenFrames = new Set<string>()
+  const waiting = cardsWaiting(s.runs)
   /* the store keeps the newest task first */
   for (const task of s.tasks) {
     if (!task.agentName || dismissed.has(task.id)) continue
     const frameId = taskFrameId(task, s)
     const frame = frameId ? frames.find((f) => f.id === frameId) : undefined
     const base = { task, frameId, frameName: frame?.name }
+    const run = waiting.get(task.id)
+    if (run?.state === 'needs_input') {
+      cards.push({ ...base, kind: 'question', waits: true })
+      continue
+    }
     if (!task.endedAt && !task.failedAt) {
       cards.push({ ...base, kind: 'working' })
       continue
@@ -65,11 +75,12 @@ export function taskCards(s: State, now: number, dismissed: ReadonlySet<string> 
       continue
     }
     const ended = task.endedAt ?? now
-    if (frame && approvalCategory(frame.approval) === 'review' && now - ended < REVIEW_FOR_MS)
+    if (run && now - ended < REVIEW_FOR_MS) cards.push({ ...base, kind: 'review', waits: true })
+    else if (frame && approvalCategory(frame.approval) === 'review' && now - ended < REVIEW_FOR_MS)
       cards.push({ ...base, kind: 'review' })
     else if (now - ended < DONE_FOR_MS) cards.push({ ...base, kind: 'done' })
   }
-  const rank: Record<TaskCardKind, number> = { working: 0, review: 1, failed: 2, done: 3 }
+  const rank: Record<TaskCardKind, number> = { question: 0, working: 1, review: 2, failed: 3, done: 4 }
   return cards.sort((a, b) => rank[a.kind] - rank[b.kind])
 }
 
@@ -98,10 +109,11 @@ export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void
   const canvas = useStore((s) => s.canvas)
   const presences = useStore((s) => s.presences)
   const streams = useStore((s) => s.streams)
+  const runs = useStore((s) => s.runs)
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
   const running = tasks.some((task) => task.agentName && !task.endedAt && !task.failedAt)
   const now = useNow(running)
-  const cards = taskCards({ ...useStore.getState(), tasks, canvas, presences, streams }, now, dismissed)
+  const cards = taskCards({ ...useStore.getState(), tasks, canvas, presences, streams, runs }, now, dismissed)
   if (!cards.length) return null
   const shown = cards.slice(0, SHOWN)
   const more = cards.length - shown.length
@@ -131,13 +143,30 @@ export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void
         </Pressable>
       )}
       {shown.map((card) => (
-        <TaskCardView key={card.task.id} card={card} now={now} onDismiss={() => dismiss(card.task.id)} />
+        <TaskCardView
+          key={card.task.id}
+          card={card}
+          now={now}
+          onDismiss={() => dismiss(card.task.id)}
+          onOpen={onShowAll}
+        />
       ))}
     </section>
   )
 }
 
-function TaskCardView({ card, now, onDismiss }: { card: TaskCard; now: number; onDismiss: () => void }) {
+function TaskCardView({
+  card,
+  now,
+  onDismiss,
+  onOpen,
+}: {
+  card: TaskCard
+  now: number
+  onDismiss: () => void
+  /** opens Ask, where what the card waits on is answered or decided */
+  onOpen: () => void
+}) {
   const t = useT()
   const canvasId = useStore((s) => s.canvas?.id)
   const canEdit = useStore(canEditOpenCanvas)
@@ -184,6 +213,22 @@ function TaskCardView({ card, now, onDismiss }: { card: TaskCard; now: number; o
           {t('editor.taskStop')}
         </Button>
       )
+  } else if (kind === 'question') {
+    tile = <span aria-hidden className="size-2 rounded-pill bg-warn" />
+    if (owned)
+      action = (
+        <Button
+          variant="bare"
+          size="sm"
+          className={cn(quiet, 'bg-well text-action-ink hover:bg-well hover:text-action-ink')}
+          onClick={(e) => {
+            e.stopPropagation()
+            onOpen()
+          }}
+        >
+          {t('editor.taskAnswer')}
+        </Button>
+      )
   } else if (kind === 'review') {
     tile = <span aria-hidden className="size-2 rounded-pill bg-signal shadow-[0_0_0_3px_var(--signal-wash)]" />
     action = (
@@ -194,6 +239,7 @@ function TaskCardView({ card, now, onDismiss }: { card: TaskCard; now: number; o
         onClick={(e) => {
           e.stopPropagation()
           goToFrame(frameId)
+          if (card.waits) onOpen()
         }}
       >
         {t('editor.taskReview')}
@@ -238,7 +284,13 @@ function TaskCardView({ card, now, onDismiss }: { card: TaskCard; now: number; o
             {title}
           </b>
           <span data-task-meta="" className="truncate text-meta text-ink-2 tabular-nums">
-            {kind === 'done' ? `${t('editor.taskDone')} · ` : kind === 'failed' ? `${t('editor.taskFailed')} · ` : ''}
+            {kind === 'done'
+              ? `${t('editor.taskDone')} · `
+              : kind === 'failed'
+                ? `${t('editor.taskFailed')} · `
+                : kind === 'question'
+                  ? `${t('panels.runNeedsInput')} · `
+                  : ''}
             {meta.join(' · ')}
           </span>
         </span>
