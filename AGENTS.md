@@ -48,7 +48,7 @@ Before a commit: `bun run typecheck && bun run lint && bun run test`, plus `bun 
 ## Conventions
 
 - Code, commits and technical docs in English. Short sentences, one idea each.
-- TypeScript 5.9 strict, React 18, Express 4, drizzle on Postgres 16, Tauri 2 (Rust) for the desktop shell, Bun as package manager and script runner, Node and `tsx` as the server runtime.
+- TypeScript 5.9 strict, React 19, Express 4, drizzle on Postgres 16, Tauri 2 (Rust) for the desktop shell, Bun as package manager and script runner, Node and `tsx` as the server runtime.
 - Screens compose `src/components/ui`; type sizes, radii, weights and colours come from the named tokens in `docs/DESIGN.md` (ESLint enforces it).
 - `process.env` is read only in `server/env.ts`.
 - A new fork feature gets a line in [docs/FEATURES.md](docs/FEATURES.md) and, if user-visible, in the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md).

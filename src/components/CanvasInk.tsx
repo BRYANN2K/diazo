@@ -133,7 +133,7 @@ async function saveMark(pending: Pending): Promise<MarkComment | null> {
   return isMark(mark) ? mark : null
 }
 
-export function useMarkTool(stage: RefObject<HTMLDivElement>) {
+export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   const [pending, renderPending] = useState<Pending | null>(null)
   const pendingRef = useRef<Pending | null>(null)
   /* marks finished and on their way to the server: still drawn meanwhile */
