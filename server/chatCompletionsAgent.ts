@@ -13,6 +13,7 @@ import {
 import type { StopReason, TurnBlock, TurnRequest, TurnResult } from './openaiAgent.ts'
 import type { CustomTokenParam } from '../shared/customProvider.ts'
 import { fromChatCompletionsUsage } from '../shared/usage.ts'
+import type { EffortLevel } from '../shared/effort.ts'
 
 /**
  * Runs one Doop Agent turn against an OpenAI-compatible Chat Completions
@@ -70,6 +71,12 @@ export interface ChatCompletionsConfig {
   echoReasoning?: boolean
   /** the field the output budget goes in; `max_tokens` when unset */
   tokenParam?: CustomTokenParam
+  /** how hard the model thinks, in its provider's own word (shared/effort.ts);
+   *  unset sends nothing, for a model with no effort control */
+  effort?: EffortLevel
+  /** the field the effort goes in: `reasoning_effort` when unset, or
+   *  OpenRouter's `reasoning: { effort }` */
+  effortParam?: 'reasoning_effort' | 'reasoning'
   /** true = ask for OpenRouter's usage accounting, which adds the billed cost */
   usageAccounting?: boolean
   /** the transport for the request; the global fetch when unset */
@@ -84,6 +91,7 @@ export function openrouterConfig(apiKey: string, model: string, vision: boolean)
     model,
     label: 'OpenRouter',
     vision,
+    effortParam: 'reasoning',
     usageAccounting: true,
   }
 }
@@ -320,6 +328,11 @@ function fromCompletion(body: CompletionBody, label: string, model = ''): TurnRe
 /* transport                                                        */
 /* ---------------------------------------------------------------- */
 
+function effortField({ effort, effortParam }: ChatCompletionsConfig) {
+  if (!effort) return {}
+  return effortParam === 'reasoning' ? { reasoning: { effort } } : { reasoning_effort: effort }
+}
+
 export async function runChatCompletionsTurn(config: ChatCompletionsConfig, req: TurnRequest): Promise<TurnResult> {
   const send = config.fetch ?? fetch
   /* the built-in providers stream when the run follows the text live; a
@@ -338,6 +351,7 @@ export async function runChatCompletionsTurn(config: ChatCompletionsConfig, req:
       tools: toTools(req.tools),
       tool_choice: 'auto',
       [config.tokenParam ?? 'max_tokens']: req.maxTokens,
+      ...effortField(config),
       ...(config.usageAccounting ? { usage: { include: true } } : {}),
       ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),

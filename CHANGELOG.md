@@ -9,6 +9,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Effort now does what it says on every model you connect: Low, Medium, High and Max
+  reach each provider in its own terms, Max is the most a model offers, and a request
+  with no choice runs at Medium. Before, a choice made for a request was ignored on an API
+  key other than OpenAI's. Each run records the effort its model really used, or none for a
+  model that has no such setting. Both sides of a model duel run at the same effort, so the
+  same model can no longer be picked twice.
+- What a run cost is shown to people who can edit the canvas, no longer to everyone who can
+  view it.
 - The `diazo` command reads an id that starts with "-" (about one in 64) as an id: `diazo link`,
   `pull`, `open` and `--canvas`/`--frame` no longer fail on it with an unknown option.
 - Agent work survives a restart: a card or an Ask request the agent was working on when the

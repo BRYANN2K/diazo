@@ -5,25 +5,34 @@ import { readConnections, usableAccount, type Connections } from './agentDefault
 import { geminiCloudRuns, geminiCloudWorkerFor } from './geminiCloudRuns.ts'
 import { localAgentRuns, type LocalHarnessRequest } from './localAgentRuns.ts'
 import { isClaudeEffort, isClaudeModel, type LocalAgentResult } from '../shared/localAgent.ts'
+import { effortLevels, isEffortLevel, outputBudget, resolveEffort, type EffortLevel } from '../shared/effort.ts'
+import type { RunEffort } from '../shared/runs.ts'
 import type { RunnerPick } from '../shared/agentRunner.ts'
 import {
   ACP_AGENT_NAMES,
   acpAgentOf,
   acpRunArgs,
-  isAcpEffort,
+  acpRunEffort,
   isAcpModel,
   isAcpRunnerProvider,
   type AcpRunnerProvider,
 } from '../shared/acpAgent.ts'
 import { fromAnthropicUsage, type TokenUsage } from '../shared/usage.ts'
 import Anthropic from '@anthropic-ai/sdk'
-import { withFreshToken, accountModelFor, accountVisionFor, accountWithPick, customModelFor } from './modelAccounts.ts'
+import {
+  withFreshToken,
+  accountEffortFor,
+  accountModelFor,
+  accountVisionFor,
+  accountWithPick,
+  customModelFor,
+} from './modelAccounts.ts'
 import type { AccountKind, BuiltinAccountKind, ModelAccount } from './modelAccounts.ts'
 import { customProviderFetch } from './customProviderFetch.ts'
 import { envHeaderNames, resolvedHeaders } from './anthropicHeaders.ts'
 import { personAnthropicClient } from './personAnthropicClient.ts'
 import { isCustomProviderKind, type CustomModel, type CustomProviderConfig } from '../shared/customProvider.ts'
-import { ModelAuthError, ModelUnavailableError, effortFor, runAzureTurn, runOpenAiTurn } from './openaiAgent.ts'
+import { ModelAuthError, ModelUnavailableError, azureEffort, runAzureTurn, runOpenAiTurn } from './openaiAgent.ts'
 import type { StopReason, TurnBlock } from './openaiAgent.ts'
 import {
   IMAGE_OMITTED_NOTE,
@@ -86,6 +95,9 @@ export interface AgentModel {
   /** false = the model cannot see images and the run degrades to no visual
    *  review; absent means true (every pre-roster provider has vision) */
   vision?: boolean
+  /** the notch its turns really run at, which the run row records; unset for
+   *  a model with no effort control (shared/effort.ts) */
+  effort?: RunEffort
   runHarness?: (req: LocalHarnessRequest) => Promise<LocalAgentResult>
   run(req: AgentTurnRequest): Promise<AgentTurnResult>
 }
@@ -110,10 +122,12 @@ function anthropicTier(model: string = ANTHROPIC_MODEL): AgentModel | null {
   }
   if (!anthropic) anthropic = new Anthropic()
   const client = anthropic
+  const effort = resolveEffort(effortLevels('anthropic', model), undefined)
   return {
     provider: 'anthropic',
     label: `Diazo (${model})`,
-    run: (req) => runAnthropicTurn(client, model, req),
+    ...(effort ? { effort: effort.notch } : {}),
+    run: (req) => runAnthropicTurn(client, model, req, effort?.level),
   }
 }
 
@@ -128,11 +142,15 @@ function anthropicTier(model: string = ANTHROPIC_MODEL): AgentModel | null {
  * connection open for the whole generation, which proxies drop. Over SSE the
  * SDK's timeout only guards the wait for headers; the response itself stays
  * alive on the API's ping events until the message is complete.
+ *
+ * `effort` goes out as `output_config.effort`; a model with no effort control
+ * refuses the field, so it is left out for one.
  */
 export async function runAnthropicTurn(
   client: Anthropic,
   model: string,
   req: AgentTurnRequest,
+  effort?: EffortLevel,
 ): Promise<AgentTurnResult> {
   const stream = client.messages.stream(
     {
@@ -145,6 +163,7 @@ export async function runAnthropicTurn(
       })),
       tools: req.tools,
       messages: req.messages,
+      ...(isClaudeEffort(effort) ? { output_config: { effort } } : {}),
     },
     { signal: req.signal },
   )
@@ -177,9 +196,11 @@ function azureTier(): AgentModel | null {
     return null
   }
   const config = { endpoint, deployment, apiKey }
+  const effort = azureEffort()
   return {
     provider: 'azure',
     label: `Diazo (${deployment})`,
+    ...(effort ? { effort } : {}),
     async run(req) {
       try {
         return await runAzureTurn(config, {
@@ -287,9 +308,9 @@ const SDK_OWN_HEADERS: Record<string, string> = {
  * One turn on a custom provider's model, over the API type its person
  * picked. Every request goes through customProviderFetch (public addresses
  * only, DNS pinned, no redirects), and the output budget is held to what the
- * model was said to allow.
+ * model was said to allow. `effort` is one of the levels the model declares.
  */
-export function customTurn(target: CustomTarget, model: CustomModel): AgentModel['run'] {
+export function customTurn(target: CustomTarget, model: CustomModel, effort?: EffortLevel): AgentModel['run'] {
   const { config, apiKey, headers = {} } = target
   const budget = (req: AgentTurnRequest) => Math.min(req.maxTokens, model.maxOutputTokens ?? req.maxTokens)
   if (config.apiType === 'anthropic') {
@@ -322,11 +343,16 @@ export function customTurn(target: CustomTarget, model: CustomModel): AgentModel
     })
     return async (req) => {
       try {
-        return await runAnthropicTurn(client, model.id, {
-          ...req,
-          messages: model.vision ? req.messages : withoutImages(req.messages),
-          maxTokens: budget(req),
-        })
+        return await runAnthropicTurn(
+          client,
+          model.id,
+          {
+            ...req,
+            messages: model.vision ? req.messages : withoutImages(req.messages),
+            maxTokens: budget(req),
+          },
+          effort,
+        )
       } catch (error) {
         if (error instanceof Anthropic.APIError && (error.status === 401 || error.status === 403)) {
           throw new ModelAuthError(`${config.name} rejected the API key. Update it in Settings.`)
@@ -343,6 +369,7 @@ export function customTurn(target: CustomTarget, model: CustomModel): AgentModel
     vision: model.vision,
     ...(config.echoReasoning ? { echoReasoning: true } : {}),
     ...(config.tokenParam ? { tokenParam: config.tokenParam } : {}),
+    ...(effort ? { effort } : {}),
     fetch: customProviderFetch,
   }
   return (req) =>
@@ -382,11 +409,13 @@ function customModel(account: ModelAccount): AgentModel {
   const config = account.custom
   const model = customModelFor(account)
   if (!config || !model) throw new ModelConfigurationError('Add a model to this custom provider in Settings.')
+  const effort = accountEffortFor(account)
   return {
     provider: account.kind,
     label: `${config.name} (${model.id})`,
     userId: account.userId,
     vision: model.vision,
+    ...(effort ? { effort: effort.notch } : {}),
     run: customTurn(
       {
         config,
@@ -394,6 +423,7 @@ function customModel(account: ModelAccount): AgentModel {
         ...(account.headers ? { headers: account.headers } : {}),
       },
       model,
+      effort?.level,
     ),
   }
 }
@@ -402,6 +432,8 @@ function byoModel(account: ModelAccount): AgentModel {
   const kind = account.kind
   if (kind === 'elevenlabs-key') throw new ModelConfigurationError('Voice connections cannot run canvas tasks.')
   if (isCustomProviderKind(kind)) return customModel(account)
+  const effort = accountEffortFor(account)
+  const ran = effort ? { effort: effort.notch } : {}
   if (kind === 'anthropic-key') {
     if (!account.apiKey) throw new ModelAuthError('Reconnect your Claude API key in Settings.')
     const client = personAnthropicClient(account.apiKey)
@@ -410,9 +442,15 @@ function byoModel(account: ModelAccount): AgentModel {
       provider: account.kind,
       label: `Claude API (${model})`,
       userId: account.userId,
+      ...ran,
       async run(req) {
         try {
-          return await runAnthropicTurn(client, model, req)
+          return await runAnthropicTurn(
+            client,
+            model,
+            { ...req, maxTokens: outputBudget(req.maxTokens, effort?.notch) },
+            effort?.level,
+          )
         } catch (error) {
           if (
             error instanceof Anthropic.APIError &&
@@ -436,18 +474,22 @@ function byoModel(account: ModelAccount): AgentModel {
     if (!account.apiKey) throw new ModelAuthError(`Reconnect your ${BYO_LABELS[kind]} key in Settings.`)
     const model = accountModelFor(account)
     const vision = accountVisionFor(account)
-    const config = chatCompletionsConfig(account.apiKey, model, vision)
+    const config = {
+      ...chatCompletionsConfig(account.apiKey, model, vision),
+      ...(effort ? { effort: effort.level } : {}),
+    }
     return {
       provider: account.kind,
       label: `${BYO_LABELS[kind]} (${model})`,
       userId: account.userId,
       vision,
+      ...ran,
       run: (req) =>
         runChatCompletionsTurn(config, {
           system: joinSystem(req),
           tools: req.tools,
           messages: req.messages,
-          maxTokens: req.maxTokens,
+          maxTokens: outputBudget(req.maxTokens, effort?.notch),
           signal: req.signal,
           onText: req.onText,
         }),
@@ -455,8 +497,9 @@ function byoModel(account: ModelAccount): AgentModel {
   }
   return {
     provider: account.kind,
-    label: `${BYO_LABELS[kind]} (${accountModelFor(account)}, ${effortFor(account)} effort)`,
+    label: `${BYO_LABELS[kind]} (${accountModelFor(account)}${effort ? `, ${effort.level} effort` : ''})`,
     userId: account.userId,
+    ...ran,
     async run(req) {
       /* refreshed per turn, not per run: a long design run outlives an
          hour-long access token */
@@ -465,12 +508,17 @@ function byoModel(account: ModelAccount): AgentModel {
         system: joinSystem(req),
         tools: req.tools,
         messages: req.messages,
-        maxTokens: req.maxTokens,
+        maxTokens: outputBudget(req.maxTokens, effort?.notch),
         signal: req.signal,
         onText: req.onText,
       })
     },
   }
+}
+
+/** The effort a pick names, when it is a level anyone knows. */
+function pickedEffort(pick: RunnerPick | undefined): EffortLevel | undefined {
+  return isEffortLevel(pick?.effort) ? pick.effort : undefined
 }
 
 /**
@@ -485,7 +533,8 @@ function byoModel(account: ModelAccount): AgentModel {
  *
  * `pick` is what the card asked for (the composer's choice): one of the
  * person's connections — the Claude Plan on their desktop or one of their
- * model accounts — and the model and effort on it. Work without a pick (a
+ * model accounts — and the model and effort on it. The effort is fitted to
+ * what the model takes, and is Medium when nobody chose. Work without a pick (a
  * comment, an automation), or with one naming a connection that is gone or
  * switched off, runs on their default (agentDefaults.ts).
  */
@@ -522,14 +571,14 @@ export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<Ag
     /* the Plan never hands its work to another connection while the desktop is away */
     if (!localAgentRuns.online(payerId)) return null
     const plan = connections.plan
-    const run = {
-      model: own && isClaudeModel(own.model) ? own.model : plan.model,
-      effort: own && isClaudeEffort(own.effort) ? own.effort : plan.effort,
-    }
+    const model = own && isClaudeModel(own.model) ? own.model : plan.model
+    const effort = resolveEffort(effortLevels('claude-local', model), pickedEffort(own) ?? plan.effort)
+    const run = { model, ...(isClaudeEffort(effort?.level) ? { effort: effort.level } : {}) }
     return {
       provider: 'claude-local',
       label: `Claude CLI (${run.model}${run.effort ? `, ${run.effort} effort` : ''})`,
       userId: payerId,
+      ...(effort ? { effort: effort.notch } : {}),
       runHarness: (req) => localAgentRuns.start(payerId, run, req),
       run: () =>
         Promise.reject(
@@ -543,12 +592,15 @@ export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<Ag
     /* like the Plan: the work waits for this desktop rather than moving */
     if (!preference?.enabled || !localAgentRuns.online(payerId, Date.now(), agent)) return null
     const model = own && isAcpModel(own.model) ? own.model : preference.model
-    const effort = own && isAcpEffort(agent, own.effort) ? own.effort : preference.effort
-    const run = acpRunArgs(agent, model, effort, localAgentRuns.catalog(payerId, agent))
+    const asked = pickedEffort(own) ?? preference.effort
+    const catalog = localAgentRuns.catalog(payerId, agent)
+    const effort = acpRunEffort(agent, model, asked, catalog)
+    const run = acpRunArgs(agent, model, asked, catalog)
     return {
       provider,
       label: `${ACP_AGENT_NAMES[agent]} (${run.model}${run.effort ? `, ${run.effort} effort` : ''})`,
       userId: payerId,
+      ...(effort ? { effort: effort.notch } : {}),
       runHarness: (req) => localAgentRuns.start(payerId, { agent, ...run }, req),
       run: () =>
         Promise.reject(

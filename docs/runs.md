@@ -3,7 +3,7 @@
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
 the Ask chat or the task cards.
-Status: current (phase 4 of the agent runtime: the durable queue), updated 2026-12-21
+Status: current (phase 5 of the agent runtime: the runs list and who takes a card), updated 2026-12-21
 
 ## The model
 
@@ -13,8 +13,8 @@ automation step. A card or an ask has exactly one run; Retry reuses it with `att
 - Kinds: `chat`, `task`, `review`, `duel`, `automation`, `external` (an outside agent's own work).
 - States: `queued`, `running`, `needs_input`, `needs_review`, `done`, `failed`, `stopped`.
 - A run records who asked (`owner`), the agent, the frames it touched, the model as
-  `provider` + `model` id, the effort (`low`, `medium`, `high`, `max`; `xhigh` maps to `max`),
-  tokens in and out, the cost from the usage ledger, the error, and its timestamps.
+  `provider` + `model` id, the effort it really ran at (`low`, `medium`, `high`, `max`, or none; see
+  [effort.md](effort.md)), tokens in and out, the cost from the usage ledger, the error, and its timestamps.
 - Links back: `taskId` (the card), `chatMessageId` (the ask), `agentRunId` (the `agent_runs`
   ledger row, which is still written as before).
 
@@ -70,12 +70,59 @@ whole answer once at the end of the turn.
 - `GET /api/canvases/:id/runs` lists a canvas's recent runs; `GET /api/runs/:runId?after=<seq>`
   reads a run and a page of its events after `seq` (`nextAfter` when there is more). Both need
   view access to the canvas, like the chat and the task list.
+- What a run cost (`costUsd`, on the row and in `usage` events) is for editors, like
+  `GET /api/canvases/:id/usage`. `server/runCost.ts` takes it out of every REST answer and room
+  message for anyone else.
 - `POST /api/runs/:runId/stop` and `POST /api/chat/:messageId/stop` stop a run. Both need edit
   access, like a card's Stop.
 - The client (`src/lib/runs.ts`, `src/lib/runSync.ts`) merges events by `seq`. When it joins
   mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
   so nothing is shown twice or skipped. `RunTimeline` draws the steps, the streamed text and
   Stop in the Ask chat and in a task card's expanded row.
+
+## The runs list
+
+`GET /api/canvases/:id/run-list` (view access) answers one page, newest first
+(`server/runList.ts`, types in `shared/runList.ts`):
+
+- `filter`: `needs_me` (`needs_input`, `needs_review`), `working` (`queued`, `running`) or
+  `settled` (`done`, `failed`, `stopped`). `agent` and `kind` narrow it further. `limit` is 50 by
+  default, 200 at most.
+- `cursor`: the `nextCursor` of the page before. Pages are cut by (`created_at`, `id`), so a run
+  that opens while someone pages neither repeats nor hides another.
+- `counts`: how many runs each filter holds, for the agent and kind asked for.
+- `since` (a time in ms, the start of the person's day): adds `totals`, the canvas's runs opened
+  since then and, for editors, their cost.
+- `queuePosition` on a queued run: 1 for the next one. The Diazo Agent has one line for the whole
+  server, oldest first, so the number counts runs on other canvases and says nothing else about
+  them. A card left for outside agents has its place among this canvas's cards left for them. The
+  room does not send positions: read the list again when a run moves.
+
+Filters, counts and totals run in SQL. A run whose last change is not written yet is left out of
+the queries and taken from memory, so it counts once, as it is now. On 1,000 runs a page takes
+about 3 ms on an embedded database, 5 ms over HTTP.
+
+## Who takes a card
+
+A waiting card is for **anyone** by default: the Diazo Agent takes it at once unless an outside
+agent claims it first. A card can be left for an **outside** agent instead, any of them or one by
+name (`shared/cardRoute.ts`):
+
+- `POST /api/canvases/:id/cards` takes `route`, and `PATCH /api/canvases/:id/cards/:cardId/route`
+  changes it while the card waits: `{ "to": "any" }` or `{ "to": "outside", "agent": "Codex" }`.
+  Editors only. 409 when an agent already took the card.
+- The resident never takes an outside card, whether it was just queued, retried, handed back by an
+  agent that left, or reloaded after a restart: everything that picks its cards goes through
+  `waitsForResident` in `server/actions.ts`, and `claimNext` skips runs with a `route`.
+- `list_queued_cards` shows the cards left for the caller's `agent_name` first and says who each
+  is left for. `claim_card` refuses a card left for another name. Names are compared without case.
+  A name is what an agent calls itself: it sorts work, it does not protect it.
+- An outside card nobody takes stays in the queue. Nothing times it out.
+- A route change and a claim are each one synchronous step, so of two that race one wins and the
+  other is refused. A runner that leased the card's run meanwhile lets it go.
+- An outside card spends no resident task. Giving it back to anyone spends one; leaving a waiting
+  card outside gives its task back (`held_task`), as long as the resident has not started it.
+- Repository, drift and duel cards cannot be left for an outside agent.
 
 ## Outside agents
 
@@ -88,8 +135,8 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   first edit of each frame while the run is open is a `frame_touched` (the same path that feeds
   the task lines, `trackTaskFrame` and `autoTask` in `server/actions.ts`). `set_status("")` ends
   it `done`, so does its presence expiring.
-- **A board card.** `list_queued_cards` (view access) lists the queued prompt cards, oldest first,
-  with run id, title, who asked, attachments, scope, library references, page and pipeline.
+- **A board card.** `list_queued_cards` (view access) lists the queued prompt cards, oldest first
+  (those [left for it](#who-takes-a-card) before the others), with run id, title, who asked, attachments, scope, library references, page and pipeline.
   `claim_card` (edit access) takes one atomically: the card must still be queued and untaken. The
   card carries the agent's name, so the resident never starts it; the run moves to `running`
   under the agent with a state event `by` the agent ("Claimed by …"), and the result carries the
@@ -193,6 +240,5 @@ MCP endpoint.
 - `set_status` task lines and the auto task still work as before, beside the runs. No panel
   lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent
   ("with Claude Code") wherever a run is shown.
-- A connected resident takes a new card at once, so outside agents mostly claim what it cannot
-  run (no model for that person) until routing arrives.
+- No screen leaves a card for an outside agent yet: the routes are there for the Ask v2 screens.
 - Separate mode (above) does not run the resident yet.

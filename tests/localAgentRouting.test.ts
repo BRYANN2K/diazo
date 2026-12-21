@@ -13,6 +13,7 @@ vi.mock('../server/modelAccounts.ts', () => ({
   },
   withFreshToken: vi.fn(),
   accountModelFor: (account: { model?: string }) => account.model ?? 'default',
+  accountEffortFor: () => undefined,
   /* the real one checks the id against the kind's menu (agentRunners.test.ts) */
   accountWithPick: (account: { kind: string }, pick?: { provider: string; model?: string }) =>
     pick && pick.provider === account.kind && pick.model ? { ...account, model: pick.model } : account,
@@ -76,7 +77,8 @@ describe('a card with a runner pick', () => {
     mocks.preference.mockResolvedValue({ enabled: true, model: 'sonnet' })
     mocks.online.mockReturnValue(true)
     const model = await pickModel('alice', { provider: 'claude-local', model: 'gpt-5.6-sol', effort: 'bogus' })
-    expect(model?.label).toBe('Claude CLI (sonnet)')
+    /* an effort nobody knows is no choice: Medium */
+    expect(model?.label).toBe('Claude CLI (sonnet, medium effort)')
   })
   it('steps past a connected Plan to the model account the pick names', async () => {
     mocks.preference.mockResolvedValue({ enabled: true, model: 'opus' })

@@ -72,13 +72,14 @@ describe('the ACP model menus', () => {
     /* curated first, in their order */
     expect(families.slice(0, 2).map((f) => f.id)).toEqual(['default', 'swe-2'])
   })
-  it('composes the Devin model id at the nearest effort step', () => {
+  it('composes the Devin model id at the effort step the pick means', () => {
     const families = devinFamilies(DEVIN_CATALOG)
     expect(devinModelId('swe-2', 'high', families)).toBe('swe-2-high')
     expect(devinModelId('swe-2', 'xhigh', families)).toBe('swe-2-max')
     expect(devinModelId('swe-2', 'low', families)).toBe('swe-2-medium')
-    /* no pick: the family's middle step */
-    expect(devinModelId('swe-2', undefined, families)).toBe('swe-2-high')
+    /* no pick: Medium, or the family's step for it */
+    expect(devinModelId('swe-2', undefined, families)).toBe('swe-2-medium')
+    expect(devinModelId('gpt-6-sol', undefined, families)).toBe('gpt-6-sol-high')
     expect(devinModelId('claude-opus-5-5', 'max', families)).toBe('claude-opus-5-5-max')
     expect(devinModelId('adaptive', 'max', families)).toBe('adaptive')
     /* a pinned variant id and the CLI's own default go through as they are */
@@ -101,7 +102,9 @@ describe('the ACP model menus', () => {
     ])
     expect(acpMenu('grok').efforts.map((e) => e.id)).toEqual(['low', 'medium', 'high', 'xhigh'])
     expect(acpRunArgs('grok', 'grok-4.7', 'xhigh')).toEqual({ model: 'grok-4.7', effort: 'xhigh' })
-    expect(acpRunArgs('grok', 'grok-4.7', 'max')).toEqual({ model: 'grok-4.7' })
+    /* Max is the CLI's highest level, and no pick is Medium */
+    expect(acpRunArgs('grok', 'grok-4.7', 'max')).toEqual({ model: 'grok-4.7', effort: 'xhigh' })
+    expect(acpRunArgs('grok', 'grok-4.7', undefined)).toEqual({ model: 'grok-4.7', effort: 'medium' })
     expect(acpMenu('devin').efforts.map((e) => e.id)).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
   })
   it('keeps model ids to a shape that can never be a flag', () => {

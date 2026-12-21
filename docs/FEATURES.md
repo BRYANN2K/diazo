@@ -226,6 +226,21 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   cut-off attempt did, twice at most, then fails; outside-agent claims survive a restart.
   `/healthz` reports the runner. A separate worker process exists but is not ready to switch on.
   See [runs.md, The queue](runs.md#the-queue).
+- **Runs list** — `GET /api/canvases/:id/run-list` pages a canvas's runs by cursor with filters
+  (needs me, working, settled, agent, kind), a count per filter, the runs and cost since a given
+  time and each queued run's place in line. What a run cost now reaches editors only, over REST
+  and in the room. The screen comes with Ask v2. See [runs.md, The runs list](runs.md#the-runs-list).
+- **Leave a card for an outside agent** — a waiting card can be for anyone (the default) or left
+  for an outside agent, any or one by name: the resident never takes it, it spends no resident
+  task, `list_queued_cards` shows it first to the agent it names and `claim_card` refuses it to the
+  others. The control comes with Ask v2. See [runs.md, Who takes a card](runs.md#who-takes-a-card).
+- **One effort scale** — Low, Medium, High and Max on every connection, each mapped to the
+  provider's own levels per model (`shared/effort.ts`), Medium when nobody chose. A model without
+  an effort control says so, and the run records what the model really ran at. See
+  [effort.md](effort.md).
+- **Model preferences per person** — starred models in their order and the last pick are kept on the
+  account (`agent_preferences`, migration 0088), so they follow the person to another browser; a
+  starred model that is gone stays, marked unavailable. The menu comes with Ask v2.
 - **Run replay** — every frame version and activity line a resident run writes carries its run
   id: open a run from the Usage tab to see its timeline and each frame before and after, then roll
   the whole run back in one undo step (frames edited since need a confirmation).
@@ -259,9 +274,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   "Latest" aliases and every pinned Claude version). The dialog is just the brief, with three
   compact slots in its foot (Model 1, Model 2, an optional Model 3); each is a model button
   plus an effort pill, opening the composer's own menus (a grouped, searchable model list, a
-  reasoning-effort radio starting at the connection's setting) and can be cleared. The same
-  model can run twice at different efforts; two identical slots are
-  flagged and hold Start back. Each designs into its own sibling frame. A comparison card
+  reasoning-effort radio starting at the connection's setting) and can be cleared. Every model of
+  a duel runs at the same effort, the first one chosen, and the same model twice is refused.
+  Each designs into its own sibling frame. A comparison card
   shows each render with its cost, time, effort and lint score, and the one you keep is saved as
   a canvas decision while the others are archived (hidden, not deleted).
 - **Devin and Grok on the desktop (ACP)** — Settings → Diazo Agent lists **Devin (desktop)** and

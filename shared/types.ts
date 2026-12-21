@@ -6,6 +6,7 @@ import type { CanvasRole, LinkAccess } from './canvasRole.ts'
 import type { ComponentDef } from './components.ts'
 import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
+import type { CardRoute } from './cardRoute.ts'
 import type { Run, RunEvent } from './runs.ts'
 import type { FrameLint } from './slopRules.ts'
 import type { FrameChecks } from './frameChecks.ts'
@@ -488,6 +489,12 @@ export interface AgentTask {
   /** board cards: the connection and model the composer picked for this
    *  card; absent runs on the requester's Settings default */
   runner?: RunnerPick
+  /** board cards: left for an outside agent, so the resident never takes it;
+   *  absent = anyone may (shared/cardRoute.ts) */
+  route?: CardRoute
+  /** a waiting card: the account whose free task it holds, given back if the
+   *  card is left for an outside agent before the resident starts it */
+  heldTask?: string
 }
 
 export interface CardScope {

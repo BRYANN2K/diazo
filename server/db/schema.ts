@@ -411,6 +411,12 @@ export const tasks = pgTable(
     frameIds: text('frame_ids'),
     /** JSON RunnerPick: the connection and model the composer picked for a card */
     runner: text('runner'),
+    /** 'outside' = left for an outside agent (shared/cardRoute.ts); null = anyone */
+    route: text('route'),
+    /** the one outside agent it is left for; null = any of them */
+    routeAgent: text('route_agent'),
+    /** the account whose free task a waiting card holds (server/allowance.ts) */
+    heldTask: text('held_task'),
   },
   (t) => [index('tasks_canvas_idx').on(t.canvasId)],
 )
@@ -835,6 +841,17 @@ export const modelAccounts = pgTable(
 export const agentDefaults = pgTable('agent_defaults', {
   userId: text('user_id').primaryKey(),
   provider: text('provider').notNull(),
+  updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+})
+
+/** A person's own model menu (server/agentPreferences.ts): the models they
+ *  starred, in their order, and what they picked last. Nobody else reads it. */
+export const agentPreferences = pgTable('agent_preferences', {
+  userId: text('user_id').primaryKey(),
+  /** FavoriteModel[] (shared/modelPreferences.ts) */
+  favorites: jsonb('favorites').notNull().default([]),
+  /** RunnerPick: connection, model and effort notch; null until the first pick */
+  lastPick: jsonb('last_pick'),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
 
@@ -1298,6 +1315,9 @@ export const runs = pgTable(
     leaseOwner: text('lease_owner'),
     /** the outside agent that claimed the card (claim_card), while it holds it */
     claimedBy: text('claimed_by'),
+    /** 'outside' = its card is left for an outside agent, so no runner takes it */
+    route: text('route'),
+    routeAgent: text('route_agent'),
   },
   (t) => [
     index('runs_canvas_idx').on(t.canvasId, t.createdAt),

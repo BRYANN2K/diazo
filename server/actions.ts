@@ -8,7 +8,16 @@ import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
-import { emit as emitRunEvent, getRun, isResumable, moveRun, runForChat, runForTask } from './runs.ts'
+import {
+  emit as emitRunEvent,
+  getRun,
+  isResumable,
+  moveRun,
+  runForChat,
+  runForTask,
+  setRunEffort,
+  setRunRoute,
+} from './runs.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
 import type { StackWrite } from '../shared/frameStack.ts'
@@ -21,7 +30,8 @@ import {
   roleName,
 } from '../shared/agents.ts'
 import { canvasPages, framePageId } from '../shared/pages.ts'
-import type { Run, RunKind } from '../shared/runs.ts'
+import { toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
+import { routeAllows, routeNames, sameRoute, type CardRoute, type CardRouteChoice } from '../shared/cardRoute.ts'
 import {
   applyCompositionOps,
   newComposition,
@@ -303,6 +313,13 @@ function stageAgent(task: AgentTask): string {
   return roleName(pipeline[Math.min(task.stage ?? 0, pipeline.length - 1)])
 }
 
+/** The card waits for a resident agent: queued, taken by nobody, not paused,
+ *  and not left for an outside agent (shared/cardRoute.ts). Everything that
+ *  picks the resident's cards goes through here. */
+function waitsForResident(card: AgentTask): boolean {
+  return Boolean(card.queuedBy) && !card.agentName && !card.failedAt && !card.endedAt && !card.route
+}
+
 /** Distinct resident agents with work waiting, in the order work arrived. */
 export function pendingWorkAgents(canvasId: string): string[] {
   const names: string[] = []
@@ -311,7 +328,7 @@ export function pendingWorkAgents(canvasId: string): string[] {
   }
   /* oldest first so a queue is worked in the order humans filled it */
   for (const card of [...(taskLog.get(canvasId) ?? [])].reverse()) {
-    if (card.queuedBy && !card.agentName && !card.failedAt && !card.endedAt) add(stageAgent(card))
+    if (waitsForResident(card)) add(stageAgent(card))
   }
   for (const f of [...(feedbackLog.get(canvasId) ?? [])].reverse()) {
     if (!f.deliveredAt && !f.failedAt) add(f.targetAgent ?? roleName(DEFAULT_ROLE_ID))
@@ -379,7 +396,7 @@ function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWo
       oldest = { at, work: { payer, ...(runner ? { runner } : {}), key, ...(chat ? { chat } : {}) } }
   }
   for (const card of taskLog.get(canvasId) ?? []) {
-    if (card.queuedBy && !card.agentName && !card.failedAt && !card.endedAt && stageAgent(card) === agentName) {
+    if (waitsForResident(card) && stageAgent(card) === agentName) {
       consider(card.startedAt, card.queuedByUserId, card.runner)
     }
   }
@@ -1986,6 +2003,13 @@ function normalizeScope(canvasId: string, scope: unknown): CardScope | undefined
   return sel ? { frameId, selector: sel } : { frameId }
 }
 
+/** How a new card waits: who it is left for, and the account whose free task
+ *  it holds until the resident starts it (server/cardRouting.ts). */
+export interface CardWaiting {
+  route?: CardRoute
+  heldTask?: string
+}
+
 export function addQueuedCard(
   canvasId: string,
   title: string,
@@ -1996,6 +2020,7 @@ export function addQueuedCard(
   scope?: unknown,
   runner?: unknown,
   references?: unknown,
+  waiting: CardWaiting = {},
 ): AgentTask | undefined {
   const clean = title.trim().slice(0, MAX_CARD_CHARS)
   if (!clean || !store.getCanvas(canvasId)) return undefined
@@ -2020,7 +2045,8 @@ export function addQueuedCard(
       (t.attachments ?? []).join(',') === refs.join(',') &&
       JSON.stringify(t.scope ?? null) === JSON.stringify(target ?? null) &&
       JSON.stringify(t.references ?? null) === JSON.stringify(libRefs.length ? libRefs : null) &&
-      runnerKey(t.runner) === runnerKey(pick),
+      runnerKey(t.runner) === runnerKey(pick) &&
+      sameRoute(t.route, waiting.route),
   )
   if (duplicate) return duplicate
   const card: AgentTask = {
@@ -2037,20 +2063,80 @@ export function addQueuedCard(
     ...(libRefs.length ? { references: libRefs } : {}),
     ...(target ? { scope: target } : {}),
     ...(pick ? { runner: pick } : {}),
+    ...(waiting.route ? { route: waiting.route } : {}),
+    ...(waiting.heldTask ? { heldTask: waiting.heldTask } : {}),
   }
   list.unshift(card)
   taskLog.set(canvasId, trimTaskLog(list))
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
-  runLifecycle.cardQueued(canvasId, card, { ...cardPage(canvasId, card) })
+  const run = runLifecycle.cardQueued(canvasId, card, { ...cardPage(canvasId, card) })
+  setRunRoute(run.id, card.route)
   logActivity(
     canvasId,
     resolveActor({ name: from, kind: 'user' }),
-    `queued a card for ${pipeline.map(roleName).join(' → ')}: “${clean}”`,
+    card.route
+      ? `left a card for ${routeName(card.route)}: “${clean}”`
+      : `queued a card for ${pipeline.map(roleName).join(' → ')}: “${clean}”`,
   )
   /* the resident agents pick queued cards up instantly (no-op without a key) */
   import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
   return card
+}
+
+/** Who a routed card waits for, in words. */
+const routeName = (route: CardRoute) => route.agent ?? 'an outside agent'
+
+/** A board card, by id. */
+export function boardCard(canvasId: string, cardId: string): AgentTask | undefined {
+  return (taskLog.get(canvasId) ?? []).find((t) => t.id === cardId && t.queuedBy)
+}
+
+/** Why this card's route cannot change now, if it cannot. */
+export function routeRefusal(canvasId: string, card: AgentTask): string | undefined {
+  if (card.kind) return `This is a ${card.kind} card that only Diazo works.`
+  if (runLifecycle.cardRun(canvasId, card).kind === 'duel')
+    return 'A duel card runs on the model it compares: it cannot be left for another agent.'
+  if (card.agentName && !card.endedAt && !card.failedAt) return `${card.agentName} already took this card.`
+  if (card.endedAt || card.failedAt) return 'This card is not waiting for an agent.'
+  return undefined
+}
+
+export type CardRouteChange =
+  /** `released`: the account whose free task the card no longer holds */
+  { card: AgentTask; changed: boolean; released?: string } | { error: string }
+
+/**
+ * Leave a waiting card for outside agents, or give it back to anyone. One
+ * synchronous check-and-set, like claimCard and takeQueuedCardsFor: of a
+ * route change and a claim that race, one wins and the other is told.
+ */
+export function setCardRoute(
+  canvasId: string,
+  card: AgentTask,
+  choice: CardRouteChoice,
+  by: string,
+  heldTask?: string,
+): CardRouteChange {
+  const refusal = routeRefusal(canvasId, card)
+  if (refusal) return { error: refusal }
+  const route = choice.to === 'outside' ? choice : undefined
+  if (sameRoute(card.route, route)) return { card, changed: false }
+  const released = route ? card.heldTask : undefined
+  delete card.route
+  delete card.heldTask
+  if (route) card.route = route
+  else if (heldTask) card.heldTask = heldTask
+  persist.saveTask(canvasId, card)
+  broadcast(canvasId, { type: 'task', task: card })
+  setRunRoute(runLifecycle.cardRun(canvasId, card).id, route)
+  logActivity(
+    canvasId,
+    resolveActor({ name: by, kind: 'user' }),
+    route ? `left “${card.status}” for ${routeName(route)}` : `gave “${card.status}” back to ${stageAgent(card)}`,
+  )
+  if (!route) import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  return { card, changed: true, ...(released ? { released } : {}) }
 }
 
 /** Publish a board card already committed by a durable integration job.
@@ -2247,10 +2333,7 @@ function driftCardHost(url: string): string {
 export function waitingCardsFor(canvasId: string, agentName: string, payer?: string, runner?: string): AgentTask[] {
   return (taskLog.get(canvasId) ?? []).filter(
     (t) =>
-      t.queuedBy &&
-      !t.agentName &&
-      !t.failedAt &&
-      !t.endedAt &&
+      waitsForResident(t) &&
       stageAgent(t) === agentName &&
       (payer === undefined || (t.queuedByUserId ?? '') === payer) &&
       (runner === undefined || runnerKey(t.runner) === runner),
@@ -2271,6 +2354,8 @@ export function takeQueuedCardsFor(
     c.agentName = agentName
     c.color = colorFor(agentName)
     c.claimedAt = Date.now()
+    /* the free task it held is spent now that the resident starts it */
+    delete c.heldTask
     persist.saveTask(canvasId, c)
     broadcast(canvasId, { type: 'task', task: c })
     runLifecycle.cardClaimed(canvasId, c)
@@ -2341,7 +2426,7 @@ export function stopCard(canvasId: string, cardId: string, by: string): AgentTas
   return card
 }
 
-export function retryCard(canvasId: string, cardId: string, by: string): AgentTask | undefined {
+export function retryCard(canvasId: string, cardId: string, by: string, heldTask?: string): AgentTask | undefined {
   const card = (taskLog.get(canvasId) ?? []).find((t) => t.id === cardId && t.queuedBy)
   if (!card || card.endedAt) return card
   if (!card.failedAt) return card
@@ -2349,6 +2434,8 @@ export function retryCard(canvasId: string, cardId: string, by: string): AgentTa
   delete card.claimedAt
   delete card.failedAt
   delete card.failureReason
+  delete card.heldTask
+  if (heldTask) card.heldTask = heldTask
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
   runLifecycle.cardRetried(canvasId, card, by)
@@ -2363,14 +2450,17 @@ export function retryCard(canvasId: string, cardId: string, by: string): AgentTa
 /* works it and finishes it. Its run is the card's own (docs/runs.md). */
 /* ------------------------------------------------------------------ */
 
-/** Prompt cards no agent has taken yet, oldest first. Structured cards (a
- *  repository import, a drift review) need the resident's own runner. */
-export function queuedCards(canvasId: string): { card: AgentTask; run: Run }[] {
-  return (taskLog.get(canvasId) ?? [])
+/** Prompt cards no agent has taken yet: those left for `agent` by name first,
+ *  then oldest first. Structured cards (a repository import, a drift review)
+ *  need the resident's own runner. */
+export function queuedCards(canvasId: string, agent?: string): { card: AgentTask; run: Run }[] {
+  const waiting = (taskLog.get(canvasId) ?? [])
     .filter((t) => t.queuedBy && !t.kind && !t.agentName && !t.failedAt && !t.endedAt)
     .reverse()
     .map((card) => ({ card, run: runLifecycle.cardRun(canvasId, card) }))
     .filter(({ run }) => run.state === 'queued')
+  const mine = ({ card }: { card: AgentTask }) => routeNames(card.route, agent)
+  return [...waiting.filter(mine), ...waiting.filter((entry) => !mine(entry))]
 }
 
 /** The card a run is, on this canvas. */
@@ -2395,6 +2485,8 @@ export function claimCard(canvasId: string, runId: string, actor: Actor, ownerId
   if (card.kind) return { error: `run ${runId} is a ${card.kind} card that only Diazo works. Leave it in the queue.` }
   if (card.endedAt || card.failedAt || run.state !== 'queued')
     return { error: `run ${runId} is not waiting for an agent (it is ${run.state}).` }
+  if (!routeAllows(card.route, actor.name))
+    return { error: `run ${runId} is left for ${card.route?.agent}: only that agent can claim it.` }
   const held = externalRuns.claimOf(canvasId, actor.name)
   if (held)
     return { error: `${actor.name} already holds run ${held.id} (“${held.title}”). Call finish_card for it first.` }
@@ -2406,6 +2498,8 @@ export function claimCard(canvasId: string, runId: string, actor: Actor, ownerId
   broadcast(canvasId, { type: 'task', task: card })
   const owner = { ...(ownerId ? { userId: ownerId } : {}), name: actor.owner ?? '' }
   externalRuns.claim({ canvasId, agent: actor.name, owner }, run.id, card.id)
+  /* it runs on its own model, at an effort Diazo does not know */
+  setRunEffort(run.id, undefined)
   runLifecycle.cardClaimed(canvasId, card, { by: actor.name, reason: `Claimed by ${actor.name}` })
   logActivity(canvasId, actor, `claimed a card: “${card.status}”`)
   return { card, run: getRun(run.id) ?? run }
@@ -2461,6 +2555,7 @@ function releaseCard(canvasId: string, card: AgentTask, agentName: string) {
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
   runLifecycle.cardReleased(canvasId, card, `${agentName} left before finishing. Back in the queue.`)
+  setRunEffort(runLifecycle.cardRun(canvasId, card).id, toRunEffort(card.runner?.effort))
   logActivity(
     canvasId,
     resolveActor({ name: agentName, kind: 'agent' }),

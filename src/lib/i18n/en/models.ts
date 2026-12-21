@@ -59,7 +59,7 @@ export const models = {
   effortHighHint: 'careful layouts',
   effortXhighHint: 'deepest, slowest',
   effortMaxHint: 'everything it has',
-  effortDefaultHint: 'its own setting',
+  effortDefaultHint: 'medium',
 
   /* ModelAccount */
   signInIncomplete: 'That sign-in did not complete',
@@ -109,7 +109,7 @@ export const models = {
   acpVersion: '{name} CLI {version}',
   acpUpdateDoop: 'Update the Diazo desktop app to run {name}.',
   acpPermissions: 'Diazo answers its permission requests: only Diazo canvas tools are allowed.',
-  acpEffortDefaultBlurb: 'Whatever {name} is set to',
+  acpEffortDefaultBlurb: 'Medium, where the model has that level',
 
   cliSourceChosen: 'chosen by you',
   cliSourceShell: 'the one your terminal runs',
@@ -137,7 +137,7 @@ export const models = {
   signIn: 'Sign in',
   stopTask: 'Stop task',
   effortDefault: 'Default',
-  effortDefaultBlurb: 'Whatever your Claude Code is set to',
+  effortDefaultBlurb: 'Medium, where the model has that level',
   pinAria: 'Pin a model id',
   pinPlaceholder: 'Pin a model id, e.g. claude-opus-5-20260901',
   pin: 'Pin',

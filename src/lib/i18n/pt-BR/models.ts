@@ -62,7 +62,7 @@ export const models: Catalog['models'] = {
   effortHighHint: 'layouts cuidadosos',
   effortXhighHint: 'mais profundo, mais lento',
   effortMaxHint: 'tudo o que tem',
-  effortDefaultHint: 'a configuração dela',
+  effortDefaultHint: 'médio',
 
   /* ModelAccount */
   signInIncomplete: 'Esse login não foi concluído',
@@ -114,7 +114,7 @@ export const models: Catalog['models'] = {
   acpVersion: 'CLI do {name} {version}',
   acpUpdateDoop: 'Atualize o app desktop do Diazo para rodar o {name}.',
   acpPermissions: 'O Diazo responde aos pedidos de permissão: só as ferramentas de canvas do Diazo são permitidas.',
-  acpEffortDefaultBlurb: 'O que estiver configurado no {name}',
+  acpEffortDefaultBlurb: 'Médio, quando o modelo tem esse nível',
 
   cliSourceChosen: 'escolhido por você',
   cliSourceShell: 'o que o seu terminal executa',
@@ -142,7 +142,7 @@ export const models: Catalog['models'] = {
   signIn: 'Entrar',
   stopTask: 'Parar tarefa',
   effortDefault: 'Padrão',
-  effortDefaultBlurb: 'O que estiver configurado no seu Claude Code',
+  effortDefaultBlurb: 'Médio, quando o modelo tem esse nível',
   pinAria: 'Fixar um id de modelo',
   pinPlaceholder: 'Fixe um id de modelo, ex.: claude-opus-5-20260901',
   pin: 'Fixar',

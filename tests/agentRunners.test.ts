@@ -166,21 +166,24 @@ describe('accountWithPick', () => {
     enabled: true,
     connectedAt: 1,
   }
-  it('takes a model the kind knows and an effort where the kind has the dial', () => {
+  it('takes a model the kind knows and the effort, on every kind', () => {
     expect(accountWithPick(account, { provider: 'chatgpt', model: 'gpt-5.6-sol', effort: 'xhigh' })).toMatchObject({
       model: 'gpt-5.6-sol',
       effort: 'xhigh',
     })
-  })
-  it('ignores an id shaped for another provider, an unknown effort, and another connection’s pick', () => {
-    expect(accountWithPick(account, { provider: 'chatgpt', model: 'claude-opus-5-5', effort: 'max' })).toEqual(account)
-    expect(accountWithPick(account, { provider: 'claude-local', model: 'opus' })).toBe(account)
-    expect(accountWithPick(account, undefined)).toBe(account)
     const key: ModelAccount = { kind: 'anthropic-key', userId: 'alice', enabled: true, connectedAt: 1 }
-    expect(accountWithPick(key, { provider: 'anthropic-key', model: 'claude-opus-5-5', effort: 'high' })).toEqual({
+    expect(accountWithPick(key, { provider: 'anthropic-key', model: 'claude-opus-5-5', effort: 'max' })).toEqual({
       ...key,
       model: 'claude-opus-5-5',
+      effort: 'max',
     })
+  })
+  it('ignores an id shaped for another provider, an unknown effort, and another connection’s pick', () => {
+    expect(accountWithPick(account, { provider: 'chatgpt', model: 'claude-opus-5-5', effort: 'turbo' })).toEqual(
+      account,
+    )
+    expect(accountWithPick(account, { provider: 'claude-local', model: 'opus' })).toBe(account)
+    expect(accountWithPick(account, undefined)).toBe(account)
   })
 })
 
