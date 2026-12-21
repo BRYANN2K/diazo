@@ -1,0 +1,108 @@
+import type { RunAsk } from '../shared/runs.ts'
+import type { Actor, AgentTask, ChatMessage } from '../shared/types.ts'
+import { framePageId } from '../shared/pages.ts'
+import { canEditCanvas } from './access.ts'
+import * as actions from './actions.ts'
+import { postAgentChat } from './agentChat.ts'
+import { contextPage } from './askContext.ts'
+import * as runLifecycle from './runLifecycle.ts'
+import * as runs from './runs.ts'
+import { store } from './store.ts'
+import type { FramePlacement } from './tools/placement.ts'
+
+/**
+ * What the design loop (server/resident.ts) works on: a board card, or a chat
+ * ask the agent took on as design work. The loop is the same for both; they
+ * differ in where a question and the closing words go, and in what settles.
+ */
+
+export type QuestionAsk = Extract<RunAsk, { type: 'question' }>
+
+export interface DesignJob {
+  /** the card's id, or the ask's */
+  id: string
+  /** its run (docs/runs.md) */
+  runId: string
+  /** what it is called to the agent */
+  label: string
+  /** the words that decide the strategy, the skills and the sites it needs */
+  text: string
+  /** it ended under the loop: a person stopped it, or it failed */
+  over: () => boolean
+  /** put a question to the person, where they answer it */
+  ask: (question: QuestionAsk) => void
+  /** the turn ended on that question: the run waits for the answer */
+  wait: () => void
+  done: (summary: string) => void
+  fail: (reason: string) => void
+}
+
+export function cardJob(canvasId: string, card: AgentTask, actor: Actor): DesignJob {
+  const runId = runLifecycle.cardRun(canvasId, card).id
+  return {
+    id: card.id,
+    runId,
+    label: `the card “${card.status.slice(0, 80)}”`,
+    text: card.status,
+    over: () => Boolean(card.failedAt || card.endedAt),
+    ask: (question) => runLifecycle.agentAsked([runId], question),
+    wait: () => void actions.awaitCardAnswer(canvasId, card.id, actor.name),
+    /* a card moves to the next agent in its pipeline, or finishes here */
+    done: () => void actions.advanceCard(canvasId, card.id, actor),
+    fail: (reason) => void actions.failCard(canvasId, card.id, reason),
+  }
+}
+
+/** An ask is answered in its thread: the question, the closing words and the
+ *  reason it failed are all lines of the agent there. */
+export function askJob(ask: ChatMessage, actor: Actor): DesignJob {
+  const { canvasId } = ask
+  const runId = runLifecycle.chatRun(ask).id
+  return {
+    id: ask.id,
+    runId,
+    label: `the ask “${ask.text.slice(0, 80)}”`,
+    text: [ask.text, ask.design?.brief ?? ''].join('\n'),
+    over: () => Boolean(ask.failedAt || ask.answeredAt),
+    ask: (question) => {
+      const line = postAgentChat(canvasId, actor, ask, question.payload.text)
+      runLifecycle.agentAsked(
+        [runId],
+        line ? { ...question, payload: { ...question.payload, messageId: line.id } } : question,
+      )
+    },
+    wait: () => void actions.awaitChatAnswer(ask.id),
+    done: (summary) => {
+      if (summary) postAgentChat(canvasId, actor, ask, summary)
+      actions.answerChatAsk(ask.id)
+    },
+    fail: (reason) => {
+      postAgentChat(canvasId, actor, ask, reason)
+      actions.failChatAsk(ask.id, reason)
+    },
+  }
+}
+
+/** Why this ask may not draw, if it may not: only the ask of someone who can
+ *  edit the canvas does. Read when the agent takes it on and again when the
+ *  work starts, since the right may be gone by then. */
+export function drawRefusal(ask: ChatMessage): string | undefined {
+  const canvas = store.getCanvas(ask.canvasId)
+  if (canvas && canEditCanvas(ask.fromUserId, canvas)) return undefined
+  return `${ask.from} cannot edit this canvas, so nothing was drawn.`
+}
+
+/** An ask the loop will not start: it fails in its thread, and its run with it. */
+export function refuseAsk(ask: ChatMessage, actor: Actor, reason: string) {
+  const job = askJob(ask, actor)
+  runs.emit(job.runId, { type: 'error', payload: { reason, retryable: false } })
+  job.fail(reason)
+}
+
+/** The page a new frame of this ask goes on: the one the person was on. */
+export function askPlacement(ask: ChatMessage): FramePlacement | undefined {
+  const canvas = store.getCanvas(ask.canvasId)
+  const frame = ask.design?.frameIds.map((id) => store.getFrame(id)).find((f) => f?.canvasId === ask.canvasId)
+  const pageId = contextPage(ask.canvasId, ask.context) ?? (canvas && frame ? framePageId(canvas, frame) : undefined)
+  return pageId ? { pageId } : undefined
+}

@@ -5,9 +5,11 @@ import type { Client } from './harness.ts'
 /**
  * A model that says what the test wants: a small local HTTP server speaking
  * the Chat Completions protocol, connected to an account as a custom provider
- * (the server under test needs DOOP_CUSTOM_PROVIDER_PRIVATE_HOSTS). Each
- * request of the agent loop goes to `reply` with the conversation so far; a
- * reply is text, tool calls or both. Resolve it later to hold a turn open.
+ * (the server under test needs DOOP_CUSTOM_PROVIDER_PRIVATE_HOSTS). It speaks
+ * the Messages API too, to stand in for the server's own tier (`tierEnv`), the
+ * one whose tasks are metered. Each request of the agent loop goes to `reply`
+ * with the conversation so far; a reply is text, tool calls or both. Resolve
+ * it later to hold a turn open.
  */
 
 export interface StubCall {
@@ -29,13 +31,17 @@ export interface StubTurn {
   since: string[]
   /** the tools on offer */
   tools: string[]
+  /** the images of the first user message, as data URLs */
+  images: string[]
+  /** how hard it was told to think, when the request says */
+  effort?: string
 }
 
 export type StubScript = (turn: StubTurn) => StubReply | Promise<StubReply>
 
 interface WireMessage {
   role: string
-  content?: string | { type: string; text?: string }[] | null
+  content?: string | { type: string; text?: string; image_url?: { url: string } }[] | null
   tool_calls?: { function: { name: string; arguments: string } }[]
 }
 
@@ -48,6 +54,129 @@ function textOf(message: WireMessage): string {
   return [said, ...called].filter(Boolean).join('\n')
 }
 
+function imagesOf(message: WireMessage | undefined): string[] {
+  if (!message || !Array.isArray(message.content)) return []
+  return message.content.flatMap((part) => (part.image_url ? [part.image_url.url] : []))
+}
+
+type StubCallSent = StubCall & { id: string }
+
+/** One protocol the stub speaks: how a request reads and how a reply is written. */
+interface Wire {
+  read: (body: string) => StubTurn
+  write: (res: http.ServerResponse, reply: StubReply, calls: StubCallSent[]) => void
+}
+
+const chatCompletions: Wire = {
+  read(body) {
+    const { messages, tools, reasoning_effort } = JSON.parse(body) as {
+      messages: WireMessage[]
+      tools?: { function: { name: string } }[]
+      reasoning_effort?: string
+    }
+    const [system, kickoff, ...since] = messages.map(textOf)
+    return {
+      system: system ?? '',
+      kickoff: kickoff ?? '',
+      since,
+      tools: (tools ?? []).map((tool) => tool.function.name),
+      images: imagesOf(messages[1]),
+      ...(reasoning_effort ? { effort: reasoning_effort } : {}),
+    }
+  },
+  write(res, reply, calls) {
+    const tool_calls = calls.map(({ id, name, args }) => ({
+      id,
+      type: 'function',
+      function: { name, arguments: JSON.stringify(args) },
+    }))
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        model: 'stub-1',
+        usage: { prompt_tokens: 100, completion_tokens: 10 },
+        choices: [
+          {
+            finish_reason: calls.length ? 'tool_calls' : 'stop',
+            message: { content: reply.text ?? null, ...(calls.length ? { tool_calls } : {}) },
+          },
+        ],
+      }),
+    )
+  },
+}
+
+interface MessagesBlock {
+  type: string
+  text?: string
+  name?: string
+  input?: unknown
+  content?: string | MessagesBlock[]
+  source?: { media_type: string; data: string }
+}
+
+const blocksOf = (content: string | MessagesBlock[] | undefined): MessagesBlock[] =>
+  typeof content === 'string' ? [{ type: 'text', text: content }] : (content ?? [])
+
+function wordsOf(content: string | MessagesBlock[] | undefined): string {
+  return blocksOf(content)
+    .map((block) =>
+      block.type === 'tool_use'
+        ? `${block.name}(${JSON.stringify(block.input)})`
+        : block.type === 'tool_result'
+          ? wordsOf(block.content)
+          : (block.text ?? ''),
+    )
+    .filter(Boolean)
+    .join('\n')
+}
+
+const messagesApi: Wire = {
+  read(body) {
+    const { system, messages, tools } = JSON.parse(body) as {
+      system?: string | MessagesBlock[]
+      messages: { content: string | MessagesBlock[] }[]
+      tools?: { name: string }[]
+    }
+    const [kickoff, ...since] = messages.map((message) => wordsOf(message.content))
+    return {
+      system: wordsOf(system),
+      kickoff: kickoff ?? '',
+      since,
+      tools: (tools ?? []).map((tool) => tool.name),
+      images: blocksOf(messages[0]?.content).flatMap(({ source }) =>
+        source ? [`data:${source.media_type};base64,${source.data}`] : [],
+      ),
+    }
+  },
+  write(res, reply, calls) {
+    const message = { id: 'msg_stub', type: 'message', role: 'assistant', model: 'stub-1', content: [] }
+    const blocks = [
+      ...(reply.text ? [{ start: { type: 'text', text: '' }, delta: { type: 'text_delta', text: reply.text } }] : []),
+      ...calls.map(({ id, name, args }) => ({
+        start: { type: 'tool_use', id, name, input: {} },
+        delta: { type: 'input_json_delta', partial_json: JSON.stringify(args) },
+      })),
+    ]
+    const events = [
+      { type: 'message_start', message: { ...message, usage: { input_tokens: 100, output_tokens: 1 } } },
+      ...blocks.flatMap(({ start, delta }, index) => [
+        { type: 'content_block_start', index, content_block: start },
+        { type: 'content_block_delta', index, delta },
+        { type: 'content_block_stop', index },
+      ]),
+      {
+        type: 'message_delta',
+        delta: { stop_reason: calls.length ? 'tool_use' : 'end_turn' },
+        usage: { output_tokens: 10 },
+      },
+      { type: 'message_stop' },
+    ]
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
+  },
+}
+
 export class StubModel {
   readonly turns: StubTurn[] = []
   private script: StubScript = () => ({ text: 'Nothing to say.' })
@@ -58,7 +187,8 @@ export class StubModel {
     this.server = http.createServer((req, res) => {
       const chunks: Buffer[] = []
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
-      req.on('end', () => void this.answer(Buffer.concat(chunks).toString('utf8'), res))
+      const wire = req.url?.endsWith('/messages') ? messagesApi : chatCompletions
+      req.on('end', () => void this.answer(wire, Buffer.concat(chunks).toString('utf8'), res))
     })
   }
 
@@ -73,16 +203,30 @@ export class StubModel {
     this.script = script
   }
 
-  /** Connect it to this person's account, as the provider their asks run on. */
-  async connect(client: Client): Promise<void> {
-    const { port } = this.server.address() as AddressInfo
+  private get origin(): string {
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`
+  }
+
+  /** The environment of a server whose own tier runs on this model: what
+   *  people without an account of their own ask on, a task at a time. It sees
+   *  images, as every model of that tier does. */
+  tierEnv(): Record<string, string> {
+    return { DOOP_AGENT_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'stub', ANTHROPIC_BASE_URL: this.origin }
+  }
+
+  /** Connect it to this person's account, as the provider their asks run on.
+   *  Text only unless `vision`: a card then needs no screenshot (and no
+   *  Chrome) to finish. `efforts`: the levels it takes, none by default. */
+  async connect(
+    client: Client,
+    { vision = false, name = 'Stub model', efforts }: { vision?: boolean; name?: string; efforts?: string[] } = {},
+  ): Promise<void> {
     const res = await client.post('/api/custom-providers', {
-      name: 'Stub model',
+      name,
       apiType: 'openai-chat',
-      baseUrl: `http://127.0.0.1:${port}/v1`,
+      baseUrl: `${this.origin}/v1`,
       apiKey: 'stub',
-      /* text only, so a card needs no screenshot (and no Chrome) to finish */
-      models: [{ id: 'stub-1', vision: false }],
+      models: [{ id: 'stub-1', vision, ...(efforts ? { efforts } : {}) }],
     })
     if (res.status !== 200) throw new Error(`could not connect the stub model: ${res.status} ${await res.text()}`)
   }
@@ -92,39 +236,13 @@ export class StubModel {
     await new Promise<void>((resolve) => this.server.close(() => resolve()))
   }
 
-  private async answer(body: string, res: http.ServerResponse) {
-    const { messages, tools } = JSON.parse(body) as {
-      messages: WireMessage[]
-      tools?: { function: { name: string } }[]
-    }
-    const [system, kickoff, ...since] = messages.map(textOf)
-    const turn: StubTurn = {
-      system: system ?? '',
-      kickoff: kickoff ?? '',
-      since,
-      tools: (tools ?? []).map((tool) => tool.function.name),
-    }
+  private async answer(wire: Wire, body: string, res: http.ServerResponse) {
+    const turn = wire.read(body)
     this.turns.push(turn)
     try {
       const reply = await this.script(turn)
-      const calls = (reply.calls ?? []).map((call) => ({
-        id: `stub_${++this.calls}_${process.pid}`,
-        type: 'function',
-        function: { name: call.name, arguments: JSON.stringify(call.args) },
-      }))
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(
-        JSON.stringify({
-          model: 'stub-1',
-          usage: { prompt_tokens: 100, completion_tokens: 10 },
-          choices: [
-            {
-              finish_reason: calls.length ? 'tool_calls' : 'stop',
-              message: { content: reply.text ?? null, ...(calls.length ? { tool_calls: calls } : {}) },
-            },
-          ],
-        }),
-      )
+      const calls = (reply.calls ?? []).map((call) => ({ ...call, id: `stub_${++this.calls}_${process.pid}` }))
+      wire.write(res, reply, calls)
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: { message: err instanceof Error ? err.message : 'stub failed' } }))

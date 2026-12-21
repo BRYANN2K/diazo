@@ -3,8 +3,7 @@
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
 the Ask chat or the task cards.
-Status: current (phase 5 of the agent runtime: questions, plans and review, the runs list and who
-takes a card), updated 2026-12-21
+Status: current (Ask v2, server: asks with a context, asks that draw, steps), updated 2026-12-21
 
 ## The model
 
@@ -17,17 +16,20 @@ automation step. A card or an ask has exactly one run; Retry reuses it with `att
   `provider` + `model` id, the effort it really ran at (`low`, `medium`, `high`, `max`, or none; see
   [effort.md](effort.md)), tokens in and out, the cost from the usage ledger, the error, and its timestamps.
 - Links back: `taskId` (the card), `chatMessageId` (the ask), `agentRunId` (the `agent_runs`
-  ledger row, which is still written as before).
+  ledger row, which is still written as before), `threadId` (the chat thread, by its first line: an
+  ask's own, or the one whose plan queued the card).
+- `progress` (`index`, `total`, `label`): the step it is on, when the agent said its [steps](#steps).
 - `outcome` (`kept`, `reverted`, `mixed`): how the [review](#review) of its frames ended.
 
-One run holds a request until the person is satisfied: it can ask and go on after the answer
+One run holds a request until the person is satisfied: it can answer in words or
+[draw](#an-ask-that-draws), ask and go on after the answer
 ([Questions and plans](#questions-and-plans)), then wait for a decision on each frame it changed
 ([Review](#review)).
 
 `shared/runs.ts` holds the types, the allowed transitions (`RUN_TRANSITIONS`) and the pure
 `transition()` function. `done` is final; `failed` and `stopped` only go back to `queued`
 (a retry). `stopped` is its own state, never a `failed` with a reason. `running` goes back to
-`queued` for a pipeline hand-off (same attempt), or as a new attempt: `newAttempt` when the
+`queued` for a pipeline hand-off or when an ask starts to draw (same attempt), or as a new attempt: `newAttempt` when the
 outside agent that claimed the card left, `resumed` when the process running it stopped (its
 state event carries `resumed: true`, see [Resume](#resume)). `needs_input` goes back to `queued` with
 the answer, its attempt unchanged. `needs_review` only goes to `done`.
@@ -39,13 +41,14 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | type              | payload                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | `state`           | `from`, `to`, and who or why (`by`, `reason`)                                            |
+| `steps`           | the steps the agent said, all of them, and the number of the one it is on                |
 | `text`            | a delta of the model's answer, coalesced to about one per 100 ms                         |
 | `step_start`      | the tool, a short human summary, the frame it targets                                    |
 | `step_end`        | the same step, `ok` or the first line of its error                                       |
 | `frame_touched`   | a frame the step created or changed                                                      |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
 | `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
-| `answer`          | `text`, `by`, the `questionId` it settles and the `option` picked, if any                |
+| `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
 | `error`           | the reason, and whether a retry may help                                                 |
@@ -60,10 +63,15 @@ whole answer once at the end of the turn.
 - `server/runs.ts` is the registry: one in-memory entry per open or recent run, with writes to
   the `runs` and `run_events` tables chained per run so they land in order. Migration
   `0086_runs` adds both tables; `0087_run_queue` adds the lease columns (below); `0089_run_review`
-  adds `run_frames` and `runs.outcome`.
+  adds `run_frames` and `runs.outcome`; `0090_ask_context` adds `runs.thread_id`, `runs.progress`,
+  `chat_messages.context` and `chat_messages.design`.
 - `server/runFrames.ts` keeps the frames each run created or changed, with the version from before
   it and the decision. `server/runReview.ts` applies the decisions.
 - `server/runAnswers.ts` writes what was asked and answered into the next turn's first message.
+- `server/askContext.ts` checks what an ask points at and puts it in words; `server/askImages.ts`
+  reads its images. `server/agentChat.ts` posts the agent's lines and reads a thread back.
+- `server/designWork.ts` is what the design loop works on, a card or an ask, and where each one's
+  question and closing words go. `server/runSteps.ts` holds the steps an agent says.
 - `server/runQueue.ts` reads and writes the leases, `server/runner.ts` is the runner,
   `server/residentRunner.ts` plugs the resident into it, `server/runResume.ts` builds the note
   for a resumed attempt.
@@ -97,6 +105,73 @@ whole answer once at the end of the turn.
   frames to keep or revert (`RunFrames`). The Agents tab opens on **Waiting for you**
   (`WaitingRuns`): every run that waits on a person.
 
+## What an ask carries
+
+`POST /api/canvases/:id/chat` takes a `context` beside `text` (`shared/askContext.ts`):
+
+```json
+{
+  "text": "Make it shorter",
+  "context": {
+    "frames": ["<frame id>"],
+    "element": { "frameId": "<frame id>", "selector": "body > main > h1" },
+    "pages": ["<page id>"],
+    "attachments": ["<frame id>"]
+  }
+}
+```
+
+- At most 12 `frames`, 8 `pages` and 4 `attachments`, one `element`. An attachment is an image: the
+  client uploads it and places it as a frame first, so it lands on the canvas as a reference.
+- Every id must be on this canvas now. One that is not answers 400 with `error` and `missing`, the
+  ids to drop; nothing is posted and no task is spent.
+- The line keeps it by name (`context` on the chat message, over REST and in the room), so a chip
+  still reads once its frame is gone. The element also gets a `label`, the name the Layers panel
+  gives it. An element a script made is not in the saved HTML: it goes by the end of its path.
+- The agent reads it as the canvas is when the work starts: name, size and page of each frame, the
+  element with its HTML, and what was deleted since. The images go in its first message when the
+  model sees images. A text-only model is told it cannot see them; a desktop CLI, which takes text
+  only, looks at their frames with `screenshot_frame`.
+- An answer (`POST /api/runs/:runId/answer`) and a reply in the thread take a `context` too.
+- The run opens on the frames pointed at, and on their page.
+
+## An ask that draws
+
+An ask first gets a chat turn, which only reads the canvas. It ends in one of four ways
+(`CHAT_SYSTEM` in `server/resident.ts`): words for a question; `start_design` for a clear change or
+one or two frames; a plan for a flow, a redesign or real choices; a question when only the person
+can decide.
+
+- `start_design` takes a `brief` and the `frame_ids` it is about (those pointed at by default). It
+  ends the turn and hands **the same run** to the design loop, the one that works on cards:
+  `running`, `queued` ("Starts designing"), `running`, same `attempt`, same model and effort, and no
+  second resident task.
+- The brief is kept with the ask (`design` on the chat message). Whatever sends the run back to the
+  queue later (Retry, an answer, a restart) goes on in the design loop, without another chat turn.
+  An ask that had not reached `start_design` starts at the chat turn again.
+- Only the ask of someone who may edit the canvas draws. The tool is offered to them alone; the
+  right is read again when it is called and when the design starts. An ask refused at that point
+  ends `failed`, with the reason in its thread.
+- An ask is drawn alone, never batched with cards. Its question (`ask_question`), its closing words
+  and the reason it failed are lines of the agent in its thread.
+- New frames go on the page the person pointed at. The run then waits for its [review](#review).
+- The next ask of a thread is told which frames the thread's runs created or changed, and what the
+  person kept or reverted, so "make it darker" finds what "it" is.
+- It works on every connection: a desktop CLI gets the same tools over its per-run MCP endpoint.
+
+## Steps
+
+The design loop may say its steps once, early, with `set_steps` (two to six short labels), then
+`start_step` with the number of the one it starts. Both only report: they change nothing on the
+canvas and are not in the timeline.
+
+- Each call that changes something is a `steps` event, and the run's row carries `progress`, so a
+  list or a card can read "3 of 5" without the events. The room, REST and the runs list send it.
+- A run that says no steps has no `progress`. Nothing is guessed from the work it does.
+- Steps are kept through a question and a restart: the next turn is told what it said and where it
+  was, and saying them again is refused. Retry, and a hand-off to another agent, clear them.
+- Cards say steps the same way. When one execution serves several cards, each one's run gets them.
+
 ## Questions and plans
 
 A run whose turn ends on a question or a plan waits in `needs_input` and holds no lease. The answer
@@ -105,6 +180,7 @@ second resident task.
 
 - **An ask** asks with `ask_in_chat`, or proposes with `propose_plan`. The question is a line of its
   thread, and so is the answer.
+- **An ask that draws** asks with `ask_question`; the question is a line of its thread too.
 - **A card** asks with `ask_question`, offered to `task` cards. A card that changed nothing and ended
   on words waits with those words as its question, even when the model called no tool; one that
   changed nothing and said nothing ends `failed`. The question and the answer are on the run, not in
@@ -119,7 +195,7 @@ second resident task.
 - The next turn's first message says what was asked, the options, who answered and what. An outside
   agent that claims the card later reads the same lines in its brief.
 - **A plan** waits the same way. Go design ends its run `done`, and each card it queues is a run of
-  its own. Cancel ends it `stopped`. A change asked for in the thread carries on the same run.
+  its own, with the `threadId` of the plan. Cancel ends it `stopped`. A change asked for in the thread carries on the same run.
 - Stop works on a waiting run. A question survives a restart.
 - `duel` and `automation` cards cannot ask: nobody follows them one by one.
 - A card from Slack or Linear that asks says so there, with the question and a link to the canvas.
@@ -163,11 +239,11 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
 (`server/runList.ts`, types in `shared/runList.ts`):
 
 - `filter`: `needs_me` (`needs_input`, `needs_review`), `working` (`queued`, `running`) or
-  `settled` (`done`, `failed`, `stopped`). `agent` and `kind` narrow it further. `limit` is 50 by
-  default, 200 at most.
+  `settled` (`done`, `failed`, `stopped`). `agent`, `kind` and `thread` (a chat thread, by the id of
+  its first line) narrow it further. `limit` is 50 by default, 200 at most.
 - `cursor`: the `nextCursor` of the page before. Pages are cut by (`created_at`, `id`), so a run
   that opens while someone pages neither repeats nor hides another.
-- `counts`: how many runs each filter holds, for the agent and kind asked for.
+- `counts`: how many runs each filter holds, for the agent, kind and thread asked for.
 - `since` (a time in ms, the start of the person's day): adds `totals`, the canvas's runs opened
   since then and, for editors, their cost.
 - `queuePosition` on a queued run: 1 for the next one. The Diazo Agent has one line for the whole
@@ -316,8 +392,9 @@ MCP endpoint.
 
 ## Not yet
 
-- The Ask v2 screens for questions, plans and review. Until they come, the Agents tab, the chat and
-  the task cards offer the answers and the decisions with today's components.
+- The Ask v2 screens. Until they come, no composer sends a `context`, no screen shows the steps, and
+  the Agents tab, the chat and the task cards offer the answers and the decisions with today's
+  components.
 - An outside agent has no way to ask: it finishes its card, or fails it with the reason.
 - `set_status` task lines and the auto task still work as before, beside the runs. No panel
   lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent

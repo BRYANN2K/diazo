@@ -1,6 +1,8 @@
 import type { AgentTask, ChatMessage, Frame } from '../shared/types.ts'
 import type { RunnerPick } from '../shared/agentRunner.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
+import { contextFrameIds } from '../shared/askContext.ts'
+import { chatThreadId } from '../shared/chat.ts'
 import {
   isOpen,
   isReviewed,
@@ -14,6 +16,7 @@ import {
   type RunKind,
   type TransitionOptions,
 } from '../shared/runs.ts'
+import { contextPage } from './askContext.ts'
 import * as runs from './runs.ts'
 import * as runFrames from './runFrames.ts'
 
@@ -41,6 +44,8 @@ function cardAgent(card: AgentTask): string {
 export interface CardRunContext {
   kind?: RunKind
   pageId?: string
+  /** the chat thread whose plan queued the card */
+  threadId?: string
 }
 
 /** A card was queued: its run opens, queued. */
@@ -54,6 +59,7 @@ export function cardQueued(canvasId: string, card: AgentTask, context: CardRunCo
     owner: { ...(card.queuedByUserId ? { userId: card.queuedByUserId } : {}), name: card.queuedBy ?? '' },
     title: card.status,
     ...(context.pageId ? { pageId: context.pageId } : {}),
+    ...(context.threadId ? { threadId: context.threadId } : {}),
     frameIds: [...(card.scope ? [card.scope.frameId] : []), ...(card.attachments ?? [])],
     ...pickFields(card.runner),
     taskId: card.id,
@@ -174,14 +180,18 @@ export function cardRetried(canvasId: string, card: AgentTask, by: string) {
 export function chatAsked(message: ChatMessage): Run {
   const existing = runs.runForChat(message.id)
   if (existing) return existing
+  const pageId = contextPage(message.canvasId, message.context)
   return runs.openRun({
     canvasId: message.canvasId,
     kind: 'chat',
     agent: message.targetAgent ?? roleName(DEFAULT_ROLE_ID),
     owner: { ...(message.fromUserId ? { userId: message.fromUserId } : {}), name: message.from },
     title: message.text,
+    ...(pageId ? { pageId } : {}),
+    frameIds: contextFrameIds(message.context),
     ...pickFields(message.runner),
     chatMessageId: message.id,
+    threadId: chatThreadId(message),
   })
 }
 
@@ -216,6 +226,17 @@ export function chatStopped(message: ChatMessage, by: string) {
  *  queue again as a new attempt (cardResumed). */
 export function chatResumed(message: ChatMessage, reason: string) {
   runs.moveRun(chatRun(message).id, 'queued', { reason, resumed: true })
+}
+
+/** The agent takes the ask on as design work: the frames it is about join its run. */
+export function askDraws(message: ChatMessage, frameIds: readonly string[]) {
+  runs.addFrames(chatRun(message).id, frameIds)
+}
+
+/** The chat turn is over and the design loop goes on: the same run and the
+ *  same attempt, back in the queue. */
+export function askHandedOff(message: ChatMessage) {
+  runs.moveRun(chatRun(message).id, 'queued', { reason: 'Starts designing' })
 }
 
 export function chatRetried(message: ChatMessage) {
@@ -290,7 +311,11 @@ export function answerable(thread: readonly ChatMessage[], of: { about?: Run; ag
 /** The person answered: the same run goes back to the queue, its attempt
  *  unchanged, and its next turn is given the answer (server/runAnswers.ts).
  *  `line` is what they said; it has an id when it is in the chat. */
-export function answered(run: Run, line: Pick<ChatMessage, 'from' | 'text'> & { id?: string }, option?: string) {
+export function answered(
+  run: Run,
+  line: Pick<ChatMessage, 'from' | 'text' | 'context'> & { id?: string },
+  option?: string,
+) {
   const ask = openAsks.get(run.id)
   const questionId = ask?.type === 'question' ? ask.payload.id : undefined
   runs.emit(run.id, {
@@ -300,6 +325,7 @@ export function answered(run: Run, line: Pick<ChatMessage, 'from' | 'text'> & { 
       ...(questionId ? { questionId } : {}),
       ...(option ? { option } : {}),
       by: line.from,
+      ...(line.context ? { context: line.context } : {}),
       ...(line.id ? { messageId: line.id } : {}),
     },
   })

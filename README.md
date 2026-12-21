@@ -86,7 +86,7 @@ The canvas holds frames that render real HTML. People edit them in the browser o
 ### Agents and models
 
 - Claude Code, Codex, Cursor or any MCP client connects over OAuth and works on the canvas as you; headless agents use an agent key.
-- The Diazo Agent answers a brief with a plan card you approve before anything is designed.
+- The Diazo Agent answers a question in words, draws a clear change for you to keep or revert, and proposes a plan card to approve before larger work.
 - It runs on an account you connect: a Claude or OpenAI key, a ChatGPT subscription, Gemini, OpenRouter, DeepSeek, Kimi or a custom provider.
 - In the desktop app it also runs on subscriptions you already pay for: the Claude Plan (Claude Code), and the Devin and Grok CLIs over ACP.
 - The Chat tab holds threads, a composer with a model picker per ask, suggestion chips and a thinking row while the agent works.

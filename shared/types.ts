@@ -1,3 +1,4 @@
+import type { AskContext, AskDesign } from './askContext.ts'
 import type { LibraryInfo } from './library.ts'
 import type { Composition, RenderJob } from './motion.ts'
 import type { CanvasSkill } from './skills'
@@ -722,6 +723,10 @@ export interface ChatMessage {
   /** written by the resident agent */
   agent?: boolean
   text: string
+  /** what the person pointed at with this line */
+  context?: AskContext
+  /** an ask the agent took on as design work: its run draws */
+  design?: AskDesign
   /** an agent-authored design plan this message carries */
   plan?: ChatPlan
   /** the model connection a human ask was sent to (the composer's picker);

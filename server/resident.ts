@@ -68,14 +68,14 @@ import type {
   AgentTask,
   Canvas,
   ChatMessage,
-  ChatPlan,
   ChatPlanScreen,
   ElementComment,
   Frame,
   TaskFeedback,
 } from '../shared/types.ts'
 import { canAsk, MAX_QUESTION_OPTIONS, questionChoices, type RunAsk, type RunOwner } from '../shared/runs.ts'
-import { CHAT_HISTORY_LINES, chatThreadId, cleanChatPlan, MAX_CHAT_TEXT_CHARS } from '../shared/chat.ts'
+import { MAX_CONTEXT_FRAMES, contextFrameIds, type AskContext } from '../shared/askContext.ts'
+import { chatThreadId, cleanChatPlan, MAX_CHAT_TEXT_CHARS } from '../shared/chat.ts'
 import { findInCanvas } from './canvasFind.ts'
 import { startRun } from './agentRuns.ts'
 import * as runs from './runs.ts'
@@ -86,7 +86,20 @@ import type { Runner } from './runner.ts'
 import { agentRunner, runnerMode } from './residentRunner.ts'
 import { RESIDENT_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import { RunTrace, toolCall } from './runTrace.ts'
-import { answersNote } from './runAnswers.ts'
+import { answerContexts, answersNote } from './runAnswers.ts'
+import { SaidSteps, STEP_TOOLS } from './runSteps.ts'
+import { askLine, postAgentChat, threadSections } from './agentChat.ts'
+import { describeTarget } from './askContext.ts'
+import { contextImages } from './askImages.ts'
+import {
+  askJob,
+  askPlacement,
+  cardJob,
+  drawRefusal,
+  refuseAsk,
+  type DesignJob,
+  type QuestionAsk,
+} from './designWork.ts'
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
@@ -233,6 +246,18 @@ async function takeLeasedAsks(
   return taken
 }
 
+/** The ask that draws, leased then claimed (takeLeasedCards). Undefined when
+ *  another process holds it, or somebody stopped it meanwhile. */
+async function takeLeasedDesignAsk(id: string, agentName: string, runner: Runner): Promise<ChatMessage | undefined> {
+  const waiting = actions.waitingDesignAsk(id)
+  if (!waiting) return undefined
+  const runId = runLifecycle.chatRun(waiting).id
+  const leased = (await runner.adopt(waiting.canvasId, [runId])).includes(runId)
+  const taken = leased ? actions.takeDesignAsk(id, agentName) : undefined
+  if (leased && !taken) runner.letGo(runId)
+  return taken
+}
+
 /**
  * What a resumed attempt is told (server/runResume.ts): for each run that
  * went back to the queue because the process running it stopped, what the
@@ -284,10 +309,11 @@ ${OUTSIDE_TOOLS_RULE}
 - After any visual change, call screenshot_frame and LOOK at the result. If it doesn't clearly satisfy the feedback, fix it before finishing. Check reuse too: a part of the canvas's component system drawn inline, a reusable piece (button, input, nav, card, row) that is not a component yet, a block repeated that is not a <doop-use>, or a hex, font or size a token already names.
 - Every design change is linted automatically and the findings come back with the tool result; error-level findings must be fixed before you finish — lint_frame re-checks a frame on demand.
 - Call set_status when you start ("Fixing: …") and when your focus shifts. One line, under 80 chars, present tense. People watch this live.
+- When the work has several parts, say them once with set_steps before you change anything, then call start_step as you begin each one. A small change needs none.
 - Never leave a frame worse than you found it.
 - Reference sites: when a request names a site or URL — a redesign of it, or "like acme.com" — call import_webpage with as_reference=true FIRST so an editable HTML snapshot lands on the canvas, then call screenshot_frame on that imported source and design from what is actually there: its real copy, nav labels, product facts, and imagery direction. Leave the imported source unchanged and deliver your work in a separate frame. If importing or editing the snapshot itself is the requested deliverable, use as_reference=false. view_website is read-only; use it only when you need to inspect a live page without adding it to the canvas. A redesign that invents content is wrong even when it looks good. If automated access is blocked and there is no existing source frame or attached screenshot, stop and ask the user to attach screenshots; never approximate the site from guesses.
 - Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. For UI icons use search_icons and hotlink the SVG URL (or draw an inline SVG); never use emoji or Unicode symbols (✕ □ ▸ ⟶ ↗) as icons, since they depend on the viewer's fonts and render as empty boxes or colour emoji. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it spends the requester's quota or money, so refine a near miss by prompt rather than regenerating blind. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
-- If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message. When a queued card leaves you nothing to start from, ask_question instead of guessing: the person answers and you carry on.
+- If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message. When a queued card or a chat request leaves you nothing to start from, ask_question instead of guessing: the person answers and you carry on.
 - A comment is a conversation. Each comment in the request carries its id: when the ask needs a decision only the person can make, ask with reply_to_comment (awaiting_answer: true) in that thread instead of guessing, then finish without changing the frame — the thread is handed back to them and stays open for their answer; resolve_comment closes a thread you have fully dealt with. When you finish, your final message is posted into every thread you worked on as your reply, so write it to the person who asked — what you changed and where, in a sentence or two, plain prose and no @mentions.
 - Your final message should be one or two sentences: what you changed and where.
 
@@ -374,11 +400,11 @@ interface RunState {
   arrangeWrites: number
   /** drift findings posted as comments: a drift card's delivery */
   driftFindings?: number
-  /** the cards of this run that can ask the person something and have not */
-  askableCards?: { id: string; title: string }[]
-  /** what the run put to the person and has not told its runs yet: a card's
-   *  question by card id, a plan or a question by the root of its thread */
-  asked?: { about: string; ask: RunAsk }[]
+  /** the work of this run that can ask the person something and has not: its
+   *  cards, or its ask */
+  askable?: { id: string; label: string }[]
+  /** the question of a card or an ask at work, by its id, not told to its run yet */
+  asked?: { about: string; ask: QuestionAsk }[]
   /* ---- chat runs only ---- */
   /** the asks this chat run claimed, oldest first */
   chatAsks?: ChatMessage[]
@@ -389,7 +415,9 @@ interface RunState {
    *  like the repo link: find_references searches only these, and every
    *  reference a plan names must point inside them */
   libraryCanvases?: { id: string; name: string }[]
-  /** every ask has its plan or its question: the chat turn is done */
+  /** a plan or a question put in a thread, by its root, not told to its runs yet */
+  askedInThreads?: { about: string; ask: RunAsk }[]
+  /** every ask has its plan or its question, or draws: the chat turn is done */
   chatDone?: boolean
   /** a plan card already went out this run — a second call is refused */
   planProposed?: boolean
@@ -629,20 +657,22 @@ async function runAgent(
      account was disconnected, or before metering tightened — and it must
      fail visibly with a fix, not crash on a key that was never meant to pay. */
   const actor = actions.resolveActor({ name: role.name, kind: 'agent' })
-  /* a chat ask takes the plan-only loop instead: read tools, propose_plan
-     and ask_in_chat — nothing that touches the canvas before a human
-     presses Go design */
+  /* a chat ask takes the chat's loop first: it ends in words, a question, a
+     plan, or start_design, which brings the ask back here to be drawn */
   if (work.chat) return runChat(canvasId, role, payer, picked, actor, stalled, key, runnerFilter, queueRunner)
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
-    const reason =
-      'The Diazo Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
+    const waitingAsk = work.design ? actions.waitingDesignAsk(work.design) : undefined
+    if (waitingAsk) refuseAsk(waitingAsk, actor, NO_ACCOUNT)
     for (const f of actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter))
-      actions.failTaskFeedback(f.id, reason)
+      actions.failTaskFeedback(f.id, NO_ACCOUNT)
     for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
-      actions.failComment(c.id, reason)
+      actions.failComment(c.id, NO_ACCOUNT)
     for (const c of actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)) {
-      runs.emit(runLifecycle.cardRun(canvasId, c).id, { type: 'error', payload: { reason, retryable: false } })
-      actions.failCard(canvasId, c.id, reason)
+      runs.emit(runLifecycle.cardRun(canvasId, c).id, {
+        type: 'error',
+        payload: { reason: NO_ACCOUNT, retryable: false },
+      })
+      actions.failCard(canvasId, c.id, NO_ACCOUNT)
     }
     stalled.add(key)
     return 'no-model'
@@ -650,13 +680,23 @@ async function runAgent(
   /* claim this agent's open work — the UI flips to "picked up" instantly.
      Claiming happens before the try so an agent with nothing to do never
      shows up in presence. */
-  const allCards = await takeLeasedCards(canvasId, role.name, payer, runnerFilter, queueRunner)
-  const claimed = actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter)
-  const comments = actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter)
-  if (claimed.length === 0 && comments.length === 0 && allCards.length === 0) {
+  /* an ask that draws is worked alone: its question and its closing words
+     belong to its own thread */
+  const drawing = work.design ? await takeLeasedDesignAsk(work.design, role.name, queueRunner) : undefined
+  const alone = work.design !== undefined
+  const allCards = alone ? [] : await takeLeasedCards(canvasId, role.name, payer, runnerFilter, queueRunner)
+  const claimed = alone ? [] : actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter)
+  const comments = alone ? [] : actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter)
+  if (claimed.length === 0 && comments.length === 0 && allCards.length === 0 && !drawing) {
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
     return 'no-model'
+  }
+  /* whoever asked may have lost the right to edit since the chat turn */
+  const refusal = drawing && drawRefusal(drawing)
+  if (refusal) {
+    refuseAsk(drawing, actor, refusal)
+    return 'ran'
   }
   /* from here on every model call is metered into this run's ledger row */
   const meter = startRun(picked, { canvasId, kind: 'design', agent: role.name })
@@ -669,11 +709,13 @@ async function runAgent(
      cards — their delivery is findings, not frame edits */
   const repoCards = allCards.filter((c) => c.kind === 'sketch' || c.kind === 'design-system')
   const cards = allCards.filter((c) => !c.kind || c.kind === 'drift')
-  /* the runs this execution reports to (docs/runs.md): each card's, or for
-     comments and feedback alone, a review run opened as they are picked up */
-  const cardRunIds = cards.map((c) => runLifecycle.cardRun(canvasId, c).id)
+  /* the runs this execution reports to (docs/runs.md): each card's, the ask's,
+     or for comments and feedback alone, a review run opened as they are
+     picked up */
+  const jobs: DesignJob[] = drawing ? [askJob(drawing, actor)] : cards.map((c) => cardJob(canvasId, c, actor))
+  const jobRunIds = jobs.map((job) => job.runId)
   const reviewRun =
-    cards.length === 0 && (claimed.length > 0 || comments.length > 0)
+    jobs.length === 0 && (claimed.length > 0 || comments.length > 0)
       ? runs.openRun({
           canvasId,
           kind: 'review',
@@ -685,21 +727,23 @@ async function runAgent(
         })
       : undefined
   if (reviewRun) await queueRunner.adopt(canvasId, [reviewRun.id])
-  const trace = new RunTrace(canvasId, () => [...cardRunIds, ...(reviewRun ? [reviewRun.id] : [])])
+  const trace = new RunTrace(canvasId, () => [...jobRunIds, ...(reviewRun ? [reviewRun.id] : [])])
   trace.attach(picked, meter.id)
   const workedRunIds = [
-    ...allCards.map((c) => runLifecycle.cardRun(canvasId, c).id),
+    ...repoCards.map((c) => runLifecycle.cardRun(canvasId, c).id),
+    ...jobRunIds,
     ...(reviewRun ? [reviewRun.id] : []),
   ]
   for (const id of workedRunIds) runs.setRunEffort(id, picked.effort)
-  /* latched: Retry clears a stopped card's failure on this same object, and
-     the old run, still letting go, must not take the retried card for its own */
+  /* latched: Retry clears a stopped card's or ask's failure on this same
+     object, and the old run, still letting go, must not take the retried one
+     for its own */
   let stopped = false
   const canceled = () =>
     (stopped ||=
-      (cards.length > 0 && cards.every((card) => card.failedAt || card.endedAt)) ||
+      (jobs.length > 0 && jobs.every((job) => job.over())) ||
       /* a review run alone, ended under it (past its time) */
-      (cards.length === 0 && reviewRun !== undefined && runs.getRun(reviewRun.id)?.state !== 'running'))
+      (jobs.length === 0 && reviewRun !== undefined && runs.getRun(reviewRun.id)?.state !== 'running'))
 
   /* presence otherwise only refreshes on tool activity, and the sweep's TTL
      is shorter than a big generation turn */
@@ -719,7 +763,7 @@ async function runAgent(
       for (const c of repoCards)
         actions.failCard(canvasId, c.id, 'Diazo hit a snag before finishing. Retry when you are ready.')
     }
-    if (claimed.length === 0 && comments.length === 0 && cards.length === 0) {
+    if (claimed.length === 0 && comments.length === 0 && jobs.length === 0) {
       clearInterval(heartbeat)
       actions.setAgentStatus(canvasId, actor, '')
       void meter.finish(repoCards.every((c) => c.endedAt) ? 'done' : 'failed')
@@ -741,7 +785,11 @@ async function runAgent(
     actions.setAgentStatus(
       canvasId,
       actor,
-      items.length + comments.length > 0 ? 'Reading feedback…' : 'Picking up a card…',
+      drawing
+        ? 'Starting the design…'
+        : items.length + comments.length > 0
+          ? 'Reading feedback…'
+          : 'Picking up a card…',
     )
 
     const canvas = store.getCanvas(canvasId)
@@ -774,9 +822,17 @@ async function runAgent(
         `Queued cards — work requests humans left on the board for you:\n` +
           cards.map((c) => cardBrief(c, RESIDENT_BRIEF_TOOLS)).join('\n'),
       )
-      const about = cards.map((c, i) => ({ label: `the card “${c.status.slice(0, 80)}”`, runId: cardRunIds[i]! }))
-      sections.push(...[await answersNote(about), await resumeNotes(about)].filter(Boolean))
     }
+    if (drawing) sections.push(await designAskSection(drawing))
+    /* what the runs carry from before: the answers they waited for, what a
+       cut-off attempt did, the steps already said */
+    const steps = await SaidSteps.of(trace.ids())
+    sections.push(...[await answersNote(jobs), await resumeNotes(jobs), steps.note()].filter(Boolean))
+    const attached = await attachedImages(
+      [...(drawing ? [drawing.context] : []), ...(await answerContexts(jobRunIds))],
+      model,
+    )
+    if (attached.note) sections.push(attached.note)
     if (comments.length > 0) {
       sections.push(
         `New comments addressed to you (each is pinned to a specific element inside a frame, or to a point on the canvas):\n` +
@@ -800,7 +856,7 @@ async function runAgent(
     }
     const workText = [
       ...items.map((item) => item.text),
-      ...cards.map((card) => card.status),
+      ...jobs.map((job) => job.text),
       ...comments.map((comment) => comment.text),
     ].join('\n')
     const urls = referencedUrls(workText)
@@ -831,14 +887,14 @@ async function runAgent(
         : '')
 
     console.log(
-      `[resident] run start canvas=${canvasId} agent=${role.name} model=${model.label}${model.userId ? ` on=${model.userId}` : ''} feedback=${claimed.length} comments=${comments.length} cards=${cards.length}`,
+      `[resident] run start canvas=${canvasId} agent=${role.name} model=${model.label}${model.userId ? ` on=${model.userId}` : ''} feedback=${claimed.length} comments=${comments.length} cards=${cards.length} ask=${drawing?.id ?? 'none'}`,
     )
     /* a review pass legitimately ends without touching a frame; an
        originating pass that changed nothing has not delivered its card */
-    const requireMutation = cards.length > 0 && !role.reviewer
-    /* a card a person queued can come back to them with a question */
-    const askable = cards.filter((_, i) => canAsk(runs.getRun(cardRunIds[i]!)?.kind ?? 'task'))
-    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: kickoff }]
+    const requireMutation = jobs.length > 0 && !role.reviewer
+    /* what a person queued or asked can come back to them with a question */
+    const askable = jobs.filter((job) => canAsk(runs.getRun(job.runId)?.kind ?? 'task'))
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: withImages(kickoff, attached.blocks) }]
     /* the requester's own linked project (server/localRepo.ts): the repo_*
        tools ride only when their link exists — their desktop app answers
        the reads, the path never leaving it */
@@ -859,33 +915,38 @@ async function runAgent(
         ...comments.map((c) => c.fromUserId),
         ...claimed.map((c) => c.fromUserId),
         ...allCards.map((c) => c.queuedByUserId),
+        ...(drawing ? [drawing.fromUserId] : []),
       ]),
       ...(repoLink && repoUserId ? { repoUserId } : {}),
       imagesGenerated: 0,
-      /* a run about a comment delivers on that comment's page */
+      /* a run about a comment delivers on that comment's page, an ask on the
+         page the person was on */
       ...(comments[0] ? { placement: placementFor(comments[0], canvas) } : {}),
+      ...(drawing ? { placement: askPlacement(drawing) } : {}),
       repliedThreads: new Set(),
       awaitingThreads: new Set(),
       tokenWrites: 0,
       arrangeWrites: 0,
       driftFindings: 0,
-      askableCards: askable.map((c) => ({ id: c.id, title: c.status })),
+      askable: askable.map(({ id, label }) => ({ id, label })),
     }
-    /* a tool call as a step of each run, then the question it asked, told to
-       the card's own run; once every card has asked, the turn is over */
+    /* a tool call as a step of each run, then the question it asked, put to
+       the person it is for; once every card has asked, the turn is over. The
+       steps the agent says are where the work stands, not work of their own */
     const runTool = async (block: Anthropic.ToolUseBlockParam) => {
+      trace.text.flush()
+      const said = steps.execute(block)
+      if (said) return said
       const result = await trace.step(
         toolCall(block),
         () => runState.mutatedFrames,
         () => execTool(block, canvasId, actor, runState),
       )
-      for (const { about, ask } of runState.asked?.splice(0) ?? [])
-        runLifecycle.agentAsked([cardRunIds[cards.findIndex((c) => c.id === about)]!], ask)
+      for (const { about, ask } of runState.asked?.splice(0) ?? []) jobs.find((job) => job.id === about)?.ask(ask)
       return result
     }
-    const waits = (card: AgentTask) => runLifecycle.openAskOf(cardRunIds[cards.indexOf(card)]!) !== undefined
-    const everythingAsked = () =>
-      cards.length > 0 && claimed.length === 0 && comments.length === 0 && cards.every(waits)
+    const waits = (job: DesignJob) => runLifecycle.openAskOf(job.runId) !== undefined
+    const everythingAsked = () => jobs.length > 0 && claimed.length === 0 && comments.length === 0 && jobs.every(waits)
     const turnOver = () => (everythingAsked() ? 'You asked, and your turn is done: end it now.' : undefined)
     let refused = false
     let crashed = false
@@ -997,6 +1058,7 @@ async function runAgent(
         ...(repoLink ? REPO_TOOLS : []),
         ...(cards.some((c) => c.kind === 'drift') ? DRIFT_TOOLS : []),
         ...(askable.length ? CARD_TOOLS : []),
+        ...STEP_TOOLS,
       ]
       const noVisionBlock = runState.vision
         ? []
@@ -1169,23 +1231,23 @@ async function runAgent(
             continue
           }
 
-          if (requireMutation && !deliveredWork(runState) && !cards.every(waits) && !mutationNudgeSent) {
+          if (requireMutation && !deliveredWork(runState) && !jobs.every(waits) && !mutationNudgeSent) {
             mutationNudgeSent = true
             saidBeforeNudge = wordsOf(res.content)
             messages.push({
               role: 'user',
               content:
                 (askable.length
-                  ? 'If the card leaves you nothing to start from, put your question to the person with ask_question. Otherwise: '
+                  ? 'If the request leaves you nothing to start from, put your question to the person with ask_question. Otherwise: '
                   : '') +
-                'You have not changed or created a deliverable frame, or saved a token change, yet, so the queued design card is not complete. Imported source frames are reference material and do not count as the deliverable. Make the requested change now. For a full redesign, use begin_frame_rewrite, append_frame_rewrite chunks under 12,000 characters, and commit_frame_rewrite, then verify it with screenshot_frame.',
+                'You have not changed or created a deliverable frame, or saved a token change, yet, so the design request is not complete. Imported source frames are reference material and do not count as the deliverable. Make the requested change now. For a full redesign, use begin_frame_rewrite, append_frame_rewrite chunks under 12,000 characters, and commit_frame_rewrite, then verify it with screenshot_frame.',
             })
             continue
           }
           const unverified = runState.vision
             ? verificationFrameIds(runState).filter((id) => !runState.verifiedFrames.has(id))
             : []
-          if (cards.length > 0 && unverified.length > 0 && !verificationNudgeSent) {
+          if (jobs.length > 0 && unverified.length > 0 && !verificationNudgeSent) {
             verificationNudgeSent = true
             messages.push({
               role: 'user',
@@ -1194,7 +1256,7 @@ async function runAgent(
             continue
           }
           const lintBlocked = lintBlockedFrameIds(runState)
-          if (cards.length > 0 && lintBlocked.length > 0 && !lintNudgeSent) {
+          if (jobs.length > 0 && lintBlocked.length > 0 && !lintNudgeSent) {
             lintNudgeSent = true
             messages.push({
               role: 'user',
@@ -1240,16 +1302,16 @@ async function runAgent(
     const blockedWebsiteAccess = runState.blockedWebsiteAccess
     const summary = finished ? closingWords(messages) : ''
     const nothingChanged = finished && requireMutation && !deliveredWork(runState) && !blockedWebsiteAccess
-    /* a card that changed nothing and ended on words said why: a question for
+    /* work that changed nothing and ended on words said why: a question for
        the person, asked for it when the model did not call ask_question */
     const said = summary || saidBeforeNudge
     if (nothingChanged && said && !canceled()) {
-      const unasked = askable.filter((c) => !waits(c)).map((c) => cardRunIds[cards.indexOf(c)]!)
-      runLifecycle.agentAsked(unasked, questionAsk(said.slice(0, MAX_CHAT_TEXT_CHARS)))
+      const question = questionAsk(said.slice(0, MAX_CHAT_TEXT_CHARS))
+      for (const job of askable) if (!waits(job)) job.ask(question)
     }
-    const waiting = cards.filter(waits)
-    /* what the gates below hold: the cards that did not end on a question */
-    const settling = cards.filter((c) => !waits(c))
+    const waiting = jobs.filter(waits)
+    /* what the gates below hold: the work that did not end on a question */
+    const settling = jobs.filter((job) => !waits(job))
     const noMutation = nothingChanged && settling.length > 0
     const unverifiedMutation =
       finished &&
@@ -1280,13 +1342,12 @@ async function runAgent(
     }
     if (canceled()) return 'ran'
     /* however the run ended after it, its question is asked */
-    for (const c of waiting) actions.awaitCardAnswer(canvasId, c.id, actor.name)
+    for (const job of waiting) job.wait()
     if (finished && !blockedWebsiteAccess && !noMutation && !unverifiedMutation && !unresolvedLint) {
       delivered = true
       for (const f of claimed) actions.completeTaskFeedback(f.id)
       settleComments(canvasId, comments, actor, { ok: true, summary }, runState)
-      /* a card moves to the next agent in its pipeline, or finishes here */
-      for (const c of settling) actions.advanceCard(canvasId, c.id, actor)
+      for (const job of settling) job.done(summary)
       if (reviewRun) runs.moveRun(reviewRun.id, 'done')
     } else if (settling.length || claimed.length || comments.length) {
       let reason: string
@@ -1315,11 +1376,11 @@ async function runAgent(
       trace.error(
         reason,
         !staleAccount && !unavailableModel && !blockedWebsiteAccess,
-        reviewRun ? [reviewRun.id] : settling.map((c) => cardRunIds[cards.indexOf(c)]!),
+        reviewRun ? [reviewRun.id] : settling.map((job) => job.runId),
       )
       for (const f of claimed) actions.failTaskFeedback(f.id, reason)
       settleComments(canvasId, comments, actor, { ok: false, reason }, runState)
-      for (const c of settling) actions.failCard(canvasId, c.id, reason)
+      for (const job of settling) job.fail(reason)
       if (reviewRun) runs.moveRun(reviewRun.id, 'failed', { error: reason })
     }
   } finally {
@@ -1341,12 +1402,52 @@ async function runAgent(
   return 'ran'
 }
 
+/** Why work queued for an account nobody connected fails. */
+const NO_ACCOUNT =
+  'The Diazo Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
+
+/** An ask the chat turn handed over, for the design loop: the person's words,
+ *  the brief, and the conversation they come from. */
+async function designAskSection(ask: ChatMessage): Promise<string> {
+  const about = (ask.design?.frameIds ?? []).map((id) => describeTarget({ id, name: id }))
+  const thread = await threadSections(ask.canvasId, chatThreadId(ask), 'The conversation it comes from:')
+  return [
+    `A request from the canvas chat, yours to draw now:\n${askLine(ask)}`,
+    ...(ask.design ? [`Your brief for it: ${ask.design.brief}`] : []),
+    ...(about.length ? [`The frames it is about:\n${about.map((frame) => `- ${frame}`).join('\n')}`] : []),
+    ...thread,
+    'Your final message is posted in that conversation as your reply: say what you changed and where, in one or two sentences of plain prose.',
+  ].join('\n\n')
+}
+
+type FirstMessage = Extract<Anthropic.MessageParam['content'], unknown[]>
+
+/** The first message of a run, with the images it carries. */
+function withImages(text: string, images: FirstMessage): Anthropic.MessageParam['content'] {
+  return images.length ? [{ type: 'text', text }, ...images] : text
+}
+
+/** The images attached to what this run answers: in its first message for a
+ *  model that sees images, else how to get at them. A desktop harness takes
+ *  text only, and looks at their frames through its tools. */
+async function attachedImages(
+  contexts: readonly (AskContext | undefined)[],
+  model: AgentModel,
+): Promise<{ blocks: FirstMessage; note: string }> {
+  if (!contexts.some((context) => context?.attachments?.length)) return { blocks: [], note: '' }
+  if (model.vision === false)
+    return { blocks: [], note: 'You cannot view the attached images: go by their descriptions in the frame list.' }
+  if (model.runHarness)
+    return { blocks: [], note: 'Call screenshot_frame on each attached reference image before you go on.' }
+  return { blocks: await contextImages(contexts), note: 'The attached reference images follow this message.' }
+}
+
 /* ------------------------------------------------------------------ */
-/* Chat runs: the same resident answering asks in the canvas chat,     */
-/* under a plan-only tool set. Read tools, the repo_* tools when the   */
-/* asker linked a project, propose_plan and ask_in_chat — no write     */
-/* tool exists in this loop, so the canvas cannot change before an     */
-/* editor presses Go design.                                           */
+/* Chat runs: the same resident answering asks in the canvas chat, with */
+/* read tools, the repo_* tools when the asker linked a project, and    */
+/* what ends the turn: propose_plan, ask_in_chat and, for an ask of     */
+/* someone who may edit, start_design. No write tool exists in this     */
+/* loop: an ask that draws goes on in the design loop (runAgent).       */
 /* ------------------------------------------------------------------ */
 
 const CHAT_MAX_TURNS = 14
@@ -1369,14 +1470,16 @@ export const CHAT_READ_TOOL_NAMES = new Set([
   ...DESIGN_LIBRARY_TOOLS.filter((tool) => tool.readOnly).map((tool) => tool.name),
 ])
 
-const CHAT_SYSTEM = `You are a resident agent of the Diazo canvas — a multiplayer design tool where humans and AI agents design HTML frames together — answering in the canvas CHAT, not editing. Humans talk the next design over with you here; the canvas only changes after an editor presses "Go design" on a plan card, which queues one board card per screen.
+const CHAT_SYSTEM = `You are a resident agent of the Diazo canvas — a multiplayer design tool where humans and AI agents design HTML frames together — answering in the canvas CHAT. An ask ends one of four ways: words, a design you start, a plan, or a question. Pick the lightest one that does what the person wants.
 
 Rules:
-- You cannot change the canvas from chat: only read tools exist here. Look before you speak — find_in_canvas, inspect_frame, get_frame_html, screenshot_frame, get_tokens, get_skill, get_prototype, get_reference, view_website, search_inspiration, and the repo_* tools when the asker linked a project.
-- Answer plain questions in your final message — it is posted to the thread. Keep it short: a chat bubble, not a document.
-- When the ask is design work — new screens, a redesign, a flow — investigate first, then end with ONE propose_plan call. The plan must stand on its own: what it is for, the screens to create with real sizes and what each shows, and the canvas or project pieces to reuse (token names, component names, file paths). When a reference library is listed in context, search it with find_references before planning: every screen names the library references it will reuse (canvas_id, frame_id, a label and why), and proposing none should mean the library genuinely had nothing close — an approved library frame wins over improvising one. Anything genuinely undecided goes into open_questions — the humans answer in chat before pressing Go design.
-- When you cannot produce a plan or an answer without a decision only a human can make, ask_in_chat one focused question and stop. When the likely answers are few and clear, offer them as 2 to 4 short options, name the one you suggest and say why in one line. The answer comes back to you in this same request: carry on from it.
-- Never describe design work as done — nothing is designed until an editor presses Go design.
+- This turn only reads the canvas: find_in_canvas, inspect_frame, get_frame_html, screenshot_frame, get_tokens, get_skill, get_prototype, get_reference, view_website, search_inspiration, and the repo_* tools when the asker linked a project.
+- A question gets words and nothing drawn. Look before you speak, then answer in your final message — it is posted to the thread. Keep it short: a chat bubble, not a document.
+- A clear change, or one or two frames to make, starts at once: call start_design with a short brief and the frames it is about. Do not read those frames first and do not ask for a go-ahead: the design run that follows reads them, and the person keeps or reverts each frame it touches.
+- A flow, several screens, a redesign, or work with real choices to make gets a plan: investigate first, then end with ONE propose_plan call. The plan must stand on its own: what it is for, the screens to create with real sizes and what each shows, and the canvas or project pieces to reuse (token names, component names, file paths). When a reference library is listed in context, search it with find_references before planning: every screen names the library references it will reuse (canvas_id, frame_id, a label and why), and proposing none should mean the library genuinely had nothing close — an approved library frame wins over improvising one. Anything genuinely undecided goes into open_questions. An editor presses "Go design" on it, which queues one board card per screen.
+- A decision only the person can make, without which you can neither answer nor start, gets a question: ask_in_chat one focused question and stop. When the likely answers are few and clear, offer them as 2 to 4 short options, name the one you suggest and say why in one line. The answer comes back to you in this same request: carry on from it.
+- When start_design is not among your tools, the person who asked cannot edit this canvas: answer in words.
+- Never describe design work as done: you have not drawn anything in this turn.
 ${OUTSIDE_TOOLS_RULE}`
 
 /** What a question to the person holds, wherever it is asked. */
@@ -1394,17 +1497,18 @@ const QUESTION_INPUT = {
 }
 
 /** A question of a run, from the tool's input. */
-function questionAsk(text: string, input: Record<string, unknown> = {}): Extract<RunAsk, { type: 'question' }> {
+function questionAsk(text: string, input: Record<string, unknown> = {}): QuestionAsk {
   return { type: 'question', payload: { id: `q_${nanoid(8)}`, text, ...questionChoices(input) } }
 }
 
-/** How a queued card asks instead of guessing. Offered to the runs whose
- *  cards a person queued (canAsk); a comment has its own thread to ask in. */
+/** How the design loop asks instead of guessing. Offered for the cards a
+ *  person queued and for an ask that draws (canAsk); a comment has its own
+ *  thread to ask in. */
 const CARD_TOOLS: Anthropic.Tool[] = [
   {
     name: 'ask_question',
     description:
-      'Ask the person who queued the card one focused question and end your turn on it. Use only when the card leaves you nothing to start from, or needs a decision only they can make: prefer the closest reasonable design. Offer options when the likely answers are few and clear; they can still answer in their own words. Their answer comes back to you in this same request.',
+      'Ask the person who made the request one focused question and end your turn on it. Use only when the request leaves you nothing to start from, or needs a decision only they can make: prefer the closest reasonable design. Offer options when the likely answers are few and clear; they can still answer in their own words. Their answer comes back to you in this same request.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1416,13 +1520,40 @@ const CARD_TOOLS: Anthropic.Tool[] = [
   },
 ]
 
-/** The two write-shaped tools a chat run gets: they write to the CHAT, never
- *  the canvas. */
+/** How a chat turn hands its ask to the design loop. Offered only when
+ *  someone who may edit the canvas asked (drawRefusal). */
+const START_DESIGN_TOOL: Anthropic.Tool = {
+  name: 'start_design',
+  description:
+    'Start drawing what was asked, and end your turn: your design run takes over from this brief, in the same request, and reads and changes the frames itself. For a clear change, or one or two frames to make; call it at once, without reading the frames first. A flow, a redesign or real choices go through propose_plan instead.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      brief: {
+        type: 'string',
+        description: 'What to draw or change and what must stay as it is, in one to three sentences',
+      },
+      frame_ids: {
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: MAX_CONTEXT_FRAMES,
+        description: 'The frames it is about, when it changes or builds on some; the ones pointed at by default',
+      },
+      message_id: { type: 'string', description: 'The pending ask it is for, when several are open' },
+    },
+    required: ['brief'],
+  },
+}
+
+const MAX_BRIEF_CHARS = 2_000
+
+/** The two write-shaped tools every chat run gets: they write to the CHAT,
+ *  never the canvas. */
 const CHAT_PLAN_TOOLS: Anthropic.Tool[] = [
   {
     name: 'propose_plan',
     description:
-      'Post a design plan card into the chat thread and end your turn. It is a proposal only — a human presses "Go design" to turn each screen into a board card. Call it once, when the ask is design work and you have already looked at what the canvas and the linked project offer.',
+      'Post a design plan card into the chat thread and end your turn. It is a proposal only — a human presses "Go design" to turn each screen into a board card. Call it once, for a flow, several screens, a redesign or work with real choices, when you have already looked at what the canvas and the linked project offer.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1510,13 +1641,15 @@ export const LIBRARY_TOOLS: Anthropic.Tool[] = [
   },
 ]
 
-/** The tool list a chat run sees: read tools + the plan tools + repo_* when
- *  the asker has a project linked + find_references when they designated a
- *  library. Exported so tests can pin the contract. */
-export function chatTools(repoLinked: boolean, libraryLinked = false): Anthropic.Tool[] {
+/** The tool list a chat run sees: read tools + the plan tools + start_design
+ *  when an asker may edit + repo_* when they have a project linked +
+ *  find_references when they designated a library. Exported so tests can pin
+ *  the contract. */
+export function chatTools(repoLinked: boolean, libraryLinked = false, mayDraw = false): Anthropic.Tool[] {
   return [
     ...TOOLS.filter((tool) => CHAT_READ_TOOL_NAMES.has(tool.name)),
     ...CHAT_PLAN_TOOLS,
+    ...(mayDraw ? [START_DESIGN_TOOL] : []),
     ...(repoLinked ? REPO_TOOLS : []),
     ...(libraryLinked ? LIBRARY_TOOLS : []),
   ]
@@ -1527,25 +1660,6 @@ export function chatTools(repoLinked: boolean, libraryLinked = false): Anthropic
 function chatAskFor(runState: RunState, id: unknown): ChatMessage | undefined {
   const asks = runState.chatAsks ?? []
   return (typeof id === 'string' ? asks.find((m) => m.id === id) : undefined) ?? asks[0]
-}
-
-function postAgentChat(
-  canvasId: string,
-  actor: Actor,
-  ref: ChatMessage | undefined,
-  text: string,
-  plan?: ChatPlan,
-): ChatMessage | undefined {
-  return actions.postChatMessage(canvasId, {
-    from: actor.name,
-    agent: true,
-    text,
-    ...(ref ? { threadId: ref.id } : {}),
-    ...(plan ? { plan } : {}),
-    /* the plan remembers the connection its ask was sent to, so Go design
-       runs the screens on the model the person picked */
-    ...(ref?.runner ? { runner: ref.runner } : {}),
-  })
 }
 
 /** Every reference a plan names must point at a real frame inside the
@@ -1579,17 +1693,50 @@ async function planReferenceError(screens: ChatPlanScreen[], runState: RunState)
   return undefined
 }
 
-/** A plan or a question is in the thread: the turn ends once every ask of the
- *  run has one, and the runs of that thread wait on it. */
+/** A plan or a question is in the thread, and the runs of that thread wait on
+ *  it. */
 function askedInChat(runState: RunState, threadId: string, ask: RunAsk) {
-  const posted = (runState.chatPostedThreads ??= new Set()).add(threadId)
-  ;(runState.asked ??= []).push({ about: threadId, ask })
-  runState.chatDone = (runState.chatAsks ?? []).every((m) => posted.has(chatThreadId(m)))
+  ;(runState.chatPostedThreads ??= new Set()).add(threadId)
+  ;(runState.askedInThreads ??= []).push({ about: threadId, ask })
+  endChatTurn(runState)
 }
 
-/** The plan-only tool dispatch: read tools go to the shared executor, the
- *  two plan tools write into chat, and every write tool — advertised or
- *  hallucinated — is refused. */
+/** The turn ends once every ask of the run draws, or has its plan or its
+ *  question in its thread. */
+function endChatTurn(runState: RunState) {
+  const posted = runState.chatPostedThreads
+  runState.chatDone = (runState.chatAsks ?? []).every((m) => m.design || posted?.has(chatThreadId(m)))
+}
+
+/** Take an ask on as design work: checked, kept with the ask, and drawn by
+ *  the design loop once the chat turn ends. The text answers the tool call. */
+function startDesign(canvasId: string, runState: RunState, input: Record<string, unknown>): string | Error {
+  const open = (runState.chatAsks ?? []).filter((m) => !m.design)
+  const ask = open.find((m) => m.id === input.message_id) ?? (open.length === 1 ? open[0] : undefined)
+  if (!ask)
+    return new Error(
+      open.length
+        ? `message_id required, one of: ${open.map((m) => `${m.id} (“${m.text.slice(0, 60)}”)`).join(', ')}`
+        : 'the design is already started',
+    )
+  const refusal = drawRefusal(ask)
+  if (refusal) return new Error(`${refusal} Answer in words.`)
+  if (runState.chatPostedThreads?.has(chatThreadId(ask)))
+    return new Error('you already asked or planned in that thread: the person answers first')
+  const brief = typeof input.brief === 'string' ? input.brief.trim().slice(0, MAX_BRIEF_CHARS) : ''
+  if (!brief) return new Error('brief required')
+  const named = Array.isArray(input.frame_ids) ? input.frame_ids.map(String) : []
+  const missing = named.filter((id) => store.getFrame(id)?.canvasId !== canvasId)
+  if (missing.length) return new Error(`no such frame on this canvas: ${missing.join(', ')}`)
+  const frameIds = [...new Set(named.length ? named : contextFrameIds(ask.context))].slice(0, MAX_CONTEXT_FRAMES)
+  if (!actions.planAskDesign(ask.id, { brief, frameIds })) return new Error('that ask was stopped meanwhile')
+  endChatTurn(runState)
+  return 'design started: your design run takes over from this brief. Your turn is done, say nothing more about it.'
+}
+
+/** The chat's tool dispatch: read tools go to the shared executor, the two
+ *  plan tools write into chat, start_design hands the ask over, and every
+ *  write tool — advertised or hallucinated — is refused. */
 export async function execChatTool(
   block: Anthropic.ToolUseBlockParam,
   canvasId: string,
@@ -1640,6 +1787,10 @@ export async function execChatTool(
       const ask = questionAsk(message.text, input)
       askedInChat(runState, chatThreadId(message), { ...ask, payload: { ...ask.payload, messageId: message.id } })
       return ok('question posted — a human answers in chat; your turn is done')
+    }
+    case 'start_design': {
+      const started = startDesign(canvasId, runState, input)
+      return started instanceof Error ? fail(started.message) : ok(started)
     }
     case 'find_references': {
       const canvases = runState.libraryCanvases ?? []
@@ -1706,47 +1857,35 @@ export async function execChatTool(
          execTool itself refuses the call without a requester link */
       if (!CHAT_READ_TOOL_NAMES.has(block.name) && !REPO_TOOLS.some((tool) => tool.name === block.name)) {
         return fail(
-          `${block.name} is not available while planning — the canvas does not change until an editor presses Go design`,
+          `${block.name} is not available in the chat turn, which only reads the canvas: call start_design to have the change drawn, or propose_plan for a plan an editor approves with Go design`,
         )
       }
       return execTool(block, canvasId, actor, runState)
   }
 }
 
-/** What a chat run reads first: the threads its asks live in, then the asks
- *  themselves, then what the canvas already holds. */
-function chatKickoff(asks: ChatMessage[], frameList: string, notes: readonly string[] = []): string {
-  const sections: string[] = []
-  const threads = new Map<string, ChatMessage[]>()
-  for (const m of asks) {
-    const root = chatThreadId(m)
-    if (!threads.has(root)) threads.set(root, actions.chatThread(root).slice(-CHAT_HISTORY_LINES))
-  }
-  for (const [root, msgs] of threads) {
-    sections.push(
-      (threads.size > 1 ? `## Thread ${root}` : '## Chat so far') +
-        '\n' +
-        msgs
-          .map(
-            (m) =>
-              `- ${m.from}${m.agent ? ' (agent)' : ''}: ${m.plan ? `[design plan — ${m.plan.status}] ${m.plan.summary}` : m.text}`,
-          )
-          .join('\n'),
-    )
-  }
-  sections.push(
-    'Pending asks — answer each one, naming its message_id when several are open:\n' +
-      asks.map((m) => `- ${m.id} — ${m.from}: "${m.text}"`).join('\n'),
+/** What a chat run reads first: the threads its asks live in and the frames
+ *  they left, then the asks themselves, then what the canvas already holds. */
+async function chatKickoff(asks: ChatMessage[], frameList: string, notes: readonly string[] = []): Promise<string> {
+  const roots = [...new Set(asks.map(chatThreadId))]
+  const threads = await Promise.all(
+    roots.map((root) =>
+      threadSections(asks[0]!.canvasId, root, roots.length > 1 ? `## Thread ${root}` : '## Chat so far'),
+    ),
   )
-  sections.push(...notes.filter(Boolean))
-  if (frameList) sections.push(`Frames on the canvas right now:\n${frameList}`)
-  return sections.join('\n\n')
+  return [
+    ...threads.flat(),
+    `Pending asks — answer each one, naming its message_id when several are open:\n${asks.map(askLine).join('\n')}`,
+    ...notes.filter(Boolean),
+    ...(frameList ? [`Frames on the canvas right now:\n${frameList}`] : []),
+  ].join('\n\n')
 }
 
 /**
- * The plan-only half of the resident: answer chat asks with a reply, a
- * question, or a plan card. Claims are the payer's open asks routed to this
- * agent — nothing else, so a chat run can never end up holding a board card.
+ * The chat half of the resident: end each ask on a reply, a question, a plan
+ * card, or a design it hands to the design loop. Claims are the payer's open
+ * asks routed to this agent — nothing else, so a chat run can never end up
+ * holding a board card.
  */
 async function runChat(
   canvasId: string,
@@ -1764,11 +1903,9 @@ async function runChat(
   /* With no free tier the server's key never pays — the asks still fail
      visibly with the fix, like claimed cards do. */
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
-    const reason =
-      'The Diazo Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
     for (const m of asks) {
-      runs.emit(runLifecycle.chatRun(m).id, { type: 'error', payload: { reason, retryable: false } })
-      actions.failChatAsk(m.id, reason)
+      runs.emit(runLifecycle.chatRun(m).id, { type: 'error', payload: { reason: NO_ACCOUNT, retryable: false } })
+      actions.failChatAsk(m.id, NO_ACCOUNT)
     }
     stalled.add(key)
     return 'no-model'
@@ -1813,8 +1950,10 @@ async function runChat(
   const heartbeat = setInterval(() => actions.heartbeatAgent(canvasId, actor), 15_000)
   const abort = new AbortController()
   /* every ask of the run was stopped (stopChatAsk): the run lets go of its
-     model call and settles nothing */
-  const canceled = () => asks.every((m) => m.failedAt)
+     model call and settles nothing. Latched, as in runAgent: a retried ask
+     belongs to the run that takes it next */
+  let letGo = false
+  const canceled = () => (letGo ||= asks.every((m) => m.failedAt))
   const stopCheck = () => {
     if (canceled()) abort.abort()
   }
@@ -1828,9 +1967,9 @@ async function runChat(
       () => runState.mutatedFrames,
       () => execChatTool(block, canvasId, actor, runState),
     )
-    for (const { about, ask } of runState.asked?.splice(0) ?? []) {
+    for (const { about, ask } of runState.askedInThreads?.splice(0) ?? []) {
       runLifecycle.agentAsked(
-        askRunIds.filter((_, i) => chatThreadId(asks[i]!) === about),
+        askRunIds.filter((_, i) => !asks[i]!.design && chatThreadId(asks[i]!) === about),
         ask,
       )
     }
@@ -1850,8 +1989,14 @@ async function runChat(
     const visibleFrames = (canvas?.frames ?? []).filter((f) => !f.demo)
     const frameList = describeFrameList(visibleFrames, await imagesForFrames(visibleFrames.map((f) => f.id)), canvas)
     const items = asks.map((m, i) => ({ label: `the ask ${m.id}`, runId: askRunIds[i]! }))
-    const kickoff = chatKickoff(asks, frameList, [await answersNote(items), await resumeNotes(items)])
-    messages.push({ role: 'user', content: kickoff })
+    const contexts = [...asks.map((m) => m.context), ...(await answerContexts(askRunIds))]
+    const attached = await attachedImages(contexts, model)
+    const kickoff = await chatKickoff(asks, frameList, [
+      await answersNote(items),
+      await resumeNotes(items),
+      attached.note,
+    ])
+    messages.push({ role: 'user', content: withImages(kickoff, attached.blocks) })
 
     /* the same context a card run plans under: the canvas's rules, its
        components and tokens to name for reuse, the linked project */
@@ -1927,7 +2072,11 @@ async function runChat(
       ...repoBlock,
       ...libraryBlock,
     ]
-    const runTools = chatTools(!!repoLink, libraryCanvases.length > 0)
+    const mayDraw = asks.some((m) => !drawRefusal(m))
+    const runTools = chatTools(!!repoLink, libraryCanvases.length > 0, mayDraw)
+    /* once every ask has its ending, the turn is over whoever drives it */
+    const turnOver = (block: Anthropic.ToolUseBlockParam) =>
+      runState.chatDone && block.name !== 'set_status' ? 'your turn is done — no more tool calls this run' : undefined
 
     if (model.runHarness) {
       const result = await model.runHarness({
@@ -1938,7 +2087,11 @@ async function runChat(
         maxTurns: CHAT_MAX_TURNS,
         isCanceled: canceled,
         signal: abort.signal,
-        execute: runTool,
+        execute: async (block) => {
+          const over = turnOver(block)
+          if (over) return { type: 'tool_result', tool_use_id: block.id, content: over, is_error: true }
+          return runTool(block)
+        },
       })
       trace.turnEnded(result.text)
       for (const usage of result.usage ?? []) trace.usage(usage)
@@ -1990,10 +2143,7 @@ async function runChat(
           const results = await executeGuardedBatch<Anthropic.ToolUseBlockParam, Anthropic.ToolResultBlockParam>(
             toolBlocks,
             {
-              blocked: (block) =>
-                runState.chatDone && block.name !== 'set_status'
-                  ? 'your turn is done — no more tool calls this run'
-                  : (runState.blockedWebsiteAccess ?? undefined),
+              blocked: (block) => turnOver(block) ?? runState.blockedWebsiteAccess,
               skipped: (block, reason) => ({
                 type: 'tool_result',
                 tool_use_id: block.id,
@@ -2048,6 +2198,12 @@ async function runChat(
   for (const [i, m] of asks.entries()) {
     /* an ask stopped mid-run stays stopped */
     if (m.failedAt) continue
+    /* taken on as design work, however the turn ended after it: the same run
+       goes on in the design loop */
+    if (m.design) {
+      actions.handAskToDesign(m.id)
+      continue
+    }
     if (runLifecycle.openAskOf(askRunIds[i]!)) {
       /* its question or plan is in the thread, however the run ended after it */
       actions.awaitChatAnswer(m.id)
@@ -2684,19 +2840,17 @@ export async function execTool(
       case 'ask_question': {
         const text = String(input.question ?? '').trim()
         if (!text) return fail('question required')
-        const open = runState.askableCards ?? []
-        const card = typeof input.card_id === 'string' ? open.find((c) => c.id === input.card_id) : open[0]
-        if (!card || (open.length > 1 && !input.card_id))
+        const open = runState.askable ?? []
+        const job = typeof input.card_id === 'string' ? open.find((c) => c.id === input.card_id) : open[0]
+        if (!job || (open.length > 1 && !input.card_id))
           return fail(
             open.length
-              ? `card_id required, one of: ${open.map((c) => `${c.id} (“${c.title.slice(0, 60)}”)`).join(', ')}`
-              : 'no card is left to ask about',
+              ? `card_id required, one of: ${open.map((c) => `${c.id} (${c.label})`).join(', ')}`
+              : 'nothing is left to ask about',
           )
-        runState.askableCards = open.filter((c) => c !== card)
-        ;(runState.asked ??= []).push({ about: card.id, ask: questionAsk(text.slice(0, MAX_CHAT_TEXT_CHARS), input) })
-        return ok(
-          'question asked: the person answers on the card, and you carry on from it. You are done with this card.',
-        )
+        runState.askable = open.filter((c) => c !== job)
+        ;(runState.asked ??= []).push({ about: job.id, ask: questionAsk(text.slice(0, MAX_CHAT_TEXT_CHARS), input) })
+        return ok(`question asked: the person answers, and you carry on from it. You are done with ${job.label}.`)
       }
       case 'post_drift_finding': {
         const raw = block.input as { frame_id?: unknown; severity?: unknown; text?: unknown; x?: unknown; y?: unknown }

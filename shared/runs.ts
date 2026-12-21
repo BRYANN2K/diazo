@@ -13,6 +13,7 @@
  */
 
 import { roleByAgentName } from './agents.ts'
+import type { AskContext } from './askContext.ts'
 import type { CardRoute } from './cardRoute.ts'
 
 export const RUN_KINDS = ['chat', 'task', 'review', 'duel', 'automation', 'external'] as const
@@ -31,6 +32,7 @@ export const RUN_EVENT_TYPES = [
   'step_start',
   'step_end',
   'frame_touched',
+  'steps',
   'plan',
   'question',
   'answer',
@@ -44,6 +46,14 @@ export type RunEventType = (typeof RUN_EVENT_TYPES)[number]
  *  reverted, or some of each. */
 export const RUN_OUTCOMES = ['kept', 'reverted', 'mixed'] as const
 export type RunOutcome = (typeof RUN_OUTCOMES)[number]
+
+/** Where the agent says it is in its own steps: "3 of 5, Pricing table". */
+export interface RunProgress {
+  /** 1 for the first */
+  index: number
+  total: number
+  label: string
+}
 
 /** Who the run is for: the person who queued it. */
 export interface RunOwner {
@@ -88,6 +98,11 @@ export interface Run {
   taskId?: string
   /** the chat ask this run answers (chat_messages.id) */
   chatMessageId?: string
+  /** the chat thread it belongs to, by its first line: an ask's own, or the
+   *  one of the plan that queued the card */
+  threadId?: string
+  /** the step it is on, for a run that said its steps */
+  progress?: RunProgress
   /** the usage ledger row of its latest execution (agent_runs.id) */
   agentRunId?: string
   /** its card is left for an outside agent (shared/cardRoute.ts) */
@@ -136,6 +151,14 @@ export interface RunFrameTouchedPayload {
   created?: boolean
 }
 
+/** The steps the agent said it goes through, and the one it is on: once when
+ *  it says them, then each time it moves to another. */
+export interface RunStepsPayload {
+  steps: string[]
+  /** 1 for the first */
+  current: number
+}
+
 export interface RunPlanPayload {
   summary: string
   screens: string[]
@@ -165,6 +188,8 @@ export interface RunAnswerPayload {
   /** the option picked, when it was one of the question's */
   option?: string
   by?: string
+  /** what the person pointed at while answering */
+  context?: AskContext
   /** the chat line carrying the answer, in an ask's thread */
   messageId?: string
 }
@@ -198,6 +223,7 @@ export type RunEventBody =
   | { type: 'step_start'; payload: RunStepStartPayload }
   | { type: 'step_end'; payload: RunStepEndPayload }
   | { type: 'frame_touched'; payload: RunFrameTouchedPayload }
+  | { type: 'steps'; payload: RunStepsPayload }
   | { type: 'plan'; payload: RunPlanPayload }
   | { type: 'question'; payload: RunQuestionPayload }
   | { type: 'answer'; payload: RunAnswerPayload }
@@ -338,6 +364,27 @@ export function openAsk(events: readonly RunEvent[]): RunAsk | undefined {
   return undefined
 }
 
+/* ---- the agent's own steps ---- */
+
+export const MIN_RUN_STEPS = 2
+export const MAX_RUN_STEPS = 6
+const MAX_STEP_LABEL_CHARS = 48
+
+/** The steps an agent names, as short distinct labels; undefined when they
+ *  are not two to six. */
+export function cleanRunSteps(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const labels = value.map((step) => (typeof step === 'string' ? clip(step, MAX_STEP_LABEL_CHARS) : ''))
+  const distinct = new Set(labels).size === labels.length && !labels.includes('')
+  return distinct && labels.length >= MIN_RUN_STEPS && labels.length <= MAX_RUN_STEPS ? labels : undefined
+}
+
+/** A `steps` event as the row carries it. */
+export function progressOf({ steps, current }: RunStepsPayload): RunProgress | undefined {
+  const label = steps[current - 1]
+  return label === undefined ? undefined : { index: current, total: steps.length, label }
+}
+
 /* ---- the state machine ---- */
 
 /** Where each state may go. `running` → `queued` is a pipeline hand-off to
@@ -427,6 +474,9 @@ export function transition(
   if (to === 'queued') {
     delete next.endedAt
     delete next.error
+    /* the same work goes on after an answer or a restart; anything else
+       starts it over, or hands it to another agent, with steps of its own */
+    if (run.state !== 'needs_input' && !options.resumed) delete next.progress
     /* a retry is a new attempt; a pipeline hand-off is the same one */
     if (run.state === 'failed' || run.state === 'stopped' || options.newAttempt || options.resumed) {
       next.attempt = run.attempt + 1
@@ -540,6 +590,8 @@ const STEP_VERBS: Readonly<Record<string, string>> = {
   resolve_comment: 'Resolve a comment',
   propose_plan: 'Propose a plan',
   ask_in_chat: 'Ask a question',
+  ask_question: 'Ask a question',
+  start_design: 'Start designing',
   find_in_canvas: 'Search the canvas',
   find_references: 'Search the library',
   get_reference: 'Read a reference',
@@ -564,6 +616,8 @@ const STEP_STANDALONE = new Set([
   'resolve_comment',
   'propose_plan',
   'ask_in_chat',
+  'ask_question',
+  'start_design',
   'find_in_canvas',
   'find_references',
   'get_reference',

@@ -30,6 +30,7 @@ import {
   roleById,
   roleName,
 } from '../shared/agents.ts'
+import { MAX_ATTACHMENTS, type AskContext, type AskDesign } from '../shared/askContext.ts'
 import { canvasPages, framePageId } from '../shared/pages.ts'
 import { isWorkOver, toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
 import { routeAllows, routeNames, sameRoute, type CardRoute, type CardRouteChoice } from '../shared/cardRoute.ts'
@@ -386,9 +387,12 @@ export interface NextWork {
   runner?: RunnerPick
   /** `payer` and the pick together: what one run claims, and what a sweep skips */
   key: string
-  /** the oldest item is a chat ask: the run takes the plan-only tool loop and
+  /** the oldest item is a chat ask: the run takes the chat's tool loop and
    *  claims only chat messages, never cards/comments/feedback */
   chat?: boolean
+  /** the oldest item is an ask that draws, by id: the design loop works it
+   *  alone, on its own thread */
+  design?: string
 }
 
 export function workKey(payer: string, runner: RunnerPick | undefined): string {
@@ -424,12 +428,16 @@ export function nextWork(canvasId: string, agentName: string, skip?: ReadonlySet
 /** The oldest claimable work the predicate does not pass over. */
 function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWork) => boolean): NextWork | undefined {
   let oldest: { at: number; work: NextWork } | undefined
-  const consider = (at: number, userId: string | undefined, runner: RunnerPick | undefined, chat = false) => {
+  const consider = (
+    at: number,
+    userId: string | undefined,
+    runner: RunnerPick | undefined,
+    ask: Pick<NextWork, 'chat' | 'design'> = {},
+  ) => {
     const payer = userId ?? ''
     const key = workKey(payer, runner)
     if (passOver({ payer, key })) return
-    if (!oldest || at < oldest.at)
-      oldest = { at, work: { payer, ...(runner ? { runner } : {}), key, ...(chat ? { chat } : {}) } }
+    if (!oldest || at < oldest.at) oldest = { at, work: { payer, ...(runner ? { runner } : {}), key, ...ask } }
   }
   for (const card of taskLog.get(canvasId) ?? []) {
     if (waitsForResident(card) && stageAgent(card) === agentName) {
@@ -460,7 +468,7 @@ function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWo
       !m.answeredAt &&
       (m.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName
     ) {
-      consider(m.at, m.fromUserId, m.runner, true)
+      consider(m.at, m.fromUserId, m.runner, m.design ? { design: m.id } : { chat: true })
     }
   }
   return oldest?.work
@@ -1671,6 +1679,8 @@ export interface ChatPostInput {
   /** an editor's line in the Chat tab: asks the default agent when no
    *  @mention names one, or answers a run waiting in the thread */
   askAgent?: boolean
+  /** what the person pointed at, already checked (server/askContext.ts) */
+  context?: AskContext
   /** what the line answers, when a person answered a run by name (answerRun) */
   answers?: { runs: readonly Run[]; option?: string }
 }
@@ -1696,7 +1706,7 @@ export interface RunAnswered {
  *  first. */
 export function answerRun(
   runId: string,
-  answer: { text: string; option?: string },
+  answer: { text: string; option?: string; context?: AskContext },
   by: { name: string; userId: string },
 ): RunAnswered | undefined {
   const run = getRun(runId)
@@ -1704,7 +1714,8 @@ export function answerRun(
   const card = cardOfRun(run.canvasId, run)
   if (card) {
     unclaimCard(run.canvasId, card)
-    runLifecycle.answered(run, { from: by.name, text: answer.text.slice(0, MAX_CHAT_TEXT_CHARS) }, answer.option)
+    const line = { from: by.name, text: answer.text.slice(0, MAX_CHAT_TEXT_CHARS), context: answer.context }
+    runLifecycle.answered(run, line, answer.option)
     logActivity(run.canvasId, resolveActor({ name: by.name, kind: 'user' }), `answered on “${card.status}”`)
     wakeAgent(run.canvasId)
     return { run: getRun(runId) ?? run }
@@ -1716,6 +1727,7 @@ export function answerRun(
     fromUserId: by.userId,
     text: answer.text,
     threadId: asked.id,
+    ...(answer.context ? { context: answer.context } : {}),
     answers: {
       runs: runLifecycle.answerable(chatThread(chatThreadId(asked)), { about: run }),
       ...(answer.option ? { option: answer.option } : {}),
@@ -1753,6 +1765,7 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
     ...(input.fromUserId ? { fromUserId: input.fromUserId } : {}),
     ...(input.agent ? { agent: true } : {}),
     text: clean,
+    ...(input.context ? { context: input.context } : {}),
     ...(input.plan ? { plan: input.plan } : {}),
     ...(input.runner ? { runner: input.runner } : {}),
     at,
@@ -1794,19 +1807,17 @@ function reopenAsk(run: Run) {
   const m = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
   if (!m) return
   delete m.answeredAt
-  delete m.claimedBy
-  delete m.claimedAt
-  persist.saveChatMessage(m)
-  broadcast(m.canvasId, { type: 'chat', message: m })
+  unclaimAsk(m)
 }
 
-/** Open chat asks routed to this agent, claimed by it — oldest first. Chat
- *  asks never carry a pick, so only a run on the Settings default claims
- *  them (`runner` '' or unset). */
+/** The asks waiting for a word from this agent: the payer's, on the
+ *  connection each was sent to. One that draws waits for the design loop
+ *  instead (nextWork). */
 export function waitingAsksFor(canvasId: string, agentName: string, payer?: string, runner?: string): ChatMessage[] {
   return (chatLog.get(canvasId) ?? []).filter(
     (m) =>
       m.forAgent &&
+      !m.design &&
       (runner === undefined || runnerKey(m.runner) === runner) &&
       !m.claimedBy &&
       !m.failedAt &&
@@ -1826,14 +1837,59 @@ export function takeChatAsksFor(
   only?: ReadonlySet<string>,
 ): ChatMessage[] {
   const pending = waitingAsksFor(canvasId, agentName, payer, runner).filter((m) => !only || only.has(m.id))
-  for (const m of pending) {
-    m.claimedBy = agentName
-    m.claimedAt = Date.now()
-    persist.saveChatMessage(m)
-    broadcast(canvasId, { type: 'chat', message: m })
-    runLifecycle.chatClaimed(m)
-  }
+  for (const m of pending) claimAsk(m, agentName)
   return pending.reverse()
+}
+
+function claimAsk(m: ChatMessage, agentName: string) {
+  m.claimedBy = agentName
+  m.claimedAt = Date.now()
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
+  runLifecycle.chatClaimed(m)
+}
+
+function unclaimAsk(m: ChatMessage) {
+  delete m.claimedBy
+  delete m.claimedAt
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
+}
+
+/* ---- an ask that draws (docs/runs.md) ---- */
+
+/** The agent takes the ask on as design work: its run draws once the chat
+ *  turn ends (handAskToDesign), and every time it starts over. */
+export function planAskDesign(id: string, design: AskDesign): ChatMessage | undefined {
+  const m = chatById.get(id)
+  if (!m?.forAgent || m.answeredAt || m.failedAt) return undefined
+  m.design = design
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
+  runLifecycle.askDraws(m, design.frameIds)
+  return m
+}
+
+/** The chat turn is over: the ask waits for the design loop, on the same run. */
+export function handAskToDesign(id: string): ChatMessage | undefined {
+  const m = chatById.get(id)
+  if (!m?.design || m.answeredAt || m.failedAt) return undefined
+  unclaimAsk(m)
+  runLifecycle.askHandedOff(m)
+  return m
+}
+
+/** An ask waiting for the design loop, if it still does. */
+export function waitingDesignAsk(id: string): ChatMessage | undefined {
+  const m = chatById.get(id)
+  return m?.forAgent && m.design && !m.claimedBy && !m.failedAt && !m.answeredAt ? m : undefined
+}
+
+/** The design loop takes the ask, unless it was stopped meanwhile. */
+export function takeDesignAsk(id: string, agentName: string): ChatMessage | undefined {
+  const m = waitingDesignAsk(id)
+  if (m) claimAsk(m, agentName)
+  return m
 }
 
 /** The run answered the ask — claimed work settled, open or not. */
@@ -1891,12 +1947,9 @@ export function stopChatAsk(id: string, by: string): ChatMessage | undefined {
 export function retryChatAsk(id: string): ChatMessage | undefined {
   const m = chatById.get(id)
   if (!m?.forAgent || m.answeredAt || !m.failedAt) return undefined
-  delete m.claimedBy
-  delete m.claimedAt
   delete m.failedAt
   delete m.failureReason
-  persist.saveChatMessage(m)
-  broadcast(m.canvasId, { type: 'chat', message: m })
+  unclaimAsk(m)
   runLifecycle.chatRetried(m)
   wakeAgent(m.canvasId)
   return m
@@ -1987,6 +2040,7 @@ export function launchChatPlan(
       undefined,
       message.runner,
       screen.references,
+      { threadId: chatThreadId(message) },
     )
     if (card) cards.push(card)
   }
@@ -2137,6 +2191,8 @@ function normalizeScope(canvasId: string, scope: unknown): CardScope | undefined
 export interface CardWaiting {
   route?: CardRoute
   heldTask?: string
+  /** the chat thread whose plan queues it (chatThreadId) */
+  threadId?: string
 }
 
 export function addQueuedCard(
@@ -2163,7 +2219,7 @@ export function addQueuedCard(
   const refs = (Array.isArray(attachments) ? attachments : [])
     .filter((a): a is string => typeof a === 'string')
     .filter((id, i, arr) => arr.indexOf(id) === i && store.getFrame(id)?.canvasId === canvasId)
-    .slice(0, 4)
+    .slice(0, MAX_ATTACHMENTS)
   const list = taskLog.get(canvasId) ?? []
   const duplicate = list.find(
     (t) =>
@@ -2199,7 +2255,10 @@ export function addQueuedCard(
   taskLog.set(canvasId, trimTaskLog(list))
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
-  const run = runLifecycle.cardQueued(canvasId, card, { ...cardPage(canvasId, card) })
+  const run = runLifecycle.cardQueued(canvasId, card, {
+    ...cardPage(canvasId, card),
+    ...(waiting.threadId ? { threadId: waiting.threadId } : {}),
+  })
   setRunRoute(run.id, card.route)
   logActivity(
     canvasId,
@@ -2756,10 +2815,7 @@ export function resumeLostRun(runId: string, reason: string): boolean {
       awaitChatAnswer(m.id)
       return true
     }
-    delete m.claimedBy
-    delete m.claimedAt
-    persist.saveChatMessage(m)
-    broadcast(m.canvasId, { type: 'chat', message: m })
+    unclaimAsk(m)
     runLifecycle.chatResumed(m, reason)
   } else return false
   wakeAgent(run.canvasId)

@@ -90,6 +90,8 @@ import * as externalRuns from './externalRuns.ts'
 import { flushRunFrames, hydrateRunFrames, removedFrame } from './runFrames.ts'
 import { decide, refusalOf, reviewFrames, rollBackExecution } from './runReview.ts'
 import { hydrateOpenAsks, openAskOf } from './runLifecycle.ts'
+import { AskContextError, checkAskContext } from './askContext.ts'
+import type { AskContext } from '../shared/askContext.ts'
 import { isReviewDecision, type Run, type RunFrames } from '../shared/runs.ts'
 import { queueDeps } from './runQueue.ts'
 import { agentRunner, runnerMode } from './residentRunner.ts'
@@ -4112,6 +4114,23 @@ app.get('/api/canvases/:id/chat', (req, res) => {
   res.json(actions.getChat(req.params.id))
 })
 
+/** What a request points at (server/askContext.ts), or the refusal sent: a
+ *  frame or a page that is not on the canvas is a 400 that names it. */
+function askContextOf(
+  req: express.Request,
+  res: express.Response,
+  canvas: Canvas,
+): { context?: AskContext } | undefined {
+  try {
+    const context = checkAskContext(canvas, req.body?.context)
+    return context ? { context } : {}
+  } catch (err) {
+    if (!(err instanceof AskContextError)) throw err
+    res.status(400).json({ error: err.message, ...(err.missing.length ? { missing: err.missing } : {}) })
+    return undefined
+  }
+}
+
 app.post('/api/canvases/:id/chat', async (req, res) => {
   const chatCanvas = requireCanvas(req, res, req.params.id, 'comment')
   if (!chatCanvas) return
@@ -4128,6 +4147,9 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
     if (!root || root.canvasId !== req.params.id) return res.status(404).json({ error: 'thread not found' })
   }
   if (refuseAgentMention(req, res, req.params.id, text)) return
+  /* what the person pointed at: refused before anything is spent */
+  const pointed = askContextOf(req, res, chatCanvas)
+  if (!pointed) return
   /* an @mention asks the resident agent for work — metered like a comment's;
      a reply to what the agent asked carries on the run already paid for */
   let gate: Awaited<ReturnType<typeof allowance.consumeResidentTask>> | undefined
@@ -4145,6 +4167,7 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
     fromUserId: req.user!.id,
     text,
     threadId,
+    ...pointed,
     ...(runner ? { runner } : {}),
     ...(askAgent ? { askAgent: true } : {}),
   })
@@ -4385,9 +4408,11 @@ app.post('/api/runs/:runId/answer', async (req, res) => {
   const ask = openAskOf(run.id)
   const options = ask?.type === 'question' ? (ask.payload.options ?? []) : []
   if (option && !options.includes(option)) return res.status(400).json({ error: 'not one of the options', options })
+  const pointed = askContextOf(req, res, store.getCanvas(run.canvasId)!)
+  if (!pointed) return
   const answered = actions.answerRun(
     run.id,
-    { text: option || text, ...(option ? { option } : {}) },
+    { text: option || text, ...(option ? { option } : {}), ...pointed },
     { name: req.user!.name, userId: req.user!.id },
   )
   if (!answered) return refuseLate()

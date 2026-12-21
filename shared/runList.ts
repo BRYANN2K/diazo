@@ -29,6 +29,8 @@ export interface RunListQuery {
   /** the agent's name, as the run carries it */
   agent?: string
   kind?: RunKind
+  /** a chat thread, by its first line: its asks and the cards its plans queued */
+  thread?: string
   /** `nextCursor` of the page before */
   cursor?: string
   limit?: number

@@ -53,11 +53,12 @@ function newestFirst(a: Key, b: Key): number {
 
 /** The list as a request's query string asks for it. */
 export function parseRunListQuery(query: Record<string, unknown>): RunListQuery {
-  const { filter, agent, kind, cursor, limit, since } = query
+  const { filter, agent, kind, thread, cursor, limit, since } = query
   if (filter !== undefined && !isRunFilter(filter))
     throw new RunListError(`filter is one of ${Object.keys(RUN_FILTERS).join(', ')}`)
   if (kind !== undefined && !isRunKind(kind)) throw new RunListError('kind is not a kind of run')
   if (agent !== undefined && typeof agent !== 'string') throw new RunListError('agent is one name')
+  if (thread !== undefined && typeof thread !== 'string') throw new RunListError('thread is one id')
   if (cursor !== undefined && typeof cursor !== 'string') throw new RunListError('cursor is one value')
   const from = since === undefined ? undefined : Number(since)
   if (from !== undefined && !(Number.isSafeInteger(from) && from >= 0))
@@ -66,6 +67,7 @@ export function parseRunListQuery(query: Record<string, unknown>): RunListQuery 
     ...(filter ? { filter } : {}),
     ...(agent ? { agent } : {}),
     ...(kind ? { kind } : {}),
+    ...(thread ? { thread } : {}),
     ...(cursor ? { cursor } : {}),
     ...(from !== undefined ? { since: from } : {}),
     limit: Math.max(1, Math.min(RUN_LIST_MAX, Math.floor(Number(limit)) || RUN_LIST_DEFAULT)),
@@ -87,11 +89,19 @@ const storedOf = (canvasId: string, live: readonly Run[]): SQL | undefined =>
       : undefined,
   )
 
+/** The runs of the agent, the kind and the thread asked for. */
+const narrowedTo = ({ agent, kind, thread }: RunListQuery): SQL | undefined =>
+  and(
+    agent ? eq(runsTable.agent, agent) : undefined,
+    kind ? eq(runsTable.kind, kind) : undefined,
+    thread ? eq(runsTable.threadId, thread) : undefined,
+  )
+
 const byteOrdered = sql`${runsTable.id} COLLATE "C"`
 
 async function storedPage(
   base: SQL | undefined,
-  { filter, agent, kind }: RunListQuery,
+  query: RunListQuery,
   after: Key | undefined,
   size: number,
 ): Promise<Run[]> {
@@ -102,9 +112,8 @@ async function storedPage(
     .where(
       and(
         base,
-        filter ? inArray(runsTable.state, [...RUN_FILTERS[filter]]) : undefined,
-        agent ? eq(runsTable.agent, agent) : undefined,
-        kind ? eq(runsTable.kind, kind) : undefined,
+        query.filter ? inArray(runsTable.state, [...RUN_FILTERS[query.filter]]) : undefined,
+        narrowedTo(query),
         after
           ? and(
               lte(runsTable.createdAt, after.createdAt),
@@ -120,7 +129,7 @@ async function storedPage(
 
 interface StateTally {
   state: string
-  /** runs in this state, for the agent and kind asked for */
+  /** runs in this state, for the agent, kind and thread asked for */
   listed: number
   /** runs opened since the caller's time, whatever their agent and kind */
   recent: number
@@ -128,9 +137,10 @@ interface StateTally {
 }
 
 /** Counts and totals in one pass over the canvas's runs. */
-async function storedTallies(base: SQL | undefined, { agent, kind, since }: RunListQuery): Promise<StateTally[]> {
+async function storedTallies(base: SQL | undefined, query: RunListQuery): Promise<StateTally[]> {
   if (!hasDb()) return []
-  const listed = and(agent ? eq(runsTable.agent, agent) : undefined, kind ? eq(runsTable.kind, kind) : undefined)
+  const { since } = query
+  const listed = narrowedTo(query)
   const recent = since === undefined ? sql`false` : sql`${runsTable.createdAt} >= ${since}`
   return db
     .select({
@@ -162,7 +172,7 @@ export async function runList(
   query: RunListQuery,
   { withCost }: { withCost: boolean },
 ): Promise<RunListPage> {
-  const { filter, agent, kind, since, limit = RUN_LIST_DEFAULT } = query
+  const { filter, agent, kind, thread, since, limit = RUN_LIST_DEFAULT } = query
   const after = query.cursor ? decodeCursor(query.cursor) : undefined
   const live = hasDb() ? unsavedRuns(canvasId) : canvasRuns(canvasId, Number.MAX_SAFE_INTEGER)
   const base = storedOf(canvasId, live)
@@ -172,7 +182,8 @@ export async function runList(
     storedTallies(base, query),
   ])
 
-  const asked = (run: Run) => (!agent || run.agent === agent) && (!kind || run.kind === kind)
+  const asked = (run: Run) =>
+    (!agent || run.agent === agent) && (!kind || run.kind === kind) && (!thread || run.threadId === thread)
   const listed = live.filter(
     (run) => asked(run) && (!filter || filterOf(run.state) === filter) && (!after || newestFirst(after, run) < 0),
   )

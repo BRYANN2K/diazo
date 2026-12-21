@@ -122,10 +122,8 @@ export function residentInput(
   return { ok: true, input }
 }
 
-/** A reply's blocks as a resident tool result's content: one text block reads as plain text. */
-export function residentContent(blocks: ToolBlock[]): Anthropic.ToolResultBlockParam['content'] {
-  const [first] = blocks
-  if (blocks.length === 1 && first?.type === 'text') return first.text
+/** A reply's blocks as the model takes them. */
+export function modelContent(blocks: readonly ToolBlock[]): (Anthropic.TextBlockParam | Anthropic.ImageBlockParam)[] {
   return blocks.map((block) =>
     block.type === 'text'
       ? { type: 'text' as const, text: block.text }
@@ -138,6 +136,12 @@ export function residentContent(blocks: ToolBlock[]): Anthropic.ToolResultBlockP
           },
         },
   )
+}
+
+/** A reply's blocks as a resident tool result's content: one text block reads as plain text. */
+export function residentContent(blocks: ToolBlock[]): Anthropic.ToolResultBlockParam['content'] {
+  const [first] = blocks
+  return blocks.length === 1 && first?.type === 'text' ? first.text : modelContent(blocks)
 }
 
 /** An outcome as MCP returns it: a refusal reads "Error: …", as every MCP tool error does. */
