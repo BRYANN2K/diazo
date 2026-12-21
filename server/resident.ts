@@ -64,6 +64,7 @@ import { canvasesFor } from './workspaces.ts'
 import { previewFrame } from './componentPreview.ts'
 import type {
   Actor,
+  AgentTask,
   Canvas,
   ChatMessage,
   ChatPlan,
@@ -78,6 +79,9 @@ import { findInCanvas } from './canvasFind.ts'
 import { startRun } from './agentRuns.ts'
 import * as runs from './runs.ts'
 import * as runLifecycle from './runLifecycle.ts'
+import { attemptHistory } from './runResume.ts'
+import type { Runner } from './runner.ts'
+import { agentRunner, runnerMode } from './residentRunner.ts'
 import { RESIDENT_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import { RunTrace, toolCall } from './runTrace.ts'
 import * as library from './referenceLibrary.ts'
@@ -129,9 +133,6 @@ const MAX_SWEEP_RUNS = 24
 const LARGE_HTML_CHARS = 60_000
 const MAX_REWRITE_CHARS = 100_000
 
-/* one run per canvas at a time; feedback arriving mid-run queues a re-run */
-const running = new Set<string>()
-const queued = new Set<string>()
 /* each run in flight on a canvas, as a check that aborts its model call once
    all of its cards have been stopped */
 const stopChecks = new Map<string, Set<() => void>>()
@@ -142,18 +143,18 @@ export function onCardStopped(canvasId: string) {
   for (const check of stopChecks.get(canvasId) ?? []) check()
 }
 
+/** A canvas has work waiting: the runner sweeps it when a slot is free, one
+ *  sweep per canvas at a time; work arriving mid-sweep sweeps it again after
+ *  (server/runner.ts). In separate mode this process executes nothing. */
 export function onFeedback(canvasId: string) {
-  if (running.has(canvasId)) {
-    queued.add(canvasId)
-    return
-  }
-  sweep(canvasId).catch((err) => console.error('[resident] sweep failed', err))
+  if (runnerMode === 'separate') return
+  agentRunner.request(canvasId)
 }
 
 /** Work every agent that has something waiting, one at a time. Re-checking the
- *  queue between runs is what carries a card into its next pipeline stage. */
-async function sweep(canvasId: string) {
-  running.add(canvasId)
+ *  queue between runs is what carries a card into its next pipeline stage.
+ *  The runner calls it; each card, ask or review it takes is leased there. */
+export async function sweepCanvas(canvasId: string, runner: Runner) {
   /* Requesters with no usable model right now. A run bills one person, so
      without this a requester who cannot pay would be re-picked forever and
      block everyone queued behind them. */
@@ -173,7 +174,7 @@ async function sweep(canvasId: string) {
     for (let i = 0; i < MAX_SWEEP_RUNS; i++) {
       const next = actions.pendingWorkAgents(canvasId).find((name) => !idle.has(name))
       if (!next) break
-      const outcome = await runAgent(canvasId, next, stalled)
+      const outcome = await runAgent(canvasId, next, stalled, runner)
       if (outcome === 'idle') {
         idle.add(next)
         continue
@@ -184,9 +185,64 @@ async function sweep(canvasId: string) {
     }
   } finally {
     release()
-    running.delete(canvasId)
-    if (queued.delete(canvasId)) onFeedback(canvasId)
   }
+}
+
+/**
+ * The waiting cards of this agent and payer, leased then claimed: only the
+ * ones whose runs the runner now holds are taken, oldest first. A lease taken
+ * for a card someone else claimed or stopped meanwhile is let go.
+ */
+async function takeLeasedCards(
+  canvasId: string,
+  agentName: string,
+  payer: string,
+  runnerFilter: string,
+  runner: Runner,
+): Promise<AgentTask[]> {
+  const waiting = actions.waitingCardsFor(canvasId, agentName, payer, runnerFilter)
+  if (waiting.length === 0) return []
+  const runIds = new Map(waiting.map((card) => [card.id, runLifecycle.cardRun(canvasId, card).id]))
+  const leased = new Set(await runner.adopt(canvasId, [...runIds.values()]))
+  const only = new Set(waiting.filter((card) => leased.has(runIds.get(card.id)!)).map((card) => card.id))
+  const taken = actions.takeQueuedCardsFor(canvasId, agentName, payer, runnerFilter, only)
+  const takenRuns = new Set(taken.map((card) => runIds.get(card.id)))
+  for (const id of leased) if (!takenRuns.has(id)) runner.letGo(id)
+  return taken
+}
+
+/** The waiting asks, leased then claimed (takeLeasedCards). */
+async function takeLeasedAsks(
+  canvasId: string,
+  agentName: string,
+  payer: string,
+  runnerFilter: string,
+  runner: Runner,
+): Promise<ChatMessage[]> {
+  const waiting = actions.waitingAsksFor(canvasId, agentName, payer, runnerFilter)
+  if (waiting.length === 0) return []
+  const runIds = new Map(waiting.map((ask) => [ask.id, runLifecycle.chatRun(ask).id]))
+  const leased = new Set(await runner.adopt(canvasId, [...runIds.values()]))
+  const only = new Set(waiting.filter((ask) => leased.has(runIds.get(ask.id)!)).map((ask) => ask.id))
+  const taken = actions.takeChatAsksFor(canvasId, agentName, payer, runnerFilter, only)
+  const takenRuns = new Set(taken.map((ask) => runIds.get(ask.id)))
+  for (const id of leased) if (!takenRuns.has(id)) runner.letGo(id)
+  return taken
+}
+
+/**
+ * What a resumed attempt is told (server/runResume.ts): for each run that
+ * went back to the queue because the process running it stopped, what the
+ * attempt before it did. Empty when none of them was resumed.
+ */
+async function resumeNotes(items: { label: string; runId: string }[]): Promise<string> {
+  const notes: string[] = []
+  for (const { label, runId } of items) {
+    if ((runs.getRun(runId)?.attempt ?? 1) < 2) continue
+    const { note } = await attemptHistory(runId)
+    if (note) notes.push(`- ${label}:\n${note.replace(/^/gm, '  ')}`)
+  }
+  return notes.length ? `Resumed work — started before and cut off:\n${notes.join('\n')}` : ''
 }
 
 /**
@@ -518,7 +574,12 @@ function framesAround(frames: Frame[], x: number, y: number): Frame[] {
  * the account behind the oldest claimable item, resolved BEFORE anything is
  * claimed so a server with no model at all leaves the queue untouched.
  */
-async function runAgent(canvasId: string, agentName: string, stalled: Set<string>): Promise<RunOutcome> {
+async function runAgent(
+  canvasId: string,
+  agentName: string,
+  stalled: Set<string>,
+  queueRunner: Runner,
+): Promise<RunOutcome> {
   const role = roleByAgentName(agentName) ?? roleById(DEFAULT_ROLE_ID)!
   const work = actions.nextWork(canvasId, role.name, stalled)
   if (work === undefined) return 'idle'
@@ -542,7 +603,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
   /* a chat ask takes the plan-only loop instead: read tools, propose_plan
      and ask_in_chat — nothing that touches the canvas before a human
      presses Go design */
-  if (work.chat) return runChat(canvasId, role, payer, picked, actor, stalled, key, runnerFilter)
+  if (work.chat) return runChat(canvasId, role, payer, picked, actor, stalled, key, runnerFilter, queueRunner)
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
       'The Diazo Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
@@ -560,9 +621,9 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
   /* claim this agent's open work — the UI flips to "picked up" instantly.
      Claiming happens before the try so an agent with nothing to do never
      shows up in presence. */
+  const allCards = await takeLeasedCards(canvasId, role.name, payer, runnerFilter, queueRunner)
   const claimed = actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter)
   const comments = actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter)
-  const allCards = actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)
   if (claimed.length === 0 && comments.length === 0 && allCards.length === 0) {
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
@@ -594,12 +655,17 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
           running: true,
         })
       : undefined
+  if (reviewRun) await queueRunner.adopt(canvasId, [reviewRun.id])
   const trace = new RunTrace(canvasId, () => [...cardRunIds, ...(reviewRun ? [reviewRun.id] : [])])
   trace.attach(picked, meter.id)
   /* latched: Retry clears a stopped card's failure on this same object, and
      the old run, still letting go, must not take the retried card for its own */
   let stopped = false
-  const canceled = () => (stopped ||= cards.length > 0 && cards.every((card) => card.failedAt || card.endedAt))
+  const canceled = () =>
+    (stopped ||=
+      (cards.length > 0 && cards.every((card) => card.failedAt || card.endedAt)) ||
+      /* a review run alone, ended under it (past its time) */
+      (cards.length === 0 && reviewRun !== undefined && runs.getRun(reviewRun.id)?.state !== 'running'))
 
   /* presence otherwise only refreshes on tool activity, and the sweep's TTL
      is shorter than a big generation turn */
@@ -673,6 +739,10 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
         `Queued cards — work requests humans left on the board for you:\n` +
           cards.map((c) => cardBrief(c, RESIDENT_BRIEF_TOOLS)).join('\n'),
       )
+      const resumed = await resumeNotes(
+        cards.map((c, i) => ({ label: `the card “${c.status.slice(0, 80)}”`, runId: cardRunIds[i]! })),
+      )
+      if (resumed) sections.push(resumed)
     }
     if (comments.length > 0) {
       sections.push(
@@ -1538,7 +1608,7 @@ export async function execChatTool(
 
 /** What a chat run reads first: the threads its asks live in, then the asks
  *  themselves, then what the canvas already holds. */
-function chatKickoff(asks: ChatMessage[], frameList: string): string {
+function chatKickoff(asks: ChatMessage[], frameList: string, resumed = ''): string {
   const sections: string[] = []
   const threads = new Map<string, ChatMessage[]>()
   for (const m of asks) {
@@ -1561,6 +1631,7 @@ function chatKickoff(asks: ChatMessage[], frameList: string): string {
     'Pending asks — answer each one, naming its message_id when several are open:\n' +
       asks.map((m) => `- ${m.id} — ${m.from}: "${m.text}"`).join('\n'),
   )
+  if (resumed) sections.push(resumed)
   if (frameList) sections.push(`Frames on the canvas right now:\n${frameList}`)
   return sections.join('\n\n')
 }
@@ -1580,8 +1651,9 @@ async function runChat(
   key: string,
   /** runnerKey of the connection this run answers on — only asks sent to it */
   runnerFilter: string,
+  runner: Runner,
 ): Promise<RunOutcome> {
-  const asks = actions.takeChatAsksFor(canvasId, role.name, payer, runnerFilter)
+  const asks = await takeLeasedAsks(canvasId, role.name, payer, runnerFilter, runner)
   /* With no free tier the server's key never pays — the asks still fail
      visibly with the fix, like claimed cards do. */
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
@@ -1651,7 +1723,8 @@ async function runChat(
     actions.setAgentStatus(canvasId, actor, 'Reading the chat…')
     const visibleFrames = (canvas?.frames ?? []).filter((f) => !f.demo)
     const frameList = describeFrameList(visibleFrames, await imagesForFrames(visibleFrames.map((f) => f.id)), canvas)
-    const kickoff = chatKickoff(asks, frameList)
+    const resumed = await resumeNotes(asks.map((m, i) => ({ label: `the ask ${m.id}`, runId: askRunIds[i]! })))
+    const kickoff = chatKickoff(asks, frameList, resumed)
     messages.push({ role: 'user', content: kickoff })
 
     /* the same context a card run plans under: the canvas's rules, its

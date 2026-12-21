@@ -1,7 +1,7 @@
 # Runbook: the k3s instance on the VPS
 
 How to deploy, check, roll back and repair the owner's Diazo instance. Read by Bryan and by agents operating it, often under time pressure.
-Status: last run end to end 2026-11-12, passed (first deploy, recorded in the former `FORK.md`), updated 2026-11-16
+Status: last run end to end 2026-11-12, passed (first deploy, recorded in the former `FORK.md`), updated 2026-12-21
 
 Every command block ends with an `# Expect:` line. A result that differs means stop and go to Troubleshooting. Commands marked `# DESTRUCTIVE: ask Bryan first` are never run unprompted. Secret names only, never values.
 
@@ -74,7 +74,7 @@ kubectl -n doop rollout restart deploy/doop && kubectl -n doop rollout status de
 
 ```sh
 curl -sk https://bryann2k-infra-prod.tail35c61f.ts.net:8850/healthz
-# Expect: 200
+# Expect: 200, with "runner":{"mode":"inline","cap":2,...,"draining":false}
 curl -sk -o /dev/null -w '%{http_code}\n' https://bryann2k-infra-prod.tail35c61f.ts.net:8850/mcp
 # Expect: 405 (the MCP endpoint answers POST only)
 curl -sk https://bryann2k-infra-prod.tail35c61f.ts.net:8850/api/version
@@ -106,6 +106,11 @@ ssh <vps> 'sudo k3s ctr -n k8s.io images import /tmp/diazo-image.tar.gz'
 
 - Check: `kubectl -n doop get pod -l app=doop -o jsonpath='{.items[0].status.containerStatuses[0].lastState}'`. Expect: no `OOMKilled`.
 - Fix: the limit was raised to 2 Gi for curation (`3efb6a83`). Raise it again in `doop.yaml` only if the host has the memory, then run Validation.
+
+### Agent work was cut off by a restart
+
+- Check: `kubectl -n doop logs deploy/doop | grep '\[runner\]'`. Expect: `resume run=…` lines after the restart, then `claim` and `settle` for the same runs.
+- Fix: none needed below two cut-offs in a row: the runner queues a cut-off run again with a note of what it did. Past that it fails with a reason and the person retries it. A rollout waits up to `DOOP_RUNNER_GRACE_MS` (25 s) for running work, inside Kubernetes' default 30 s grace.
 
 ### Uploaded images vanish after a restart
 

@@ -220,6 +220,12 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   closes it with `finish_card`. Stop reaches it in its next tool result; a claimer silent for ten
   minutes hands the card back to the queue as a new attempt. See
   [runs.md, Outside agents](runs.md#outside-agents).
+- **Durable agent queue** — the resident's runs are leased by a runner (migration 0087: a
+  compare-and-set lease renewed every 15 s), capped at two executions and 20 minutes each by
+  default. A run whose runner stopped is queued again with `attempt + 1` and a note of what the
+  cut-off attempt did, twice at most, then fails; outside-agent claims survive a restart.
+  `/healthz` reports the runner. A separate worker process exists but is not ready to switch on.
+  See [runs.md, The queue](runs.md#the-queue).
 - **Run replay** — every frame version and activity line a resident run writes carries its run
   id: open a run from the Usage tab to see its timeline and each frame before and after, then roll
   the whole run back in one undo step (frames edited since need a confirmation).

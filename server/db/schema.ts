@@ -1292,12 +1292,19 @@ export const runs = pgTable(
     chatMessageId: text('chat_message_id'),
     /** the usage ledger row of its latest execution (agent_runs.id) */
     agentRunId: text('agent_run_id'),
+    /** the queue (server/runQueue.ts): until when the holder's lease runs; 0 when free */
+    leaseUntil: bigint('lease_until', { mode: 'number' }).notNull().default(0),
+    /** who holds the lease: a runner (`runner:…`) or an outside agent's user (`mcp:…`) */
+    leaseOwner: text('lease_owner'),
+    /** the outside agent that claimed the card (claim_card), while it holds it */
+    claimedBy: text('claimed_by'),
   },
   (t) => [
     index('runs_canvas_idx').on(t.canvasId, t.createdAt),
     index('runs_state_idx').on(t.state),
     index('runs_task_idx').on(t.taskId),
     index('runs_chat_message_idx').on(t.chatMessageId),
+    index('runs_queue_idx').on(t.state, t.leaseUntil, t.createdAt),
   ],
 )
 

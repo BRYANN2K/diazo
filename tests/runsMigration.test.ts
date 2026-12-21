@@ -43,9 +43,9 @@ async function columns(client: PGlite, table: string): Promise<string[]> {
 }
 
 describe('0086_runs', () => {
-  it('is the latest migration and only creates tables and indexes', async () => {
+  it('only creates tables and indexes', async () => {
     const tags = (await journal()).entries.map((entry) => entry.tag)
-    expect(tags.at(-1)).toBe('0086_runs')
+    expect(tags).toContain('0086_runs')
     const sql = await readFile(path.join(migrationsFolder, '0086_runs.sql'), 'utf8')
     const statements = sql
       .split('--> statement-breakpoint')
@@ -105,6 +105,8 @@ describe('0086_runs', () => {
         'runs_canvas_idx',
         'runs_chat_message_idx',
         'runs_pkey',
+        /* 0087_run_queue (tests/runQueueMigration.test.ts) */
+        'runs_queue_idx',
         'runs_state_idx',
         'runs_task_idx',
       ])
