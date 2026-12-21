@@ -150,6 +150,26 @@ type AgentTouch = (
   owner?: string,
 ) => void
 
+/* lazy because the resident depends on this module; single-flight because of
+   two import() calls made at once, a test that replaces the resident only
+   reaches the first: the second runs the real one */
+let resident: Promise<typeof import('./resident.ts')> | undefined
+const loadResident = () => (resident ??= import('./resident.ts'))
+
+/** This canvas has work for the resident agent. */
+function wakeAgent(canvasId: string) {
+  loadResident()
+    .then((r) => r.onFeedback(canvasId))
+    .catch(() => {})
+}
+
+/** A card or an ask of this canvas stopped: the resident drops a turn nobody waits for. */
+function tellCardStopped(canvasId: string) {
+  loadResident()
+    .then((r) => r.onCardStopped(canvasId))
+    .catch(() => {})
+}
+
 let broadcast: Broadcast = () => {}
 let agentTouch: AgentTouch = () => {}
 
@@ -559,8 +579,8 @@ export function addTaskFeedback(
     persist.saveFeedback(fb)
     broadcast(canvasId, { type: 'feedback', feedback: fb })
     /* resident Doop agent picks feedback up instantly (no-op without an API
-       key). Dynamic import: resident depends on this module. */
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+       key) */
+    wakeAgent(canvasId)
     logActivity(
       canvasId,
       resolveActor({ name: from, kind: 'user' }),
@@ -646,7 +666,7 @@ export function retryTaskFeedback(feedbackId: string, by: string): TaskFeedback 
     persist.saveFeedback(feedback)
     broadcast(canvasId, { type: 'feedback', feedback })
     logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'retried agent feedback')
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    wakeAgent(canvasId)
     return feedback
   }
   return undefined
@@ -1174,8 +1194,8 @@ function postComment(
   )
   if (comment.forAgent) {
     /* @Doop mention: the resident agent picks it up instantly (no-op without
-       an API key). Dynamic import: resident depends on this module. */
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+       an API key) */
+    wakeAgent(canvasId)
   }
   emitCanvasEvent(canvasId, {
     type: parentId ? 'comment.replied' : 'comment.created',
@@ -1251,7 +1271,7 @@ export function retryComment(commentId: string, by: string): ElementComment | un
     persist.saveComment(comment)
     broadcast(canvasId, { type: 'comment', comment })
     logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'retried a comment', comment.frameId)
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    wakeAgent(canvasId)
     return comment
   }
   return undefined
@@ -1536,7 +1556,7 @@ export function sendReview(
   )
   requestChanges(review, marks, { user: { id: userId ?? review.authorUserId ?? '', name: by } })
   /* the resident agent picks the marks up like any @mention (no-op without a model) */
-  if (wakeResident) import('./resident.ts').then((r) => r.onFeedback(review.canvasId)).catch(() => {})
+  if (wakeResident) wakeAgent(review.canvasId)
   return review
 }
 
@@ -1686,7 +1706,7 @@ export function answerRun(
     unclaimCard(run.canvasId, card)
     runLifecycle.answered(run, { from: by.name, text: answer.text.slice(0, MAX_CHAT_TEXT_CHARS) }, answer.option)
     logActivity(run.canvasId, resolveActor({ name: by.name, kind: 'user' }), `answered on “${card.status}”`)
-    import('./resident.ts').then((r) => r.onFeedback(run.canvasId)).catch(() => {})
+    wakeAgent(run.canvasId)
     return { run: getRun(runId) ?? run }
   }
   const asked = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
@@ -1749,9 +1769,8 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
   }
   if (message.forAgent) runLifecycle.chatAsked(message)
   if (message.forAgent || answers.runs.length) {
-    /* the resident agent picks the ask up instantly (no-op without a key).
-       Dynamic import: resident depends on this module. */
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    /* the resident agent picks the ask up instantly (no-op without a key) */
+    wakeAgent(canvasId)
   }
   return message
 }
@@ -1863,7 +1882,7 @@ export function stopChatAsk(id: string, by: string): ChatMessage | undefined {
   failChatAsk(id, `Stopped by ${by}.`)
   if (waiting && ask?.type === 'plan' && ask.payload.messageId) cancelChatPlan(ask.payload.messageId, by)
   logActivity(m.canvasId, resolveActor({ name: by, kind: 'user' }), `stopped a chat ask: “${m.text.slice(0, 120)}”`)
-  import('./resident.ts').then((r) => r.onCardStopped(m.canvasId)).catch(() => {})
+  tellCardStopped(m.canvasId)
   return m
 }
 
@@ -1879,7 +1898,7 @@ export function retryChatAsk(id: string): ChatMessage | undefined {
   persist.saveChatMessage(m)
   broadcast(m.canvasId, { type: 'chat', message: m })
   runLifecycle.chatRetried(m)
-  import('./resident.ts').then((r) => r.onFeedback(m.canvasId)).catch(() => {})
+  wakeAgent(m.canvasId)
   return m
 }
 
@@ -2190,7 +2209,7 @@ export function addQueuedCard(
       : `queued a card for ${pipeline.map(roleName).join(' → ')}: “${clean}”`,
   )
   /* the resident agents pick queued cards up instantly (no-op without a key) */
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2245,7 +2264,7 @@ export function setCardRoute(
     resolveActor({ name: by, kind: 'user' }),
     route ? `left “${card.status}” for ${routeName(route)}` : `gave “${card.status}” back to ${stageAgent(card)}`,
   )
-  if (!route) import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  if (!route) wakeAgent(canvasId)
   return { card, changed: true, ...(released ? { released } : {}) }
 }
 
@@ -2375,7 +2394,7 @@ export function addRepoCards(canvasId: string, input: RepoImportInput, from: str
       .filter(Boolean)
       .join(' and ')
     logActivity(canvasId, actor, `queued ${what} from ${input.repo} for ${roleName(DEFAULT_ROLE_ID)}`)
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    wakeAgent(canvasId)
   }
   return cards
 }
@@ -2425,7 +2444,7 @@ export function queueDriftCard(
   runLifecycle.cardQueued(canvasId, card, { kind: 'review' })
   taskLog.set(canvasId, trimTaskLog(list))
   logActivity(canvasId, resolveActor({ name: from, kind: 'user' }), `queued a drift review of “${frameName}”`)
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2493,7 +2512,7 @@ export function advanceCard(canvasId: string, cardId: string, by: Actor): AgentT
   broadcast(canvasId, { type: 'task', task: card })
   runLifecycle.cardHandedOff(canvasId, card)
   logActivity(canvasId, by, `handed “${card.status}” to ${roleName(pipeline[next])}`)
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2521,7 +2540,7 @@ export function failCard(canvasId: string, cardId: string, reason: string): Agen
   runLifecycle.cardFailed(canvasId, card, reason)
   emitCanvasEvent(canvasId, { type: 'task.failed', task: card, reason })
   /* a run whose every card is now failed lets go of its model call at once */
-  import('./resident.ts').then((r) => r.onCardStopped(canvasId)).catch(() => {})
+  tellCardStopped(canvasId)
   return card
 }
 
@@ -2589,7 +2608,7 @@ export function retryCard(canvasId: string, cardId: string, by: string, heldTask
   broadcast(canvasId, { type: 'task', task: card })
   runLifecycle.cardRetried(canvasId, card, by)
   logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), `retried a card: “${card.status}”`)
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2706,7 +2725,7 @@ function releaseCard(canvasId: string, card: AgentTask, agentName: string) {
     resolveActor({ name: agentName, kind: 'agent' }),
     `left before finishing “${card.status}”: it is back in the queue`,
   )
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
 }
 
 /**
@@ -2743,7 +2762,7 @@ export function resumeLostRun(runId: string, reason: string): boolean {
     broadcast(m.canvasId, { type: 'chat', message: m })
     runLifecycle.chatResumed(m, reason)
   } else return false
-  import('./resident.ts').then((r) => r.onFeedback(run.canvasId)).catch(() => {})
+  wakeAgent(run.canvasId)
   return true
 }
 
@@ -2756,11 +2775,11 @@ export function failLostRun(runId: string, reason: string) {
   if (run.taskId) failCard(run.canvasId, run.taskId, reason)
   else if (run.chatMessageId) {
     failChatAsk(run.chatMessageId, reason)
-    import('./resident.ts').then((r) => r.onCardStopped(run.canvasId)).catch(() => {})
+    tellCardStopped(run.canvasId)
   }
   /* a run with no card or ask behind it, or one they no longer track */
   if (getRun(run.id)?.state === 'running') moveRun(run.id, 'failed', { error: reason })
-  import('./resident.ts').then((r) => r.onCardStopped(run.canvasId)).catch(() => {})
+  tellCardStopped(run.canvasId)
 }
 
 /* ------------------------------------------------------------------ */
