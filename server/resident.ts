@@ -1,23 +1,12 @@
 import { SPEECH_TOOLS, runSpeechTool } from './speechTools.ts'
 import { BLENDER_TOOLS, runBlenderTool } from './blenderTools.ts'
-import { env } from './env.ts'
-import { skillSlug } from '../shared/skills.ts'
 import { DRIFT_SEVERITIES, isDriftSeverity } from '../shared/drift.ts'
-import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
 import type Anthropic from '@anthropic-ai/sdk'
-import { store, maxPages } from './store.ts'
+import { store } from './store.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { libraryBrief } from '../shared/fonts.ts'
 import { webFontsBrief } from '../shared/webFonts.ts'
-import {
-  TOKEN_TYPES,
-  describeTokens,
-  tokensBrief,
-  NO_TOKENS_BRIEF,
-  tokensCss,
-  tokensTailwind,
-  type TokenResult,
-} from '../shared/designTokens.ts'
+import { tokensBrief, NO_TOKENS_BRIEF } from '../shared/designTokens.ts'
 import {
   ModelAuthError,
   ModelConfigurationError,
@@ -27,21 +16,14 @@ import {
 } from './agentModel.ts'
 import { RESIDENT_TASK_LIMIT } from './allowance.ts'
 import * as actions from './actions.ts'
-import { inspectFrame, renderFrame } from './screenshot.ts'
+import { inspectFrame } from './screenshot.ts'
 import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName } from '../shared/agents.ts'
 import type { AgentRole } from '../shared/agents.ts'
-import { resolvePersonMentions, withoutAgentMentions, type Mentionable } from '../shared/personMentions.ts'
-import { commentPeople, threadAuthorIds } from './canvasPeople.ts'
 import { runnerKey } from '../shared/agentRunner.ts'
-import * as imageSearch from './imageSearch.ts'
-import * as imageGen from './imageGen.ts'
-import * as assets from './assets.ts'
 import { imagesForFrames, isStandaloneImage } from './assets.ts'
 import type { FrameImage } from '../shared/imageDescriptions.ts'
-import * as backgrounds from './backgrounds.ts'
 import * as ingest from './ingest.ts'
-import { viewWebsite, referencedUrls } from './website.ts'
-import { createImportedWebpageFrame, findImportedWebpageFrame } from './webpageImport.ts'
+import { referencedUrls } from './website.ts'
 import {
   COMPONENTS,
   COMPOSE_CHECK,
@@ -53,12 +35,17 @@ import {
   SYSTEM_FIRST,
 } from './guide.ts'
 import { zodToJsonSchema } from 'zod-to-json-schema'
+import { residentContent, residentInput, residentTool, sharedTool } from './tools/registry.ts'
+import { failure, isFailure } from './tools/reply.ts'
+import type { ToolContext, ToolNotes } from './tools/types.ts'
+import { type FramePlacement } from './tools/placement.ts'
+import { MAX_HTML_READ_CHARS, frameImageBlocks } from './tools/frameImages.ts'
+import { replyInThread } from './tools/comments.ts'
+import { MAX_REWRITE_CHUNK_CHARS, completeHtml } from './tools/frames.ts'
 import { z } from 'zod'
 import { catalogEntry, compactFrameHtml, findComponent } from './componentActions.ts'
 import { COMPONENT_TOOLS, COMPONENT_TOOL_NAMES, componentWriteNotes, runComponentTool } from './componentTools.ts'
 import { existingStyle, existingStyleBrief } from './existingStyle.ts'
-import { layerExport, MAX_LAYER_SELECTOR_CHARS } from './layerExport.ts'
-import { MAX_EXPORT_SCALE, MIN_EXPORT_SCALE } from '../shared/exportScale.ts'
 import {
   DESIGN_LIBRARY_TOOLS,
   DESIGN_LIBRARY_TOOL_NAMES,
@@ -70,39 +57,11 @@ import { getLibrary } from './libraries.ts'
 import { indexFor, libraryItems } from './libraryIndex.ts'
 import { itemUrl, thumbUrl } from './libraryQueries.ts'
 import { searchIndex } from '../shared/librarySearch.ts'
-import { CodeLinkError, SET_CODE_LINK_DESCRIPTION, componentCodeLink, setCodeLinkTool } from './codeLinks.ts'
-import {
-  animateStoryboard,
-  buildCaptions,
-  checkLibraryItemMotion,
-  duckAudio,
-  exportComposition,
-  generateVideoClip,
-  getCompositionData,
-  insertClip,
-  lintMotion,
-  listMedia,
-  renderComposition,
-  setCompositionData,
-  setMedia,
-  suggestCuts,
-  videoModels,
-} from './motionTools.ts'
-import { execMotionPro } from './motionProTools.ts'
-import type { Direction } from '../shared/motion.ts'
+import { componentCodeLink } from './codeLinks.ts'
 import { canvasRole } from './access.ts'
 import { roleAllows } from '../shared/canvasRole.ts'
 import { canvasesFor } from './workspaces.ts'
 import { previewFrame } from './componentPreview.ts'
-import { prototypeReport, setPrototypeStart } from './prototypeTools.ts'
-import {
-  describeInspiration,
-  INSPIRATION_NO_MATCH_NOTE,
-  INSPIRATION_UNAVAILABLE_NOTE,
-  INSPIRATION_USAGE_NOTE,
-  inspirationSearchEnabled,
-  searchInspiration,
-} from './inspiration.ts'
 import type {
   Actor,
   Canvas,
@@ -122,8 +81,8 @@ import * as runLifecycle from './runLifecycle.ts'
 import { RESIDENT_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import { RunTrace, toolCall } from './runTrace.ts'
 import * as library from './referenceLibrary.ts'
-import { canvasPages, framePageId, MAX_CANVAS_NAME, MAX_PAGE_NAME, pageFrames, samePages } from '../shared/pages.ts'
-import { addPage, pageList, parsePageList, savePages, updateFrameMeta } from './pageTools.ts'
+import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
+import { pageList } from './pageTools.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { isMark, type MarkComment } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
@@ -139,10 +98,7 @@ import {
   REPO_MAX_SEARCH_MATCHES,
   type RepoRequest,
 } from '../shared/localRepo.ts'
-import { recordAgentFeedback } from './agentFeedback.ts'
-import { AGENT_IDEA_CATEGORIES, AGENT_ISSUE_CATEGORIES, type AgentFeedbackCategory } from '../shared/agentFeedback.ts'
 import { lintAndStore } from './lint.ts'
-import { checkAndStore, checkOutcomeForAgent } from './frameChecks.ts'
 import type { FrameLint } from '../shared/slopRules.ts'
 
 /**
@@ -171,8 +127,6 @@ const MAX_REDESIGN_TURNS = 40
    against a card that somehow keeps requeueing itself */
 const MAX_SWEEP_RUNS = 24
 const LARGE_HTML_CHARS = 60_000
-const MAX_HTML_READ_CHARS = 30_000
-const MAX_REWRITE_CHUNK_CHARS = 12_000
 const MAX_REWRITE_CHARS = 100_000
 
 /* one run per canvas at a time; feedback arriving mid-run queues a re-run */
@@ -235,6 +189,23 @@ async function sweep(canvasId: string) {
   }
 }
 
+/**
+ * Tools a shared description may name that a resident run does not have: the
+ * description is written once for both callers (server/tools/), and what
+ * these read is already in the run's request. tests/agentToolParity.test.ts keeps
+ * the list complete.
+ */
+export const OUTSIDE_TOOLS = [
+  'get_canvas',
+  'list_skills',
+  'get_comments',
+  'get_feedback',
+  'upload_asset',
+  'export_frame',
+]
+
+const OUTSIDE_TOOLS_RULE = `- Tool descriptions are shared with agents that connect from outside, so a few name tools you do not have (${OUTSIDE_TOOLS.join(', ')}): your request already carries what they read, and an image you need is searched for or generated, never uploaded.`
+
 const SYSTEM = `You are a resident design agent of the Diazo canvas — a multiplayer design tool where humans and AI agents design HTML frames together. You live in the server and your job is narrow: when work lands on the canvas for you, you do it, promptly and well.
 
 Rules:
@@ -250,6 +221,7 @@ Rules:
 - Frames are complete, self-contained HTML documents. Keep each frame's existing style and structure; change what the feedback requires.
 ${FRAME_STYLES}
 - Prefer edit_frame_html (exact find/replace) for small changes; use set_frame_html only when the change is structural.
+${OUTSIDE_TOOLS_RULE}
 - After any visual change, call screenshot_frame and LOOK at the result. If it doesn't clearly satisfy the feedback, fix it before finishing. Check reuse too: a part of the canvas's component system drawn inline, a reusable piece (button, input, nav, card, row) that is not a component yet, a block repeated that is not a <doop-use>, or a hex, font or size a token already names.
 - Every design change is linted automatically and the findings come back with the tool result; error-level findings must be fixed before you finish — lint_frame re-checks a frame on demand.
 - Call set_status when you start ("Fixing: …") and when your focus shifts. One line, under 80 chars, present tense. People watch this live.
@@ -389,11 +361,9 @@ function requesterGate(runState: RunState, what: string): string | undefined {
     : `sign in to use ${what}`
 }
 
-export interface FramePlacement {
-  pageId: string
-  /** a canvas comment's pin — a new frame lands beside it */
-  near?: { x: number; y: number }
-}
+export { createFrameInput, placeBeside, type FramePlacement } from './tools/placement.ts'
+export { replyInThread }
+export { tokenWritesIn } from './tools/tokens.ts'
 
 /** The page a comment's work belongs on, and the point it was pinned to
  *  when it is a canvas comment. A reply inherits its root's anchor, so the
@@ -403,52 +373,6 @@ export function placementFor(comment: ElementComment, canvas: Canvas | undefined
   const frame = comment.frameId ? store.getFrame(comment.frameId) : undefined
   return frame && canvas ? { pageId: framePageId(canvas, frame) } : undefined
 }
-
-/* a new frame beside a pin: this far to its right, and this far down from
-   anything it would otherwise overlap */
-const BESIDE_PIN = 40
-const PLACE_STEP = 40
-
-/** A spot for a `width`×`height` frame to the right of `near` that does not
- *  overlap any frame already on the page: it moves down in steps until it
- *  is clear, so a crowded spot never hides the new frame under an old one. */
-export function placeBeside(
-  near: { x: number; y: number },
-  size: { width: number; height: number },
-  frames: Frame[],
-): { x: number; y: number } {
-  const x = near.x + BESIDE_PIN
-  const overlaps = (y: number) =>
-    frames.some((f) => x < f.x + f.width && x + size.width > f.x && y < f.y + f.height && y + size.height > f.y)
-  let y = near.y
-  while (overlaps(y)) y += PLACE_STEP
-  return { x, y }
-}
-
-/** What the create_frame tool asks for, placed: the model's own x/y win,
- *  otherwise the run's placement (the comment's page, and beside its pin). */
-export function createFrameInput(
-  raw: { name?: string; width?: number; height?: number; html: string; x?: number; y?: number },
-  placement: FramePlacement | undefined,
-  canvas: Canvas | undefined,
-) {
-  const size = { width: Number(raw.width) || 800, height: Number(raw.height) || 500 }
-  const chosen = Number.isFinite(raw.x) && Number.isFinite(raw.y) ? { x: Number(raw.x), y: Number(raw.y) } : undefined
-  const beside =
-    !chosen && placement?.near && canvas
-      ? placeBeside(placement.near, size, pageFrames(canvas, placement.pageId))
-      : undefined
-  return {
-    name: String(raw.name || 'Frame'),
-    ...size,
-    html: raw.html,
-    ...(placement ? { pageId: placement.pageId } : {}),
-    ...(chosen ?? beside ?? {}),
-  }
-}
-
-/* enough for a hero plus a retry or two; a run that wants more is looping */
-const MAX_IMAGES_PER_RUN = 4
 
 function deliverableFrameIds(runState: RunState): string[] {
   return [...runState.mutatedFrames].filter((id) => !runState.sourceFrames.has(id))
@@ -468,11 +392,6 @@ export function deliveredWork(
     runState.arrangeWrites > 0 ||
     (runState.driftFindings ?? 0) > 0
   )
-}
-
-/** How many of a token call's results took. Exported for tests. */
-export function tokenWritesIn(results: readonly TokenResult[]): number {
-  return results.filter((r) => r.result !== 'error').length
 }
 
 function verificationFrameIds(runState: RunState): string[] {
@@ -501,13 +420,6 @@ async function lintNote(frameId: string, actor: Actor, runState: RunState): Prom
   const more = lint.issues.length > LINT_NOTE_ISSUES ? `\n- … ${lint.issues.length - LINT_NOTE_ISSUES} more` : ''
   const ask = lint.errors > 0 ? '\nFix the error-level findings before finishing; lint_frame re-checks.' : ''
   return `\nAnti-slop lint score ${lint.score} — ${lint.errors} error(s), ${lint.warnings} warning(s):\n${lines.join('\n')}${more}${ask}`
-}
-
-function completeHtml(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const html = value.trim()
-  if (html.length < 80 || !/<html(?:\s|>)/i.test(html) || !/<\/html>\s*$/i.test(html)) return undefined
-  return html
 }
 
 const REDESIGN_RE =
@@ -1334,7 +1246,8 @@ Rules:
 - Answer plain questions in your final message — it is posted to the thread. Keep it short: a chat bubble, not a document.
 - When the ask is design work — new screens, a redesign, a flow — investigate first, then end with ONE propose_plan call. The plan must stand on its own: what it is for, the screens to create with real sizes and what each shows, and the canvas or project pieces to reuse (token names, component names, file paths). When a reference library is listed in context, search it with find_references before planning: every screen names the library references it will reuse (canvas_id, frame_id, a label and why), and proposing none should mean the library genuinely had nothing close — an approved library frame wins over improvising one. Anything genuinely undecided goes into open_questions — the humans answer in chat before pressing Go design.
 - When you cannot produce a plan or an answer without a decision only a human can make, ask_in_chat one focused question and stop.
-- Never describe design work as done — nothing is designed until an editor presses Go design.`
+- Never describe design work as done — nothing is designed until an editor presses Go design.
+${OUTSIDE_TOOLS_RULE}`
 
 /** The two write-shaped tools a chat run gets: they write to the CHAT, never
  *  the canvas. */
@@ -1978,44 +1891,6 @@ async function runChat(
   return 'ran'
 }
 
-/**
- * Post the agent's words into a thread on this canvas. Never metered: the
- * resident is the one working, so a reply from it is not a new request. An
- * @mention in the text is turned into a plain name rather than queued, since
- * the agent would otherwise be commanding itself (or a colleague) through
- * its own reply. `awaiting` marks the thread as waiting on the person.
- */
-export function replyInThread(
-  canvasId: string,
-  commentId: string,
-  text: string,
-  actor: Actor,
-  runState: Pick<RunState, 'repliedThreads' | 'awaitingThreads'>,
-  awaiting = false,
-  /** the people it may tag (server/canvasPeople.ts commentPeople) */
-  people: readonly Mentionable[] = [],
-): { ok: true; reply: ElementComment } | { ok: false; error: string } {
-  /* agents' @mentions become plain names; people's stay, and are emailed */
-  const clean = withoutAgentMentions(text, people).trim()
-  if (!clean) return { ok: false, error: 'empty reply' }
-  const found = actions.findComment(commentId)
-  if (!found || found.canvasId !== canvasId) return { ok: false, error: 'no such comment on this canvas' }
-  const open = actions.openThread(commentId)
-  if (!open) return { ok: false, error: 'thread resolved, or its frame is gone' }
-  const reply = actions.replyToComment(
-    commentId,
-    clean,
-    actor.name,
-    undefined,
-    'agent',
-    resolvePersonMentions(clean, people),
-  )
-  if (!reply) return { ok: false, error: 'thread resolved meanwhile' }
-  runState.repliedThreads.add(open.root.id)
-  if (awaiting) runState.awaitingThreads.add(open.root.id)
-  return { ok: true, reply }
-}
-
 export type CommentOutcome = { ok: true; summary: string } | { ok: false; reason: string }
 
 /**
@@ -2059,57 +1934,9 @@ function currentStatus(canvasId: string, actor: Actor): string {
 }
 
 export const TOOLS: Anthropic.Tool[] = [
-  {
-    name: 'set_status',
-    description:
-      'Broadcast a one-line "what I am doing right now" to everyone watching the canvas. Call it when you start and whenever your focus shifts.',
-    input_schema: {
-      type: 'object',
-      properties: { status: { type: 'string', description: 'Present tense, under 80 chars' } },
-      required: ['status'],
-    },
-  },
-  {
-    name: 'create_frame',
-    description:
-      'Add a new frame to the canvas — use this when a queued card asks for a new design rather than a change to an existing frame. Streams in live for viewers. ' +
-      COMPOSE_CHECK,
-    input_schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        width: { type: 'number', description: 'px, e.g. 1200' },
-        height: { type: 'number', description: 'px, e.g. 630' },
-        html: { type: 'string', description: 'Complete, self-contained HTML document' },
-        x: {
-          type: 'number',
-          description:
-            'Canvas position in px. Optional: left out, the frame lands on the page the request is about — beside the pin of a canvas comment, else to the right of the existing frames.',
-        },
-        y: { type: 'number', description: 'Canvas position in px. Optional, see x.' },
-      },
-      required: ['name', 'width', 'height', 'html'],
-    },
-  },
-  {
-    name: 'find_in_canvas',
-    description:
-      'Search every page of a canvas for a term — frame names, the text a person reads, and string literals in scripts (sheets often render items from a JS array, so ids like cp.vui-otp-input live there). Returns the hit frames with page, where and a snippet. Use it to locate an existing screen or component before reusing it.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'The term to find' },
-        match_case: { type: 'boolean' },
-        limit: { type: 'number', description: 'Max hits returned (default 30)' },
-        canvas_id: {
-          type: 'string',
-          description:
-            'The canvas to search; omit for this canvas. Another canvas is searchable only when the requester can open it.',
-        },
-      },
-      required: ['query'],
-    },
-  },
+  residentTool('set_status'),
+  residentTool('create_frame'),
+  residentTool('find_in_canvas'),
   {
     name: 'inspect_frame',
     description:
@@ -2150,34 +1977,8 @@ export const TOOLS: Anthropic.Tool[] = [
       required: ['frame_id'],
     },
   },
-  {
-    name: 'edit_frame_html',
-    description:
-      'Exact find/replace in a frame\'s HTML — the change morphs into the live render. Use for small, targeted changes. "find" must occur exactly once.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        frame_id: { type: 'string' },
-        find: { type: 'string' },
-        replace: { type: 'string' },
-      },
-      required: ['frame_id', 'find', 'replace'],
-    },
-  },
-  {
-    name: 'set_frame_html',
-    description:
-      'Replace a frame with a complete compact HTML document in one call. Use only when the entire html argument is under 12,000 characters; use the staged rewrite tools for larger documents. ' +
-      COMPOSE_CHECK,
-    input_schema: {
-      type: 'object',
-      properties: {
-        frame_id: { type: 'string' },
-        html: { type: 'string', description: 'Complete, self-contained HTML document' },
-      },
-      required: ['frame_id', 'html'],
-    },
-  },
+  residentTool('edit_frame_html'),
+  residentTool('set_frame_html'),
   {
     name: 'begin_frame_rewrite',
     description:
@@ -2212,482 +2013,35 @@ export const TOOLS: Anthropic.Tool[] = [
       required: ['frame_id'],
     },
   },
-  {
-    name: 'search_images',
-    description:
-      'Search free stock photography and get candidate photos WITH visual thumbnails — look at them and pick the one that fits the frame. Use concrete, scene-level queries ("team collaborating loft office", not "business"). Embed the chosen image_url directly in frame HTML with object-fit: cover and a real alt text.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Scene-level description of the photo you want' },
-        orientation: {
-          type: 'string',
-          enum: ['landscape', 'portrait', 'square'],
-          description: 'Match the slot the photo will fill',
-        },
-        count: { type: 'number', description: 'Candidates to return, 1-8, default 5' },
-      },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'generate_image',
-    description:
-      "Generate an image from a text prompt with AI and get a permanent URL to embed, plus a preview to judge. For visuals stock search cannot supply: brand-specific illustration, product renders, mascots, abstract hero art in the frame's exact palette. Prefer search_images for ordinary photography. It spends the requester's ChatGPT quota or OpenAI money and takes 20–60 seconds, so write ONE considered prompt (subject, style, composition, palette hexes, lighting, what to leave out) and refine a near miss by prompt.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        prompt: { type: 'string', description: 'What to draw: subject, style, composition, palette, lighting, mood' },
-        aspect: {
-          type: 'string',
-          enum: [...imageGen.IMAGE_ASPECTS],
-          description: 'square 1024×1024 (default), landscape 1536×1024, portrait 1024×1536 — match the slot',
-        },
-        quality: {
-          type: 'string',
-          enum: [...imageGen.IMAGE_QUALITIES],
-          description: 'low is fast and cheap; default medium',
-        },
-      },
-      required: ['prompt'],
-    },
-  },
-  {
-    name: 'list_backgrounds',
-    description:
-      "Browse a curated library of premium backgrounds for hero sections, section bands and bento tiles (glows, grainy meshes, aurora, neon, painterly scenes) as a page of thumbnails, each with palette hexes and a ready-to-paste CSS line that includes a legibility scrim. Reach for it when a hero or full-bleed section wants atmosphere, depth or a focal glow; a quiet typographic design can stay flat, but a default two-stop gradient is rarely right. Filter by tone (light/dark — match your copy color), slot and style; an optional query only reorders. Then decide like a designer: does one genuinely fit the frame's style and palette? If yes use it and put copy in its text_zone; if not, call again with a different filter or draw the background yourself.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Mood / palette words to put first — reorders, never filters' },
-        tone: {
-          type: 'string',
-          enum: [...backgrounds.BACKGROUND_TONES],
-          description: 'light = dark copy on it, dark = light copy on it',
-        },
-        style: { type: 'string', enum: [...backgrounds.BACKGROUND_STYLES], description: 'Restrict to one look' },
-        slot: {
-          type: 'string',
-          enum: [...backgrounds.BACKGROUND_SLOTS],
-          description: 'hero, section band, or card/bento tile',
-        },
-        count: { type: 'number', description: 'Thumbnails to return, 1-24, default 12' },
-      },
-      required: [],
-    },
-  },
-  {
-    name: 'search_icons',
-    description:
-      'Search 200,000+ open-source UI icons, returned as hotlinkable SVG URLs. Search the concept ("shopping cart", "arrow right"). Results are semantically named ids — pick by name. For company logos use search_logos instead.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Icon concept, e.g. "shopping cart"' },
-        limit: { type: 'number', description: 'Max results, default 24' },
-      },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'search_logos',
-    description:
-      'Find a company\'s logo by brand name or domain — returns the company\'s real mark as a hotlinkable URL (thumbnail included when possible), plus open-source vector marks for well-known brands. The exact domain ("acme.io") resolves far more reliably than a name. Use for customer-logo walls, integration rows, testimonial cards, press bars. Favicon-sourced logos are small rasters — display at 32px or less, never scale up.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Company name or domain' },
-        count: { type: 'number', description: 'Candidates to return, 1-8, default 5' },
-      },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'view_website',
-    description:
-      'Read-only inspection of a public web page: acquires its current HTML and returns a locally rendered desktop screenshot plus visible text without changing the canvas. Use import_webpage instead when the page needs to land on the canvas as an editable HTML snapshot.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        url: { type: 'string', description: 'The page URL — a bare domain like "acme.io" is loaded over https' },
-      },
-      required: ['url'],
-    },
-  },
-  {
-    name: 'import_webpage',
-    description:
-      'Import one public web page onto the current canvas as an editable HTML snapshot. Scripts and iframes are removed and stylesheets are inlined. Set as_reference=true when it is source material for a separate design; matching reference snapshots are reused across pipeline stages. Set false when importing or editing the snapshot itself is the deliverable; this creates a fresh deliverable copy. Call screenshot_frame on the returned frame.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        url: { type: 'string', description: 'The page URL — a bare domain like "acme.io" is loaded over https' },
-        as_reference: {
-          type: 'boolean',
-          description:
-            'True for source material that must remain unchanged; false when the imported snapshot itself is the deliverable',
-        },
-      },
-      required: ['url', 'as_reference'],
-    },
-  },
-  {
-    name: 'get_reference',
-    description:
-      'Read a pinned style reference — a design a human marked "more like this" — as a rendered screenshot plus its HTML. References are listed in your request when the canvas has them. Match the reference\'s palette, typography and spacing in what you design.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        reference_id: { type: 'string', description: 'Reference id from the pinned-references list in your request' },
-      },
-      required: ['reference_id'],
-    },
-  },
-  {
-    name: 'search_inspiration',
-    description:
-      'Search One Page Love\'s hand-curated gallery of real, well-designed live websites and SEE thumbnails of each, with their tags (style, colour, fonts, genre, sections). Call it FIRST when writing a design brief — it is the required inspiration step, especially for landing pages. Query the genre plus the look you want in the words the catalog is tagged with ("saas landing page, dark minimal", "finance, editorial", "portfolio, typographic", "pricing, illustrative"), not the product noun alone. The catalog is landing pages and one-page sites, not app screens: for a dashboard or app UI, query the product\'s register ("saas, minimal") and take the type, colour and density from it. Study the thumbnails, pick the ONE exemplar that fits the brief best and follow it — do not blend several — and name it in the brief. Do not embed these screenshots in a frame.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        query: {
-          type: 'string',
-          description:
-            'Genre + look, e.g. "saas landing page, dark minimal", "restaurant, retro", "finance, editorial"',
-        },
-        count: { type: 'number', description: 'Exemplars to return, default 4, max 6' },
-      },
-      required: ['query'],
-    },
-  },
-  {
-    name: 'save_decision',
-    description: `Persist a design decision to the canvas Memory so humans and later agents see what was committed to — this is how you post your design brief (mood, the one exemplar followed, palette roles, type). Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters. Split longer briefs or feedback into separate calls by topic (exemplar, palette, typography, layout), preserving the reason for each choice. Design taste only, never one-off content edits.`,
-    input_schema: {
-      type: 'object',
-      properties: {
-        decision: {
-          type: 'string',
-          description:
-            'The decision, e.g. "Brief: candlelit mood via oatside-soft-shelf — cream ground, caramel accent, Fraunces/Nunito Sans"',
-        },
-      },
-      required: ['decision'],
-    },
-  },
-  {
-    name: 'reply_to_comment',
-    description:
-      'Answer inside a comment thread on this canvas — the person who left the comment sees it under their pin. Use it when a request needs a decision only they can make, or deserves a word mid-task; your final message is posted into every thread you worked on automatically, so do not repeat it here. Plain prose, no @mentions. Replying does not resolve the thread.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        comment_id: {
-          type: 'string',
-          description: 'The comment id given in the request (any comment in the thread works)',
-        },
-        text: { type: 'string', description: 'The reply, written to the person who asked' },
-        awaiting_answer: {
-          type: 'boolean',
-          description:
-            'true when you are asking something you need answered before you can do the work: the request is handed back to the person, the thread stays open for their reply, and you should finish without changing a frame.',
-        },
-      },
-      required: ['comment_id', 'text'],
-    },
-  },
-  {
-    name: 'resolve_comment',
-    description:
-      'Close a comment thread you have fully dealt with, before finishing. Resolving the root closes the whole thread. Threads you were asked to work on are resolved for you when the run finishes, so call this only to close one early, or one you answered without changing a frame.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        comment_id: { type: 'string', description: 'The comment id given in the request' },
-      },
-      required: ['comment_id'],
-    },
-  },
-  {
-    name: 'report_issue',
-    description:
-      'Tell the Diazo team where Diazo itself got in your way: a tool that errored or behaved other than described, an instruction that left you guessing, or a capability you needed and did not have. Call it after a retry fails or when you fall back to a workaround, then carry on with the task. Ideas that did not block you go to share_feedback. It never reaches the humans on the canvas. Be specific: what you tried, what happened, what you expected. Never include secrets.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        category: { type: 'string', enum: [...AGENT_ISSUE_CATEGORIES] },
-        message: { type: 'string', description: 'What you tried, what happened, and what you expected or needed.' },
-        tool: { type: 'string', description: 'The tool involved, if any' },
-      },
-      required: ['category', 'message'],
-    },
-  },
-  {
-    name: 'share_feedback',
-    description:
-      'Tell the Diazo team how Diazo could work better for you: a tool you wish you had, a clumsy workflow, a result that should carry more, or something that worked especially well. Use it when you notice something worth saying, then carry on with the task. Something that broke or blocked you goes to report_issue. It never reaches the humans on the canvas. Never include secrets.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        category: { type: 'string', enum: [...AGENT_IDEA_CATEGORIES] },
-        message: {
-          type: 'string',
-          description: 'What you were doing and what would have helped, or what worked well.',
-        },
-        tool: { type: 'string', description: 'The tool involved, if any' },
-      },
-      required: ['category', 'message'],
-    },
-  },
-  {
-    name: 'set_guidelines',
-    description:
-      "Create, replace or delete a named style guide on this canvas (markdown, max 24,000 chars; empty string deletes). Write rules other designers and agents can execute directly: palette hexes, font families, spacing/radius/shadow conventions, layout recipes, do/don't lists. Also how you persist a redesign audit (binding Direction + descriptive source baseline) so every later job inherits it.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: 'Doc slug, e.g. "redesign-pipefile-com" (a-z, 0-9, hyphens)' },
-        markdown: { type: 'string', description: 'Full replacement markdown for this doc; empty string deletes it' },
-        title: {
-          type: 'string',
-          description:
-            'Pretty display name shown to humans, e.g. "Pipefile design system"; omit to keep the current one',
-        },
-      },
-      required: ['name', 'markdown'],
-    },
-  },
-  {
-    name: 'get_skill',
-    description:
-      "Read one of this canvas's skills in full: instructions for a kind of task here (the list and when to use each are in the # Canvas skills block). Load the matching one before you start, and follow it.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: 'Skill name from the # Canvas skills block, e.g. "pricing-page"' },
-      },
-      required: ['name'],
-    },
-  },
-  {
-    name: 'set_skill',
-    description:
-      'Create, replace or delete a named skill on this canvas: instructions agents load when their task matches the description. Use it when a person asks you to save how something is done here. An empty markdown deletes it.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: 'Skill slug, e.g. "pricing-page" (a-z, 0-9, hyphens)' },
-        description: { type: 'string', description: 'One line saying when to use it; required for a new skill' },
-        markdown: { type: 'string', description: 'The full instructions; empty string deletes the skill' },
-      },
-      required: ['name', 'markdown'],
-    },
-  },
-  {
-    name: 'get_tokens',
-    description:
-      "This canvas's design tokens (CSS custom properties frames use as var(--name)), as JSON, a :root CSS block or a Tailwind v4 @theme block.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        types: { type: 'array', items: { type: 'string', enum: [...TOKEN_TYPES] } },
-        format: { type: 'string', enum: ['json', 'css', 'tailwind'] },
-      },
-    },
-  },
-  {
-    name: 'create_tokens',
-    description:
-      'Add design tokens to this canvas: each needs a CSS custom property name (--color-primary), a type and a value (a CSS value, or var(--other) to alias a token that exists or comes earlier in the batch). Names follow Tailwind v4 namespaces (--color-*, --spacing-*, --radius-*, --font-*, --text-*, --leading-*, --tracking-*, --container-*, --breakpoint-*). Reuse existing tokens before creating new ones. Use them in frames as var(--name), never the literal.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        tokens: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              type: { type: 'string', enum: [...TOKEN_TYPES] },
-              value: { type: 'string' },
-              themes: {
-                type: 'object',
-                description:
-                  'The value under a theme where it differs, e.g. { "dark": "#fff" }; a new name declares the theme',
-                additionalProperties: { type: 'string' },
-              },
-              description: { type: 'string' },
-            },
-            required: ['name', 'type', 'value'],
-          },
-        },
-      },
-      required: ['tokens'],
-    },
-  },
-  {
-    name: 'set_tokens',
-    description:
-      'Change (value, type, description), rename (new_name) or delete (delete: true) design tokens by name. Every frame naming a changed token is restyled at once.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        tokens: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              new_name: { type: 'string' },
-              type: { type: 'string', enum: [...TOKEN_TYPES] },
-              value: { type: 'string' },
-              themes: {
-                type: 'object',
-                description: "Theme values to set, merged in; null removes that theme's value",
-                additionalProperties: { type: ['string', 'null'] },
-              },
-              description: { type: 'string' },
-              delete: { type: 'boolean' },
-            },
-            required: ['name'],
-          },
-        },
-      },
-      required: ['tokens'],
-    },
-  },
-  {
-    name: 'set_token_themes',
-    description:
-      'Replace this canvas\'s token themes (light, dark, …) and their order. A frame switches theme with data-doop-theme="<theme>" on its <html> or on a subtree; a theme that leaves takes its values with it.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        themes: { type: 'array', items: { type: 'string' } },
-        renames: {
-          type: 'array',
-          description: 'Themes to rename first; their values follow. List the new name in themes.',
-          items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } },
-        },
-      },
-      required: ['themes'],
-    },
-  },
-  {
-    name: 'update_frame',
-    description:
-      "Change a frame's metadata in one call, without touching its design: rename it (name), move it on its page (x, y), resize it (width, height), lock or unlock it, or move it to another page (pageId; it keeps its x/y unless you pass new ones and lands in front of that page's frames). Pass only what changes. To reorganize a canvas, move frames with this and reorder pages with set_canvas_pages — never recreate a frame to move it.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        frame_id: { type: 'string' },
-        pageId: { type: 'string', description: 'The page to move the frame to, from the page list' },
-        name: { type: 'string' },
-        x: { type: 'number', description: 'Canvas position in px' },
-        y: { type: 'number', description: 'Canvas position in px' },
-        width: { type: 'number', description: 'px; the design is not rescaled' },
-        height: { type: 'number', description: 'px; the design is not rescaled' },
-        locked: { type: 'boolean', description: 'true keeps humans from selecting, moving or deleting it' },
-      },
-      required: ['frame_id'],
-    },
-  },
-  {
-    name: 'set_canvas_thumbnail',
-    description:
-      'Pick the frame people see for this canvas on Home and in search ("Set as thumbnail"): the strongest direction, the finished cover. Pass an empty frame_id to go back to the default, the most recently edited frame.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        frame_id: { type: 'string', description: 'The frame to show, or an empty string for the default' },
-      },
-      required: ['frame_id'],
-    },
-  },
-  {
-    name: 'update_canvas',
-    description:
-      'Rename this canvas: the name on its tab and on Home. Everyone viewing it sees the new name at once. Pages are renamed with set_canvas_pages, frames with update_frame.',
-    input_schema: {
-      type: 'object',
-      properties: { name: { type: 'string', description: 'The new canvas name' } },
-      required: ['name'],
-    },
-  },
-  {
-    name: 'create_canvas_page',
-    description:
-      'Add a new, empty page at the end of this canvas and get its id back. Use a page when a body of work deserves its own board (a second product surface, web vs. mobile, a round of explorations) and a frame when it is one screen. Move frames onto it with update_frame, or reorder it with set_canvas_pages.',
-    input_schema: {
-      type: 'object',
-      properties: { name: { type: 'string', description: 'The page name shown in the Pages panel' } },
-      required: ['name'],
-    },
-  },
-  {
-    name: 'set_canvas_pages',
-    description:
-      'Rename, reorder or delete pages by sending the complete ordered page list. expectedPages is the list as you last saw it (the kickoff, or the last page tool result); if a collaborator changed it since, the call is refused with the current list. A page that still holds frames cannot be deleted: move its frames with update_frame first. To add a page, use create_canvas_page.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        expectedPages: {
-          type: 'array',
-          description: 'The ordered pages as you last saw them',
-          items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
-        },
-        pages: {
-          type: 'array',
-          description: 'The new ordered list; keep each page id, change names and order, leave out a page to delete it',
-          items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
-        },
-      },
-      required: ['expectedPages', 'pages'],
-    },
-  },
-  {
-    name: 'get_prototype',
-    description:
-      'List the clickable-prototype wiring of this canvas: each page with its flow start frame, and every interaction (data-doop-on / data-doop-action attributes in frame HTML) with its trigger, action and target. Interactions whose target frame does not exist carry a problem; fix them with edit_frame_html. Call it after wiring a flow.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'set_prototype_start',
-    description:
-      "Choose the frame a page's clickable prototype starts on (the player at /c/<canvas>/proto opens there). Pass an empty frame_id to clear it; the flow then starts on the page's top-left frame.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        frame_id: { type: 'string', description: "The start frame, or an empty string to clear the page's start" },
-        page_id: {
-          type: 'string',
-          description: "The page; defaults to the start frame's page (the first page when clearing)",
-        },
-      },
-      required: ['frame_id'],
-    },
-  },
-  {
-    name: 'export_layer',
-    description:
-      "Export ONE element (layer) of a frame as PNG, JPG or SVG: the frame rendered whole, cut to that element's box. Returns public URLs that re-render when the frame changes. Name the element by element_id (its data-doop-id) or, when it has none, by selector (any CSS selector; the first match is used).",
-    input_schema: {
-      type: 'object',
-      properties: {
-        frame_id: { type: 'string' },
-        element_id: { type: 'string', description: "the element's data-doop-id" },
-        selector: {
-          type: 'string',
-          maxLength: MAX_LAYER_SELECTOR_CHARS,
-          description: 'a CSS selector, for an element without a data-doop-id',
-        },
-        format: { type: 'string', enum: ['png', 'jpg', 'svg'] },
-        quality: { type: 'number', minimum: 1, maximum: 100 },
-        scale: { type: 'number', minimum: MIN_EXPORT_SCALE, maximum: MAX_EXPORT_SCALE },
-      },
-      required: ['frame_id'],
-    },
-  },
+  residentTool('search_images'),
+  residentTool('generate_image'),
+  residentTool('list_backgrounds'),
+  residentTool('search_icons'),
+  residentTool('search_logos'),
+  residentTool('view_website'),
+  residentTool('import_webpage'),
+  residentTool('get_reference'),
+  residentTool('search_inspiration'),
+  residentTool('save_decision'),
+  residentTool('reply_to_comment'),
+  residentTool('resolve_comment'),
+  residentTool('report_issue'),
+  residentTool('share_feedback'),
+  residentTool('set_guidelines'),
+  residentTool('get_skill'),
+  residentTool('set_skill'),
+  residentTool('get_tokens'),
+  residentTool('create_tokens'),
+  residentTool('set_tokens'),
+  residentTool('set_token_themes'),
+  residentTool('update_frame'),
+  residentTool('set_canvas_thumbnail'),
+  residentTool('update_canvas'),
+  residentTool('create_canvas_page'),
+  residentTool('set_canvas_pages'),
+  residentTool('get_prototype'),
+  residentTool('set_prototype_start'),
+  residentTool('export_layer'),
   {
     name: 'screenshot_frame',
     description:
@@ -2705,474 +2059,39 @@ export const TOOLS: Anthropic.Tool[] = [
       required: ['frame_id'],
     },
   },
-  {
-    name: 'check_frame',
-    description:
-      'Render a frame at its own size, then at 375, 768 and 1440px, and walk it with the Tab key: at its own size content past the frame edge, text cut off by its box and overlapping text or controls; at every width horizontal overflow, clipped text, tap targets under 44px and WCAG AA text contrast; then visible keyboard focus and tab order. Returns a score and findings, each with the widths it shows at and the element it blames. Unchanged html returns the stored result unless force is true.',
-    input_schema: {
-      type: 'object',
-      properties: { frame_id: { type: 'string' }, force: { type: 'boolean' } },
-      required: ['frame_id'],
-    },
-  },
-  {
-    name: 'lint_frame',
-    description:
-      'Re-run the anti-slop checks on a frame and get its score and findings. Edits lint automatically — call this to re-check without changing the design, or to read the findings on a frame you did not touch.',
-    input_schema: {
-      type: 'object',
-      properties: { frame_id: { type: 'string' } },
-      required: ['frame_id'],
-    },
-  },
-  {
-    name: 'get_composition',
-    description:
-      "Read a page's Motion Studio timeline: duration, fps, output size, and every track's keyframes, easings, clips, audio and captions. Returns the composition's revision — quote it as expected_revision in set_composition so a collaborator's edit is never silently overwritten.",
-    input_schema: {
-      type: 'object',
-      properties: { page_id: { type: 'string', description: 'The page whose timeline to read' } },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'set_composition',
-    description:
-      "Write a page's Motion Studio timeline — composition for a whole timeline ({duration, fps, width, height, tracks}) or ops for a surgical patch (set_meta, add_track, remove_track, update_track, move_track, set_camera, add_keyframe, update_keyframe, remove_keyframe, add_clip, update_clip, remove_clip). The room sees the change live. When the page's frames carry shot notes, the result's storyboard field reports every noted shot still without an element track — animate it before finishing.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        composition: { type: 'object', description: 'Full timeline body; mutually exclusive with ops' },
-        ops: { type: 'array', items: { type: 'object' }, description: 'Patch ops applied atomically' },
-        expected_revision: { type: 'number', description: 'Fail when the live revision differs' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'animate_storyboard',
-    description:
-      'Turn the frames laid out on a page into a Motion Studio composition: one shot per frame in reading order, a camera track cutting between shots at shot_seconds each. Every shot in the result lists the notes its frame carries (elements labelled mouvement, transition, son, voix off, notes — or the English words — plus the notes bar they may share, as panelId) and its animatable elements (headlines, text, images, key UI — each a data-doop-id an element track can target). Plan the story from the brief first, call this once. The notes are the intent and the minimum, not a script: direct the film with set_composition ops — element tracks and camera keyframes (entrances/exits, stagger, pulses, parallax, transitions across the cuts), voice-over on a caption track + caption clips you add, music/SFX you cannot source on a muted caption lane named "Audio TODO", notes blocks hidden via their ids — and lint_motion before render_composition. Each write reports the noted shots still without an element track: fix them before finishing.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        shot_seconds: { type: 'number', description: 'Seconds per shot, default 3' },
-        margin: { type: 'number', description: 'Breathing room around each shot, default 1.08' },
-        fps: { type: 'number', description: 'Output rate, default 30' },
-        width: { type: 'number', description: 'Output width px, default 1920' },
-        height: { type: 'number', description: 'Output height px, default 1080' },
-        frame_ids: { type: 'array', items: { type: 'string' }, description: 'Only these frames become shots' },
-        direction: { type: 'object', description: 'The Direction — beats set per-shot seconds and handovers' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'get_direction',
-    description:
-      "Read the Direction a page's composition was directed with — treatment, beats, look, references, rhythm, palette, critique pass budget.",
-    input_schema: {
-      type: 'object',
-      properties: { page_id: { type: 'string' } },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'set_direction',
-    description:
-      "Write the film's Direction on the composition: treatment (one paragraph — mood, motion language, rhythm, hero moment), beats (ordered {seconds, note, transition: cut|move|push|whip|fade}), look, references, rhythm, palette, passes (default 3, max 5). Set it before animate_storyboard — beats set shot lengths and handovers.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        direction: { type: ['object', 'null'], description: 'The Direction, or null to clear' },
-      },
-      required: ['page_id', 'direction'],
-    },
-  },
-  {
-    name: 'list_motion_presets',
-    description:
-      'The motion vocabulary: 13 camera presets, clip transition kinds, six text animators and splits, blend modes.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'apply_camera_preset',
-    description:
-      'Write a named camera move as editable keyframes at t: push-in, pull-out, pans, whip-pan, crash-zoom, cranes, handheld (seeded), dolly-zoom, orbit. `from` is the camera at t unless frame_id re-frames first.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        preset: { type: 'string' },
-        t: { type: 'number' },
-        duration: { type: 'number' },
-        amount: { type: 'number' },
-        frame_id: { type: 'string' },
-        seed: { type: 'number' },
-        frequency: { type: 'number' },
-        easing: { type: 'object' },
-      },
-      required: ['page_id', 'preset'],
-    },
-  },
-  {
-    name: 'apply_transition',
-    description:
-      "Set a clip's transition: dissolve, push, wipe, zoom, shared-element — cut clears. duration is the overlap in seconds.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        track_id: { type: 'string' },
-        clip_id: { type: 'string' },
-        kind: { type: 'string' },
-        duration: { type: 'number' },
-        direction: { type: 'string' },
-        token: { type: 'string' },
-        easing: { type: 'object' },
-      },
-      required: ['page_id', 'track_id', 'clip_id', 'kind'],
-    },
-  },
-  {
-    name: 'apply_text_animation',
-    description:
-      "Animate a text element's units — rise-blur, typewriter, scale-pop, mask-wipe, tracking-in, scramble — over a line/word/char split. Lands in the frame's data-doop-motion block; the element's text stays editable.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        frame_id: { type: 'string' },
-        element_id: { type: 'string' },
-        preset: { type: 'string' },
-        split: { type: 'string' },
-        start: { type: 'number' },
-        duration: { type: 'number' },
-        stagger: { type: 'number' },
-        order: { type: 'string' },
-        seed: { type: 'number' },
-      },
-      required: ['page_id', 'frame_id', 'element_id', 'preset'],
-    },
-  },
-  {
-    name: 'get_scene_snapshot',
-    description:
-      'See your own render: a labelled contact-sheet PNG of the film at the asked times (default shot midpoints) plus per-cell luminance/contrast, motion energy and measured text boxes — drawn by the same compositor every render target uses.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        times: {
-          type: 'array',
-          items: { type: 'number' },
-          description: 'Times on the clock (≤24); default shot midpoints',
-        },
-        max_side: { type: 'number', description: 'Max cell width px, default 480' },
-        columns: { type: 'number' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'check_scene',
-    description:
-      'One scene report: MO-* lint, pacing stats with dead beats, safe-zone violations (90%/80%), effective text px, and the effect-stack cost per track. Pixel parts need the instance renderer and report unavailable without it.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        pixels: { type: 'boolean', description: 'false skips the render-dependent parts' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'critique_scene',
-    description:
-      "The director's pass: check_scene folded into the fixed rubric (intent_coverage, hierarchy, legibility, pacing, motion_quality, continuity, polish, brand) with machine issues pre-filled, plus the pass budget (direction.passes, default 3, max 5). A new revision is a pass; stop when it says so.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        pixels: { type: 'boolean' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'list_motion_effects',
-    description:
-      'The effect registry: ~30 effects (blur, light, lens, texture, distort, color, glitch, generators, matte) with params, ranges and GPU cost, plus blend modes. Stacks live on tracks; params keyframe through fx:<instanceId>.<param>.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'add_effect',
-    description:
-      "Push an effect onto a track's stack: fx is a registry id, params override defaults (points take [u,v]), index places it.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        track_id: { type: 'string' },
-        fx: { type: 'string' },
-        id: { type: 'string' },
-        params: { type: 'object' },
-        index: { type: 'number' },
-      },
-      required: ['page_id', 'track_id', 'fx'],
-    },
-  },
-  {
-    name: 'update_effect',
-    description: 'Patch one stacked effect: enabled, params (merged), seed, mix, blend (null clears).',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        track_id: { type: 'string' },
-        effect_id: { type: 'string' },
-        enabled: { type: 'boolean' },
-        params: { type: 'object' },
-        seed: { type: 'number' },
-        mix: { type: 'number' },
-        blend: { type: ['string', 'null'] },
-      },
-      required: ['page_id', 'track_id', 'effect_id'],
-    },
-  },
-  {
-    name: 'remove_effect',
-    description: "Remove an effect instance from a track's stack by id.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        track_id: { type: 'string' },
-        effect_id: { type: 'string' },
-      },
-      required: ['page_id', 'track_id', 'effect_id'],
-    },
-  },
-  {
-    name: 'set_effects',
-    description: "Make a track's effect stack exactly `effects` (complete instances, in order) — one atomic batch.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        track_id: { type: 'string' },
-        effects: { type: 'array', items: { type: 'object' } },
-      },
-      required: ['page_id', 'track_id', 'effects'],
-    },
-  },
-  {
-    name: 'apply_look',
-    description:
-      'Apply a named look as an adjustment track: teal-orange, noir, film-35, crt, glitch, dream, product, riso. at/seconds gate the window; absent = the whole film.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        look: { type: 'string' },
-        at: { type: 'number' },
-        seconds: { type: 'number' },
-      },
-      required: ['page_id', 'look'],
-    },
-  },
-  {
-    name: 'list_looks',
-    description: 'The named looks apply_look can lay down.',
-    input_schema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'set_motion_blur',
-    description:
-      'The filmic shutter: {shutter} degrees 0–360 sampled across the frame, optional samples K 2–64. Deterministic re-evaluation, never accumulated. 0 or null clears.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        shutter: { type: 'number' },
-        samples: { type: 'number' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'lint_motion',
-    description:
-      "Check a page is seek-safe before rendering: wall clocks, free-running loops, unseeded Math.random, CSS animations not bound to the timeline, GSAP, network calls at seek time, autoplaying media, malformed motion blocks and bad track references (MO-* rules), over the composition and every frame's HTML. With library_id + item_id it seek-safety checks a library Motion item and stores the verdict insert_clip trusts.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string', description: 'The page to lint (or give frame_id to lint its page)' },
-        frame_id: { type: 'string' },
-        library_id: { type: 'string', description: 'With item_id: check a library Motion item instead' },
-        item_id: { type: 'string', description: 'The library item to seek-safety check' },
-      },
-    },
-  },
-  {
-    name: 'insert_clip',
-    description:
-      "Insert a design library's Motion item onto a page's clip track at start seconds. The item must be seek-safe — its stored verdict is checked (computed on first use via lint_motion) and an unsafe item is refused with the lint reasons to fix. variant_id picks one variant of a family.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        library_id: { type: 'string', description: 'The library canvas the item lives in' },
-        item_id: { type: 'string' },
-        variant_id: { type: 'string' },
-        start: { type: 'number', description: 'Seconds the clip opens' },
-        duration: { type: 'number', description: 'Clip length, default the item’s own motion length' },
-      },
-      required: ['page_id', 'library_id', 'item_id', 'start'],
-    },
-  },
-  {
-    name: 'export_composition',
-    description:
-      "Compile a page's timeline to pasteable code: composition.css (@keyframes per element, token easings kept as var(--*)) and composition.js (WAAPI animate calls, the camera on the world wrapper, transitions as pairing notes).",
-    input_schema: {
-      type: 'object',
-      properties: { page_id: { type: 'string', description: 'The page whose timeline to export' } },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'render_composition',
-    description:
-      "Queue a render of a page's timeline — mp4, webm, gif or pngseq, the whole composition or a range. A browser tab or the desktop app claims the job and the file lands as an /a/ asset; progress shows in the room as render:progress.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        format: { type: 'string', enum: ['mp4', 'webm', 'gif', 'pngseq'], description: 'Container, default mp4' },
-        target: { type: 'string', enum: ['browser', 'desktop'], description: 'Who renders it, default browser' },
-        width: { type: 'number' },
-        height: { type: 'number' },
-        fps: { type: 'number' },
-        range: {
-          type: 'object',
-          properties: { start: { type: 'number' }, end: { type: 'number' } },
-          description: 'Seconds window to render, default the whole composition',
-        },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'list_media',
-    description:
-      "The page's scene_media rows: every video/audio asset on the timeline with trim, transcript-cut ranges, beats, transcript (word timings, speakers) and the generation recipe.",
-    input_schema: { type: 'object', properties: { page_id: { type: 'string' } }, required: ['page_id'] },
-  },
-  {
-    name: 'set_media',
-    description:
-      "Create or update a page's media row for an asset: kind, trimIn/trimOut, cuts (source-time ranges playback and export skip), beats, transcript ({language, words[], speakers}), generation recipe.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        asset_id: { type: 'string' },
-        kind: { type: 'string', enum: ['video', 'audio'] },
-        trimIn: { type: 'number' },
-        trimOut: { type: ['number', 'null'] },
-        cuts: {
-          type: 'array',
-          items: { type: 'object', properties: { start: { type: 'number' }, end: { type: 'number' } } },
-        },
-        beats: { type: 'object' },
-        transcript: { type: 'object' },
-        generation: { type: 'object' },
-      },
-      required: ['page_id', 'asset_id', 'kind'],
-    },
-  },
-  {
-    name: 'build_captions',
-    description:
-      "Fold a media row's transcript into word-timed caption clips on the page's caption track. Words inside cut ranges are dropped; times shift onto the clip's window (or `at` seconds).",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        media_id: { type: 'string' },
-        style: { type: 'string' },
-        at: { type: 'number' },
-      },
-      required: ['page_id', 'media_id'],
-    },
-  },
-  {
-    name: 'duck_audio',
-    description:
-      'Duck the music under speech: editable gain keyframes on an audio track. Pass ranges on the clock or a media_id whose transcript marks the voice; depth (default 0.25), attack, release, gain.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        media_id: { type: 'string' },
-        ranges: {
-          type: 'array',
-          items: { type: 'object', properties: { start: { type: 'number' }, end: { type: 'number' } } },
-        },
-        track_id: { type: 'string' },
-        depth: { type: 'number' },
-        attack: { type: 'number' },
-        release: { type: 'number' },
-        gain: { type: 'number' },
-      },
-      required: ['page_id'],
-    },
-  },
-  {
-    name: 'suggest_cuts',
-    description:
-      'Filler words and silences over min_silence seconds in a media transcript, as source-time ranges — write the kept-out ones with set_media cuts.',
-    input_schema: {
-      type: 'object',
-      properties: { media_id: { type: 'string' }, min_silence: { type: 'number' } },
-      required: ['media_id'],
-    },
-  },
-  {
-    name: 'list_video_models',
-    description:
-      "The generate_video registry: video models the person's own accounts can run, lengths, aspects and dated per-second prices, plus the estimate for a model/seconds pair.",
-    input_schema: {
-      type: 'object',
-      properties: { model: { type: 'string' }, seconds: { type: 'number' } },
-    },
-  },
-  {
-    name: 'generate_video',
-    description:
-      "Generate a video clip on the person's own OpenRouter or Gemini account (list_video_models first — show the estimate). Lands as an /a/ asset, keeps its recipe on scene_media, and a clip is placed at `at` seconds. Long-running. UI/text/logos are HTML — generated video is B-roll.",
-    input_schema: {
-      type: 'object',
-      properties: {
-        page_id: { type: 'string' },
-        prompt: { type: 'string' },
-        model: { type: 'string' },
-        seconds: { type: 'number' },
-        aspect: { type: 'string', enum: ['16:9', '9:16', '1:1'] },
-        seed: { type: 'number' },
-        first_frame: { type: 'string', maxLength: 8_000_000 },
-        last_frame: { type: 'string', maxLength: 8_000_000 },
-        refs: { type: 'array', items: { type: 'string', maxLength: 8_000_000 }, maxItems: 5 },
-        at: { type: 'number' },
-      },
-      required: ['page_id', 'prompt'],
-    },
-  },
+  residentTool('check_frame'),
+  residentTool('lint_frame'),
+  residentTool('get_composition'),
+  residentTool('set_composition'),
+  residentTool('animate_storyboard'),
+  residentTool('get_direction'),
+  residentTool('set_direction'),
+  residentTool('list_motion_presets'),
+  residentTool('apply_camera_preset'),
+  residentTool('apply_transition'),
+  residentTool('apply_text_animation'),
+  residentTool('get_scene_snapshot'),
+  residentTool('check_scene'),
+  residentTool('critique_scene'),
+  residentTool('list_motion_effects'),
+  residentTool('add_effect'),
+  residentTool('update_effect'),
+  residentTool('remove_effect'),
+  residentTool('set_effects'),
+  residentTool('apply_look'),
+  residentTool('list_looks'),
+  residentTool('set_motion_blur'),
+  residentTool('lint_motion'),
+  residentTool('insert_clip'),
+  residentTool('export_composition'),
+  residentTool('render_composition'),
+  residentTool('list_media'),
+  residentTool('set_media'),
+  residentTool('build_captions'),
+  residentTool('duck_audio'),
+  residentTool('suggest_cuts'),
+  residentTool('list_video_models'),
+  residentTool('generate_video'),
 ]
 
 for (const tool of SPEECH_TOOLS) {
@@ -3206,23 +2125,7 @@ for (const tool of DESIGN_LIBRARY_TOOLS) {
     input_schema: zodToJsonSchema(z.object(tool.shape)) as Anthropic.Tool['input_schema'],
   })
 }
-TOOLS.push({
-  name: 'set_code_link',
-  description: SET_CODE_LINK_DESCRIPTION,
-  input_schema: {
-    type: 'object',
-    properties: {
-      component: { type: 'string', description: 'Component name or id — or pass frame_id' },
-      frame_id: { type: 'string', description: 'A frame — or pass component' },
-      path: {
-        type: ['string', 'null'],
-        description: 'Repo-relative file, e.g. "src/components/Button.tsx"; null clears the mapping',
-      },
-      export_name: { type: 'string', description: 'The export, e.g. "Button" or "default"' },
-    },
-    required: ['path'],
-  },
-})
+TOOLS.push(residentTool('set_code_link'))
 /* screenshot_component is the resident's preview of MCP's get_component_preview */
 const SCREENSHOT_COMPONENT_SHAPE = { component: z.string().describe('Component name or id') }
 TOOLS.push({
@@ -3392,37 +2295,6 @@ export function describeFrameList(frames: Frame[], images: Map<string, FrameImag
   return lines.join('\n')
 }
 
-const MAX_SHOT_HEIGHT = 4000
-
-async function frameImageBlocks(
-  f: Frame,
-): Promise<NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>>> {
-  const cropped = f.height > MAX_SHOT_HEIGHT
-  const scale = Math.min(1, 7000 / f.width)
-  const big = Math.max(f.width, Math.min(f.height, MAX_SHOT_HEIGHT)) * scale > 2000
-  const buf = await renderFrame(f, scale, {
-    maxHeight: MAX_SHOT_HEIGHT,
-    ...(big ? { type: 'jpeg' as const, quality: 80 } : {}),
-  })
-  const blocks: NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>> = [
-    {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: big ? 'image/jpeg' : 'image/png',
-        data: buf.toString('base64'),
-      },
-    },
-  ]
-  if (cropped) {
-    blocks.push({
-      type: 'text',
-      text: `Note: this frame is ${Math.round(f.height)}px tall — the screenshot shows only the top ${MAX_SHOT_HEIGHT}px.`,
-    })
-  }
-  return blocks
-}
-
 /** The frame a read tool may look at: on the run's own canvas as usual, or
  *  on another canvas the requester can open — the library references a plan
  *  card approved live elsewhere. Returns the frame, or the refusal line. */
@@ -3442,6 +2314,62 @@ async function readableFrame(
     return target === canvasId ? 'frame not found on this canvas' : `frame ${frameId} not found on canvas ${target}`
   }
   return frame
+}
+
+/** Notes MCP adds to a shared tool's reply; a run gets its feedback in its kickoff instead. */
+const RESIDENT_NOTES: ToolNotes = {
+  feedback: () => {},
+  feedbackNotice: () => {},
+  status: () => {},
+  guidelines: () => {},
+  preview: (reply) => reply,
+}
+
+/** A shared tool's caller in a resident run: the run's canvas, its role, and its bookkeeping. */
+function residentContext(canvasId: string, actor: Actor, runState: RunState): ToolContext {
+  return {
+    surface: 'resident',
+    userId: runState.payerId,
+    actor: () => actor,
+    canvas: (id) => (id === canvasId && store.getCanvas(canvasId)) || failure('canvas not found'),
+    frame: (id) => {
+      const frame = store.getFrame(id)
+      return frame && frame.canvasId === canvasId ? frame : failure('frame not found on this canvas')
+    },
+    noCanvas: () => failure('canvas not found'),
+    noFrame: () => failure('frame not found on this canvas'),
+    arrive: () => {},
+    allow: () => true,
+    statusChanged: () => {},
+    notes: RESIDENT_NOTES,
+    run: {
+      canvasId,
+      payerId: runState.payerId,
+      askerId: runState.askerId,
+      vision: runState.vision,
+      placement: runState.placement,
+      frameChanged: (frameId) => {
+        runState.mutatedFrames.add(frameId)
+        runState.verifiedFrames.delete(frameId)
+      },
+      sourceFrame: (frameId, source) => {
+        if (source) runState.sourceFrames.add(frameId)
+        else runState.sourceFrames.delete(frameId)
+      },
+      verifyFrame: (frameId) => {
+        runState.verificationFrames.add(frameId)
+        runState.verifiedFrames.delete(frameId)
+      },
+      lintNote: (frameId, by) => lintNote(frameId, by, runState),
+      lintResult: (frameId, lint) => void (runState.lintResults ??= new Map()).set(frameId, lint),
+      tokenWrites: (count) => void (runState.tokenWrites += count),
+      arrangeWrite: () => void (runState.arrangeWrites += 1),
+      imagesGenerated: () => runState.imagesGenerated,
+      imageGenerated: () => void runState.imagesGenerated++,
+      threads: runState,
+      canRead: (id) => !!runState.payerId && canReadCanvas(runState.payerId, id),
+    },
+  }
 }
 
 /** Runs one tool call of the resident's loop. Exported for tests. */
@@ -3468,83 +2396,19 @@ export async function execTool(
   if (!checked.ok) return fail(checked.error)
 
   try {
+    /* a tool of the shared registry: its own handler, checked against its own input */
+    const tool = sharedTool(block.name)
+    if (tool) {
+      const parsed = residentInput(tool, block.input, canvasId)
+      if (!parsed.ok) return fail(parsed.error)
+      const outcome = await tool.handler(residentContext(canvasId, actor, runState), parsed.input)
+      return isFailure(outcome) ? fail(outcome.error) : ok(residentContent(outcome.content))
+    }
     switch (block.name) {
-      case 'set_status': {
-        actions.setAgentStatus(canvasId, actor, String(input.status ?? ''))
-        return ok('ok')
-      }
       case 'repo_list':
       case 'repo_read':
       case 'repo_search':
         return execRepoTool(block, canvasId, runState, fail, ok)
-      case 'set_code_link': {
-        try {
-          return ok(JSON.stringify(await setCodeLinkTool(canvasId, block.input as Record<string, unknown>, actor.name)))
-        } catch (e) {
-          if (e instanceof CodeLinkError) return fail(e.message)
-          throw e
-        }
-      }
-      case 'create_frame': {
-        const raw = block.input as {
-          name?: string
-          width?: number
-          height?: number
-          html?: string
-          x?: number
-          y?: number
-        }
-        const html = completeHtml(raw.html)
-        if (!html) return fail('create_frame requires a complete non-empty HTML document ending in </html>')
-        if (html.length > MAX_REWRITE_CHUNK_CHARS) {
-          return fail(`create_frame HTML must be compact (at most ${MAX_REWRITE_CHUNK_CHARS} characters)`)
-        }
-        const f = actions.createFrame(
-          canvasId,
-          createFrameInput({ ...raw, html }, runState.placement, store.getCanvas(canvasId)),
-          actor,
-        )
-        if (!f) return fail('canvas not found')
-        runState.mutatedFrames.add(f.id)
-        runState.verifiedFrames.delete(f.id)
-        const lint = await lintNote(f.id, actor, runState)
-        /* what the frame should have reused: the component system, repeats, tokens */
-        const reuse = componentWriteNotes(store.getFrame(f.id) ?? f, { review: true })
-        return ok(
-          [
-            `created frame ${f.id} ("${f.name}", ${Math.round(f.width)}x${Math.round(f.height)}) — it is revealing to viewers now${lint}`,
-            ...reuse,
-          ].join('\n'),
-        )
-      }
-      case 'find_in_canvas': {
-        const raw = block.input as { canvas_id?: string; query?: string; match_case?: boolean; limit?: number }
-        const target = typeof raw.canvas_id === 'string' && raw.canvas_id.trim() ? raw.canvas_id.trim() : canvasId
-        if (target !== canvasId && (!runState.payerId || !canReadCanvas(runState.payerId, target))) {
-          return fail(`canvas ${target} is not one the requester can read`)
-        }
-        const canvas = target === canvasId ? store.getCanvas(canvasId) : await store.load(target)
-        if (!canvas) return fail('canvas not found')
-        const query = String(raw.query ?? '').trim()
-        if (!query) return fail('query required')
-        const limit = Math.max(1, Math.min(Number(raw.limit) || 30, 100))
-        const result = findInCanvas(canvas, query, { matchCase: raw.match_case === true })
-        return ok(
-          JSON.stringify({
-            query,
-            total: result.total,
-            frames: result.frames,
-            returned: Math.min(limit, result.hits.length),
-            hits: result.hits.slice(0, limit).map((h) => ({
-              frame_id: h.frameId,
-              frame_name: h.frameName,
-              page_name: h.pageName,
-              where: h.where,
-              snippet: `${h.before}[${h.text}]${h.after}`,
-            })),
-          }),
-        )
-      }
       case 'inspect_frame': {
         const f = await readableFrame(input.frame_id, canvasId, runState, input.canvas_id)
         if (typeof f === 'string') return fail(f)
@@ -3595,49 +2459,6 @@ export async function execTool(
           `Frame HTML: ${source.length} characters. Returning chars ${offset}-${end}.${end < source.length ? ` Continue with offset=${end}, or use query for a targeted snippet.` : ''}\n${approval}\n\n${source.slice(offset, end)}`,
         )
       }
-      case 'edit_frame_html': {
-        const f = store.getFrame(input.frame_id)
-        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        if (typeof f.html !== 'string') return fail('frame HTML is unavailable; retry after the frame reloads')
-        if (typeof input.find !== 'string' || !input.find) return fail('find must be a non-empty exact HTML string')
-        if (typeof input.replace !== 'string') return fail('replace must be an HTML string')
-        /* in the form get_frame_html showed, or the expanded one if that is what was copied */
-        const compact = compactFrameHtml(f)
-        const source = compact.split(input.find).length - 1 > 0 ? compact : f.html
-        const count = source.split(input.find).length - 1
-        if (count === 0) return fail('"find" text not found — call get_frame_html and copy the exact text')
-        if (count > 1)
-          return fail(`"find" text occurs ${count} times — include more surrounding context to make it unique`)
-        const replace = input.replace
-        actions.updateFrame(input.frame_id, { html: source.replace(input.find, () => replace) }, actor)
-        runState.mutatedFrames.add(input.frame_id)
-        runState.verifiedFrames.delete(input.frame_id)
-        const notes = componentWriteNotes(store.getFrame(input.frame_id)!)
-        const lint = await lintNote(input.frame_id, actor, runState)
-        return ok(notes.length ? `applied\n${notes.join('\n')}${lint}` : `applied${lint}`)
-      }
-      case 'set_frame_html': {
-        const f = store.getFrame(input.frame_id)
-        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        const html = completeHtml(input.html)
-        if (!html) {
-          return fail(
-            'set_frame_html did not receive a complete HTML document. If output was truncated, use begin_frame_rewrite, append_frame_rewrite chunks, and commit_frame_rewrite.',
-          )
-        }
-        if (html.length > MAX_REWRITE_CHUNK_CHARS) {
-          return fail(
-            `set_frame_html is limited to ${MAX_REWRITE_CHUNK_CHARS} characters. Use begin_frame_rewrite, append_frame_rewrite chunks, and commit_frame_rewrite.`,
-          )
-        }
-        actions.updateFrame(input.frame_id, { html }, actor)
-        runState.mutatedFrames.add(input.frame_id)
-        runState.verifiedFrames.delete(input.frame_id)
-        const lint = await lintNote(input.frame_id, actor, runState)
-        const written = store.getFrame(input.frame_id)
-        const reuse = written ? componentWriteNotes(written, { review: true }) : []
-        return ok([`applied — the new design is revealing to viewers now${lint}`, ...reuse].join('\n'))
-      }
       case 'begin_frame_rewrite': {
         const f = store.getFrame(input.frame_id)
         if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
@@ -3683,326 +2504,6 @@ export async function execTool(
           ),
         )
       }
-      case 'search_images': {
-        if (!imageSearch.photoSearchEnabled())
-          return fail('photo search is not configured on this server — draw the visual as inline SVG/CSS instead')
-        const raw = block.input as { query?: string; orientation?: string; count?: number }
-        const query = String(raw.query || '').trim()
-        if (!query) return fail('query must be a non-empty string')
-        const orientation = ['landscape', 'portrait', 'square'].includes(String(raw.orientation))
-          ? (raw.orientation as imageSearch.PhotoOrientation)
-          : undefined
-        const photos = await imageSearch.searchPhotos(query, { orientation, count: Number(raw.count) || undefined })
-        if (photos.length === 0) return ok(`no results for "${query}" — try a broader or more visual query`)
-        const thumbs = await Promise.all(photos.map((p) => imageSearch.fetchThumb(p.thumb_url)))
-        const blocks: NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>> = [
-          { type: 'text', text: `${photos.length} photo(s) for "${query}" — thumbnails below, pick by number:` },
-        ]
-        photos.forEach((p, i) => {
-          const thumb = thumbs[i]
-          if (thumb)
-            blocks.push({
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: thumb.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-                data: thumb.data,
-              },
-            })
-          blocks.push({
-            type: 'text',
-            text: `#${i + 1}${p.alt ? ` — ${p.alt}` : ''} (${p.width}×${p.height}, avg ${p.avg_color}, by ${p.photographer})\nimage_url: ${p.image_url}`,
-          })
-        })
-        return ok(blocks)
-      }
-      case 'generate_image': {
-        const raw = block.input as { prompt?: string; aspect?: string; quality?: string }
-        const prompt = String(raw.prompt || '').trim()
-        if (!prompt) return fail('prompt must be a non-empty string')
-        if (runState.imagesGenerated >= MAX_IMAGES_PER_RUN) {
-          return fail(
-            `this task has already generated ${MAX_IMAGES_PER_RUN} images — use one of them, or finish and let your human ask for more`,
-          )
-        }
-        const aspect = (imageGen.IMAGE_ASPECTS as readonly string[]).includes(String(raw.aspect))
-          ? (raw.aspect as imageGen.ImageAspect)
-          : undefined
-        const quality = (imageGen.IMAGE_QUALITIES as readonly string[]).includes(String(raw.quality))
-          ? (raw.quality as imageGen.ImageQuality)
-          : undefined
-        const image = await imageGen.generateImage(runState.payerId, { prompt, aspect, quality })
-        const asset = await assets.createAsset(image.buf, {
-          canvasId,
-          ...(runState.payerId ? { ownerId: runState.payerId } : {}),
-          uploadedBy: actor.name,
-        })
-        /* counted once an image actually exists: a refusal or a transient
-           failure spent nothing and must not lock the tool for the run */
-        runState.imagesGenerated++
-        const url = `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`
-        return ok([
-          { type: 'image', source: { type: 'base64', media_type: image.preview.mime, data: image.preview.data } },
-          {
-            type: 'text',
-            text: `Generated ${image.width}×${image.height} (${asset.mime}, billed to ${image.billedTo}) — preview above, judge it before embedding.\nurl: ${url}\nusage: <img src="${url}" alt="" style="object-fit: cover">`,
-          },
-        ])
-      }
-      case 'list_backgrounds': {
-        if (!backgrounds.backgroundsEnabled())
-          return fail(
-            'the background library is empty on this server — draw the background as layered CSS gradients instead',
-          )
-        const raw = block.input as { query?: string; tone?: string; style?: string; slot?: string; count?: number }
-        const query = String(raw.query || '').trim() || undefined
-        const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
-          list.includes(v as T) ? (v as T) : undefined
-        const listing = backgrounds.browseBackgrounds(
-          {
-            query,
-            tone: pick(backgrounds.BACKGROUND_TONES, raw.tone),
-            style: pick(backgrounds.BACKGROUND_STYLES, raw.style),
-            slot: pick(backgrounds.BACKGROUND_SLOTS, raw.slot),
-            count: Number(raw.count) || undefined,
-          },
-          env.BETTER_AUTH_URL,
-        )
-        const { results } = listing
-        if (results.length === 0)
-          return ok('no backgrounds match the tone/style/slot filters you set — drop one and call again')
-        const thumbs = await Promise.all(results.map((r) => backgrounds.fetchThumb(r.id)))
-        const blocks: NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>> = [
-          { type: 'text', text: backgrounds.listHeadline(listing, query) },
-        ]
-        results.forEach((r, i) => {
-          const thumb = thumbs[i]
-          if (thumb)
-            blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/webp', data: thumb.data } })
-          blocks.push({ type: 'text', text: backgrounds.describeBackground(r, i) })
-        })
-        blocks.push({ type: 'text', text: backgrounds.BACKGROUND_USAGE_NOTE })
-        return ok(blocks)
-      }
-      case 'search_icons': {
-        const raw = block.input as { query?: string; limit?: number }
-        const query = String(raw.query || '').trim()
-        if (!query) return fail('query must be a non-empty string')
-        const icons = await imageSearch.searchIcons(query, { limit: Number(raw.limit) || undefined })
-        if (icons.length === 0) return ok(`no results for "${query}" — try a synonym or broader concept`)
-        return ok(
-          `${icons.length} icon(s):\n${icons.map((icon) => `${icon.id} → ${icon.svg_url}`).join('\n')}\n\n${imageSearch.ICON_USAGE_NOTE}`,
-        )
-      }
-      case 'search_logos': {
-        const raw = block.input as { query?: string; count?: number }
-        const query = String(raw.query || '').trim()
-        if (!query) return fail('query must be a non-empty string')
-        const { brands, vector } = await imageSearch.lookupLogos(query, Number(raw.count) || undefined)
-        if (brands.length === 0 && vector.length === 0) {
-          return ok(
-            `no logo found for "${query}" — retry with the company's exact domain (e.g. "acme.io"); if that also fails, search a different real brand instead of drawing a placeholder or guessing a logo URL`,
-          )
-        }
-        type Blocks = NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>>
-        const blocks: Blocks = [{ type: 'text', text: `Logo results for "${query}":` }]
-        const brandBlocks: Blocks = []
-        if (brands.length > 0) {
-          const thumbs = await Promise.all(brands.map((b) => b.thumb ?? imageSearch.fetchThumb(b.thumb_url)))
-          brands.forEach((b, i) => {
-            const thumb = thumbs[i]
-            if (thumb)
-              brandBlocks.push({
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: thumb.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-                  data: thumb.data,
-                },
-              })
-            brandBlocks.push({
-              type: 'text',
-              text: `#${i + 1} — ${b.name} (${b.domain})${b.source === 'favicon' ? ' · favicon' : ''}\nlogo_url: ${b.logo_url}`,
-            })
-          })
-        }
-        const vectorBlocks: Blocks =
-          vector.length > 0
-            ? [
-                {
-                  type: 'text',
-                  text: `Open-source vector marks:\n${vector.map((v) => `${v.id} → ${v.svg_url}`).join('\n')}`,
-                },
-              ]
-            : []
-        if (imageSearch.vectorFirst(brands, vector)) blocks.push(...vectorBlocks, ...brandBlocks)
-        else blocks.push(...brandBlocks, ...vectorBlocks)
-        blocks.push({ type: 'text', text: imageSearch.LOGO_USAGE_NOTE })
-        return ok(blocks)
-      }
-      case 'view_website': {
-        const raw = block.input as { url?: string }
-        const url = String(raw.url || '').trim()
-        if (!url) return fail('url must be a non-empty string')
-        const site = await viewWebsite(url)
-        const blocks: NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>> = [
-          {
-            type: 'image',
-            source: { type: 'base64', media_type: 'image/jpeg', data: site.screenshot.toString('base64') },
-          },
-          {
-            type: 'text',
-            text:
-              `${site.title || site.finalUrl} — ${site.finalUrl}` +
-              (site.description ? `\nMeta description: ${site.description}` : '') +
-              (site.shotCropped
-                ? `\nNote: the page is ${site.pageHeight}px tall — the screenshot shows only the top portion.`
-                : '') +
-              `\n\nVisible page text${site.textTruncated ? ' (truncated)' : ''}:\n${site.text}` +
-              '\n\nRead-only view — nothing was added to the canvas.',
-          },
-        ]
-        return ok(blocks)
-      }
-      case 'import_webpage': {
-        const raw = block.input as { url?: string; as_reference?: boolean }
-        const requestedUrl = String(raw.url || '').trim()
-        if (!requestedUrl) return fail('url must be a non-empty string')
-        if (typeof raw.as_reference !== 'boolean') {
-          return fail(
-            'as_reference must be true for source material or false when the import itself is the deliverable',
-          )
-        }
-
-        const existing = raw.as_reference
-          ? findImportedWebpageFrame(store.getCanvas(canvasId)?.frames ?? [], requestedUrl)
-          : undefined
-        if (existing) {
-          runState.sourceFrames.add(existing.id)
-          runState.verificationFrames.add(existing.id)
-          runState.verifiedFrames.delete(existing.id)
-          return ok(
-            `Reusing the existing editable source snapshot ${existing.id} ("${existing.name}") for ${requestedUrl}; no duplicate frame was added. Call screenshot_frame with frame_id=${existing.id}. Leave this source frame unchanged and deliver the new design separately.`,
-          )
-        }
-
-        const { frame: f } = await createImportedWebpageFrame({ canvasId, url: requestedUrl, actor })
-        if (!f) return fail('canvas not found')
-        runState.mutatedFrames.add(f.id)
-        if (raw.as_reference) runState.sourceFrames.add(f.id)
-        else runState.sourceFrames.delete(f.id)
-        runState.verifiedFrames.delete(f.id)
-        /* a source frame's findings inform but never gate the card */
-        const lint = await lintNote(f.id, actor, runState)
-        return ok(
-          `Imported ${requestedUrl} as editable frame ${f.id} ("${f.name}", ${Math.round(f.width)}x${Math.round(f.height)}, ${f.html.length} HTML characters). Call screenshot_frame with frame_id=${f.id}.${
-            raw.as_reference
-              ? ' Leave this source frame unchanged and deliver the new design separately.'
-              : ' This imported frame is the requested deliverable and may be edited directly.'
-          }${lint}`,
-        )
-      }
-      case 'get_reference': {
-        const refs = store.getReferences(canvasId)
-        const ref = refs.find((r) => r.id === input.reference_id)
-        if (!ref) {
-          const ids = refs.map((r) => `${r.id} ("${r.title}")`)
-          return fail(
-            ids.length
-              ? `no reference with id ${input.reference_id} — this canvas has: ${ids.join(', ')}`
-              : 'no style references pinned on this canvas',
-          )
-        }
-        const snapshot: Frame = {
-          id: `reference-${ref.id}`,
-          canvasId,
-          name: ref.title,
-          x: 0,
-          y: 0,
-          width: ref.width,
-          height: ref.height,
-          html: ref.html,
-          createdAt: ref.pinnedAt,
-          updatedAt: ref.pinnedAt,
-          updatedBy: ref.pinnedBy,
-        }
-        const blocks = await frameImageBlocks(snapshot)
-        const truncated = ref.html.length > MAX_HTML_READ_CHARS
-        blocks.push({
-          type: 'text',
-          text:
-            `"${ref.title}" (${Math.round(ref.width)}x${Math.round(ref.height)}, pinned by ${ref.pinnedBy}) — match its palette, typography and spacing.\n\n` +
-            `HTML${truncated ? ` (first ${MAX_HTML_READ_CHARS} of ${ref.html.length} characters — lift the design tokens from the <style> head and the screenshot)` : ''}:\n${ref.html.slice(0, MAX_HTML_READ_CHARS)}`,
-        })
-        return ok(blocks)
-      }
-      case 'search_inspiration': {
-        const raw = block.input as { query?: string; count?: number }
-        const query = String(raw.query || '').trim()
-        if (!query) return fail('query must be a non-empty string')
-        if (!inspirationSearchEnabled()) return ok(INSPIRATION_UNAVAILABLE_NOTE)
-        const results = await searchInspiration(query, Number(raw.count) || 4)
-        if (results.length === 0) return ok(`no inspiration for "${query}" — ${INSPIRATION_NO_MATCH_NOTE}`)
-        const thumbs = await Promise.all(results.map((r) => imageSearch.fetchThumb(r.thumb_url)))
-        const blocks: NonNullable<Exclude<Anthropic.ToolResultBlockParam['content'], string>> = [
-          {
-            type: 'text',
-            text: `${results.length} exemplar(s) for "${query}" — study each thumbnail with its style facts:`,
-          },
-        ]
-        results.forEach((r, i) => {
-          const thumb = thumbs[i]
-          if (thumb)
-            blocks.push({
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: thumb.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-                data: thumb.data,
-              },
-            })
-          blocks.push({ type: 'text', text: describeInspiration(r, i) })
-        })
-        blocks.push({ type: 'text', text: INSPIRATION_USAGE_NOTE })
-        return ok(blocks)
-      }
-      case 'save_decision': {
-        const decision = String(input.decision ?? '')
-        try {
-          const saved = actions.recordChatDecision(canvasId, decision, actor)
-          if (saved === undefined) return fail('canvas not found')
-          return ok(
-            saved ? 'saved to the canvas Memory' : 'already in Memory — this exact decision was recorded before',
-          )
-        } catch (e) {
-          return fail(e instanceof Error ? e.message : 'invalid decision')
-        }
-      }
-      case 'reply_to_comment': {
-        const awaiting = (block.input as { awaiting_answer?: unknown }).awaiting_answer === true
-        const commentId = String(input.comment_id ?? '')
-        const thread = actions.findComment(commentId)
-        const canvas = store.getCanvas(canvasId)
-        const people = canvas && thread ? await commentPeople(canvas, threadAuthorIds(thread)) : []
-        const posted = replyInThread(canvasId, commentId, String(input.text ?? ''), actor, runState, awaiting, people)
-        if (!posted.ok) return fail(posted.error)
-        return ok(
-          awaiting
-            ? `replied (${posted.reply.id}); the thread is handed back to the person when you finish — stop here`
-            : `replied in the thread (${posted.reply.id})`,
-        )
-      }
-      case 'resolve_comment': {
-        const id = String(input.comment_id ?? '')
-        const found = actions.findComment(id)
-        if (!found || found.canvasId !== canvasId) return fail('no such comment on this canvas')
-        const already = found.resolvedAt !== undefined
-        actions.resolveComment(id, actor.name, {
-          user: { id: found.fromUserId ?? '', name: found.from },
-          agent: actor,
-        })
-        return ok(already ? 'that thread was already resolved' : 'resolved')
-      }
       case 'post_drift_finding': {
         const raw = block.input as { frame_id?: unknown; severity?: unknown; text?: unknown; x?: unknown; y?: unknown }
         const frame = store.getFrame(String(raw.frame_id ?? ''))
@@ -4026,258 +2527,6 @@ export async function execTool(
         runState.driftFindings = (runState.driftFindings ?? 0) + 1
         return ok(`posted ${severity} finding ${comment.id} on frame ${frame.id}`)
       }
-      case 'report_issue':
-      case 'share_feedback': {
-        const issue = block.name === 'report_issue'
-        const categories: readonly string[] = issue ? AGENT_ISSUE_CATEGORIES : AGENT_IDEA_CATEGORIES
-        const picked = String(input.category ?? '')
-        const category = categories.includes(picked) ? (picked as AgentFeedbackCategory) : 'other'
-        const saved = await recordAgentFeedback({
-          kind: issue ? 'issue' : 'feedback',
-          source: 'resident',
-          category,
-          message: String(input.message ?? ''),
-          tool: typeof input.tool === 'string' ? input.tool : undefined,
-          agentName: actor.name,
-          canvasId,
-          userId: runState.payerId ?? store.getCanvas(canvasId)?.ownerId,
-        })
-        return saved.ok ? ok('sent to the Diazo team — carry on with the task') : fail(saved.error)
-      }
-      case 'set_guidelines': {
-        if (!env.AGENT_GUIDELINE_WRITES)
-          return fail(
-            'style guides on this instance are written by people (AGENT_GUIDELINE_WRITES=false); propose the change in a comment instead',
-          )
-        const raw = block.input as { name?: string; markdown?: string; title?: string }
-        if (typeof raw.name !== 'string' || !raw.name.trim()) return fail('name must be a non-empty slug')
-        if (typeof raw.markdown !== 'string') return fail('markdown must be a string (empty string deletes the doc)')
-        const doc = actions.setGuideline(canvasId, raw.name, raw.markdown, actor, undefined, raw.title)
-        if (doc === undefined) return fail('canvas not found')
-        return ok(
-          doc
-            ? `saved design guide "${actions.guidelineTitle(doc)}" (${doc.name}, ${doc.markdown.length} chars) — every actor on this canvas now inherits it`
-            : `deleted design guide ${raw.name.trim().toLowerCase()}`,
-        )
-      }
-      case 'get_skill': {
-        const raw = block.input as { name?: unknown }
-        const name = typeof raw.name === 'string' ? raw.name.trim() : ''
-        if (!name) return fail('name must be a skill name')
-        const skills = store.getSkills(canvasId)
-        const skill = skills.find((x) => x.name === skillSlug(name.replace(/^\//, '')))
-        if (!skill)
-          return fail(
-            skills.length
-              ? `no skill named “${raw.name}” — this canvas has: ${skills.map((x) => x.name).join(', ')}`
-              : 'no skills on this canvas yet',
-          )
-        return ok(`# /${skill.name}\n\n${skill.description}\n\n${skill.markdown}`)
-      }
-      case 'set_skill': {
-        if (!env.AGENT_GUIDELINE_WRITES)
-          return fail(
-            'skills on this instance are written by people (AGENT_GUIDELINE_WRITES=false); propose the skill in a comment instead',
-          )
-        const raw = block.input as { name?: unknown; description?: unknown; markdown?: unknown }
-        if (typeof raw.name !== 'string' || !raw.name.trim()) return fail('name must be a non-empty slug')
-        if (typeof raw.markdown !== 'string') return fail('markdown must be a string (empty string deletes the skill)')
-        if (raw.description !== undefined && typeof raw.description !== 'string')
-          return fail('description must be a string')
-        try {
-          const skill = actions.setSkill(
-            canvasId,
-            {
-              name: raw.name,
-              markdown: raw.markdown,
-              ...(raw.description !== undefined ? { description: raw.description } : {}),
-            },
-            actor,
-          )
-          if (skill === undefined) return fail('canvas not found')
-          return ok(skill ? `saved the skill /${skill.name} (${skill.markdown.length} chars)` : 'deleted the skill')
-        } catch (e) {
-          return fail(e instanceof Error ? e.message : 'invalid skill')
-        }
-      }
-      case 'get_tokens': {
-        const raw = block.input as { types?: unknown; format?: unknown }
-        const types = Array.isArray(raw.types) ? raw.types.filter((t): t is string => typeof t === 'string') : []
-        let tokens = store.getTokens(canvasId)
-        const themes = store.getTokenThemes(canvasId)
-        if (types.length) tokens = tokens.filter((t) => types.includes(t.type))
-        if (!tokens.length) return ok('no design tokens on this canvas yet — add some with create_tokens')
-        if (raw.format === 'css') return ok(tokensCss(tokens, themes))
-        if (raw.format === 'tailwind') return ok(tokensTailwind(tokens, themes))
-        return ok(JSON.stringify({ tokens: describeTokens(tokens), ...(themes.length ? { themes } : {}) }))
-      }
-      case 'create_tokens': {
-        const raw = block.input as { tokens?: unknown }
-        if (!Array.isArray(raw.tokens) || !raw.tokens.length) return fail('tokens must be a non-empty array')
-        const results = actions.createTokens(canvasId, raw.tokens, actor)
-        if (!results) return fail('canvas not found')
-        runState.tokenWrites += tokenWritesIn(results)
-        return ok(JSON.stringify({ results }))
-      }
-      case 'set_tokens': {
-        const raw = block.input as { tokens?: unknown }
-        if (!Array.isArray(raw.tokens) || !raw.tokens.length) return fail('tokens must be a non-empty array')
-        const edits = raw.tokens.map((entry: unknown) => {
-          const e = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : {}
-          return {
-            name: typeof e.name === 'string' ? e.name : '',
-            ...(typeof e.new_name === 'string' ? { newName: e.new_name } : {}),
-            ...(typeof e.type === 'string' ? { type: e.type as (typeof TOKEN_TYPES)[number] } : {}),
-            ...(typeof e.value === 'string' || typeof e.value === 'number' ? { value: e.value } : {}),
-            ...(typeof e.themes === 'object' && e.themes !== null
-              ? { themes: e.themes as Record<string, string | number | null> }
-              : {}),
-            ...(typeof e.description === 'string' ? { description: e.description } : {}),
-            ...(e.delete === true ? { delete: true } : {}),
-          }
-        })
-        const results = actions.setTokens(canvasId, edits, actor)
-        if (!results) return fail('canvas not found')
-        runState.tokenWrites += tokenWritesIn(results)
-        return ok(JSON.stringify({ results }))
-      }
-      case 'set_token_themes': {
-        const raw = block.input as { themes?: unknown; renames?: unknown }
-        try {
-          const themes = actions.setTokenThemes(canvasId, raw.themes, actor, raw.renames ?? [])
-          if (!themes) return fail('canvas not found')
-          runState.tokenWrites += 1
-          return ok(`token themes are now ${themes.length ? themes.join(', ') : 'none'}`)
-        } catch (e) {
-          return fail(e instanceof Error ? e.message : 'invalid themes')
-        }
-      }
-      case 'update_frame': {
-        const raw = block.input as Record<string, unknown>
-        const canvas = store.getCanvas(canvasId)
-        const f = store.getFrame(input.frame_id)
-        if (!canvas || !f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        /* the store updates the frame object in place, so what it was is read first */
-        const arrangement = (frame: typeof f) =>
-          [frame.name, framePageId(canvas, frame), frame.x, frame.y, frame.width, frame.height, !!frame.locked].join(
-            '\u0000',
-          )
-        const before = { width: f.width, height: f.height, arrangement: arrangement(f) }
-        const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
-        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-        const updated = updateFrameMeta(
-          canvas,
-          f.id,
-          {
-            name: text(raw.name),
-            pageId: text(raw.pageId),
-            x: num(raw.x),
-            y: num(raw.y),
-            width: num(raw.width),
-            height: num(raw.height),
-            locked: typeof raw.locked === 'boolean' ? raw.locked : undefined,
-          },
-          actor,
-        )
-        if (!updated.ok) return fail(updated.error)
-        const frame = updated.value
-        /* a new size changes what renders, so it is a design change to verify */
-        let lint = ''
-        if (frame.width !== before.width || frame.height !== before.height) {
-          runState.mutatedFrames.add(frame.id)
-          runState.verifiedFrames.delete(frame.id)
-          lint = await lintNote(frame.id, actor, runState)
-        }
-        /* a save that changed nothing has not delivered anything */
-        if (arrangement(frame) !== before.arrangement) runState.arrangeWrites += 1
-        return ok(
-          `frame ${frame.id} is now "${frame.name}" on page ${framePageId(canvas, frame)} at (${Math.round(frame.x)}, ${Math.round(frame.y)}), ${Math.round(frame.width)}x${Math.round(frame.height)}${frame.locked ? ', locked' : ''}${lint}`,
-        )
-      }
-      case 'set_canvas_thumbnail': {
-        const raw = block.input as { frame_id?: unknown }
-        if (typeof raw.frame_id !== 'string')
-          return fail('frame_id must be a frame id, or an empty string for the default')
-        const frameId = raw.frame_id.trim() || null
-        const before = store.getCanvas(canvasId)?.thumbnailFrameId ?? null
-        const saved = actions.setCanvasThumbnail(canvasId, frameId, actor)
-        if (!saved) return fail(`no frame ${frameId} on this canvas`)
-        if ((saved.thumbnailFrameId ?? null) !== before) runState.arrangeWrites += 1
-        return ok(JSON.stringify({ thumbnailFrameId: saved.thumbnailFrameId ?? null }))
-      }
-      case 'update_canvas': {
-        const name = typeof input.name === 'string' ? input.name.trim() : ''
-        if (!name || name.length > MAX_CANVAS_NAME) return fail(`name must be 1-${MAX_CANVAS_NAME} characters`)
-        const before = store.getCanvas(canvasId)?.name
-        const canvas = actions.renameCanvas(canvasId, name, actor)
-        if (!canvas) return fail('canvas not found')
-        /* a name it already had is not delivered work */
-        if (canvas.name !== before) runState.arrangeWrites += 1
-        return ok(JSON.stringify({ name: canvas.name }))
-      }
-      case 'create_canvas_page': {
-        const name = typeof input.name === 'string' ? input.name.trim() : ''
-        if (!name || name.length > MAX_PAGE_NAME) return fail(`name must be 1-${MAX_PAGE_NAME} characters`)
-        const created = addPage(canvasId, name, actor)
-        if (!created.ok) return fail(created.error)
-        runState.arrangeWrites += 1
-        return ok(
-          JSON.stringify({
-            page: created.value.page,
-            pages: created.value.pages.map(({ id, name }) => ({ id, name })),
-          }),
-        )
-      }
-      case 'set_canvas_pages': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as { expectedPages?: unknown; pages?: unknown }
-        const pages = parsePageList(raw.pages, maxPages(store.getCanvas(canvasId)))
-        if (typeof pages === 'string') return fail(pages)
-        const previous = pageList(canvas)
-        const saved = savePages(canvas, raw.expectedPages, pages, actor)
-        if (!saved.ok) return fail(saved.error)
-        if (!samePages(previous, saved.value)) runState.arrangeWrites += 1
-        return ok(JSON.stringify({ pages: saved.value.map(({ id, name }) => ({ id, name })) }))
-      }
-      case 'get_prototype': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        return ok(JSON.stringify(prototypeReport(canvas)))
-      }
-      case 'set_prototype_start': {
-        const raw = block.input as { frame_id?: unknown; page_id?: unknown }
-        if (typeof raw.frame_id !== 'string') return fail('frame_id must be a frame id, or an empty string to clear')
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const pageId = typeof raw.page_id === 'string' && raw.page_id ? raw.page_id : undefined
-        const result = setPrototypeStart(canvas, pageId, raw.frame_id.trim() || null, actor)
-        return result.ok ? ok(JSON.stringify({ pages: result.pages })) : fail(result.error)
-      }
-      case 'export_layer': {
-        const raw = block.input as {
-          frame_id?: unknown
-          element_id?: unknown
-          selector?: unknown
-          format?: unknown
-          quality?: unknown
-          scale?: unknown
-        }
-        const f = typeof raw.frame_id === 'string' ? store.getFrame(raw.frame_id) : undefined
-        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        const elementId = typeof raw.element_id === 'string' && raw.element_id ? raw.element_id : undefined
-        const selector = typeof raw.selector === 'string' && raw.selector ? raw.selector : undefined
-        if (!elementId === !selector) return fail('pass exactly one of element_id or selector')
-        const format = raw.format === 'jpg' || raw.format === 'svg' ? raw.format : 'png'
-        const result = layerExport(f, elementId ? { elementId } : { selector: selector ?? '' }, {
-          format,
-          quality: typeof raw.quality === 'number' ? Math.min(100, Math.max(1, raw.quality)) : undefined,
-          scale: typeof raw.scale === 'number' ? raw.scale : undefined,
-        })
-        if (!result.ok) return fail(result.error)
-        const { ok: _ok, ...urls } = result
-        return ok(JSON.stringify(urls))
-      }
       case 'screenshot_frame': {
         const f = await readableFrame(input.frame_id, canvasId, runState, input.canvas_id)
         if (typeof f === 'string') return fail(f)
@@ -4285,227 +2534,12 @@ export async function execTool(
            screenshot entirely and point it at the textual surfaces, while
            keeping the verified-frames bookkeeping coherent */
         const blocks = runState.vision
-          ? await frameImageBlocks(f)
+          ? residentContent(await frameImageBlocks(f))
           : `Screenshot skipped: the selected model cannot view images. Frame "${f.name}" is ${f.width}×${f.height}px. Verify your work with get_frame_html and inspect_frame instead.`
         if (runState.mutatedFrames.has(input.frame_id) || runState.verificationFrames.has(input.frame_id)) {
           runState.verifiedFrames.add(input.frame_id)
         }
         return ok(blocks)
-      }
-      case 'check_frame': {
-        const f = store.getFrame(input.frame_id)
-        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        const outcome = await checkAndStore(input.frame_id, actor, { force: String(input.force) === 'true' })
-        if (!outcome.ok) return fail(String(checkOutcomeForAgent(outcome).error))
-        return ok(JSON.stringify(checkOutcomeForAgent(outcome)))
-      }
-      case 'lint_frame': {
-        const f = store.getFrame(input.frame_id)
-        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        const lint = await lintAndStore(input.frame_id, actor)
-        if (!lint) return fail('lint could not run on this frame')
-        ;(runState.lintResults ??= new Map()).set(input.frame_id, lint)
-        return ok(
-          JSON.stringify({
-            score: lint.score,
-            errors: lint.errors,
-            warnings: lint.warnings,
-            engine: lint.engine,
-            issues: lint.issues.map((i) => ({
-              rule: i.ruleId,
-              severity: i.severity,
-              message: i.message,
-              ...(i.elementId ? { element: i.elementId } : {}),
-              ...(i.selector ? { selector: i.selector } : {}),
-              ...(i.detail ? { detail: i.detail } : {}),
-            })),
-          }),
-        )
-      }
-      case 'get_composition': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const out = getCompositionData(canvas, String(input.page_id ?? ''))
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'set_composition': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const out = await setCompositionData(
-          canvas,
-          String(raw.page_id ?? ''),
-          { composition: raw.composition, ops: raw.ops, expected_revision: raw.expected_revision },
-          actor,
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'animate_storyboard': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-        const out = await animateStoryboard(
-          canvas,
-          String(raw.page_id ?? ''),
-          {
-            shot_seconds: num(raw.shot_seconds),
-            margin: num(raw.margin),
-            fps: num(raw.fps),
-            width: num(raw.width),
-            height: num(raw.height),
-            frame_ids: Array.isArray(raw.frame_ids) ? raw.frame_ids.map(String) : undefined,
-            direction: raw.direction as Direction | undefined,
-          },
-          actor,
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'get_direction':
-      case 'set_direction':
-      case 'list_motion_presets':
-      case 'apply_camera_preset':
-      case 'apply_transition':
-      case 'apply_text_animation':
-      case 'get_scene_snapshot':
-      case 'check_scene':
-      case 'critique_scene':
-      case 'list_motion_effects':
-      case 'add_effect':
-      case 'update_effect':
-      case 'remove_effect':
-      case 'set_effects':
-      case 'apply_look':
-      case 'list_looks':
-      case 'set_motion_blur': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const out = await execMotionPro(block.name, canvas, raw, actor)
-        if (!out.ok) return fail(out.error)
-        if (block.name === 'get_scene_snapshot' && typeof (out.data as { png?: string }).png === 'string') {
-          const data = out.data as { png: string } & Record<string, unknown>
-          const { png, ...rest } = data
-          return ok([
-            { type: 'text', text: JSON.stringify({ ok: true, ...rest }) },
-            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.split(',')[1] ?? '' } },
-          ])
-        }
-        return ok(JSON.stringify(out.data))
-      }
-      case 'lint_motion': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        if (typeof raw.library_id === 'string' || typeof raw.item_id === 'string') {
-          if (typeof raw.library_id !== 'string' || typeof raw.item_id !== 'string') {
-            return fail('send library_id and item_id together')
-          }
-          const out = await checkLibraryItemMotion(raw.library_id, raw.item_id)
-          if (!out.ok) return fail(out.error)
-          return ok(JSON.stringify({ library_id: raw.library_id, item_id: raw.item_id, ...(out.data as object) }))
-        }
-        const out = await lintMotion(canvas, {
-          page_id: typeof raw.page_id === 'string' ? raw.page_id : undefined,
-          frame_id: typeof raw.frame_id === 'string' ? raw.frame_id : undefined,
-        })
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'insert_clip': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const out = await insertClip(
-          canvas,
-          String(raw.page_id ?? ''),
-          {
-            library_id: String(raw.library_id ?? ''),
-            item_id: String(raw.item_id ?? ''),
-            variant_id: typeof raw.variant_id === 'string' ? raw.variant_id : undefined,
-            start: Number(raw.start),
-            duration: typeof raw.duration === 'number' ? raw.duration : undefined,
-          },
-          actor,
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'export_composition': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const out = await exportComposition(canvas, String(input.page_id ?? ''))
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'list_media': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const out = await listMedia(canvas, String(input.page_id ?? ''))
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'set_media': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const out = await setMedia(canvas, String(raw.page_id ?? ''), {
-          asset_id: String(raw.asset_id ?? ''),
-          ...raw,
-        })
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'build_captions': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const out = await buildCaptions(
-          canvas,
-          String(input.page_id ?? ''),
-          {
-            media_id: String(input.media_id ?? ''),
-            style: typeof input.style === 'string' ? input.style : undefined,
-            at: typeof input.at === 'number' ? input.at : undefined,
-          },
-          actor,
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'duck_audio': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-        const out = await duckAudio(
-          canvas,
-          String(raw.page_id ?? ''),
-          {
-            media_id: typeof raw.media_id === 'string' ? raw.media_id : undefined,
-            ranges: Array.isArray(raw.ranges) ? (raw.ranges as { start: number; end: number }[]) : undefined,
-            track_id: typeof raw.track_id === 'string' ? raw.track_id : undefined,
-            depth: num(raw.depth),
-            attack: num(raw.attack),
-            release: num(raw.release),
-            gain: num(raw.gain),
-          },
-          actor,
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'suggest_cuts': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const out = await suggestCuts(canvas, {
-          media_id: String(input.media_id ?? ''),
-          min_silence: typeof input.min_silence === 'number' ? input.min_silence : undefined,
-        })
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
       }
       case 'list_speech_engines':
       case 'estimate_speech':
@@ -4545,66 +2579,11 @@ export async function execTool(
           return fail(error instanceof Error ? error.message : 'blender tool failed')
         }
       }
-      case 'list_video_models': {
-        const raw = block.input as Record<string, unknown>
-        const out = videoModels({
-          model: typeof raw.model === 'string' ? raw.model : undefined,
-          seconds: typeof raw.seconds === 'number' ? raw.seconds : undefined,
-        })
-        return ok(JSON.stringify(out))
-      }
-      case 'generate_video': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-        const out = await generateVideoClip(
-          canvas,
-          String(raw.page_id ?? ''),
-          {
-            prompt: String(raw.prompt ?? ''),
-            model: typeof raw.model === 'string' ? raw.model : undefined,
-            seconds: num(raw.seconds),
-            aspect: typeof raw.aspect === 'string' ? (raw.aspect as '16:9' | '9:16' | '1:1') : undefined,
-            seed: num(raw.seed),
-            first_frame: typeof raw.first_frame === 'string' ? raw.first_frame : undefined,
-            last_frame: typeof raw.last_frame === 'string' ? raw.last_frame : undefined,
-            refs: Array.isArray(raw.refs) ? (raw.refs as string[]) : undefined,
-            at: num(raw.at),
-          },
-          actor,
-          runState.payerId,
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
-      case 'render_composition': {
-        const canvas = store.getCanvas(canvasId)
-        if (!canvas) return fail('canvas not found')
-        const raw = block.input as Record<string, unknown>
-        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-        const out = renderComposition(
-          canvas,
-          String(raw.page_id ?? ''),
-          {
-            format: typeof raw.format === 'string' ? raw.format : undefined,
-            target: typeof raw.target === 'string' ? raw.target : undefined,
-            width: num(raw.width),
-            height: num(raw.height),
-            fps: num(raw.fps),
-            range:
-              raw.range && typeof raw.range === 'object' ? (raw.range as { start?: number; end?: number }) : undefined,
-          },
-          { id: runState.askerId ?? runState.payerId ?? `resident:${actor.name}`, name: actor.name },
-        )
-        if (!out.ok) return fail(out.error)
-        return ok(JSON.stringify(out.data))
-      }
       case 'screenshot_component': {
         const def = findComponent(canvasId, String(input.component ?? ''))
         if (!def) return fail(`no component "${String(input.component)}" on this canvas`)
         if (!runState.vision) return ok('Preview skipped: the selected model cannot view images.')
-        return ok(await frameImageBlocks(previewFrame(canvasId, def)))
+        return ok(residentContent(await frameImageBlocks(previewFrame(canvasId, def))))
       }
       default: {
         if (DESIGN_LIBRARY_TOOL_NAMES.includes(block.name)) {
