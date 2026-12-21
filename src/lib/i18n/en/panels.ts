@@ -218,6 +218,7 @@ export const panels = {
   runDone: 'Done',
   runFailed: 'Failed',
   runStopped: 'Stopped',
+  runAgent: 'with {name}',
   runStoppedBy: 'by {name}',
   runSteps: { one: '{count} step', other: '{count} steps' },
   runEarlierSteps: { one: '{count} earlier step', other: '{count} earlier steps' },

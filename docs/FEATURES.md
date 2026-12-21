@@ -213,6 +213,13 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   The canvas room sends `run` and `run:event`; `GET /api/runs/:id?after=` pages the events by
   seq for a client that joins mid-run; Stop is its own state. `RunTimeline` shows it in Ask and
   in a task card's row. See [runs.md](runs.md).
+- **Outside agents as runs** — an MCP agent's `set_status` lines open an `external` run (each
+  status a step, each frame it touches a `frame_touched`), ended by `set_status("")`, by Stop or
+  when its presence expires. With edit access it lists queued cards (`list_queued_cards`), claims
+  one atomically (`claim_card`, which returns the card's brief and keeps the resident off it) and
+  closes it with `finish_card`. Stop reaches it in its next tool result; a claimer silent for ten
+  minutes hands the card back to the queue as a new attempt. See
+  [runs.md, Outside agents](runs.md#outside-agents).
 - **Run replay** — every frame version and activity line a resident run writes carries its run
   id: open a run from the Usage tab to see its timeline and each frame before and after, then roll
   the whole run back in one undo step (frames edited since need a confirmation).

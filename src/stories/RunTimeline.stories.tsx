@@ -135,3 +135,25 @@ export const Stopped: Story = {
       />,
     ),
 }
+
+/* an agent connected over MCP: its statuses are the steps, and the line
+   names it (a set_status run here; a card it claimed reads the same) */
+export const OutsideAgent: Story = {
+  name: 'Outside agent',
+  render: () =>
+    frame(
+      <RunTimeline
+        run={run('running', { kind: 'external', agent: 'Claude Code', title: 'Designing pricing' })}
+        events={events('run_running', [
+          { type: 'state', payload: { from: null, to: 'queued' } },
+          { type: 'state', payload: { from: 'queued', to: 'running' } },
+          { type: 'step_start', payload: { stepId: 'a', tool: 'set_status', summary: 'Designing pricing' } },
+          { type: 'frame_touched', payload: { frameId: 'pricing', name: 'Pricing', created: true } },
+          { type: 'step_end', payload: { stepId: 'a', tool: 'set_status', ok: true } },
+          { type: 'step_start', payload: { stepId: 'b', tool: 'set_status', summary: 'Checking the tiers on mobile' } },
+        ])}
+        now={NOW}
+        onStop={() => {}}
+      />,
+    ),
+}

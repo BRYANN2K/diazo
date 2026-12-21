@@ -219,6 +219,7 @@ export const panels: Catalog['panels'] = {
   runDone: 'Concluído',
   runFailed: 'Falhou',
   runStopped: 'Parado',
+  runAgent: 'com {name}',
   runStoppedBy: 'por {name}',
   runSteps: { one: '{count} etapa', other: '{count} etapas' },
   runEarlierSteps: { one: '{count} etapa anterior', other: '{count} etapas anteriores' },
