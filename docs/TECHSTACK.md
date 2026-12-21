@@ -496,9 +496,25 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Runs (`shared/runs.ts`, `server/runs.ts`, `server/runLifecycle.ts`, `server/runTrace.ts`):
   each request to the built-in agent is a `runs` row with an ordered `run_events` list (migration
   0086), kept in memory for open and recent runs and written per run in order. The room carries
-  `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Boot fails runs left
-  running. Tests: `runs.test.ts`, `residentRuns.test.ts`, `runRoutes.test.ts`,
-  `runsMigration.test.ts`. Architecture note: [runs.md](runs.md).
+  `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
+  `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
+  [runs.md](runs.md).
+- Run queue (`server/runQueue.ts`, `server/runner.ts`, `server/residentRunner.ts`,
+  `server/runResume.ts`): migration 0087 adds `runs.lease_until`, `lease_owner` and `claimed_by`
+  and the `runs_queue_idx` index. One runner per process leases the runs it executes with a
+  compare-and-set `UPDATE` (the oldest queued run first, `FOR UPDATE SKIP LOCKED`), renews them
+  every 15 s for 60 s and frees them when the run leaves `running`. It caps executions
+  (`DOOP_RUNNER_CONCURRENCY`, default 2), ends a run past `DOOP_RUN_TIMEOUT_MS` (default 20 min)
+  `failed`, and on `SIGTERM` stops claiming, waits `DOOP_RUNNER_GRACE_MS` (default 25 s), then ends
+  its leases. A run whose lease ran out goes back to `queued` with `attempt + 1` and a note from
+  the previous attempt's events, up to `DOOP_RUN_MAX_RESUMES` (default 2), then `failed`; this
+  replaced failing running runs at boot. Outside-agent card claims live on `claimed_by` and
+  survive a restart. `DOOP_AGENT_RUNNER=inline` (default) runs the resident in the web process;
+  `separate` with `bun run worker` (`server/worker.ts`, Postgres `LISTEN`/`NOTIFY` in
+  `server/runBridge.ts`) is not ready to switch on: the worker refuses resident work. `/healthz`
+  reports the runner. Tests: `runQueue.test.ts`, `runQueueMigration.test.ts`,
+  `runBridge.test.ts`, `residentResume.test.ts`, `externalClaims.test.ts`,
+  `externalClaimsHttp.test.ts`.
 - Automations (`shared/automations.ts`, `server/automations.ts`) support schedules and
   approval triggers scoped to one canvas. An approval trigger fires on the approved status
   category only (`approvalCategory` in `shared/frameStatuses.ts`), so a move to done does not

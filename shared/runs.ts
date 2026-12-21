@@ -90,6 +90,9 @@ export interface RunStatePayload {
   /** the person who caused it (Stop, Retry), when one did */
   by?: string
   reason?: string
+  /** back in the queue because the process running it stopped (its lease
+   *  expired): the next attempt is told what this one did */
+  resumed?: true
 }
 
 export interface RunTextPayload {
@@ -217,6 +220,14 @@ export function isOpen(state: RunState): boolean {
   return !isSettled(state)
 }
 
+/** A card's or an ask's run: its work goes back to the queue when the
+ *  process running it stops, and starts over (docs/runs.md, Resume). A review
+ *  sweep, an outside agent's own work and a run with no card or ask behind it
+ *  cannot be started over. */
+export function isResumable(run: { kind: string; taskId?: string | null; chatMessageId?: string | null }): boolean {
+  return run.kind !== 'external' && run.kind !== 'review' && Boolean(run.taskId || run.chatMessageId)
+}
+
 export function canTransition(from: RunState, to: RunState): boolean {
   return RUN_TRANSITIONS[from].includes(to)
 }
@@ -229,6 +240,8 @@ export interface TransitionOptions {
   /** `running` back to `queued` as a new attempt rather than a pipeline
    *  hand-off: the outside agent that claimed it left before finishing */
   newAttempt?: boolean
+  /** a new attempt because the process running it stopped (server/runner.ts) */
+  resumed?: boolean
 }
 
 /**
@@ -253,7 +266,7 @@ export function transition(
     delete next.endedAt
     delete next.error
     /* a retry is a new attempt; a pipeline hand-off is the same one */
-    if (run.state === 'failed' || run.state === 'stopped' || options.newAttempt) {
+    if (run.state === 'failed' || run.state === 'stopped' || options.newAttempt || options.resumed) {
       next.attempt = run.attempt + 1
       delete next.startedAt
     }
@@ -265,6 +278,7 @@ export function transition(
     to,
     ...(options.by ? { by: options.by } : {}),
     ...((options.reason ?? options.error) ? { reason: options.reason ?? options.error } : {}),
+    ...(options.resumed && to === 'queued' ? { resumed: true as const } : {}),
   }
   return { run: next, event: { type: 'state', payload } }
 }

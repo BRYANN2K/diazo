@@ -20,15 +20,22 @@ export type Db = NodePgDatabase<typeof schema>
 
 export let db: Db
 
+/** The embedded database when DATABASE_URL is unset (its LISTEN/NOTIFY
+ *  channel, server/runBridge.ts). */
+export let pglite: import('@electric-sql/pglite').PGlite | undefined
+
 /* resolved from this file, not process.cwd() — the server may be launched
    from anywhere (tests spawn it from a temp working directory) */
 const MIGRATIONS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations')
 
-export async function initDb(): Promise<void> {
+/** Open the database; `migrate: false` for a second process on a database
+ *  the web process migrates (server/worker.ts). */
+export async function initDb(options: { migrate?: boolean } = {}): Promise<void> {
   const url = env.DATABASE_URL
   if (url) {
     const { drizzle } = await import('drizzle-orm/node-postgres')
     db = drizzle(url, { schema })
+    if (options.migrate === false) return
     const { migrate } = await import('drizzle-orm/node-postgres/migrator')
     await migrate(db, { migrationsFolder: MIGRATIONS })
   } else {
@@ -37,6 +44,7 @@ export async function initDb(): Promise<void> {
     const dir = path.join(process.cwd(), 'data', 'pg')
     fs.mkdirSync(dir, { recursive: true }) // PGlite's own mkdir isn't recursive
     const client = new PGlite(dir)
+    pglite = client
     const pgliteDb = drizzle(client, { schema })
     const { migrate } = await import('drizzle-orm/pglite/migrator')
     await migrate(pgliteDb, { migrationsFolder: MIGRATIONS })

@@ -74,6 +74,15 @@ export function cardReleased(canvasId: string, card: AgentTask, reason: string) 
   runs.moveRun(run.id, 'queued', { reason, newAttempt: true })
 }
 
+/** The process running the card's run stopped before it finished: the run
+ *  waits in the queue again as a new attempt, told what the last one did
+ *  (server/runResume.ts). */
+export function cardResumed(canvasId: string, card: AgentTask, reason: string) {
+  const run = cardRun(canvasId, card)
+  runs.updateRun(run.id, { agent: cardAgent(card) })
+  runs.moveRun(run.id, 'queued', { reason, resumed: true })
+}
+
 /** Why the card's agent could not finish it, ahead of the failure itself. */
 export function cardError(canvasId: string, card: AgentTask, reason: string) {
   runs.emit(cardRun(canvasId, card).id, { type: 'error', payload: { reason, retryable: true } })
@@ -154,6 +163,12 @@ export function chatFailed(message: ChatMessage, reason: string) {
 
 export function chatStopped(message: ChatMessage, by: string) {
   runs.moveRun(chatRun(message).id, 'stopped', { by, reason: `Stopped by ${by}.` })
+}
+
+/** The process answering the ask stopped before it finished: it waits in the
+ *  queue again as a new attempt (cardResumed). */
+export function chatResumed(message: ChatMessage, reason: string) {
+  runs.moveRun(chatRun(message).id, 'queued', { reason, resumed: true })
 }
 
 export function chatRetried(message: ChatMessage) {

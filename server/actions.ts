@@ -8,7 +8,7 @@ import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
-import { getRun } from './runs.ts'
+import { emit as emitRunEvent, getRun, isResumable, moveRun, runForChat, runForTask } from './runs.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
 import type { StackWrite } from '../shared/frameStack.ts'
@@ -177,15 +177,24 @@ export function hydrateLogs(data: {
   failInterruptedWork()
 }
 
+/** A card or an ask whose run was running when the process stopped, and can
+ *  start over: the runner resumes it once its lease runs out, or the outside
+ *  agent that claimed it carries on (server/runner.ts, externalRuns.ts). */
+function resumes(run: Run | undefined): boolean {
+  return run?.state === 'running' && isResumable(run)
+}
+
 /** Work that was mid-flight when the process last died (deploy, crash,
- *  dev restart): no agent will ever finish it, so at boot it becomes a
- *  visible, retryable failure instead of sitting "in progress" forever. */
+ *  dev restart) and that nothing will resume: at boot it becomes a visible,
+ *  retryable failure instead of sitting "in progress" forever. A card or an
+ *  ask with a resumable run waits for the runner instead. */
 function failInterruptedWork() {
   const reason = 'Interrupted by a server restart. Retry when you are ready.'
   const now = Date.now()
   for (const [canvasId, list] of taskLog) {
     for (const t of list) {
       if (t.endedAt || t.failedAt || !t.agentName) continue
+      if (t.queuedBy && resumes(runForTask(t.id))) continue
       if (t.queuedBy) {
         /* a claimed card whose run died — retryable */
         t.failedAt = now
@@ -218,7 +227,7 @@ function failInterruptedWork() {
   }
   for (const [, list] of chatLog) {
     for (const m of list) {
-      if (m.claimedBy && !m.answeredAt && !m.failedAt) {
+      if (m.claimedBy && !m.answeredAt && !m.failedAt && !resumes(runForChat(m.id))) {
         m.failedAt = now
         m.failureReason = reason
         runLifecycle.interrupted({ chatMessageId: m.id }, reason)
@@ -1666,8 +1675,8 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
 /** Open chat asks routed to this agent, claimed by it — oldest first. Chat
  *  asks never carry a pick, so only a run on the Settings default claims
  *  them (`runner` '' or unset). */
-export function takeChatAsksFor(canvasId: string, agentName: string, payer?: string, runner?: string): ChatMessage[] {
-  const pending = (chatLog.get(canvasId) ?? []).filter(
+export function waitingAsksFor(canvasId: string, agentName: string, payer?: string, runner?: string): ChatMessage[] {
+  return (chatLog.get(canvasId) ?? []).filter(
     (m) =>
       m.forAgent &&
       (runner === undefined || runnerKey(m.runner) === runner) &&
@@ -1677,6 +1686,18 @@ export function takeChatAsksFor(canvasId: string, agentName: string, payer?: str
       (m.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName &&
       (payer === undefined || (m.fromUserId ?? '') === payer),
   )
+}
+
+/** The waiting asks (waitingAsksFor), claimed by the agent; `only` as for
+ *  takeQueuedCardsFor. */
+export function takeChatAsksFor(
+  canvasId: string,
+  agentName: string,
+  payer?: string,
+  runner?: string,
+  only?: ReadonlySet<string>,
+): ChatMessage[] {
+  const pending = waitingAsksFor(canvasId, agentName, payer, runner).filter((m) => !only || only.has(m.id))
   for (const m of pending) {
     m.claimedBy = agentName
     m.claimedAt = Date.now()
@@ -2219,12 +2240,12 @@ function driftCardHost(url: string): string {
   }
 }
 
-/** Cards waiting on THIS agent's stage, claimed by it. A card at another
- *  stage is invisible here — that is what keeps a pipeline in order. */
-/** `runner` (a `runnerKey`) narrows the claim to cards sent to one
- *  connection; unset takes them all. */
-export function takeQueuedCardsFor(canvasId: string, agentName: string, payer?: string, runner?: string): AgentTask[] {
-  const pending = (taskLog.get(canvasId) ?? []).filter(
+/** Cards waiting on THIS agent's stage, not claimed yet. A card at another
+ *  stage is invisible here — that is what keeps a pipeline in order.
+ *  `runner` (a `runnerKey`) narrows them to cards sent to one connection;
+ *  unset takes them all. */
+export function waitingCardsFor(canvasId: string, agentName: string, payer?: string, runner?: string): AgentTask[] {
+  return (taskLog.get(canvasId) ?? []).filter(
     (t) =>
       t.queuedBy &&
       !t.agentName &&
@@ -2234,6 +2255,18 @@ export function takeQueuedCardsFor(canvasId: string, agentName: string, payer?: 
       (payer === undefined || (t.queuedByUserId ?? '') === payer) &&
       (runner === undefined || runnerKey(t.runner) === runner),
   )
+}
+
+/** The waiting cards (waitingCardsFor), claimed by the agent. `only` keeps
+ *  the claim to the cards whose runs the runner leased (server/runner.ts). */
+export function takeQueuedCardsFor(
+  canvasId: string,
+  agentName: string,
+  payer?: string,
+  runner?: string,
+  only?: ReadonlySet<string>,
+): AgentTask[] {
+  const pending = waitingCardsFor(canvasId, agentName, payer, runner).filter((t) => !only || only.has(t.id))
   for (const c of pending) {
     c.agentName = agentName
     c.color = colorFor(agentName)
@@ -2434,6 +2467,53 @@ function releaseCard(canvasId: string, card: AgentTask, agentName: string) {
     `left before finishing “${card.status}”: it is back in the queue`,
   )
   import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+}
+
+/**
+ * The process running a card's or an ask's run stopped before it finished
+ * (server/runner.ts): its work goes back to the queue as a new attempt, for
+ * the resident to start over. False when there is nothing left to resume (the
+ * card or ask settled, or the run is not one of theirs).
+ */
+export function resumeLostRun(runId: string, reason: string): boolean {
+  const run = getRun(runId)
+  if (!run || run.state !== 'running') return false
+  if (run.taskId) {
+    const card = (taskLog.get(run.canvasId) ?? []).find((t) => t.id === run.taskId && t.queuedBy)
+    if (!card || card.endedAt || card.failedAt) return false
+    card.agentName = ''
+    card.color = colorFor(card.queuedBy ?? '')
+    delete card.claimedAt
+    persist.saveTask(run.canvasId, card)
+    broadcast(run.canvasId, { type: 'task', task: card })
+    runLifecycle.cardResumed(run.canvasId, card, reason)
+  } else if (run.chatMessageId) {
+    const m = chatById.get(run.chatMessageId)
+    if (!m?.forAgent || m.answeredAt || m.failedAt) return false
+    delete m.claimedBy
+    delete m.claimedAt
+    persist.saveChatMessage(m)
+    broadcast(m.canvasId, { type: 'chat', message: m })
+    runLifecycle.chatResumed(m, reason)
+  } else return false
+  import('./resident.ts').then((r) => r.onFeedback(run.canvasId)).catch(() => {})
+  return true
+}
+
+/** A run the runner gives up on (lost too often, or past its time): it fails
+ *  with the reason, and so does the card or ask it belongs to. */
+export function failLostRun(runId: string, reason: string) {
+  const run = getRun(runId)
+  if (!run || run.state !== 'running') return
+  emitRunEvent(run.id, { type: 'error', payload: { reason, retryable: true } })
+  if (run.taskId) failCard(run.canvasId, run.taskId, reason)
+  else if (run.chatMessageId) {
+    failChatAsk(run.chatMessageId, reason)
+    import('./resident.ts').then((r) => r.onCardStopped(run.canvasId)).catch(() => {})
+  }
+  /* a run with no card or ask behind it, or one they no longer track */
+  if (getRun(run.id)?.state === 'running') moveRun(run.id, 'failed', { error: reason })
+  import('./resident.ts').then((r) => r.onCardStopped(run.canvasId)).catch(() => {})
 }
 
 /* ------------------------------------------------------------------ */
