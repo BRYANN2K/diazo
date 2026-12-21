@@ -10,8 +10,28 @@
       import { createRoot } from 'react-dom/client'
       import { CanvasPage } from '/src/pages/CanvasPage.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
+      import { framePreviews } from '/src/lib/framePreviews.ts'
+      import { CAMERA_SETTLE_MS } from '/src/lib/layoutZoom.ts'
       import { useStore } from '/src/lib/store.ts'
+      import { thumbLoaderStats } from '/src/lib/thumbLoader.ts'
       import '/src/styles.css'
+
+      /* one turn of the page's task queue: React commits a render a fired
+         timer scheduled, then runs that commit's effects, one hop each */
+      const hop = () =>
+        new Promise((resolve) => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => resolve()
+          channel.port2.postMessage(null)
+        })
+
+      /* a picture is on its way: a request in flight or queued, or a frame
+         whose cache entry is loading (a busy renderer's retry included) */
+      const loadingPictures = () => {
+        const { active, waiting } = thumbLoaderStats()
+        const frames = useStore.getState().canvas?.frames ?? []
+        return active > 0 || waiting > 0 || frames.some((f) => framePreviews.snapshot(f.id).status === 'loading')
+      }
 
       /* the canvas page as an editor has it open, with all its chrome; the
          test hands it the canvas the room would have sent */
@@ -19,6 +39,44 @@
         seed: (frames) =>
           useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames, role: 'edit', createdAt: 0, updatedAt: 0 }),
         frames: () => useStore.getState().canvas?.frames ?? [],
+        /* Resolves once the stage has done everything the last camera move
+           asked of it: the level of detail and every picture request wait
+           out the camera's settle (CAMERA_SETTLE_MS) before they act, the
+           first from the move and the next from the commit that brings a
+           frame on screen. So: a whole settle period, timed from after the
+           last change, in which the camera held still, the stage's DOM did
+           not change and no picture was loading. Timers of one delay fire
+           in the order they were set, so the period ends after every settle
+           timer a change before it started. Gives up after 15s, the rig's
+           bound on one wait (tests/browser.ts), saying what kept moving. */
+        settled: () =>
+          new Promise((resolve, reject) => {
+            const stage = document.querySelector('.stage')
+            const deadline = performance.now() + 15_000
+            let changed = false
+            const observer = new MutationObserver(() => {
+              changed = true
+            })
+            observer.observe(stage, { subtree: true, childList: true, attributes: true, characterData: true })
+            const period = () => {
+              const camera = useStore.getState().viewport
+              changed = false
+              setTimeout(async () => {
+                await hop()
+                await hop()
+                const moving = [
+                  changed && 'the stage DOM changed',
+                  loadingPictures() && 'a picture was loading',
+                  useStore.getState().viewport !== camera && 'the camera moved',
+                ].filter(Boolean)
+                if (moving.length > 0 && performance.now() < deadline) return period()
+                observer.disconnect()
+                if (moving.length === 0) resolve()
+                else reject(new Error(`the stage never settled: ${moving.join(', ')}`))
+              }, CAMERA_SETTLE_MS)
+            }
+            period()
+          }),
       }
       createRoot(document.getElementById('root')).render(
         React.createElement(TooltipProvider, null, React.createElement(CanvasPage, { canvasId: 'c' })),

@@ -1,4 +1,4 @@
-import { parseArgs } from 'node:util'
+import { parseArgs, type ParseArgsConfig } from 'node:util'
 
 /** Parsed command line: the command words, its positional arguments and the flags. */
 export interface Invocation {
@@ -79,29 +79,101 @@ export function parseInvocation(argv: string[]): Invocation {
   return checkArity({ command: first, args: rest, flags })
 }
 
+/** The flags parseArgs knows; separateIds reads the same list. */
+const OPTIONS = {
+  url: { type: 'string' },
+  canvas: { type: 'string', short: 'c' },
+  output: { type: 'string', short: 'o' },
+  frame: { type: 'string', short: 'f' },
+  limit: { type: 'string', short: 'n' },
+  timeout: { type: 'string', short: 't' },
+  interval: { type: 'string' },
+  json: { type: 'boolean' },
+  all: { type: 'boolean', short: 'a' },
+  yes: { type: 'boolean', short: 'y' },
+  force: { type: 'boolean' },
+  'dry-run': { type: 'boolean' },
+  'match-case': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean', short: 'v' },
+} as const satisfies NonNullable<ParseArgsConfig['options']>
+
 function parse(argv: string[]) {
-  return parseArgs({
-    args: argv,
-    allowPositionals: true,
-    strict: true,
-    options: {
-      url: { type: 'string' },
-      canvas: { type: 'string', short: 'c' },
-      output: { type: 'string', short: 'o' },
-      frame: { type: 'string', short: 'f' },
-      limit: { type: 'string', short: 'n' },
-      timeout: { type: 'string', short: 't' },
-      interval: { type: 'string' },
-      json: { type: 'boolean' },
-      all: { type: 'boolean', short: 'a' },
-      yes: { type: 'boolean', short: 'y' },
-      force: { type: 'boolean' },
-      'dry-run': { type: 'boolean' },
-      'match-case': { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
-      version: { type: 'boolean', short: 'v' },
-    },
-  })
+  return parseArgs({ args: separateIds(argv), allowPositionals: true, strict: true, options: OPTIONS })
+}
+
+const ENTRIES = Object.entries(OPTIONS) as [string, { type: 'string' | 'boolean'; short?: string }][]
+const LONG = new Map(ENTRIES.map(([name, o]) => [name, o.type]))
+const SHORT = new Map(ENTRIES.flatMap(([name, o]) => (o.short ? [[o.short, { name, type: o.type }] as const] : [])))
+
+/** A server id that starts with "-": ids are nanoids of 8 or more characters. */
+const DASH_ID = /^-[\w-]{7,}$/
+
+/**
+ * Ids are nanoids, whose alphabet has "-": one id in 64 starts with it, and
+ * parseArgs read it as short flags (`diazo link -bCdEfGh` failed on an
+ * unknown -b). This pass hands parseArgs every option with its value
+ * attached (`--canvas=<v>`) and every positional after `--`, in order, so an
+ * id is never taken for a flag:
+ * - the word after an option that takes a value is that value when it does
+ *   not start with "-" or is shaped like an id;
+ * - an id-shaped word that is not a set of known boolean short flags is a
+ *   positional;
+ * - an id-shaped short option with its value attached (`-cAbCdEfGh`) stays an
+ *   option, unless the command is then an argument short: it was the id.
+ * Anything else goes through as it came, so parseArgs still reports unknown
+ * flags and missing values.
+ */
+function separateIds(argv: string[]): string[] {
+  interface Word {
+    at: number
+    text: string
+  }
+  const options: Word[] = []
+  const positionals: Word[] = []
+  /* `-cAbCdEfGh`: the option text, and the word itself should it be the id */
+  const attached: { option: Word; word: Word }[] = []
+  const takesValue = (next: string | undefined): next is string =>
+    next !== undefined && (!next.startsWith('-') || DASH_ID.test(next))
+  for (let at = 0; at < argv.length; at++) {
+    const word = argv[at]!
+    if (word === '--') {
+      argv.slice(at + 1).forEach((text, i) => positionals.push({ at: at + 1 + i, text }))
+      break
+    }
+    if (word.startsWith('--')) {
+      const next = argv[at + 1]
+      if (LONG.get(word.slice(2)) === 'string' && takesValue(next)) options.push({ at: at++, text: `${word}=${next}` })
+      else options.push({ at, text: word })
+      continue
+    }
+    if (!word.startsWith('-') || word.length < 2) {
+      positionals.push({ at, text: word })
+      continue
+    }
+    const short = SHORT.get(word[1]!)
+    if (short?.type === 'string') {
+      const next = argv[at + 1]
+      if (word.length > 2) {
+        const option = { at, text: `--${short.name}=${word.slice(2)}` }
+        if (DASH_ID.test(word)) attached.push({ option, word: { at, text: word } })
+        else options.push(option)
+      } else if (takesValue(next)) options.push({ at: at++, text: `--${short.name}=${next}` })
+      else options.push({ at, text: word })
+      continue
+    }
+    const booleans = [...word.slice(1)].every((letter) => SHORT.get(letter)?.type === 'boolean')
+    if (!booleans && DASH_ID.test(word)) positionals.push({ at, text: word })
+    else options.push({ at, text: word })
+  }
+  /* an argument short: the attached short options were ids, first ones first */
+  const ordered = (words: Word[]) => words.sort((a, b) => a.at - b.at)
+  const [first, second] = ordered(positionals).map((w) => w.text)
+  const command = first === 'mcp' ? `mcp ${second ?? ''}` : (first ?? '')
+  const given = positionals.length - (first === 'mcp' ? 2 : 1)
+  const short = Math.max(0, (COMMANDS[command]?.[0] ?? 0) - given)
+  attached.forEach(({ option, word }, i) => (i < short ? positionals : options).push(i < short ? word : option))
+  return [...options.map((w) => w.text), '--', ...ordered(positionals).map((w) => w.text)]
 }
 
 function parseLimit(raw: string): number {

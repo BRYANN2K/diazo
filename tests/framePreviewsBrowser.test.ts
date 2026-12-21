@@ -9,7 +9,10 @@ import { canvasFrame, prepareCanvasPage, showCanvasPage, type FixtureResponder }
 /* A page of many screens zoomed out: every frame shows the server's picture
    of its design (here a solid colour the test serves), not a white box, and
    the zoom-out mounts no document. */
-describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', () => {
+/* 30s per test, the bound tests/browser.ts sizes its 15s step waits under:
+   each test here loads the whole canvas page and waits out the camera's
+   settle a few times, more than vitest's 5s default on a busy runner. */
+describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', { timeout: 30_000 }, () => {
   const pages = pagePerTest()
   let page: Page
   let picture: Buffer
@@ -81,6 +84,15 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', () => {
     })
   })
 
+  /** type `percent` into the zoom field: the camera zooms about the window's centre */
+  async function typeZoom(percent: string) {
+    await page.click('button[aria-label="Zoom level"]')
+    const field = await page.waitForSelector('input[aria-label="Zoom level"]')
+    await field!.type(percent)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('input[aria-label="Zoom level"]', { hidden: true })
+  }
+
   async function fitAll() {
     await page.keyboard.down('Shift')
     await page.keyboard.press('Digit1')
@@ -88,11 +100,7 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', () => {
     /* canvas first, the fit has the whole window and stops at 17%, where
        these screens are big enough to go live; type the zoomed-out level
        the page had beside its old side panels (8%) */
-    await page.click('button[aria-label="Zoom level"]')
-    const field = await page.waitForSelector('input[aria-label="Zoom level"]')
-    await field!.type('8')
-    await page.keyboard.press('Enter')
-    await page.waitForSelector('input[aria-label="Zoom level"]', { hidden: true })
+    await typeZoom('8')
   }
 
   /** at least `n` decoded pictures on the stage */
@@ -117,15 +125,15 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', () => {
         }).length,
     )
 
-  /** Wait on completed resource requests, including the camera settle
-   *  interval; cache hits need no network. No fixed render-duration sleep. */
-  async function requestsSettled() {
-    await page.waitForFunction(() => {
-      const count = performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/i/')).length
-      const w = window as unknown as { __requests?: { count: number; since: number } }
-      if (w.__requests?.count !== count) w.__requests = { count, since: performance.now() }
-      return performance.now() - w.__requests.since >= 700
-    })
+  /** The page has asked for every picture its camera needs and each answer
+   *  has landed (the harness's `settled`), and `asked` holds every request
+   *  the page sent before that. */
+  async function previewsSettled() {
+    await page.evaluate(() => window.canvasPageHarness.settled())
+    /* requests reach the test in the order the page sends them, so once one
+       sent now is answered, every earlier one (an aborted one included) is
+       in `asked`; this one is not a picture and is not counted */
+    await page.evaluate(() => fetch('/__requests-barrier').then(() => undefined))
   }
 
   /** the one surface's picture element (single-frame pages only) */
@@ -303,17 +311,16 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', () => {
     await page.keyboard.press('Digit2')
     await page.keyboard.up('Shift')
     await page.waitForSelector('iframe[data-doop-frame]')
-    /* the sharper pictures the close-up asked for have landed */
-    await requestsSettled()
     await page.keyboard.press('Escape')
+    /* the sharper pictures the close-up asked for have landed */
+    await previewsSettled()
     const before = asked.length
-    await fitAll()
-    /* requests wait out the camera's settle timer, so give it room to fire
-       before calling the request count stable */
-    await page.evaluate(() => {
-      delete (window as unknown as { __requests?: unknown }).__requests
-    })
-    await requestsSettled()
+    /* straight back to the zoomed-out level, in one camera move. fitAll
+       would stop at the 17% fit on the way: a runner slow enough to let the
+       camera settle there asks for that level's pictures, which a quicker
+       first pass never needed, and the test counted them as a miss. */
+    await typeZoom('8')
+    await previewsSettled()
     expect(await shown()).toBe(grid.length)
     expect(asked.length).toBe(before)
   })

@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The `diazo` command reads an id that starts with "-" (about one in 64) as an id: `diazo link`,
+  `pull`, `open` and `--canvas`/`--frame` no longer fail on it with an unknown option.
 - Agent work survives a restart: a card or an Ask request the agent was working on when the
   server stopped is picked up again, and the agent is told what the first try already did.
   After two such tries it stops with a clear reason. A card an outside agent claimed stays
