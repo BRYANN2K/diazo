@@ -83,6 +83,12 @@ Code: `server/resident.ts` (the "resident agent"). Avoid: Doop Agent, assistant,
 **Runner.** The connection a Diazo Agent run uses: a provider account (Claude, OpenAI, Gemini, OpenRouter…), a ChatGPT subscription, or a local CLI through the desktop app. A **runner pick** is provider, model and effort for one run.
 Code: `RunnerPick`, `/api/agent-runners`. Avoid: backend, engine.
 
+**Effort.** How hard a model thinks for a run: Low, Medium, High or Max. Each is a **notch**; what it sends is the provider's own **level**.
+Code: `shared/effort.ts`, `RunEffort`, `EffortLevel`. Avoid: thinking budget, reasoning mode.
+
+**Route.** Who may take a waiting card: anyone, or an outside agent (optionally one by name) that the Diazo Agent leaves it to.
+Code: `shared/cardRoute.ts`. Avoid: assignee.
+
 **Local agent.** A CLI already installed and signed in on the user's computer (Claude Code, Devin, Grok) that the desktop app drives over ACP for a run. See [ADR 0008](adr/0008-run-local-cli-agents-over-acp-through-the-desktop-app.md).
 
 **Agent key.** A token from Settings → Agent keys that lets a headless agent or the CLI act as its owner.

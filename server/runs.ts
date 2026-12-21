@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, inArray, lt, max, ne, or } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import { runEvents, runs as runsTable } from './db/schema.ts'
 import type { ServerMessage } from '../shared/types.ts'
+import { readCardRoute, sameRoute, type CardRoute } from '../shared/cardRoute.ts'
 import {
   isOpen,
   isResumable,
@@ -63,6 +64,8 @@ interface Entry {
   seq: number
   /** this run's writes, chained so they land in order */
   writes: Promise<void>
+  /** the copy whose row is written; another one in `run` is still on its way */
+  saved?: Run
 }
 
 const entries = new Map<string, Entry>()
@@ -103,11 +106,14 @@ function toRow(run: Run): RunRow {
     taskId: run.taskId ?? null,
     chatMessageId: run.chatMessageId ?? null,
     agentRunId: run.agentRunId ?? null,
+    route: run.route?.to ?? null,
+    routeAgent: run.route?.agent ?? null,
   }
 }
 
 export function fromRow(row: typeof runsTable.$inferSelect): Run {
   const effort = row.effort as RunEffort | null
+  const route = readCardRoute(row.route, row.routeAgent)
   return {
     id: row.id,
     canvasId: row.canvasId,
@@ -132,6 +138,7 @@ export function fromRow(row: typeof runsTable.$inferSelect): Run {
     ...(row.taskId ? { taskId: row.taskId } : {}),
     ...(row.chatMessageId ? { chatMessageId: row.chatMessageId } : {}),
     ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}),
+    ...(route ? { route } : {}),
   }
 }
 
@@ -264,9 +271,13 @@ function enqueue(entry: Entry, write: () => Promise<void>) {
 }
 
 function publishRun(entry: Entry) {
-  const run = { ...entry.run, frameIds: [...entry.run.frameIds] }
+  const current = entry.run
+  const run = { ...current, frameIds: [...current.frameIds] }
   broadcast(run.canvasId, { type: 'run', run })
-  enqueue(entry, () => runDeps.saveRun(run))
+  enqueue(entry, async () => {
+    await runDeps.saveRun(run)
+    entry.saved = current
+  })
 }
 
 function indexRun(run: Run) {
@@ -430,6 +441,25 @@ export function updateRun(id: string, patch: RunPatch): Run | undefined {
   return entry.run
 }
 
+/** The effort the run's model really works at (server/agentModel.ts), or none
+ *  for a model without the control: what the pick asked for gives way to it. */
+export function setRunEffort(id: string, effort: RunEffort | undefined) {
+  const entry = entries.get(id)
+  if (!entry || entry.run.effort === effort) return
+  const { effort: _asked, ...run } = entry.run
+  entry.run = effort ? { ...run, effort } : run
+  publishRun(entry)
+}
+
+/** Who the run's card is left for, or anyone (shared/cardRoute.ts). */
+export function setRunRoute(id: string, route: CardRoute | undefined) {
+  const entry = entries.get(id)
+  if (!entry || sameRoute(entry.run.route, route)) return
+  const { route: _before, ...run } = entry.run
+  entry.run = route ? { ...run, route } : run
+  publishRun(entry)
+}
+
 /** One event on an open run. A settled run takes no more: whatever its last
  *  tool call reports after a Stop is not part of its story. */
 export function emit(id: string, body: RunEventBody): RunEvent | undefined {
@@ -488,6 +518,14 @@ export function canvasRuns(canvasId: string, limit = 50): Run[] {
     .filter((run) => run.canvasId === canvasId)
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, limit)
+}
+
+/** The runs of a canvas whose latest change is not in the database yet: a
+ *  query leaves them out and takes these copies (server/runList.ts). */
+export function unsavedRuns(canvasId: string): Run[] {
+  return [...entries.values()]
+    .filter((entry) => entry.run.canvasId === canvasId && entry.saved !== entry.run)
+    .map((entry) => entry.run)
 }
 
 /** A canvas's runs for GET /api/canvases/:id/runs: the live copies first,
@@ -555,7 +593,7 @@ export async function hydrateRuns(): Promise<void> {
   const loaded = await runDeps.loadActionable(runDeps.now() - HYDRATE_WINDOW_MS)
   for (const { run, seq } of loaded.reverse()) {
     if (entries.has(run.id)) continue
-    entries.set(run.id, { run, events: [], seq, writes: Promise.resolve() })
+    entries.set(run.id, { run, events: [], seq, writes: Promise.resolve(), saved: run })
     indexRun(run)
     if (isSettled(run.state)) noteSettled(run.id)
   }
@@ -612,6 +650,7 @@ export function mirrorRun(run: Run, events: readonly RunEvent[]) {
   }
   const changed = JSON.stringify(entry.run) !== JSON.stringify(run)
   entry.run = run
+  entry.saved = run
   if (changed) broadcast(run.canvasId, { type: 'run', run: { ...run, frameIds: [...run.frameIds] } })
   for (const event of events) {
     if (event.runId !== run.id || event.seq !== entry.seq + 1) continue
@@ -633,7 +672,7 @@ export async function holdRun(id: string): Promise<Run | undefined> {
   if (held) return held.run
   const [run, seq] = await Promise.all([runDeps.loadRun(id), runDeps.loadLastSeq(id)])
   if (!run || entries.has(id)) return entries.get(id)?.run ?? run
-  entries.set(id, { run, events: [], seq, writes: Promise.resolve() })
+  entries.set(id, { run, events: [], seq, writes: Promise.resolve(), saved: run })
   indexRun(run)
   if (isSettled(run.state)) noteSettled(id)
   return run

@@ -20,6 +20,8 @@ import {
   type AccountKindName,
 } from './modelMenu.ts'
 import { CLAUDE_PLAN_MODELS } from './localAgent.ts'
+import type { RunEffort } from './runs.ts'
+import type { FavoriteView, LastPick } from './modelPreferences.ts'
 import { isCustomProviderKind, type CustomProviderKind } from './customProvider.ts'
 import { ACP_AGENT_NAMES, ACP_RUNNER_PROVIDERS, GROK_MODELS, type AcpRunnerProvider } from './acpAgent.ts'
 
@@ -131,6 +133,9 @@ export interface RunnerOption {
   /** a curated or alias entry the menus show up front; unflagged rows fold
    *  under "Older" once any row of the group is flagged */
   recommended?: boolean
+  /** a model entry of a connection: the effort notches it accepts, none for
+   *  a model with no effort control (shared/effort.ts) */
+  notches?: RunEffort[]
 }
 
 /** One connection the composer may send a task to, as the server lists it. */
@@ -154,6 +159,11 @@ export interface AgentRunners {
   /** what work without a pick runs on: the Settings default. Absent when the
    *  person has no connection of their own (the server tier runs it). */
   default?: RunnerProvider | 'gemini-cloud'
+  /** the person's starred models, in their order (server/agentPreferences.ts);
+   *  absent when they could not be read, which is not an empty list */
+  favorites?: FavoriteView[]
+  /** what the person picked last, on whichever browser */
+  lastPick?: LastPick
 }
 
 /** The pick resolved against what is connected now: a stored pick names a

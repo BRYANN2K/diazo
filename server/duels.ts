@@ -16,6 +16,7 @@ import {
 import {
   duelLetter,
   duelProblem,
+  evenPicks,
   type DuelEntry,
   type DuelEntryResult,
   type DuelView,
@@ -62,6 +63,14 @@ export function pickLabel(pick: RunnerPick): string {
   return pick.model ? `${name} · ${knownModelName(pick.provider, pick.model)}` : name
 }
 
+/** The picks a request carried, all at one effort (shared/duel.ts). */
+function duelPicks(input: { picks: unknown; effort?: unknown }): RunnerPick[] {
+  const picks = (Array.isArray(input.picks) ? input.picks : [])
+    .map(parseRunnerPick)
+    .filter((p): p is RunnerPick => !!p && isRunnerProvider(p.provider))
+  return evenPicks(picks, typeof input.effort === 'string' ? input.effort : undefined)
+}
+
 /** Where a row of `count` new frames goes on `pageId`: right of everything
  *  already there, top-aligned with it. */
 function placement(canvasId: string, pageId: string | undefined, count: number) {
@@ -96,12 +105,12 @@ export async function startMotionDuel(input: {
   pageId: string
   brief: string
   picks: unknown
+  /** the one effort every pick runs at; else the first a pick names */
+  effort?: unknown
   actor: Actor
   userId: string
 }): Promise<ModelDuel> {
-  const picks = (Array.isArray(input.picks) ? input.picks : [])
-    .map(parseRunnerPick)
-    .filter((p): p is RunnerPick => !!p && isRunnerProvider(p.provider))
+  const picks = duelPicks(input)
   const brief = input.brief.trim()
   const problem = duelProblem(brief, picks)
   if (problem) throw new DuelInputError(problem)
@@ -161,12 +170,12 @@ export async function startDuel(input: {
   pageId?: string
   brief: string
   picks: unknown
+  /** the one effort every pick runs at; else the first a pick names */
+  effort?: unknown
   actor: Actor
   userId: string
 }): Promise<ModelDuel> {
-  const picks = (Array.isArray(input.picks) ? input.picks : [])
-    .map(parseRunnerPick)
-    .filter((p): p is RunnerPick => !!p && isRunnerProvider(p.provider))
+  const picks = duelPicks(input)
   const brief = input.brief.trim()
   const problem = duelProblem(brief, picks)
   if (problem) throw new DuelInputError(problem)

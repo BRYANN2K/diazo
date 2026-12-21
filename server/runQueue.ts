@@ -97,6 +97,8 @@ export const queueDeps = {
         and(
           eq(runsTable.state, 'queued'),
           isNull(runsTable.claimedBy),
+          /* a card left for an outside agent is no runner's */
+          isNull(runsTable.route),
           lte(runsTable.leaseUntil, now),
           inArray(runsTable.kind, [...kinds]),
         ),
@@ -114,6 +116,7 @@ export const queueDeps = {
           sql`${runsTable.id} = (${next})`,
           eq(runsTable.state, 'queued'),
           isNull(runsTable.claimedBy),
+          isNull(runsTable.route),
           lte(runsTable.leaseUntil, now),
         ),
       )

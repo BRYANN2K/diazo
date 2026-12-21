@@ -14,7 +14,6 @@ import {
   OPENROUTER_MODELS,
   isReasoningEffort,
   type ModelOption,
-  type ReasoningEffort,
 } from '../shared/modelMenu.ts'
 import { CLAUDE_API_MODEL, GEMINI_API_MODEL, OPENAI_API_MODEL } from './modelCatalog.ts'
 import { customProvidersEnabled } from './customProviderFetch.ts'
@@ -28,7 +27,8 @@ import {
   type CustomProviderConfig,
   type CustomProviderKind,
 } from '../shared/customProvider.ts'
-import { effortFor, modelFor } from './openaiAgent.ts'
+import { effortFor, modelFor, openaiEffort } from './openaiAgent.ts'
+import { effortLevels, isEffortLevel, resolveEffort, type EffortLevel, type ResolvedEffort } from '../shared/effort.ts'
 
 /**
  * "Bring your own model": a user connects their ChatGPT subscription (or an
@@ -111,8 +111,10 @@ export interface ModelAccount {
   apiKey?: string
   /** model tier the user picked; unset = the server default */
   model?: string
-  /** OpenAI reasoning effort the user picked; unset = the server default */
-  effort?: ReasoningEffort
+  /** how hard it thinks: the OpenAI effort set in Settings, or on any kind
+   *  what one card's pick asks for; unset = the server default (OpenAI) or
+   *  Medium. What the model is really sent is `accountEffortFor`. */
+  effort?: EffortLevel
   /** off keeps the credential but takes the account out of use */
   enabled: boolean
   connectedAt: number
@@ -353,15 +355,28 @@ export function customModelFor(account: ModelAccount): CustomModel | undefined {
 }
 
 /** The account as one card asked to run it: the pick's model where the kind
- *  knows it, its effort where the kind has the dial, the account's own
- *  otherwise. The row is untouched; this is for one run. */
+ *  knows it, its effort, the account's own otherwise. The row is untouched;
+ *  this is for one run, and `accountEffortFor` fits the effort to the model. */
 export function accountWithPick(account: ModelAccount, pick: RunnerPick | undefined): ModelAccount {
   if (!pick || pick.provider !== account.kind) return account
   return {
     ...account,
     ...(pick.model && isKnownAccountModel(account, pick.model) ? { model: pick.model } : {}),
-    ...(takesReasoningEffort(account.kind) && isReasoningEffort(pick.effort) ? { effort: pick.effort } : {}),
+    ...(isEffortLevel(pick.effort) ? { effort: pick.effort } : {}),
   }
+}
+
+/** The effort levels one model takes on this account, for its menu entry. */
+export function accountEffortLevels(account: ModelAccount, model: string): readonly EffortLevel[] {
+  if (account.kind === 'elevenlabs-key') return []
+  return effortLevels(account.kind, model, account.custom?.models.find((option) => option.id === model)?.efforts)
+}
+
+/** The effort this account's next run is sent, on the model it resolves to;
+ *  undefined when that model has no effort control. */
+export function accountEffortFor(account: ModelAccount): ResolvedEffort | undefined {
+  if (takesReasoningEffort(account.kind)) return openaiEffort(account)
+  return resolveEffort(accountEffortLevels(account, accountModelFor(account)), account.effort)
 }
 
 /** Whether the model this account resolves to can see images. An id off the

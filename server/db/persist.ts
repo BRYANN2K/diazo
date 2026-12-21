@@ -22,6 +22,7 @@ import type {
   LibraryVisibility,
 } from '../../shared/library.ts'
 import { parseRunnerPick } from '../../shared/agentRunner.ts'
+import { readCardRoute } from '../../shared/cardRoute.ts'
 import type { CurationJob } from '../../shared/libraryCuration.ts'
 import { cleanPlanReferences } from '../../shared/chat.ts'
 import { byStack } from '../../shared/frameStack.ts'
@@ -1240,6 +1241,9 @@ export function saveTask(canvasId: string, task: AgentTask) {
     references: task.references?.length ? JSON.stringify(task.references) : null,
     frameIds: task.frameIds?.join(',') ?? null,
     runner: task.runner ? JSON.stringify(task.runner) : null,
+    route: task.route?.to ?? null,
+    routeAgent: task.route?.agent ?? null,
+    heldTask: task.heldTask ?? null,
   }
   const write = () =>
     db
@@ -1258,6 +1262,9 @@ export function saveTask(canvasId: string, task: AgentTask) {
           pipeline: row.pipeline,
           stage: row.stage,
           frameIds: row.frameIds,
+          route: row.route,
+          routeAgent: row.routeAgent,
+          heldTask: row.heldTask,
         },
       })
   const queued = (taskWrites.get(task.id) ?? Promise.resolve()).then(write, write)
@@ -1689,6 +1696,7 @@ export async function hydrate(): Promise<Hydrated> {
     const interruptedCard = isOpenCard && !!row.agentName && !resumingCards.has(row.id)
     const failedAt = row.failedAt ?? (interruptedCard ? now : undefined)
     const failureReason = row.failureReason ?? (interruptedCard ? interruptedReason : undefined)
+    const route = readCardRoute(row.route, row.routeAgent)
     if (row.endedAt == null && !isOpenCard) swallow(db.update(t.tasks).set({ endedAt }).where(eq(t.tasks.id, row.id)))
     if (interruptedCard && row.failedAt == null) {
       swallow(db.update(t.tasks).set({ failedAt, failureReason }).where(eq(t.tasks.id, row.id)))
@@ -1715,6 +1723,8 @@ export async function hydrate(): Promise<Hydrated> {
       ...referencesField(row.references),
       ...(row.frameIds ? { frameIds: row.frameIds.split(',').filter(Boolean) } : {}),
       ...runnerField(row.runner),
+      ...(route ? { route } : {}),
+      ...(row.heldTask ? { heldTask: row.heldTask } : {}),
     })
     tasks.set(row.canvasId, list)
   }

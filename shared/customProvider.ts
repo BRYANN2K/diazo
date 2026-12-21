@@ -15,6 +15,8 @@
  * use; the server re-checks everything it is sent.
  */
 
+import { isEffortLevel, orderedLevels, type EffortLevel } from './effort.ts'
+
 export const CUSTOM_PROVIDER_PREFIX = 'custom:'
 
 export type CustomProviderKind = `custom:${string}`
@@ -43,6 +45,10 @@ export interface CustomModel {
   vision: boolean
   /** the most the model may write in one turn; the agent's budget when unset */
   maxOutputTokens?: number
+  /** the effort levels it takes, as its person declares them (sent as
+   *  `reasoning_effort`, or `output_config.effort` on the Anthropic API);
+   *  unset = no effort control, and nothing is sent */
+  efforts?: EffortLevel[]
 }
 
 /** What a custom provider is, as stored and as Settings shows it. The key
@@ -119,7 +125,7 @@ export function normalizeBaseUrl(raw: string): Parsed<string> {
 
 function parseModel(value: unknown, index: number): Parsed<CustomModel> {
   if (!value || typeof value !== 'object') return fail(`Model ${index + 1} is not valid`)
-  const { id, name, vision, maxOutputTokens } = value as Record<string, unknown>
+  const { id, name, vision, maxOutputTokens, efforts } = value as Record<string, unknown>
   const modelId = typeof id === 'string' ? id.trim() : ''
   if (!MODEL_ID.test(modelId)) return fail(`Model ${index + 1} needs an id without spaces (at most 120 characters)`)
   const label = typeof name === 'string' ? name.trim() : ''
@@ -132,6 +138,10 @@ function parseModel(value: unknown, index: number): Parsed<CustomModel> {
     }
     cap = n
   }
+  if (efforts !== undefined && !(Array.isArray(efforts) && efforts.every(isEffortLevel))) {
+    return fail(`The effort levels of ${modelId} are not valid`)
+  }
+  const levels = orderedLevels(efforts ?? [])
   return {
     ok: true,
     value: {
@@ -139,6 +149,7 @@ function parseModel(value: unknown, index: number): Parsed<CustomModel> {
       ...(label && label !== modelId ? { name: label } : {}),
       vision: vision === true,
       ...(cap ? { maxOutputTokens: cap } : {}),
+      ...(levels.length ? { efforts: levels } : {}),
     },
   }
 }

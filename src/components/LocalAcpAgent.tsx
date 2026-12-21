@@ -230,7 +230,7 @@ export function AcpAgentRow({ agent, isDefault = false, onMakeDefault, onChange 
   }
 
   const efforts = [
-    { id: 'default', name: t('models.effortDefault'), blurb: t('models.acpEffortDefaultBlurb', { name }) },
+    { id: 'default', name: t('models.effortDefault'), blurb: t('models.acpEffortDefaultBlurb') },
     ...effortOptions(RUNNER[agent], menu.efforts, t),
   ]
   const showPanel = running || !!runnerError || !!shownError || !native?.connected

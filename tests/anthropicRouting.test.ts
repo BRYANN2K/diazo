@@ -13,6 +13,7 @@ vi.mock('../server/modelAccounts.ts', () => ({
   },
   withFreshToken: vi.fn(),
   accountModelFor: (account: { model: string }) => account.model,
+  accountEffortFor: () => undefined,
   accountWithPick: (account: unknown) => account,
 }))
 vi.mock('@anthropic-ai/sdk', async (importOriginal) => {

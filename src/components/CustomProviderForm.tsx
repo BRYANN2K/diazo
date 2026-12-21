@@ -7,6 +7,7 @@ import {
   isCustomProviderKind,
   parseCustomProviderConfig,
   type CustomApiType,
+  type CustomModel,
   type CustomProviderKind,
   type CustomTokenParam,
 } from '../../shared/customProvider'
@@ -38,14 +39,17 @@ interface ModelRow {
   id: string
   maxOutputTokens: string
   vision: boolean
+  /** carried through an edit; the form has no field for it */
+  efforts?: CustomModel['efforts']
 }
 
 let nextRowKey = 0
-const row = (id = '', vision = false, maxOutputTokens = ''): ModelRow => ({
+const row = (id = '', vision = false, maxOutputTokens = '', efforts?: ModelRow['efforts']): ModelRow => ({
   key: nextRowKey++,
   id,
   maxOutputTokens,
   vision,
+  ...(efforts ? { efforts } : {}),
 })
 
 export function CustomProviderForm({
@@ -68,7 +72,9 @@ export function CustomProviderForm({
   const [apiKey, setApiKey] = useState('')
   const [clearKey, setClearKey] = useState(false)
   const [models, setModels] = useState<ModelRow[]>(
-    stored?.models.map((m) => row(m.id, m.vision, m.maxOutputTokens ? String(m.maxOutputTokens) : '')) ?? [row()],
+    stored?.models.map((m) => row(m.id, m.vision, m.maxOutputTokens ? String(m.maxOutputTokens) : '', m.efforts)) ?? [
+      row(),
+    ],
   )
   const [headersText, setHeadersText] = useState('')
   const [clearHeaders, setClearHeaders] = useState(false)
@@ -95,7 +101,12 @@ export function CustomProviderForm({
       baseUrl,
       models: models
         .filter((m) => m.id.trim())
-        .map((m) => ({ id: m.id, vision: m.vision, maxOutputTokens: m.maxOutputTokens.trim() || undefined })),
+        .map((m) => ({
+          id: m.id,
+          vision: m.vision,
+          maxOutputTokens: m.maxOutputTokens.trim() || undefined,
+          efforts: m.efforts,
+        })),
       tokenParam,
       echoReasoning,
     })

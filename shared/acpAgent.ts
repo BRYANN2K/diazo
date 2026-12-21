@@ -11,6 +11,7 @@
  * `grok models`), which the desktop reports while it polls.
  */
 import type { RunnerOption } from './agentRunner.ts'
+import { effortLevels, resolveEffort, type EffortLevel, type ResolvedEffort } from './effort.ts'
 
 export const ACP_AGENTS = ['devin', 'grok'] as const
 export type AcpAgent = (typeof ACP_AGENTS)[number]
@@ -92,7 +93,7 @@ export interface AcpAgentPreference {
   enabled: boolean
   /** `default`, a menu id (a Devin family, a Grok model) or a pinned CLI id */
   model: string
-  /** unset = the CLI's own setting (Grok), the family's middle step (Devin) */
+  /** unset = Medium, or the model's step for it (shared/effort.ts) */
   effort?: AcpEffort
 }
 
@@ -194,25 +195,22 @@ export function devinFamilies(catalog: readonly AcpCatalogModel[] = []): DevinFa
   return [...curated, ...extra]
 }
 
-/** The step of `levels` nearest `effort`, the higher one on a tie; the
- *  middle step when nothing was asked for. */
-function nearestEffort(levels: readonly AcpEffort[], effort: AcpEffort | undefined): AcpEffort | undefined {
-  if (levels.length === 0) return undefined
-  if (!effort) return levels[Math.floor((levels.length - 1) / 2)]
-  const rank = (e: AcpEffort) => ACP_EFFORT_ORDER.indexOf(e)
-  const want = rank(effort)
-  return [...levels].sort((a, b) => Math.abs(rank(a) - want) - Math.abs(rank(b) - want) || rank(b) - rank(a))[0]
+/** The effort steps one Devin model has: its family's, or the one a pinned
+ *  variant names. The CLI's own default, and an id with no step, have none. */
+function devinEfforts(model: string, families: readonly DevinFamily[]): readonly AcpEffort[] {
+  const family = families.find((f) => f.id === model)
+  if (family) return family.efforts
+  const pinned = EFFORT_SUFFIX.exec(model)?.[2] as AcpEffort | undefined
+  return pinned ? [pinned] : []
 }
 
-/** The `--model` a Devin run gets: a family at the effort step nearest the
- *  pick (`swe-2` + `xhigh` -> `swe-2-max`), a pinned variant id as is, the
- *  CLI's own default as `default` (no flag). */
-export function devinModelId(model: string, effort: AcpEffort | undefined, families: readonly DevinFamily[]): string {
-  if (model === DEFAULT_ACP_MODEL) return DEFAULT_ACP_MODEL
+/** The `--model` a Devin run gets: a family at the pick's effort step
+ *  (`swe-2` + `xhigh` -> `swe-2-max`), a pinned variant id as is, the CLI's
+ *  own default as `default` (no flag). */
+export function devinModelId(model: string, effort: string | undefined, families: readonly DevinFamily[]): string {
   const family = families.find((f) => f.id === model)
-  if (!family) return model
-  const step = nearestEffort(family.efforts, effort)
-  return step ? `${family.id}-${step}` : family.id
+  const step = family && resolveEffort(family.efforts, effort)
+  return step ? `${model}-${step.level}` : model
 }
 
 /* ---------------------------------------------------------------- */
@@ -260,14 +258,34 @@ export function acpMenu(agent: AcpAgent, catalog: readonly AcpCatalogModel[] = [
   }
 }
 
+/** The effort levels one model of a desktop agent takes. */
+export function acpEffortLevels(
+  agent: AcpAgent,
+  model: string,
+  catalog: readonly AcpCatalogModel[] = [],
+): readonly EffortLevel[] {
+  return effortLevels(ACP_RUNNER[agent], model, agent === 'devin' ? devinEfforts(model, devinFamilies(catalog)) : [])
+}
+
+/** The effort a run really gets; undefined for a model with no such control. */
+export function acpRunEffort(
+  agent: AcpAgent,
+  model: string,
+  effort: string | undefined,
+  catalog: readonly AcpCatalogModel[] = [],
+): ResolvedEffort | undefined {
+  return resolveEffort(acpEffortLevels(agent, model, catalog), effort)
+}
+
 /** What one run hands the desktop: the CLI's `--model` (`default` for
  *  none) and, for Grok, its `--reasoning-effort`. */
 export function acpRunArgs(
   agent: AcpAgent,
   model: string,
-  effort: AcpEffort | undefined,
+  effort: string | undefined,
   catalog: readonly AcpCatalogModel[] = [],
 ): { model: string; effort?: AcpEffort } {
   if (agent === 'devin') return { model: devinModelId(model, effort, devinFamilies(catalog)) }
-  return { model, ...(effort && isAcpEffort('grok', effort) ? { effort } : {}) }
+  const level = acpRunEffort(agent, model, effort)?.level
+  return { model, ...(isAcpEffort('grok', level) ? { effort: level } : {}) }
 }

@@ -121,8 +121,8 @@ Status: current, updated 2026-12-21
   `--version`, `devin auth status` + `devin models` or `grok models` (cached 10 min, Refresh asks
   again) and the page sends the model list along with a poll every minute; the server keeps it in
   memory per desktop (`localAgentRuns.catalog`) to widen the curated menus (`acpMenu`). Devin's
-  menu is model families, its effort the variant suffix (`devinModelId`: nearest step, the
-  higher on a tie); Grok's effort is `--reasoning-effort` (low / medium / high / xhigh). The relay
+  menu is model families, its effort the variant suffix (`devinModelId`); Grok's effort is
+  `--reasoning-effort`. Both follow [effort.md](effort.md). The relay
   is `localAgentRuns`, keyed by agent: jobs carry `agent` and `tools` (absent for the Plan, so old
   shells read Claude jobs unchanged), devices and the online check are per agent,
   `/api/local-agent/acp/:agent` (GET, PUT, `/poll`, `/stop`) beside the Plan's routes, results
@@ -171,17 +171,23 @@ Status: current, updated 2026-12-21
   Advanced: extra headers (routing and framing headers refused), `max_tokens` vs
   `max_completion_tokens`, and echoing `reasoning_content`. Tests: `customProvider.test.ts`,
   `customProvidersHttp.test.ts`, `customProviderForm.test.tsx`.
-- Reasoning effort on a user's OpenAI account (ChatGPT subscription or OpenAI key): the pick lives
+- Effort, for every connection (`shared/effort.ts`, [effort.md](effort.md)): four notches mapped to
+  each provider's levels per model, Medium when nobody chose. The run row records the notch the
+  model really ran at. Tests: `effort.test.ts`.
+- Model preferences (`server/agentPreferences.ts`, `shared/modelPreferences.ts`, table
+  `agent_preferences`, migration 0088): a person's starred models, in order, and their last pick,
+  read with the model menu in `GET /api/agent-runners`. The composer still keeps its own pick in
+  the browser until the Ask v2 screens. Tests: `agentPreferences.test.ts`.
+- The effort set in Settings on a user's OpenAI account (ChatGPT subscription or OpenAI key): the pick lives
   in `model_accounts.reasoning_effort` (`REASONING_EFFORTS` in `shared/modelMenu.ts`: low / medium /
   high / xhigh), set through `PATCH /api/model-account/:kind { effort }`, read by `effortFor` in
   `server/openaiAgent.ts` for every turn, with `DOOP_AGENT_OPENAI_EFFORT` as the default until a
   user picks. The status reports the resolved `effort` for the OpenAI kinds only, which is what
   shows the `Segmented` switch in Settings and the effort pill's radio list in the composer's
-  `ModelPicker`. A `RunnerPick` may carry its own `effort` for one run — the composer's picker
-  and each duel slot set it in the shared `EffortMenu` popover (a "Default" row, where the
-  connection has none configured, sends no effort) — and `pickModel` honours it (`accountWithPick` for the OpenAI
-  kinds, `isClaudeEffort` → `claude --effort` on the Plan); the localized names and blurbs for
-  the dials live in `src/lib/effortLabels.ts`.
+  `ModelPicker`. A `RunnerPick` may carry its own `effort` for one run, on any connection — the
+  composer's picker sets it in the `EffortMenu` popover (a "Default" row, where the connection has
+  none configured, runs at Medium) — and `pickModel` honours it (`accountWithPick`); the localized
+  names and blurbs for the dials live in `src/lib/effortLabels.ts`.
 - Image descriptions (`.workflow/specs/image-descriptions.md`, `server/imageDescriptions.ts`,
   `shared/imageDescriptions.ts`): raster uploads emit `asset.stored` and get an asynchronous
   description. Billing resolves uploader → eligible canvas owner → server; Off on either
@@ -243,9 +249,10 @@ Status: current, updated 2026-12-21
   A slot adds Clear (or Delete/Backspace on its model button). A slot's effort starts at its
   connection's own (`runner.effort`, else Default) and stays with the slot across that
   connection's models.
-  The same model may fill two slots (at different efforts it is a fair duel), but two slots
-  with the same model and effort (`duelRepeats`, by `runnerKey`) get a warning and hold Start
-  back, since the server refuses equal picks. Start needs two filled slots ("Start duel · 2
+  The server runs every pick at one effort (`evenPicks` in `shared/duel.ts`: the request's, else the
+  first a pick names, else Medium) and refuses the same model twice. The dialog still shows an
+  effort per slot and only holds Start back for two slots with the same model and effort
+  (`duelRepeats`, by `runnerKey`), until the Ask v2 screens replace it. Start needs two filled slots ("Start duel · 2
   models"). `duelGroups` groups the choices by connection, drops a `default` meta-entry (not a
   model to compare) and keeps a configured model the menu does not list. Entry labels use
   `knownModelName` ("Claude Plan · Opus 5.5", "ChatGPT · GPT-6.1 Sol"), and the comparison card
@@ -499,6 +506,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
+- The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
+  key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Tests: `runList.test.ts`,
+  `runListHttp.test.ts`.
+- Who takes a card (`shared/cardRoute.ts`, `server/cardRouting.ts`, `tasks.route` and `runs.route`,
+  migration 0088): anyone, or an outside agent the resident leaves it to. Tests:
+  `cardRoute.test.ts`, `runListHttp.test.ts`.
 - Run queue (`server/runQueue.ts`, `server/runner.ts`, `server/residentRunner.ts`,
   `server/runResume.ts`): migration 0087 adds `runs.lease_until`, `lease_owner` and `claimed_by`
   and the `runs_queue_idx` index. One runner per process leases the runs it executes with a

@@ -12,8 +12,10 @@ import { localAgentRuns } from './localAgentRuns.ts'
 import { readConnections } from './agentDefaults.ts'
 import { modelCatalogFor, type ModelCatalog } from './modelCatalog.ts'
 import {
+  accountEffortLevels,
   accountModelFor,
   chatgptConnectEnabled,
+  isKnownAccountModel,
   statusOf,
   takesReasoningEffort,
   withFreshToken,
@@ -23,8 +25,9 @@ import {
 } from './modelAccounts.ts'
 import { customMenu } from './customProviders.ts'
 import { customProvidersEnabled } from './customProviderFetch.ts'
-import { CLAUDE_EFFORT_OPTIONS, CLAUDE_PLAN_MODELS, isClaudeAlias } from '../shared/localAgent.ts'
-import { ACP_AGENTS, ACP_RUNNER, acpMenu } from '../shared/acpAgent.ts'
+import { CLAUDE_EFFORT_OPTIONS, CLAUDE_PLAN_MODELS, isClaudeAlias, isClaudeModel } from '../shared/localAgent.ts'
+import { ACP_AGENTS, ACP_RUNNER, acpEffortLevels, acpMenu, isAcpModel } from '../shared/acpAgent.ts'
+import { effortLevels, effortNotches, type EffortLevel } from '../shared/effort.ts'
 import {
   ANTHROPIC_MODELS,
   DEEPSEEK_MODELS,
@@ -40,6 +43,7 @@ import {
   RUNNER_NAMES,
   type AgentRunner,
   type AgentRunners,
+  type RunnerOption,
   type RunnerProvider,
 } from '../shared/agentRunner.ts'
 
@@ -84,11 +88,31 @@ export async function catalogForAccount(account: ModelAccount): Promise<ModelCat
   return modelCatalogFor(live, menuFor(account))
 }
 
+/** A connection's menu, each model with the effort notches it accepts. */
+function withNotches(models: readonly RunnerOption[], levelsOf: (id: string) => readonly EffortLevel[]) {
+  return models.map((model) => ({ ...model, notches: effortNotches(levelsOf(model.id)) }))
+}
+
+/** The connections, and whether one of them can run a model right now. */
+export interface RunnerMenu extends AgentRunners {
+  offers: (provider: RunnerProvider, model: string) => boolean
+}
+
 export async function listRunners(userId: string): Promise<AgentRunners> {
+  const { offers: _offers, ...runners } = await runnerMenu(userId)
+  return runners
+}
+
+export async function runnerMenu(userId: string): Promise<RunnerMenu> {
   const connections = await readConnections(userId)
   const runners: AgentRunner[] = []
+  /* ids a connection runs although its menu does not list them: a pinned
+     Claude Code id, a desktop CLI's models while that desktop is away, any
+     id of the right shape while the provider's catalogue cannot be read */
+  const unlisted = new Map<RunnerProvider, (model: string) => boolean>()
   const { plan } = connections
   if (plan.enabled) {
+    unlisted.set('claude-local', isClaudeModel)
     runners.push({
       provider: 'claude-local',
       name: RUNNER_NAMES['claude-local'],
@@ -97,7 +121,10 @@ export async function listRunners(userId: string): Promise<AgentRunners> {
       ...(plan.effort ? { effort: plan.effort } : {}),
       /* the aliases ("Latest Opus") are the recommended entries; the pinned
          ids fold under the menu's Older section */
-      models: CLAUDE_PLAN_MODELS.map((model) => (isClaudeAlias(model.id) ? { ...model, recommended: true } : model)),
+      models: withNotches(
+        CLAUDE_PLAN_MODELS.map((model) => (isClaudeAlias(model.id) ? { ...model, recommended: true } : model)),
+        (id) => effortLevels('claude-local', id),
+      ),
       efforts: CLAUDE_EFFORT_OPTIONS,
     })
   }
@@ -107,14 +134,16 @@ export async function listRunners(userId: string): Promise<AgentRunners> {
     const preference = connections.acp?.[agent]
     if (!preference?.enabled) continue
     const provider = ACP_RUNNER[agent]
-    const menu = acpMenu(agent, localAgentRuns.catalog(userId, agent))
+    const catalog = localAgentRuns.catalog(userId, agent)
+    const menu = acpMenu(agent, catalog)
+    if (!catalog.length) unlisted.set(provider, isAcpModel)
     runners.push({
       provider,
       name: RUNNER_NAMES[provider],
       online: localAgentRuns.online(userId, Date.now(), agent),
       model: preference.model,
       ...(preference.effort ? { effort: preference.effort } : {}),
-      models: menu.models,
+      models: withNotches(menu.models, (id) => acpEffortLevels(agent, id, catalog)),
       efforts: menu.efforts,
     })
   }
@@ -128,6 +157,7 @@ export async function listRunners(userId: string): Promise<AgentRunners> {
   const catalogs = await Promise.all(enabled.map((account) => catalogForAccount(account)))
   for (const [i, account] of enabled.entries()) {
     const effort = takesReasoningEffort(account.kind) ? effortFor(account) : undefined
+    if (catalogs[i]?.error) unlisted.set(account.kind, (model) => isKnownAccountModel(account, model))
     runners.push({
       provider: account.kind,
       name: nameOf(account),
@@ -136,17 +166,29 @@ export async function listRunners(userId: string): Promise<AgentRunners> {
       ...(effort ? { effort } : {}),
       /* the catalog merge flags the curated entries it confirmed; the menu
          folds everything else under Older */
-      models: (catalogs[i]?.models ?? menuFor(account)).map(({ id, name, blurb, recommended }) => ({
-        id,
-        name,
-        blurb,
-        ...(recommended ? { recommended: true } : {}),
-      })),
+      models: withNotches(
+        (catalogs[i]?.models ?? menuFor(account)).map(({ id, name, blurb, recommended }) => ({
+          id,
+          name,
+          blurb,
+          ...(recommended ? { recommended: true } : {}),
+        })),
+        (id) => accountEffortLevels(account, id),
+      ),
       ...(effort ? { efforts: reasoningEffortOptions(effort) } : {}),
     })
   }
   const fallback = geminiCloudWorkerFor(userId) ? ('gemini-cloud' as const) : connections.default
-  return { runners, ...(fallback ? { default: fallback } : {}) }
+  const offers = (provider: RunnerProvider, model: string) => {
+    const runner = runners.find((candidate) => candidate.provider === provider)
+    if (!runner) return false
+    return (
+      runner.model === model ||
+      runner.models.some((option) => option.id === model) ||
+      Boolean(unlisted.get(provider)?.(model))
+    )
+  }
+  return { runners, ...(fallback ? { default: fallback } : {}), offers }
 }
 
 /** What the Settings pane renders: every connected account, on or off, and
