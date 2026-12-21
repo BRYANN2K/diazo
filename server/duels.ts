@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid'
+import { retagCard } from './runLifecycle.ts'
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import { modelDuels } from './db/schema.ts'
@@ -126,6 +127,7 @@ export async function startMotionDuel(input: {
       pick,
     )
     if (!card) throw new DuelInputError('the card could not be queued')
+    retagCard(card.id, 'duel')
     entries.push({ frameId: anchor, cardId: card.id, runner: pick, label, pageId: page.id })
   }
   const duel: ModelDuel = {
@@ -194,6 +196,7 @@ export async function startDuel(input: {
       pick,
     )
     if (!card) throw new DuelInputError('the card could not be queued')
+    retagCard(card.id, 'duel')
     entries.push({ frameId: frame.id, cardId: card.id, runner: pick, label })
   }
   const duel: ModelDuel = {

@@ -6,6 +6,7 @@ import { prepareChunk, prepareFrameHtml, referencesComponent } from './component
 import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../shared/components.ts'
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
+import * as runLifecycle from './runLifecycle.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
 import type { StackWrite } from '../shared/frameStack.ts'
@@ -17,7 +18,8 @@ import {
   roleById,
   roleName,
 } from '../shared/agents.ts'
-import { canvasPages } from '../shared/pages.ts'
+import { canvasPages, framePageId } from '../shared/pages.ts'
+import type { RunKind } from '../shared/runs.ts'
 import {
   applyCompositionOps,
   newComposition,
@@ -182,6 +184,7 @@ function failInterruptedWork() {
         /* a claimed card whose run died — retryable */
         t.failedAt = now
         t.failureReason = reason
+        runLifecycle.interrupted({ taskId: t.id }, reason)
       } else {
         /* a live status row from the dead process — just close it out */
         t.endedAt = now
@@ -212,6 +215,7 @@ function failInterruptedWork() {
       if (m.claimedBy && !m.answeredAt && !m.failedAt) {
         m.failedAt = now
         m.failureReason = reason
+        runLifecycle.interrupted({ chatMessageId: m.id }, reason)
         persist.saveChatMessage(m)
       }
     }
@@ -1642,6 +1646,9 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
   chatById.set(message.id, message)
   persist.saveChatMessage(message)
   broadcast(canvasId, { type: 'chat', message })
+  /* a reply answers the runs of its thread that wait on the person */
+  if (threadId) runLifecycle.threadReplied(message, chatThread(threadId))
+  if (message.forAgent) runLifecycle.chatAsked(message)
   if (message.forAgent) {
     /* the resident agent picks the ask up instantly (no-op without a key).
        Dynamic import: resident depends on this module. */
@@ -1669,6 +1676,7 @@ export function takeChatAsksFor(canvasId: string, agentName: string, payer?: str
     m.claimedAt = Date.now()
     persist.saveChatMessage(m)
     broadcast(canvasId, { type: 'chat', message: m })
+    runLifecycle.chatClaimed(m)
   }
   return pending.reverse()
 }
@@ -1680,6 +1688,7 @@ export function answerChatAsk(id: string): ChatMessage | undefined {
   m.answeredAt = Date.now()
   persist.saveChatMessage(m)
   broadcast(m.canvasId, { type: 'chat', message: m })
+  if (m.forAgent) runLifecycle.chatAnswered(m)
   return m
 }
 
@@ -1691,6 +1700,20 @@ export function failChatAsk(id: string, reason: string): ChatMessage | undefined
   m.failureReason = reason
   persist.saveChatMessage(m)
   broadcast(m.canvasId, { type: 'chat', message: m })
+  if (m.forAgent) runLifecycle.chatFailed(m, reason)
+  return m
+}
+
+/** A person stops an ask, waiting or mid-run. Like a stopped card it pauses
+ *  as a failure with who stopped it, so Retry asks again; its run is
+ *  `stopped`, and a run answering it drops the model call it waits on. */
+export function stopChatAsk(id: string, by: string): ChatMessage | undefined {
+  const m = chatById.get(id)
+  if (!m?.forAgent || m.answeredAt || m.failedAt) return undefined
+  runLifecycle.chatStopped(m, by)
+  failChatAsk(id, `Stopped by ${by}.`)
+  logActivity(m.canvasId, resolveActor({ name: by, kind: 'user' }), `stopped a chat ask: “${m.text.slice(0, 120)}”`)
+  import('./resident.ts').then((r) => r.onCardStopped(m.canvasId)).catch(() => {})
   return m
 }
 
@@ -1705,6 +1728,7 @@ export function retryChatAsk(id: string): ChatMessage | undefined {
   delete m.failureReason
   persist.saveChatMessage(m)
   broadcast(m.canvasId, { type: 'chat', message: m })
+  runLifecycle.chatRetried(m)
   import('./resident.ts').then((r) => r.onFeedback(m.canvasId)).catch(() => {})
   return m
 }
@@ -1881,6 +1905,7 @@ export function endAgentTasks(canvasId: string, agentName: string) {
         if (t.failedAt) continue
         t.failedAt = Date.now()
         t.failureReason = `${agentName} disconnected before finishing. Retry when you are ready.`
+        runLifecycle.cardFailed(canvasId, t, t.failureReason)
       } else {
         t.endedAt = Date.now()
       }
@@ -1969,6 +1994,7 @@ export function addQueuedCard(
   taskLog.set(canvasId, trimTaskLog(list))
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardQueued(canvasId, card, { ...cardPage(canvasId, card) })
   logActivity(
     canvasId,
     resolveActor({ name: from, kind: 'user' }),
@@ -1979,12 +2005,21 @@ export function addQueuedCard(
   return card
 }
 
-/** Publish a board card already committed by a durable integration job. */
-export function publishQueuedCard(canvasId: string, card: AgentTask): void {
+/** Publish a board card already committed by a durable integration job.
+ *  `kind` is what its run is (an automation's step, a task from Slack). */
+export function publishQueuedCard(canvasId: string, card: AgentTask, kind: RunKind = 'task'): void {
   const list = taskLog.get(canvasId) ?? []
   if (list.some((task) => task.id === card.id)) return
   taskLog.set(canvasId, trimTaskLog([card, ...list]))
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardQueued(canvasId, card, { kind, ...cardPage(canvasId, card) })
+}
+
+/** The page a card's run is on: its scope frame's, when it has one. */
+function cardPage(canvasId: string, card: AgentTask): { pageId?: string } {
+  const canvas = store.getCanvas(canvasId)
+  const frame = card.scope ? store.getFrame(card.scope.frameId) : undefined
+  return canvas && frame ? { pageId: framePageId(canvas, frame) } : {}
 }
 
 const TASK_LOG_CAP = 100
@@ -2082,6 +2117,7 @@ export function addRepoCards(canvasId: string, input: RepoImportInput, from: str
     list.unshift(card)
     persist.saveTask(canvasId, card)
     broadcast(canvasId, { type: 'task', task: card })
+    runLifecycle.cardQueued(canvasId, card)
     cards.push(card)
   })
   taskLog.set(canvasId, trimTaskLog(list))
@@ -2141,6 +2177,7 @@ export function queueDriftCard(
   list.unshift(card)
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardQueued(canvasId, card, { kind: 'review' })
   taskLog.set(canvasId, trimTaskLog(list))
   logActivity(canvasId, resolveActor({ name: from, kind: 'user' }), `queued a drift review of “${frameName}”`)
   import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
@@ -2176,6 +2213,7 @@ export function takeQueuedCardsFor(canvasId: string, agentName: string, payer?: 
     c.claimedAt = Date.now()
     persist.saveTask(canvasId, c)
     broadcast(canvasId, { type: 'task', task: c })
+    runLifecycle.cardClaimed(canvasId, c)
   }
   return pending
 }
@@ -2197,6 +2235,7 @@ export function advanceCard(canvasId: string, cardId: string, by: Actor): AgentT
   delete card.failureReason
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardHandedOff(canvasId, card)
   logActivity(canvasId, by, `handed “${card.status}” to ${roleName(pipeline[next])}`)
   import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
   return card
@@ -2208,6 +2247,7 @@ export function completeCard(canvasId: string, cardId: string): AgentTask | unde
   card.endedAt = Date.now()
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardDone(canvasId, card)
   emitCanvasEvent(canvasId, { type: 'task.completed', task: card })
   return card
 }
@@ -2222,6 +2262,7 @@ export function failCard(canvasId: string, cardId: string, reason: string): Agen
   card.failureReason = reason
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardFailed(canvasId, card, reason)
   emitCanvasEvent(canvasId, { type: 'task.failed', task: card, reason })
   /* a run whose every card is now failed lets go of its model call at once */
   import('./resident.ts').then((r) => r.onCardStopped(canvasId)).catch(() => {})
@@ -2233,6 +2274,8 @@ export function failCard(canvasId: string, cardId: string, reason: string): Agen
 export function stopCard(canvasId: string, cardId: string, by: string): AgentTask | undefined {
   const card = (taskLog.get(canvasId) ?? []).find((t) => t.id === cardId && t.queuedBy)
   if (!card || card.endedAt || card.failedAt) return card
+  /* the run is stopped, not failed: failCard below leaves a stopped run be */
+  runLifecycle.cardStopped(canvasId, card, by)
   failCard(canvasId, cardId, `Stopped by ${by}.`)
   logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), `stopped a card: “${card.status}”`)
   return card
@@ -2248,6 +2291,7 @@ export function retryCard(canvasId: string, cardId: string, by: string): AgentTa
   delete card.failureReason
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
+  runLifecycle.cardRetried(canvasId, card, by)
   logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), `retried a card: “${card.status}”`)
   import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
   return card

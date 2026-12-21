@@ -45,6 +45,7 @@ import {
 } from './ui/icons'
 import { useT } from '@/lib/i18n'
 import { ThinkingStatus } from './ui/thinking-status'
+import { LiveRunTimeline } from './RunTimeline'
 import { cn } from '@/lib/utils'
 
 /** the field grows with the draft up to this many lines, then scrolls */
@@ -430,11 +431,27 @@ function ChatLine({ message, grouped }: { message: ChatMessage; grouped: boolean
 }
 
 /** The agent's turn while it is still coming: its glazed face and what it is
- *  doing, so the answer has a place to land before it arrives. */
+ *  doing, so the answer has a place to land before it arrives. With its run
+ *  known (shared/runs.ts), that is the live timeline: the steps, the words as
+ *  they stream, and Stop for an editor. */
 function AgentPending({ message }: { message: ChatMessage }) {
   const t = useT()
   const agent = message.claimedBy ?? message.targetAgent ?? 'Diazo'
   const thinking = !!message.claimedBy
+  const runId = useStore((s) => s.runs.find((r) => r.chatMessageId === message.id)?.id)
+  const canEdit = useStore(canEditOpenCanvas)
+  if (runId) {
+    return (
+      <div data-chat-run="" className="flex min-w-0 items-start gap-1.5">
+        <ChatAvatar name={agent} agent glaze={thinking} />
+        <LiveRunTimeline
+          runId={runId}
+          className="min-w-0 flex-1"
+          {...(canEdit ? { onStop: () => void api.stopChatAsk(message.id).catch(console.error) } : {})}
+        />
+      </div>
+    )
+  }
   return (
     <div role="status" className="flex min-w-0 items-center gap-1.5">
       <ChatAvatar name={agent} agent glaze={thinking} />

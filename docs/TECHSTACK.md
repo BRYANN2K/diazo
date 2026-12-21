@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-20
+Status: current, updated 2026-12-21
 
 ## 1. Language and Runtime
 
@@ -487,6 +487,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   the whole string at two bytes a character), against a 12 GB heap cap. Tests:
   `lazyFrameHtml.test.ts`, `lazyFrameHtmlHttp.test.ts` (a restart, then REST, the room, MCP and an
   idle drop).
+- Runs (`shared/runs.ts`, `server/runs.ts`, `server/runLifecycle.ts`, `server/runTrace.ts`):
+  each request to the built-in agent is a `runs` row with an ordered `run_events` list (migration
+  0086), kept in memory for open and recent runs and written per run in order. The room carries
+  `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Boot fails runs left
+  running. Tests: `runs.test.ts`, `residentRuns.test.ts`, `runRoutes.test.ts`,
+  `runsMigration.test.ts`. Architecture note: [runs.md](runs.md).
 - Automations (`shared/automations.ts`, `server/automations.ts`) support schedules and
   approval triggers scoped to one canvas. An approval trigger fires on the approved status
   category only (`approvalCategory` in `shared/frameStatuses.ts`), so a move to done does not

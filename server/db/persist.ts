@@ -1133,6 +1133,14 @@ export function deleteCanvas(canvasId: string) {
   swallow(db.delete(t.decisions).where(eq(t.decisions.canvasId, canvasId)))
   swallow(db.delete(t.memoryProposals).where(eq(t.memoryProposals.canvasId, canvasId)))
   swallow(db.delete(t.agentRuns).where(eq(t.agentRuns.canvasId, canvasId)))
+  /* runs and their events (server/runs.ts) hold the model's words: they go
+     with the canvas, the events before the runs the subquery reads */
+  swallow(
+    db
+      .delete(t.runEvents)
+      .where(inArray(t.runEvents.runId, db.select({ id: t.runs.id }).from(t.runs).where(eq(t.runs.canvasId, canvasId))))
+      .then(() => db.delete(t.runs).where(eq(t.runs.canvasId, canvasId))),
+  )
   swallow(db.delete(t.modelDuels).where(eq(t.modelDuels.canvasId, canvasId)))
   swallow(db.delete(t.canvasMembers).where(eq(t.canvasMembers.canvasId, canvasId)))
   /* dev tasks and their stored handoff packs go with the canvas */

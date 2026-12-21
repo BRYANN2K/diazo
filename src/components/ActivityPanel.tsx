@@ -46,6 +46,7 @@ import { Dot } from './ui/dot'
 import { CommentsPanel } from './CommentsPanel'
 import { ChatPanel } from './ChatPanel'
 import { PromptBar } from './PromptBar'
+import { LiveRunTimeline } from './RunTimeline'
 import { taskFrameId } from '../lib/taskFrame'
 import { useOpenThreadCount } from '../lib/comments'
 import { useT } from '@/lib/i18n'
@@ -375,6 +376,10 @@ function RecentTaskRow({ task, repeat }: { task: AgentTask; repeat: boolean }) {
   const canEdit = useStore(canEditOpenCanvas)
   const frameId = useStore((s) => taskFrameId(task, s))
   const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === frameId))
+  /* a card is a run (shared/runs.ts): its steps unfold under the row, open
+     while it works, behind a chevron once it is over */
+  const runId = useStore((s) => (task.queuedBy ? s.runs.find((r) => r.taskId === task.id)?.id : undefined))
+  const [unfolded, setUnfolded] = useState<boolean | undefined>(undefined)
   const goToFrame = () => {
     if (!frameId) return
     const s = useStore.getState()
@@ -395,6 +400,7 @@ function RecentTaskRow({ task, repeat }: { task: AgentTask; repeat: boolean }) {
       : frame && approvalCategory(frame.approval) === 'review'
         ? 'review'
         : 'done'
+  const expanded = !!runId && (unfolded ?? running)
   const reason = task.failureReason ?? t('panels.activityTaskUnfinished')
   /* a job's status already is its reason; a card's status is its brief */
   const separateReason = failed && reason !== task.status
@@ -405,73 +411,92 @@ function RecentTaskRow({ task, repeat }: { task: AgentTask; repeat: boolean }) {
     taskTime(task),
   ].filter(Boolean)
   return (
-    <div
-      role={frameId ? 'button' : undefined}
-      tabIndex={frameId ? 0 : undefined}
-      data-recent-task={state}
-      title={frame ? t('panels.activityGoTo', { name: frame.name }) : undefined}
-      onClick={goToFrame}
-      onPointerEnter={() => hover(true)}
-      onPointerLeave={() => hover(false)}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          goToFrame()
-        }
-      }}
-      className={cn(
-        'mx-1.5 flex animate-[chip-in_0.25s_ease] items-start gap-2.5 rounded-control px-2 py-1.5',
-        frameId && 'cursor-pointer hover:bg-well focus-visible:bg-well focus-visible:outline-none',
-      )}
-    >
-      <span className="grid h-5 w-4 flex-none place-items-center">
-        {!repeat && <AgentIcon name={task.agentName} size={16} />}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span
-          data-recent-task-title=""
-          title={task.status}
-          className={cn('truncate text-body text-ink', failed && !separateReason && 'text-danger')}
-        >
-          {task.status}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 tabular-nums">
-          <span aria-hidden className={cn('size-1.5 flex-none rounded-full', STATE_DOT[state])} />
-          <span className="min-w-0 truncate">{meta.join(' · ')}</span>
-        </span>
-        {separateReason && (
-          <span title={reason} className="mt-0.5 line-clamp-2 min-w-0 break-words text-meta text-danger">
-            {reason}
-          </span>
+    <>
+      <div
+        role={frameId ? 'button' : undefined}
+        tabIndex={frameId ? 0 : undefined}
+        data-recent-task={state}
+        title={frame ? t('panels.activityGoTo', { name: frame.name }) : undefined}
+        onClick={goToFrame}
+        onPointerEnter={() => hover(true)}
+        onPointerLeave={() => hover(false)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            goToFrame()
+          }
+        }}
+        className={cn(
+          'mx-1.5 flex animate-[chip-in_0.25s_ease] items-start gap-2.5 rounded-control px-2 py-1.5',
+          frameId && 'cursor-pointer hover:bg-well focus-visible:bg-well focus-visible:outline-none',
         )}
-      </span>
-      {running && task.queuedBy && canvasId && canEdit && (
-        <Button
-          variant="bare"
-          className="h-6 flex-none rounded-control px-2 text-meta text-ink-2 hover:bg-surface hover:text-ink"
-          title={t('panels.activityStopTitle')}
-          onClick={(e) => {
-            e.stopPropagation()
-            api.stopCard(canvasId, task.id).catch(console.error)
-          }}
-        >
-          {t('panels.activityStop')}
-        </Button>
-      )}
-      {failed && task.queuedBy && canvasId && canEdit && (
-        <Button
-          variant="bare"
-          className="h-6 flex-none rounded-control px-2 text-meta text-ink hover:bg-surface"
-          onClick={(e) => {
-            e.stopPropagation()
-            api.retryCard(canvasId, task.id).catch(reportLimit)
-          }}
-        >
-          {t('panels.activityRetry')}
-        </Button>
-      )}
-    </div>
+      >
+        <span className="grid h-5 w-4 flex-none place-items-center">
+          {!repeat && <AgentIcon name={task.agentName} size={16} />}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span
+            data-recent-task-title=""
+            title={task.status}
+            className={cn('truncate text-body text-ink', failed && !separateReason && 'text-danger')}
+          >
+            {task.status}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 tabular-nums">
+            <span aria-hidden className={cn('size-1.5 flex-none rounded-full', STATE_DOT[state])} />
+            <span className="min-w-0 truncate">{meta.join(' · ')}</span>
+          </span>
+          {separateReason && (
+            <span title={reason} className="mt-0.5 line-clamp-2 min-w-0 break-words text-meta text-danger">
+              {reason}
+            </span>
+          )}
+        </span>
+        {running && task.queuedBy && canvasId && canEdit && (
+          <Button
+            variant="bare"
+            className="h-6 flex-none rounded-control px-2 text-meta text-ink-2 hover:bg-surface hover:text-ink"
+            title={t('panels.activityStopTitle')}
+            onClick={(e) => {
+              e.stopPropagation()
+              api.stopCard(canvasId, task.id).catch(console.error)
+            }}
+          >
+            {t('panels.activityStop')}
+          </Button>
+        )}
+        {failed && task.queuedBy && canvasId && canEdit && (
+          <Button
+            variant="bare"
+            className="h-6 flex-none rounded-control px-2 text-meta text-ink hover:bg-surface"
+            onClick={(e) => {
+              e.stopPropagation()
+              api.retryCard(canvasId, task.id).catch(reportLimit)
+            }}
+          >
+            {t('panels.activityRetry')}
+          </Button>
+        )}
+        {runId && !running && (
+          <IconButton
+            size="sm"
+            shape="round"
+            data-run-toggle=""
+            aria-expanded={expanded}
+            aria-label={expanded ? t('panels.runHideSteps') : t('panels.runShowSteps')}
+            className="size-6 flex-none"
+            onClick={(e) => {
+              e.stopPropagation()
+              setUnfolded(!expanded)
+            }}
+          >
+            <ChevronDownIcon className={cn('size-3 text-ink-3 transition-transform', expanded && 'rotate-180')} />
+          </IconButton>
+        )}
+      </div>
+      {runId && expanded && <LiveRunTimeline runId={runId} hideError className="mx-1.5 mb-1.5 pr-2 pl-8" />}
+    </>
   )
 }
 

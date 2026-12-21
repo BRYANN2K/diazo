@@ -24,6 +24,8 @@ import type {
   TaskFeedback,
 } from '../../shared/types'
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole'
+import type { Run, RunEvent } from '../../shared/runs'
+import * as runSlice from './runs'
 import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './composerDrafts'
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
@@ -67,6 +69,12 @@ interface State {
   markColor: MarkColor
   /** the canvas chat — humans and the resident agent (newest first) */
   chat: ChatMessage[]
+  /** agent runs (shared/runs.ts), newest first, bounded (src/lib/runs.ts) */
+  runs: Run[]
+  /** each run's recent events, in seq order */
+  runEvents: Record<string, RunEvent[]>
+  /** where a run's kept events start once the cap cut the oldest off */
+  runEventsFloor: Record<string, number>
   /** design decisions captured into Memory (newest first) */
   decisions: DesignDecision[]
   /** distiller rule proposals (newest first) */
@@ -233,6 +241,10 @@ interface State {
   setMarkColor(color: MarkColor): void
   setChat(messages: ChatMessage[]): void
   upsertChat(m: ChatMessage): void
+  setRuns(runs: Run[]): void
+  upsertRun(run: Run): void
+  /** events from the room or a REST page, merged by seq */
+  addRunEvents(runId: string, events: RunEvent[]): void
   upsertFrame(f: Frame): void
   patchFrameLocal(frameId: string, patch: Partial<Frame>): void
   /** the HTML of frames that arrived deferred; a frame already holding its own is left alone */
@@ -365,6 +377,9 @@ export const useStore = create<State>((set, get) => ({
   reviews: [],
   markColor: 'red',
   chat: [],
+  runs: [],
+  runEvents: {},
+  runEventsFloor: {},
   decisions: [],
   proposals: [],
   panelTab: 'tasks',
@@ -574,6 +589,9 @@ export const useStore = create<State>((set, get) => ({
     })),
   setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
+  setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
+  upsertRun: (run) => set((s) => runSlice.upsertRun(s, run)),
+  addRunEvents: (runId, events) => set((s) => runSlice.addRunEvents(s, runId, events)),
   upsertChat: (m) =>
     set((s) => {
       const chat = s.chat.some((x) => x.id === m.id)

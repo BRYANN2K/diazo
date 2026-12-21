@@ -65,6 +65,9 @@ export interface AgentTurnRequest {
   maxTokens: number
   /** aborts the turn mid-generation: the run's work was stopped */
   signal?: AbortSignal
+  /** the model's text as it streams, for the run's live timeline
+   *  (server/runs.ts); what the model receives is the same without it */
+  onText?: (delta: string) => void
 }
 
 export interface AgentTurnResult {
@@ -131,22 +134,23 @@ export async function runAnthropicTurn(
   model: string,
   req: AgentTurnRequest,
 ): Promise<AgentTurnResult> {
-  const res = await client.messages
-    .stream(
-      {
-        model,
-        max_tokens: req.maxTokens,
-        system: req.system.map((block) => ({
-          type: 'text' as const,
-          text: block.text,
-          ...(block.cache ? { cache_control: { type: 'ephemeral' as const } } : {}),
-        })),
-        tools: req.tools,
-        messages: req.messages,
-      },
-      { signal: req.signal },
-    )
-    .finalMessage()
+  const stream = client.messages.stream(
+    {
+      model,
+      max_tokens: req.maxTokens,
+      system: req.system.map((block) => ({
+        type: 'text' as const,
+        text: block.text,
+        ...(block.cache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+      })),
+      tools: req.tools,
+      messages: req.messages,
+    },
+    { signal: req.signal },
+  )
+  const { onText } = req
+  if (onText) stream.on('text', (delta) => onText(delta))
+  const res = await stream.finalMessage()
   const stop: StopReason =
     res.stop_reason === 'refusal'
       ? 'refusal'
@@ -184,6 +188,7 @@ function azureTier(): AgentModel | null {
           messages: req.messages,
           maxTokens: req.maxTokens,
           signal: req.signal,
+          onText: req.onText,
         })
       } catch (err) {
         /* these are the SERVER's credentials — "reconnect your account" would
@@ -347,6 +352,7 @@ export function customTurn(target: CustomTarget, model: CustomModel): AgentModel
       messages: req.messages,
       maxTokens: budget(req),
       signal: req.signal,
+      onText: req.onText,
     })
 }
 
@@ -443,6 +449,7 @@ function byoModel(account: ModelAccount): AgentModel {
           messages: req.messages,
           maxTokens: req.maxTokens,
           signal: req.signal,
+          onText: req.onText,
         }),
     }
   }
@@ -460,6 +467,7 @@ function byoModel(account: ModelAccount): AgentModel {
         messages: req.messages,
         maxTokens: req.maxTokens,
         signal: req.signal,
+        onText: req.onText,
       })
     },
   }
