@@ -1,4 +1,6 @@
+import type { AskContext } from '../shared/askContext.ts'
 import type { RunEvent } from '../shared/runs.ts'
+import { contextLines } from './askContext.ts'
 import * as runs from './runs.ts'
 
 /**
@@ -31,9 +33,10 @@ export function answeredLines(events: readonly RunEvent[], who = 'You'): string[
   if (!events.some((event) => event.type === 'answer')) return []
   return events.flatMap((event) => {
     if (event.type !== 'answer') return asked(event, who) ?? []
-    const { by, text, option, questionId } = event.payload
+    const { by, text, option, questionId, context } = event.payload
     const did = option ? 'picked' : questionId ? 'answered' : 'replied'
-    return `${by ?? 'The person'} ${did}: "${text}"`
+    const about = contextLines(runs.getRun(event.runId)?.canvasId ?? '', context)
+    return `${by ?? 'The person'} ${did}: "${text}"${about.length ? `, pointing at ${about.join('; ')}` : ''}`
   })
 }
 
@@ -61,4 +64,10 @@ export async function answersNote(items: readonly { label: string; runId: string
     'Answers you were waiting for. Carry on from the last one: it settles what you asked, so do not ask it ' +
     `again, and a reply to a plan asks you for a changed plan:\n${notes.join('\n')}`
   )
+}
+
+/** What the person pointed at in the answers these runs got. */
+export async function answerContexts(runIds: readonly string[]): Promise<AskContext[]> {
+  const exchanges = await Promise.all(runIds.map(exchangesOf))
+  return exchanges.flat().flatMap((event) => (event.type === 'answer' && event.payload.context) || [])
 }

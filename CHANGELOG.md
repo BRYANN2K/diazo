@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Ask can draw. A clear change, or one or two frames, starts at once from the chat, in the same
+  request, and waits for your Keep or Revert. A question still gets words only, and larger work
+  still gets a plan to approve first. Only people who can edit the canvas can have something drawn.
 - The agent now waits for you instead of guessing or giving up. When a card or an Ask request
   needs a decision, it asks, often with a few answers to pick from, and goes on with the same
   request once you answer, in its thread or with one press. A card that is too vague gets a

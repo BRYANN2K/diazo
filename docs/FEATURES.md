@@ -234,8 +234,19 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
   The Agents tab opens on what waits. See [runs.md, Questions and plans](runs.md#questions-and-plans)
   and [Review](runs.md#review).
+- **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
+  and attached images. The server checks them against the canvas, keeps them with the line
+  (migration 0090) and gives the agent their names, sizes, page, HTML and images. The composer
+  comes with the Ask v2 screens. See [runs.md, What an ask carries](runs.md#what-an-ask-carries).
+- **An ask that draws** — the chat agent answers a question in words and starts a clear change at
+  once (`start_design`): the same run goes on in the design loop, then waits for its review. Larger
+  work still gets a plan card, whose cards know their thread. Only the ask of someone who may edit
+  draws. See [runs.md, An ask that draws](runs.md#an-ask-that-draws).
+- **Steps an agent says** — the design loop can name its two to six steps once and say which one it
+  is on; the run's row carries "3 of 5" to the room, REST and the runs list. See
+  [runs.md, Steps](runs.md#steps).
 - **Runs list** — `GET /api/canvases/:id/run-list` pages a canvas's runs by cursor with filters
-  (needs me, working, settled, agent, kind), a count per filter, the runs and cost since a given
+  (needs me, working, settled, agent, kind, chat thread), a count per filter, the runs and cost since a given
   time and each queued run's place in line. What a run cost now reaches editors only, over REST
   and in the room. The screen comes with Ask v2. See [runs.md, The runs list](runs.md#the-runs-list).
 - **Leave a card for an outside agent** — a waiting card can be for anyone (the default) or left

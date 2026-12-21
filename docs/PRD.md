@@ -2,7 +2,7 @@
 
 What Diazo is, who it is for, and what it must do. Read by Bryan and by agents before they write a change proposal.
 
-Status: active, updated 2026-11-16
+Status: active, updated 2026-12-21
 
 ## Problem
 
@@ -47,7 +47,7 @@ Order and status live in [ROADMAP.md](ROADMAP.md).
 | ----------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Canvas and frames | current (from doop)           | Live HTML frames, pages, components, tokens, prototypes, comments, versions, share links              |
 | Agents            | current                       | MCP server with OAuth and agent keys; the Diazo Agent on the user's own model accounts or local CLIs  |
-| Plan-first chat   | current                       | A brief gets a plan card to approve before anything is designed                                       |
+| Ask               | current                       | A question gets words, a clear change is drawn for review, larger work gets a plan card to approve    |
 | Design libraries  | current                       | Libraries of items and variants, ⌘F everywhere, gallery, AI curation, duplicate checks                |
 | Checks            | current                       | Anti-slop lint and responsive and accessibility checks per frame                                      |
 | Runs              | current                       | Usage meter, run replay and rollback, model duel                                                      |

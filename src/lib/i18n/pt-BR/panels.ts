@@ -194,12 +194,12 @@ export const panels: Catalog['panels'] = {
   localProjectLinkHere: 'Vincular uma pasta aqui…',
 
   activityChat: 'Chat',
-  activityChatTitle: 'Chat — converse sobre o próximo design antes de tocar o canvas',
+  activityChatTitle: 'Chat — peça uma mudança ao Diazo ou converse sobre o próximo design',
   chatEmpty:
-    'Nada ainda. Converse sobre o próximo design aqui — @Diazo planeja primeiro, e só o Go design toca o canvas.',
+    'Nada ainda. Peça ao @Diazo uma mudança, uma tela ou um plano, e mantenha ou reverta cada frame que ele alterar.',
   chatAria: 'Mensagem para a sala',
   chatPlaceholder: 'Mensagem…',
-  chatPlaceholderAgent: 'Pergunte ao Diazo — ele propõe um plano antes de desenhar…',
+  chatPlaceholderAgent: 'Peça ao Diazo uma mudança, uma tela ou um plano…',
   chatReplyPlaceholder: 'Responder…',
   chatReplyTo: 'Responder a {name}',
   chatReplyingTo: 'Respondendo a {name}: {text}',
@@ -261,7 +261,7 @@ export const panels: Catalog['panels'] = {
   runConflictConfirm: 'Reverter mesmo assim',
   chatWelcomeTitle: 'Planeje o próximo design com o Diazo',
   chatWelcomeBody:
-    'Peça uma tela, um fluxo ou uma revisão. O Diazo responde com um plano editável, e só o Go design toca o canvas.',
+    'Peça uma mudança, um fluxo ou uma revisão. O Diazo desenha na hora uma mudança pequena, para você manter ou reverter, e planeja antes os trabalhos maiores.',
   chatSuggestPricing: 'Criar uma página de preços',
   chatSuggestPricingPrompt: 'Crie uma página de preços: três planos, uma comparação de recursos e um FAQ curto.',
   chatSuggestLanding: 'Planejar uma landing page',

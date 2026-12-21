@@ -61,6 +61,9 @@ tests/toolRegistryAccess.test.ts`.
 - The speech, Blender, component and design-library tools: each is shared through its own module.
 - The tools the resident does with a different shape (`get_frame`, `get_frame_screenshot`,
   `get_component_preview`, `append_frame_html`), the resident-only tools, and the MCP-only ones. All
-  are listed in `tests/agentToolParity.test.ts`. The two that ask the person, `ask_in_chat` (an ask)
-  and `ask_question` (a card), share one input: `question`, `options`, `suggested`, `why`
-  ([runs.md](runs.md#questions-and-plans)).
+  are listed in `tests/agentToolParity.test.ts`. The two that ask the person, `ask_in_chat` (the
+  chat turn of an ask) and `ask_question` (a card, or an ask that draws), share one input:
+  `question`, `options`, `suggested`, `why` ([runs.md](runs.md#questions-and-plans)).
+- Three that only a run has: `start_design` ends the chat turn of an ask and has it drawn
+  ([runs.md](runs.md#an-ask-that-draws)); `set_steps` and `start_step` say where the work stands
+  ([runs.md](runs.md#steps)). An outside agent narrates with `set_status` instead.

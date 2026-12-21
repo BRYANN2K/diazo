@@ -242,13 +242,16 @@ describe('the plan card lifecycle', () => {
   })
 })
 
-describe('the plan-only tool contract', () => {
+describe('the chat turn’s tool contract', () => {
   it('offers read tools and the two plan tools, never a write tool', () => {
     const names = chatTools(false).map((t) => t.name)
     expect(names).toEqual(expect.arrayContaining(['propose_plan', 'ask_in_chat', ...CHAT_READ_TOOL_NAMES]))
     for (const write of ['create_frame', 'set_tokens', 'set_guidelines', 'save_decision', 'update_frame']) {
       expect(names).not.toContain(write)
     }
+    /* start_design only for an asker who may edit */
+    expect(names).not.toContain('start_design')
+    expect(chatTools(false, false, true).map((t) => t.name)).toEqual(expect.arrayContaining([...names, 'start_design']))
     /* repo_* only when the asker linked a project */
     expect(names).not.toContain('repo_list')
     const linked = chatTools(true).map((t) => t.name)
@@ -314,5 +317,85 @@ describe('the plan-only tool contract', () => {
     const question = actions.getChat(canvasId).find((m) => m.agent)
     expect(question?.text).toBe('Mobile or desktop first?')
     expect(question?.threadId).toBe(message.id)
+  })
+})
+
+describe('start_design', () => {
+  const Owner = 'owner'
+  const start = (runState: ReturnType<typeof run>, input: Record<string, unknown>) =>
+    execChatTool(call('start_design', input), canvasId, actor(), runState)
+  const claimed = (...texts: string[]) => {
+    const asks = texts.map((text) => ask(text, Owner))
+    actions.takeChatAsksFor(canvasId, AGENT, Owner, '')
+    return { asks, runState: run({ chatAsks: asks }) }
+  }
+  const addFrame = (id = canvasId) =>
+    actions.createFrame(id, { name: 'Hero', html: '<h1>Hi</h1>' }, { name: Owner, kind: 'user', color: '#000' })!
+
+  it('keeps the brief with the ask and ends the turn; the ask then waits for the design, not the chat', async () => {
+    const frame = addFrame()
+    const { asks, runState } = claimed('make the hero darker')
+    const result = await start(runState, { brief: 'Darker hero.', frame_ids: [frame.id] })
+    expect(result.is_error).toBeUndefined()
+    expect(runState.chatDone).toBe(true)
+    const [drawn] = asks
+    expect(drawn?.design).toEqual({ brief: 'Darker hero.', frameIds: [frame.id] })
+    actions.handAskToDesign(drawn!.id)
+    expect(actions.nextWork(canvasId, AGENT)).toMatchObject({ payer: Owner, design: drawn!.id })
+    expect(actions.nextWork(canvasId, AGENT)?.chat).toBeUndefined()
+    expect(actions.takeChatAsksFor(canvasId, AGENT, Owner, '')).toEqual([])
+    expect(actions.takeDesignAsk(drawn!.id, AGENT)?.claimedBy).toBe(AGENT)
+    /* one taker */
+    expect(actions.takeDesignAsk(drawn!.id, AGENT)).toBeUndefined()
+  })
+
+  it('is about the frames pointed at when the model names none', async () => {
+    const frame = addFrame()
+    const { asks, runState } = claimed('make it darker')
+    asks[0]!.context = { frames: [{ id: frame.id, name: 'Hero' }] }
+    await start(runState, { brief: 'Darker.' })
+    expect(asks[0]?.design?.frameIds).toEqual([frame.id])
+  })
+
+  it('names which ask it is for when several are open, and the turn goes on for the others', async () => {
+    const { asks, runState } = claimed('make it darker', 'what is this?')
+    const vague = await start(runState, { brief: 'Darker.' })
+    expect(vague.is_error).toBe(true)
+    expect(String(vague.content)).toContain(asks[1]!.id)
+    expect((await start(runState, { brief: 'Darker.', message_id: asks[0]!.id })).is_error).toBeUndefined()
+    expect(runState.chatDone).toBe(false)
+    await execChatTool(
+      call('ask_in_chat', { question: 'Which one?', message_id: asks[1]!.id }),
+      canvasId,
+      actor(),
+      runState,
+    )
+    expect(runState.chatDone).toBe(true)
+  })
+
+  it.each([
+    ['no brief', {}, 'brief required'],
+    ['a frame of another canvas', { brief: 'Darker.', frame_ids: ['elsewhere'] }, 'no such frame on this canvas'],
+  ])('refuses %s', async (_, input, reason) => {
+    const foreign = addFrame(store.createCanvas('other', Owner).id)
+    const { asks, runState } = claimed('make it darker')
+    const ids = 'frame_ids' in input ? { frame_ids: [foreign.id] } : {}
+    const result = await start(runState, { ...input, ...ids })
+    expect(result.is_error).toBe(true)
+    expect(String(result.content)).toContain(reason)
+    expect(asks[0]?.design).toBeUndefined()
+    expect(runState.chatDone).toBe(false)
+  })
+
+  it('draws nothing for someone who cannot edit, nor for an ask stopped meanwhile', async () => {
+    const guest = ask('make it darker', 'alice')
+    actions.takeChatAsksFor(canvasId, AGENT, 'alice', '')
+    const refused = await start(run({ chatAsks: [guest] }), { brief: 'Darker.' })
+    expect(refused.is_error).toBe(true)
+    expect(String(refused.content)).toContain('alice cannot edit this canvas, so nothing was drawn.')
+    const { asks, runState } = claimed('make it darker')
+    actions.stopChatAsk(asks[0]!.id, 'Bob')
+    expect((await start(runState, { brief: 'Darker.' })).is_error).toBe(true)
+    expect(asks[0]?.design).toBeUndefined()
   })
 })

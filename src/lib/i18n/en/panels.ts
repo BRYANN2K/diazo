@@ -193,11 +193,11 @@ export const panels = {
   localProjectLinkHere: 'Link a folder here instead…',
 
   activityChat: 'Chat',
-  activityChatTitle: 'Chat — talk the next design over before it touches the canvas',
-  chatEmpty: 'Nothing yet. Talk the next design over here — @Diazo plans first, and only Go design touches the canvas.',
+  activityChatTitle: 'Chat — ask Diazo for a change, or talk the next design over',
+  chatEmpty: 'Nothing yet. Ask @Diazo for a change, a screen or a plan, then keep or revert each frame it touches.',
   chatAria: 'Message the room',
   chatPlaceholder: 'Message…',
-  chatPlaceholderAgent: 'Ask Diazo — it proposes a plan before it designs…',
+  chatPlaceholderAgent: 'Ask Diazo for a change, a screen or a plan…',
   chatReplyPlaceholder: 'Reply…',
   chatReplyTo: 'Reply to {name}',
   chatReplyingTo: 'Replying to {name}: {text}',
@@ -260,7 +260,7 @@ export const panels = {
   runConflictConfirm: 'Revert anyway',
   chatWelcomeTitle: 'Plan the next design with Diazo',
   chatWelcomeBody:
-    'Ask for a screen, a flow or a review. Diazo answers with a plan you can edit, and only Go design touches the canvas.',
+    'Ask for a change, a flow or a review. Diazo draws a small change at once, for you to keep or revert, and plans larger work first.',
   chatSuggestPricing: 'Design a pricing page',
   chatSuggestPricingPrompt: 'Design a pricing page: three tiers, a feature comparison and a short FAQ.',
   chatSuggestLanding: 'Plan a landing page',

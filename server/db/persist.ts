@@ -1434,6 +1434,8 @@ export function saveChatMessage(m: ChatMessage) {
     fromUserId: m.fromUserId ?? null,
     agent: m.agent ?? false,
     text: m.text,
+    context: m.context ?? null,
+    design: m.design ?? null,
     plan: m.plan ?? null,
     at: m.at,
     forAgent: m.forAgent ?? false,
@@ -1452,6 +1454,7 @@ export function saveChatMessage(m: ChatMessage) {
       .onConflictDoUpdate({
         target: t.chatMessages.id,
         set: {
+          design: row.design,
           plan: row.plan,
           claimedBy: row.claimedBy,
           claimedAt: row.claimedAt,
@@ -1872,6 +1875,8 @@ export async function hydrate(): Promise<Hydrated> {
       ...(row.fromUserId != null ? { fromUserId: row.fromUserId } : {}),
       ...(row.agent ? { agent: true } : {}),
       text: row.text,
+      ...(row.context != null ? { context: row.context } : {}),
+      ...(row.design != null ? { design: row.design } : {}),
       ...(row.plan != null ? { plan: row.plan } : {}),
       ...runnerField(row.runner),
       at: row.at,

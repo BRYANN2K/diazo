@@ -4,6 +4,7 @@ import {
   RUN_STATES,
   RUN_TRANSITIONS,
   canTransition,
+  cleanRunSteps,
   describeStep,
   firstGap,
   fromRunEffort,
@@ -13,6 +14,7 @@ import {
   mergeRunEvents,
   openAsk,
   outsideAgent,
+  progressOf,
   questionChoices,
   reviewOutcome,
   runSteps,
@@ -182,6 +184,31 @@ describe('what a run asks', () => {
     expect(openAsk([question])).toEqual({ type: 'question', payload: question.payload })
     expect(openAsk([question, answer])).toBeUndefined()
     expect(openAsk([question, answer, plan])).toMatchObject({ type: 'plan' })
+  })
+})
+
+describe('the steps an agent says', () => {
+  it('are two to six short, different labels', () => {
+    expect(cleanRunSteps([' Header ', 'Pricing\n table'])).toEqual(['Header', 'Pricing table'])
+    expect(cleanRunSteps(['A step'.repeat(20), 'B'])?.[0]?.length).toBe(48)
+    for (const wrong of [undefined, 'Header', ['Header'], ['A', 'A'], ['A', ''], ['A', 3], [...'ABCDEFG']])
+      expect(cleanRunSteps(wrong), JSON.stringify(wrong)).toBeUndefined()
+  })
+
+  it('put the run on the row by its number, its total and its label', () => {
+    expect(progressOf({ steps: ['Header', 'Footer'], current: 2 })).toEqual({ index: 2, total: 2, label: 'Footer' })
+    expect(progressOf({ steps: ['Header', 'Footer'], current: 3 })).toBeUndefined()
+  })
+
+  it('stay through a question and a restart, and go when the work starts over', () => {
+    const progress = { index: 1, total: 2, label: 'Header' }
+    const after = (from: RunState, to: RunState, options = {}) =>
+      transition(run(from, { progress }), to, 2, options)!.run.progress
+    expect(after('running', 'needs_review')).toEqual(progress)
+    expect(after('needs_input', 'queued')).toEqual(progress)
+    expect(after('running', 'queued', { resumed: true })).toEqual(progress)
+    expect(after('running', 'queued')).toBeUndefined()
+    expect(after('stopped', 'queued')).toBeUndefined()
   })
 })
 

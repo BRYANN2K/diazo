@@ -30,6 +30,7 @@ import {
   roleById,
   roleName,
 } from '../shared/agents.ts'
+import { MAX_ATTACHMENTS, type AskContext, type AskDesign } from '../shared/askContext.ts'
 import { canvasPages, framePageId } from '../shared/pages.ts'
 import { isWorkOver, toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
 import { routeAllows, routeNames, sameRoute, type CardRoute, type CardRouteChoice } from '../shared/cardRoute.ts'
@@ -149,6 +150,26 @@ type AgentTouch = (
   status?: string | null,
   owner?: string,
 ) => void
+
+/* lazy because the resident depends on this module; single-flight because of
+   two import() calls made at once, a test that replaces the resident only
+   reaches the first: the second runs the real one */
+let resident: Promise<typeof import('./resident.ts')> | undefined
+const loadResident = () => (resident ??= import('./resident.ts'))
+
+/** This canvas has work for the resident agent. */
+function wakeAgent(canvasId: string) {
+  loadResident()
+    .then((r) => r.onFeedback(canvasId))
+    .catch(() => {})
+}
+
+/** A card or an ask of this canvas stopped: the resident drops a turn nobody waits for. */
+function tellCardStopped(canvasId: string) {
+  loadResident()
+    .then((r) => r.onCardStopped(canvasId))
+    .catch(() => {})
+}
 
 let broadcast: Broadcast = () => {}
 let agentTouch: AgentTouch = () => {}
@@ -366,9 +387,12 @@ export interface NextWork {
   runner?: RunnerPick
   /** `payer` and the pick together: what one run claims, and what a sweep skips */
   key: string
-  /** the oldest item is a chat ask: the run takes the plan-only tool loop and
+  /** the oldest item is a chat ask: the run takes the chat's tool loop and
    *  claims only chat messages, never cards/comments/feedback */
   chat?: boolean
+  /** the oldest item is an ask that draws, by id: the design loop works it
+   *  alone, on its own thread */
+  design?: string
 }
 
 export function workKey(payer: string, runner: RunnerPick | undefined): string {
@@ -404,12 +428,16 @@ export function nextWork(canvasId: string, agentName: string, skip?: ReadonlySet
 /** The oldest claimable work the predicate does not pass over. */
 function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWork) => boolean): NextWork | undefined {
   let oldest: { at: number; work: NextWork } | undefined
-  const consider = (at: number, userId: string | undefined, runner: RunnerPick | undefined, chat = false) => {
+  const consider = (
+    at: number,
+    userId: string | undefined,
+    runner: RunnerPick | undefined,
+    ask: Pick<NextWork, 'chat' | 'design'> = {},
+  ) => {
     const payer = userId ?? ''
     const key = workKey(payer, runner)
     if (passOver({ payer, key })) return
-    if (!oldest || at < oldest.at)
-      oldest = { at, work: { payer, ...(runner ? { runner } : {}), key, ...(chat ? { chat } : {}) } }
+    if (!oldest || at < oldest.at) oldest = { at, work: { payer, ...(runner ? { runner } : {}), key, ...ask } }
   }
   for (const card of taskLog.get(canvasId) ?? []) {
     if (waitsForResident(card) && stageAgent(card) === agentName) {
@@ -440,7 +468,7 @@ function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWo
       !m.answeredAt &&
       (m.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName
     ) {
-      consider(m.at, m.fromUserId, m.runner, true)
+      consider(m.at, m.fromUserId, m.runner, m.design ? { design: m.id } : { chat: true })
     }
   }
   return oldest?.work
@@ -559,8 +587,8 @@ export function addTaskFeedback(
     persist.saveFeedback(fb)
     broadcast(canvasId, { type: 'feedback', feedback: fb })
     /* resident Doop agent picks feedback up instantly (no-op without an API
-       key). Dynamic import: resident depends on this module. */
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+       key) */
+    wakeAgent(canvasId)
     logActivity(
       canvasId,
       resolveActor({ name: from, kind: 'user' }),
@@ -646,7 +674,7 @@ export function retryTaskFeedback(feedbackId: string, by: string): TaskFeedback 
     persist.saveFeedback(feedback)
     broadcast(canvasId, { type: 'feedback', feedback })
     logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'retried agent feedback')
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    wakeAgent(canvasId)
     return feedback
   }
   return undefined
@@ -1174,8 +1202,8 @@ function postComment(
   )
   if (comment.forAgent) {
     /* @Doop mention: the resident agent picks it up instantly (no-op without
-       an API key). Dynamic import: resident depends on this module. */
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+       an API key) */
+    wakeAgent(canvasId)
   }
   emitCanvasEvent(canvasId, {
     type: parentId ? 'comment.replied' : 'comment.created',
@@ -1251,7 +1279,7 @@ export function retryComment(commentId: string, by: string): ElementComment | un
     persist.saveComment(comment)
     broadcast(canvasId, { type: 'comment', comment })
     logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'retried a comment', comment.frameId)
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    wakeAgent(canvasId)
     return comment
   }
   return undefined
@@ -1536,7 +1564,7 @@ export function sendReview(
   )
   requestChanges(review, marks, { user: { id: userId ?? review.authorUserId ?? '', name: by } })
   /* the resident agent picks the marks up like any @mention (no-op without a model) */
-  if (wakeResident) import('./resident.ts').then((r) => r.onFeedback(review.canvasId)).catch(() => {})
+  if (wakeResident) wakeAgent(review.canvasId)
   return review
 }
 
@@ -1651,6 +1679,8 @@ export interface ChatPostInput {
   /** an editor's line in the Chat tab: asks the default agent when no
    *  @mention names one, or answers a run waiting in the thread */
   askAgent?: boolean
+  /** what the person pointed at, already checked (server/askContext.ts) */
+  context?: AskContext
   /** what the line answers, when a person answered a run by name (answerRun) */
   answers?: { runs: readonly Run[]; option?: string }
 }
@@ -1676,7 +1706,7 @@ export interface RunAnswered {
  *  first. */
 export function answerRun(
   runId: string,
-  answer: { text: string; option?: string },
+  answer: { text: string; option?: string; context?: AskContext },
   by: { name: string; userId: string },
 ): RunAnswered | undefined {
   const run = getRun(runId)
@@ -1684,9 +1714,10 @@ export function answerRun(
   const card = cardOfRun(run.canvasId, run)
   if (card) {
     unclaimCard(run.canvasId, card)
-    runLifecycle.answered(run, { from: by.name, text: answer.text.slice(0, MAX_CHAT_TEXT_CHARS) }, answer.option)
+    const line = { from: by.name, text: answer.text.slice(0, MAX_CHAT_TEXT_CHARS), context: answer.context }
+    runLifecycle.answered(run, line, answer.option)
     logActivity(run.canvasId, resolveActor({ name: by.name, kind: 'user' }), `answered on “${card.status}”`)
-    import('./resident.ts').then((r) => r.onFeedback(run.canvasId)).catch(() => {})
+    wakeAgent(run.canvasId)
     return { run: getRun(runId) ?? run }
   }
   const asked = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
@@ -1696,6 +1727,7 @@ export function answerRun(
     fromUserId: by.userId,
     text: answer.text,
     threadId: asked.id,
+    ...(answer.context ? { context: answer.context } : {}),
     answers: {
       runs: runLifecycle.answerable(chatThread(chatThreadId(asked)), { about: run }),
       ...(answer.option ? { option: answer.option } : {}),
@@ -1733,6 +1765,7 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
     ...(input.fromUserId ? { fromUserId: input.fromUserId } : {}),
     ...(input.agent ? { agent: true } : {}),
     text: clean,
+    ...(input.context ? { context: input.context } : {}),
     ...(input.plan ? { plan: input.plan } : {}),
     ...(input.runner ? { runner: input.runner } : {}),
     at,
@@ -1749,9 +1782,8 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
   }
   if (message.forAgent) runLifecycle.chatAsked(message)
   if (message.forAgent || answers.runs.length) {
-    /* the resident agent picks the ask up instantly (no-op without a key).
-       Dynamic import: resident depends on this module. */
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    /* the resident agent picks the ask up instantly (no-op without a key) */
+    wakeAgent(canvasId)
   }
   return message
 }
@@ -1775,19 +1807,17 @@ function reopenAsk(run: Run) {
   const m = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
   if (!m) return
   delete m.answeredAt
-  delete m.claimedBy
-  delete m.claimedAt
-  persist.saveChatMessage(m)
-  broadcast(m.canvasId, { type: 'chat', message: m })
+  unclaimAsk(m)
 }
 
-/** Open chat asks routed to this agent, claimed by it — oldest first. Chat
- *  asks never carry a pick, so only a run on the Settings default claims
- *  them (`runner` '' or unset). */
+/** The asks waiting for a word from this agent: the payer's, on the
+ *  connection each was sent to. One that draws waits for the design loop
+ *  instead (nextWork). */
 export function waitingAsksFor(canvasId: string, agentName: string, payer?: string, runner?: string): ChatMessage[] {
   return (chatLog.get(canvasId) ?? []).filter(
     (m) =>
       m.forAgent &&
+      !m.design &&
       (runner === undefined || runnerKey(m.runner) === runner) &&
       !m.claimedBy &&
       !m.failedAt &&
@@ -1807,14 +1837,59 @@ export function takeChatAsksFor(
   only?: ReadonlySet<string>,
 ): ChatMessage[] {
   const pending = waitingAsksFor(canvasId, agentName, payer, runner).filter((m) => !only || only.has(m.id))
-  for (const m of pending) {
-    m.claimedBy = agentName
-    m.claimedAt = Date.now()
-    persist.saveChatMessage(m)
-    broadcast(canvasId, { type: 'chat', message: m })
-    runLifecycle.chatClaimed(m)
-  }
+  for (const m of pending) claimAsk(m, agentName)
   return pending.reverse()
+}
+
+function claimAsk(m: ChatMessage, agentName: string) {
+  m.claimedBy = agentName
+  m.claimedAt = Date.now()
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
+  runLifecycle.chatClaimed(m)
+}
+
+function unclaimAsk(m: ChatMessage) {
+  delete m.claimedBy
+  delete m.claimedAt
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
+}
+
+/* ---- an ask that draws (docs/runs.md) ---- */
+
+/** The agent takes the ask on as design work: its run draws once the chat
+ *  turn ends (handAskToDesign), and every time it starts over. */
+export function planAskDesign(id: string, design: AskDesign): ChatMessage | undefined {
+  const m = chatById.get(id)
+  if (!m?.forAgent || m.answeredAt || m.failedAt) return undefined
+  m.design = design
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
+  runLifecycle.askDraws(m, design.frameIds)
+  return m
+}
+
+/** The chat turn is over: the ask waits for the design loop, on the same run. */
+export function handAskToDesign(id: string): ChatMessage | undefined {
+  const m = chatById.get(id)
+  if (!m?.design || m.answeredAt || m.failedAt) return undefined
+  unclaimAsk(m)
+  runLifecycle.askHandedOff(m)
+  return m
+}
+
+/** An ask waiting for the design loop, if it still does. */
+export function waitingDesignAsk(id: string): ChatMessage | undefined {
+  const m = chatById.get(id)
+  return m?.forAgent && m.design && !m.claimedBy && !m.failedAt && !m.answeredAt ? m : undefined
+}
+
+/** The design loop takes the ask, unless it was stopped meanwhile. */
+export function takeDesignAsk(id: string, agentName: string): ChatMessage | undefined {
+  const m = waitingDesignAsk(id)
+  if (m) claimAsk(m, agentName)
+  return m
 }
 
 /** The run answered the ask — claimed work settled, open or not. */
@@ -1863,7 +1938,7 @@ export function stopChatAsk(id: string, by: string): ChatMessage | undefined {
   failChatAsk(id, `Stopped by ${by}.`)
   if (waiting && ask?.type === 'plan' && ask.payload.messageId) cancelChatPlan(ask.payload.messageId, by)
   logActivity(m.canvasId, resolveActor({ name: by, kind: 'user' }), `stopped a chat ask: “${m.text.slice(0, 120)}”`)
-  import('./resident.ts').then((r) => r.onCardStopped(m.canvasId)).catch(() => {})
+  tellCardStopped(m.canvasId)
   return m
 }
 
@@ -1872,14 +1947,11 @@ export function stopChatAsk(id: string, by: string): ChatMessage | undefined {
 export function retryChatAsk(id: string): ChatMessage | undefined {
   const m = chatById.get(id)
   if (!m?.forAgent || m.answeredAt || !m.failedAt) return undefined
-  delete m.claimedBy
-  delete m.claimedAt
   delete m.failedAt
   delete m.failureReason
-  persist.saveChatMessage(m)
-  broadcast(m.canvasId, { type: 'chat', message: m })
+  unclaimAsk(m)
   runLifecycle.chatRetried(m)
-  import('./resident.ts').then((r) => r.onFeedback(m.canvasId)).catch(() => {})
+  wakeAgent(m.canvasId)
   return m
 }
 
@@ -1968,6 +2040,7 @@ export function launchChatPlan(
       undefined,
       message.runner,
       screen.references,
+      { threadId: chatThreadId(message) },
     )
     if (card) cards.push(card)
   }
@@ -2118,6 +2191,8 @@ function normalizeScope(canvasId: string, scope: unknown): CardScope | undefined
 export interface CardWaiting {
   route?: CardRoute
   heldTask?: string
+  /** the chat thread whose plan queues it (chatThreadId) */
+  threadId?: string
 }
 
 export function addQueuedCard(
@@ -2144,7 +2219,7 @@ export function addQueuedCard(
   const refs = (Array.isArray(attachments) ? attachments : [])
     .filter((a): a is string => typeof a === 'string')
     .filter((id, i, arr) => arr.indexOf(id) === i && store.getFrame(id)?.canvasId === canvasId)
-    .slice(0, 4)
+    .slice(0, MAX_ATTACHMENTS)
   const list = taskLog.get(canvasId) ?? []
   const duplicate = list.find(
     (t) =>
@@ -2180,7 +2255,10 @@ export function addQueuedCard(
   taskLog.set(canvasId, trimTaskLog(list))
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
-  const run = runLifecycle.cardQueued(canvasId, card, { ...cardPage(canvasId, card) })
+  const run = runLifecycle.cardQueued(canvasId, card, {
+    ...cardPage(canvasId, card),
+    ...(waiting.threadId ? { threadId: waiting.threadId } : {}),
+  })
   setRunRoute(run.id, card.route)
   logActivity(
     canvasId,
@@ -2190,7 +2268,7 @@ export function addQueuedCard(
       : `queued a card for ${pipeline.map(roleName).join(' → ')}: “${clean}”`,
   )
   /* the resident agents pick queued cards up instantly (no-op without a key) */
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2245,7 +2323,7 @@ export function setCardRoute(
     resolveActor({ name: by, kind: 'user' }),
     route ? `left “${card.status}” for ${routeName(route)}` : `gave “${card.status}” back to ${stageAgent(card)}`,
   )
-  if (!route) import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  if (!route) wakeAgent(canvasId)
   return { card, changed: true, ...(released ? { released } : {}) }
 }
 
@@ -2375,7 +2453,7 @@ export function addRepoCards(canvasId: string, input: RepoImportInput, from: str
       .filter(Boolean)
       .join(' and ')
     logActivity(canvasId, actor, `queued ${what} from ${input.repo} for ${roleName(DEFAULT_ROLE_ID)}`)
-    import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+    wakeAgent(canvasId)
   }
   return cards
 }
@@ -2425,7 +2503,7 @@ export function queueDriftCard(
   runLifecycle.cardQueued(canvasId, card, { kind: 'review' })
   taskLog.set(canvasId, trimTaskLog(list))
   logActivity(canvasId, resolveActor({ name: from, kind: 'user' }), `queued a drift review of “${frameName}”`)
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2493,7 +2571,7 @@ export function advanceCard(canvasId: string, cardId: string, by: Actor): AgentT
   broadcast(canvasId, { type: 'task', task: card })
   runLifecycle.cardHandedOff(canvasId, card)
   logActivity(canvasId, by, `handed “${card.status}” to ${roleName(pipeline[next])}`)
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2521,7 +2599,7 @@ export function failCard(canvasId: string, cardId: string, reason: string): Agen
   runLifecycle.cardFailed(canvasId, card, reason)
   emitCanvasEvent(canvasId, { type: 'task.failed', task: card, reason })
   /* a run whose every card is now failed lets go of its model call at once */
-  import('./resident.ts').then((r) => r.onCardStopped(canvasId)).catch(() => {})
+  tellCardStopped(canvasId)
   return card
 }
 
@@ -2589,7 +2667,7 @@ export function retryCard(canvasId: string, cardId: string, by: string, heldTask
   broadcast(canvasId, { type: 'task', task: card })
   runLifecycle.cardRetried(canvasId, card, by)
   logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), `retried a card: “${card.status}”`)
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
   return card
 }
 
@@ -2706,7 +2784,7 @@ function releaseCard(canvasId: string, card: AgentTask, agentName: string) {
     resolveActor({ name: agentName, kind: 'agent' }),
     `left before finishing “${card.status}”: it is back in the queue`,
   )
-  import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
+  wakeAgent(canvasId)
 }
 
 /**
@@ -2737,13 +2815,10 @@ export function resumeLostRun(runId: string, reason: string): boolean {
       awaitChatAnswer(m.id)
       return true
     }
-    delete m.claimedBy
-    delete m.claimedAt
-    persist.saveChatMessage(m)
-    broadcast(m.canvasId, { type: 'chat', message: m })
+    unclaimAsk(m)
     runLifecycle.chatResumed(m, reason)
   } else return false
-  import('./resident.ts').then((r) => r.onFeedback(run.canvasId)).catch(() => {})
+  wakeAgent(run.canvasId)
   return true
 }
 
@@ -2756,11 +2831,11 @@ export function failLostRun(runId: string, reason: string) {
   if (run.taskId) failCard(run.canvasId, run.taskId, reason)
   else if (run.chatMessageId) {
     failChatAsk(run.chatMessageId, reason)
-    import('./resident.ts').then((r) => r.onCardStopped(run.canvasId)).catch(() => {})
+    tellCardStopped(run.canvasId)
   }
   /* a run with no card or ask behind it, or one they no longer track */
   if (getRun(run.id)?.state === 'running') moveRun(run.id, 'failed', { error: reason })
-  import('./resident.ts').then((r) => r.onCardStopped(run.canvasId)).catch(() => {})
+  tellCardStopped(run.canvasId)
 }
 
 /* ------------------------------------------------------------------ */

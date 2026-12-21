@@ -244,6 +244,44 @@ describe('a board card is a run', () => {
   })
 })
 
+describe('an ask that draws', () => {
+  it('goes from the chat turn to the design on a desktop harness too, in one run', async () => {
+    const tools: string[][] = []
+    const results: string[] = []
+    /* each turn is a run of the CLI, which calls the tools back over MCP */
+    const runHarness: NonNullable<AgentModel['runHarness']> = async ({ tools: offered, execute }) => {
+      tools.push(offered.map((tool) => tool.name))
+      const call = async (name: string, input: Record<string, unknown>) => {
+        const result = await execute({ type: 'tool_use', id: `call_${results.length}`, name, input })
+        results.push(String(result.content))
+      }
+      if (tools.length === 1) {
+        await call('start_design', { brief: 'Say Bonjour.', frame_ids: [frameId] })
+        await call('get_tokens', {})
+        return { success: true, text: 'On it.' }
+      }
+      await call('edit_frame_html', { frame_id: frameId, find: 'Hello', replace: 'Bonjour' })
+      return { success: true, text: 'The hero says Bonjour.' }
+    }
+    mocks.pickModel.mockResolvedValue({ ...scripted([]), provider: 'claude-local', runHarness })
+    const ask = actions.postChatMessage(canvasId, { from: 'ann', fromUserId: 'ann', text: 'Bonjour', askAgent: true })!
+    const run = runs.runForChat(ask.id)!
+    await settled(run.id, 'needs_review')
+    expect(statesOf(run.id)).toEqual(['queued', 'running', 'queued', 'running', 'needs_review'])
+    expect(runs.getRun(run.id)).toMatchObject({ attempt: 1, frameIds: [frameId] })
+    expect(tools).toMatchObject([
+      expect.arrayContaining(['start_design', 'ask_in_chat']),
+      expect.arrayContaining(['edit_frame_html', 'ask_question', 'set_steps']),
+    ])
+    /* once it handed over, its chat turn is over whatever the CLI tries */
+    expect(results[1]).toContain('your turn is done')
+    expect(actions.getChat(canvasId).map((m) => m.text)).toEqual(
+      expect.arrayContaining(['Bonjour', 'The hero says Bonjour.']),
+    )
+    expect(actions.getChat(canvasId)).toHaveLength(2)
+  })
+})
+
 describe('a card that ends on a question', () => {
   const words =
     (text: string): Turn =>
