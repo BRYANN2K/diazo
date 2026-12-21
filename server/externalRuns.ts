@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { roleByAgentName } from '../shared/agents.ts'
 import { describeStep, isSettled, type Run, type RunOwner } from '../shared/runs.ts'
 import * as runs from './runs.ts'
+import { claimHolder, claimUser, queueDeps, type LeaseRow } from './runQueue.ts'
 
 /**
  * Outside agents' work as runs (docs/runs.md, Outside agents).
@@ -17,9 +18,12 @@ import * as runs from './runs.ts'
  *
  * Each status is a step, closed by the next one; each frame it touches the
  * first time is a frame_touched. A Stop, or a claim lost to a long silence,
- * leaves a note the agent reads in its next tool result. All of it lives in
- * this process: a restart fails running runs anyway (hydrateRuns), and the
- * claimed cards with them.
+ * leaves a note the agent reads in its next tool result. The live entries
+ * and notes live in this process; a claim is also written on its run's row
+ * (`claimed_by`, with a lease the agent's tool calls push on, server/
+ * runQueue.ts), so a restart restores it (hydrateClaims) and its silence
+ * still counts from the agent's last call. An external run ends with the
+ * process that held it (hydrateRuns fails it).
  */
 
 interface LiveRun {
@@ -36,6 +40,8 @@ interface LiveRun {
   touched: Set<string>
   /** the agent's last tool call on this canvas */
   lastSeenAt: number
+  /** when a claim's lease was last written: renewals are spaced out */
+  savedAt: number
 }
 
 interface RunNote {
@@ -53,6 +59,10 @@ const NOTES_KEPT = 500
 /** How long a claimed card stays with a silent agent before it goes back to
  *  the queue. Presence expires after a minute; a claim waits this long. */
 export const CLAIM_IDLE_MS = 10 * 60_000
+
+/** How often an agent's tool calls push its claim's lease on in the
+ *  database: a restart may count its silence from up to this much earlier. */
+export const CLAIM_SAVE_MS = 30_000
 
 const agentKey = (canvasId: string, agent: string) => `${canvasId}\n${agent}`
 
@@ -79,17 +89,23 @@ function liveOf(canvasId: string, agent: string): LiveRun | undefined {
   return undefined
 }
 
-function track(input: Omit<LiveRun, 'lastSeenAt'>): LiveRun {
-  const entry: LiveRun = { ...input, lastSeenAt: Date.now() }
+function track(input: Omit<LiveRun, 'lastSeenAt' | 'savedAt'>, lastSeenAt = Date.now()): LiveRun {
+  const entry: LiveRun = { ...input, lastSeenAt, savedAt: lastSeenAt }
   live.set(entry.runId, entry)
   byAgent.set(agentKey(entry.canvasId, entry.agent), entry.runId)
   return entry
+}
+
+/** A claim's row write; one that fails is logged, the claim goes on in memory. */
+function saveClaim(what: string, write: () => Promise<void>) {
+  write().catch((err: unknown) => console.error(`[external-runs] could not ${what} a claim`, err))
 }
 
 function drop(entry: LiveRun) {
   live.delete(entry.runId)
   const key = agentKey(entry.canvasId, entry.agent)
   if (byAgent.get(key) === entry.runId) byAgent.delete(key)
+  if (entry.taskId) saveClaim('clear', () => queueDeps.clearClaim(entry.runId, entry.agent))
 }
 
 function openStep(entry: LiveRun, status: string) {
@@ -119,7 +135,11 @@ function leaveNote(canvasId: string, agent: string, note: RunNote) {
 export function seen(canvasId: string, agent: string, now = Date.now()) {
   const runId = byAgent.get(agentKey(canvasId, agent))
   const entry = runId ? live.get(runId) : undefined
-  if (entry) entry.lastSeenAt = now
+  if (!entry) return
+  entry.lastSeenAt = now
+  if (!entry.taskId || now - entry.savedAt < CLAIM_SAVE_MS) return
+  entry.savedAt = now
+  saveClaim('renew', () => queueDeps.renewClaim(entry.runId, entry.agent, now + CLAIM_IDLE_MS))
 }
 
 /** Claimed cards whose agent has been silent for CLAIM_IDLE_MS or more. */
@@ -218,7 +238,7 @@ export function claim(ref: AgentRef, runId: string, taskId: string) {
     closeStep(current)
     runs.moveRun(current.runId, 'done')
   }
-  track({
+  const entry = track({
     runId,
     canvasId: ref.canvasId,
     agent: ref.agent,
@@ -226,6 +246,35 @@ export function claim(ref: AgentRef, runId: string, taskId: string) {
     taskId,
     touched: new Set(),
   })
+  /* after the run's own writes, so the row exists */
+  saveClaim('save', async () => {
+    await runs.whenWritten(runId)
+    await queueDeps.setClaim(runId, ref.agent, claimHolder(ref.owner.userId), entry.lastSeenAt + CLAIM_IDLE_MS)
+  })
+}
+
+/**
+ * Boot: the claims the last process left, read from their rows. Each one is
+ * held again by its agent, silent since the lease's last renewal, so it is
+ * released CLAIM_IDLE_MS after the agent's last call as before the restart.
+ */
+export function hydrateClaims(rows: readonly LeaseRow[]) {
+  for (const row of rows) {
+    const run = runs.getRun(row.id)
+    if (!row.claimedBy || run?.state !== 'running' || !run.taskId || live.has(row.id)) continue
+    const ownerId = claimUser(row.leaseOwner)
+    track(
+      {
+        runId: row.id,
+        canvasId: run.canvasId,
+        agent: row.claimedBy,
+        ...(ownerId ? { ownerId } : {}),
+        taskId: run.taskId,
+        touched: new Set(),
+      },
+      row.leaseUntil - CLAIM_IDLE_MS,
+    )
+  }
 }
 
 /** The claiming agent closes its card: the open step ends, and on success

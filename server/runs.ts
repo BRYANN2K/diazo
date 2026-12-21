@@ -5,6 +5,7 @@ import { runEvents, runs as runsTable } from './db/schema.ts'
 import type { ServerMessage } from '../shared/types.ts'
 import {
   isOpen,
+  isResumable,
   isRunEventType,
   isRunKind,
   isRunState,
@@ -47,6 +48,9 @@ const EVENTS_KEPT = 2_000
 const SETTLED_KEPT = 300
 /** The largest page GET /api/runs/:id answers. */
 export const RUN_PAGE_MAX = 500
+/** The highest `seq` the column holds (an int4): "no upper bound" in a read.
+ *  Number.MAX_SAFE_INTEGER would overflow the parameter on Postgres. */
+export const SEQ_MAX = 2_147_483_647
 /** How far back boot reloads the runs a person may still act on. */
 const HYDRATE_WINDOW_MS = 14 * 24 * 60 * 60_000
 const HYDRATE_LIMIT = 5_000
@@ -66,6 +70,8 @@ const byTask = new Map<string, string>()
 const byChat = new Map<string, string>()
 /** settled run ids, oldest first, for eviction */
 const settledOrder: string[] = []
+
+export { isResumable }
 
 /* ---- persistence (swapped out in tests) ---- */
 
@@ -167,6 +173,34 @@ export const runDeps = {
       .limit(limit)
     return rows.flatMap((row) => fromEventRow(row) ?? [])
   },
+  /** a run's events of some types before a seq, oldest first: the first
+   *  `limit` of them, or the last `limit` with `newest` (the resume note) */
+  loadEventsOfTypes: async (
+    runId: string,
+    types: readonly RunEvent['type'][],
+    before: number,
+    limit: number,
+    newest: boolean,
+  ): Promise<RunEvent[]> => {
+    if (!hasDb()) return []
+    const rows = await db
+      .select()
+      .from(runEvents)
+      .where(and(eq(runEvents.runId, runId), inArray(runEvents.type, [...types]), lt(runEvents.seq, before)))
+      .orderBy(newest ? desc(runEvents.seq) : asc(runEvents.seq))
+      .limit(limit)
+    if (newest) rows.reverse()
+    return rows.flatMap((row) => fromEventRow(row) ?? [])
+  },
+  /** the last seq written for a run (0 when it has no event) */
+  loadLastSeq: async (runId: string): Promise<number> => {
+    if (!hasDb()) return 0
+    const [row] = await db
+      .select({ seq: max(runEvents.seq) })
+      .from(runEvents)
+      .where(eq(runEvents.runId, runId))
+    return row?.seq ?? 0
+  },
   loadCanvasRuns: async (canvasId: string, limit: number): Promise<Run[]> => {
     if (!hasDb()) return []
     const rows = await db
@@ -207,8 +241,26 @@ export const runDeps = {
   },
 }
 
+/** Told once a run's row or one of its events has landed in the database. */
+type WriteListener = (runId: string) => void
+
+const writeListeners = new Set<WriteListener>()
+
+/** Follow the writes as they land, in order per run: the worker tells the web
+ *  process through Postgres (server/runBridge.ts). Returns the unsubscribe. */
+export function onRunWritten(listener: WriteListener): () => void {
+  writeListeners.add(listener)
+  return () => writeListeners.delete(listener)
+}
+
 function enqueue(entry: Entry, write: () => Promise<void>) {
-  entry.writes = entry.writes.then(write).catch((err: unknown) => console.error('[runs] could not write', err))
+  const runId = entry.run.id
+  entry.writes = entry.writes
+    .then(write)
+    .then(() => {
+      for (const listener of writeListeners) listener(runId)
+    })
+    .catch((err: unknown) => console.error('[runs] could not write', err))
 }
 
 function publishRun(entry: Entry) {
@@ -479,7 +531,7 @@ export async function readRun(id: string, after = 0, limit = RUN_PAGE_MAX): Prom
   }
   const run = await runDeps.loadRun(id)
   if (!run) return undefined
-  const events = await runDeps.loadEvents(id, from, Number.MAX_SAFE_INTEGER, size + 1)
+  const events = await runDeps.loadEvents(id, from, SEQ_MAX, size + 1)
   const page = events.slice(0, size)
   return { run, events: page, ...(events.length > size ? { nextAfter: page.at(-1)!.seq } : {}) }
 }
@@ -494,9 +546,10 @@ export async function flushRuns(): Promise<void> {
 export const INTERRUPTED_REASON = 'Interrupted by a server restart. Retry when you are ready.'
 
 /**
- * Reload the runs a person may still act on, and fail the ones a restart cut
- * off: a run left `running` had its work in the dead process (resume is a
- * later phase), the same as the cards it belongs to.
+ * Reload the runs a person may still act on. A run left `running` that can be
+ * resumed stays as it is: its lease runs out and the runner puts it back in
+ * the queue as a new attempt (or an outside agent's claim, restored from the
+ * row, carries on). One that cannot be resumed fails, after an error event.
  */
 export async function hydrateRuns(): Promise<void> {
   const loaded = await runDeps.loadActionable(runDeps.now() - HYDRATE_WINDOW_MS)
@@ -507,10 +560,88 @@ export async function hydrateRuns(): Promise<void> {
     if (isSettled(run.state)) noteSettled(run.id)
   }
   for (const { run } of loaded) {
-    if (run.state !== 'running') continue
+    if (run.state !== 'running' || isResumable(run)) continue
     emit(run.id, { type: 'error', payload: { reason: INTERRUPTED_REASON, retryable: true } })
     moveRun(run.id, 'failed', { error: INTERRUPTED_REASON })
   }
+}
+
+/** The most events of one type list a read returns. */
+const TYPED_READ_MAX = 10_000
+
+/**
+ * A run's events of some types, oldest first, before `before` (a seq): all of
+ * them up to a cap, or the last `last`. From memory when it holds the run's
+ * whole story, else from the database once this process's writes landed.
+ */
+export async function readEventsOfTypes(
+  id: string,
+  types: readonly RunEvent['type'][],
+  range: { before?: number; last?: number } = {},
+): Promise<RunEvent[]> {
+  const before = Math.min(range.before ?? SEQ_MAX, SEQ_MAX)
+  const limit = Math.min(range.last ?? TYPED_READ_MAX, TYPED_READ_MAX)
+  const entry = entries.get(id)
+  if (entry && (entry.seq === 0 || entry.events[0]?.seq === 1)) {
+    const held = entry.events.filter((e) => e.seq < before && types.includes(e.type))
+    return range.last ? held.slice(-limit) : held.slice(0, limit)
+  }
+  await entry?.writes
+  return runDeps.loadEventsOfTypes(id, types, before, limit, Boolean(range.last))
+}
+
+/** Wait until the writes queued so far for one run have landed: a lease is
+ *  taken on a row that exists. */
+export async function whenWritten(id: string): Promise<void> {
+  await entries.get(id)?.writes
+}
+
+/**
+ * A run another process writes (separate mode, server/runBridge.ts): its row
+ * and the events after the ones this process holds, read from the database.
+ * Nothing is written back; the room hears them as if they happened here.
+ * Events must follow the last one held (seq + 1, + 2…): one that would leave
+ * a gap or repeat is skipped, and the caller reads again from `heldSeq`.
+ */
+export function mirrorRun(run: Run, events: readonly RunEvent[]) {
+  let entry = entries.get(run.id)
+  if (!entry) {
+    entry = { run, events: [], seq: 0, writes: Promise.resolve() }
+    entries.set(run.id, entry)
+    indexRun(run)
+  }
+  const changed = JSON.stringify(entry.run) !== JSON.stringify(run)
+  entry.run = run
+  if (changed) broadcast(run.canvasId, { type: 'run', run: { ...run, frameIds: [...run.frameIds] } })
+  for (const event of events) {
+    if (event.runId !== run.id || event.seq !== entry.seq + 1) continue
+    entry.seq = event.seq
+    entry.events.push(event)
+    if (entry.events.length > EVENTS_KEPT) entry.events.splice(0, entry.events.length - EVENTS_KEPT)
+    broadcast(run.canvasId, { type: 'run:event', event })
+  }
+  if (isSettled(run.state)) noteSettled(run.id)
+}
+
+/**
+ * Hold a run another process opened, to work it here (a worker took it from
+ * the queue): its row and its last seq, read from the database, so the events
+ * written here follow the ones already written.
+ */
+export async function holdRun(id: string): Promise<Run | undefined> {
+  const held = entries.get(id)
+  if (held) return held.run
+  const [run, seq] = await Promise.all([runDeps.loadRun(id), runDeps.loadLastSeq(id)])
+  if (!run || entries.has(id)) return entries.get(id)?.run ?? run
+  entries.set(id, { run, events: [], seq, writes: Promise.resolve() })
+  indexRun(run)
+  if (isSettled(run.state)) noteSettled(id)
+  return run
+}
+
+/** The last event seq this process holds for a run (0 when none). */
+export function heldSeq(id: string): number {
+  return entries.get(id)?.seq ?? 0
 }
 
 /** Every run this process holds (tests). */
@@ -556,6 +687,11 @@ export function textStream(targets: () => readonly string[], interval = TEXT_FLU
     },
     flush,
   }
+}
+
+/** Every open run this process holds, on any canvas. */
+export function allOpenRuns(): Run[] {
+  return [...entries.values()].map((entry) => entry.run).filter((run) => isOpen(run.state))
 }
 
 /** Open runs of a canvas (the room's `init`). */

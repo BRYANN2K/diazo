@@ -74,8 +74,21 @@ import { BUILT_BODY_LIMIT, handleBuiltDelivery } from './builtRoutes.ts'
 import { compareFrameWithUrl, driftErrorMessage, getComparison, listComparisons } from './drift.ts'
 import { classifyDriftUrl } from '../shared/drift.ts'
 import { usageReport } from './agentRuns.ts'
-import { RUN_PAGE_MAX, canvasRuns, getRun, hydrateRuns, listRuns, readRun, wireRuns } from './runs.ts'
+import {
+  RUN_PAGE_MAX,
+  allOpenRuns,
+  canvasRuns,
+  flushRuns,
+  getRun,
+  hydrateRuns,
+  listRuns,
+  readRun,
+  wireRuns,
+} from './runs.ts'
 import * as externalRuns from './externalRuns.ts'
+import { queueDeps } from './runQueue.ts'
+import { agentRunner, runnerMode } from './residentRunner.ts'
+import { followRemoteRuns, openChannel, requestStop, type Channel } from './runBridge.ts'
 import { RollbackConflictError, rollbackRun, runTimeline } from './runReplay.ts'
 import { DuelInputError, listDuels, pickDuel, startDuel, startMotionDuel } from './duels.ts'
 import { handleGeminiCloudMcp } from './geminiCloudMcp.ts'
@@ -284,8 +297,11 @@ await recoverBlenderOps()
 await hydrateFonts() // before the first request: frame writes add the faces they use
 billing.reportBillingConfig()
 /* before the logs: a queued card's run must be found when it is picked up,
-   and the runs a restart cut off fail here as their cards do below */
+   the claims outside agents held are restored from their rows, and the runs
+   a restart cut off either wait for the runner to resume them or fail here
+   as their cards do below */
 await hydrateRuns()
+externalRuns.hydrateClaims(await queueDeps.loadClaims())
 actions.hydrateLogs(data)
 /* render jobs the restart orphaned are already marked failed by hydrate;
    the in-memory pool mirrors the table for the REST routes */
@@ -310,6 +326,22 @@ seed()
   if (pending.length) console.log(`[resident] ${pending.length} canvas(es) with new queued cards — starting after boot`)
 }
 
+/* The run queue (docs/runs.md): this process's runner resumes the runs whose
+   lease ran out (a restart cut them off) and, inline, executes the agent's
+   work. Separate, a worker executes it, and its run events reach the room
+   through Postgres. */
+agentRunner.start()
+let runChannel: Channel | undefined
+if (runnerMode === 'separate') {
+  const follow: { pull?: (runId: string) => Promise<void> } = {}
+  runChannel = await openChannel(() => {
+    /* a dropped LISTEN connection may have missed some: catch up on every open run */
+    for (const run of allOpenRuns()) void follow.pull?.(run.id)
+  })
+  follow.pull = await followRemoteRuns(runChannel)
+}
+console.log(`⟡ agent runner      ${runnerMode}, ${agentRunner.cap} at once`)
+
 /* asset bookkeeping (no deletion): every upload records its canvas, and
    asset_refs tracks which frames reference which assets — kept in sync on
    every durable frame write, rebuilt here from the stored frames. Nothing
@@ -329,13 +361,18 @@ process.on('unhandledRejection', (reason) => {
   console.error('[unhandled-rejection]', reason)
 })
 
-/* flush debounced frame writes before the process dies — with a hard-exit
+/* Shutting down: the runner starts nothing new and gives running runs up to
+   DOOP_RUNNER_GRACE_MS, then ends their leases so the next process resumes
+   them; then the debounced frame writes are flushed — with a hard-exit
    timeout so a wedged DB can never keep the process (and the port) alive */
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.once(sig, () => {
-    setTimeout(() => process.exit(0), 1500).unref()
-    persist
-      .flush((id) => store.getFrame(id))
+    setTimeout(() => process.exit(0), env.DOOP_RUNNER_GRACE_MS + 1500).unref()
+    agentRunner
+      .drain()
+      .catch((err) => console.error('runner drain on shutdown failed', err))
+      .then(() => flushRuns())
+      .then(() => persist.flush((id) => store.getFrame(id)))
       .catch((err) => console.error('flush on shutdown failed', err))
       .finally(() => process.exit(0))
   })
@@ -542,7 +579,11 @@ const app = express()
    and secure cookies see https, and OAuth metadata echoes the right origin */
 app.set('trust proxy', 1)
 
-app.get('/healthz', (_req, res) => res.json({ ok: true }))
+/* `runner`: who executes the agent's runs here and how many it holds now */
+app.get('/healthz', (_req, res) => {
+  const { cap, executing, waiting, held, draining } = agentRunner.stats()
+  res.json({ ok: true, runner: { mode: runnerMode, cap, executing, waiting, held, draining } })
+})
 
 /* how many canvases have their frame HTML in memory (store.load / evictIdle) */
 app.get('/healthz/store', (_req, res) => {
@@ -4226,10 +4267,21 @@ app.get('/api/runs/:runId', async (req, res) => {
   res.json(page)
 })
 
-app.post('/api/runs/:runId/stop', (req, res) => {
+app.post('/api/runs/:runId/stop', async (req, res) => {
   const run = getRun(String(req.params.runId))
   if (!run) return res.status(404).json({ error: 'run not found' })
   if (!requireCanvas(req, res, run.canvasId, 'edit')) return
+  if (runChannel && run.state === 'running' && run.kind !== 'external' && !externalRuns.holderOf(run.id)) {
+    /* separate mode: the worker holds it; it hears the Stop over Postgres and
+       the stopped state reaches the room like its other events */
+    try {
+      await requestStop(runChannel, run.id, req.user!.name)
+    } catch (err) {
+      console.error('[runs] could not pass a stop to the worker', err)
+      return res.status(503).json({ error: 'the worker could not be reached, try again' })
+    }
+    return res.status(202).json(run)
+  }
   if (run.chatMessageId) {
     if (!actions.stopChatAsk(run.chatMessageId, req.user!.name))
       return res.status(409).json({ error: 'run is not waiting or running' })

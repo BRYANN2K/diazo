@@ -9,6 +9,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Agent work survives a restart: a card or an Ask request the agent was working on when the
+  server stopped is picked up again, and the agent is told what the first try already did.
+  After two such tries it stops with a clear reason. A card an outside agent claimed stays
+  claimed across a restart. A run now stops after 20 minutes, and the server runs at most two
+  at once by default (instance admins: `DOOP_RUNNER_CONCURRENCY`, `DOOP_RUN_TIMEOUT_MS`).
 - Restyle Diazo with Abyss: a deep-water dark theme by default (light stays
   one click away in Settings, Appearance), Geist and Geist Mono self-hosted,
   softer radii, glass surfaces and the slow Abyss easing. The agent's colour
