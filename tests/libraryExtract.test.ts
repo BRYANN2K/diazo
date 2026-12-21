@@ -4,6 +4,7 @@ import { RULE_PRESETS, type LibraryRules } from '../shared/libraryRules'
 import { compileSelector, parseHtml, selectAll } from '../server/libraryDom'
 import { extractFrameItems, pageCategory, sourceLine, type ExtractInput } from '../server/libraryExtract'
 import { FIXTURE_FRAMES, fixture, type FixtureName } from './libraryFixtures'
+import { referenceTiming } from './timeBudget'
 
 const sheets = RULE_PRESETS.sheets
 
@@ -205,16 +206,18 @@ describe('budget', () => {
     const html = `<!doctype html><html><head><style>.v{}</style></head><body><div class="g">${cells}</div></body></html>`
     expect(html.length).toBeGreaterThan(300_000)
     const frame = { id: 'big', name: 'bk.scb-big — Big', html }
-    extractFrameItems(input({ frame }))
-    // the best of five: one run on a shared CI runner can be preempted
-    let ms = Infinity
-    let out = extractFrameItems(input({ frame }))
-    for (let run = 0; run < 5; run++) {
-      const t0 = performance.now()
-      out = extractFrameItems(input({ frame }))
-      ms = Math.min(ms, performance.now() - t0)
-    }
-    expect(out.items).toHaveLength(901)
-    expect(ms).toBeLessThan(50 * 3)
+    let items = 0
+    /* in the reference machine's milliseconds: a shared runner, busy with
+       other files, runs it several times slower (152 ms best of five on
+       one); CPU time and a calibration run beside each run take that out
+       (tests/timeBudget.ts) */
+    const timing = referenceTiming(() => {
+      items = extractFrameItems(input({ frame })).items.length
+    })
+    expect(items).toBe(901)
+    expect(
+      timing.ms,
+      `runs ${timing.runsMs.map(Math.round)} ms of CPU here, ${timing.factors.map((f) => f.toFixed(1))}x slower than the reference`,
+    ).toBeLessThan(50)
   })
 })

@@ -57,17 +57,27 @@
         await ready
         registerFrameWindow('live', iframe.contentWindow)
         await requestFrame('live', 'doop:html', { html: LIVE_HTML })
-        /* until the script has run AND the srcset image has a picked source:
-           currentSrc stays empty until the browser resolves srcset, a beat
-           after the script on a slow runner, and the snapshot then carries
-           no src for it, so the export (rightly) paints nothing there */
-        for (let i = 0; i < 50; i++) {
+        /* until the runtime shows everything the test reads: the script has
+           run, the srcset image has a picked source and the object-URL image
+           has its bytes. Chromium leaves an image's currentSrc empty until
+           the image has data, a beat after the script on a slow runner; the
+           snapshot then carries no src for the srcset image, so the export
+           (rightly) paints nothing there, and keeps the blob: URL of the
+           object-URL image, which only the frame can read, so the export
+           fails its fetch and leaves the frame to the server. Polled until
+           a deadline inside the test's 5s, not a count, so the wait fails
+           with this message rather than the test's timeout. */
+        const shown = (html) =>
+          html.includes('class="made"') &&
+          /class="picked"[^>]*src="[^"]*blue\.svg"/.test(html) &&
+          /class="blobbed"[^>]*src="data:image\/svg\+xml/.test(html)
+        const deadline = performance.now() + 4_000
+        while (performance.now() < deadline) {
           const reply = await requestFrame('live', 'doop:snapshot', {})
-          if (reply?.html?.includes('class="made"') && /class="picked"[^>]*src="[^"]*blue\.svg"/.test(reply.html))
-            return
+          if (typeof reply?.html === 'string' && shown(reply.html)) return
           await new Promise((r) => setTimeout(r, 50))
         }
-        throw new Error('the runtime never ran the script, or never picked the srcset image')
+        throw new Error('the runtime never ran the script, picked the srcset image or read the object-URL image')
       }
 
       window.render = async ({ scale = 1, type = 'png', html = HTML, live = false, clip } = {}) => {

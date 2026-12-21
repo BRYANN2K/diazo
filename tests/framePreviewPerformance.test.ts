@@ -88,16 +88,25 @@ describe.skipIf(!findBrowserPath())('first zoom-out task measurement', () => {
       ph: string
       ts: number
       dur?: number
+      pid: number
       tid: number
-      args?: { name?: string }
     }
     const events = (JSON.parse(Buffer.from(traceBytes!).toString()) as { traceEvents: TraceEvent[] }).traceEvents
-    const main = events.find((event) => event.name === 'thread_name' && event.args?.name === 'CrRendererMain')!
-    const start = events.find((event) => event.name === 'zoom-start')!.ts
+    /* the trace records the whole shared browser: every renderer has a
+       CrRendererMain, listed in no set order, and the first one named was
+       another process about half the time (5 to 17 tasks where the page ran
+       thousands). The page's own main thread is where it marked the start. */
+    const mark = events.find((event) => event.name === 'zoom-start')!
+    const start = mark.ts
     const first = events.find((event) => event.name === 'preview-first-response')?.ts ?? start
     const tasks = events
       .filter(
-        (event) => event.tid === main.tid && event.ph === 'X' && event.name.endsWith('::RunTask') && event.ts >= start,
+        (event) =>
+          event.pid === mark.pid &&
+          event.tid === mark.tid &&
+          event.ph === 'X' &&
+          event.name.endsWith('::RunTask') &&
+          event.ts >= start,
       )
       .map((event) => ({ at: event.ts, ms: event.dur! / 1000 }))
     expect(tasks.length).toBeGreaterThan(0)
