@@ -75,6 +75,8 @@ beforeEach(() => {
   )!.id
 })
 
+const said = (text: string) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' })
+
 /** A model that edits one frame and is done. Each brief it starts on is the
  *  resident at work. */
 function designer(before: Promise<void> = Promise.resolve()) {
@@ -143,7 +145,7 @@ describe('the resident and an outside card', () => {
     const left = queue('For Codex', { route: { to: 'outside', agent: 'Codex' } })
     const mine = queue('For anyone')
     await rested()
-    expect(stateOf(mine)).toBe('done')
+    expect(stateOf(mine)).toBe('needs_review')
     expect(stateOf(left)).toBe('queued')
     expect(runs.runForTask(left.id)?.route).toEqual({ to: 'outside', agent: 'Codex' })
     expect(worked.join()).toContain('For anyone')
@@ -253,7 +255,7 @@ describe('a route change and a claim that race', () => {
     expect(claim(card, 'Codex')).toHaveProperty('error')
     release()
     await rested()
-    expect(stateOf(card)).toBe('done')
+    expect(stateOf(card)).toBe('needs_review')
   })
 
   it('an outside claim beats a change to anyone still being metered, and its task is given back', async () => {
@@ -276,7 +278,7 @@ describe('a route change and a claim that race', () => {
     expect(mocks.consume).toHaveBeenCalledTimes(2)
     expect(mocks.giveBack).toHaveBeenCalledTimes(1)
     await rested()
-    expect(stateOf(card)).toBe('done')
+    expect(stateOf(card)).toBe('needs_review')
     expect(worked).toHaveLength(1)
   })
 })
@@ -318,8 +320,30 @@ describe('what a route costs', () => {
     expect(card.heldTask).toBeUndefined()
     const paid = queue('Hero', { heldTask: 'ann' })
     await rested()
-    expect(stateOf(paid)).toBe('done')
+    expect(stateOf(paid)).toBe('needs_review')
     expect(paid.heldTask).toBeUndefined()
+    expect(mocks.giveBack).not.toHaveBeenCalled()
+  })
+
+  it('an answered card goes on at its effort, on the task it already spent', async () => {
+    const effort = 'high'
+    const work = designer()
+    mocks.pickModel.mockResolvedValue({ ...work, effort, run: async () => said('Which page?') })
+    const card = queue('test', { heldTask: 'ann' })
+    await rested()
+    expect(runs.runForTask(card.id)).toMatchObject({ state: 'needs_input', effort })
+    expect(card.heldTask).toBeUndefined()
+    expect(await route(card, { to: 'outside' })).toMatchObject({ status: 409 })
+
+    mocks.pickModel.mockResolvedValue({ ...work, effort })
+    const { id } = runs.runForTask(card.id)!
+    actions.answerRun(id, { text: 'The pricing page' }, { name: 'Ann', userId: 'ann' })
+    expect(runs.getRun(id)).toMatchObject({ state: 'queued', effort })
+    await rested()
+    expect(runs.getRun(id)).toMatchObject({ state: 'needs_review', attempt: 1, effort })
+    expect(worked).toHaveLength(1)
+    expect(card.heldTask).toBeUndefined()
+    expect(mocks.consume).not.toHaveBeenCalled()
     expect(mocks.giveBack).not.toHaveBeenCalled()
   })
 

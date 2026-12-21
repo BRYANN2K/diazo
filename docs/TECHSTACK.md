@@ -506,6 +506,15 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
+- Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
+  migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
+  `needs_review` for a decision on each frame it wrote. A write names its execution
+  (`actor.runId`), and the first one to a frame files the state a revert puts back. Client:
+  `src/hooks/use-run-review.ts`, `RunQuestion`, `RunFrames`, `WaitingRuns`. Tests:
+  `runPipeline.test.ts` (the whole path on a real server and a stub model, a SIGKILL included),
+  `runAnswersHttp.test.ts`, `runCardQuestionHttp.test.ts`, `runReview.test.ts`,
+  `runReviewHttp.test.ts`, `runReviewMigration.test.ts`, `runWaiting.test.tsx`,
+  `runReviewBrowser.test.ts`.
 - The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
   key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Tests: `runList.test.ts`,
   `runListHttp.test.ts`.
@@ -516,7 +525,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `server/runResume.ts`): migration 0087 adds `runs.lease_until`, `lease_owner` and `claimed_by`
   and the `runs_queue_idx` index. One runner per process leases the runs it executes with a
   compare-and-set `UPDATE` (the oldest queued run first, `FOR UPDATE SKIP LOCKED`), renews them
-  every 15 s for 60 s and frees them when the run leaves `running`. It caps executions
+  every 15 s for 60 s (`DOOP_RUNNER_LEASE_MS`) and frees them when the run leaves `running`. It caps executions
   (`DOOP_RUNNER_CONCURRENCY`, default 2), ends a run past `DOOP_RUN_TIMEOUT_MS` (default 20 min)
   `failed`, and on `SIGTERM` stops claiming, waits `DOOP_RUNNER_GRACE_MS` (default 25 s), then ends
   its leases. A run whose lease ran out goes back to `queued` with `attempt + 1` and a note from

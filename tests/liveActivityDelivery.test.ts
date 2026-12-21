@@ -20,7 +20,7 @@ vi.mock('../server/db/index.ts', () => ({
   },
 }))
 vi.mock('../server/store.ts', () => ({ store: { getCanvas: rig.getCanvas, allCanvases: rig.allCanvases } }))
-vi.mock('../server/actions.ts', () => ({ getTasks: rig.getTasks }))
+vi.mock('../server/actions.ts', () => ({ tasksAtWork: rig.getTasks }))
 vi.mock('../server/access.ts', () => ({ hasDurableCanvasAccess: rig.allowed }))
 vi.mock('../server/apns.ts', () => ({ apnsConfigured: () => true, sendLiveActivityPush: vi.fn() }))
 import { deliverLiveActivities, liveActivitiesRouter, resetLiveActivityStarts } from '../server/liveActivities.ts'

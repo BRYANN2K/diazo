@@ -1,26 +1,38 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   isOpen,
+  isWorkOver,
+  openAsk,
   outsideAgent,
   runSteps,
   runText,
+  type ReviewDecision,
   type Run,
   type RunEvent,
+  type RunFrame,
+  type RunOutcome,
   type RunState,
   type RunStep,
 } from '../../shared/runs'
-import { useStore } from '../lib/store'
+import { canEditOpenCanvas, useStore } from '../lib/store'
+import { ApiError, api, errorMessage } from '../lib/api'
 import { syncRun } from '../lib/runSync'
 import { formatClock } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
+import { useRunReview } from '@/hooks/use-run-review'
+import { RunFrames } from './RunFrames'
+import { RunQuestion, type RunAnswer } from './RunQuestion'
+import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { CheckIcon } from './ui/icons'
 
 /* A run as it happens (shared/runs.ts): one line for where it stands, its
    steps as they start and end, the model's words as they stream, Stop while
-   it can still be stopped. Presentational: RunTimeline draws a run and its
-   events; LiveRunTimeline reads them from the store and catches up over REST.
+   it can still be stopped, then what it leaves the person: a question to
+   answer, the frames to keep or revert. Presentational: RunTimeline draws a
+   run and its events; LiveRunTimeline reads them from the store, catches up
+   over REST and sends the answers and decisions.
    Compact Abyss scale (13 / 12px), cyan for the agent at work only, no arrows. */
 
 /** Steps shown before the earlier ones fold into "n earlier". */
@@ -37,6 +49,12 @@ const STATE_LABEL = {
   failed: 'panels.runFailed',
   stopped: 'panels.runStopped',
 } as const satisfies Record<RunState, string>
+
+const OUTCOME_LABEL = {
+  kept: 'panels.runKeptAll',
+  reverted: 'panels.runRevertedAll',
+  mixed: 'panels.runMixed',
+} as const satisfies Record<RunOutcome, string>
 
 /** The state's mark: the agent's cyan only while it works. */
 function StateMark({ state }: { state: RunState }) {
@@ -86,14 +104,12 @@ function stoppedBy(events: readonly RunEvent[]): string | undefined {
   return undefined
 }
 
-/** The question the agent left the person, when it waits on one. */
-function openQuestion(events: readonly RunEvent[]): string | undefined {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i]!
-    if (event.type === 'answer') return undefined
-    if (event.type === 'question') return event.payload.text
-  }
-  return undefined
+/** The words before the question they end on: a run that asked in its last
+ *  words shows them once, as the question. */
+function wordsBefore(text: string, question: string): string {
+  let rest = text.trimEnd()
+  while (question && rest.endsWith(question)) rest = rest.slice(0, -question.length).trimEnd()
+  return rest
 }
 
 export interface RunTimelineProps {
@@ -105,16 +121,43 @@ export interface RunTimelineProps {
   onStop?: () => void
   /** the host already shows why the run failed (a task row's reason line) */
   hideError?: boolean
+  /** the host already shows the question (the agent's line in the chat) */
+  hideQuestion?: boolean
+  /** leave out the steps and the words: only where it stands and what it asks */
+  hideWork?: boolean
+  /** answers the question it waits on; absent for who cannot */
+  onAnswer?: (answer: RunAnswer) => Promise<void>
+  /** the frames it left, when it can be decided on or was */
+  frames?: readonly RunFrame[]
+  /** keeps or reverts one of them, or all those pending; absent for who cannot */
+  onDecide?: (decision: ReviewDecision, frameId?: string) => void
+  /** a decision is on its way */
+  deciding?: boolean
   /** the request's own line is drawn elsewhere (the chat bubble, the task row) */
   className?: string
 }
 
-export function RunTimeline({ run, events, now, onStop, hideError = false, className }: RunTimelineProps) {
+export function RunTimeline({
+  run,
+  events,
+  now,
+  onStop,
+  hideError = false,
+  hideQuestion = false,
+  hideWork = false,
+  onAnswer,
+  frames = [],
+  onDecide,
+  deciding = false,
+  className,
+}: RunTimelineProps) {
   const t = useT()
   const [allSteps, setAllSteps] = useState(false)
   const steps = useMemo(() => runSteps(events, run.state), [events, run.state])
-  const text = useMemo(() => runText(events), [events])
-  const question = run.state === 'needs_input' ? openQuestion(events) : undefined
+  const said = useMemo(() => runText(events), [events])
+  const ask = run.state === 'needs_input' ? openAsk(events) : undefined
+  const question = ask?.type === 'question' ? ask.payload : undefined
+  const text = question ? wordsBefore(said, question.text) : said
   const working = run.state === 'running'
   const shownSteps = allSteps ? steps : steps.slice(-STEPS_SHOWN)
   const folded = steps.length - shownSteps.length
@@ -128,6 +171,7 @@ export function RunTimeline({ run, events, now, onStop, hideError = false, class
     const by = stoppedBy(events)
     if (by) meta.push(t('panels.runStoppedBy', { name: by }))
   }
+  if (run.outcome) meta.push(t(OUTCOME_LABEL[run.outcome]))
   if (steps.length) meta.push(t('panels.runSteps', { count: steps.length }))
   if (run.startedAt) meta.push(formatClock((run.endedAt ?? now) - run.startedAt))
 
@@ -143,11 +187,11 @@ export function RunTimeline({ run, events, now, onStop, hideError = false, class
         </span>
         <span role="status" aria-live="polite" className="flex min-w-0 items-center gap-1.5 text-meta">
           <b className={cn('flex-none font-medium', working ? 'text-life-ink' : 'text-ink')}>
-            {t(STATE_LABEL[run.state])}
+            {t(ask?.type === 'plan' ? 'panels.runNeedsApproval' : STATE_LABEL[run.state])}
           </b>
           {meta.length > 0 && <span className="min-w-0 truncate text-ink-3 tabular-nums">{meta.join(' · ')}</span>}
         </span>
-        {onStop && (run.state === 'running' || run.state === 'queued') && (
+        {onStop && !isWorkOver(run.state) && (
           <Button
             variant="bare"
             size="sm"
@@ -164,7 +208,7 @@ export function RunTimeline({ run, events, now, onStop, hideError = false, class
           </Button>
         )}
       </div>
-      {steps.length > 0 && (
+      {!hideWork && steps.length > 0 && (
         <ol className="m-0 flex list-none flex-col p-0 pl-1">
           {folded > 0 && (
             <li className="flex h-5 items-center">
@@ -183,7 +227,7 @@ export function RunTimeline({ run, events, now, onStop, hideError = false, class
           ))}
         </ol>
       )}
-      {shownText && (
+      {!hideWork && shownText && (
         <p data-run-text="" className="m-0 min-w-0 pl-1 text-body break-words whitespace-pre-wrap text-ink-2">
           {shownText}
           {working && (
@@ -192,9 +236,19 @@ export function RunTimeline({ run, events, now, onStop, hideError = false, class
         </p>
       )}
       {question && (
-        <p data-run-question="" className="m-0 min-w-0 pl-1 text-body break-words text-ink">
-          {question}
-        </p>
+        <div className="min-w-0 pl-1">
+          <RunQuestion
+            key={question.id}
+            question={question}
+            hideText={hideQuestion}
+            {...(onAnswer ? { onAnswer } : {})}
+          />
+        </div>
+      )}
+      {frames.length > 0 && (
+        <div className="min-w-0 pl-1">
+          <RunFrames frames={frames} state={run.state} busy={deciding} {...(onDecide ? { onDecide } : {})} />
+        </div>
       )}
       {run.state === 'failed' && run.error && !hideError && (
         <p data-run-error="" className="m-0 line-clamp-3 min-w-0 pl-1 text-meta break-words text-danger">
@@ -224,33 +278,70 @@ function useNow(on: boolean): number {
   return now
 }
 
-/** A run from the store, its missing events read over REST once on mount. */
+/** A run from the store, its missing events read over REST once on mount. An
+ *  editor answers it and decides on its frames here. */
 export function LiveRunTimeline({
   runId,
   onStop,
-  hideError,
-  className,
-}: {
-  runId: string
-  onStop?: () => void
-  hideError?: boolean
-  className?: string
-}) {
+  ...shown
+}: { runId: string; onStop?: () => void } & Pick<
+  RunTimelineProps,
+  'hideError' | 'hideQuestion' | 'hideWork' | 'className'
+>) {
+  const t = useT()
+  const canEdit = useStore(canEditOpenCanvas)
   const run = useStore((s) => s.runs.find((r) => r.id === runId))
   const events = useStore((s) => s.runEvents[runId] ?? NO_EVENTS)
   const now = useNow(run?.state === 'running')
   useEffect(() => {
     void syncRun(runId)
   }, [runId])
+  const review = useRunReview(run, events)
   if (!run) return null
+
+  async function answer(given: RunAnswer) {
+    const s = useStore.getState()
+    try {
+      s.upsertRun((await api.answerRun(runId, given)).run)
+    } catch (err) {
+      const late = err instanceof ApiError && err.status === 409
+      s.pushNotice(late ? t('panels.runAnswerLate') : errorMessage(err, t('panels.runAnswerFailed')))
+      if (late) void syncRun(runId, { tail: true })
+    }
+  }
+
   return (
-    <RunTimeline
-      run={run}
-      events={events}
-      now={now}
-      {...(onStop && isOpen(run.state) ? { onStop } : {})}
-      {...(hideError ? { hideError } : {})}
-      {...(className ? { className } : {})}
-    />
+    <>
+      <RunTimeline
+        run={run}
+        events={events}
+        now={now}
+        frames={review.frames}
+        deciding={review.busy}
+        {...(onStop && isOpen(run.state) ? { onStop } : {})}
+        {...(canEdit ? { onAnswer: answer, onDecide: review.decide } : {})}
+        {...shown}
+      />
+      {review.failed && (
+        <p className="m-0 flex items-center gap-2 pl-1 text-meta text-ink-2">
+          {t('panels.runFramesFailed')}
+          <Button variant="bare" size="inline" className="text-meta text-ink" onClick={review.retry}>
+            {t('panels.chatRetry')}
+          </Button>
+        </p>
+      )}
+      <ConfirmDialog
+        open={review.conflict !== null}
+        onOpenChange={(open) => !open && review.dropConflict()}
+        title={t('panels.runConflictTitle')}
+        description={t('panels.runConflictDescription', { names: (review.conflict?.names ?? []).join(', ') })}
+        confirmLabel={t('panels.runConflictConfirm')}
+        destructive
+        onConfirm={() => {
+          review.dropConflict()
+          review.conflict?.force()
+        }}
+      />
+    </>
   )
 }

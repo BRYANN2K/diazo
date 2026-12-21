@@ -35,8 +35,9 @@ export interface RunTimeline {
 }
 
 export interface RollbackResult {
-  /** each restored frame and the state the rollback replaced (the undo copy) */
-  restored: { frame: Frame; replaced: Pick<Frame, 'html' | 'width' | 'height'> }[]
+  /** each restored frame and the state the rollback replaced (the undo copy),
+   *  with the version it was filed as */
+  restored: { frame: Frame; replaced: Pick<Frame, 'html' | 'width' | 'height'>; replacedVersionId?: string }[]
   /** frames the run created, as they were when the rollback removed them */
   deleted: Frame[]
 }
@@ -46,28 +47,46 @@ export interface RollbackConflict {
   conflicts: Pick<RunFrameChange, 'frameId' | 'name'>[]
 }
 
-/** The change one run made to one frame, from that frame's version rows. */
+/** What a run noted of its work on a frame as it wrote it (server/
+ *  runFrames.ts), rather than what the versions alone let one infer. */
+export interface NotedChange {
+  /** the ids its writes carry: one per execution that served it, and its own */
+  ids: readonly string[]
+  created: boolean
+  beforeVersionId?: string
+  afterVersionId?: string
+}
+
+/** The change one run made to one frame, from that frame's version rows and,
+ *  when the run kept one, its own note of the change. */
 export function frameChange(
-  runId: string,
+  run: string | NotedChange,
   frame: { id: string; name: string; exists: boolean },
   versions: readonly FrameVersionInfo[],
   runStartedAt?: number,
 ): RunFrameChange {
+  const noted = typeof run === 'string' ? undefined : run
+  const ids = new Set(typeof run === 'string' ? [run] : run.ids)
+  const isOwn = (v: FrameVersionInfo) => v.runId !== undefined && ids.has(v.runId)
   const ordered = [...versions].sort((a, b) => a.savedAt - b.savedAt)
-  const own = ordered.filter((v) => v.runId === runId)
-  const before = own[0]
+  const own = ordered.filter(isOwn)
+  const before = noted ? ordered.find((v) => v.id === noted.beforeVersionId) : own[0]
+  const others = ordered.filter((v) => !isOwn(v) && (!before || v.savedAt > before.savedAt))
   /* the run's own writes happen after it starts; a state someone else filed
      later than the run's last own row (or than the run's start, for a frame
      it created) is a write over its result */
   const after = Math.max(runStartedAt ?? 0, own.at(-1)?.savedAt ?? 0)
-  const later = ordered.find((v) => v.runId !== runId && v.savedAt >= after && (!before || v.savedAt > before.savedAt))
+  const later = others.find((v) => v.savedAt >= after)
+  const afterVersionId = noted?.afterVersionId ?? later?.id
   return {
     frameId: frame.id,
     name: frame.name,
     exists: frame.exists,
-    created: !before,
+    created: noted ? noted.created : !before,
     ...(before ? { beforeVersionId: before.id } : {}),
-    ...(later ? { afterVersionId: later.id } : {}),
-    editedSince: !!later,
+    ...(afterVersionId ? { afterVersionId } : {}),
+    /* with a note of where the run began, an edit made between two of its own
+       writes counts too: going back would lose it */
+    editedSince: noted ? others.length > 0 : !!later,
   }
 }

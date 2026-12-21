@@ -215,7 +215,7 @@ describe('removing a reference', () => {
     const message = postPlanWithRefs([libraryRef()])
     expect(actions.removeChatPlanReference(message.id, 0, 'nope')).toBeUndefined()
     expect(actions.removeChatPlanReference(message.id, 5, libraryRef().libraryId)).toBeUndefined()
-    actions.cancelChatPlan(message.id)
+    actions.cancelChatPlan(message.id, 'Ann')
     expect(actions.removeChatPlanReference(message.id, 0, libraryRef().libraryId)).toBeUndefined()
   })
 

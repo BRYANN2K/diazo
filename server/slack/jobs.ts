@@ -389,9 +389,12 @@ async function processSession(session: Session) {
     if (session.status === 'running' && session.canvasId && session.taskId) {
       const card = actions.getTasks(session.canvasId).find((task) => task.id === session.taskId)
       // The run's hour starts at dispatch: a request may queue behind the concurrency limit for longer.
+      /* the agent asked something: only the canvas can answer, so the thread is told and the card waits there */
+      const question = card && actions.cardQuestion(card)
       const finished =
         !!card?.failedAt ||
         !!card?.endedAt ||
+        !!question ||
         !store.getCanvas(session.canvasId) ||
         Date.now() - (card?.startedAt ?? session.updatedAt) > RUN_TIMEOUT_MS
       // The result carries the link itself, so a finished card never waits on the link update.
@@ -404,9 +407,13 @@ async function processSession(session: Session) {
         session = {
           ...session,
           status: success ? 'complete' : 'failed',
-          error: success ? null : 'The design did not finish. Open the canvas to inspect the work and retry in Diazo.',
+          error: success
+            ? null
+            : question
+              ? `Diazo has a question before it goes on: “${question}” Answer it on the canvas.`
+              : 'The design did not finish. Open the canvas to inspect the work and retry in Diazo.',
         }
-        if (!success && card && !card.failedAt && !card.endedAt) {
+        if (!success && !question && card && !card.failedAt && !card.endedAt) {
           actions.failCard(session.canvasId!, card.id, 'Slack design request timed out.')
         }
         const updated = await db

@@ -57,6 +57,8 @@ export interface RunnerOptions {
   maxResumes: number
   /** take queued runs from the database (a worker), rather than being told */
   claim?: boolean
+  /** how long a lease lasts without a heartbeat; the heartbeat and the queue
+   *  sweep follow it unless they are set */
   leaseMs?: number
   heartbeatMs?: number
   pollMs?: number
@@ -66,8 +68,10 @@ export interface RunnerOptions {
 
 /** How long a lease lasts without a heartbeat. */
 export const LEASE_MS = 60_000
-export const HEARTBEAT_MS = 15_000
-export const POLL_MS = 5_000
+/** The most time between two looks at the queue. */
+const POLL_MS = 5_000
+/** A lease is renewed this many times before it would run out. */
+const BEATS_PER_LEASE = 4
 
 /** A duration in words: "20 minutes", "1 minute", "45 seconds". */
 function durationWords(ms: number): string {
@@ -97,6 +101,8 @@ export class Runner {
   readonly cap: number
   private readonly options: RunnerOptions
   private readonly leaseMs: number
+  private readonly heartbeatMs: number
+  private readonly pollMs: number
   private readonly now: () => number
   private readonly log: (line: string) => void
   /** running executions: by canvas (a sweep) or `run:<id>` (a claimed run) */
@@ -121,6 +127,8 @@ export class Runner {
     this.owner = options.owner ?? runnerName('inline')
     this.cap = Math.max(1, options.cap)
     this.leaseMs = options.leaseMs ?? LEASE_MS
+    this.heartbeatMs = options.heartbeatMs ?? Math.max(1, Math.floor(this.leaseMs / BEATS_PER_LEASE))
+    this.pollMs = options.pollMs ?? Math.min(POLL_MS, this.heartbeatMs)
     this.now = options.now ?? Date.now
     this.log = options.log ?? ((line) => console.log(line))
     /* a held run that leaves `running` (settles, waits on a person, goes down
@@ -135,8 +143,8 @@ export class Runner {
   start(): this {
     if (this.startedAt) return this
     this.startedAt = this.now()
-    this.timers.push(setInterval(() => void this.heartbeat(), this.options.heartbeatMs ?? HEARTBEAT_MS))
-    this.timers.push(setInterval(() => void this.tick(false), this.options.pollMs ?? POLL_MS))
+    this.timers.push(setInterval(() => void this.heartbeat(), this.heartbeatMs))
+    this.timers.push(setInterval(() => void this.tick(false), this.pollMs))
     for (const timer of this.timers) timer.unref?.()
     void this.tick(true)
     return this

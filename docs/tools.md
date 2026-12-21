@@ -61,4 +61,6 @@ tests/toolRegistryAccess.test.ts`.
 - The speech, Blender, component and design-library tools: each is shared through its own module.
 - The tools the resident does with a different shape (`get_frame`, `get_frame_screenshot`,
   `get_component_preview`, `append_frame_html`), the resident-only tools, and the MCP-only ones. All
-  are listed in `tests/agentToolParity.test.ts`.
+  are listed in `tests/agentToolParity.test.ts`. The two that ask the person, `ask_in_chat` (an ask)
+  and `ask_question` (a card), share one input: `question`, `options`, `suggested`, `why`
+  ([runs.md](runs.md#questions-and-plans)).

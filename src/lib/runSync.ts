@@ -1,4 +1,4 @@
-import { isOpen, type Run, type RunEvent } from '../../shared/runs'
+import { isWorkOver, ROOM_REVIEWS_MAX, type Run, type RunEvent } from '../../shared/runs'
 import { api } from './api'
 import { useStore } from './store'
 import { missingAfter } from './runs'
@@ -48,12 +48,30 @@ export async function syncRun(runId: string, { tail = false } = {}): Promise<voi
   }
 }
 
-/** The room's `init`: the rows replace the client's, and every open run
- *  reads the events it is missing. */
-export function receiveRuns(runs: readonly Run[]) {
+/** Waiting runs asked for past what `init` carries: the list's own cap. */
+const BACKLOG_READ = 200
+
+/** The room's `init`: the rows replace the client's, and every run at work or
+ *  waiting on an answer reads the events it is missing; one waiting for its
+ *  review reads them when it is shown. */
+export function receiveRuns(canvasId: string, runs: readonly Run[]) {
   useStore.getState().setRuns([...runs])
   const held = useStore.getState().runEvents
-  for (const run of runs) if (isOpen(run.state) || held[run.id]) void syncRun(run.id, { tail: true })
+  for (const run of runs) if (!isWorkOver(run.state) || held[run.id]) void syncRun(run.id, { tail: true })
+  if (runs.filter((run) => run.state === 'needs_review').length >= ROOM_REVIEWS_MAX) void readBacklog(canvasId)
+}
+
+/** The reviews `init` left out, so none is out of reach. */
+async function readBacklog(canvasId: string) {
+  try {
+    const waiting = await api.listRunPage(canvasId, { filter: 'needs_me', limit: BACKLOG_READ })
+    const s = useStore.getState()
+    if (s.canvas?.id !== canvasId) return
+    const known = new Set(s.runs.map((run) => run.id))
+    for (const run of waiting.runs) if (!known.has(run.id)) s.upsertRun(run)
+  } catch (err) {
+    console.error('[runs] could not read the reviews waiting', canvasId, err)
+  }
 }
 
 /** A `run:event` from the room; a gap before it is read over REST. */

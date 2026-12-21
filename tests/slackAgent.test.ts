@@ -13,6 +13,8 @@ import { slackWebhookRouter, validSignature } from '../server/slack/webhook.ts'
 import { buildPrompt, plainText, titleFor } from '../server/slack/prompt.ts'
 import { store } from '../server/store.ts'
 import * as actions from '../server/actions.ts'
+import * as runLifecycle from '../server/runLifecycle.ts'
+import { runForTask, moveRun } from '../server/runs.ts'
 import { onFeedback } from '../server/resident.ts'
 import { pickModel } from '../server/agentModel.ts'
 import { consumeResidentTask } from '../server/allowance.ts'
@@ -530,6 +532,22 @@ describe('design jobs', () => {
     const result = sent.filter((request) => request.method === 'chat.postMessage').at(-1)!
     expect(String(result.body.text)).toContain('did not finish')
     expect(String(result.body.text)).toContain(`/c/${row.canvasId}`)
+  })
+
+  it('tells the thread what the card asks, and leaves the card waiting on the canvas', async () => {
+    await receiveRequest(mention())
+    await tickSlack()
+    const row = await session()
+    const run = runForTask(row.taskId!)!
+    moveRun(run.id, 'running')
+    runLifecycle.agentAsked([run.id], { type: 'question', payload: { id: 'q1', text: 'One page or two?' } })
+    actions.awaitCardAnswer(row.canvasId!, row.taskId!, 'Diazo')
+    await tickSlack()
+    expect(await session()).toMatchObject({ status: 'failed', reported: true })
+    const result = sent.filter((request) => request.method === 'chat.postMessage').at(-1)!
+    expect(String(result.body.text)).toContain('“One page or two?” Answer it on the canvas.')
+    expect(String(result.body.text)).toContain(`/c/${row.canvasId}`)
+    expect(runForTask(row.taskId!)?.state).toBe('needs_input')
   })
 
   it('limits concurrent dispatched jobs per installer', async () => {

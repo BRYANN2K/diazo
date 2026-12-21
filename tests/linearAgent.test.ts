@@ -18,6 +18,8 @@ import {
 import { linearWebhookRouter, validSignature } from '../server/linear/webhook.ts'
 import { store } from '../server/store.ts'
 import * as actions from '../server/actions.ts'
+import * as runLifecycle from '../server/runLifecycle.ts'
+import { runForTask, moveRun } from '../server/runs.ts'
 import { onFeedback } from '../server/resident.ts'
 import { pickModel } from '../server/agentModel.ts'
 import { consumeResidentTask } from '../server/allowance.ts'
@@ -224,6 +226,20 @@ describe('delegation jobs', () => {
     const before = sent.length
     await tickLinear()
     expect(sent).toHaveLength(before)
+  })
+
+  it('tells the issue what the card asks, and leaves the card waiting on the canvas', async () => {
+    await receiveSession(event())
+    await tickLinear()
+    const row = await session()
+    const run = runForTask(row.taskId!)!
+    moveRun(run.id, 'running')
+    runLifecycle.agentAsked([run.id], { type: 'question', payload: { id: 'q1', text: 'One page or two?' } })
+    actions.awaitCardAnswer(row.canvasId!, row.taskId!, 'Diazo')
+    await tickLinear()
+    expect(await session()).toMatchObject({ status: 'failed', reported: true })
+    expect(JSON.stringify(sent)).toContain('“One page or two?” Answer it on the canvas.')
+    expect(runForTask(row.taskId!)?.state).toBe('needs_input')
   })
 
   it('does not start work without a usable model', async () => {

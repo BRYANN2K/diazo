@@ -114,7 +114,12 @@ async function waitFor(check: () => boolean, ms = 8000) {
 
 describe('what a run cost', () => {
   it('is on every REST read for an editor and on none for a viewer', async () => {
-    const urls = [`/api/canvases/${canvasId}/runs`, '/api/runs/run_paid', `/api/canvases/${canvasId}/run-list?since=0`]
+    const urls = [
+      `/api/canvases/${canvasId}/runs`,
+      `/api/canvases/${canvasId}/run-list?since=0`,
+      '/api/runs/run_paid',
+      '/api/runs/run_paid/frames',
+    ]
     for (const url of urls) {
       expect(JSON.stringify(await read(owner, url)), url).toContain('"costUsd":0.38')
       const seen = JSON.stringify(await read(viewer, url))
