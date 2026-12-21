@@ -13,6 +13,7 @@ import {
   isRunState,
   isSettled,
   isWorkOver,
+  progressOf,
   ROOM_REVIEWS_MAX,
   transition,
   type Run,
@@ -24,6 +25,7 @@ import {
   type RunPage,
   type RunReviewDecisionPayload,
   type RunState,
+  type RunStepsPayload,
   type RunUsagePayload,
   type TransitionOptions,
 } from '../shared/runs.ts'
@@ -60,6 +62,8 @@ export const SEQ_MAX = 2_147_483_647
 /** How far back boot reloads the runs a person may still act on. */
 const HYDRATE_WINDOW_MS = 14 * 24 * 60 * 60_000
 const HYDRATE_LIMIT = 5_000
+/** The runs of one chat thread read back at most, the newest. */
+const THREAD_RUNS_MAX = 50
 
 interface Entry {
   run: Run
@@ -110,6 +114,8 @@ function toRow(run: Run): RunRow {
     endedAt: run.endedAt ?? null,
     taskId: run.taskId ?? null,
     chatMessageId: run.chatMessageId ?? null,
+    threadId: run.threadId ?? null,
+    progress: run.progress ?? null,
     agentRunId: run.agentRunId ?? null,
     route: run.route?.to ?? null,
     routeAgent: run.route?.agent ?? null,
@@ -143,6 +149,8 @@ export function fromRow(row: typeof runsTable.$inferSelect): Run {
     ...(row.endedAt !== null ? { endedAt: row.endedAt } : {}),
     ...(row.taskId ? { taskId: row.taskId } : {}),
     ...(row.chatMessageId ? { chatMessageId: row.chatMessageId } : {}),
+    ...(row.threadId ? { threadId: row.threadId } : {}),
+    ...(row.progress ? { progress: row.progress } : {}),
     ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}),
     ...(route ? { route } : {}),
     ...(isRunOutcome(row.outcome) ? { outcome: row.outcome } : {}),
@@ -223,6 +231,16 @@ export const runDeps = {
       .where(eq(runsTable.canvasId, canvasId))
       .orderBy(desc(runsTable.createdAt))
       .limit(limit)
+    return rows.map(fromRow)
+  },
+  loadThreadRuns: async (canvasId: string, threadId: string): Promise<Run[]> => {
+    if (!hasDb()) return []
+    const rows = await db
+      .select()
+      .from(runsTable)
+      .where(and(eq(runsTable.canvasId, canvasId), eq(runsTable.threadId, threadId)))
+      .orderBy(desc(runsTable.createdAt))
+      .limit(THREAD_RUNS_MAX)
     return rows.map(fromRow)
   },
   /** what boot reloads: every run not done, recent enough to act on */
@@ -346,6 +364,7 @@ export interface OpenRunInput {
   provider?: string
   taskId?: string
   chatMessageId?: string
+  threadId?: string
   /** a run opened by the agent picking work up starts running */
   running?: boolean
 }
@@ -374,6 +393,7 @@ export function openRun(input: OpenRunInput): Run {
     createdAt: now,
     ...(input.taskId ? { taskId: input.taskId } : {}),
     ...(input.chatMessageId ? { chatMessageId: input.chatMessageId } : {}),
+    ...(input.threadId ? { threadId: input.threadId } : {}),
   }
   const entry: Entry = { run, events: [], seq: 0, writes: Promise.resolve() }
   entries.set(run.id, entry)
@@ -483,6 +503,26 @@ export function setRunRoute(id: string, route: CardRoute | undefined) {
   publishRun(entry)
 }
 
+/** The agent said its steps, or moved to another: a `steps` event, and where
+ *  it is on the row, so a list shows it without reading events. */
+export function setSteps(id: string, payload: RunStepsPayload) {
+  const entry = entries.get(id)
+  const progress = progressOf(payload)
+  if (!entry || !progress || isWorkOver(entry.run.state)) return
+  push(entry, { type: 'steps', payload })
+  entry.run = { ...entry.run, progress }
+  publishRun(entry)
+}
+
+/** Frames the run is about before it touches any: they join the row's list. */
+export function addFrames(id: string, frameIds: readonly string[]) {
+  const entry = entries.get(id)
+  const fresh = frameIds.filter((frameId) => !entry?.run.frameIds.includes(frameId))
+  if (!entry || !fresh.length) return
+  entry.run = { ...entry.run, frameIds: [...entry.run.frameIds, ...new Set(fresh)] }
+  publishRun(entry)
+}
+
 /** One event of a run still at work. Once its work is over it takes no more:
  *  whatever its last tool call reports after a Stop is not part of its story.
  *  Only a person's decision on one of its frames (recordDecision) is. */
@@ -586,6 +626,15 @@ export async function listRuns(canvasId: string, limit = 50): Promise<Run[]> {
   return [...held, ...stored.filter((run) => !seen.has(run.id))]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, limit)
+}
+
+/** The runs of a chat thread, oldest first: its asks, and the cards its plans
+ *  queued. From the database but for the ones held here, which are newer. */
+export async function threadRuns(canvasId: string, threadId: string): Promise<Run[]> {
+  const held = [...entries.values()].map((entry) => entry.run).filter((run) => run.threadId === threadId)
+  const stored = await runDeps.loadThreadRuns(canvasId, threadId)
+  const newer = new Set(held.map((run) => run.id))
+  return [...stored.filter((run) => !newer.has(run.id)), ...held].sort((a, b) => a.createdAt - b.createdAt)
 }
 
 /** A run and its events after `after`, at most `limit` of them: what a

@@ -1,7 +1,7 @@
 # Glossary
 
 Plain definitions of the terms used in Diazo's code, UI, docs and specs. Read by contributors, agents and curious users.
-Status: current, updated 2026-12-20
+Status: current, updated 2026-12-21
 
 ## How to use this glossary
 
@@ -75,7 +75,7 @@ Code: `data-doop-variant`.
 
 ## Agents
 
-**Diazo Agent.** The built-in agent that works on the canvas when asked in the Chat tab or by `@diazo`. It plans first, then designs.
+**Diazo Agent.** The built-in agent that works on the canvas when asked in the Chat tab or by `@diazo`. It answers a question in words, draws a clear change at once, and proposes a plan for larger work.
 Code: `server/resident.ts` (the "resident agent"). Avoid: Doop Agent, assistant, bot.
 
 **Agent.** Any MCP client acting on the canvas as the person who connected it: Claude Code, Codex, Cursor, Devin, the Diazo Agent.
@@ -93,6 +93,15 @@ Code: `shared/cardRoute.ts`. Avoid: assignee.
 
 **Agent key.** A token from Settings → Agent keys that lets a headless agent or the CLI act as its owner.
 Code: `dpk_…`.
+
+**Ask.** One line sent to the Diazo Agent in the chat. It ends in words, a drawing to review, a plan card or a question.
+Code: `chat_messages`, kind `chat`. Avoid: prompt, query.
+
+**Context.** What a person points at in an ask: frames, one element, pages, and attached images, which land on the canvas as reference frames.
+Code: `shared/askContext.ts`. Avoid: mention, selection (for what is sent).
+
+**Step.** One of the two to six parts an agent says its work has, shown as "3 of 5". Said by the agent, never counted from what it does. A **timeline step** is a tool call.
+Code: `RunProgress`, `set_steps`. Avoid: phase, stage.
 
 **Task.** One request to the Diazo Agent, shown as a card, with its status and result.
 

@@ -1,4 +1,6 @@
 import { until, type Client } from './harness.ts'
+import type { StubTurn } from './stubModel.ts'
+import type { AskContextInput } from '../shared/askContext.ts'
 import type { FrameVersionInfo, AgentTask, Canvas, ChatMessage, Frame } from '../shared/types.ts'
 import type { Run, RunEvent, RunFrames, RunPage, RunState } from '../shared/runs.ts'
 
@@ -35,6 +37,15 @@ export const editFrame = (frameId: string, find: string, replace: string) => ({
   args: { frame_id: frameId, find, replace },
 })
 
+/** The chat turn's hand-over to the design loop. */
+export const startDesign = (brief: string, frameIds?: string[]) => ({
+  name: 'start_design',
+  args: { brief, ...(frameIds ? { frame_ids: frameIds } : {}) },
+})
+
+/** The turns of the chat loop, which reads and answers; the design loop's have no such tool. */
+export const isChatTurn = (turn: StubTurn) => turn.tools.includes('ask_in_chat')
+
 export const statesOf = (events: RunEvent[]) => events.flatMap((e) => (e.type === 'state' ? [e.payload.to] : []))
 
 export class RunBoard {
@@ -61,12 +72,17 @@ export class RunBoard {
     return (await (await this.client.post(`/api/canvases/${this.canvasId}/cards`, { title })).json()) as AgentTask
   }
 
-  say(text: string, threadId?: string): Promise<Response> {
-    return this.client.post(`/api/canvases/${this.canvasId}/chat`, { text, ...(threadId ? { threadId } : {}) })
+  /** `context`: what the line points at (shared/askContext.ts). */
+  say(text: string, threadId?: string, context?: AskContextInput): Promise<Response> {
+    return this.client.post(`/api/canvases/${this.canvasId}/chat`, {
+      text,
+      ...(threadId ? { threadId } : {}),
+      ...(context ? { context } : {}),
+    })
   }
 
-  async ask(text: string, threadId?: string): Promise<ChatMessage> {
-    return (await (await this.say(text, threadId)).json()) as ChatMessage
+  async ask(text: string, threadId?: string, context?: AskContextInput): Promise<ChatMessage> {
+    return (await (await this.say(text, threadId, context)).json()) as ChatMessage
   }
 
   async addFrame(name: string): Promise<Frame> {

@@ -1,8 +1,10 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { inject } from 'vitest'
 import WebSocket from 'ws'
 
@@ -14,6 +16,10 @@ import WebSocket from 'ws'
  */
 
 const ROOT = process.cwd() // vitest runs from the repo root
+
+/* tsx as a loader, not its command: the command runs the server in a child of
+   its own, and a test may only stop the process it started itself */
+const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href
 
 /** the last process started on each data directory, so a reboot can wait for it */
 const exits = new Map<string, Promise<void>>()
@@ -81,29 +87,25 @@ async function boot(env: Record<string, string>, reuseDir: string | undefined, t
   for (let attempt = 1; ; attempt++) {
     const port = fixed ? Number(fixed) : await freePort()
     const base = `http://localhost:${port}`
-    const proc: ChildProcess = spawn(
-      path.join(ROOT, 'node_modules', '.bin', 'tsx'),
-      [path.join(ROOT, 'server', 'index.ts')],
-      {
-        cwd: dataDir, // PGlite persists to <cwd>/data — isolated per run
-        env: {
-          ...process.env,
-          PORT: String(port),
-          NODE_ENV: undefined as unknown as string,
-          BETTER_AUTH_URL: base,
-          /* always the embedded PGlite in dataDir, never a DATABASE_URL
+    const proc: ChildProcess = spawn(process.execPath, ['--import', TSX, path.join(ROOT, 'server', 'index.ts')], {
+      cwd: dataDir, // PGlite persists to <cwd>/data — isolated per run
+      env: {
+        ...process.env,
+        PORT: String(port),
+        NODE_ENV: undefined as unknown as string,
+        BETTER_AUTH_URL: base,
+        /* always the embedded PGlite in dataDir, never a DATABASE_URL
              exported in the developer's shell */
-          DATABASE_URL: '',
-          /* never the live PostHog project: a key in a developer's shell or
+        DATABASE_URL: '',
+        /* never the live PostHog project: a key in a developer's shell or
              .env would turn every test signup into an account_created event,
              and the lifecycle-email workflows act on those */
-          POSTHOG_KEY: '',
-          VITE_POSTHOG_KEY: '',
-          ...env,
-        },
-        stdio: ['ignore', 'pipe', 'ignore'],
+        POSTHOG_KEY: '',
+        VITE_POSTHOG_KEY: '',
+        ...env,
       },
-    )
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
     const stopped = new Promise<void>((resolve) => proc.once('exit', () => resolve()))
     exits.set(dataDir, stopped)
     const bound = await waitForBind(proc, port)
@@ -133,10 +135,7 @@ async function boot(env: Record<string, string>, reuseDir: string | undefined, t
         if (!keepData) rmSync(dataDir, { recursive: true, force: true })
       },
       async crash() {
-        /* tsx runs the server in a child of its own and cannot relay a
-           SIGKILL: the server itself is what must die, and tsx follows */
-        const children = execFileSync('pgrep', ['-P', String(proc.pid)], { encoding: 'utf8' })
-        for (const pid of children.split('\n').filter(Boolean)) process.kill(Number(pid), 'SIGKILL')
+        proc.kill('SIGKILL')
         await stopped
       },
     }

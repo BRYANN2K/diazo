@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TOOLS, chatTools } from '../server/resident.ts'
 import { toTools as chatCompletionsTools } from '../server/chatCompletionsAgent.ts'
 import { toTools as responsesTools } from '../server/openaiAgent.ts'
+import { STEP_TOOLS } from '../server/runSteps.ts'
 import { SHARED_TOOL_NAMES } from '../server/tools/registry.ts'
 
 vi.mock('../server/db/persist.ts', () => ({ saveCanvas: () => {}, saveFrame: () => {}, saveActivity: () => {} }))
@@ -75,10 +76,10 @@ function problems(schema: unknown, path: string): string[] {
   return found
 }
 
-/** Every tool a resident run can be sent: the editing set, and the chat set with its optional tools. */
+/** Every tool a resident run can be sent: the editing set, the chat set with its optional tools, and the steps. */
 function residentTools(): Anthropic.Tool[] {
   const all = new Map<string, Anthropic.Tool>()
-  for (const tool of [...TOOLS, ...chatTools(true, true)]) all.set(tool.name, tool)
+  for (const tool of [...TOOLS, ...chatTools(true, true, true), ...STEP_TOOLS]) all.set(tool.name, tool)
   return [...all.values()]
 }
 

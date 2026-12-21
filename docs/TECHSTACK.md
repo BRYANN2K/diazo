@@ -506,6 +506,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
+- Asks (`shared/askContext.ts`, `server/askContext.ts`, `server/askImages.ts`,
+  `server/designWork.ts`, `server/runSteps.ts`, migration 0090: `chat_messages.context` and
+  `design`, `runs.thread_id` and `progress`): an ask carries what the person pointed at, and
+  `start_design` hands its run from the chat turn (`runChat`) to the design loop (`runAgent`), which
+  works on cards and asks alike through `DesignJob`. Tests: `askContext.test.ts`,
+  `askContextHttp.test.ts`, `askContextMigration.test.ts`, `askDesignHttp.test.ts`,
+  `askDesignStagesHttp.test.ts`, `chatActions.test.ts`; `tests/stubModel.ts` plays the model over
+  HTTP, as a person's own provider or as the server's tier.
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution

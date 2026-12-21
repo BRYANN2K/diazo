@@ -14,6 +14,8 @@ import {
   customType,
 } from 'drizzle-orm/pg-core'
 import { open, seal } from '../secretBox.ts'
+import type { AskContext, AskDesign } from '../../shared/askContext.ts'
+import type { RunProgress } from '../../shared/runs.ts'
 import type { CanvasGuide, CanvasPageInfo, ChatPlan, FrameApproval } from '../../shared/types.ts'
 import type { FrameLint } from '../../shared/slopRules.ts'
 import type { FrameChecks } from '../../shared/frameChecks.ts'
@@ -524,6 +526,10 @@ export const chatMessages = pgTable(
     fromUserId: text('from_user_id'),
     agent: boolean('agent').notNull().default(false),
     text: text('text').notNull(),
+    /** what the person pointed at with the line, by id and name (shared/askContext.ts) */
+    context: jsonb('context').$type<AskContext>(),
+    /** what an ask handed to the design run: set once it draws */
+    design: jsonb('design').$type<AskDesign>(),
     plan: jsonb('plan').$type<ChatPlan>(),
     at: bigint('at', { mode: 'number' }).notNull(),
     forAgent: boolean('for_agent').notNull().default(false),
@@ -1307,6 +1313,10 @@ export const runs = pgTable(
     taskId: text('task_id'),
     /** the chat ask this run answers (chat_messages.id) */
     chatMessageId: text('chat_message_id'),
+    /** the chat thread it belongs to (chat_messages.id of its first line) */
+    threadId: text('thread_id'),
+    /** the step it is on, for a run that said its steps */
+    progress: jsonb('progress').$type<RunProgress>(),
     /** the usage ledger row of its latest execution (agent_runs.id) */
     agentRunId: text('agent_run_id'),
     /** the queue (server/runQueue.ts): until when the holder's lease runs; 0 when free */
@@ -1337,7 +1347,7 @@ export const runEvents = pgTable(
     runId: text('run_id').notNull(),
     seq: integer('seq').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
-    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
+    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
   },
