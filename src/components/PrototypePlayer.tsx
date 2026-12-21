@@ -20,7 +20,7 @@ import {
 } from '../lib/prototypePlayer'
 import { prototypePath } from '../lib/prototype'
 import { IconButton } from './ui/icon-button'
-import { ChevronLeftIcon, HistoryIcon, HotspotIcon, NewWindowIcon, ScalingIcon, XIcon } from './ui/icons'
+import { ChevronLeftIcon, HotspotIcon, NewWindowIcon, ScalingIcon, SkipBackIcon, XIcon } from './ui/icons'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -509,7 +509,7 @@ export function PrototypePlayer({
           <ChevronLeftIcon size="rail" />
         </IconButton>
         <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoRestart')} onClick={restart}>
-          <HistoryIcon size="rail" />
+          <SkipBackIcon size="rail" />
         </IconButton>
         <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoHotspots')} onClick={flashHotspots}>
           <HotspotIcon size="rail" />

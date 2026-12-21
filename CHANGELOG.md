@@ -45,6 +45,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   the run itself. Every request is kept as a run (queued, working, waiting on
   you, done, failed or stopped) with its model, effort, tokens and cost, and a
   run cut off by a server restart now says so.
+- No glyph carries an arrow any more. Export and download show a disk, upload an
+  image or a file with a plus, reply a speech bubble, retry and reload an open
+  ring, sign out an open door, and restarting a prototype goes back to the start.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

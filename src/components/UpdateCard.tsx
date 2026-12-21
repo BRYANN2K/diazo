@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/ui/icon-button'
-import { DownloadIcon, XIcon } from '@/components/ui/icons'
+import { UpdateIcon, XIcon } from '@/components/ui/icons'
 import { type UpdateOffer, listenForUpdates, restartToUpdate } from '@/lib/desktopUpdate'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -72,7 +72,7 @@ export function UpdateCardView({ version, restarting = false, onRestart, onLater
     >
       <header className="flex items-center justify-between">
         <h2 id="update-card-title" className="flex items-center gap-2 text-body font-semibold text-ink">
-          <DownloadIcon size="rail" className="text-signal" aria-hidden />
+          <UpdateIcon size="rail" className="text-signal" aria-hidden />
           {t('shell.updateTitle')}
         </h2>
         <IconButton

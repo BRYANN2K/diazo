@@ -25,8 +25,9 @@
   `src/components/ui/**` and the `LEGACY_CHROME` list of unmigrated editor files are exempt), and
   `no-undef` for the plain JavaScript in `scripts/`, `ios/scripts/` and `public/` that no type
   check sees; it loads no type information. It also carries the no-arrow rule for all of `src`
-  (Abyss rule 4, no exemption list): `no-restricted-imports` bans lucide's arrow, move,
-  external-link, undo / redo and corner icons, and `no-restricted-syntax` bans arrow characters
+  (Abyss rule 4, no exemption list): `no-restricted-imports` bans every lucide glyph drawn
+  with an arrowhead or an arrow stroke (arrow, move, external-link, undo / redo, corner, download,
+  upload, share, reply, refresh, sync, log in / out…; the list is in abyss.md, rule 4), and `no-restricted-syntax` bans arrow characters
   (`← → ↗ ⇒ ➜`…, and `->`) in JSX text, attributes and expressions and in every string of
   `src/lib/i18n/**`. `tests/arrowLint.test.ts` pins both.
 - `react/set-state-in-effect` and `react/exhaustive-deps` are at `error` for `src/`. Reset state

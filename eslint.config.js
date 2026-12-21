@@ -117,15 +117,72 @@ const COMPONENT_LAYER_SELECTORS = [
    handed to JSX, or in a UI string of the i18n catalogues. */
 const ARROW_MESSAGE =
   'No arrows in the UI (Abyss rule 4, docs/design/abyss.md): say it in words, use a chevron for a disclosure, or drop it.'
-const ARROW_ICON_NAMES =
-  '^(Lucide)?(Arrow|(Circle|Square)Arrow|Move(Up|Down|Left|Right|Diagonal|Horizontal|Vertical)|ExternalLink|Undo|Redo|Corner(Up|Down)(Left|Right))'
+/* Every lucide glyph drawn with an arrowhead or an arrow stroke, checked
+   against its SVG, not its name (docs/design/abyss.md, rule 4). Families ban
+   every glyph whose name starts so; the exact names stop where a sibling has
+   no arrow (Share2 is the node graph, Maximize the four corners). */
+const ARROW_ICON_FAMILIES = [
+  '\\w*Arrow',
+  '\\w*Sync',
+  'Move',
+  'ExternalLink',
+  'Undo',
+  'Redo',
+  'Corner',
+  'Download',
+  'Upload',
+  'Reply',
+  'Refresh',
+  'Rotate',
+  'Repeat',
+  'Iteration',
+  'Trending',
+  'Navigation',
+  'Signpost',
+  '(Fold|Unfold)(Horizontal|Vertical)',
+  '(HardDrive|Cloud)(Download|Upload)',
+  '(File|Folder)(Input|Output|Down|Up)',
+  '(Image|Monitor|Book)(Down|Up)',
+]
+const ARROW_ICON_EXACT = [
+  'Share',
+  'MessageSquareShare',
+  'ScreenShare',
+  'History',
+  'Log(In|Out)',
+  'Import',
+  'ArchiveRestore',
+  'Scaling',
+  'Shuffle',
+  'ListRestart',
+  'List(End|Start)',
+  'Sort(Asc|Desc)',
+  'WrapText',
+  'TextWrap',
+  'Maximize2',
+  'Minimize2',
+  'Expand',
+  'Shrink',
+  'PictureInPicture',
+  'Replace(All)?',
+  'Merge',
+  'Split',
+  'Combine',
+  'Recycle',
+  'Forward',
+  'PhoneForwarded',
+  'Message(Square|Circle)Reply',
+  'Milestone',
+]
+const ARROW_ICON_NAMES = `^(Lucide)?((${ARROW_ICON_FAMILIES.join('|')})|(${ARROW_ICON_EXACT.join('|')})(Icon)?$)`
+/* the same glyphs by their deep-import file names (kebab case) */
+const ARROW_ICON_FILES =
+  '^lucide-react/(dist/esm/)?icons/(' +
+  '([a-z0-9-]*arrow|[a-z0-9-]*sync|move|external-link|undo|redo|corner-|download|upload|reply|refresh-|rotate-|repeat|iteration-|trending-|navigation|signpost|(fold|unfold)-(horizontal|vertical)|(hard-drive|cloud)-(download|upload)|(file|folder)-(input|output|down|up)|(image|monitor|book)-(down|up))' +
+  '|(share|message-square-share|screen-share|history|log-(in|out)|import|archive-restore|scaling|shuffle|list-restart|list-(end|start)|sort-(asc|desc)|wrap-text|text-wrap|maximize-2|minimize-2|expand|shrink|picture-in-picture|replace(-all)?|merge|split|combine|recycle|forward|phone-forwarded|message-(square|circle)-reply|milestone)(\\.m?js)?$)'
 const ARROW_IMPORT_PATTERNS = [
   { regex: '^lucide-react$', importNamePattern: ARROW_ICON_NAMES, message: ARROW_MESSAGE },
-  {
-    regex:
-      '^lucide-react/(dist/esm/)?icons/((circle-|square-)?arrow-|move-(up|down|left|right|diagonal|horizontal|vertical)|external-link|undo|redo|corner-(up|down)-)',
-    message: ARROW_MESSAGE,
-  },
+  { regex: ARROW_ICON_FILES, message: ARROW_MESSAGE },
 ]
 /* →, ↗, ←, ⟶ and their cousins, and the typed "->" */
 const ARROW_CHARS = '/[←→↖↗↘↙⇐⇒⇠⇢⟵⟶⟹➔➜]|->/'

@@ -64,7 +64,6 @@ import {
   Timer,
   Copy,
   CreditCard,
-  Download,
   Ellipsis,
   Plug,
   Eye,
@@ -84,7 +83,6 @@ import {
   Link2,
   Lock,
   LockOpen,
-  LogOut,
   Menu,
   Minus,
   MousePointer2,
@@ -109,20 +107,15 @@ import {
   Plus,
   Puzzle,
   RadioTower,
-  RefreshCw,
-  RotateCcw,
   Route,
-  Scaling,
   Search,
   Settings,
-  Share,
   Share2,
   SlidersHorizontal,
   AlignHorizontalSpaceAround,
   AlignVerticalSpaceAround,
   GapHorizontal,
   GapVertical,
-  WrapText,
   SquareDashed,
   Shield,
   Sparkles,
@@ -131,7 +124,6 @@ import {
   Sun,
   Trash2,
   Type,
-  Upload,
   Unlink,
   Unplug,
   User,
@@ -148,13 +140,18 @@ import {
   Ruler,
   Space,
   ZoomIn,
-  Reply,
   StepBack,
   StepForward,
   Keyboard,
   Info,
   FilePlus2,
   Images,
+  DoorOpen,
+  ImagePlus,
+  LoaderCircle,
+  Package,
+  Proportions,
+  Save,
 } from 'lucide-react'
 
 type SvgProps = Omit<SVGProps<SVGSVGElement>, 'ref'>
@@ -209,7 +206,26 @@ export const VerticalPaddingIcon = icon(AlignVerticalSpaceAround)
 export const ColumnGapIcon = icon(GapHorizontal)
 /** the space between rows (`row-gap`) */
 export const RowGapIcon = icon(GapVertical)
-export const WrapTextIcon = icon(WrapText)
+/** Flex wrap: a line running out and turning down onto the next one. Lucide's
+ *  wrap-text ends in an arrowhead; this one stops at the turn (Abyss rule 4). */
+export function WrapTextIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={ICON_STROKE}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      {...sized(props)}
+    >
+      <path d="M3 6h18" />
+      <path d="M3 12h15a3 3 0 0 1 0 6h-4" />
+      <path d="M3 18h6" />
+    </svg>
+  )
+}
 export const SquareDashedIcon = icon(SquareDashed)
 export const MoreHorizontalIcon = icon(Ellipsis)
 export const PlugIcon = icon(Plug)
@@ -306,12 +322,14 @@ export function GithubIcon(props: IconProps) {
     </svg>
   )
 }
-export const SyncIcon = icon(RefreshCw)
-export const ImportIcon = icon(Download)
+/** Reload: the open ring a reload turns through, which spins while it runs
+ *  (no arrowhead on it, Abyss rule 4). */
+export const ReloadIcon = icon(LoaderCircle)
 /** A page opened in its own window or tab (no arrow: Abyss rule 4). */
 export const NewWindowIcon = icon(AppWindow)
 export const PulseIcon = icon(Activity)
-export const ReplyIcon = icon(Reply)
+/** Reply to a message: a speech bubble, not the curved arrow (Abyss rule 4). */
+export const ReplyIcon = icon(MessageCircle)
 export const BellIcon = icon(Bell)
 export const SparkIcon = icon(Sparkles)
 /** the model duel: two models compared on one brief */
@@ -367,7 +385,8 @@ export const GearIcon = icon(Settings)
 export const ShieldIcon = icon(Shield)
 export const HelpIcon = icon(CircleHelp)
 export const KeyIcon = icon(Key)
-export const LogOutIcon = icon(LogOut)
+/** Log out: the open door, without the arrow leaving it (Abyss rule 4). */
+export const LogOutIcon = icon(DoorOpen)
 export const AttachmentIcon = icon(Paperclip)
 export const BrainIcon = icon(Brain)
 /** a shared workspace — the org's building */
@@ -376,7 +395,11 @@ export const CreditCardIcon = icon(CreditCard)
 export const LockIcon = icon(Lock)
 export const LockOpenIcon = icon(LockOpen)
 export const DesktopIcon = icon(Monitor)
-export const DownloadIcon = icon(Download)
+/** Save a file to disk: every export and download (no arrow into a tray,
+ *  Abyss rule 4). */
+export const SaveIcon = icon(Save)
+/** A new version of the app or the server, ready to install. */
+export const UpdateIcon = icon(Package)
 export const PuzzleIcon = icon(Puzzle)
 /* the theme switch: sun for light, moon for dark */
 export const SunIcon = icon(Sun)
@@ -388,8 +411,9 @@ export const BookOpenIcon = icon(BookOpen)
 /** Design libraries: the rail row and the gallery. */
 export const LibraryIcon = icon(Library)
 export const SlidersIcon = icon(SlidersHorizontal)
-/** How a prototype screen is scaled to the viewer (the player's scaling menu). */
-export const ScalingIcon = icon(Scaling)
+/** How a prototype screen is scaled to the viewer (the player's scaling menu):
+ *  a screen and a smaller one inside it, no resize arrow (Abyss rule 4). */
+export const ScalingIcon = icon(Proportions)
 export const PointerIcon = icon(MousePointer2)
 export const HandIcon = icon(Hand)
 export const ZoomInIcon = icon(ZoomIn)
@@ -407,9 +431,6 @@ export const WebIcon = icon(Globe)
 /** a live app broadcasting its screens — the design-sync import */
 export const RadioTowerIcon = icon(RadioTower)
 export const MinusIcon = icon(Minus)
-/** zoom to fit: the four corners of the viewport */
-/** sharing a canvas: the box with the arrow leaving it upward */
-export const ShareUpIcon = icon(Share)
 
 /* the signed-in home: its rail, suggestion chips and composer */
 /** a new workspace — a folder with a plus */
@@ -423,11 +444,9 @@ export const BlocksIcon = icon(Blocks)
 export const ComponentIcon = icon(LucideComponent)
 /** connect an agent: a plus in a ring */
 export const CirclePlusIcon = icon(CirclePlus)
-/** import: the arrow entering from above */
-export const UploadIcon = icon(Upload)
+/** add an image from disk: the picture with a plus (no upload arrow) */
+export const ImagePlusIcon = icon(ImagePlus)
 export const CalendarIcon = icon(Calendar)
-/** what changed: the clock turned back */
-export const HistoryIcon = icon(RotateCcw)
 /* prototypes: the editor's Prototype mode, a flow's start, the player's hotspot hint */
 export const PrototypeIcon = icon(MousePointerClick)
 /** the tool rail's mode switch: drawing and editing, or wiring up the flow */

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { Tooltip } from './ui/tooltip'
 import { Pressable } from './ui/pressable'
 import { IconButton } from './ui/icon-button'
-import { ChevronDownIcon, CopyIcon, ImageIcon, SyncIcon, WebIcon } from './ui/icons'
+import { ChevronDownIcon, CopyIcon, ImageIcon, ReloadIcon, WebIcon } from './ui/icons'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -89,7 +89,7 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
         </Tooltip>
         <DropdownMenuContent align="start" width="sm">
           <DropdownMenuItem disabled={!live} onSelect={reload}>
-            <SyncIcon width={14} height={14} className="text-ink-soft" />
+            <ReloadIcon width={14} height={14} className="text-ink-soft" />
             {t('stage.liveReload')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -135,7 +135,7 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
           onPointerDown={(e) => e.stopPropagation()}
           onClick={reload}
         >
-          <SyncIcon width={11} height={11} />
+          <ReloadIcon width={11} height={11} />
         </IconButton>
       </Tooltip>
     </span>

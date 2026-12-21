@@ -78,8 +78,9 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 - Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px (18px on the editor bar's tools), and
   nowhere else. No arrows in the UI (abyss.md, rule 4): no arrow icon in a button or link, no
   arrow character (`→`, `↗`, `->`…) in JSX or a catalogue string; chevrons for dropdowns, trees and
-  previous / next only. ESLint holds all of `src` to it (`no-restricted-imports` on lucide's arrow,
-  move, external-link, undo / redo and corner icons, `no-restricted-syntax` on the characters), with
+  previous / next only. ESLint holds all of `src` to it (`no-restricted-imports` on every lucide
+  glyph with an arrowhead or an arrow stroke, download, upload, share, reply and sync included,
+  `no-restricted-syntax` on the characters), with
   no exemption list; key symbols (`⌘ ⇧ ↵ ↑ ↓`) are not arrows. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
   in view fold to their icon first (`PanelIconTab compact`), then the open one, each keeping its
   label as the accessible name and in a `Tooltip`. One glyph per destination: Community is `WebIcon`,

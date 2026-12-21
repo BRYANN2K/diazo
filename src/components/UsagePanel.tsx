@@ -9,7 +9,7 @@ import { ListHint, ListItem, ListMeta, ListRow, ListSection, ListSummary, ListTi
 import { RunReplayModal } from './RunReplayModal'
 import { PanelBody } from './ui/panel'
 import { Button } from './ui/button'
-import { SyncIcon } from './ui/icons'
+import { ReloadIcon } from './ui/icons'
 import { modelNameForId } from '../../shared/agentRunner'
 
 /** The Usage tab of the agents panel: what every resident run on this canvas
@@ -53,7 +53,7 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
       <ListSection>
         {t('usage.totalRuns', { count: total.runs })}
         <Button variant="ghost" size="sm" onClick={() => setNonce((n) => n + 1)} aria-label={t('usage.refresh')}>
-          <SyncIcon />
+          <ReloadIcon />
         </Button>
       </ListSection>
       <ListItem>
