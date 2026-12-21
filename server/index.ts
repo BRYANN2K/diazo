@@ -74,6 +74,7 @@ import { BUILT_BODY_LIMIT, handleBuiltDelivery } from './builtRoutes.ts'
 import { compareFrameWithUrl, driftErrorMessage, getComparison, listComparisons } from './drift.ts'
 import { classifyDriftUrl } from '../shared/drift.ts'
 import { usageReport } from './agentRuns.ts'
+import { RUN_PAGE_MAX, canvasRuns, getRun, hydrateRuns, listRuns, readRun, wireRuns } from './runs.ts'
 import { RollbackConflictError, rollbackRun, runTimeline } from './runReplay.ts'
 import { DuelInputError, listDuels, pickDuel, startDuel, startMotionDuel } from './duels.ts'
 import { handleGeminiCloudMcp } from './geminiCloudMcp.ts'
@@ -281,6 +282,9 @@ await recoverSpeechJobs()
 await recoverBlenderOps()
 await hydrateFonts() // before the first request: frame writes add the faces they use
 billing.reportBillingConfig()
+/* before the logs: a queued card's run must be found when it is picked up,
+   and the runs a restart cut off fail here as their cards do below */
+await hydrateRuns()
 actions.hydrateLogs(data)
 /* render jobs the restart orphaned are already marked failed by hydrate;
    the in-memory pool mirrors the table for the REST routes */
@@ -369,6 +373,9 @@ const GUEST_HIDDEN: ReadonlySet<ServerMessage['type']> = new Set([
   'skill',
   /* an agent's status line is its task's summary (setAgentStatus) */
   'status',
+  /* a run is a task or an ask with its steps and the model's words */
+  'run',
+  'run:event',
 ] satisfies ServerMessage['type'][])
 
 /** A presence as a guest sees it: without the status line, which carries
@@ -512,6 +519,7 @@ setInterval(() => {
 }, 5000)
 
 actions.wire(broadcast, agentTouch)
+wireRuns(broadcast)
 wireDevTasks(broadcast)
 /* a `queued` dev task's launch job lives in this process's memory — after a
    restart nothing can claim it, so it is failed like an expired one */
@@ -4184,6 +4192,53 @@ app.post('/api/chat/:messageId/retry', async (req, res) => {
   res.json(retried)
 })
 
+/* Stop an ask for the agent, waiting or mid-run (actions.stopChatAsk): its
+   run ends `stopped` and Retry asks again. Editors only, like a card's Stop. */
+app.post('/api/chat/:messageId/stop', (req, res) => {
+  const message = actions.findChatMessage(String(req.params.messageId))
+  if (!message?.forAgent) return res.status(404).json({ error: 'ask not found' })
+  if (!requireCanvas(req, res, message.canvasId, 'edit')) return
+  const stopped = actions.stopChatAsk(message.id, req.user!.name)
+  if (!stopped) return res.status(409).json({ error: 'ask is not waiting or running' })
+  res.json(stopped)
+})
+
+/* Runs (server/runs.ts, docs/runs.md): a card or an ask from queued to
+   settled, and its events. Read like the chat and the task list (anyone who
+   can view the canvas), stopped like a card (editors). */
+app.get('/api/canvases/:id/runs', async (req, res) => {
+  if (!requireCanvas(req, res, req.params.id, 'view')) return
+  const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50))
+  res.json(await listRuns(req.params.id, limit))
+})
+
+/* one run and a page of its events after `after` (a seq): a client that
+   (re)connects reads what it missed here, then follows the room */
+app.get('/api/runs/:runId', async (req, res) => {
+  const after = Math.max(0, Number(req.query.after) || 0)
+  const limit = Math.max(1, Math.min(RUN_PAGE_MAX, Number(req.query.limit) || RUN_PAGE_MAX))
+  const page = await readRun(String(req.params.runId), after, limit)
+  if (!page) return res.status(404).json({ error: 'run not found' })
+  if (!requireCanvas(req, res, page.run.canvasId, 'view')) return
+  res.json(page)
+})
+
+app.post('/api/runs/:runId/stop', (req, res) => {
+  const run = getRun(String(req.params.runId))
+  if (!run) return res.status(404).json({ error: 'run not found' })
+  if (!requireCanvas(req, res, run.canvasId, 'edit')) return
+  if (run.chatMessageId) {
+    if (!actions.stopChatAsk(run.chatMessageId, req.user!.name))
+      return res.status(409).json({ error: 'run is not waiting or running' })
+  } else if (run.taskId) {
+    const card = actions.stopCard(run.canvasId, run.taskId, req.user!.name)
+    if (!card) return res.status(404).json({ error: 'card not found' })
+  } else {
+    return res.status(409).json({ error: 'this run cannot be stopped' })
+  }
+  res.json(getRun(run.id) ?? run)
+})
+
 app.post('/api/comments/:id/resolve', (req, res) => {
   const found = actions.findComment(req.params.id)
   if (!found) return res.status(404).json({ error: 'comment not found' })
@@ -4854,6 +4909,7 @@ wss.on('connection', (ws, upgradeReq) => {
         comments: actions.getComments(msg.canvasId),
         reviews: actions.getReviews(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
+        runs: canvasRuns(msg.canvasId),
         decisions: actions.getDecisions(msg.canvasId),
         proposals: actions.getProposals(msg.canvasId),
         selfColor: presence.color,

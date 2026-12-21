@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-20
+Status: current, updated 2026-12-21
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -205,6 +205,14 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Usage meter** — every model transport reports its tokens, each resident run lands in an
   `agent_runs` ledger with its time and cost (the provider's figure, else a per-model price
   table), and a Usage tab shows the totals per run and per model. Agents call `get_usage`.
+- **Runs and live events** — every card, chat ask, review sweep, duel side and automation step
+  is a run (`runs`, `run_events`, migration 0086) with a state machine in `shared/runs.ts`
+  (queued, running, needs_input, needs_review, done, failed, stopped), its model, effort, tokens
+  and cost, and an ordered event list: state changes, tool steps, frames touched, plans,
+  questions, usage, errors and the model's text streamed in ~100 ms deltas by every transport.
+  The canvas room sends `run` and `run:event`; `GET /api/runs/:id?after=` pages the events by
+  seq for a client that joins mid-run; Stop is its own state. `RunTimeline` shows it in Ask and
+  in a task card's row. See [runs.md](runs.md).
 - **Run replay** — every frame version and activity line a resident run writes carries its run
   id: open a run from the Usage tab to see its timeline and each frame before and after, then roll
   the whole run back in one undo step (frames edited since need a confirmation).

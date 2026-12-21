@@ -297,3 +297,72 @@ describe('reasoning_content', () => {
     )
   })
 })
+
+/* A run following its text live (server/runs.ts) asks for a stream; the
+   chunks are put back together into the same turn the one-shot request
+   returns, and the words go out as they arrive. */
+describe('the streamed answer', () => {
+  const sse = (chunks: unknown[]) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder()
+          for (const chunk of chunks) controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`))
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+          controller.close()
+        },
+      }),
+    )
+
+  it('streams text, joins tool-call fragments by index, and keeps the usage', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      sse([
+        { model: 'deepseek-v4', choices: [{ delta: { reasoning_content: 'think' } }] },
+        { choices: [{ delta: { content: 'Reading ' } }] },
+        { choices: [{ delta: { content: 'the hero.' } }] },
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [{ index: 0, id: 'call_1', function: { name: 'get_frame', arguments: '{"frame' } }],
+              },
+            },
+          ],
+        },
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '_id":"f1"}' } }] } }] },
+        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+        { choices: [], usage: { prompt_tokens: 10, completion_tokens: 4 } },
+      ]),
+    )
+    const deltas: string[] = []
+    const result = await runChatCompletionsTurn(deepseekConfig('sk', 'deepseek-v4', false), {
+      system: 'sys',
+      tools: [TOOL],
+      messages: [{ role: 'user', content: 'hi' }],
+      maxTokens: 1000,
+      onText: (delta) => deltas.push(delta),
+    })
+    const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body)) as Record<string, unknown>
+    expect(body).toMatchObject({ stream: true, stream_options: { include_usage: true } })
+    expect(deltas).toEqual(['Reading ', 'the hero.'])
+    expect(result.stop_reason).toBe('tool_use')
+    expect(result.content).toEqual([
+      { type: 'thinking', thinking: 'think', signature: '' },
+      { type: 'text', text: 'Reading the hero.' },
+      { type: 'tool_use', id: 'call_1', name: 'get_frame', input: { frame_id: 'f1' } },
+    ])
+    expect(result.usage).toMatchObject({ model: 'deepseek-v4', inputTokens: 10, outputTokens: 4 })
+  })
+
+  it('asks a custom endpoint for one piece, as before', async () => {
+    const custom = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] })))
+    const result = await runChatCompletionsTurn(
+      { ...deepseekConfig('sk', 'm', false), fetch: custom },
+      { system: '', tools: [], messages: [], maxTokens: 10, onText: () => {} },
+    )
+    expect(JSON.parse(String((custom.mock.calls[0] as unknown as [string, RequestInit])[1].body))).not.toHaveProperty(
+      'stream',
+    )
+    expect(result.content).toEqual([{ type: 'text', text: 'ok' }])
+  })
+})

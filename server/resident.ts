@@ -112,10 +112,15 @@ import type {
   ChatPlanScreen,
   ElementComment,
   Frame,
+  TaskFeedback,
 } from '../shared/types.ts'
+import type { RunOwner } from '../shared/runs.ts'
 import { CHAT_HISTORY_LINES, chatThreadId, cleanChatPlan } from '../shared/chat.ts'
 import { findInCanvas } from './canvasFind.ts'
 import { startRun } from './agentRuns.ts'
+import * as runs from './runs.ts'
+import * as runLifecycle from './runLifecycle.ts'
+import { RunTrace, toolCall } from './runTrace.ts'
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, MAX_CANVAS_NAME, MAX_PAGE_NAME, pageFrames, samePages } from '../shared/pages.ts'
 import { addPage, pageList, parsePageList, savePages, updateFrameMeta } from './pageTools.ts'
@@ -352,6 +357,13 @@ interface RunState {
   chatDone?: boolean
   /** a plan card already went out this run — a second call is refused */
   planProposed?: boolean
+}
+
+/** Who a review run is for: the person behind its first comment or feedback. */
+function reviewOwner(comments: readonly ElementComment[], feedback: readonly TaskFeedback[]): RunOwner {
+  const first = comments[0] ?? feedback[0]
+  if (!first) return { name: '' }
+  return { ...(first.fromUserId ? { userId: first.fromUserId } : {}), name: first.from }
 }
 
 /** the requester fields of a run, from the owners of everything it
@@ -626,8 +638,10 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       actions.failTaskFeedback(f.id, reason)
     for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
       actions.failComment(c.id, reason)
-    for (const c of actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter))
+    for (const c of actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)) {
+      runs.emit(runLifecycle.cardRun(canvasId, c).id, { type: 'error', payload: { reason, retryable: false } })
       actions.failCard(canvasId, c.id, reason)
+    }
     stalled.add(key)
     return 'no-model'
   }
@@ -653,6 +667,23 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
      cards — their delivery is findings, not frame edits */
   const repoCards = allCards.filter((c) => c.kind === 'sketch' || c.kind === 'design-system')
   const cards = allCards.filter((c) => !c.kind || c.kind === 'drift')
+  /* the runs this execution reports to (docs/runs.md): each card's, or for
+     comments and feedback alone, a review run opened as they are picked up */
+  const cardRunIds = cards.map((c) => runLifecycle.cardRun(canvasId, c).id)
+  const reviewRun =
+    cards.length === 0 && (claimed.length > 0 || comments.length > 0)
+      ? runs.openRun({
+          canvasId,
+          kind: 'review',
+          agent: role.name,
+          owner: reviewOwner(comments, claimed),
+          title: comments[0]?.text ?? claimed[0]?.text ?? 'Review',
+          frameIds: comments.flatMap((c) => (c.frameId ? [c.frameId] : [])),
+          running: true,
+        })
+      : undefined
+  const trace = new RunTrace(canvasId, () => [...cardRunIds, ...(reviewRun ? [reviewRun.id] : [])])
+  trace.attach(picked, meter.id)
   /* latched: Retry clears a stopped card's failure on this same object, and
      the old run, still letting go, must not take the retried card for its own */
   let stopped = false
@@ -1023,9 +1054,15 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
                 content: 'This task has been stopped.',
                 is_error: true,
               }
-            return execTool(block, canvasId, actor, runState)
+            return trace.step(
+              toolCall(block),
+              () => runState.mutatedFrames,
+              () => execTool(block, canvasId, actor, runState),
+            )
           },
         })
+        trace.turnEnded(result.text)
+        for (const usage of result.usage ?? []) trace.usage(usage)
         if (canceled()) return 'ran'
         finished = result.success
         crashed = !result.success
@@ -1055,6 +1092,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
                 tools: runTools,
                 messages,
                 signal: abort.signal,
+                onText: trace.onText,
               }),
             {
               isCanceled: canceled,
@@ -1068,6 +1106,8 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
             },
           )
           if (interruptedStatus !== undefined) actions.setAgentStatus(canvasId, actor, interruptedStatus)
+          trace.turnEnded(res.content)
+          trace.usage(res.usage)
 
           if (canceled()) return 'ran'
           if (res.stop_reason === 'refusal') {
@@ -1118,7 +1158,11 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
                   console.log(
                     `[resident] tool canvas=${canvasId} name=${block.name}${typeof target === 'string' ? ` frame=${target}` : ''}`,
                   )
-                  const result = await execTool(block, canvasId, actor, runState)
+                  const result = await trace.step(
+                    toolCall(block),
+                    () => runState.mutatedFrames,
+                    () => execTool(block, canvasId, actor, runState),
+                  )
                   if (block.name === 'import_webpage' && result.is_error && !runState.blockedWebsiteAccess) {
                     importFailureInBatch =
                       'The website import failed. Correct the tool error and retry the import before making design changes.'
@@ -1254,6 +1298,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       settleComments(canvasId, comments, actor, { ok: true, summary }, runState)
       /* a card moves to the next agent in its pipeline, or finishes here */
       for (const c of cards) actions.advanceCard(canvasId, c.id, actor)
+      if (reviewRun) runs.moveRun(reviewRun.id, 'done')
     } else {
       let reason: string
       if (staleAccount) {
@@ -1277,17 +1322,24 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       } else {
         reason = `${role.name} changed a frame but could not verify it. Retry when you are ready.`
       }
+      /* a dead account or a blocked site will fail the same way on Retry */
+      trace.error(reason, !staleAccount && !unavailableModel && !blockedWebsiteAccess)
       for (const f of claimed) actions.failTaskFeedback(f.id, reason)
       settleComments(canvasId, comments, actor, { ok: false, reason }, runState)
       for (const c of cards) {
         actions.failCard(canvasId, c.id, reason)
       }
+      if (reviewRun) runs.moveRun(reviewRun.id, 'failed', { error: reason })
     }
   } finally {
+    trace.text.flush()
+    /* a review run the loop left open (a stop, a throw) settles with it */
+    if (reviewRun && runs.getRun(reviewRun.id)?.state === 'running')
+      runs.moveRun(reviewRun.id, delivered ? 'done' : 'failed', delivered ? {} : { error: 'The run did not finish.' })
     /* `stopped` as latched before the run settled its cards: completing or
        failing them sets endedAt / failedAt too, which canceled() would now
        read as a stop */
-    void meter.finish(delivered ? 'done' : stopped ? 'stopped' : 'failed')
+    void meter.finish(delivered ? 'done' : stopped ? 'stopped' : 'failed').then((record) => trace.cost(record.costUsd))
     checks.delete(stopCheck)
     if (checks.size === 0) stopChecks.delete(canvasId)
     clearInterval(heartbeat)
@@ -1672,7 +1724,10 @@ async function runChat(
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
       'The Diazo Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
-    for (const m of asks) actions.failChatAsk(m.id, reason)
+    for (const m of asks) {
+      runs.emit(runLifecycle.chatRun(m).id, { type: 'error', payload: { reason, retryable: false } })
+      actions.failChatAsk(m.id, reason)
+    }
     stalled.add(key)
     return 'no-model'
   }
@@ -1682,6 +1737,9 @@ async function runChat(
   }
   const meter = startRun(picked, { canvasId, kind: 'chat', agent: role.name })
   const model = meter.model
+  const askRunIds = asks.map((m) => runLifecycle.chatRun(m).id)
+  const trace = new RunTrace(canvasId, () => askRunIds)
+  trace.attach(picked, meter.id)
   const canvas = store.getCanvas(canvasId)
   const repoUserId = payer || canvas?.ownerId
   const repoLink = repoUserId ? await linkFor(repoUserId, canvasId).catch(() => undefined) : undefined
@@ -1710,6 +1768,14 @@ async function runChat(
   }
   const heartbeat = setInterval(() => actions.heartbeatAgent(canvasId, actor), 15_000)
   const abort = new AbortController()
+  /* every ask of the run was stopped (stopChatAsk): the run lets go of its
+     model call and settles nothing */
+  const canceled = () => asks.every((m) => m.failedAt)
+  const stopCheck = () => {
+    if (canceled()) abort.abort()
+  }
+  const checks = stopChecks.get(canvasId) ?? new Set()
+  stopChecks.set(canvasId, checks.add(stopCheck))
   const messages: Anthropic.MessageParam[] = []
   let finished = false
   let crashed = false
@@ -1808,14 +1874,23 @@ async function runChat(
         system: system.map((block) => block.text).join('\n\n'),
         tools: runTools,
         maxTurns: CHAT_MAX_TURNS,
+        isCanceled: canceled,
         signal: abort.signal,
-        execute: (block) => execChatTool(block, canvasId, actor, runState),
+        execute: (block) =>
+          trace.step(
+            toolCall(block),
+            () => runState.mutatedFrames,
+            () => execChatTool(block, canvasId, actor, runState),
+          ),
       })
+      trace.turnEnded(result.text)
+      for (const usage of result.usage ?? []) trace.usage(usage)
       finished = result.success
       crashed = !result.success
       if (result.text) messages.push({ role: 'assistant', content: [{ type: 'text', text: result.text }] })
     } else {
       for (let turn = 0; turn < CHAT_MAX_TURNS; turn++) {
+        if (canceled()) break
         if (runState.chatDone) {
           finished = true
           break
@@ -1828,15 +1903,19 @@ async function runChat(
               tools: runTools,
               messages,
               signal: abort.signal,
+              onText: trace.onText,
             }),
           {
-            isCanceled: () => false,
+            isCanceled: canceled,
             onRetry: (attempt) => {
               console.warn(`[resident] chat model interrupted canvas=${canvasId} turn=${turn + 1} retry=${attempt}`)
               actions.setAgentStatus(canvasId, actor, `Model connection interrupted — reconnecting (${attempt}/2)…`)
             },
           },
         )
+        trace.turnEnded(res.content)
+        trace.usage(res.usage)
+        if (canceled()) break
         if (res.stop_reason === 'refusal') {
           actions.setAgentStatus(canvasId, actor, 'Could not take that ask')
           refused = true
@@ -1864,7 +1943,12 @@ async function runChat(
                 content: `Skipped ${block.name}. ${reason}`,
                 is_error: true,
               }),
-              execute: (block) => execChatTool(block, canvasId, actor, runState),
+              execute: (block) =>
+                trace.step(
+                  toolCall(block),
+                  () => runState.mutatedFrames,
+                  () => execChatTool(block, canvasId, actor, runState),
+                ),
             },
           )
           messages.push({ role: 'user', content: results })
@@ -1875,14 +1959,25 @@ async function runChat(
       }
     }
   } catch (err) {
-    crashed = true
-    console.error('[resident] chat run errored', err)
-    actions.setAgentStatus(canvasId, actor, 'Hit a snag — waiting for a retry')
+    /* a stopped ask's run aborts its model call: not a crash */
+    if (!canceled()) {
+      crashed = true
+      console.error('[resident] chat run errored', err)
+      actions.setAgentStatus(canvasId, actor, 'Hit a snag — waiting for a retry')
+    }
   } finally {
+    trace.text.flush()
+    checks.delete(stopCheck)
+    if (checks.size === 0) stopChecks.delete(canvasId)
     clearInterval(heartbeat)
     actions.setAgentStatus(canvasId, actor, '')
   }
-  void meter.finish(finished ? 'done' : 'failed')
+  const stopped = canceled()
+  void meter.finish(stopped ? 'stopped' : finished ? 'done' : 'failed').then((record) => trace.cost(record.costUsd))
+  if (stopped) {
+    console.log(`[resident] chat run stopped canvas=${canvasId} agent=${role.name} turns=${turnsUsed}`)
+    return 'ran'
+  }
 
   console.log(
     `[resident] chat run end canvas=${canvasId} agent=${role.name} turns=${turnsUsed} finished=${finished} refused=${refused} crashed=${crashed} plan=${!!runState.planProposed}`,
@@ -1898,9 +1993,14 @@ async function runChat(
       : ''
   const posted = runState.chatPostedThreads ?? new Set()
   if (finished) {
+    /* a run that ended on a question waits on the person's answer in the
+       thread (runLifecycle.threadReplied) instead of settling done */
+    if (trace.asked) for (const id of askRunIds) runs.moveRun(id, 'needs_input')
     /* threads the agent already spoke in (a plan, a question) get no second
        message; the rest get the closing words */
     for (const m of asks) {
+      /* an ask stopped mid-run stays stopped */
+      if (m.failedAt) continue
       const root = chatThreadId(m)
       if (summary && !posted.has(root)) {
         postAgentChat(canvasId, actor, m, summary)
@@ -1914,7 +2014,9 @@ async function runChat(
       : crashed
         ? `${role.name} hit a snag before finishing. Retry when you are ready.`
         : `${role.name} ran out of turns before finishing. Retry when you are ready.`
+    trace.error(reason, true)
     for (const m of asks) {
+      if (m.failedAt) continue
       const root = chatThreadId(m)
       if (!posted.has(root)) {
         postAgentChat(canvasId, actor, m, reason)
