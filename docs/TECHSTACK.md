@@ -41,6 +41,12 @@ Status: current, updated 2026-12-21
   generated into `src/components/ui`.
 - `@anthropic-ai/sdk` 0.115.0 and `@modelcontextprotocol/sdk` 1.12.0 - power the built-in Diazo
   Agent and the MCP server that lets external agents (e.g. Claude Code) design on a canvas.
+- One tool registry (`server/tools/`, [tools.md](tools.md)): every canvas tool that MCP clients and
+  the built-in agent both call is defined once, with its zod input, annotations, access and handler.
+  `server/mcp.ts` registers it from there; `server/resident.ts` sends each model provider a schema
+  generated from the same zod (`zod-to-json-schema`, no `$ref`) and runs the same handler. Tests:
+  `agentToolParity.test.ts` (every MCP tool is in the registry or listed with a reason),
+  `toolProviderSchemas.test.ts`, `toolRegistryAccess.test.ts`.
 - Design inspiration (`server/inspiration.ts`, `search_inspiration` in MCP and the resident agent):
   One Page Love's API (`ONEPAGELOVE_API_KEY`; unset, the tool tells agents to brief without an
   exemplar). `/v1/search` resolves the query to taxonomy filters, `/v1/inspirations?status=live`
@@ -1010,8 +1016,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`checkedInput` in `server/resident.ts`): a wrong type, a missing parameter or a value past its
   bound is refused with what is wrong, null for an optional parameter counts as not given, and
   parameters the shape does not list are kept. The speech and Blender tools check their shared
-  shape in their own runners; the resident tools with a hand-written JSON Schema are not checked
-  (Diazo has no shared shape for them yet). Tests: `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
+  shape in their own runners, and the registry tools (`server/tools/`) theirs before the handler
+  runs; the resident-only tools with a hand-written JSON Schema are not checked. Tests:
+  `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
   tab, beside Tokens) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
   or a double-click on its name in that tab, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow); an instance's row is not renamed on its own. Stored in `components`
@@ -1150,8 +1157,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   and encodes with an allowlisted local `ffmpeg` (`__DOOP_MOTION_RENDER__`, capability
   `motion-render.json`); `src/blender.rs` spawns the disabled-by-default (`DOOP_BLENDER_BRIDGE`)
   allowlisted blender-mcp process and relays server-queued ops behind read/write/render grants.
-  MCP tools (`server/motionTools.ts`, parity in
-  `server/resident.ts`): `get_composition`, `set_composition`, `animate_storyboard`, `lint_motion`,
+  MCP tools (defined once in `server/tools/motion.ts` over `server/motionTools.ts`, for MCP and
+  the resident): `get_composition`, `set_composition`, `animate_storyboard`, `lint_motion`,
   `render_composition`. Phases 2 to 5 (`feat/motion-backend-next`): transitions, camera presets,
   text animators, `3d` clip sources with a scroll/pointer driver, `scene_media` (speed, cuts,
   beats, transcript, recipe, ducking, captions), `generate_video`, the speech engine

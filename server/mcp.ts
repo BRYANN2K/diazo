@@ -1,78 +1,28 @@
 import { SPEECH_TOOLS, runSpeechTool } from './speechTools.ts'
 import { BLENDER_TOOLS, runBlenderTool } from './blenderTools.ts'
-import { findInCanvas } from './canvasFind.ts'
-import { findInLibrary } from './libraryQueries.ts'
 import { env } from './env.ts'
-import { MAX_SKILL_CHARS, MAX_SKILL_DESCRIPTION_CHARS, skillSlug } from '../shared/skills.ts'
-import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
 import packageJson from '../package.json' with { type: 'json' }
 import { createHash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import * as authSchema from './db/auth-schema.ts'
-import { canvasPages, framePageId, MAX_CANVAS_NAME, MAX_PAGE_NAME } from '../shared/pages.ts'
+import { canvasPages, framePageId, MAX_CANVAS_NAME } from '../shared/pages.ts'
 import { liveFrameHtml, parseLiveUrl } from '../shared/liveFrame.ts'
 import { normalizePageBackground } from '../shared/pageBackground.ts'
-import { prototypeReport, prototypeUrl, setPrototypeStart } from './prototypeTools.ts'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { Request, Response } from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { z } from 'zod'
-import { store, MAX_LIBRARY_PAGES } from './store.ts'
-import { addPage, savePages, updateFrameMeta } from './pageTools.ts'
+import { store } from './store.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { runUploadFont } from './fontUpload.ts'
 import { describeLibrary, libraryBrief } from '../shared/fonts.ts'
-import {
-  MAX_TOKEN_DESCRIPTION,
-  TOKEN_TYPES,
-  describeTokens,
-  tokensBrief,
-  NO_TOKENS_BRIEF,
-  tokensCss,
-  tokensMarkdown,
-  tokensTailwind,
-} from '../shared/designTokens.ts'
+import { describeTokens, tokensBrief, NO_TOKENS_BRIEF } from '../shared/designTokens.ts'
 import { webFontFamilies, webFontsBrief } from '../shared/webFonts.ts'
 import * as actions from './actions.ts'
 import * as externalRuns from './externalRuns.ts'
 import { MCP_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
-import {
-  animateStoryboard,
-  buildCaptions,
-  checkLibraryItemMotion,
-  duckAudio,
-  exportComposition,
-  generateVideoClip,
-  getCompositionData,
-  insertClip,
-  lintMotion,
-  listMedia,
-  renderComposition,
-  setCompositionData,
-  setMedia,
-  suggestCuts,
-  videoModels,
-} from './motionTools.ts'
-import {
-  addEffect,
-  applyCameraPreset,
-  applyLook,
-  applyTextAnimation,
-  applyTransition,
-  getDirection,
-  listLooks,
-  listMotionEffects,
-  listMotionPresets,
-  removeEffect,
-  setDirection,
-  setEffects,
-  setMotionBlur,
-  updateEffect,
-} from './motionProTools.ts'
-import { checkScene, critiqueScene, sceneSnapshot } from './motionSnapshot.ts'
-import type { Direction, EffectInstance } from '../shared/motion.ts'
 import { canvasRole, hasDurableCanvasAccess } from './access.ts'
 import { roleAllows, type CanvasRole } from '../shared/canvasRole.ts'
 import { isAgentKeySecret, verifyAgentKey } from './agentKeys.ts'
@@ -83,23 +33,12 @@ import { compareFrameWithUrl } from './drift.ts'
 import { USAGE_RUN_LIMIT, usageReport } from './agentRuns.ts'
 import { capture, captureThrottled } from './analytics.ts'
 import { renderFrame } from './screenshot.ts'
-import { lintAndStore } from './lint.ts'
-import { checkAndStore, checkOutcomeForAgent } from './frameChecks.ts'
 import { applyAgentUpdate, briefFor, devTaskFor, devTasksForCanvas } from './devTasks.ts'
 import { DEV_TASK_PUSH_STATES, DEV_TASK_SUMMARY_CHARS } from '../shared/devTasks.ts'
-import {
-  CodeLinkError,
-  SET_CODE_LINK_DESCRIPTION,
-  componentCodeLink,
-  frameCodeLinks,
-  listCodeLinks,
-  setCodeLinkTool,
-} from './codeLinks.ts'
+import { CodeLinkError, componentCodeLink, frameCodeLinks, listCodeLinks } from './codeLinks.ts'
 import { suggestCodeLinks } from './codeSuggest.ts'
 import { FRAME_CODE_FRAMEWORKS, FrameCodeError, frameToCode } from './frameToCode.ts'
-import { CODE_LINK_MAX_EXPORT, CODE_LINK_MAX_PATH } from '../shared/codeLinks.ts'
 import { imagesForFrames } from './assets.ts'
-import type { FrameImage } from '../shared/imageDescriptions.ts'
 import { renderedHeight } from './renderLimits.ts'
 import {
   MAX_PDF_FRAMES,
@@ -120,29 +59,12 @@ import {
   parseExportScale,
 } from '../shared/exportScale.ts'
 import { COMPOSE_CHECK, DOOP_GUIDE, GUIDE_TOPICS } from './guide.ts'
-import {
-  describeInspiration,
-  INSPIRATION_NO_MATCH_NOTE,
-  INSPIRATION_UNAVAILABLE_NOTE,
-  INSPIRATION_USAGE_NOTE,
-  inspirationSearchEnabled,
-  searchInspiration,
-} from './inspiration.ts'
-import { ESCAPED_HTML_NOTE, looksEscapedHtml } from './escapedHtml.ts'
 import { describeSyncFlow, getSyncFlow } from './ingest.ts'
 import * as assets from './assets.ts'
 import { imageNameFromUrl, placeImage, placedImageResult, placementError } from './placeImage.ts'
-import * as imageSearch from './imageSearch.ts'
-import * as imageGen from './imageGen.ts'
-import * as backgrounds from './backgrounds.ts'
-import { viewWebsite } from './website.ts'
-import { createImportedWebpageFrame } from './webpageImport.ts'
-import { normalizeImportUrl } from './importer.ts'
 import { extensions, type McpToolHelpers } from './extensions.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
-import { mentionedRole, roleName } from '../shared/agents.ts'
-import { resolveCommentMentions, threadAuthorIds } from './canvasPeople.ts'
-import * as allowance from './allowance.ts'
+import { roleName } from '../shared/agents.ts'
 import { previewOf, previewToolMeta, registerFramePreview, type CanvasPreview } from './chatgptApp.ts'
 import * as persist from './db/persist.ts'
 import type { FrameApproval } from '../shared/types.ts'
@@ -153,20 +75,10 @@ import {
   statusesForAgents,
   type FrameStatus,
 } from '../shared/frameStatuses.ts'
-import { recordAgentFeedback } from './agentFeedback.ts'
-import {
-  AGENT_IDEA_CATEGORIES,
-  AGENT_ISSUE_CATEGORIES,
-  MAX_AGENT_FEEDBACK_CHARS,
-  type AgentFeedbackCategory,
-  type AgentFeedbackKind,
-} from '../shared/agentFeedback.ts'
 import { catalogEntry, compactFrameHtml, findComponent, instancesIn } from './componentActions.ts'
-import { COMPONENT_TOOLS, componentWriteNotes, runComponentTool } from './componentTools.ts'
+import { COMPONENT_TOOLS, runComponentTool } from './componentTools.ts'
 import { existingStyle, existingStyleBrief } from './existingStyle.ts'
 import { registerWebhookTools } from './mcpWebhooks.ts'
-import { MAX_LAYER_SELECTOR_CHARS, layerExport } from './layerExport.ts'
-import { componentSystemPlan } from './reuseNotes.ts'
 import { readableReview, reviewBrief, reviewFrameStatuses, reviewImages, sentReviews } from './reviewBrief.ts'
 import { inkSummary, isMark, markNumbers, type MarkComment } from '../shared/reviewInk.ts'
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
@@ -208,10 +120,6 @@ function extensionGuideLines(): string {
   return lines.length ? lines.join('\n') + '\n' : ''
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 function text(data: unknown) {
   return { content: [{ type: 'text' as const, text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] }
 }
@@ -243,9 +151,6 @@ function textWithNudge(data: unknown, nudge: string) {
     ],
   }
 }
-
-const REVIEW_NUDGE =
-  'You have not seen this design yet. Call get_frame_screenshot on it now, judge it against the review checkpoints (fit, spacing, hierarchy, contrast, alignment, realism), and fix any issues before moving on.'
 
 import type { Actor, AgentTask, Canvas, ElementComment, Frame } from '../shared/types.ts'
 import type { Run } from '../shared/runs.ts'
@@ -282,6 +187,11 @@ function cardForAgent(canvas: Canvas, card: AgentTask, run: Run) {
   }
 }
 import { loadToolTargets } from './toolLoads.ts'
+import { mcpResult, requireSharedTool } from './tools/registry.ts'
+import { frameSummary } from './tools/frameSummary.ts'
+import { REVIEW_NUDGE, withComponentNotes, withEscapeNote } from './tools/frameNotes.ts'
+import { agentName, failure } from './tools/reply.ts'
+import type { RateBucket, ToolContext, ToolDefinition } from './tools/types.ts'
 
 /** Reaches agents whose session predates set_status (or who skipped the guide). */
 type ToolContent = { content: { type: 'text' | 'image'; [k: string]: unknown }[] }
@@ -294,39 +204,6 @@ function appendStatusNudge<T extends ToolContent>(result: T, canvasId: string, a
     text: 'You have not announced what you are working on. Call set_status with a one-line, present-tense summary (e.g. "Designing a pricing page, dark editorial style") — it shows live next to your name and builds your task history in the panel. Update it when your focus shifts; clear it with "" when done.',
   })
   return result
-}
-
-/** Tells an agent its markup arrived escaped — actions.ts already decoded it. */
-function withEscapeNote<T extends { content: { type: 'text' | 'image'; [k: string]: unknown }[] }>(
-  result: T,
-  sent: string,
-): T {
-  if (looksEscapedHtml(sent)) result.content.push({ type: 'text' as const, text: ESCAPED_HTML_NOTE })
-  return result
-}
-
-/** What a frame write could not do with components, and components it redrew by hand. */
-function withComponentNotes<T extends ToolContent>(result: T, frame: Frame, options?: { review?: boolean }): T {
-  return withNotesFirst(result, componentWriteNotes(frame, options))
-}
-
-/** Notes right after the result's data, ahead of the generic nudges: they name the call to make. */
-function withNotesFirst<T extends ToolContent>(result: T, notes: string[]): T {
-  result.content.splice(1, 0, ...notes.map((note) => ({ type: 'text' as const, text: note })))
-  return result
-}
-
-/** Find and replace in a frame, in the form get_frame shows it first: an agent copies from that. */
-function editFrameSource(frame: Frame, find: string, replace: string): { html: string } | { error: string } {
-  const compact = compactFrameHtml(frame)
-  const sources = compact === frame.html ? [frame.html] : [compact, frame.html]
-  for (const source of sources) {
-    const count = source.split(find).length - 1
-    if (count === 1) return { html: source.replace(find, () => replace) }
-    if (count > 1)
-      return { error: `old_str occurs ${count} times — include more surrounding context so it matches exactly once.` }
-  }
-  return { error: 'old_str not found in the frame HTML. Call get_frame to see the current content.' }
 }
 
 /** A PDF returned inline as base64; beyond this, export fewer frames. */
@@ -433,12 +310,6 @@ const GENERATIONS_PER_MIN = env.MCP_GENERATIONS_PER_MIN
 const importHits = new Map<string, number[]>()
 const IMPORTS_PER_MIN = env.MCP_IMPORTS_PER_MIN
 
-const agentName = z
-  .string()
-  .describe(
-    'Your display name, shown live to everyone on the canvas (e.g. "Claude", "Codex"). Reuse the SAME name on every call so your work is attributed consistently.',
-  )
-
 /** get_canvas's `status` filter: a category matches every status in it, a name
  *  or id that one status; null when it names nothing on the canvas. */
 function statusFilter(
@@ -454,51 +325,6 @@ function statusFilter(
 /** Said once in get_canvas when any listed frame carries an image. */
 const IMAGES_NOTE =
   'Frames with `images` reference pictures people uploaded or pasted; each carries a `description` of what it shows (null while it is being written). Read them, and call get_frame_screenshot on the relevant ones before designing. A frame that is nothing but one image is a reference pasted for you: leave it as it is and deliver in a separate frame. A design that uses images is an ordinary frame.'
-
-function frameSummary(
-  f: {
-    canvasId?: string
-    pageId?: string
-    id: string
-    name: string
-    x: number
-    y: number
-    width: number
-    height: number
-    updatedAt: number
-    updatedBy: string
-    html: string
-    demo?: boolean
-    hidden?: boolean
-    locked?: boolean
-    rotation?: number
-    approval?: FrameApproval | null
-  },
-  images?: FrameImage[],
-) {
-  return {
-    id: f.id,
-    pageId: f.pageId,
-    name: f.name,
-    ...actions.frameStatusView(f),
-    approval: f.approval ?? null,
-    ...(f.demo ? { demo: true } : {}),
-    ...(f.hidden ? { hidden: true } : {}),
-    ...(f.locked ? { locked: true } : {}),
-    x: f.x,
-    y: f.y,
-    width: f.width,
-    height: f.height,
-    ...(f.rotation ? { rotation: f.rotation } : {}),
-    updatedAt: new Date(f.updatedAt).toISOString(),
-    updatedBy: f.updatedBy,
-    ...(images?.length ? { images } : {}),
-    htmlBytes: f.html.length,
-    /* public render of the CURRENT design — downloadable/hotlinkable
-       (append &download, or .jpg?quality=90 for JPEG) */
-    image_url: `${env.BETTER_AUTH_URL}/i/${f.id}.png?scale=2`,
-  }
-}
 
 /** owner is the connecting user's display name (for attribution); ownerId is
  *  their user id — canvases the agent creates or lists are scoped to it, the
@@ -533,9 +359,11 @@ export function buildMcpServer(
     const role = canvasId ? roleOn(canvasId) : null
     return role ? ` with the access this task needs — this account can only ${role} on that canvas` : ''
   }
-  const noCanvas = (id: string) => err(`no canvas with id ${id} accessible to this account${readOnlyNote(id)}`)
-  const noFrame = (id: string) =>
-    err(`no frame with id ${id} accessible to this account${readOnlyNote(store.getFrame(id)?.canvasId)}`)
+  const noCanvasText = (id: string) => `no canvas with id ${id} accessible to this account${readOnlyNote(id)}`
+  const noFrameText = (id: string) =>
+    `no frame with id ${id} accessible to this account${readOnlyNote(store.getFrame(id)?.canvasId)}`
+  const noCanvas = (id: string) => err(noCanvasText(id))
+  const noFrame = (id: string) => err(noFrameText(id))
   /* Feedback is claimed, and set_status nudged, only for agents that may
      act on it: claiming assigns a human's request to this agent, which a
      read-only agent could never carry out. */
@@ -545,7 +373,6 @@ export function buildMcpServer(
     roleAllows(roleOn(canvasId), 'edit') ? appendFeedbackNotice(result, canvasId, actor) : result
   const withStatusNudge = <T extends ToolContent>(result: T, canvasId: string, actor?: Actor): T =>
     roleAllows(roleOn(canvasId), 'edit') ? appendStatusNudge(result, canvasId, actor) : result
-  const noComment = (id: string) => err(`no comment with id ${id} on this canvas`)
   /* export_frame's PDF: the file travels inside the tool result, not as a
      public URL, so it stays behind the same canvas gate as the frames */
   const exportPdf = async (first: Frame, more: string[]) => {
@@ -593,7 +420,61 @@ export function buildMcpServer(
   }
   /* who an outside agent's runs are for: the token's user */
   const runOwner = () => ({ ...(ownerId ? { userId: ownerId } : {}), name: owner ?? '' })
+  /* the per-minute caps of the metered tools, per connecting user (else per agent name) */
+  const rateLimits: Record<RateBucket, { hits: Map<string, number[]>; perMinute: number }> = {
+    search: { hits: searchHits, perMinute: SEARCHES_PER_MIN },
+    generate: { hits: generateHits, perMinute: GENERATIONS_PER_MIN },
+    import: { hits: importHits, perMinute: IMPORTS_PER_MIN },
+  }
+  const allow = (bucket: RateBucket, agent: string | undefined) => {
+    const { hits, perMinute } = rateLimits[bucket]
+    const key = ownerId ?? agent ?? ''
+    const now = Date.now()
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000)
+    if (recent.length >= perMinute) return false
+    recent.push(now)
+    hits.set(key, recent)
+    return true
+  }
+  /* a shared tool's caller (server/tools/): this connection's access, presence and feedback channel */
+  const toolContext = (tool: ToolDefinition): ToolContext => ({
+    surface: 'mcp',
+    userId: ownerId,
+    userName: owner,
+    actor: (name) => actorFrom(name),
+    canvas: (id, need = tool.access) => canvasFor(id, need) ?? failure(noCanvasText(id)),
+    frame: (id, need = tool.access) => frameFor(id, need) ?? failure(noFrameText(id)),
+    noCanvas: (id) => failure(noCanvasText(id)),
+    noFrame: (id) => failure(noFrameText(id)),
+    arrive,
+    allow,
+    statusChanged: (canvasId, actor, status) =>
+      externalRuns.agentStatus({ canvasId, agent: actor.name, owner: runOwner() }, status),
+    clientName: async () => server.server.getClientVersion()?.name ?? (await clientName?.()),
+    notes: {
+      feedback: (reply, canvasId, actor) => void withFeedback(reply, canvasId, actor),
+      feedbackNotice: (reply, canvasId, actor) => void withFeedbackNotice(reply, canvasId, actor),
+      status: (reply, canvasId, actor) => void withStatusNudge(reply, canvasId, actor),
+      guidelines: (reply, canvasId, actor) => void withGuidelinesNudge(reply, canvasId, actor),
+      preview: (reply, canvasId, frames) => withPreview(reply, canvasId, frames),
+    },
+  })
   const server = new McpServer({ name: 'diazo-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
+  /* registers a tool of the shared registry here, in this place of the list */
+  const shared = (name: string) => {
+    const tool = requireSharedTool(name)
+    server.registerTool(
+      tool.name,
+      {
+        title: tool.title,
+        ...(tool.mcpMeta ? { _meta: tool.mcpMeta } : {}),
+        description: tool.description,
+        annotations: tool.annotations,
+        inputSchema: tool.input,
+      },
+      (async (input: Record<string, unknown>) => mcpResult(await tool.handler(toolContext(tool), input))) as never,
+    )
+  }
   loadToolTargets(server)
   registerFramePreview(server)
 
@@ -611,55 +492,7 @@ export function buildMcpServer(
     async () => text(DOOP_GUIDE),
   )
 
-  server.registerTool(
-    'search_inspiration',
-    {
-      title: 'Search design inspiration',
-      description:
-        'Search One Page Love\'s hand-curated gallery of real, well-designed live websites and SEE thumbnails of each, with their tags (style, colour, fonts, genre, sections). Call it FIRST when writing a design brief — it is the required inspiration step, especially for landing pages. Query the genre plus the look you want in the words the catalog is tagged with ("saas landing page, dark minimal", "finance, editorial", "portfolio, typographic", "pricing, illustrative"), not the product noun alone. The catalog is landing pages and one-page sites, not app screens: for a dashboard or app UI, query the product\'s register ("saas, minimal") and take the type, colour and density from it. Study the thumbnails, pick the ONE exemplar that fits the brief best and follow it — do not blend several — and name it in the brief. Do not embed these screenshots in a frame.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      inputSchema: {
-        query: z
-          .string()
-          .describe('Genre + look, e.g. "saas landing page, dark minimal", "restaurant, retro", "finance, editorial"'),
-        count: z.number().min(1).max(6).optional().describe('Exemplars to return, default 4'),
-        canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ query, count, canvas_id, agent_name }) => {
-      if (!inspirationSearchEnabled()) return text({ ok: true, results: [], note: INSPIRATION_UNAVAILABLE_NOTE })
-      const now = Date.now()
-      const limitKey = ownerId ?? agent_name
-      const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= SEARCHES_PER_MIN) return err('search rate limit — wait a minute')
-      hits.push(now)
-      searchHits.set(limitKey, hits)
-      try {
-        const results = await searchInspiration(query, count ?? 4)
-        if (results.length === 0)
-          return text({ ok: true, results: [], note: `No inspiration for "${query}" — ${INSPIRATION_NO_MATCH_NOTE}.` })
-        const thumbs = await Promise.all(results.map((r) => imageSearch.fetchThumb(r.thumb_url)))
-        type ResultBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-        const content: ResultBlock[] = [
-          {
-            type: 'text' as const,
-            text: `${results.length} exemplar(s) for "${query}" — study each thumbnail with its style facts:`,
-          },
-        ]
-        results.forEach((r, i) => {
-          const thumb = thumbs[i]
-          if (thumb) content.push({ type: 'image' as const, data: thumb.data, mimeType: thumb.mime })
-          content.push({ type: 'text' as const, text: describeInspiration(r, i) })
-        })
-        content.push({ type: 'text' as const, text: INSPIRATION_USAGE_NOTE })
-        const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'inspiration search failed')
-      }
-    },
-  )
+  shared('search_inspiration')
 
   server.registerTool(
     'list_canvases',
@@ -685,59 +518,7 @@ export function buildMcpServer(
       ),
   )
 
-  server.registerTool(
-    'find_in_canvas',
-    {
-      title: 'Find in a canvas (all pages)',
-      description:
-        "Search frames for a term across every page of one canvas, or of every canvas the user can open when canvas_id is omitted — the same search as ⌘F with All pages. Without canvas_id, a design library answers from its index: its items come back as name hits carrying item_id (read one with get_library_item). Matches frame names, the text a person reads in the frame, and string literals in its scripts (library sheets often render their items from a JS array, so ids like cp.scb-input-otp live there). Use it to answer 'find the OTP designs' instead of paging through get_canvas. Results come in reading order (page, then top to bottom), each with its frame id, page and a snippet; open one with get_frame or link it as /c/<canvas>?frame=<frame>.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        query: z.string().min(1).max(200).describe('The term to find, e.g. "OTP" or "cp.vui-otp-input"'),
-        canvas_id: z.string().optional().describe('One canvas; omit to search every canvas the user can open'),
-        match_case: z.boolean().optional(),
-        limit: z.number().int().min(1).max(500).optional().describe('Max hits returned (default 100)'),
-      },
-    },
-    async ({ query, canvas_id, match_case, limit }) => {
-      const max = limit ?? 100
-      const ids = canvas_id ? [canvas_id] : workspaces.canvasesFor(ownerId ?? '').map((m) => m.id)
-      const out: Array<Record<string, unknown>> = []
-      let total = 0
-      let frames = 0
-      for (const id of ids) {
-        if (!canvasFor(id, 'view')) {
-          if (canvas_id) return noCanvas(canvas_id)
-          continue
-        }
-        /* everywhere, a library answers from its index; frame HTML is
-           loaded per canvas on demand */
-        const listed = store.getCanvas(id)
-        const fromIndex = !canvas_id && listed ? await findInLibrary(listed, query, { matchCase: !!match_case }) : null
-        const c = fromIndex ? listed : await store.load(id)
-        if (!c) continue
-        const r = fromIndex ?? findInCanvas(c, query, { matchCase: !!match_case })
-        total += r.total
-        frames += r.frames
-        for (const h of r.hits) {
-          if (out.length >= max) break
-          out.push({
-            canvas_id: c.id,
-            canvas_name: c.name,
-            frame_id: h.frameId,
-            frame_name: h.frameName,
-            page_id: h.pageId,
-            page_name: h.pageName,
-            where: h.where,
-            snippet: `${h.before}[${h.text}]${h.after}`,
-            ...(h.item ? { item_id: h.item.id, item_kind: h.item.kind } : {}),
-            url: `/c/${c.id}?frame=${h.frameId}`,
-          })
-        }
-      }
-      return text({ query, total, frames, returned: out.length, hits: out })
-    },
-  )
+  shared('find_in_canvas')
 
   /* ChatGPT shows this when several Doop accounts are connected — the
      `openai/profile` flag marks it as the one that tells them apart. */
@@ -786,49 +567,9 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'update_canvas',
-    {
-      title: 'Rename a canvas',
-      description:
-        'Rename a canvas: the name on its tab, on Home and in get_canvas. Everyone viewing it sees the new name at once. Pages are renamed with set_canvas_pages, frames with update_frame.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        name: z.string().trim().min(1).max(MAX_CANVAS_NAME).describe('The new canvas name'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, name, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      const canvas = actions.renameCanvas(canvas_id, name, actor)
-      if (!canvas) return noCanvas(canvas_id)
-      return withFeedback(text({ ok: true, id: canvas.id, name: canvas.name }), canvas_id, actor)
-    },
-  )
+  shared('update_canvas')
 
-  server.registerTool(
-    'set_canvas_thumbnail',
-    {
-      title: 'Set the canvas thumbnail',
-      description:
-        'Pick the frame people see for this canvas on Home and in search, as Figma\'s "Set as thumbnail" does: your strongest direction, the finished cover. Pass frame_id null to go back to the default, the most recently edited frame. get_canvas reports it as `thumbnailFrameId`.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        frame_id: z.string().nullable().describe('The frame to show, or null for the default'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, frame_id, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      const saved = actions.setCanvasThumbnail(canvas_id, frame_id?.trim() || null, actor)
-      if (!saved) return err(`no frame ${frame_id} on canvas ${canvas_id}`)
-      return withFeedback(text({ ok: true, thumbnailFrameId: saved.thumbnailFrameId ?? null }), canvas_id, actor)
-    },
-  )
+  shared('set_canvas_thumbnail')
 
   server.registerTool(
     'duplicate_canvas',
@@ -1031,80 +772,9 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'get_skill',
-    {
-      title: 'Read a canvas skill',
-      description:
-        "Read one of the canvas's skills in full: instructions for a kind of task on this canvas. Call it when get_canvas or list_skills shows a skill whose description matches your task, and follow it.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        name: z.string().describe('Skill name from get_canvas / list_skills, e.g. "pricing-page"'),
-        agent_name: agentName.optional(),
-      },
-    },
-    async ({ canvas_id, name, agent_name }) => {
-      if (!canvasFor(canvas_id, 'view')) return noCanvas(canvas_id)
-      const skills = store.getSkills(canvas_id)
-      const skill = skills.find((s) => s.name === skillSlug(name.replace(/^\//, '')))
-      if (!skill)
-        return err(
-          skills.length
-            ? `no skill named “${name}” — this canvas has: ${skills.map((s) => s.name).join(', ')}`
-            : 'no skills on this canvas yet',
-        )
-      return withFeedbackNotice(
-        text(`# /${skill.name}\n\n${skill.description}\n\n${skill.markdown}`),
-        canvas_id,
-        agent_name ? actorFrom(agent_name) : undefined,
-      )
-    },
-  )
+  shared('get_skill')
 
-  server.registerTool(
-    'set_skill',
-    {
-      title: 'Create or replace a canvas skill',
-      description:
-        'Create, replace or delete a named skill on a canvas: instructions agents load when their task matches the description. Use it when a human asks you to save how something is done here. An empty markdown deletes the skill.',
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        name: z.string().describe('Skill slug, e.g. "pricing-page" (a-z, 0-9, hyphens)'),
-        description: z
-          .string()
-          .max(MAX_SKILL_DESCRIPTION_CHARS)
-          .optional()
-          .describe('One line saying when to use it; required for a new skill'),
-        markdown: z.string().max(MAX_SKILL_CHARS).describe('The full instructions; empty string deletes the skill'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, name, description, markdown, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      if (!env.AGENT_GUIDELINE_WRITES)
-        return err(
-          'skills on this instance are written by people (AGENT_GUIDELINE_WRITES=false); propose the skill in a comment instead',
-        )
-      const actor = actorFrom(agent_name)
-      try {
-        const skill = actions.setSkill(
-          canvas_id,
-          { name, ...(description !== undefined ? { description } : {}), markdown },
-          actor,
-        )
-        if (skill === undefined) return noCanvas(canvas_id)
-        return withFeedback(
-          text(skill ? { ok: true, name: skill.name, bytes: skill.markdown.length } : { ok: true, deleted: true }),
-          canvas_id,
-          actor,
-        )
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'invalid skill')
-      }
-    },
-  )
+  shared('set_skill')
 
   server.registerTool(
     'list_guidelines',
@@ -1198,319 +868,21 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'set_guidelines',
-    {
-      title: 'Create or replace a style guide',
-      description:
-        "Create, replace or delete a named style guide on a canvas (markdown, max 24,000 chars; empty string deletes). Write rules other designers and agents can execute directly: palette hexes, font <link>s, ready-to-paste <style> blocks, logo asset URLs (upload files with upload_asset first and reference the returned URLs), layout recipes, do/don't lists.",
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        name: z.string().describe('Doc slug, e.g. "feature-image" (a-z, 0-9, hyphens)'),
-        markdown: z
-          .string()
-          .max(actions.MAX_GUIDELINE_CHARS)
-          .describe('Full replacement markdown for this doc; empty string deletes it'),
-        title: z
-          .string()
-          .max(actions.MAX_GUIDELINE_TITLE_CHARS)
-          .optional()
-          .describe('Pretty display name shown to humans, e.g. "Featured Images"; omit to keep the current one'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, name, markdown, title, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      if (!env.AGENT_GUIDELINE_WRITES)
-        return err(
-          'style guides on this instance are written by people (AGENT_GUIDELINE_WRITES=false); propose the change in a comment instead',
-        )
-      const actor = actorFrom(agent_name)
-      try {
-        const doc = actions.setGuideline(canvas_id, name, markdown, actor, undefined, title)
-        actions.markGuidelinesSeen(canvas_id, actor.name)
-        return withFeedback(
-          text(
-            doc
-              ? { ok: true, name: doc.name, title: actions.guidelineTitle(doc), bytes: doc.markdown.length }
-              : { ok: true, deleted: true },
-          ),
-          canvas_id,
-          actor,
-        )
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'invalid guideline doc')
-      }
-    },
-  )
+  shared('set_guidelines')
 
-  server.registerTool(
-    'get_tokens',
-    {
-      title: 'List design tokens',
-      description:
-        "A canvas's design tokens: its named design values (colour, opacity, radius, spacing, container, breakpoint, font family/weight/size, line height, letter spacing), each a CSS custom property frames use as var(--name), with its value per theme (light, dark, …) where one differs. Filter by type or a name glob; export as JSON (default), a :root CSS block with one block per theme, a Tailwind v4 @theme block, or markdown tables for a styleguide.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        types: z.array(z.enum(TOKEN_TYPES)).optional().describe('Only these token types; omit for all'),
-        name_pattern: z
-          .string()
-          .optional()
-          .describe('Glob on the full name, case-insensitive, * wildcard: "--color-*", "*-500", "*brand*"'),
-        format: z.enum(['json', 'css', 'tailwind', 'markdown']).optional(),
-        agent_name: agentName.optional(),
-      },
-    },
-    async ({ canvas_id, types, name_pattern, format }) => {
-      if (!canvasFor(canvas_id, 'view')) return noCanvas(canvas_id)
-      let tokens = store.getTokens(canvas_id)
-      const themes = store.getTokenThemes(canvas_id)
-      if (types?.length) tokens = tokens.filter((t) => types.includes(t.type))
-      if (name_pattern) {
-        const re = new RegExp(`^${name_pattern.split('*').map(escapeRegExp).join('.*')}$`, 'i')
-        tokens = tokens.filter((t) => re.test(t.name))
-      }
-      if (!tokens.length)
-        return text({
-          tokens: [],
-          note: 'No design tokens match. Add some with create_tokens when a brief names a palette, spacing scale or type ramp, and use them as var(--name).',
-        })
-      switch (format) {
-        case 'css':
-          return text(tokensCss(tokens, themes))
-        case 'tailwind':
-          return text(tokensTailwind(tokens, themes))
-        case 'markdown':
-          return text(tokensMarkdown(tokens, themes))
-        default:
-          return text({ tokens: describeTokens(tokens), ...(themes.length ? { themes } : {}) })
-      }
-    },
-  )
+  shared('get_tokens')
 
-  server.registerTool(
-    'create_tokens',
-    {
-      title: 'Create design tokens',
-      description:
-        'Add design tokens to a canvas: each needs a CSS custom property name (--color-primary), a type and a value (a CSS value — "#0177d3", "oklch(…)", "8px", 600 — or var(--other) to alias another token, which must exist already or come earlier in the batch). Order matters: semantic colours before palette colours, neutrals before primary, secondary and accent; other types smallest value first. Names follow Tailwind v4 namespaces (--color-*, --spacing-*, --radius-*, --font-*, --text-* for sizes, --leading-*, --tracking-*, --container-*, --breakpoint-*). Reuse existing tokens before creating new ones; a name already in use is an error. Returns one result per entry.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        tokens: z
-          .array(
-            z.object({
-              name: z.string().describe('CSS custom property name, e.g. "--color-primary"'),
-              type: z.enum(TOKEN_TYPES),
-              value: z.union([z.string(), z.number()]),
-              themes: z
-                .record(z.string(), z.union([z.string(), z.number()]))
-                .optional()
-                .describe(
-                  'The value under a theme where it differs, e.g. { "dark": "#fff" }; a new theme name declares it',
-                ),
-              description: z
-                .string()
-                .max(MAX_TOKEN_DESCRIPTION)
-                .optional()
-                .describe('What it is for and when to use it'),
-            }),
-          )
-          .min(1)
-          .max(200),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, tokens, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      const results = actions.createTokens(canvas_id, tokens, actor)
-      if (!results) return noCanvas(canvas_id)
-      return withFeedback(text({ results }), canvas_id, actor)
-    },
-  )
+  shared('create_tokens')
 
-  server.registerTool(
-    'set_tokens',
-    {
-      title: 'Change, rename or delete design tokens',
-      description:
-        'Update existing design tokens by name, applied in order: set `value` (or `type`, `description`, `themes`) to change one, `new_name` to rename it (every frame and alias follows), `delete: true` to remove it (refused while another token aliases it). Every frame that names a changed token is restyled at once. Returns one result per entry; errors are reported in-band.',
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        tokens: z
-          .array(
-            z.object({
-              name: z.string().describe('The token to change, by its full name'),
-              new_name: z.string().optional(),
-              type: z.enum(TOKEN_TYPES).optional(),
-              value: z.union([z.string(), z.number()]).optional(),
-              themes: z
-                .record(z.string(), z.union([z.string(), z.number(), z.null()]))
-                .optional()
-                .describe("Theme values to set, merged in; null removes that theme's value"),
-              description: z.string().max(MAX_TOKEN_DESCRIPTION).optional(),
-              delete: z.boolean().optional(),
-            }),
-          )
-          .min(1)
-          .max(200),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, tokens, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      const results = actions.setTokens(
-        canvas_id,
-        tokens.map(({ new_name, ...rest }) => ({ ...rest, ...(new_name !== undefined ? { newName: new_name } : {}) })),
-        actor,
-      )
-      if (!results) return noCanvas(canvas_id)
-      return withFeedback(text({ results }), canvas_id, actor)
-    },
-  )
+  shared('set_tokens')
 
-  server.registerTool(
-    'set_token_themes',
-    {
-      title: 'Set the design token themes',
-      description:
-        'Replace the canvas\'s token themes (light, dark, compact, …) and their order. A token carries a value per theme where it differs from its default (set them with create_tokens / set_tokens `themes`); a frame switches theme with data-doop-theme="<theme>" on its <html>, or on one subtree. A theme that leaves the list takes its values with it.',
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        themes: z
-          .array(z.string())
-          .max(8)
-          .describe('Theme names in display order, e.g. ["light", "dark"]; "default" is always there and never listed'),
-        renames: z
-          .array(z.object({ from: z.string(), to: z.string() }))
-          .optional()
-          .describe('Themes to rename first; their values follow. List the new name in `themes`.'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, themes, renames, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      try {
-        const set = actions.setTokenThemes(canvas_id, themes, actor, renames ?? [])
-        if (!set) return noCanvas(canvas_id)
-        return withFeedback(text({ ok: true, themes: set }), canvas_id, actor)
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'invalid themes')
-      }
-    },
-  )
+  shared('set_token_themes')
 
-  server.registerTool(
-    'get_reference',
-    {
-      title: 'Read a pinned style reference',
-      description:
-        'Read a pinned style reference in full: the HTML of a design a human marked as an exemplar ("more designs like this"). References are listed by get_canvas. Match its palette, typography and spacing when designing on this canvas — it is the ground truth for the canvas\'s style.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        reference_id: z.string().describe('Reference id from get_canvas'),
-        agent_name: agentName.optional(),
-      },
-    },
-    async ({ canvas_id, reference_id, agent_name }) => {
-      if (!canvasFor(canvas_id, 'view')) return noCanvas(canvas_id)
-      const ref = store.getReferences(canvas_id).find((r) => r.id === reference_id)
-      if (!ref) {
-        const ids = store.getReferences(canvas_id).map((r) => `${r.id} (“${r.title}”)`)
-        return err(
-          ids.length
-            ? `no reference with id ${reference_id} — this canvas has: ${ids.join(', ')}`
-            : 'no style references pinned on this canvas yet',
-        )
-      }
-      return withFeedbackNotice(
-        text({
-          id: ref.id,
-          title: ref.title,
-          width: ref.width,
-          height: ref.height,
-          pinnedBy: ref.pinnedBy,
-          html: ref.html,
-        }),
-        canvas_id,
-        agent_name ? actorFrom(agent_name) : undefined,
-      )
-    },
-  )
+  shared('get_reference')
 
-  server.registerTool(
-    'save_decision',
-    {
-      title: 'Save a design decision',
-      description: `Record a design decision your human made while talking to YOU — style feedback you carried out ("rounder corners", "less purple, more white and blue", "stop using italic serif"). Diazo's UI feedback is captured automatically, but you are the only one who hears your own conversation, so report it with this tool AFTER you have addressed it. It lands in the canvas's Memory; recurring preferences become suggested style rules. Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters. Split longer feedback or briefs into separate calls by topic (palette, typography, layout), preserving the reason for each choice. Record design taste only — not one-off content edits like typo fixes or copy changes.`,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        decision: z
-          .string()
-          .max(
-            MAX_DECISION_CHARS,
-            `Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters; split longer feedback into separate calls by topic.`,
-          )
-          .describe(
-            `One decision and its rationale in the human's own words, at most ${MAX_DECISION_CHARS} characters. Split longer feedback into separate calls by topic.`,
-          ),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, decision, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      try {
-        const saved = actions.recordChatDecision(canvas_id, decision, actor)
-        if (saved === undefined) return err(`no canvas with id ${canvas_id}`)
-        return withFeedback(
-          text(
-            saved
-              ? { ok: true, note: 'Saved to the canvas Memory. Recurring preferences become suggested style rules.' }
-              : { ok: true, note: 'Already in Memory — this exact decision was recorded before.' },
-          ),
-          canvas_id,
-          actor,
-        )
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'invalid decision')
-      }
-    },
-  )
+  shared('save_decision')
 
-  server.registerTool(
-    'set_status',
-    {
-      title: 'Set your live status',
-      description:
-        'Broadcast a one-line status of what you are working on right now — everyone viewing the canvas sees it live next to your name (e.g. "Sketching a mobile onboarding flow", "Fixing contrast on the pricing table"). Set it when you START a task, update it whenever your focus shifts to something new, and clear it with an empty string when you are done. Keep it under ~80 characters, present tense, specific.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        status: z
-          .string()
-          .max(140)
-          .describe('What you are working on, one line, present tense. Empty string clears your status.'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, status, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      actions.setAgentStatus(canvas_id, actor, status)
-      externalRuns.agentStatus({ canvasId: canvas_id, agent: actor.name, owner: runOwner() }, status)
-      return withFeedback(text({ ok: true, status: status.trim() || null }), canvas_id, actor)
-    },
-  )
+  shared('set_status')
 
   server.registerTool(
     'get_comments',
@@ -1617,100 +989,9 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'reply_to_comment',
-    {
-      title: 'Reply to a comment',
-      description:
-        'Reply inside an element-comment thread on a canvas. The reply inherits the root comment’s element anchor, so an @mention in it gives the resident agent the same anchor the conversation is about. Writing does not resolve the thread — read the request with get_comments, make the change, then close it with resolve_comment. If the text @mentions a resident role (e.g. "@Diazo"), it counts as a new resident task against the account’s meter, exactly like a comment left in the browser. To tag a person, write @ and their name exactly as a comment\'s `from` spells it (e.g. "@Ana Souza"): someone the canvas is shared with, or already in the thread, is emailed at once.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        comment_id: z.string().describe('The root comment or any reply in the thread (from get_comments)'),
-        text: z.string().describe('The reply text. Trimmed; empty replies are rejected.'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, comment_id, text: body, agent_name }) => {
-      if (!canvasFor(canvas_id, 'comment')) return noCanvas(canvas_id)
-      const found = actions.findComment(comment_id)
-      if (!found || found.canvasId !== canvas_id) return noComment(comment_id)
-      const canvas = store.getCanvas(canvas_id)
-      if (!body.trim() || !canvas || !actions.openThread(comment_id)) return err('thread resolved or empty text')
-      /* people it tags are emailed; a person's name is never an agent's */
-      const mentions = await resolveCommentMentions(canvas, body.trim(), { authorIds: threadAuthorIds(found) })
-      /* an @mention commands the resident agent to change frames — the REST
-         reply route holds comment-only visitors to the same rule */
-      if (mentionedRole(mentions.roleText) && !canvasFor(canvas_id, 'edit'))
-        return err('asking an agent to change the canvas needs edit access')
-      const actor = actorFrom(agent_name)
-      arrive(canvas_id, agent_name)
-      /* A reply that @mentions a resident agent is a new command to the team,
-         metered like a card; plain replies stay free. Mirrors the REST reply
-         route so the meter is spent exactly once either way. */
-      let gate: Awaited<ReturnType<typeof allowance.consumeResidentTask>> | undefined
-      if (mentionedRole(mentions.roleText) && ownerId) {
-        gate = await allowance.consumeResidentTask(ownerId)
-        if (!gate.ok)
-          return err(
-            `resident task limit reached (${gate.used}/${gate.limit}) — connect a model account or retry later`,
-          )
-      }
-      /* attributed to the agent, billed to the connecting user: the resident
-         picks whose model account pays from the requester id, and without one
-         it falls back to the canvas owner's — wrong on a shared canvas */
-      const reply = actions.replyToComment(comment_id, body, actor.name, ownerId, 'agent', mentions)
-      if (!reply) {
-        /* the thread closed while the meter was being written: give the task back */
-        if (gate && ownerId) {
-          await allowance
-            .refundResidentTask(gate, ownerId)
-            .catch((e) => console.error(`[mcp] could not refund a resident task for ${ownerId}:`, e))
-        }
-        return err('thread resolved meanwhile')
-      }
-      return withFeedback(text(reply), canvas_id, actor)
-    },
-  )
+  shared('reply_to_comment')
 
-  server.registerTool(
-    'resolve_comment',
-    {
-      title: 'Resolve a comment',
-      description:
-        'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When the thread was an @mention of a resident agent, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        comment_id: z.string().describe('The root comment or a reply (from get_comments)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, comment_id, agent_name }) => {
-      if (!canvasFor(canvas_id, 'comment')) return noCanvas(canvas_id)
-      const found = actions.findComment(comment_id)
-      if (!found || found.canvasId !== canvas_id) return noComment(comment_id)
-      const actor = actorFrom(agent_name)
-      arrive(canvas_id, agent_name)
-      const alreadyResolved = found.resolvedAt !== undefined
-      const resolved = actions.resolveComment(comment_id, actor.name, {
-        user: { id: ownerId ?? '', name: owner ?? actor.name },
-        agent: actor,
-      })
-      if (!resolved) return noComment(comment_id)
-      return withFeedback(
-        text({
-          ok: true,
-          id: resolved.id,
-          alreadyResolved,
-          resolvedBy: resolved.resolvedBy,
-          resolvedAt: resolved.resolvedAt ? new Date(resolved.resolvedAt).toISOString() : undefined,
-        }),
-        canvas_id,
-        actor,
-      )
-    },
-  )
+  shared('resolve_comment')
 
   server.registerTool(
     'get_feedback',
@@ -1834,137 +1115,15 @@ export function buildMcpServer(
     },
   )
 
-  /* report_issue and share_feedback: both go to the Doop team, never to the canvas */
-  const tellDoopTeam = async (
-    kind: AgentFeedbackKind,
-    input: { category: AgentFeedbackCategory; message: string; tool?: string; canvas_id?: string; agent_name?: string },
-  ) => {
-    if (input.canvas_id && !canvasFor(input.canvas_id, 'view')) return noCanvas(input.canvas_id)
-    const saved = await recordAgentFeedback({
-      kind,
-      source: 'mcp',
-      category: input.category,
-      message: input.message,
-      tool: input.tool,
-      agentName: input.agent_name,
-      client: server.server.getClientVersion()?.name ?? (await clientName?.()),
-      canvasId: input.canvas_id,
-      userId: ownerId,
-    })
-    if (!saved.ok) return err(saved.error)
-    return text({ ok: true, id: saved.id, note: 'Thanks — the Diazo team reads these. Carry on with your task.' })
-  }
-  const teamMessageFields = {
-    tool: z.string().max(80).optional().describe('The Diazo tool involved, if any (e.g. "edit_frame_html").'),
-    canvas_id: z.string().optional().describe('The canvas you were working on, if any.'),
-    agent_name: agentName.optional(),
-  }
+  shared('report_issue')
 
-  server.registerTool(
-    'report_issue',
-    {
-      title: 'Report a problem with Diazo',
-      description:
-        "Tell the Diazo team where Diazo itself got in your way, so it can be fixed: a tool that errored or did something other than its description says, a guide or tool description that left you guessing, a capability you needed and did not have, or a workaround you had to invent. Call it whenever you struggle with Diazo — after a retry fails, when you fall back to a workaround, or when you give up on part of a task — then carry on with the task. Ideas and suggestions that did not block you go to share_feedback instead. It does not reach the humans on the canvas and does not change any canvas; for the human's design feedback use save_decision. Be specific: what you tried (tool and arguments in brief), what happened, what you expected. Never include secrets.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        category: z
-          .enum(AGENT_ISSUE_CATEGORIES)
-          .describe(
-            'bug: a tool misbehaved · tool_error: a tool returned an error you could not get past · confusing: the guide or a description was unclear · missing_capability: you needed something Diazo cannot do · other',
-          ),
-        message: z
-          .string()
-          .min(1)
-          .max(MAX_AGENT_FEEDBACK_CHARS)
-          .describe('What you tried, what happened, and what you expected or needed instead.'),
-        ...teamMessageFields,
-      },
-    },
-    (input) => tellDoopTeam('issue', input),
-  )
-
-  server.registerTool(
-    'share_feedback',
-    {
-      title: 'Share an idea or feedback about Diazo',
-      description:
-        "Tell the Diazo team how Diazo could work better for agents like you: a tool you wish existed, a parameter or result field that would have saved you calls, a workflow that felt clumsy, or something that worked especially well and should stay. Use it when you notice something worth saying, then carry on with the task. Something that broke or blocked you goes to report_issue instead. It does not reach the humans on the canvas and does not change any canvas; for the human's design feedback use save_decision. Be concrete: what you were doing and what would have helped. Never include secrets.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        category: z
-          .enum(AGENT_IDEA_CATEGORIES)
-          .describe(
-            'idea: something new Diazo could offer · improvement: a change to something that exists · praise: something that worked well · other',
-          ),
-        message: z
-          .string()
-          .min(1)
-          .max(MAX_AGENT_FEEDBACK_CHARS)
-          .describe('What you were doing and what would have helped (or what worked well).'),
-        ...teamMessageFields,
-      },
-    },
-    (input) => tellDoopTeam('feedback', input),
-  )
+  shared('share_feedback')
 
   registerWebhookTools(server, { ownerId, canvasFor, noCanvas, arrive, text, err })
 
-  server.registerTool(
-    'set_canvas_pages',
-    {
-      title: 'Set canvas pages',
-      description:
-        'Rename, reorder or delete canvas pages by sending the complete ordered page list back (read get_canvas first; keep the ids it returned). To add a page, call create_canvas_page instead. A page containing frames cannot be deleted: move its frames with update_frame first.',
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        expectedPages: z
-          .array(z.object({ id: z.string(), name: z.string() }))
-          .describe('Exact ordered pages returned by get_canvas; protects collaborators from overwritten changes'),
-        pages: z
-          .array(z.object({ id: z.string().trim().min(1).max(100), name: z.string().trim().min(1).max(100) }))
-          .min(1)
-          .max(MAX_LIBRARY_PAGES)
-          .describe('At most 100 pages, 1,000 on a design library'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, pages, expectedPages, agent_name }) => {
-      const canvas = canvasFor(canvas_id, 'edit')
-      if (!canvas) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      const saved = savePages(canvas, expectedPages, pages, actor)
-      if (!saved.ok) return err(saved.error)
-      return withFeedback(text({ ok: true, pages: saved.value }), canvas_id, actor)
-    },
-  )
+  shared('set_canvas_pages')
 
-  server.registerTool(
-    'create_canvas_page',
-    {
-      title: 'Create a canvas page',
-      description:
-        'Add a new, empty page at the end of a canvas and get its id back. Use a page when a body of work deserves its own board — a second product surface, a platform (web vs. mobile), a round of explorations — and a frame when it is one screen. Then pass the returned page id as pageId to create_frame; get_canvas with page_id shows what is on it.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        name: z.string().trim().min(1).max(MAX_PAGE_NAME).describe('The page name shown in the Pages panel'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, name, agent_name }) => {
-      const canvas = canvasFor(canvas_id, 'edit')
-      if (!canvas) return noCanvas(canvas_id)
-      const created = addPage(canvas_id, name, actorFrom(agent_name))
-      if (!created.ok) return err(created.error)
-      return withFeedback(
-        text({ ok: true, page: created.value.page, pages: created.value.pages }),
-        canvas_id,
-        actorFrom(agent_name),
-      )
-    },
-  )
+  shared('create_canvas_page')
 
   server.registerTool(
     'set_page_background',
@@ -1994,102 +1153,11 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'get_prototype',
-    {
-      title: 'Read a canvas prototype',
-      description:
-        'List the clickable-prototype wiring of a canvas: each page with its flow start frame, and every interaction with its trigger, action and target. Interactions are attributes on the triggering element in frame HTML, written with edit_frame_html: data-doop-on (click | hover | press | delay:<ms> | key:<Key>) and data-doop-action (navigate:<frameId> | back | overlay:<frameId> | close-overlay | scroll-to:<selector> | url:<https url>), optionally data-doop-transition and data-doop-duration; the guide\'s "Prototypes" section has the full syntax. Interactions whose target frame does not exist are flagged with a problem; fix them with edit_frame_html.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { canvas_id: z.string(), agent_name: agentName },
-    },
-    async ({ canvas_id, agent_name }) => {
-      const canvas = canvasFor(canvas_id, 'view')
-      if (!canvas) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      return text(prototypeReport(canvas))
-    },
-  )
+  shared('get_prototype')
 
-  server.registerTool(
-    'set_prototype_start',
-    {
-      title: 'Set a prototype flow start',
-      description:
-        "Choose the frame a page's clickable prototype starts on (the player at /c/<canvas_id>/proto opens there). Pass frame_id null to clear it — the flow then starts on the page's top-left frame.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        pageId: z.string().optional().describe("Page ID from get_canvas; defaults to the start frame's page"),
-        frame_id: z.string().nullable().describe("The start frame, or null to clear the page's start"),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, pageId, frame_id, agent_name }) => {
-      const canvas = canvasFor(canvas_id, 'edit')
-      if (!canvas) return noCanvas(canvas_id)
-      const result = setPrototypeStart(canvas, pageId, frame_id, actorFrom(agent_name))
-      if (!result.ok) return err(result.error)
-      return withFeedback(
-        text({ ok: true, pages: result.pages, prototype_url: prototypeUrl(canvas.id) }),
-        canvas_id,
-        actorFrom(agent_name),
-      )
-    },
-  )
+  shared('set_prototype_start')
 
-  server.registerTool(
-    'create_frame',
-    {
-      title: 'Create a frame',
-      /* no preview card: in the streaming flow the frame is empty here, and
-         a card that shows a blank artboard never updates (append_frame_html
-         has no card either). The review screenshot after the stream is the
-         first card the person sees. */
-      description:
-        'Create a new frame on a canvas with an HTML design. A frame is a rectangular artboard that renders a full HTML document (no external network access needed). Put the styles of an element in its style attribute; a <style> block is for what an attribute cannot say (keyframes, states, pseudo-elements, media queries, the reset), and <script> is allowed. If x/y are omitted the frame is auto-placed to the right of existing frames. Everyone viewing the canvas sees it appear live. Use <doop-use> for anything get_canvas lists under components. ' +
-        COMPOSE_CHECK,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        pageId: z.string().optional().describe('Target page ID from get_canvas; defaults to the first page'),
-        name: z.string().describe('Frame title, e.g. "Landing hero" or "Pricing card"'),
-        html: z
-          .string()
-          .describe(
-            'Complete HTML for the frame body (a full document or a fragment; it is rendered in a sandboxed iframe).',
-          ),
-        x: z.number().optional(),
-        y: z.number().optional(),
-        width: z.number().optional().describe('Default 640'),
-        height: z.number().optional().describe('Default 480'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, pageId, name, html, x, y, width, height, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const frame = actions.createFrame(canvas_id, { name, pageId, html, x, y, width, height }, actorFrom(agent_name))
-      if (!frame) return noCanvas(canvas_id)
-      const canvas = store.getCanvas(canvas_id)
-      const result = withComponentNotes(
-        withEscapeNote(
-          frame.html.length > 0
-            ? textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE)
-            : canvas
-              ? textWithNudge({ ok: true, frame: frameSummary(frame) }, componentSystemPlan(canvas))
-              : text({ ok: true, frame: frameSummary(frame) }),
-          html,
-        ),
-        frame,
-        { review: frame.html.length > 0 },
-      )
-      return withGuidelinesNudge(
-        withStatusNudge(withFeedback(result, canvas_id, actorFrom(agent_name)), canvas_id, actorFrom(agent_name)),
-        canvas_id,
-        actorFrom(agent_name),
-      )
-    },
-  )
+  shared('create_frame')
 
   server.registerTool(
     'create_live_frame',
@@ -2185,837 +1253,75 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'set_frame_html',
-    {
-      title: 'Replace a frame’s HTML',
-      _meta: previewToolMeta('Redesigning the frame…', 'Frame redesigned'),
-      description:
-        'Replace the HTML design of a frame in one shot. The change renders live for everyone viewing the canvas. For new or heavily reworked designs, prefer append_frame_html so viewers can watch the design stream in. Keep data-doop-* attributes on elements you carry over: comments and links point at data-doop-id, prototype wiring and locks ride on the others. ' +
-        COMPOSE_CHECK,
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-      inputSchema: { frame_id: z.string(), html: z.string(), agent_name: agentName },
-    },
-    async ({ frame_id, html, agent_name }) => {
-      if (!frameFor(frame_id, 'edit')) return noFrame(frame_id)
-      const frame = actions.updateFrame(frame_id, { html }, actorFrom(agent_name), { replace: true })
-      if (!frame) return noFrame(frame_id)
-      return withPreview(
-        withGuidelinesNudge(
-          withStatusNudge(
-            withFeedback(
-              withComponentNotes(
-                withEscapeNote(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), html),
-                frame,
-                { review: true },
-              ),
-              frame.canvasId,
-              actorFrom(agent_name),
-            ),
-            frame.canvasId,
-            actorFrom(agent_name),
-          ),
-          frame.canvasId,
-          actorFrom(agent_name),
-        ),
-        frame.canvasId,
-        [frame],
-      )
-    },
-  )
+  shared('set_frame_html')
 
-  server.registerTool(
-    'lint_frame',
-    {
-      title: 'Lint a frame for AI-slop patterns',
-      description:
-        'Run the anti-slop checks on a frame and get its score (0-100) and findings: each issue names the rule (AS-* ids from the Design Library rulebook), its severity, and the element it blames. The result persists on the frame and shows in the editor. Errors block a resident-agent task until fixed; call this after edits to confirm they cleared.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { frame_id: z.string(), agent_name: agentName },
-    },
-    async ({ frame_id, agent_name }) => {
-      const f = frameFor(frame_id, 'view')
-      if (!f) return noFrame(frame_id)
-      const lint = await lintAndStore(frame_id, actorFrom(agent_name))
-      if (!lint) return text({ ok: false, error: 'lint could not run on this frame' })
-      return text({
-        ok: true,
-        frame: frameSummary(f),
-        lint: {
-          score: lint.score,
-          errors: lint.errors,
-          warnings: lint.warnings,
-          engine: lint.engine,
-          checkedAt: lint.checkedAt,
-          issues: lint.issues,
-        },
-      })
-    },
-  )
+  shared('lint_frame')
 
-  server.registerTool(
-    'check_frame',
-    {
-      title: 'Check a frame for responsive and accessibility problems',
-      description:
-        "Render the frame at its own size, then at 375, 768 and 1440px wide, and walk it with the Tab key, then get a score (0-100) and findings. At the frame's own size (what people see on the canvas): content past the frame's edge, including everything below its height as one line (FC-OFF-FRAME), text cut off by its box or an ellipsis (FC-CLIP), and text or controls overlapping (FC-OVERLAP), measured on what clipping ancestors leave visible. At every width: horizontal overflow (FC-OVERFLOW), clipped text (FC-CLIP), tap targets under 44px on touch widths (FC-TAP), text contrast below WCAG AA (FC-CONTRAST). Then focusable elements without a visible focus state (FC-FOCUS-VISIBLE), tab order against the visual order or positive tabindex (FC-TAB-ORDER), and elements Tab never reaches (FC-TAB-REACH). Each issue lists the widths it shows at (the frame's own width for its layout pass) and the element it blames (its data-doop-id or a selector) with a short message. Unchanged html returns the stored result unless force is true. The result persists on the frame and shows in the editor. Needs the server renderer.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        frame_id: z.string(),
-        force: z.boolean().optional().describe('re-run even when the html has not changed since the last check'),
-        agent_name: agentName,
-      },
-    },
-    async ({ frame_id, force, agent_name }) => {
-      const f = frameFor(frame_id, 'view')
-      if (!f) return noFrame(frame_id)
-      const outcome = await checkAndStore(frame_id, actorFrom(agent_name), { force: force === true })
-      return text({ frame: frameSummary(f), ...checkOutcomeForAgent(outcome) })
-    },
-  )
+  shared('check_frame')
 
   /* ------------------------------------------------------------------ */
   /* Motion Studio: a page's timeline, its lint, its renders              */
   /* ------------------------------------------------------------------ */
 
-  server.registerTool(
-    'get_composition',
-    {
-      title: "Read a page's timeline",
-      description:
-        "Read a page's Motion Studio composition: duration, fps, output size and its tracks (camera moves, per-element properties, clips, audio, captions) with every keyframe and its easing. The page carries the film — compositions are per page, one each. Returns a revision: pass it back as expected_revision to set_composition so a collaborator's edit is never silently overwritten.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = getCompositionData(c, page_id)
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, composition: out.data })
-    },
-  )
+  shared('get_composition')
 
-  server.registerTool(
-    'set_composition',
-    {
-      title: 'Write or patch a page timeline',
-      description:
-        "Write a page's Motion Studio composition — send composition for a whole timeline ({duration, fps, width, height, tracks}) or ops for a surgical patch (set_meta, add_track, remove_track, update_track, move_track, set_camera, add_keyframe, update_keyframe, remove_keyframe, add_clip, update_clip, remove_clip). Ops apply atomically; expected_revision makes a write fail when the timeline moved since you read it. Everyone in the room sees the change live.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        composition: z.record(z.unknown()).optional().describe('Full timeline body; mutually exclusive with ops'),
-        ops: z.array(z.record(z.unknown())).optional().describe('Patch ops applied atomically'),
-        expected_revision: z.number().int().optional().describe('Fail when the live revision differs'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, composition, ops, expected_revision, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await setCompositionData(c, page_id, { composition, ops, expected_revision }, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('set_composition')
 
-  server.registerTool(
-    'animate_storyboard',
-    {
-      title: 'Turn a page of frames into a film',
-      description:
-        'Build a Motion Studio composition from the frames already laid out on a page: one shot per frame in reading order (top-to-bottom rows, left-to-right), a camera track that cuts between shots at shot_seconds each. The result describes every shot: the notes its frame carries (elements labelled mouvement, transition, son, voix off, notes — or the English words — plus the notes bar they may share, as panelId) and its animatable elements (headlines, text, images, key UI — each a data-doop-id an element track can target). Call it AFTER planning the story from the brief. The notes are the intent and the minimum, not a script: direct the film with set_composition ops — element tracks and camera keyframes (entrances/exits, stagger, pulses, parallax, transitions across the cuts), voice-over on a caption track + caption clips you add, music/SFX you cannot source on a muted caption lane named "Audio TODO", notes blocks hidden via their ids. Every write reports the noted shots still missing element animation — fix them before finishing. lint_motion before render_composition.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        shot_seconds: z.number().optional().describe('Seconds per shot, default 3'),
-        margin: z.number().optional().describe('Breathing room around each shot, default 1.08'),
-        fps: z.number().int().optional().describe('Output rate, default 30'),
-        width: z.number().int().optional().describe('Output width px, default 1920'),
-        height: z.number().int().optional().describe('Output height px, default 1080'),
-        frame_ids: z.array(z.string()).optional().describe('Only these frames become shots, in reading order'),
-        direction: z
-          .record(z.unknown())
-          .optional()
-          .describe('The Direction — beats set per-shot seconds and handovers (see set_direction)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, shot_seconds, margin, fps, width, height, frame_ids, direction, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await animateStoryboard(
-        c,
-        page_id,
-        { shot_seconds, margin, fps, width, height, frame_ids, direction: direction as Direction | undefined },
-        actorFrom(agent_name),
-      )
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('animate_storyboard')
 
   /* ---- motion-pro: the director kit (P0) and the effect stack (P1) ---- */
 
-  server.registerTool(
-    'get_direction',
-    {
-      title: "Read the film's treatment",
-      description:
-        "Read the Direction a page's composition was directed with — the treatment paragraph, its beats (per-shot seconds and handovers), the named look, references, rhythm and palette notes, and the critique pass budget. Intent lives on the film: read it before re-cutting.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { canvas_id: z.string(), page_id: z.string(), agent_name: agentName },
-    },
-    async ({ canvas_id, page_id, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = getDirection(c, page_id)
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('get_direction')
 
-  server.registerTool(
-    'set_direction',
-    {
-      title: 'Write the treatment before you shoot',
-      description:
-        "Write the film's Direction on the composition — the director's intent, not a script: `treatment` (one paragraph: mood, motion language, rhythm, the hero moment), `beats` (ordered {seconds, note, transition} — transitions: cut, move, push, whip, fade), `look` (a list_looks id or a described look), `references`, `rhythm`, `palette`, `passes` (critique budget, default 3, max 5). Set it BEFORE animate_storyboard and pass it there too — beats set shot lengths and handovers.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        direction: z.record(z.unknown()).nullable().describe('The Direction object, or null to clear'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, direction, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = setDirection(c, page_id, direction, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('set_direction')
 
-  server.registerTool(
-    'list_motion_presets',
-    {
-      title: 'The motion vocabulary',
-      description:
-        'The named things apply_camera_preset, apply_transition and apply_text_animation can write: 13 camera moves (push-in, whip-pan, handheld, orbit…), the clip transition kinds and directions, the six text animator presets and their splits, and the blend modes layers composite with.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { agent_name: agentName },
-    },
-    async () => {
-      const out = listMotionPresets()
-      return out.ok ? text(out.data as object) : err(out.error)
-    },
-  )
+  shared('list_motion_presets')
 
-  server.registerTool(
-    'apply_camera_preset',
-    {
-      title: 'A named camera move, as editable keyframes',
-      description:
-        'Write one of the 13 camera presets onto the camera track at `t`: push-in, pull-out, the pans, whip-pan, crash-zoom, crane-up/down, handheld (seeded, deterministic), dolly-zoom, orbit. `from` is the camera the timeline already has at `t` — presets compose — unless frame_id re-frames that shot first. Every value lands as an ordinary editable keyframe; nothing is opaque.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        preset: z.string().describe('One of the list_motion_presets camera ids'),
-        t: z.number().optional().describe('Seconds on the clock the move starts, default 0'),
-        duration: z.number().optional().describe('Seconds the move takes, default 1'),
-        amount: z.number().optional().describe('Preset magnitude (zoom factor, frame fraction, px or degrees)'),
-        frame_id: z.string().optional().describe('Re-frame this shot before the move'),
-        seed: z.number().int().optional().describe('Jitter seed for handheld'),
-        frequency: z.number().optional().describe('Jitter Hz for handheld'),
-        easing: z.record(z.unknown()).optional().describe('Override the preset curve'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = applyCameraPreset(c, page_id, input, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('apply_camera_preset')
 
-  server.registerTool(
-    'apply_transition',
-    {
-      title: 'How a clip takes over from the last',
-      description:
-        "Set a clip's transition: dissolve, push, wipe, zoom, shared-element — or cut to clear it. The transition hangs on the incoming clip; duration is the overlap in seconds.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        track_id: z.string(),
-        clip_id: z.string(),
-        kind: z.string().describe('cut, dissolve, push, wipe, zoom, shared-element'),
-        duration: z.number().optional().describe('Seconds the two clips overlap'),
-        direction: z.string().optional().describe('push/wipe direction: left, right, up, down'),
-        token: z.string().optional().describe('The --dur-* token the duration came from'),
-        easing: z.record(z.unknown()).optional(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = applyTransition(c, page_id, input, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('apply_transition')
 
-  server.registerTool(
-    'apply_text_animation',
-    {
-      title: 'Type that arrives like a credit',
-      description:
-        "Animate a text element's units — rise-blur, typewriter, scale-pop, mask-wipe, tracking-in, scramble — over a line/word/char split. The animator rides the frame's data-doop-motion block with data-doop-split stamped on the element, so every renderer expands the same units. The element's text stays one editable string.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        frame_id: z.string(),
-        element_id: z.string().describe('The text element’s data-doop-id'),
-        preset: z.string().describe('rise-blur, typewriter, scale-pop, mask-wipe, tracking-in or scramble'),
-        split: z.string().optional().describe('line, word or char — default the element’s data-doop-split, else word'),
-        start: z.number().optional().describe('Seconds on the composition clock, default 0'),
-        duration: z.number().optional().describe('Per-unit seconds, default 0.6'),
-        stagger: z.number().optional().describe('Seconds between unit starts, default 0.04'),
-        order: z.string().optional().describe('forward, center or random'),
-        seed: z.number().int().optional().describe('Seed for random order / scramble'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await applyTextAnimation(c, page_id, input, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('apply_text_animation')
 
-  server.registerTool(
-    'get_scene_snapshot',
-    {
-      title: 'See the film you cut',
-      description:
-        'Render the composition at `times` (or auto at shot midpoints) through the real render harness and get a labelled contact-sheet PNG plus numbers: per-cell mean luminance and contrast, motion energy between cells, and the text boxes measured in the frames. THE way to look at your own render before render_composition — the same compositor every target uses, so what you see is what renders.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        times: z.array(z.number()).optional().describe('Times on the clock (≤24); default the shots’ midpoints'),
-        auto: z.string().optional().describe('"beats" (default) samples every shot midpoint'),
-        max_side: z.number().int().optional().describe('Max sheet cell width px, default 480'),
-        columns: z.number().int().optional().describe('Sheet columns, default ~sqrt(cells)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, times, auto, max_side, columns, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await sceneSnapshot(c, page_id, { times, auto, max_side, columns })
-      if (!out.ok) return err(out.error)
-      const data = out.data as { png?: string } & Record<string, unknown>
-      const png = data.png
-      const { png: _, ...rest } = data
-      const content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] = [
-        { type: 'text' as const, text: JSON.stringify({ ok: true, ...rest }) },
-      ]
-      if (png) content.unshift({ type: 'image' as const, data: png.split(',')[1] ?? '', mimeType: 'image/png' })
-      return { content }
-    },
-  )
+  shared('get_scene_snapshot')
 
-  server.registerTool(
-    'check_scene',
-    {
-      title: 'The whole scene check, numbers in',
-      description:
-        "One report: the seek-safety lint (MO-* rules), pacing stats per shot with dead beats flagged, safe-zone violations (broadcast's 90%/80%), legibility (effective text px on screen), and the effect-stack cost per track. Structure always answers; the pixel parts need the instance renderer — without it they report unavailable, not a guess.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        pixels: z.boolean().optional().describe('false skips the render-dependent parts'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, pixels, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await checkScene(c, page_id, { pixels })
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('check_scene')
 
-  server.registerTool(
-    'critique_scene',
-    {
-      title: 'Grade the film against the rubric',
-      description:
-        "The director's pass: check_scene's numbers folded into the fixed rubric (intent_coverage, hierarchy, legibility, pacing, motion_quality, continuity, polish, brand) with machine-gradable issues pre-filled, plus the pass budget — direction.passes, default 3, hard max 5. A call on a new revision is a pass; the same revision again is free. When blockers and majors hit zero or the budget runs out, `stop` says ship it.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        pixels: z.boolean().optional(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, pixels, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await critiqueScene(c, page_id, { pixels })
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('critique_scene')
 
   /* ---- the effect stack (P1) ---- */
 
-  server.registerTool(
-    'list_motion_effects',
-    {
-      title: 'The effect registry',
-      description:
-        'Every effect a layer stack can carry: blur, light, lens, texture, distort, color, glitch, generator and matte families — ~30 effects with their params, ranges and GPU cost. Also the blend modes. Effects live on tracks (element = that element, clip = its clips, camera = the whole scene, adjustment = everything below over its windows); params keyframe through the `fx:<instanceId>.<param>` namespace.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { agent_name: agentName },
-    },
-    async () => {
-      const out = listMotionEffects()
-      return out.ok ? text(out.data as object) : err(out.error)
-    },
-  )
+  shared('list_motion_effects')
 
-  server.registerTool(
-    'add_effect',
-    {
-      title: 'Stack an effect on a track',
-      description:
-        'Push an effect onto a track’s stack: `{track_id, fx, id?, params?, index?}` — fx is a registry id from list_motion_effects, params override its defaults (points take [u,v] or "u,v"), index places it in the stack.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        track_id: z.string(),
-        fx: z.string().describe('Registry effect id'),
-        id: z.string().optional().describe('Instance id — minted when absent'),
-        params: z.record(z.unknown()).optional(),
-        index: z.number().int().optional(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = addEffect(c, page_id, input, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('add_effect')
 
-  server.registerTool(
-    'update_effect',
-    {
-      title: 'Tune or toggle a stacked effect',
-      description:
-        'Patch one effect on a track’s stack: `{track_id, effect_id, enabled?, params?, seed?, mix?, blend?}` — params merge over the resting values, blend null clears the override.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        track_id: z.string(),
-        effect_id: z.string(),
-        enabled: z.boolean().optional(),
-        params: z.record(z.unknown()).optional(),
-        seed: z.number().int().optional(),
-        mix: z.number().optional(),
-        blend: z.string().nullable().optional(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = updateEffect(c, page_id, input, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('update_effect')
 
-  server.registerTool(
-    'remove_effect',
-    {
-      title: 'Take an effect off the stack',
-      description: 'Remove one effect instance from a track’s stack by id.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        track_id: z.string(),
-        effect_id: z.string(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, track_id, effect_id, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = removeEffect(c, page_id, { track_id, effect_id }, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('remove_effect')
 
-  server.registerTool(
-    'set_effects',
-    {
-      title: 'Rewrite a track’s whole stack',
-      description:
-        'Make a track’s effect stack exactly `effects` (complete instances, in order) — adds, updates, removes and the reorder land as one atomic ops batch.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        track_id: z.string(),
-        effects: z.array(z.record(z.unknown())),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, track_id, effects, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = setEffects(
-        c,
-        page_id,
-        { track_id, effects: effects as unknown as EffectInstance[] },
-        actorFrom(agent_name),
-      )
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('set_effects')
 
-  server.registerTool(
-    'apply_look',
-    {
-      title: 'A named grade over the whole film',
-      description:
-        'Apply one of the list_looks names as an adjustment track carrying its stack — teal-orange, noir, film-35, crt, glitch, dream, product, riso. With `at`/`seconds` an adjustment clip gates the window; without them the look spans the film.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        look: z.string().describe('A list_looks id'),
-        at: z.number().optional().describe('Seconds the look starts; absent = the whole film'),
-        seconds: z.number().optional().describe('How long it holds'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, look, at, seconds, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = applyLook(c, page_id, { look, at, seconds }, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('apply_look')
 
-  server.registerTool(
-    'list_looks',
-    {
-      title: 'The named grades',
-      description: 'The built-in looks apply_look can lay down, with the mood each gives.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { agent_name: agentName },
-    },
-    async () => {
-      const out = listLooks()
-      return out.ok ? text(out.data as object) : err(out.error)
-    },
-  )
+  shared('list_looks')
 
-  server.registerTool(
-    'set_motion_blur',
-    {
-      title: 'The filmic shutter',
-      description:
-        'Set the composition’s motion blur: `{shutter}` in degrees (0–360, sampled across that fraction of the frame) and optional `samples` (2–64, default K=8 preview / 16 render). Deterministic — the scene is re-evaluated at K sub-times, never accumulated. shutter 0 or null clears it back to a hard shutter.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        shutter: z.number().optional().describe('Shutter angle 0–360; 0 or absent clears'),
-        samples: z.number().int().optional().describe('Sub-samples K, 2–64'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, shutter, samples, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = setMotionBlur(c, page_id, { shutter, samples }, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('set_motion_blur')
 
-  server.registerTool(
-    'lint_motion',
-    {
-      title: 'Check a page is seek-safe',
-      description:
-        "Motion Studio's lint: a film's pixels must be a function of time only, so flag everything that would render differently on a seek — wall clocks (Date.now), free-running loops (setInterval, requestAnimationFrame), unseeded Math.random, CSS animations/transitions not bound to the timeline, GSAP, network calls inside seek code, autoplaying media, and malformed motion blocks or track references (MO-* rules). Run it on a page before rendering; composition structure issues and per-frame HTML issues come back together.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string().optional().describe('The page to lint (or give frame_id to lint its page)'),
-        frame_id: z.string().optional(),
-        library_id: z.string().optional().describe('With item_id: check a library Motion item instead'),
-        item_id: z.string().optional().describe('The library item to seek-safety check'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, frame_id, library_id, item_id, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      /* a library item check: the verdict stores on the item's curation
-         row, which insert_clip trusts */
-      if (library_id !== undefined || item_id !== undefined) {
-        if (!library_id || !item_id) return err('send library_id and item_id together')
-        const out = await checkLibraryItemMotion(library_id, item_id)
-        if (!out.ok) return err(out.error)
-        return text({ ok: true, library_id, item_id, ...(out.data as object) })
-      }
-      const out = await lintMotion(c, { page_id, frame_id })
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('lint_motion')
 
-  server.registerTool(
-    'insert_clip',
-    {
-      title: 'Insert a library Motion item as a clip',
-      description:
-        "Place a design library's Motion item onto a page's clip track at `start` seconds. The item must be seek-safe: the stored verdict is checked (computed on first use via lint_motion with library_id + item_id) and an unsafe item is refused with its lint reasons — fix the item's HTML per those findings, re-lint, retry. A safe item lands as a clip whose source is the item (a variant_id picks one variant).",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        library_id: z.string().describe('The library canvas the item lives in'),
-        item_id: z.string().describe('The library item to insert'),
-        variant_id: z.string().optional().describe('A variant of the item, when the family has several'),
-        start: z.number().describe('Seconds on the composition clock the clip opens'),
-        duration: z.number().optional().describe('Clip length in seconds, default the item’s own motion length'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, library_id, item_id, variant_id, start, duration, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await insertClip(
-        c,
-        page_id,
-        { library_id, item_id, variant_id, start, duration },
-        actorFrom(agent_name),
-      )
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('insert_clip')
 
-  server.registerTool(
-    'export_composition',
-    {
-      title: 'Export the timeline as code',
-      description:
-        "Compile a page's Motion Studio composition to pasteable code: composition.css with @keyframes per animated element (transform/filter lanes composed per stop, token easings kept as var(--*)), and composition.js with the same motion as WAAPI Element.animate calls, the camera as the world wrapper's transform, and clip transitions as pairing notes. Springs compile to linear() sampled from the same spring curve the runtime evaluates.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await exportComposition(c, page_id)
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('export_composition')
 
-  server.registerTool(
-    'list_media',
-    {
-      title: 'List media on a page',
-      description:
-        "The page's scene_media rows: every video/audio asset on the timeline with its trim, transcript-cut ranges, beat markers, transcript (word timings and speakers) and the recipe a generated layer was made with.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: { canvas_id: z.string(), page_id: z.string(), agent_name: agentName },
-    },
-    async ({ canvas_id, page_id, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await listMedia(c, page_id)
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, media: out.data })
-    },
-  )
+  shared('list_media')
 
-  server.registerTool(
-    'set_media',
-    {
-      title: 'Write a media row',
-      description:
-        "Create or update a page's scene_media row for an asset: kind, trimIn/trimOut (source seconds), cuts (source-time ranges excluded at play and export — transcript editing is data, nothing re-encodes), beats ({markers, bpm}), transcript ({language, words[{text,start,end,confidence?,speaker?}], speakers{S1:name}, engine, model, target}), and generation ({provider, model, prompt, seed, refs, voice, text, cost}).",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        asset_id: z.string().describe('The /a/ asset this row describes'),
-        kind: z.enum(['video', 'audio']),
-        trimIn: z.number().optional(),
-        trimOut: z.number().nullable().optional(),
-        cuts: z.array(z.object({ start: z.number(), end: z.number() })).optional(),
-        beats: z.object({ markers: z.array(z.number()), bpm: z.number().optional() }).optional(),
-        transcript: z
-          .record(z.string(), z.unknown())
-          .optional()
-          .describe('A Transcript object (shared/motionMedia.ts)'),
-        generation: z.record(z.string(), z.unknown()).optional().describe('A GenerationRecipe object'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, asset_id, agent_name, ...body }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await setMedia(c, page_id, { asset_id, ...body })
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, media: out.data }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('set_media')
 
-  server.registerTool(
-    'build_captions',
-    {
-      title: 'Build captions from a transcript',
-      description:
-        "Fold a media row's transcript into word-timed caption clips and land them on the page's caption track. Words inside the row's cut ranges are dropped; times shift from source media time onto the clip's window on the composition clock (or `at` seconds when placing by hand). style names an editor preset (word highlight rides the per-word timings).",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        media_id: z.string(),
-        style: z.string().optional(),
-        at: z.number().optional().describe('Seconds on the clock the first word starts'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, media_id, style, at, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await buildCaptions(c, page_id, { media_id, style, at }, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('build_captions')
 
-  server.registerTool(
-    'duck_audio',
-    {
-      title: 'Duck music under speech',
-      description:
-        "Write editable gain keyframes on an audio track so the music dips under speech: pass ranges on the composition clock, or a media_id whose transcript's words mark the voice (shifted by its clip's window). depth is the ducked gain (default 0.25), attack/release the ramp seconds. The keyframes land as ordinary add_keyframe ops — the person can retime them.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        media_id: z.string().optional().describe('Transcript marks the speech'),
-        ranges: z.array(z.object({ start: z.number(), end: z.number() })).optional(),
-        track_id: z.string().optional().describe('The music lane; default the first audio track'),
-        depth: z.number().optional(),
-        attack: z.number().optional(),
-        release: z.number().optional(),
-        gain: z.number().optional().describe('Unducked level, default 1'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await duckAudio(c, page_id, input, actorFrom(agent_name))
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('duck_audio')
 
-  server.registerTool(
-    'suggest_cuts',
-    {
-      title: 'Suggest transcript cuts',
-      description:
-        "The transcript-editing assist: filler words (um/uh/euh) and silences over min_silence seconds in a media row's transcript, as source-time ranges. Write the ones to keep out with set_media's cuts — playback and export skip them, nothing re-encodes.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        media_id: z.string(),
-        min_silence: z.number().optional().describe('Seconds, default 0.3'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, media_id, min_silence, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await suggestCuts(c, { media_id, min_silence })
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('suggest_cuts')
 
   for (const tool of SPEECH_TOOLS) {
     server.registerTool(
@@ -3073,96 +1379,11 @@ export function buildMcpServer(
     )
   }
 
-  server.registerTool(
-    'list_video_models',
-    {
-      title: 'Video models and the estimate',
-      description:
-        "The generate_video registry: the video models the person's own accounts can run (Veo via OpenRouter, Gemini Omni Flash), their lengths/aspects, the dated per-second prices and the cost a call would estimate at.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        model: z.string().optional(),
-        seconds: z.number().optional(),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, model, seconds, agent_name }) => {
-      const c = canvasFor(canvas_id, 'view')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      return text({ ok: true, ...videoModels({ model, seconds }) })
-    },
-  )
+  shared('list_video_models')
 
-  server.registerTool(
-    'generate_video',
-    {
-      title: 'Generate a video clip',
-      description:
-        "Generate a video clip on the person's own OpenRouter or Gemini account (list_video_models shows the menu and the per-second price — show the estimate before a run). The file lands as an /a/ asset, its scene_media row keeps the recipe ({provider, model, prompt, seed, cost}) for Regenerate and Vary, and a clip is placed at `at` seconds on the clip track. Long-running: the provider job is polled, so this call can take minutes. Rule: product UI, text and logos are HTML — generated video is B-roll.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        prompt: z.string(),
-        model: z.string().optional().describe('A VIDEO_MODELS id; default Veo on OpenRouter'),
-        seconds: z.number().optional().describe('One of the model’s lengths'),
-        aspect: z.enum(['16:9', '9:16', '1:1']).optional(),
-        seed: z.number().optional(),
-        first_frame: z.string().max(8_000_000).optional().describe('base64 image the clip opens on'),
-        last_frame: z.string().max(8_000_000).optional(),
-        refs: z.array(z.string().max(8_000_000)).max(5).optional().describe('reference images, base64'),
-        at: z.number().optional().describe('seconds on the clock, default 0'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, agent_name, ...input }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = await generateVideoClip(c, page_id, input, actorFrom(agent_name), ownerId)
-      if (!out.ok) return err(out.error)
-      return withStatusNudge(text({ ok: true, ...(out.data as object) }), canvas_id, actorFrom(agent_name))
-    },
-  )
+  shared('generate_video')
 
-  server.registerTool(
-    'render_composition',
-    {
-      title: 'Queue a video render',
-      description:
-        "Queue a render job for a page's Motion Studio composition — mp4, webm, gif or pngseq (a zip of stills), the composition's size/rate or an override, the whole timeline or a range. The job waits for a renderer: a browser tab (MediaRecorder/WebCodecs) or the desktop app (target desktop, deterministic frames + local ffmpeg; GIF uses its palette pass). It appears in the room as render:progress and the finished file lands as an /a/ asset. Server-side rendering lands in a later phase — this queues, it does not block.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        page_id: z.string(),
-        format: z.enum(['mp4', 'webm', 'gif', 'pngseq']).optional().describe('Container, default mp4'),
-        target: z.enum(['browser', 'desktop']).optional().describe('Who renders it, default browser'),
-        width: z.number().int().optional(),
-        height: z.number().int().optional(),
-        fps: z.number().int().optional(),
-        range: z
-          .object({ start: z.number().optional(), end: z.number().optional() })
-          .optional()
-          .describe('Seconds window to render, default the whole composition'),
-        agent_name: agentName,
-      },
-    },
-    async ({ canvas_id, page_id, format, target, width, height, fps, range, agent_name }) => {
-      const c = canvasFor(canvas_id, 'edit')
-      if (!c) return noCanvas(canvas_id)
-      arrive(canvas_id, agent_name)
-      const out = renderComposition(
-        c,
-        page_id,
-        { format, target, width, height, fps, range },
-        { id: ownerId ?? `mcp:${owner ?? 'anonymous'}`, name: agent_name ?? owner ?? 'agent' },
-      )
-      if (!out.ok) return err(out.error)
-      return text({ ok: true, ...(out.data as object) })
-    },
-  )
+  shared('render_composition')
 
   server.registerTool(
     'export_frame',
@@ -3211,42 +1432,7 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'export_layer',
-    {
-      title: 'Export one layer of a frame',
-      description:
-        "Export ONE element (layer) of a frame as PNG, JPG or SVG: the frame's CURRENT design rendered whole, then cut to that element's box, so inherited styles and whatever paints behind it are in the picture (as Figma exports a layer). Returns public URLs that re-render when the frame changes. Name the element by element_id (its data-doop-id attribute, as get_frame shows it) or, when it has none, by selector (any CSS selector; the first match is used). The SVG is the rendered HTML inside a foreignObject, cropped to the box: it opens in any browser, it is not editable vector art. For the whole frame use export_frame.",
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        frame_id: z.string(),
-        element_id: z.string().optional().describe("the element's data-doop-id; preferred, it survives edits"),
-        selector: z
-          .string()
-          .max(MAX_LAYER_SELECTOR_CHARS)
-          .optional()
-          .describe('a CSS selector for an element without a data-doop-id, e.g. "#pricing .card:nth-of-type(2)"'),
-        format: z.enum(['png', 'jpg', 'svg']).optional().describe('default png'),
-        quality: z.number().min(1).max(100).optional().describe('jpg only, default 90'),
-        scale: z
-          .number()
-          .min(MIN_EXPORT_SCALE)
-          .max(MAX_EXPORT_SCALE)
-          .optional()
-          .describe(`pixel density for png and jpg, default ${DEFAULT_EXPORT_SCALE}`),
-      },
-    },
-    ({ frame_id, element_id, selector, format, quality, scale }) => {
-      const f = frameFor(frame_id, 'view')
-      if (!f) return noFrame(frame_id)
-      if (!element_id === !selector) return err('pass exactly one of element_id or selector')
-      const ref = element_id ? { elementId: element_id } : { selector: selector ?? '' }
-      const result = layerExport(f, ref, { format, quality, scale })
-      if (!result.ok) return err(result.error)
-      const { ok: _ok, ...urls } = result
-      return text(urls)
-    },
-  )
+  shared('export_layer')
 
   server.registerTool(
     'upload_asset',
@@ -3392,405 +1578,19 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'generate_image',
-    {
-      title: 'Generate an image with AI',
-      description:
-        "Generate an image from a text prompt and store it as a permanent asset on this origin — returns the URL to embed plus a preview you can look at. Use it for visuals stock search cannot supply: brand-specific illustration, a product render, a mascot, abstract hero art in the frame's exact palette. Prefer search_images for ordinary photography. It runs on the connecting human's connected ChatGPT subscription or OpenAI key (else the server's key) and costs them quota or money, so write ONE considered prompt: subject, style, composition, palette hexes, lighting, what to leave out. Generation takes 20–60 seconds. ONLY generate when the design genuinely needs it or the human asked.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-      inputSchema: {
-        prompt: z.string().describe('What to draw: subject, style, composition, palette, lighting, mood'),
-        aspect: z
-          .enum(imageGen.IMAGE_ASPECTS)
-          .optional()
-          .describe('square 1024×1024 (default), landscape 1536×1024, portrait 1024×1536 — match the slot'),
-        quality: z.enum(imageGen.IMAGE_QUALITIES).optional().describe('low is fast and cheap; default medium'),
-        canvas_id: z.string().describe('The canvas this image belongs to'),
-        agent_name: agentName,
-      },
-    },
-    async ({ prompt, aspect, quality, canvas_id, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      const now = Date.now()
-      const limitKey = ownerId ?? agent_name
-      const hits = (generateHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= GENERATIONS_PER_MIN) return err('image generation rate limit — wait a minute')
-      hits.push(now)
-      generateHits.set(limitKey, hits)
-      try {
-        const image = await imageGen.generateImage(ownerId, { prompt, aspect, quality })
-        const asset = await assets.createAsset(image.buf, { canvasId: canvas_id, ownerId, uploadedBy: agent_name })
-        const url = `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`
-        capture(ownerId ?? agent_name, 'image_generated', {
-          canvas_id,
-          aspect,
-          quality,
-          billed_to: image.billedTo,
-        })
-        const result = {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                {
-                  ok: true,
-                  url,
-                  width: image.width,
-                  height: image.height,
-                  mime: asset.mime,
-                  size_bytes: asset.size,
-                  billed_to: image.billedTo,
-                  usage: `<img src="${url}" alt="" style="object-fit: cover">`,
-                },
-                null,
-                2,
-              ),
-            },
-            { type: 'image' as const, data: image.preview.data, mimeType: image.preview.mime },
-            {
-              type: 'text' as const,
-              text: 'Preview above — judge it before embedding. If it misses, refine the prompt (say what was wrong) rather than regenerating blind. The URL is permanent and safe to reference in any frame.',
-            },
-          ],
-        }
-        return withFeedback(result, canvas_id, actorFrom(agent_name))
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'image generation failed')
-      }
-    },
-  )
+  shared('generate_image')
 
-  server.registerTool(
-    'search_images',
-    {
-      title: 'Search stock photos',
-      description:
-        'Search free stock photography (Pexels) and get back candidate photos WITH visual thumbnails — look at them and pick the one that fits the frame\'s mood, palette and crop. Use concrete, scene-level queries ("team collaborating loft office", not "business"). Embed the returned image_url directly in frame HTML (hotlinking is fine and license-safe), or pass it to upload_asset source_url for a permanent copy on this origin. Always write a real alt text.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      inputSchema: {
-        query: z.string().describe('Scene-level description of the photo you want'),
-        orientation: z
-          .enum(['landscape', 'portrait', 'square'])
-          .optional()
-          .describe('Match the slot the photo will fill'),
-        count: z.number().min(1).max(8).optional().describe('Candidates to return, default 5'),
-        canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ query, orientation, count, canvas_id, agent_name }) => {
-      if (!imageSearch.photoSearchEnabled())
-        return err(
-          'photo search is not configured on this server (PEXELS_API_KEY is not set) — draw the visual as inline SVG/CSS instead, or ask your human for an image to upload',
-        )
-      const now = Date.now()
-      const limitKey = ownerId ?? agent_name
-      const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= SEARCHES_PER_MIN) return err('search rate limit — wait a minute')
-      hits.push(now)
-      searchHits.set(limitKey, hits)
-      try {
-        const photos = await imageSearch.searchPhotos(query, { orientation, count })
-        if (photos.length === 0)
-          return text({ ok: true, photos: [], note: `No results for "${query}" — try a broader or more visual query.` })
-        const thumbs = await Promise.all(photos.map((p) => imageSearch.fetchThumb(p.thumb_url)))
-        type ResultBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-        const content: ResultBlock[] = [
-          {
-            type: 'text' as const,
-            text: `${photos.length} photo(s) for "${query}" — thumbnails below, pick by number:`,
-          },
-        ]
-        photos.forEach((p, i) => {
-          const thumb = thumbs[i]
-          if (thumb) content.push({ type: 'image' as const, data: thumb.data, mimeType: thumb.mime })
-          content.push({
-            type: 'text' as const,
-            text: `#${i + 1}${p.alt ? ` — ${p.alt}` : ''} (${p.width}×${p.height}, avg ${p.avg_color}, by ${p.photographer})\nimage_url: ${p.image_url}`,
-          })
-        })
-        content.push({
-          type: 'text' as const,
-          text: 'Embed the chosen image_url directly (<img src> or CSS background, object-fit: cover), or upload_asset with source_url for a permanent copy. Pexels license: free to use and modify, no attribution required.',
-        })
-        const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'photo search failed')
-      }
-    },
-  )
+  shared('search_images')
 
-  server.registerTool(
-    'list_backgrounds',
-    {
-      title: 'List backgrounds',
-      description:
-        'Browse a curated library of premium backgrounds for hero sections, section bands and bento tiles — soft glows, grainy meshes, aurora ribbons, neon, painterly landscapes — as a page of thumbnails you look at, each with palette hexes and a ready-to-paste CSS line that includes a legibility scrim. Reach for it when a hero or full-bleed section wants atmosphere, depth or a focal glow; a quiet typographic design can stay flat, but a default two-stop gradient is rarely right. Filter by tone (light/dark — match your copy color), slot and style; an optional query ("warm sunset", "dark teal") only reorders. Then decide like a designer: does one of these genuinely fit the frame\'s style and palette? If yes, use it and put the copy in its text_zone. If not, call again with a different filter, or draw the background yourself.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        query: z
-          .string()
-          .optional()
-          .describe('Mood / palette words to put first, e.g. "warm sunset glow" — reorders, never filters'),
-        tone: z
-          .enum(backgrounds.BACKGROUND_TONES)
-          .optional()
-          .describe('light = dark copy on it, dark = light copy on it'),
-        style: z.enum(backgrounds.BACKGROUND_STYLES).optional().describe('Restrict to one look'),
-        slot: z
-          .enum(backgrounds.BACKGROUND_SLOTS)
-          .optional()
-          .describe('Where it goes: hero, section band, or card/bento tile'),
-        count: z.number().min(1).max(24).optional().describe('Thumbnails to return, default 12'),
-        canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ query, tone, style, slot, count, canvas_id, agent_name }) => {
-      if (!backgrounds.backgroundsEnabled())
-        return err(
-          'the background library is empty on this server — draw the background as CSS (layered radial-gradients with a grain overlay) instead',
-        )
-      try {
-        const listing = backgrounds.browseBackgrounds({ query, tone, style, slot, count }, env.BETTER_AUTH_URL)
-        const { results } = listing
-        if (results.length === 0)
-          return text({
-            ok: true,
-            backgrounds: [],
-            note: 'No backgrounds match the tone/style/slot filters you set — drop one and call again.',
-          })
-        const thumbs = await Promise.all(results.map((r) => backgrounds.fetchThumb(r.id)))
-        type ResultBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-        const content: ResultBlock[] = [{ type: 'text' as const, text: backgrounds.listHeadline(listing, query) }]
-        results.forEach((r, i) => {
-          const thumb = thumbs[i]
-          if (thumb) content.push({ type: 'image' as const, data: thumb.data, mimeType: thumb.mime })
-          content.push({ type: 'text' as const, text: backgrounds.describeBackground(r, i) })
-        })
-        content.push({ type: 'text' as const, text: backgrounds.BACKGROUND_USAGE_NOTE })
-        const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'background search failed')
-      }
-    },
-  )
+  shared('list_backgrounds')
 
-  server.registerTool(
-    'search_icons',
-    {
-      title: 'Search icons',
-      description:
-        'Search 200,000+ open-source UI icons (Iconify: Material, Lucide, Tabler, Phosphor, …) and get hotlinkable SVG URLs for frame HTML. Search one concept per call ("shopping cart", "arrow right") — multi-concept queries return nothing; call once per icon. Results are semantically named ids — pick by name. For company/brand logos use search_logos instead.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      inputSchema: {
-        query: z.string().describe('A single icon concept, e.g. "light bulb"'),
-        limit: z.number().min(1).max(48).optional().describe('Max results, default 24'),
-        canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ query, limit, canvas_id, agent_name }) => {
-      try {
-        const icons = await imageSearch.searchIcons(query, { limit })
-        const result = text({
-          ok: true,
-          icons,
-          ...(icons.length === 0 ? { note: `No results for "${query}" — try a synonym or broader concept.` } : {}),
-          usage: imageSearch.ICON_USAGE_NOTE,
-        })
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'icon search failed')
-      }
-    },
-  )
+  shared('search_icons')
 
-  server.registerTool(
-    'search_logos',
-    {
-      title: 'Search company logos',
-      description:
-        'Find a company\'s logo by brand name or domain — returns the company\'s real mark as a hotlinkable URL (a thumbnail is included when possible so you can confirm the brand), plus open-source vector marks (SVG) for well-known brands. One company per call — for a logo wall, call once per brand. The exact domain ("acme.io") resolves far more reliably than a name ("Acme"). Use for customer-logo walls, "works with" integration rows, testimonial cards, press bars. Mind each result\'s size guidance: favicon-sourced logos are small rasters — never scale them up.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      inputSchema: {
-        query: z.string().describe('A single company name or domain, e.g. "vercel.com"'),
-        count: z.number().min(1).max(8).optional().describe('Candidates to return, default 5'),
-        canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
-        agent_name: agentName,
-      },
-    },
-    async ({ query, count, canvas_id, agent_name }) => {
-      const now = Date.now()
-      const limitKey = ownerId ?? agent_name
-      const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= SEARCHES_PER_MIN) return err('search rate limit — wait a minute')
-      hits.push(now)
-      searchHits.set(limitKey, hits)
-      try {
-        const { brands, vector } = await imageSearch.lookupLogos(query, count)
-        if (brands.length === 0 && vector.length === 0)
-          return text({
-            ok: true,
-            logos: [],
-            note: `No logo found for "${query}" — retry with the company's exact domain (e.g. "acme.io"). If that also fails, search a different real brand instead of drawing a placeholder, or ask your human for a logo file to upload_asset.`,
-          })
-        type ResultBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-        const content: ResultBlock[] = [{ type: 'text' as const, text: `Logo results for "${query}":` }]
-        const brandBlocks: ResultBlock[] = []
-        if (brands.length > 0) {
-          const thumbs = await Promise.all(brands.map((b) => b.thumb ?? imageSearch.fetchThumb(b.thumb_url)))
-          brands.forEach((b, i) => {
-            const thumb = thumbs[i]
-            if (thumb) brandBlocks.push({ type: 'image' as const, data: thumb.data, mimeType: thumb.mime })
-            brandBlocks.push({
-              type: 'text' as const,
-              text: `#${i + 1} — ${b.name} (${b.domain})${b.source === 'favicon' ? ' · favicon' : ''}\nlogo_url: ${b.logo_url}`,
-            })
-          })
-        }
-        const vectorBlocks: ResultBlock[] =
-          vector.length > 0
-            ? [
-                {
-                  type: 'text' as const,
-                  text: `Open-source vector marks:\n${vector.map((v) => `${v.id} → ${v.svg_url}`).join('\n')}`,
-                },
-              ]
-            : []
-        if (imageSearch.vectorFirst(brands, vector)) content.push(...vectorBlocks, ...brandBlocks)
-        else content.push(...brandBlocks, ...vectorBlocks)
-        content.push({ type: 'text' as const, text: imageSearch.LOGO_USAGE_NOTE })
-        const result = { content }
-        return canvas_id ? withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'logo search failed')
-      }
-    },
-  )
+  shared('search_logos')
 
-  server.registerTool(
-    'view_website',
-    {
-      title: 'View a website',
-      description:
-        'Read-only inspection of a public web page: acquires its current HTML and returns a locally rendered desktop screenshot plus visible text without changing the canvas. Use it to study real copy, structure and branding. When the page should appear on the canvas as an editable source frame, use import_webpage instead.',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      inputSchema: {
-        url: z.string().describe('The page URL — a bare domain like "acme.io" is loaded over https'),
-        agent_name: agentName,
-      },
-    },
-    async ({ url, agent_name }) => {
-      const now = Date.now()
-      const limitKey = ownerId ?? agent_name
-      const hits = (searchHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= SEARCHES_PER_MIN) return err('rate limit — wait a minute')
-      hits.push(now)
-      searchHits.set(limitKey, hits)
-      try {
-        const site = await viewWebsite(url)
-        const result = {
-          content: [
-            { type: 'image' as const, data: site.screenshot.toString('base64'), mimeType: 'image/jpeg' },
-            {
-              type: 'text' as const,
-              text:
-                `${site.title || site.finalUrl} — ${site.finalUrl}` +
-                (site.description ? `\nMeta description: ${site.description}` : '') +
-                (site.shotCropped
-                  ? `\nNote: the page is ${site.pageHeight}px tall — the screenshot shows only the top portion.`
-                  : '') +
-                `\n\nVisible page text${site.textTruncated ? ' (truncated)' : ''}:\n${site.text}`,
-            },
-          ],
-        }
-        return result
-      } catch (e) {
-        return err(
-          websiteAccessErrorMessage(e, 'connected-agent') ?? (e instanceof Error ? e.message : 'website view failed'),
-        )
-      }
-    },
-  )
+  shared('view_website')
 
-  server.registerTool(
-    'import_webpage',
-    {
-      title: 'Import an editable webpage',
-      _meta: previewToolMeta('Importing the webpage…', 'Webpage imported'),
-      description:
-        'Import ONE public webpage into a canvas as an editable HTML snapshot. The rendered DOM is captured, scripts/iframes are removed, stylesheets are inlined, and the resulting source frame appears on the canvas for comparison or editing. Use this when a referenced or redesign-target page should be visible to everyone; leave the imported source frame unchanged and make the new design in a separate frame. For inspection without changing the canvas, use view_website.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-      inputSchema: {
-        url: z.string().describe('The page URL — a bare domain like "acme.io" is loaded over https'),
-        canvas_id: z.string().describe('Canvas that should receive the imported source frame'),
-        agent_name: agentName,
-      },
-    },
-    async ({ url, canvas_id, agent_name }) => {
-      if (!canvasFor(canvas_id, 'edit')) return noCanvas(canvas_id)
-      let normalizedUrl: string
-      try {
-        normalizedUrl = normalizeImportUrl(url).href
-      } catch (e) {
-        return err(e instanceof Error ? e.message : 'invalid webpage URL')
-      }
-      const now = Date.now()
-      const limitKey = ownerId ?? agent_name
-      const hits = (importHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= IMPORTS_PER_MIN) return err('webpage import rate limit — wait a minute')
-      hits.push(now)
-      importHits.set(limitKey, hits)
-      try {
-        const actor = actorFrom(agent_name)
-        const { imported, frame } = await createImportedWebpageFrame({
-          canvasId: canvas_id,
-          url: normalizedUrl,
-          actor,
-          includePreview: true,
-        })
-        if (!frame) return noCanvas(canvas_id)
-
-        const preview = imported.preview
-        const content: Array<{ type: 'image'; data: string; mimeType: string } | { type: 'text'; text: string }> = []
-        if (preview) {
-          content.push({ type: 'image', data: preview.screenshot.toString('base64'), mimeType: 'image/jpeg' })
-        }
-        content.push({
-          type: 'text',
-          text:
-            JSON.stringify(
-              {
-                ok: true,
-                frame: frameSummary(frame),
-                source_url: preview?.finalUrl ?? normalizedUrl,
-                snapshot: 'editable HTML; scripts, iframes and noscript content removed; linked stylesheets inlined',
-              },
-              null,
-              2,
-            ) +
-            (preview?.description ? `\nMeta description: ${preview.description}` : '') +
-            (preview?.shotCropped
-              ? `\nThe source page is ${preview.pageHeight}px tall; the preview shows its top 4000px.`
-              : '') +
-            (preview ? `\n\nVisible source text${preview.textTruncated ? ' (truncated)' : ''}:\n${preview.text}` : '') +
-            '\n\nThe editable snapshot is now on the canvas. If it is source material for a separate design, leave it unchanged; if the import itself is the requested deliverable, it is ready to use or edit.',
-        })
-        const result = { content }
-        return withPreview(withStatusNudge(withFeedback(result, canvas_id, actor), canvas_id, actor), canvas_id, [
-          frame,
-        ])
-      } catch (e) {
-        return err(
-          websiteAccessErrorMessage(e, 'connected-agent') ?? (e instanceof Error ? e.message : 'webpage import failed'),
-        )
-      }
-    },
-  )
+  shared('import_webpage')
 
   server.registerTool(
     'compare_with_url',
@@ -4179,36 +1979,7 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'set_code_link',
-    {
-      title: 'Map a component or frame to its file',
-      description: SET_CODE_LINK_DESCRIPTION,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        canvas_id: z.string(),
-        component: z.string().optional().describe('Component name or id — or pass frame_id'),
-        frame_id: z.string().optional().describe('A frame (a screen or a page) — or pass component'),
-        path: z
-          .string()
-          .max(CODE_LINK_MAX_PATH)
-          .nullable()
-          .describe('Repo-relative file, e.g. "src/components/Button.tsx"; null clears the mapping'),
-        export_name: z.string().max(CODE_LINK_MAX_EXPORT).optional().describe('The export, e.g. "Button" or "default"'),
-        agent_name: agentName.optional(),
-      },
-    },
-    async (input) => {
-      if (!canvasFor(input.canvas_id, 'edit')) return noCanvas(input.canvas_id)
-      arrive(input.canvas_id, input.agent_name)
-      try {
-        return text(await setCodeLinkTool(input.canvas_id, input, actorFrom(input.agent_name).name))
-      } catch (e) {
-        if (e instanceof CodeLinkError) return err(e.message)
-        throw e
-      }
-    },
-  )
+  shared('set_code_link')
 
   server.registerTool(
     'append_frame_html',
@@ -4255,78 +2026,9 @@ export function buildMcpServer(
     },
   )
 
-  server.registerTool(
-    'edit_frame_html',
-    {
-      title: 'Edit a frame’s HTML in place',
-      _meta: previewToolMeta('Editing the frame…', 'Frame edited'),
-      description:
-        'Make a targeted edit to a frame: exact find-and-replace in its HTML, as get_frame returned it (a <doop-use> can be edited like any tag). Use this for small tweaks (copy, a color, spacing, one element) instead of resending the whole document — the change morphs into the rendered frame in place. old_str must appear EXACTLY ONCE in the current HTML (call get_frame first if unsure); include enough surrounding context to make it unique. Keep data-doop-* attributes on the element you edit: comments and links point at its data-doop-id.',
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-      inputSchema: {
-        frame_id: z.string(),
-        old_str: z.string().describe('Exact text to find in the frame HTML — must occur exactly once'),
-        new_str: z.string().describe('Replacement text'),
-        agent_name: agentName,
-      },
-    },
-    async ({ frame_id, old_str, new_str, agent_name }) => {
-      const f = frameFor(frame_id, 'edit')
-      if (!f) return noFrame(frame_id)
-      const edited = editFrameSource(f, old_str, new_str)
-      if ('error' in edited) return err(edited.error)
-      const frame = actions.updateFrame(frame_id, { html: edited.html }, actorFrom(agent_name))!
-      return withPreview(
-        withStatusNudge(
-          withFeedback(
-            withComponentNotes(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), frame),
-            frame.canvasId,
-            actorFrom(agent_name),
-          ),
-          frame.canvasId,
-          actorFrom(agent_name),
-        ),
-        frame.canvasId,
-        [frame],
-      )
-    },
-  )
+  shared('edit_frame_html')
 
-  server.registerTool(
-    'update_frame',
-    {
-      title: 'Rename, move or resize a frame',
-      _meta: previewToolMeta('Updating the frame…', 'Frame updated'),
-      description:
-        "Update frame metadata in one call: rename it (name), move it on its page (x, y), resize it (width, height), turn it (rotation: degrees clockwise about its centre; 0 straightens it), or move it to another page (pageId from get_canvas; it keeps its x/y unless you pass new ones and lands in front of that page's frames). Set locked to true to lock the frame on the canvas (humans cannot select, move, resize or delete it from the stage until it is unlocked) or false to unlock it.",
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: {
-        frame_id: z.string(),
-        pageId: z.string().optional(),
-        name: z.string().optional(),
-        x: z.number().optional(),
-        y: z.number().optional(),
-        width: z.number().optional(),
-        height: z.number().optional(),
-        locked: z.boolean().optional(),
-        rotation: z.number().optional(),
-        agent_name: agentName,
-      },
-    },
-    async ({ frame_id, agent_name, ...patch }) => {
-      const found = frameFor(frame_id, 'edit')
-      const canvas = found && store.getCanvas(found.canvasId)
-      if (!canvas) return noFrame(frame_id)
-      const updated = updateFrameMeta(canvas, frame_id, patch, actorFrom(agent_name))
-      if (!updated.ok) return err(updated.error)
-      const frame = updated.value
-      return withPreview(
-        withFeedback(text({ ok: true, frame: frameSummary(frame) }), frame.canvasId, actorFrom(agent_name)),
-        frame.canvasId,
-        [frame],
-      )
-    },
-  )
+  shared('update_frame')
 
   server.registerTool(
     'set_frame_approval',

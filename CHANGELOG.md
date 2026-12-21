@@ -64,6 +64,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   desktop installs; the Blender op relay behind grants; server-side renders
   (webm/pngseq, 60 s, 1080p, 30 fps, one per account); Lottie and HyperFrames
   interchange; and the motion duel.
+- Internal: the 68 canvas tools that agents over MCP and the Diazo Agent both use are defined once
+  (`server/tools/`, see docs/tools.md); the Diazo Agent's calls to them are checked like MCP's.
 
 
 ### Added
