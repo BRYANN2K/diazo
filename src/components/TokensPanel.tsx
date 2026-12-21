@@ -49,6 +49,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CodeIcon,
   DesktopIcon,
   PaletteIcon,
   PlusIcon,
@@ -56,7 +57,6 @@ import {
   RulerIcon,
   SpaceIcon,
   SquareDashedIcon,
-  SyncIcon,
   TextIcon,
   TextSizeIcon,
   VerticalPaddingIcon,
@@ -238,7 +238,7 @@ export function TokensSection() {
               title={t('panels.tokenSyncAction')}
               onClick={() => setSyncOpen(true)}
             >
-              <SyncIcon className="size-3.5" />
+              <CodeIcon className="size-3.5" />
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

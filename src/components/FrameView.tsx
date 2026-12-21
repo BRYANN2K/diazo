@@ -66,7 +66,16 @@ import { elementIdSelector } from '../../shared/elementId'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Tooltip } from './ui/tooltip'
-import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, GithubIcon, LockIcon, SyncIcon, SparkIcon } from './ui/icons'
+import {
+  CodeIcon,
+  CommentIcon,
+  EditIcon,
+  EyeClosedIcon,
+  GithubIcon,
+  LockIcon,
+  RadioTowerIcon,
+  SparkIcon,
+} from './ui/icons'
 import { isSyncedFrame } from '../lib/sync'
 import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
@@ -2092,7 +2101,7 @@ export const FrameView = memo(function FrameView({
               {isSyncedFrame(frame.html) && (
                 <Tooltip label={t('stage.syncedTip')} side="top" align="start">
                   <span className="flex shrink-0 items-center text-brand">
-                    <SyncIcon width={11} height={11} />
+                    <RadioTowerIcon width={11} height={11} />
                   </span>
                 </Tooltip>
               )}

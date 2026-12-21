@@ -38,9 +38,9 @@ import {
   EyeIcon,
   FolderIcon,
   LayoutTemplateIcon,
+  ReloadIcon,
   ReplyIcon,
   SparkIcon,
-  SyncIcon,
   XIcon,
 } from './ui/icons'
 import { useT } from '@/lib/i18n'
@@ -485,7 +485,7 @@ function AskFailed({ message }: { message: ChatMessage }) {
         </Note>
         {canEdit && canvasId && (
           <Button size="pill" className="gap-1" onClick={() => api.retryChatAsk(message.id).catch(reportLimit)}>
-            <SyncIcon size={12} />
+            <ReloadIcon size={12} />
             {t('panels.chatRetry')}
           </Button>
         )}

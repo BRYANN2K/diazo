@@ -26,7 +26,7 @@ import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { Skeleton } from '../ui/skeleton'
 import { Pressable } from '../ui/pressable'
-import { DownloadIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, SkipBackIcon, SparkIcon, XIcon } from '../ui/icons'
+import { MinusIcon, PauseIcon, PlayIcon, PlusIcon, SaveIcon, SkipBackIcon, SparkIcon, XIcon } from '../ui/icons'
 import { Tooltip } from '../ui/tooltip'
 import { MotionExportDialog } from './MotionExportDialog'
 
@@ -284,7 +284,7 @@ export function MotionTimeline({
         {comp && (
           <Tooltip label={t('motion.export')}>
             <Button size="sm" className="flex-none" onClick={() => setExporting(true)}>
-              <DownloadIcon className="hidden size-3.5 @max-[420px]:block" />
+              <SaveIcon className="hidden size-3.5 @max-[420px]:block" />
               <span className="@max-[420px]:sr-only">{t('motion.export')}</span>
             </Button>
           </Tooltip>

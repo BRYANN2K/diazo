@@ -6,7 +6,7 @@ import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
 import { ExportOptions } from './ExportOptions'
 import { Button } from './ui/button'
-import { DownloadIcon } from './ui/icons'
+import { SaveIcon } from './ui/icons'
 import { PropertySection } from './ui/property-field'
 
 const actionClass =
@@ -28,7 +28,7 @@ export function LayerExportSection({ frame, target }: { frame: Frame; target: El
           title={t('inspector.exportLayerTitle')}
           onClick={() => void downloadElementExport(frame, target, settings.format, settings.scale)}
         >
-          <DownloadIcon className="size-3.5 flex-none" />
+          <SaveIcon className="size-3.5 flex-none" />
           <span className="truncate">{t('inspector.exportLayer', { name: target.name })}</span>
         </Button>
         <Button
