@@ -6,6 +6,7 @@ import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
 let currentCanvasId: string | null = null
@@ -193,6 +194,7 @@ function handle(msg: ServerMessage) {
       s.setComments(msg.comments)
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
+      receiveRuns(msg.runs ?? [])
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -237,6 +239,12 @@ function handle(msg: ServerMessage) {
       break
     case 'chat':
       s.upsertChat(msg.message)
+      break
+    case 'run':
+      s.upsertRun(msg.run)
+      break
+    case 'run:event':
+      receiveRunEvent(msg.event)
       break
     case 'frame:drag':
       s.patchFrameLocal(msg.frameId, {

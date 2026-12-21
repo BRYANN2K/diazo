@@ -412,7 +412,7 @@ async function queueAgent(
       })
     })
     committed = true
-    actions.publishQueuedCard(step.canvasId, card)
+    actions.publishQueuedCard(step.canvasId, card, 'automation')
     const { onFeedback } = await import('./resident.ts')
     onFeedback(step.canvasId)
   } finally {

@@ -1,0 +1,512 @@
+/**
+ * Runs: one piece of agent work from the moment it is asked for until it
+ * settles, and the ordered events it produced on the way (docs/runs.md).
+ *
+ * A board card is a run (kind `task`), so is a chat ask (`chat`) and a batch
+ * of comments or review marks the resident picks up (`review`). The row keeps
+ * where the run stands; the events keep what happened, numbered by `seq` per
+ * run so a client that reconnects reads what it missed over REST and then
+ * follows the room without a gap or a duplicate.
+ *
+ * Shared by the server (server/runs.ts) and the client (src/lib/store.ts):
+ * the state machine is a pure function so both sides agree on it.
+ */
+
+export const RUN_KINDS = ['chat', 'task', 'review', 'duel', 'automation', 'external'] as const
+export type RunKind = (typeof RUN_KINDS)[number]
+
+export const RUN_STATES = ['queued', 'running', 'needs_input', 'needs_review', 'done', 'failed', 'stopped'] as const
+export type RunState = (typeof RUN_STATES)[number]
+
+/** The composer's four notches; each provider maps them onto its own levels. */
+export const RUN_EFFORTS = ['low', 'medium', 'high', 'max'] as const
+export type RunEffort = (typeof RUN_EFFORTS)[number]
+
+export const RUN_EVENT_TYPES = [
+  'state',
+  'text',
+  'step_start',
+  'step_end',
+  'frame_touched',
+  'plan',
+  'question',
+  'answer',
+  'usage',
+  'error',
+] as const
+export type RunEventType = (typeof RUN_EVENT_TYPES)[number]
+
+/** Who the run is for: the person who queued it. */
+export interface RunOwner {
+  userId?: string
+  name: string
+}
+
+export interface Run {
+  id: string
+  canvasId: string
+  pageId?: string
+  kind: RunKind
+  /** the agent working it (a role name, "Diazo"); changes down a pipeline */
+  agent: string
+  owner: RunOwner
+  state: RunState
+  /** the request in a line: the card's text, the ask */
+  title: string
+  /** the frames the run is about or touched, oldest first */
+  frameIds: string[]
+  /** the model id the run asked for or ran on */
+  model?: string
+  effort?: RunEffort
+  /** the connection: `chatgpt`, `anthropic-key`, `claude-local`, `anthropic` (the server tier)… */
+  provider?: string
+  /** 1 on the first try; a retry of a failed or stopped run adds one */
+  attempt: number
+  tokensIn: number
+  tokensOut: number
+  costUsd?: number
+  /** why a failed run failed, in words for the person */
+  error?: string
+  createdAt: number
+  /** when the current attempt started running */
+  startedAt?: number
+  /** when the run settled (done, failed, stopped) */
+  endedAt?: number
+  /** the board card this run is (agent_tasks.id) */
+  taskId?: string
+  /** the chat ask this run answers (chat_messages.id) */
+  chatMessageId?: string
+  /** the usage ledger row of its latest execution (agent_runs.id) */
+  agentRunId?: string
+}
+
+/* ---- events ---- */
+
+export interface RunStatePayload {
+  from: RunState | null
+  to: RunState
+  /** the person who caused it (Stop, Retry), when one did */
+  by?: string
+  reason?: string
+}
+
+export interface RunTextPayload {
+  /** model text since the previous text event (coalesced, about every 100 ms) */
+  delta: string
+}
+
+export interface RunStepStartPayload {
+  /** pairs a step_start with its step_end */
+  stepId: string
+  tool: string
+  /** the step in words: "Read Hero", "Edit Pricing" */
+  summary: string
+  frameId?: string
+}
+
+export interface RunStepEndPayload {
+  stepId: string
+  tool: string
+  ok: boolean
+  /** the error's first line when the step failed */
+  detail?: string
+}
+
+export interface RunFrameTouchedPayload {
+  frameId: string
+  name?: string
+  /** the run created the frame rather than changed it */
+  created?: boolean
+}
+
+export interface RunPlanPayload {
+  summary: string
+  screens: string[]
+  /** the chat line carrying the plan card */
+  messageId?: string
+}
+
+export interface RunQuestionPayload {
+  text: string
+  /** the chat line or comment carrying the question */
+  messageId?: string
+}
+
+export interface RunAnswerPayload {
+  text: string
+  by?: string
+  messageId?: string
+}
+
+export interface RunUsagePayload {
+  /** this call's tokens; the row carries the totals */
+  tokensIn: number
+  tokensOut: number
+  costUsd?: number
+}
+
+export interface RunErrorPayload {
+  reason: string
+  /** Retry can help (a crash, a timeout), as opposed to a missing account */
+  retryable: boolean
+}
+
+export type RunEventBody =
+  | { type: 'state'; payload: RunStatePayload }
+  | { type: 'text'; payload: RunTextPayload }
+  | { type: 'step_start'; payload: RunStepStartPayload }
+  | { type: 'step_end'; payload: RunStepEndPayload }
+  | { type: 'frame_touched'; payload: RunFrameTouchedPayload }
+  | { type: 'plan'; payload: RunPlanPayload }
+  | { type: 'question'; payload: RunQuestionPayload }
+  | { type: 'answer'; payload: RunAnswerPayload }
+  | { type: 'usage'; payload: RunUsagePayload }
+  | { type: 'error'; payload: RunErrorPayload }
+
+export type RunEvent = RunEventBody & {
+  runId: string
+  /** 1, 2, 3… per run, never reused */
+  seq: number
+  at: number
+}
+
+/** What GET /api/runs/:id answers: the row and one page of its events. */
+export interface RunPage {
+  run: Run
+  events: RunEvent[]
+  /** set when more events follow: ask again with `after` = this */
+  nextAfter?: number
+}
+
+/* ---- the state machine ---- */
+
+/** Where each state may go. `running` → `queued` is a pipeline hand-off to
+ *  the next agent; `failed` / `stopped` → `queued` is a retry. */
+export const RUN_TRANSITIONS: Readonly<Record<RunState, readonly RunState[]>> = {
+  queued: ['running', 'failed', 'stopped'],
+  running: ['queued', 'needs_input', 'needs_review', 'done', 'failed', 'stopped'],
+  needs_input: ['queued', 'running', 'done', 'failed', 'stopped'],
+  needs_review: ['queued', 'done', 'failed', 'stopped'],
+  done: [],
+  failed: ['queued'],
+  stopped: ['queued'],
+}
+
+export function isRunState(value: unknown): value is RunState {
+  return typeof value === 'string' && (RUN_STATES as readonly string[]).includes(value)
+}
+
+export function isRunKind(value: unknown): value is RunKind {
+  return typeof value === 'string' && (RUN_KINDS as readonly string[]).includes(value)
+}
+
+export function isRunEventType(value: unknown): value is RunEventType {
+  return typeof value === 'string' && (RUN_EVENT_TYPES as readonly string[]).includes(value)
+}
+
+/** done, failed and stopped: nothing runs until a person retries */
+export function isSettled(state: RunState): boolean {
+  return state === 'done' || state === 'failed' || state === 'stopped'
+}
+
+/** The run still holds a place in someone's attention: waiting, working or
+ *  waiting on a person. */
+export function isOpen(state: RunState): boolean {
+  return !isSettled(state)
+}
+
+export function canTransition(from: RunState, to: RunState): boolean {
+  return RUN_TRANSITIONS[from].includes(to)
+}
+
+export interface TransitionOptions {
+  by?: string
+  reason?: string
+  /** for `failed`: the reason the person reads */
+  error?: string
+}
+
+/**
+ * The run after moving to `to` at `at`, and the state event that records the
+ * move, or null when the machine does not allow it (or it is already there).
+ * Pure: the caller stores and broadcasts.
+ */
+export function transition(
+  run: Run,
+  to: RunState,
+  at: number,
+  options: TransitionOptions = {},
+): { run: Run; event: Extract<RunEventBody, { type: 'state' }> } | null {
+  if (run.state === to || !canTransition(run.state, to)) return null
+  const next: Run = { ...run, state: to }
+  if (to === 'running') {
+    /* a hand-off back to running keeps the attempt's start */
+    next.startedAt ??= at
+    delete next.endedAt
+  }
+  if (to === 'queued') {
+    delete next.endedAt
+    delete next.error
+    /* a retry is a new attempt; a pipeline hand-off is the same one */
+    if (run.state === 'failed' || run.state === 'stopped') {
+      next.attempt = run.attempt + 1
+      delete next.startedAt
+    }
+  }
+  if (isSettled(to)) next.endedAt = at
+  if (to === 'failed') next.error = options.error ?? options.reason ?? run.error ?? 'The run failed.'
+  const payload: RunStatePayload = {
+    from: run.state,
+    to,
+    ...(options.by ? { by: options.by } : {}),
+    ...((options.reason ?? options.error) ? { reason: options.reason ?? options.error } : {}),
+  }
+  return { run: next, event: { type: 'state', payload } }
+}
+
+/* ---- effort ---- */
+
+/**
+ * A provider's effort level on the four notches. Today's top level ("Extra
+ * high", `xhigh`) is Max; levels below Low (`minimal`, `none`) are Low.
+ */
+export function toRunEffort(level: string | undefined): RunEffort | undefined {
+  switch (level) {
+    case 'none':
+    case 'minimal':
+    case 'low':
+      return 'low'
+    case 'medium':
+      return 'medium'
+    case 'high':
+      return 'high'
+    case 'xhigh':
+    case 'max':
+      return 'max'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * The provider level for a notch, out of the levels the connection offers:
+ * the notch's own level when offered, else the closest one below it, else the
+ * lowest offered. Max is the highest level offered.
+ */
+export function fromRunEffort(effort: RunEffort, offered: readonly string[]): string | undefined {
+  if (offered.length === 0) return undefined
+  const rank = (level: string) => RUN_EFFORTS.indexOf(toRunEffort(level) ?? 'medium')
+  const ranked = offered
+    .map((level, i) => ({ level, rank: rank(level), i }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+  if (effort === 'max') return ranked.at(-1)?.level
+  const want = RUN_EFFORTS.indexOf(effort)
+  const exact = ranked.filter((r) => r.rank === want)
+  /* `low` and `minimal` are both Low: the one named `low` wins */
+  if (exact.length) return (exact.find((r) => r.level === effort) ?? exact[0])!.level
+  const below = ranked.filter((r) => r.rank < want)
+  return (below.at(-1) ?? ranked[0])!.level
+}
+
+/* ---- steps in words ---- */
+
+/** The verb a tool's step reads as; a tool missing here reads as its name. */
+const STEP_VERBS: Readonly<Record<string, string>> = {
+  get_canvas: 'Read the canvas',
+  get_frame: 'Read',
+  get_frame_html: 'Read',
+  inspect_frame: 'Inspect',
+  screenshot_frame: 'Look at',
+  edit_frame_html: 'Edit',
+  set_frame_html: 'Rewrite',
+  begin_frame_rewrite: 'Start rewriting',
+  append_frame_rewrite: 'Write',
+  commit_frame_rewrite: 'Finish rewriting',
+  create_frame: 'Create',
+  update_frame: 'Update',
+  delete_frame: 'Delete',
+  lint_frame: 'Lint',
+  check_frame: 'Check',
+  set_status: 'Note',
+  search_images: 'Search images',
+  search_icons: 'Search icons',
+  search_logos: 'Search logos',
+  list_backgrounds: 'Browse backgrounds',
+  generate_image: 'Generate an image',
+  import_webpage: 'Import',
+  view_website: 'Visit',
+  reply_to_comment: 'Reply',
+  resolve_comment: 'Resolve a comment',
+  propose_plan: 'Propose a plan',
+  ask_in_chat: 'Ask a question',
+  find_in_canvas: 'Search the canvas',
+  find_references: 'Search the library',
+  get_reference: 'Read a reference',
+  create_tokens: 'Create tokens',
+  set_tokens: 'Update tokens',
+  create_component: 'Create a component',
+  create_components: 'Create components',
+  update_component: 'Update a component',
+  repo_list: 'List the project',
+  repo_read: 'Read the project',
+  repo_search: 'Search the project',
+}
+
+/** Steps whose verb already names their whole object. */
+const STEP_STANDALONE = new Set([
+  'get_canvas',
+  'search_images',
+  'search_icons',
+  'search_logos',
+  'list_backgrounds',
+  'generate_image',
+  'resolve_comment',
+  'propose_plan',
+  'ask_in_chat',
+  'find_in_canvas',
+  'find_references',
+  'get_reference',
+  'create_tokens',
+  'set_tokens',
+  'create_component',
+  'create_components',
+  'update_component',
+  'repo_list',
+  'repo_read',
+  'repo_search',
+])
+
+const MAX_SUMMARY = 80
+
+function clip(text: string, max = MAX_SUMMARY): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean
+}
+
+/** `edit_frame_html` → "Edit frame html": a tool nobody named yet. */
+function humanTool(tool: string): string {
+  const words = tool.replace(/[_-]+/g, ' ').trim()
+  return words ? words[0]!.toUpperCase() + words.slice(1) : 'Work'
+}
+
+/**
+ * One tool call in a few words for the timeline: the verb, then what it acts
+ * on (a frame by name, a URL, a query). `frameName` is the name of the frame
+ * the call names, when the caller could resolve it.
+ */
+export function describeStep(tool: string, input: unknown, frameName?: string): string {
+  const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '')
+  const verb = STEP_VERBS[tool]
+  if (tool === 'set_status') return clip(str('status') || 'Note the status')
+  if (!verb) return clip(frameName ? `${humanTool(tool)}: ${frameName}` : humanTool(tool))
+  if (STEP_STANDALONE.has(tool)) {
+    const detail = str('query') || str('path') || str('name')
+    return clip(detail ? `${verb}: ${detail}` : verb)
+  }
+  const object =
+    frameName ||
+    (tool === 'create_frame' ? str('name') : '') ||
+    str('url') ||
+    (tool === 'reply_to_comment' ? 'to a comment' : '') ||
+    str('frame_id')
+  return clip(object ? `${verb} ${object}` : verb)
+}
+
+/* ---- client merge ---- */
+
+/**
+ * Events in seq order without duplicates: what a client holds after reading
+ * a page over REST and hearing the same run live, in any interleaving.
+ * `cap` keeps the newest events only.
+ */
+export function mergeRunEvents(
+  current: readonly RunEvent[],
+  incoming: readonly RunEvent[],
+  cap = Infinity,
+): RunEvent[] {
+  const bySeq = new Map<number, RunEvent>()
+  for (const event of current) bySeq.set(event.seq, event)
+  let added = false
+  for (const event of incoming) {
+    if (bySeq.has(event.seq)) continue
+    bySeq.set(event.seq, event)
+    added = true
+  }
+  /* nothing new: the same array, so a store can skip the update */
+  if (!added) return current as RunEvent[]
+  const merged = [...bySeq.values()].sort((a, b) => a.seq - b.seq)
+  return merged.length > cap ? merged.slice(merged.length - cap) : merged
+}
+
+/** The first seq missing below the newest event held, or undefined when the
+ *  run's events are contiguous from `from`. A client asks for `after` = the
+ *  returned value minus one. */
+export function firstGap(events: readonly RunEvent[], from = 1): number | undefined {
+  let expected = from
+  for (const event of events) {
+    if (event.seq < expected) continue
+    if (event.seq > expected) return expected
+    expected++
+  }
+  return undefined
+}
+
+/** The model's words so far: the text deltas joined in order. Deltas a step
+ *  or any other event separates came from different turns, so they read as
+ *  paragraphs rather than run together. */
+export function runText(events: readonly RunEvent[]): string {
+  let text = ''
+  let broken = false
+  for (const event of events) {
+    if (event.type !== 'text') {
+      broken = text.length > 0
+      continue
+    }
+    if (broken && event.payload.delta.trim()) {
+      text = `${text.trimEnd()}\n\n${event.payload.delta.trimStart()}`
+      broken = false
+    } else text += event.payload.delta
+  }
+  return text
+}
+
+export type RunStepStatus = 'live' | 'done' | 'failed'
+
+export interface RunStep {
+  stepId: string
+  tool: string
+  summary: string
+  status: RunStepStatus
+  frameId?: string
+  at: number
+}
+
+/** The timeline's steps: one per step_start, closed by its step_end. A step
+ *  still open once the run settled reads as failed when the run did not end
+ *  done (it was cut off), else as done. */
+export function runSteps(events: readonly RunEvent[], state?: RunState): RunStep[] {
+  const steps: RunStep[] = []
+  const open = new Map<string, RunStep>()
+  for (const event of events) {
+    if (event.type === 'step_start') {
+      const step: RunStep = {
+        stepId: event.payload.stepId,
+        tool: event.payload.tool,
+        summary: event.payload.summary,
+        status: 'live',
+        ...(event.payload.frameId ? { frameId: event.payload.frameId } : {}),
+        at: event.at,
+      }
+      steps.push(step)
+      open.set(step.stepId, step)
+    } else if (event.type === 'step_end') {
+      const step = open.get(event.payload.stepId)
+      if (!step) continue
+      step.status = event.payload.ok ? 'done' : 'failed'
+      open.delete(step.stepId)
+    }
+  }
+  if (state && isSettled(state)) for (const step of open.values()) step.status = state === 'done' ? 'done' : 'failed'
+  return steps
+}

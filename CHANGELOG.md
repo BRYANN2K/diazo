@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in Diazo, newest first. Read by users, instance admins and contributors.
-Status: current through the fork's first changes, updated 2026-12-20
+Status: current through the fork's first changes, updated 2026-12-21
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), 0.x, so a breaking change bumps the minor.
 
@@ -40,6 +40,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   task cards, menus, frame names and the zoom are smaller; every entry of "…"
   has its glyph and key cap. In Ask, recent tasks are one calm row each, the
   effort menu is one line per level and the composers send with a Send button.
+- Follow the agent while it works: a request in Ask and a task card now show
+  its steps, the frames it touches and its answer as it streams, with Stop on
+  the run itself. Every request is kept as a run (queued, working, waiting on
+  you, done, failed or stopped) with its model, effort, tokens and cost, and a
+  run cut off by a server restart now says so.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

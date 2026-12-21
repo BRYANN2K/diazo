@@ -6,6 +6,7 @@ import type { CanvasRole, LinkAccess } from './canvasRole.ts'
 import type { ComponentDef } from './components.ts'
 import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
+import type { Run, RunEvent } from './runs.ts'
 import type { FrameLint } from './slopRules.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
@@ -781,6 +782,9 @@ export type ServerMessage =
       /** Review Ink: the reviews of the canvas (drafts are their author's) */
       reviews?: Review[]
       chat: ChatMessage[]
+      /** the canvas's open runs and the latest settled ones, newest first;
+       *  their events are read over REST (GET /api/runs/:id) */
+      runs?: Run[]
       decisions: DesignDecision[]
       proposals: MemoryProposal[]
       selfColor: string
@@ -807,6 +811,10 @@ export type ServerMessage =
   /** the canvas's workspace changed its frame statuses */
   | { type: 'frame-statuses'; statuses: FrameStatus[] }
   | { type: 'chat'; message: ChatMessage }
+  /** a run's row changed (shared/runs.ts): created, moved, or its totals */
+  | { type: 'run'; run: Run }
+  /** one event of a run, in seq order per run */
+  | { type: 'run:event'; event: RunEvent }
   | {
       type: 'frame:drag'
       clientId: string
