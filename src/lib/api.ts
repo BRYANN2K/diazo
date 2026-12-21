@@ -1,5 +1,5 @@
 import type { CanvasSkill } from '../../shared/skills'
-import type { Run, RunEffort, RunPage } from '../../shared/runs'
+import type { ReviewDecision, Run, RunEffort, RunFrames, RunPage } from '../../shared/runs'
 import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/modelPreferences'
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
@@ -1284,6 +1284,23 @@ export const api = {
   },
   getRun: (runId: string, after = 0) => req<RunPage>(`/api/runs/${encodeURIComponent(runId)}?after=${after}`),
   stopRun: (runId: string) => req<Run>(`/api/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' }),
+  /** answer what a waiting run asked, with one of its options or in words */
+  answerRun: (runId: string, answer: { option: string } | { text: string }) =>
+    req<{ run: Run; message?: ChatMessage }>(`/api/runs/${encodeURIComponent(runId)}/answer`, {
+      method: 'POST',
+      body: JSON.stringify(answer),
+    }),
+  /** the frames a run created or changed, and what became of each */
+  getRunFrames: (runId: string) => req<RunFrames>(`/api/runs/${encodeURIComponent(runId)}/frames`),
+  /** keep or revert one frame of a run, or without `frameId` all those pending */
+  decideRunFrames: (
+    runId: string,
+    { frameId, ...body }: { decision: ReviewDecision; frameId?: string; force?: boolean },
+  ) =>
+    req<RunFrames & RollbackResult>(
+      `/api/runs/${encodeURIComponent(runId)}${frameId ? `/frames/${encodeURIComponent(frameId)}` : ''}/decision`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
   /* the reference library: the canvases the chat agent builds plans from */
   getLibrary: () => req<{ canvases: LibraryCanvas[] }>('/api/library'),
   setLibrary: (canvasIds: string[]) =>

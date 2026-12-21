@@ -77,19 +77,24 @@ import { usageReport } from './agentRuns.ts'
 import {
   RUN_PAGE_MAX,
   allOpenRuns,
-  canvasRuns,
+  findRun,
   flushRuns,
   getRun,
   hydrateRuns,
   listRuns,
   readRun,
+  roomRuns,
   wireRuns,
 } from './runs.ts'
 import * as externalRuns from './externalRuns.ts'
+import { flushRunFrames, hydrateRunFrames, removedFrame } from './runFrames.ts'
+import { decide, refusalOf, reviewFrames, rollBackExecution } from './runReview.ts'
+import { hydrateOpenAsks, openAskOf } from './runLifecycle.ts'
+import { isReviewDecision, type Run, type RunFrames } from '../shared/runs.ts'
 import { queueDeps } from './runQueue.ts'
 import { agentRunner, runnerMode } from './residentRunner.ts'
 import { followRemoteRuns, openChannel, requestStop, type Channel } from './runBridge.ts'
-import { RollbackConflictError, rollbackRun, runTimeline } from './runReplay.ts'
+import { runTimeline } from './runReplay.ts'
 import { DuelInputError, listDuels, pickDuel, startDuel, startMotionDuel } from './duels.ts'
 import { handleGeminiCloudMcp } from './geminiCloudMcp.ts'
 import { geminiCloudWorkerFor } from './geminiCloudRuns.ts'
@@ -306,6 +311,8 @@ billing.reportBillingConfig()
    a restart cut off either wait for the runner to resume them or fail here
    as their cards do below */
 await hydrateRuns()
+await hydrateRunFrames()
+await hydrateOpenAsks()
 externalRuns.hydrateClaims(await queueDeps.loadClaims())
 actions.hydrateLogs(data)
 /* render jobs the restart orphaned are already marked failed by hydrate;
@@ -313,13 +320,11 @@ actions.hydrateLogs(data)
 initRenderJobs(data.renderJobs)
 seed()
 
-/* Never-attempted queued cards get their first pickup after boot. Hydration
-   marks interrupted claimed cards as failed, so they are excluded until a
-   human explicitly retries them. */
+/* Cards and chat asks still in the queue get their pickup after boot. Those a
+   restart interrupted are not among them: the runner resumes their runs, or
+   hydration marked them failed until a human retries. */
 {
-  const pending = [...data.tasks.entries()]
-    .filter(([, list]) => list.some((t) => t.queuedBy && !t.agentName && !t.endedAt && !t.route))
-    .map(([canvasId]) => canvasId)
+  const pending = actions.canvasesWithQueuedWork()
   pending.forEach((canvasId, i) => {
     setTimeout(
       () => {
@@ -328,7 +333,7 @@ seed()
       5_000 + i * 30_000,
     )
   })
-  if (pending.length) console.log(`[resident] ${pending.length} canvas(es) with new queued cards — starting after boot`)
+  if (pending.length) console.log(`[resident] ${pending.length} canvas(es) with queued work — starting after boot`)
 }
 
 /* The run queue (docs/runs.md): this process's runner resumes the runs whose
@@ -376,7 +381,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     agentRunner
       .drain()
       .catch((err) => console.error('runner drain on shutdown failed', err))
-      .then(() => flushRuns())
+      .then(() => Promise.all([flushRuns(), flushRunFrames()]))
       .then(() => persist.flush((id) => store.getFrame(id)))
       .catch((err) => console.error('flush on shutdown failed', err))
       .finally(() => process.exit(0))
@@ -2202,7 +2207,7 @@ app.get('/api/canvases', async (req, res) => {
           image: avatarUrl(users.get(id)?.image),
         })),
         agents: [...seen].slice(0, 8).map(([name, v]) => ({ name, owner: v.owner, lastAt: v.lastAt })),
-        activeTasks: activeAgentTasks(actions.getTasks(c.id)),
+        activeTasks: activeAgentTasks(actions.tasksAtWork(c.id)),
       }
     }),
   )
@@ -3808,6 +3813,9 @@ app.get('/api/frames/:id/versions/:versionId', async (req, res) => {
 })
 
 app.post('/api/frames/:id/versions/:versionId/restore', async (req, res) => {
+  /* a frame a review's revert removed has left the canvas but kept its
+     versions: restoring one brings the frame back */
+  if (!store.getFrame(req.params.id)) return bringFrameBack(req, res)
   if (!requireFrame(req, res, req.params.id, 'edit')) return
   const actor = userActor(req)
   const restored = await actions.restoreFrameVersion(req.params.id, req.params.versionId, actor)
@@ -3815,6 +3823,18 @@ app.post('/api/frames/:id/versions/:versionId/restore', async (req, res) => {
   if (!restored) return res.status(404).json({ error: 'frame not found' })
   res.json(restored)
 })
+
+async function bringFrameBack(req: express.Request<{ id: string; versionId: string }>, res: express.Response) {
+  const record = await removedFrame(req.params.id)
+  if (!record?.removed) return res.status(404).json({ error: 'frame not found' })
+  if (!requireCanvas(req, res, record.canvasId, 'edit')) return
+  await store.load(record.canvasId)
+  res.once('close', store.hold(record.canvasId))
+  const { id, versionId } = req.params
+  const frame = await actions.bringBackFrame(id, versionId, record.removed, userActor(req))
+  if (!frame) return res.status(404).json({ error: 'version not found' })
+  res.json({ frame })
+}
 
 app.post('/api/frames/:id/comments', async (req, res) => {
   const frame = requireFrame(req, res, req.params.id, 'comment')
@@ -4065,20 +4085,18 @@ app.get('/api/canvases/:id/usage', async (req, res) => {
 app.post('/api/canvases/:id/runs/:runId/rollback', async (req, res) => {
   if (!requireCanvas(req, res, req.params.id, 'edit')) return
   try {
-    const result = await rollbackRun(req.params.id, req.params.runId, userActor(req), {
+    const result = await rollBackExecution(req.params.id, req.params.runId, {
+      by: { userId: req.user!.id, name: req.user!.name },
+      actor: userActor(req),
       force: req.body?.force === true,
     })
     if (!result) return res.status(404).json({ error: 'No such run on this canvas' })
     res.json(result)
   } catch (err) {
-    if (!(err instanceof RollbackConflictError)) {
-      console.error('[replay] rollback failed', err)
-      return res.status(500).json({ error: 'The rollback failed' })
-    }
-    res.status(409).json({
-      error: 'Some frames were edited since this run',
-      conflicts: err.frames.map((f) => ({ frameId: f.frameId, name: f.name })),
-    })
+    const refusal = refusalOf(err)
+    if (refusal) return res.status(refusal.status).json(refusal.body)
+    console.error('[replay] rollback failed', err)
+    res.status(500).json({ error: 'The rollback failed' })
   }
 })
 
@@ -4110,9 +4128,11 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
     if (!root || root.canvasId !== req.params.id) return res.status(404).json({ error: 'thread not found' })
   }
   if (refuseAgentMention(req, res, req.params.id, text)) return
-  /* an @mention asks the resident agent for work — metered like a comment's */
+  /* an @mention asks the resident agent for work — metered like a comment's;
+     a reply to what the agent asked carries on the run already paid for */
   let gate: Awaited<ReturnType<typeof allowance.consumeResidentTask>> | undefined
-  if (mentionedRole(text) || askAgent) {
+  const answers = actions.runsAnsweredBy({ text, ...(threadId ? { threadId } : {}), askAgent }).length > 0
+  if (!answers && (mentionedRole(text) || askAgent)) {
     gate = await allowance.consumeResidentTask(req.user!.id)
     if (!gate.ok) {
       return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
@@ -4128,14 +4148,14 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
     ...(runner ? { runner } : {}),
     ...(askAgent ? { askAgent: true } : {}),
   })
-  if (!message) {
-    if (gate) {
-      await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
-        console.error(`[chat] could not refund a resident task for ${req.user!.id}:`, err)
-      })
-    }
-    return res.status(409).json({ error: 'canvas gone meanwhile' })
+  /* no ask came of it: the canvas went, or the agent asked meanwhile and the
+     line answers it */
+  if (gate && !message?.forAgent) {
+    await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
+      console.error(`[chat] could not refund a resident task for ${req.user!.id}:`, err)
+    })
   }
+  if (!message) return res.status(409).json({ error: 'canvas gone meanwhile' })
   res.json(message)
 })
 
@@ -4228,7 +4248,7 @@ app.post('/api/chat/:messageId/cancel', (req, res) => {
   const message = requireChatPlan(req, res)
   if (!message) return
   if (!requireCanvas(req, res, message.canvasId, 'edit')) return
-  const updated = actions.cancelChatPlan(message.id)
+  const updated = actions.cancelChatPlan(message.id, req.user!.name)
   if (!updated) return res.status(409).json({ error: `plan is ${message.plan!.status}` })
   res.json(updated)
 })
@@ -4331,6 +4351,85 @@ app.post('/api/runs/:runId/stop', async (req, res) => {
     return res.status(409).json({ error: 'this run cannot be stopped' })
   }
   res.json(getRun(run.id) ?? run)
+})
+
+/** The run a review or an answer is about, its canvas loaded. A run that does
+ *  not exist and one on a canvas this person cannot see read the same. */
+async function requireRun(req: express.Request, res: express.Response, need: CanvasRole): Promise<Run | undefined> {
+  const run = await findRun(String(req.params.runId))
+  const canvas = run && store.getCanvas(run.canvasId)
+  if (!canvas || !canvasRole(req.user!.id, canvas)) {
+    res.status(404).json({ error: 'run not found' })
+    return undefined
+  }
+  if (!checkRole(req, res, canvas, need)) return undefined
+  await store.load(canvas.id)
+  res.once('close', store.hold(canvas.id))
+  return getRun(run.id) ?? run
+}
+
+/* A person answers what a run asked (runLifecycle.openAskOf), with one of its
+   options or in their own words, and the same run carries on. An ask's answer
+   lands in its thread as their line. Not metered: the ask or the card was. */
+app.post('/api/runs/:runId/answer', async (req, res) => {
+  const run = await requireRun(req, res, 'edit')
+  if (!run) return
+  const given = [req.body?.option, req.body?.text].map((value) => (typeof value === 'string' ? value.trim() : ''))
+  const [option = '', text = ''] = given
+  if (!option === !text) return res.status(400).json({ error: 'answer with either an option or a text' })
+  const refuseLate = () => {
+    const now = getRun(run.id) ?? run
+    res.status(409).json({ error: `the run is ${now.state}`, state: now.state, run: now })
+  }
+  if (run.state !== 'needs_input') return refuseLate()
+  const ask = openAskOf(run.id)
+  const options = ask?.type === 'question' ? (ask.payload.options ?? []) : []
+  if (option && !options.includes(option)) return res.status(400).json({ error: 'not one of the options', options })
+  const answered = actions.answerRun(
+    run.id,
+    { text: option || text, ...(option ? { option } : {}) },
+    { name: req.user!.name, userId: req.user!.id },
+  )
+  if (!answered) return refuseLate()
+  res.json(answered)
+})
+
+/* The review of a run's frames (server/runReview.ts): what it created or
+   changed and what became of each, then a person's keep or revert, one frame
+   at a time or all of those still pending. A frame written over since the run
+   answers 409 and names it, unless the body says { force: true }. */
+app.get('/api/runs/:runId/frames', async (req, res) => {
+  const run = await requireRun(req, res, 'view')
+  if (!run) return
+  const canvas = store.getCanvas(run.canvasId)
+  const body: RunFrames = {
+    run: canvas && readsCost(req, canvas) ? run : withoutCost(run),
+    frames: await reviewFrames(run.id),
+  }
+  res.json(body)
+})
+
+app.post(['/api/runs/:runId/frames/:frameId/decision', '/api/runs/:runId/decision'], async (req, res) => {
+  const run = await requireRun(req, res, 'edit')
+  if (!run) return
+  const decision: unknown = req.body?.decision
+  if (!isReviewDecision(decision)) return res.status(400).json({ error: "decision must be 'keep' or 'revert'" })
+  const { frameId } = req.params
+  try {
+    const result = await decide(run, {
+      decision,
+      ...(frameId ? { frameId: String(frameId) } : {}),
+      force: req.body?.force === true,
+      by: { userId: req.user!.id, name: req.user!.name },
+      actor: userActor(req),
+    })
+    res.json(result)
+  } catch (err) {
+    const refusal = refusalOf(err)
+    if (refusal) return res.status(refusal.status).json(refusal.body)
+    console.error('[runs] a decision failed', err)
+    res.status(500).json({ error: 'The decision could not be applied' })
+  }
 })
 
 app.post('/api/comments/:id/resolve', (req, res) => {
@@ -5023,7 +5122,7 @@ wss.on('connection', (ws, upgradeReq) => {
         comments: actions.getComments(msg.canvasId),
         reviews: actions.getReviews(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
-        runs: role === 'edit' ? canvasRuns(msg.canvasId) : canvasRuns(msg.canvasId).map(withoutCost),
+        runs: role === 'edit' ? roomRuns(msg.canvasId) : roomRuns(msg.canvasId).map(withoutCost),
         decisions: actions.getDecisions(msg.canvasId),
         proposals: actions.getProposals(msg.canvasId),
         selfColor: presence.color,
@@ -5040,8 +5139,8 @@ wss.on('connection', (ws, upgradeReq) => {
          link visitor without edit rights is only looking */
       if (role !== 'edit') return
       demo.maybePlay(msg.canvasId) // first visit to a fresh signup canvas: the demo agent performs
-      /* Start never-attempted cards. Failed/interrupted cards are excluded. */
-      if (actions.getTasks(msg.canvasId).some((t) => t.queuedBy && !t.agentName && !t.endedAt && !t.route)) {
+      /* Start queued cards and asks. Failed/interrupted ones are excluded. */
+      if (actions.hasQueuedWork(msg.canvasId)) {
         import('./resident.ts').then((r) => r.onFeedback(msg.canvasId)).catch(() => {})
       }
       return

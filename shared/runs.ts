@@ -34,10 +34,16 @@ export const RUN_EVENT_TYPES = [
   'plan',
   'question',
   'answer',
+  'review_decision',
   'usage',
   'error',
 ] as const
 export type RunEventType = (typeof RUN_EVENT_TYPES)[number]
+
+/** How the review of a run's frames ended: every one kept, every one
+ *  reverted, or some of each. */
+export const RUN_OUTCOMES = ['kept', 'reverted', 'mixed'] as const
+export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 
 /** Who the run is for: the person who queued it. */
 export interface RunOwner {
@@ -73,8 +79,11 @@ export interface Run {
   createdAt: number
   /** when the current attempt started running */
   startedAt?: number
-  /** when the run settled (done, failed, stopped) */
+  /** when the agent's work ended: the run settled (done, failed, stopped) or
+   *  went to review; deciding on its frames later does not move it */
   endedAt?: number
+  /** how the person's review of its frames ended, on a run that had one */
+  outcome?: RunOutcome
   /** the board card this run is (agent_tasks.id) */
   taskId?: string
   /** the chat ask this run answers (chat_messages.id) */
@@ -90,7 +99,7 @@ export interface Run {
 export interface RunStatePayload {
   from: RunState | null
   to: RunState
-  /** the person who caused it (Stop, Retry), when one did */
+  /** the person who caused it (Stop, Retry, a last decision), when one did */
   by?: string
   reason?: string
   /** back in the queue because the process running it stopped (its lease
@@ -135,15 +144,39 @@ export interface RunPlanPayload {
 }
 
 export interface RunQuestionPayload {
+  /** what an answer names; absent on questions from before answers had one */
+  id?: string
   text: string
-  /** the chat line or comment carrying the question */
+  /** 2 to 4 short answers to pick from */
+  options?: string[]
+  /** the option the agent would pick */
+  suggested?: string
+  /** why it asks, or why it suggests that option, in a line */
+  why?: string
+  /** the chat line carrying the question; a card's question has none, it
+   *  lives on its run */
   messageId?: string
 }
 
 export interface RunAnswerPayload {
   text: string
+  /** the question it answers; absent when it asks for a change to a plan */
+  questionId?: string
+  /** the option picked, when it was one of the question's */
+  option?: string
   by?: string
+  /** the chat line carrying the answer, in an ask's thread */
   messageId?: string
+}
+
+/** A person's call on one frame of the run. */
+export interface RunReviewDecisionPayload {
+  frameId: string
+  name: string
+  decision: ReviewDecision
+  by: string
+  /** the frame was deleted by hand instead: nothing of the run is left on it */
+  deleted?: true
 }
 
 export interface RunUsagePayload {
@@ -168,6 +201,7 @@ export type RunEventBody =
   | { type: 'plan'; payload: RunPlanPayload }
   | { type: 'question'; payload: RunQuestionPayload }
   | { type: 'answer'; payload: RunAnswerPayload }
+  | { type: 'review_decision'; payload: RunReviewDecisionPayload }
   | { type: 'usage'; payload: RunUsagePayload }
   | { type: 'error'; payload: RunErrorPayload }
 
@@ -184,6 +218,124 @@ export interface RunPage {
   events: RunEvent[]
   /** set when more events follow: ask again with `after` = this */
   nextAfter?: number
+}
+
+/* ---- the review of a run's frames ---- */
+
+export const REVIEW_DECISIONS = ['keep', 'revert'] as const
+export type ReviewDecision = (typeof REVIEW_DECISIONS)[number]
+
+export const FRAME_REVIEWS = ['pending', 'kept', 'reverted'] as const
+export type FrameReview = (typeof FRAME_REVIEWS)[number]
+
+/** One frame a run created or changed, and what became of it. */
+export interface RunFrame {
+  frameId: string
+  name: string
+  /** false once the frame is off the canvas */
+  exists: boolean
+  change: 'created' | 'changed'
+  decision: FrameReview
+  /** the version holding the frame as it was before the run; none for a frame it created */
+  beforeVersionId?: string
+  /** the version holding what the run left, once something replaced it;
+   *  absent while the frame on the canvas is still that */
+  afterVersionId?: string
+  /** written over since the run: a revert needs `force` */
+  editedSince: boolean
+  /** who decided, by name, and when */
+  decidedBy?: string
+  decidedAt?: number
+}
+
+/** What GET /api/runs/:id/frames answers. */
+export interface RunFrames {
+  run: Run
+  frames: RunFrame[]
+}
+
+/** Runs waiting for a review a room's `init` carries at most, the newest
+ *  first. The rest reads over REST: a backlog must not weigh on every join. */
+export const ROOM_REVIEWS_MAX = 20
+
+export function isRunOutcome(value: unknown): value is RunOutcome {
+  return typeof value === 'string' && (RUN_OUTCOMES as readonly string[]).includes(value)
+}
+
+export function isReviewDecision(value: unknown): value is ReviewDecision {
+  return typeof value === 'string' && (REVIEW_DECISIONS as readonly string[]).includes(value)
+}
+
+/** The kinds of run a person reviews. The others have their own loops: a
+ *  review sweep its marks, a duel its vote, an automation its schedule, an
+ *  outside agent's own work the person beside it. */
+export function isReviewed(kind: RunKind): boolean {
+  return kind === 'task' || kind === 'chat'
+}
+
+/** The run's frames may be decided on: it waits for that, or it was cut short
+ *  and what it left can still be put back. */
+export function isDecidable(state: RunState): boolean {
+  return state === 'needs_review' || state === 'failed' || state === 'stopped'
+}
+
+/** How a review ended, from its decisions; undefined without any. */
+export function reviewOutcome(decisions: readonly FrameReview[]): RunOutcome | undefined {
+  const kept = decisions.includes('kept')
+  const reverted = decisions.includes('reverted')
+  if (kept && reverted) return 'mixed'
+  return kept ? 'kept' : reverted ? 'reverted' : undefined
+}
+
+/* ---- questions ---- */
+
+/** The kinds of run that can put a question to a person and wait for the
+ *  answer. A duel and an automation have nobody beside them to give one. */
+export function canAsk(kind: RunKind): boolean {
+  return kind === 'task' || kind === 'chat'
+}
+
+export const MAX_QUESTION_OPTIONS = 4
+const MIN_QUESTION_OPTIONS = 2
+const MAX_OPTION_CHARS = 60
+const MAX_WHY_CHARS = 200
+
+/**
+ * What a question offers besides its text, as the model gave it: 2 to 4
+ * distinct short labels, the one it suggests, one line of why. Labels that do
+ * not make a choice (one, or none) are dropped, and so is a suggestion that is
+ * not among them: the question still stands as text.
+ */
+export function questionChoices(
+  input: Record<string, unknown>,
+): Pick<RunQuestionPayload, 'options' | 'suggested' | 'why'> {
+  const line = (value: unknown, max: number) =>
+    typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max).trim() : ''
+  const given = Array.isArray(input.options) ? input.options : []
+  const labels = [...new Set(given.map((option) => line(option, MAX_OPTION_CHARS)).filter(Boolean))]
+  const options = labels.length < MIN_QUESTION_OPTIONS ? [] : labels.slice(0, MAX_QUESTION_OPTIONS)
+  const suggested = line(input.suggested, MAX_OPTION_CHARS)
+  const why = line(input.why, MAX_WHY_CHARS)
+  return {
+    ...(options.length ? { options } : {}),
+    ...(options.includes(suggested) ? { suggested } : {}),
+    ...(why ? { why } : {}),
+  }
+}
+
+/** What a run puts to the person and waits on: a question, or a plan. */
+export type RunAsk = Extract<RunEventBody, { type: 'question' | 'plan' }>
+
+/** The ask a run's events leave open: the last question or plan, unless an
+ *  answer followed it. */
+export function openAsk(events: readonly RunEvent[]): RunAsk | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!
+    if (event.type === 'answer') return undefined
+    if (event.type === 'question') return { type: event.type, payload: event.payload }
+    if (event.type === 'plan') return { type: event.type, payload: event.payload }
+  }
+  return undefined
 }
 
 /* ---- the state machine ---- */
@@ -223,6 +375,11 @@ export function isOpen(state: RunState): boolean {
   return !isSettled(state)
 }
 
+/** The agent's work is over: settled, or only a person's review is left. */
+export function isWorkOver(state: RunState): boolean {
+  return isSettled(state) || state === 'needs_review'
+}
+
 /** A card's or an ask's run: its work goes back to the queue when the
  *  process running it stops, and starts over (docs/runs.md, Resume). A review
  *  sweep, an outside agent's own work and a run with no card or ask behind it
@@ -245,6 +402,8 @@ export interface TransitionOptions {
   newAttempt?: boolean
   /** a new attempt because the process running it stopped (server/runner.ts) */
   resumed?: boolean
+  /** for `done` out of `needs_review`: how the review ended */
+  outcome?: RunOutcome
 }
 
 /**
@@ -274,7 +433,8 @@ export function transition(
       delete next.startedAt
     }
   }
-  if (isSettled(to)) next.endedAt = at
+  if (isWorkOver(to) && run.state !== 'needs_review') next.endedAt = at
+  if (to === 'done' && options.outcome) next.outcome = options.outcome
   if (to === 'failed') next.error = options.error ?? options.reason ?? run.error ?? 'The run failed.'
   const payload: RunStatePayload = {
     from: run.state,
@@ -524,8 +684,8 @@ export interface RunStep {
 }
 
 /** The timeline's steps: one per step_start, closed by its step_end. A step
- *  still open once the run settled reads as failed when the run did not end
- *  done (it was cut off), else as done. */
+ *  still open once the work is over reads as failed when the run was cut off
+ *  (failed, stopped), else as done. */
 export function runSteps(events: readonly RunEvent[], state?: RunState): RunStep[] {
   const steps: RunStep[] = []
   const open = new Map<string, RunStep>()
@@ -548,6 +708,9 @@ export function runSteps(events: readonly RunEvent[], state?: RunState): RunStep
       open.delete(step.stepId)
     }
   }
-  if (state && isSettled(state)) for (const step of open.values()) step.status = state === 'done' ? 'done' : 'failed'
+  if (state && isWorkOver(state)) {
+    const cut = state === 'failed' || state === 'stopped'
+    for (const step of open.values()) step.status = cut ? 'failed' : 'done'
+  }
   return steps
 }

@@ -1,5 +1,6 @@
 import { canvasPages } from '../../shared/pages'
 import { useStore } from '../lib/store'
+import { cardsWaiting } from '../lib/runs'
 import { useT } from '../lib/i18n'
 import { AgentIcon } from './AgentIcon'
 
@@ -16,6 +17,7 @@ export function GhostFrames() {
   const activePageId = useStore((s) => s.activePageId)
   const presences = useStore((s) => s.presences)
   const tasks = useStore((s) => s.tasks)
+  const waiting = cardsWaiting(useStore((s) => s.runs))
   const t = useT()
   if (!canvas || activePageId !== canvasPages(canvas)[0]!.id) return null
   const working = Object.values(presences).filter(
@@ -23,7 +25,10 @@ export function GhostFrames() {
       p.kind === 'agent' &&
       p.status &&
       !p.activeFrameId &&
-      tasks.some((task) => task.queuedBy && task.agentName === p.name && !task.endedAt && !task.failedAt),
+      tasks.some(
+        (task) =>
+          task.queuedBy && task.agentName === p.name && !task.endedAt && !task.failedAt && !waiting.has(task.id),
+      ),
   )
   if (working.length === 0) return null
   /* mirror store.createFrame's auto-placement: right of the right-most frame */

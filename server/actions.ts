@@ -8,6 +8,7 @@ import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
+import * as runFrames from './runFrames.ts'
 import {
   emit as emitRunEvent,
   getRun,
@@ -30,7 +31,7 @@ import {
   roleName,
 } from '../shared/agents.ts'
 import { canvasPages, framePageId } from '../shared/pages.ts'
-import { toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
+import { isWorkOver, toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
 import { routeAllows, routeNames, sameRoute, type CardRoute, type CardRouteChoice } from '../shared/cardRoute.ts'
 import {
   applyCompositionOps,
@@ -123,6 +124,7 @@ import type {
   DesignDecision,
   ElementComment,
   Frame,
+  FrameVersion,
   GuidelineDoc,
   MemoryProposal,
   MemoryReference,
@@ -204,7 +206,7 @@ function failInterruptedWork() {
   for (const [canvasId, list] of taskLog) {
     for (const t of list) {
       if (t.endedAt || t.failedAt || !t.agentName) continue
-      if (t.queuedBy && resumes(runForTask(t.id))) continue
+      if (t.queuedBy && (resumes(runForTask(t.id)) || cardWaits(t))) continue
       if (t.queuedBy) {
         /* a claimed card whose run died — retryable */
         t.failedAt = now
@@ -340,6 +342,20 @@ export function pendingWorkAgents(canvasId: string): string[] {
     if (m.forAgent && !m.claimedBy && !m.failedAt && !m.answeredAt) add(m.targetAgent ?? roleName(DEFAULT_ROLE_ID))
   }
   return names
+}
+
+/** A card or a chat ask of this canvas waits for the resident. An ask from before runs
+ *  existed is left alone: nobody is waiting on it any more. */
+export function hasQueuedWork(canvasId: string): boolean {
+  return (
+    (taskLog.get(canvasId) ?? []).some(waitsForResident) ||
+    (chatLog.get(canvasId) ?? []).some((m) => m.forAgent && !m.claimedBy && runForChat(m.id)?.state === 'queued')
+  )
+}
+
+/** The canvases to pick work up on after a restart. */
+export function canvasesWithQueuedWork(): string[] {
+  return [...new Set([...taskLog.keys(), ...chatLog.keys()])].filter(hasQueuedWork)
 }
 
 /** The oldest claimable item's requester and the connection it asked for. */
@@ -482,8 +498,7 @@ export function setAgentStatus(canvasId: string, actor: Actor, status: string) {
       ...(runStartedAt ? { runStartedAt } : {}),
     }
     list.unshift(task)
-    if (list.length > 100) list.length = 100
-    taskLog.set(canvasId, list)
+    taskLog.set(canvasId, trimTaskLog(list))
     persist.saveTask(canvasId, task)
     broadcast(canvasId, { type: 'task', task })
     logActivity(canvasId, actor, `is working on: ${clean}`)
@@ -1634,8 +1649,59 @@ export interface ChatPostInput {
   /** the composer's model pick for an ask */
   runner?: RunnerPick
   /** an editor's line in the Chat tab: asks the default agent when no
-   *  @mention names one */
+   *  @mention names one, or answers a run waiting in the thread */
   askAgent?: boolean
+  /** what the line answers, when a person answered a run by name (answerRun) */
+  answers?: { runs: readonly Run[]; option?: string }
+}
+
+/** The runs a person's line in a thread answers instead of asking anew: an
+ *  editor's reply where the agent waits on one, unless it names another
+ *  agent. Such a line opens no run and is not metered. */
+export function runsAnsweredBy(input: Pick<ChatPostInput, 'text' | 'threadId' | 'askAgent' | 'agent'>): readonly Run[] {
+  const ref = input.threadId ? chatById.get(input.threadId) : undefined
+  if (!ref || input.agent || !input.askAgent) return []
+  const agent = mentionedRole(input.text)?.name
+  return runLifecycle.answerable(chatThread(chatThreadId(ref)), agent ? { agent } : {})
+}
+
+export interface RunAnswered {
+  run: Run
+  /** the line the answer is, in an ask's thread; a card has no thread */
+  message?: ChatMessage
+}
+
+/** A person answers a run waiting on them: an ask in its thread, a card on
+ *  its run. Undefined when it waits no longer: somebody else's answer came
+ *  first. */
+export function answerRun(
+  runId: string,
+  answer: { text: string; option?: string },
+  by: { name: string; userId: string },
+): RunAnswered | undefined {
+  const run = getRun(runId)
+  if (run?.state !== 'needs_input') return undefined
+  const card = cardOfRun(run.canvasId, run)
+  if (card) {
+    unclaimCard(run.canvasId, card)
+    runLifecycle.answered(run, { from: by.name, text: answer.text.slice(0, MAX_CHAT_TEXT_CHARS) }, answer.option)
+    logActivity(run.canvasId, resolveActor({ name: by.name, kind: 'user' }), `answered on “${card.status}”`)
+    import('./resident.ts').then((r) => r.onFeedback(run.canvasId)).catch(() => {})
+    return { run: getRun(runId) ?? run }
+  }
+  const asked = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
+  if (!asked) return undefined
+  const message = postChatMessage(run.canvasId, {
+    from: by.name,
+    fromUserId: by.userId,
+    text: answer.text,
+    threadId: asked.id,
+    answers: {
+      runs: runLifecycle.answerable(chatThread(chatThreadId(asked)), { about: run }),
+      ...(answer.option ? { option: answer.option } : {}),
+    },
+  })
+  return message && { run: getRun(runId) ?? run, message }
 }
 
 /** One line into the log. Human text is scanned for an @mention — the agent
@@ -1650,9 +1716,11 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
     if (!ref || ref.canvasId !== canvasId) return undefined
     threadId = chatThreadId(ref)
   }
-  const mentioned = input.agent
-    ? undefined
-    : (mentionedRole(clean) ?? (input.askAgent ? roleById(DEFAULT_ROLE_ID) : undefined))
+  const answers = input.answers ?? { runs: runsAnsweredBy(input) }
+  const mentioned =
+    input.agent || answers.runs.length
+      ? undefined
+      : (mentionedRole(clean) ?? (input.askAgent ? roleById(DEFAULT_ROLE_ID) : undefined))
   const list = chatLog.get(canvasId) ?? []
   /* strictly increasing per canvas: thread order is reconstructed from `at`
      after a restart, so two messages must never share a timestamp */
@@ -1671,22 +1739,46 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
     ...(mentioned ? { forAgent: true, targetAgent: mentioned.name } : {}),
   }
   list.unshift(message)
-  if (list.length > CHAT_LOG_CAP) {
-    for (const evicted of list.splice(CHAT_LOG_CAP)) chatById.delete(evicted.id)
-  }
-  chatLog.set(canvasId, list)
+  chatLog.set(canvasId, trimChatLog(list))
   chatById.set(message.id, message)
   persist.saveChatMessage(message)
   broadcast(canvasId, { type: 'chat', message })
-  /* a reply answers the runs of its thread that wait on the person */
-  if (threadId) runLifecycle.threadReplied(message, chatThread(threadId))
+  for (const run of answers.runs) {
+    reopenAsk(run)
+    runLifecycle.answered(run, message, answers.option)
+  }
   if (message.forAgent) runLifecycle.chatAsked(message)
-  if (message.forAgent) {
+  if (message.forAgent || answers.runs.length) {
     /* the resident agent picks the ask up instantly (no-op without a key).
        Dynamic import: resident depends on this module. */
     import('./resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
   }
   return message
+}
+
+/** The newest lines, and past the cap every ask whose run is still open with
+ *  the line that starts its thread: a question waits as long as it takes. */
+function trimChatLog(list: ChatMessage[]): ChatMessage[] {
+  if (list.length <= CHAT_LOG_CAP) return list
+  const held = new Set<string>()
+  for (const m of list) {
+    const run = m.forAgent ? runForChat(m.id) : undefined
+    if (run && !isWorkOver(run.state)) held.add(m.id).add(chatThreadId(m))
+  }
+  const kept = list.filter((m, i) => i < CHAT_LOG_CAP || held.has(m.id))
+  for (const m of list.slice(CHAT_LOG_CAP)) if (!held.has(m.id)) chatById.delete(m.id)
+  return kept
+}
+
+/** The ask of an answered run is open again, for the agent to carry on. */
+function reopenAsk(run: Run) {
+  const m = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
+  if (!m) return
+  delete m.answeredAt
+  delete m.claimedBy
+  delete m.claimedAt
+  persist.saveChatMessage(m)
+  broadcast(m.canvasId, { type: 'chat', message: m })
 }
 
 /** Open chat asks routed to this agent, claimed by it — oldest first. Chat
@@ -1736,6 +1828,14 @@ export function answerChatAsk(id: string): ChatMessage | undefined {
   return m
 }
 
+/** The run ended its turn on a question or a plan: the ask has its answer for
+ *  now, and its run waits for the person's. */
+export function awaitChatAnswer(id: string): ChatMessage | undefined {
+  const m = chatById.get(id)
+  if (m?.forAgent && !m.answeredAt && !m.failedAt) runLifecycle.chatWaits(m)
+  return answerChatAsk(id)
+}
+
 /** The run could not answer: the ask stays visibly failed. */
 export function failChatAsk(id: string, reason: string): ChatMessage | undefined {
   const m = chatById.get(id)
@@ -1748,14 +1848,20 @@ export function failChatAsk(id: string, reason: string): ChatMessage | undefined
   return m
 }
 
-/** A person stops an ask, waiting or mid-run. Like a stopped card it pauses
- *  as a failure with who stopped it, so Retry asks again; its run is
- *  `stopped`, and a run answering it drops the model call it waits on. */
+/** A person stops an ask, in the queue, mid-run or waiting on an answer. Like
+ *  a stopped card it pauses as a failure with who stopped it, so Retry asks
+ *  again; its run is `stopped`, and a run answering it drops the model call it
+ *  waits on. Stopping one that waits on its plan cancels the plan. */
 export function stopChatAsk(id: string, by: string): ChatMessage | undefined {
   const m = chatById.get(id)
-  if (!m?.forAgent || m.answeredAt || m.failedAt) return undefined
+  const run = m?.forAgent ? runForChat(id) : undefined
+  const waiting = run?.state === 'needs_input'
+  if (!m?.forAgent || m.failedAt || (m.answeredAt && !waiting)) return undefined
+  const ask = run && runLifecycle.openAskOf(run.id)
+  delete m.answeredAt
   runLifecycle.chatStopped(m, by)
   failChatAsk(id, `Stopped by ${by}.`)
+  if (waiting && ask?.type === 'plan' && ask.payload.messageId) cancelChatPlan(ask.payload.messageId, by)
   logActivity(m.canvasId, resolveActor({ name: by, kind: 'user' }), `stopped a chat ask: “${m.text.slice(0, 120)}”`)
   import('./resident.ts').then((r) => r.onCardStopped(m.canvasId)).catch(() => {})
   return m
@@ -1829,13 +1935,15 @@ export function reviseChatPlans(canvasId: string, rootId: string, exceptId: stri
   }
 }
 
-/** Cancel an open plan — the ask is already answered; this only closes the card. */
-export function cancelChatPlan(messageId: string): ChatMessage | undefined {
+/** Cancel an open plan: the card closes, and the run waiting on it ends
+ *  `stopped`. */
+export function cancelChatPlan(messageId: string, by: string): ChatMessage | undefined {
   const m = chatById.get(messageId)
   if (!m?.plan || !isOpenPlan(m.plan)) return undefined
   m.plan = { ...m.plan, status: 'canceled' }
   persist.saveChatMessage(m)
   broadcast(m.canvasId, { type: 'chat', message: m })
+  runLifecycle.planDecided(m, chatThread(chatThreadId(m)), 'stopped', by)
   return m
 }
 
@@ -1874,6 +1982,7 @@ export function launchChatPlan(
   }
   persist.saveChatMessage(message)
   broadcast(message.canvasId, { type: 'chat', message })
+  runLifecycle.planDecided(message, chatThread(chatThreadId(message)), 'done', launcher.name)
   return cards
 }
 
@@ -1937,8 +2046,7 @@ function autoTask(canvasId: string, actor: Actor, status: string, frameId: strin
     frameIds: [frameId],
   }
   list.unshift(task)
-  if (list.length > 100) list.length = 100
-  taskLog.set(canvasId, list)
+  taskLog.set(canvasId, trimTaskLog(list))
   persist.saveTask(canvasId, task)
   broadcast(canvasId, { type: 'task', task })
 }
@@ -1966,6 +2074,8 @@ export function endAgentTasks(canvasId: string, agentName: string) {
         continue
       }
       if (t.queuedBy) {
+        /* the agent left it with a question: the answer brings it back */
+        if (cardWaits(t)) continue
         /* Interrupted cards pause for a human decision; never auto-retry. */
         if (t.failedAt) continue
         t.failedAt = Date.now()
@@ -2160,10 +2270,11 @@ const TASK_LOG_CAP = 100
 
 /** Keep the task log at its cap without losing open work: the oldest FINISHED
  *  tasks go first, so a bulk import can never push a queued, claimed or
- *  failed card off the board. Open cards past the cap are kept as well. */
+ *  failed card off the board, nor a run of statuses a card that waits for an
+ *  answer. Open work past the cap is kept as well. */
 export function trimTaskLog(list: AgentTask[]): AgentTask[] {
   if (list.length <= TASK_LOG_CAP) return list
-  const isOpen = (t: AgentTask) => !!t.queuedBy && !t.endedAt
+  const isOpen = (t: AgentTask) => !t.endedAt
   let room = TASK_LOG_CAP - list.filter(isOpen).length
   const kept: AgentTask[] = []
   for (const t of list) {
@@ -2426,6 +2537,44 @@ export function stopCard(canvasId: string, cardId: string, by: string): AgentTas
   return card
 }
 
+/** The card is with an agent that asked something and stopped: nobody works
+ *  it until a person answers. */
+export function cardWaits(card: AgentTask): boolean {
+  return Boolean(card.queuedBy) && runForTask(card.id)?.state === 'needs_input'
+}
+
+/** What a waiting card's agent asked, in its words. */
+export function cardQuestion(card: AgentTask): string | undefined {
+  const run = cardWaits(card) ? runForTask(card.id) : undefined
+  const ask = run && runLifecycle.openAskOf(run.id)
+  return ask?.type === 'question' ? ask.payload.text : undefined
+}
+
+/** The canvas's tasks without the cards that wait on a person: what the
+ *  dashboard and the phone show as agents at work. */
+export function tasksAtWork(canvasId: string): AgentTask[] {
+  return getTasks(canvasId).filter((task) => !cardWaits(task))
+}
+
+/** The agent's turn on a card ended on a question: the card waits for the
+ *  answer, which queues it again (answerRun). */
+export function awaitCardAnswer(canvasId: string, cardId: string, agentName: string): AgentTask | undefined {
+  const card = (taskLog.get(canvasId) ?? []).find((t) => t.id === cardId && t.queuedBy)
+  if (!card || card.endedAt || card.failedAt) return card
+  runLifecycle.cardWaits(canvasId, card)
+  logActivity(canvasId, resolveActor({ name: agentName, kind: 'agent' }), `has a question about “${card.status}”`)
+  return card
+}
+
+/** The card is back in the queue, for its stage's agent or anyone who claims it. */
+function unclaimCard(canvasId: string, card: AgentTask) {
+  card.agentName = ''
+  card.color = colorFor(card.queuedBy ?? '')
+  delete card.claimedAt
+  persist.saveTask(canvasId, card)
+  broadcast(canvasId, { type: 'task', task: card })
+}
+
 export function retryCard(canvasId: string, cardId: string, by: string, heldTask?: string): AgentTask | undefined {
   const card = (taskLog.get(canvasId) ?? []).find((t) => t.id === cardId && t.queuedBy)
   if (!card || card.endedAt) return card
@@ -2549,11 +2698,7 @@ export function finishClaimedCard(
 /** A claimed card whose agent left goes back to the queue as a new attempt,
  *  for the resident or another agent to take. */
 function releaseCard(canvasId: string, card: AgentTask, agentName: string) {
-  card.agentName = ''
-  card.color = colorFor(card.queuedBy ?? '')
-  delete card.claimedAt
-  persist.saveTask(canvasId, card)
-  broadcast(canvasId, { type: 'task', task: card })
+  unclaimCard(canvasId, card)
   runLifecycle.cardReleased(canvasId, card, `${agentName} left before finishing. Back in the queue.`)
   setRunEffort(runLifecycle.cardRun(canvasId, card).id, toRunEffort(card.runner?.effort))
   logActivity(
@@ -2576,15 +2721,22 @@ export function resumeLostRun(runId: string, reason: string): boolean {
   if (run.taskId) {
     const card = (taskLog.get(run.canvasId) ?? []).find((t) => t.id === run.taskId && t.queuedBy)
     if (!card || card.endedAt || card.failedAt) return false
-    card.agentName = ''
-    card.color = colorFor(card.queuedBy ?? '')
-    delete card.claimedAt
-    persist.saveTask(run.canvasId, card)
-    broadcast(run.canvasId, { type: 'task', task: card })
+    if (runLifecycle.openAskOf(run.id)) {
+      /* it had asked, and stopped before it could wait: it does not ask again */
+      awaitCardAnswer(run.canvasId, card.id, card.agentName)
+      return true
+    }
+    unclaimCard(run.canvasId, card)
     runLifecycle.cardResumed(run.canvasId, card, reason)
   } else if (run.chatMessageId) {
     const m = chatById.get(run.chatMessageId)
     if (!m?.forAgent || m.answeredAt || m.failedAt) return false
+    if (runLifecycle.openAskOf(run.id)) {
+      /* it had asked, and stopped before it could wait: asking again would
+         put the same question in the thread twice */
+      awaitChatAnswer(m.id)
+      return true
+    }
     delete m.claimedBy
     delete m.claimedAt
     persist.saveChatMessage(m)
@@ -2640,37 +2792,79 @@ function priorState(f: Frame): PriorState {
   return { id, canvasId, html, width, height, updatedAt, updatedBy }
 }
 
-/** Record that `actor` has just replaced the frame's HTML. `tweak` marks a
- *  small edit that may join the open burst; anything else starts a new one
- *  and files the state it replaced as a version. */
-function noteHtmlChange(prior: PriorState, actor: Actor, tweak: boolean) {
+/** What wrote the frame: a person or an agent working on it, or a component
+ *  or font change that reached it from elsewhere (`derived`). */
+interface HtmlChange {
+  /** a small edit, which may join the open burst */
+  tweak: boolean
+  derived?: boolean
+}
+
+/** Record that `actor` has just replaced the frame's design (its HTML, or its
+ *  size). A small tweak may join the open burst; anything else starts a new
+ *  one and files the state it replaced as a version. So does a run's first
+ *  write to the frame, whatever its size: that version is what a review puts
+ *  back (server/runFrames.ts). Returns the version filed, if any. */
+function noteHtmlChange(prior: PriorState, actor: Actor, { tweak, derived }: HtmlChange): string | undefined {
+  const first = !derived && runFrames.needsBefore(actor.runId, prior.id)
   const open = bursts.get(prior.id)
-  const now = Date.now()
+  const written = store.getFrame(prior.id)
+  /* the frame's own stamp, which no two writes share: a version's place in
+     the history tells which writes came after it */
+  const now = Math.max(Date.now(), written?.updatedAt ?? 0)
   const joins =
     tweak &&
+    !first &&
     open !== undefined &&
     open.actor.name === actor.name &&
     open.actor.kind === actor.kind &&
     open.actor.runId === actor.runId &&
     now - open.lastAt < BURST_IDLE_MS
+  const filed = joins || (!prior.html && !first) ? undefined : fileState(prior, actor, open, first)
   bursts.set(prior.id, { actor, lastAt: now })
-  if (joins || !prior.html) return
+  if (!derived && written) runFrames.noteWritten(actor.runId, written, filed)
+  return filed
+}
+
+/** File the state `actor` replaces as a version; `always` files it even when
+ *  the newest version holds the same one, since somebody names it. */
+function fileState(prior: PriorState, actor: Actor, open: Burst | undefined, always: boolean): string {
+  const id = nanoid(10)
   /* the open burst wrote this state; without one (first write since boot)
      the frame's own stamp is the best attribution there is, even though a
      move or rename since may have refreshed it */
-  persist.saveFrameVersion({
-    id: nanoid(10),
-    frameId: prior.id,
-    canvasId: prior.canvasId,
-    html: prior.html,
-    width: prior.width,
-    height: prior.height,
-    savedAt: open?.lastAt ?? prior.updatedAt,
-    savedBy: open?.actor.name ?? prior.updatedBy,
-    savedByKind: open?.actor.kind,
-    htmlBytes: prior.html.length,
-    ...(actor.runId ? { runId: actor.runId } : {}),
-  })
+  persist.saveFrameVersion(
+    {
+      id,
+      frameId: prior.id,
+      canvasId: prior.canvasId,
+      html: prior.html,
+      width: prior.width,
+      height: prior.height,
+      savedAt: open?.lastAt ?? prior.updatedAt,
+      savedBy: open?.actor.name ?? prior.updatedBy,
+      savedByKind: open?.actor.kind,
+      htmlBytes: prior.html.length,
+      ...(actor.runId ? { runId: actor.runId } : {}),
+    },
+    { always },
+  )
+  return id
+}
+
+/** A resize alone is no version of a person's own burst, but one that takes
+ *  over from somebody else's design is: the size is part of what a run left. */
+function resizeTakesOver(frameId: string, actor: Actor): boolean {
+  const open = bursts.get(frameId)
+  return runFrames.needsBefore(actor.runId, frameId) || (open !== undefined && open.actor.runId !== actor.runId)
+}
+
+/** An outside agent's write under a card it claimed names that card's run, as
+ *  the resident's writes name their execution. */
+function underClaim(canvasId: string, actor: Actor): Actor {
+  if (actor.runId || actor.kind !== 'agent') return actor
+  const runId = externalRuns.claimedRunOf(canvasId, actor)
+  return runId ? { ...actor, runId } : actor
 }
 
 export type RestoredFrame = {
@@ -2678,6 +2872,8 @@ export type RestoredFrame = {
   /** the complete state the restore replaced — a client mid-reveal only
    *  holds a partial copy, so this is what its undo must put back */
   replaced: Pick<Frame, 'html' | 'width' | 'height'>
+  /** the version `replaced` was filed as; absent when nothing changed */
+  replacedVersionId?: string
 }
 
 /** Put a frame back to one of its recorded versions (HTML and size; the name
@@ -2690,8 +2886,16 @@ export async function restoreFrameVersion(
 ): Promise<RestoredFrame | null | undefined> {
   const version = await persist.getFrameVersion(frameId, versionId)
   if (!version) return null
+  return applyFrameVersion(version, actor)
+}
+
+/** Put a frame back to a version already read. Nothing here waits, so a
+ *  revert of several frames lands whole. */
+export function applyFrameVersion(version: FrameVersion, by: Actor): RestoredFrame | undefined {
+  const frameId = version.frameId
   const before = store.getFrame(frameId)
   if (!before) return undefined
+  const actor = underClaim(before.canvasId, by)
   const replaced = { html: before.html, width: before.width, height: before.height }
   if (before.html === version.html && before.width === version.width && before.height === version.height)
     return { frame: before, replaced }
@@ -2703,12 +2907,63 @@ export async function restoreFrameVersion(
   const patch = { html: prepared.html, width: version.width, height: version.height }
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
-  noteHtmlChange(prior, actor, false)
+  const replacedVersionId = noteHtmlChange(prior, actor, { tweak: false })
   broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
   if (prepared.changed.length) propagateComponents(frame.canvasId, prepared.changed, actor, frameId)
   logActivity(frame.canvasId, actor, `restored “${frame.name}” to an earlier version by ${version.savedBy}`, frame.id)
   touch(frame.canvasId, actor, frame.id)
-  return { frame, replaced }
+  return { frame, replaced, ...(replacedVersionId ? { replacedVersionId } : {}) }
+}
+
+export interface RemovedByRevert {
+  /** the frame as it was */
+  frame: Frame
+  /** what brings it back: its place, and the version holding its design */
+  removed: runFrames.RemovedFrame
+}
+
+/** Remove a frame a run created, its history kept and its last state filed:
+ *  bringBackFrame undoes it. */
+export function removeCreatedFrame(frameId: string, actor: Actor): RemovedByRevert | undefined {
+  const live = store.getFrame(frameId)
+  if (!live) return undefined
+  finishStream(frameId, false)
+  const versionId = fileState(priorState(live), actor, bursts.get(frameId), true)
+  const { name, pageId, x, y, width, height, z, rotation, hidden, locked } = live
+  const frame = deleteFrame(frameId, actor, { keepHistory: true })
+  if (!frame) return undefined
+  return { frame, removed: { name, pageId, x, y, width, height, z, rotation, hidden, locked, versionId } }
+}
+
+/** Bring back a frame a revert removed, at one of its versions, with the id
+ *  it had. Undefined when that version, its canvas or its page is gone. */
+export async function bringBackFrame(
+  frameId: string,
+  versionId: string,
+  removed: runFrames.RemovedFrame,
+  actor: Actor,
+): Promise<Frame | undefined> {
+  const version = await persist.getFrameVersion(frameId, versionId)
+  if (!version || store.getFrame(frameId)) return undefined
+  const { name, pageId, x, y, z, rotation, hidden, locked } = removed
+  return createFrame(
+    version.canvasId,
+    {
+      name,
+      pageId,
+      x,
+      y,
+      z,
+      rotation,
+      hidden,
+      locked,
+      width: version.width,
+      height: version.height,
+      html: version.html,
+    },
+    actor,
+    { reveal: false, id: frameId },
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -2869,7 +3124,7 @@ export function expireIdleStreams(now = Date.now()) {
     if (before && prepared && prepared.html !== before.html) {
       const prior = priorState(before)
       const frame = store.updateFrame(frameId, { html: prepared.html }, s.actor.name)!
-      noteHtmlChange(prior, s.actor, true)
+      noteHtmlChange(prior, s.actor, { tweak: true })
       /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
       broadcast(frame.canvasId, {
         type: 'frame:updated',
@@ -2990,7 +3245,7 @@ export function propagateComponents(
       const wasApproved = frame.approval?.status === 'ready_for_dev'
       const updated = store.updateFrame(frame.id, { html }, actor.name)
       if (!updated) continue
-      noteHtmlChange(prior, actor, true)
+      noteHtmlChange(prior, actor, { tweak: true, derived: true })
       broadcast(canvasId, { type: 'frame:updated', frame: updated, actor })
       touched.set(frame.id, {
         id: frame.id,
@@ -3031,11 +3286,12 @@ function withLibraryFaces(canvasId: string, html: string): string {
 export function appendFrameHtml(
   frameId: string,
   chunk: string,
-  actor: Actor,
+  by: Actor,
   opts: { start?: boolean; done?: boolean } = {},
 ): Frame | undefined {
   const before = store.getFrame(frameId)
   if (!before) return undefined
+  const actor = underClaim(before.canvasId, by)
 
   const starting = opts.start || !streams.has(frameId)
   /* an agent that escapes its opening chunk escapes the whole stream, so latch
@@ -3056,7 +3312,7 @@ export function appendFrameHtml(
   const prior = priorState(before)
   const frame = store.updateFrame(frameId, { html }, actor.name)!
   /* the opening chunk replaces the design; every later one extends this burst */
-  noteHtmlChange(prior, actor, !starting)
+  noteHtmlChange(prior, actor, { tweak: !starting })
 
   if (starting) {
     finishReveal(frameId) /* a live stream overrides any one-shot playback in flight */
@@ -3233,21 +3489,24 @@ export function createFrame(
     z?: number
     rotation?: number
   },
-  actor: Actor,
+  by: Actor,
   /** `reveal: false` shows an agent's frame at once: a placed image is not a
-   *  design to watch being written, and is no task on the board. */
-  { reveal = true }: { reveal?: boolean } = {},
+   *  design to watch being written, and is no task on the board. `id` is the
+   *  one a frame brought back had (bringBackFrame). */
+  { reveal = true, id }: { reveal?: boolean; id?: string } = {},
 ): Frame | undefined {
+  const actor = underClaim(canvasId, by)
   if (input.html !== undefined) {
     /* no id yet: a main marker arriving in a new frame is a copy of that main */
     const prepared = prepareWrite(canvasId, '', repairEscapedHtml(input.html), '', actor.name)
     input = { ...input, html: prepared.html }
   }
-  const frame = store.createFrame(canvasId, input, actor.name)
+  const frame = store.createFrame(canvasId, input, actor.name, id)
   if (!frame) return undefined
   const createIssues = takeComponentIssues('')
   if (createIssues.length) componentIssues.set(frame.id, createIssues)
   bursts.set(frame.id, { actor, lastAt: frame.createdAt })
+  runFrames.noteCreated(actor.runId, frame)
   if (reveal && actor.kind === 'agent' && frame.html.length > 0) {
     /* agent one-shot creation still plays back as a reveal */
     broadcast(canvasId, { type: 'frame:created', frame: { ...frame, html: '' }, actor })
@@ -3271,11 +3530,12 @@ export function updateFrame(
   patch: Partial<
     Pick<Frame, 'name' | 'pageId' | 'x' | 'y' | 'width' | 'height' | 'html' | 'hidden' | 'locked' | 'z' | 'rotation'>
   >,
-  actor: Actor,
+  by: Actor,
   opts: { replace?: boolean } = {},
 ): Frame | undefined {
   const before = store.getFrame(frameId)
   if (!before) return undefined
+  const actor = underClaim(before.canvasId, by)
   let changedComponents: ComponentDef[] = []
   if (patch.html !== undefined) {
     const prepared = prepareWrite(before.canvasId, frameId, repairEscapedHtml(patch.html), before.html, actor.name)
@@ -3297,7 +3557,9 @@ export function updateFrame(
      in place, so a reveal would only add churn — and the design history
      files one version per burst of tweaks, not one per keystroke */
   const smallTweak = htmlChanged && shared >= frame.html.length * 0.5 && shared >= prevHtml.length * 0.5
-  if (htmlChanged) noteHtmlChange(prior, actor, smallTweak && !opts.replace)
+  const resized = prior.width !== frame.width || prior.height !== frame.height
+  if (htmlChanged) noteHtmlChange(prior, actor, { tweak: smallTweak && !opts.replace })
+  else if (resized && resizeTakesOver(frameId, actor)) noteHtmlChange(prior, actor, { tweak: false })
   if (htmlChanged && actor.kind === 'agent') {
     finishStream(frameId, false) /* a full replace ends an open append stream */
     const openReveal = reveals.get(frameId)
@@ -3338,11 +3600,7 @@ export function updateFrame(
 
   if (changedComponents.length) propagateComponents(frame.canvasId, changedComponents, actor, frameId)
   /* outbound hooks hear design, name, size and page changes; a drag or a restack is not one */
-  const reshaped =
-    (patch.name !== undefined && patch.name !== prevName) ||
-    prior.width !== frame.width ||
-    prior.height !== frame.height ||
-    prevPageId !== frame.pageId
+  const reshaped = (patch.name !== undefined && patch.name !== prevName) || resized || prevPageId !== frame.pageId
   if (htmlChanged || reshaped) emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
   touch(frame.canvasId, actor, frame.id)
   return frame
@@ -3486,13 +3744,20 @@ export function isCanvasStreaming(canvasId: string): boolean {
   return false
 }
 
-export function deleteFrame(frameId: string, actor: Actor): Frame | undefined {
+/** `keepHistory` is a revert's removal: the frame's versions stay, and the
+ *  caller records the decision (removeCreatedFrame). */
+export function deleteFrame(
+  frameId: string,
+  by: Actor,
+  { keepHistory = false }: { keepHistory?: boolean } = {},
+): Frame | undefined {
   /* close any live stream or playback while the frame still exists,
      so their auto “Designing…” tasks end with it */
   finishStream(frameId, false)
   finishReveal(frameId)
-  const frame = store.deleteFrame(frameId)
+  const frame = store.deleteFrame(frameId, { keepHistory })
   if (!frame) return undefined
+  const actor = underClaim(frame.canvasId, by)
   unsavedStamps.delete(frameId)
   bursts.delete(frameId)
   thumbs.purge(frameId)
@@ -3500,6 +3765,7 @@ export function deleteFrame(frameId: string, actor: Actor): Frame | undefined {
   releaseMains(frame.canvasId, frameId, actor)
   logActivity(frame.canvasId, actor, `deleted frame “${frame.name}”`, frame.id)
   touch(frame.canvasId, actor, null)
+  if (!keepHistory) void runLifecycle.frameDeleted(frame, actor.name)
   return frame
 }
 

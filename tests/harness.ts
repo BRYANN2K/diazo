@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -35,6 +35,9 @@ export interface Server {
   /** Resolves after the child process exits; useful before reopening its data directory. */
   stopped: Promise<void>
   stop(opts?: { keepData?: boolean }): void
+  /** SIGKILL: the process gets no chance to drain, flush or say goodbye.
+   *  The data directory stays; resolves once the process is gone. */
+  crash(): Promise<void>
 }
 
 /** An OS-assigned port, released again so a child can bind it. */
@@ -129,6 +132,13 @@ async function boot(env: Record<string, string>, reuseDir: string | undefined, t
         proc.kill()
         if (!keepData) rmSync(dataDir, { recursive: true, force: true })
       },
+      async crash() {
+        /* tsx runs the server in a child of its own and cannot relay a
+           SIGKILL: the server itself is what must die, and tsx follows */
+        const children = execFileSync('pgrep', ['-P', String(proc.pid)], { encoding: 'utf8' })
+        for (const pid of children.split('\n').filter(Boolean)) process.kill(Number(pid), 'SIGKILL')
+        await stopped
+      },
     }
   }
 }
@@ -161,6 +171,29 @@ export async function buildTemplate(dir: string): Promise<void> {
   await server.stopped
   cpSync(server.dataDir, dir, { recursive: true })
   rmSync(server.dataDir, { recursive: true, force: true })
+}
+
+/** A room message as it came over the wire; each test reads the fields it is about. */
+export type RoomMessage = { type: string } & Record<string, unknown>
+
+export interface Room {
+  messages: RoomMessage[]
+  close(): void
+}
+
+/** Wait until `check` gives something truthy, and return it. */
+export async function until<T>(
+  check: () => T | Promise<T>,
+  what: string,
+  ms = 15_000,
+): Promise<Exclude<T, false | null | undefined | 0 | ''>> {
+  const deadline = Date.now() + ms
+  for (;;) {
+    const value = await check()
+    if (value) return value as Exclude<T, false | null | undefined | 0 | ''>
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
 }
 
 /** Minimal cookie-jar client: better-auth drives everything through cookies. */
@@ -211,6 +244,19 @@ export class Client {
     const res = await this.post('/api/auth/sign-up/email', { email, password: 'password12345', name })
     if (res.status !== 200) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`)
     return this
+  }
+
+  /** Open a canvas room and keep everything it says until `close`. */
+  async room(canvasId: string): Promise<Room> {
+    const ws = new WebSocket(`ws://localhost:${this.server.port}/ws`, { headers: { Cookie: this.header() } })
+    const messages: RoomMessage[] = []
+    ws.on('message', (data) => messages.push(JSON.parse(String(data)) as RoomMessage))
+    ws.on('error', () => {}) // a crashed server closes it: the messages so far stay readable
+    ws.on('open', () =>
+      ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `t-${Math.random()}`, name: 't', kind: 'user' })),
+    )
+    await until(() => messages.some((m) => m.type === 'init'), 'the room to open')
+    return { messages, close: () => ws.close() }
   }
 
   /** join a canvas room over WS; resolves with how the server answered */

@@ -50,8 +50,6 @@ export class RunTrace {
   readonly text: runs.TextStream
   /** text reached the runs during the current model turn */
   private streamed = false
-  /** the agent asked the person something and waits for the answer */
-  asked = false
 
   constructor(
     private readonly canvasId: string,
@@ -124,15 +122,18 @@ export class RunTrace {
     for (const id of this.ids()) runs.addCost(id, costUsd / share)
   }
 
-  error(reason: string, retryable: boolean) {
+  /** Why the execution failed, told to the runs it fails: not to one that
+   *  waits on the answer to a question it asked. */
+  error(reason: string, retryable: boolean, runIds: readonly string[] = this.ids()) {
     this.text.flush()
-    for (const id of this.ids()) runs.emit(id, { type: 'error', payload: { reason, retryable } })
+    for (const id of runIds) runs.emit(id, { type: 'error', payload: { reason, retryable } })
   }
 
   /**
    * Run one tool call as a step: step_start, the call, step_end, then a
-   * frame_touched for every frame it changed or created, and the plan or
-   * question it put in front of the person.
+   * frame_touched for every frame it changed or created, and the question a
+   * reply to a comment asked. The plans and questions a run waits on are
+   * told by the loop that runs it (runLifecycle.agentAsked).
    */
   async step<R extends ToolOutcome>(
     call: ToolCall,
@@ -187,28 +188,9 @@ export class RunTrace {
   }
 
   private afterTool(tool: string, input: Record<string, unknown>) {
-    if (tool === 'propose_plan') {
-      const screens = Array.isArray(input.screens)
-        ? input.screens.flatMap((screen) =>
-            screen && typeof screen === 'object' && typeof (screen as { name?: unknown }).name === 'string'
-              ? [(screen as { name: string }).name]
-              : [],
-          )
-        : []
-      const summary = typeof input.summary === 'string' ? input.summary : ''
-      for (const id of this.ids()) runs.emit(id, { type: 'plan', payload: { summary, screens } })
-      return
-    }
-    const asked =
-      tool === 'ask_in_chat'
-        ? input.question
-        : tool === 'reply_to_comment' && input.awaiting_answer === true
-          ? input.text
-          : undefined
-    if (typeof asked === 'string' && asked.trim()) {
-      this.asked = true
-      for (const id of this.ids()) runs.emit(id, { type: 'question', payload: { text: asked.trim() } })
-    }
+    if (tool !== 'reply_to_comment' || input.awaiting_answer !== true || typeof input.text !== 'string') return
+    const text = input.text.trim()
+    if (text) for (const id of this.ids()) runs.emit(id, { type: 'question', payload: { text } })
   }
 }
 

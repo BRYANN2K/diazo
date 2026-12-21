@@ -3,7 +3,8 @@
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
 the Ask chat or the task cards.
-Status: current (phase 5 of the agent runtime: the runs list and who takes a card), updated 2026-12-21
+Status: current (phase 5 of the agent runtime: questions, plans and review, the runs list and who
+takes a card), updated 2026-12-21
 
 ## The model
 
@@ -17,30 +18,37 @@ automation step. A card or an ask has exactly one run; Retry reuses it with `att
   [effort.md](effort.md)), tokens in and out, the cost from the usage ledger, the error, and its timestamps.
 - Links back: `taskId` (the card), `chatMessageId` (the ask), `agentRunId` (the `agent_runs`
   ledger row, which is still written as before).
+- `outcome` (`kept`, `reverted`, `mixed`): how the [review](#review) of its frames ended.
+
+One run holds a request until the person is satisfied: it can ask and go on after the answer
+([Questions and plans](#questions-and-plans)), then wait for a decision on each frame it changed
+([Review](#review)).
 
 `shared/runs.ts` holds the types, the allowed transitions (`RUN_TRANSITIONS`) and the pure
 `transition()` function. `done` is final; `failed` and `stopped` only go back to `queued`
 (a retry). `stopped` is its own state, never a `failed` with a reason. `running` goes back to
 `queued` for a pipeline hand-off (same attempt), or as a new attempt: `newAttempt` when the
 outside agent that claimed the card left, `resumed` when the process running it stopped (its
-state event carries `resumed: true`, see [Resume](#resume)).
+state event carries `resumed: true`, see [Resume](#resume)). `needs_input` goes back to `queued` with
+the answer, its attempt unchanged. `needs_review` only goes to `done`.
 
 ## Events
 
 Each run has an append-only list of events numbered by `seq` from 1, with no gaps:
 
-| type            | payload                                                           |
-| --------------- | ----------------------------------------------------------------- |
-| `state`         | `from`, `to`, and who or why (`by`, `reason`)                     |
-| `text`          | a delta of the model's answer, coalesced to about one per 100 ms  |
-| `step_start`    | the tool, a short human summary, the frame it targets             |
-| `step_end`      | the same step, `ok` or the first line of its error                |
-| `frame_touched` | a frame the step created or changed                               |
-| `plan`          | the steps of a `propose_plan`                                     |
-| `question`      | a question to the person (`ask_in_chat`, a comment reply waiting) |
-| `answer`        | the reply that settles a `needs_input` run                        |
-| `usage`         | tokens in and out for one model turn                              |
-| `error`         | the reason, and whether a retry may help                          |
+| type              | payload                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `state`           | `from`, `to`, and who or why (`by`, `reason`)                                            |
+| `text`            | a delta of the model's answer, coalesced to about one per 100 ms                         |
+| `step_start`      | the tool, a short human summary, the frame it targets                                    |
+| `step_end`        | the same step, `ok` or the first line of its error                                       |
+| `frame_touched`   | a frame the step created or changed                                                      |
+| `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
+| `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
+| `answer`          | `text`, `by`, the `questionId` it settles and the `option` picked, if any                |
+| `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
+| `usage`           | tokens in and out for one model turn                                                     |
+| `error`           | the reason, and whether a retry may help                                                 |
 
 Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
 `server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes
@@ -51,7 +59,11 @@ whole answer once at the end of the turn.
 
 - `server/runs.ts` is the registry: one in-memory entry per open or recent run, with writes to
   the `runs` and `run_events` tables chained per run so they land in order. Migration
-  `0086_runs` adds both tables; `0087_run_queue` adds the lease columns (below).
+  `0086_runs` adds both tables; `0087_run_queue` adds the lease columns (below); `0089_run_review`
+  adds `run_frames` and `runs.outcome`.
+- `server/runFrames.ts` keeps the frames each run created or changed, with the version from before
+  it and the decision. `server/runReview.ts` applies the decisions.
+- `server/runAnswers.ts` writes what was asked and answered into the next turn's first message.
 - `server/runQueue.ts` reads and writes the leases, `server/runner.ts` is the runner,
   `server/residentRunner.ts` plugs the resident into it, `server/runResume.ts` builds the note
   for a resumed attempt.
@@ -65,8 +77,11 @@ whole answer once at the end of the turn.
 
 ## Reading and following a run
 
-- The canvas room sends the recent runs in `init` (`runs`), then `run` (the row, on every
-  change) and `run:event` (one event) as they happen. Guests do not receive them.
+- The canvas room sends up to 50 runs in `init` (`runs`): the ones at work or waiting for an answer
+  first, then at most 20 waiting for a review (`ROOM_REVIEWS_MAX`), then the newest settled ones. It
+  then sends `run` (the row, on every change) and `run:event` (one event) as they happen. Guests do
+  not receive them. A client that gets 20 reviews reads the others from the
+  [runs list](#the-runs-list).
 - `GET /api/canvases/:id/runs` lists a canvas's recent runs; `GET /api/runs/:runId?after=<seq>`
   reads a run and a page of its events after `seq` (`nextAfter` when there is more). Both need
   view access to the canvas, like the chat and the task list.
@@ -78,7 +93,69 @@ whole answer once at the end of the turn.
 - The client (`src/lib/runs.ts`, `src/lib/runSync.ts`) merges events by `seq`. When it joins
   mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
   so nothing is shown twice or skipped. `RunTimeline` draws the steps, the streamed text and
-  Stop in the Ask chat and in a task card's expanded row.
+  Stop in the Ask chat and in a task card's expanded row, with the question (`RunQuestion`) and the
+  frames to keep or revert (`RunFrames`). The Agents tab opens on **Waiting for you**
+  (`WaitingRuns`): every run that waits on a person.
+
+## Questions and plans
+
+A run whose turn ends on a question or a plan waits in `needs_input` and holds no lease. The answer
+carries on **the same run**: `needs_input`, `queued`, `running`, same `attempt`, no second run and no
+second resident task.
+
+- **An ask** asks with `ask_in_chat`, or proposes with `propose_plan`. The question is a line of its
+  thread, and so is the answer.
+- **A card** asks with `ask_question`, offered to `task` cards. A card that changed nothing and ended
+  on words waits with those words as its question, even when the model called no tool; one that
+  changed nothing and said nothing ends `failed`. The question and the answer are on the run, not in
+  the chat. The card keeps its agent while it waits, so nothing else takes it.
+- Both tools take `options` (2 to 4 labels of 60 characters at most), `suggested` (one of them) and
+  `why` (one line). A suggestion that is not an option is dropped. A text-only question works alone.
+- `POST /api/runs/:runId/answer` (edit access) takes `{ "option": "…" }` or `{ "text": "…" }`. A run
+  that no longer waits answers 409 with its `state` and `run`: of two answers at once, one wins. An
+  option that was not offered answers 400.
+- For an ask, a reply typed in the thread by an editor is an answer too. It settles the last thing
+  the thread's agent asked; a mention of another agent stays an ask of its own.
+- The next turn's first message says what was asked, the options, who answered and what. An outside
+  agent that claims the card later reads the same lines in its brief.
+- **A plan** waits the same way. Go design ends its run `done`, and each card it queues is a run of
+  its own. Cancel ends it `stopped`. A change asked for in the thread carries on the same run.
+- Stop works on a waiting run. A question survives a restart.
+- `duel` and `automation` cards cannot ask: nobody follows them one by one.
+- A card from Slack or Linear that asks says so there, with the question and a link to the canvas.
+  Its session ends on that: the answer and the result are on the canvas.
+
+## Review
+
+A run that ends normally and changed at least one frame still on the canvas goes to `needs_review`
+instead of `done`. It then waits for a person: nothing is ever kept by a timer or by default.
+
+- **Which runs.** `task` and `chat` runs, and a board card an outside agent closes with
+  `finish_card`. A pipeline waits after its last stage. `external`, `review`, `duel` and `automation`
+  runs end `done` as before: they have loops of their own.
+- **Which frames.** Those whose HTML or size the run wrote, and those it created. A move or a rename
+  is arrangement, not a change to review. Neither is a frame that only followed a component or a
+  token the run changed: the component's own main frame is the one to decide on.
+- `GET /api/runs/:runId/frames` (view access) lists them: `change` (`created`, `changed`),
+  `decision` (`pending`, `kept`, `reverted`), `beforeVersionId`, `afterVersionId`, `editedSince`,
+  `exists`, `decidedBy`, `decidedAt`.
+- `POST /api/runs/:runId/frames/:frameId/decision` (edit access) takes
+  `{ "decision": "keep" | "revert", "force"?: true }`. `POST /api/runs/:runId/decision` takes the same
+  for every frame still pending. Both answer the run, its frames and what was put back or removed.
+- **Keep** records the decision and leaves the frame alone. It does not touch the frame's own status
+  (`frames.approval`).
+- **Revert** puts a changed frame's HTML and size back as they were before the run, and removes a
+  frame the run created. The state it replaces is filed as a version first, so restoring that version
+  undoes the revert, removed frames included. It is the code of the whole-run rollback
+  (`server/runReplay.ts`).
+- A frame edited since the run answers 409 with `conflicts`, unless `force`. Reverting all is all or
+  nothing. A second decision on a frame answers 409 with the first one.
+- **The end.** The last decision ends the run `done` with its `outcome`. Deleting a frame by hand
+  decides on it as a revert.
+- **A stopped or failed run** keeps its state and its frames. The same routes can still revert them,
+  and the state does not change.
+- **One execution, several cards.** The frames it changed get one decision, applied to every run it
+  served.
 
 ## The runs list
 
@@ -145,7 +222,9 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   resident role's name cannot claim. `finish_card` (only the claimer, same name and same user)
   with `done` moves the card on the way the resident does (next stage, or complete), with the
   summary as a `text` event and an activity line; with `failed` it pauses the card for a Retry,
-  with the summary as the reason.
+  with the summary as the reason. What the agent writes while it holds the card names the card's
+  run, so its frames go through the same [review](#review). Another account's agent of the same name
+  is not taken for the claimer.
 - **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
   frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
   it" in its next tool result (the same channel as human feedback, `withFeedback` in
@@ -176,8 +255,9 @@ is a new owner) and `lease_until` says until when.
   `FOR UPDATE SKIP LOCKED`, so two runners on one database never execute the same run. The
   resident leases the cards and asks a sweep is about to take (`adopt`) before it takes them;
   a run another runner holds is left to it.
-- **Heartbeat.** Every 15 s the runner renews its leases for 60 s more. A run whose renewal
-  fails was resumed by another runner: this one lets it go.
+- **Heartbeat.** Every 15 s the runner renews its leases for 60 s more (`DOOP_RUNNER_LEASE_MS`, a
+  quarter of it between two renewals). A run whose renewal fails was resumed by another runner: this
+  one lets it go.
 - **Release.** When a held run leaves `running` (done, failed, stopped, waiting for a person,
   or down its pipeline), the runner frees its lease once the state is written.
 - **Cap.** At most `DOOP_RUNNER_CONCURRENCY` executions at once (default 2): a canvas sweep is
@@ -236,7 +316,9 @@ MCP endpoint.
 
 ## Not yet
 
-- `needs_review` is a valid state but nothing sets it yet.
+- The Ask v2 screens for questions, plans and review. Until they come, the Agents tab, the chat and
+  the task cards offer the answers and the decisions with today's components.
+- An outside agent has no way to ask: it finishes its card, or fails it with the reason.
 - `set_status` task lines and the auto task still work as before, beside the runs. No panel
   lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent
   ("with Claude Code") wherever a run is shown.

@@ -19,6 +19,20 @@ export interface RunSlice {
   runEventsFloor: Record<string, number>
 }
 
+/** The runs that wait on a person: the questions and plans first, the oldest
+ *  on top since its agent has waited longest, then the newest reviews. */
+export function runsWaiting(runs: readonly Run[]): Run[] {
+  const asked = runs.filter((run) => run.state === 'needs_input')
+  const left = runs.filter((run) => run.state === 'needs_review')
+  return [...asked.sort((a, b) => a.createdAt - b.createdAt), ...left.sort((a, b) => b.createdAt - a.createdAt)]
+}
+
+/** The run of each card that waits on a person, by card id: its agent still
+ *  has the card, or just finished it, and is not at work on it. */
+export function cardsWaiting(runs: readonly Run[]): ReadonlyMap<string, Run> {
+  return new Map(runsWaiting(runs).flatMap((run): [string, Run][] => (run.taskId ? [[run.taskId, run]] : [])))
+}
+
 function bounded(runs: Run[]): Run[] {
   if (runs.length <= RUNS_KEPT) return runs
   const openCount = runs.filter((run) => isOpen(run.state)).length

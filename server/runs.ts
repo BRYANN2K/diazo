@@ -9,8 +9,11 @@ import {
   isResumable,
   isRunEventType,
   isRunKind,
+  isRunOutcome,
   isRunState,
   isSettled,
+  isWorkOver,
+  ROOM_REVIEWS_MAX,
   transition,
   type Run,
   type RunEffort,
@@ -19,6 +22,7 @@ import {
   type RunKind,
   type RunOwner,
   type RunPage,
+  type RunReviewDecisionPayload,
   type RunState,
   type RunUsagePayload,
   type TransitionOptions,
@@ -45,7 +49,8 @@ export function wireRuns(b: Broadcast) {
 
 /** Events a run keeps in memory; older ones are read back from the database. */
 const EVENTS_KEPT = 2_000
-/** Settled runs kept in memory after they end, newest first. */
+/** Runs kept in memory after their work ended (settled, or waiting for a
+ *  review), newest first; an older one is read back when it is acted on. */
 const SETTLED_KEPT = 300
 /** The largest page GET /api/runs/:id answers. */
 export const RUN_PAGE_MAX = 500
@@ -71,7 +76,7 @@ interface Entry {
 const entries = new Map<string, Entry>()
 const byTask = new Map<string, string>()
 const byChat = new Map<string, string>()
-/** settled run ids, oldest first, for eviction */
+/** ids of the runs whose work is over, oldest first, for eviction */
 const settledOrder: string[] = []
 
 export { isResumable }
@@ -108,6 +113,7 @@ function toRow(run: Run): RunRow {
     agentRunId: run.agentRunId ?? null,
     route: run.route?.to ?? null,
     routeAgent: run.route?.agent ?? null,
+    outcome: run.outcome ?? null,
   }
 }
 
@@ -139,6 +145,7 @@ export function fromRow(row: typeof runsTable.$inferSelect): Run {
     ...(row.chatMessageId ? { chatMessageId: row.chatMessageId } : {}),
     ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}),
     ...(route ? { route } : {}),
+    ...(isRunOutcome(row.outcome) ? { outcome: row.outcome } : {}),
   }
 }
 
@@ -291,17 +298,27 @@ function forget(id: string) {
   entries.delete(id)
   if (entry.run.taskId && byTask.get(entry.run.taskId) === id) byTask.delete(entry.run.taskId)
   if (entry.run.chatMessageId && byChat.get(entry.run.chatMessageId) === id) byChat.delete(entry.run.chatMessageId)
+  for (const listener of forgetListeners) listener(id)
 }
 
-/** A settled run stays readable from memory a while; the oldest settled go first. */
-function noteSettled(id: string) {
+const forgetListeners = new Set<(runId: string) => void>()
+
+/** Told when a run leaves this process's memory: what is held beside it
+ *  goes too (server/runFrames.ts). Returns the unsubscribe. */
+export function onRunForgotten(listener: (runId: string) => void): () => void {
+  forgetListeners.add(listener)
+  return () => forgetListeners.delete(listener)
+}
+
+/** A run whose work is over stays readable from memory a while; the oldest go first. */
+function noteOver(id: string) {
   const at = settledOrder.indexOf(id)
   if (at >= 0) settledOrder.splice(at, 1)
   settledOrder.push(id)
   while (settledOrder.length > SETTLED_KEPT) {
     const old = settledOrder.shift()!
     const entry = entries.get(old)
-    if (entry && isSettled(entry.run.state)) forget(old)
+    if (entry && isWorkOver(entry.run.state)) forget(old)
   }
 }
 
@@ -371,6 +388,12 @@ export function getRun(id: string): Run | undefined {
   return entries.get(id)?.run
 }
 
+/** A run wherever it is: in memory, or read from the database without being
+ *  held here. */
+export async function findRun(id: string): Promise<Run | undefined> {
+  return entries.get(id)?.run ?? (await runDeps.loadRun(id))
+}
+
 export function runForTask(taskId: string): Run | undefined {
   const id = byTask.get(taskId)
   return id ? entries.get(id)?.run : undefined
@@ -405,7 +428,7 @@ export function moveRun(id: string, to: RunState, options: TransitionOptions = {
   entry.run = moved.run
   publishRun(entry)
   push(entry, moved.event)
-  if (isSettled(to)) noteSettled(id)
+  if (isWorkOver(to)) noteOver(id)
   else {
     const at = settledOrder.indexOf(id)
     if (at >= 0) settledOrder.splice(at, 1)
@@ -460,19 +483,27 @@ export function setRunRoute(id: string, route: CardRoute | undefined) {
   publishRun(entry)
 }
 
-/** One event on an open run. A settled run takes no more: whatever its last
- *  tool call reports after a Stop is not part of its story. */
-export function emit(id: string, body: RunEventBody): RunEvent | undefined {
+/** One event of a run still at work. Once its work is over it takes no more:
+ *  whatever its last tool call reports after a Stop is not part of its story.
+ *  Only a person's decision on one of its frames (recordDecision) is. */
+export function emit(id: string, body: Exclude<RunEventBody, { type: 'review_decision' }>): RunEvent | undefined {
   const entry = entries.get(id)
-  if (!entry || isSettled(entry.run.state)) return undefined
+  if (!entry || isWorkOver(entry.run.state)) return undefined
   return push(entry, body)
+}
+
+/** A person decided on one of the run's frames: possible until it is done. */
+export function recordDecision(id: string, payload: RunReviewDecisionPayload): RunEvent | undefined {
+  const entry = entries.get(id)
+  if (!entry || entry.run.state === 'done') return undefined
+  return push(entry, { type: 'review_decision', payload })
 }
 
 /** The run touched a frame: a frame_touched event, and the frame joins the
  *  row's list (once). */
 export function touchFrame(id: string, frameId: string, details: { name?: string; created?: boolean } = {}) {
   const entry = entries.get(id)
-  if (!entry || isSettled(entry.run.state)) return
+  if (!entry || isWorkOver(entry.run.state)) return
   push(entry, {
     type: 'frame_touched',
     payload: {
@@ -494,7 +525,7 @@ export function touchFrame(id: string, frameId: string, details: { name?: string
 export function addUsage(id: string, usage: RunUsagePayload) {
   const entry = entries.get(id)
   if (!entry) return
-  if (!isSettled(entry.run.state)) push(entry, { type: 'usage', payload: usage })
+  if (!isWorkOver(entry.run.state)) push(entry, { type: 'usage', payload: usage })
   entry.run = {
     ...entry.run,
     tokensIn: entry.run.tokensIn + usage.tokensIn,
@@ -526,6 +557,21 @@ export function unsavedRuns(canvasId: string): Run[] {
   return [...entries.values()]
     .filter((entry) => entry.run.canvasId === canvasId && entry.saved !== entry.run)
     .map((entry) => entry.run)
+}
+
+/** Runs a room's `init` carries at most; ROOM_REVIEWS_MAX of them may wait for
+ *  a review. The rest reads over GET /api/canvases/:id/runs. */
+export const ROOM_RUNS_MAX = 50
+
+/** What a room's `init` says of the canvas's runs: the ones at work or
+ *  waiting on an answer first, then the newest waiting for a review, then the
+ *  newest settled ones. Newest first. */
+export function roomRuns(canvasId: string): Run[] {
+  const all = canvasRuns(canvasId, Number.MAX_SAFE_INTEGER)
+  const active = all.filter((run) => !isWorkOver(run.state))
+  const reviews = all.filter((run) => run.state === 'needs_review').slice(0, ROOM_REVIEWS_MAX)
+  const settled = all.filter((run) => isSettled(run.state))
+  return [...active, ...reviews, ...settled].slice(0, ROOM_RUNS_MAX).sort((a, b) => b.createdAt - a.createdAt)
 }
 
 /** A canvas's runs for GET /api/canvases/:id/runs: the live copies first,
@@ -595,7 +641,7 @@ export async function hydrateRuns(): Promise<void> {
     if (entries.has(run.id)) continue
     entries.set(run.id, { run, events: [], seq, writes: Promise.resolve(), saved: run })
     indexRun(run)
-    if (isSettled(run.state)) noteSettled(run.id)
+    if (isWorkOver(run.state)) noteOver(run.id)
   }
   for (const { run } of loaded) {
     if (run.state !== 'running' || isResumable(run)) continue
@@ -659,7 +705,7 @@ export function mirrorRun(run: Run, events: readonly RunEvent[]) {
     if (entry.events.length > EVENTS_KEPT) entry.events.splice(0, entry.events.length - EVENTS_KEPT)
     broadcast(run.canvasId, { type: 'run:event', event })
   }
-  if (isSettled(run.state)) noteSettled(run.id)
+  if (isWorkOver(run.state)) noteOver(run.id)
 }
 
 /**
@@ -674,13 +720,18 @@ export async function holdRun(id: string): Promise<Run | undefined> {
   if (!run || entries.has(id)) return entries.get(id)?.run ?? run
   entries.set(id, { run, events: [], seq, writes: Promise.resolve(), saved: run })
   indexRun(run)
-  if (isSettled(run.state)) noteSettled(id)
+  if (isWorkOver(run.state)) noteOver(id)
   return run
 }
 
 /** The last event seq this process holds for a run (0 when none). */
 export function heldSeq(id: string): number {
   return entries.get(id)?.seq ?? 0
+}
+
+/** The ids of every run this process holds. */
+export function heldRunIds(): string[] {
+  return [...entries.keys()]
 }
 
 /** Every run this process holds (tests). */

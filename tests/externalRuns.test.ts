@@ -229,11 +229,14 @@ describe('claiming a queued card (AC-2)', () => {
       summary: 'Three tiers with a comparison table.',
       agent_name: AGENT,
     })
-    expect(finished.data).toMatchObject({ ok: true, state: 'done', card: 'done' })
+    /* the card is done; its frame waits for a person's decision */
+    expect(finished.data).toMatchObject({ ok: true, state: 'needs_review', card: 'done' })
     expect(actions.getTasks(canvasId).find((t) => t.id === card.id)?.endedAt).toBeTypeOf('number')
     const events = await eventsOf(run.id)
-    expect(runs.getRun(run.id)?.state).toBe('done')
-    expect(story(events).slice(2)).toEqual(['step_start', 'frame_touched', 'step_end', 'text', 'state:done'])
+    expect(runs.getRun(run.id)?.state).toBe('needs_review')
+    expect(story(events).slice(2)).toEqual(['step_start', 'frame_touched', 'step_end', 'text', 'state:needs_review'])
+    /* it moved on: what it says and writes now is not the card's */
+    expect(externalRuns.claimOf(canvasId, AGENT)).toBeUndefined()
     expect(events.find((e) => e.type === 'text')).toMatchObject({
       payload: { delta: 'Three tiers with a comparison table.' },
     })

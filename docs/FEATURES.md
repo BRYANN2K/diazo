@@ -226,6 +226,14 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   cut-off attempt did, twice at most, then fails; outside-agent claims survive a restart.
   `/healthz` reports the runner. A separate worker process exists but is not ready to switch on.
   See [runs.md, The queue](runs.md#the-queue).
+- **A run that waits for you** — a card or an ask can put a question (two to four options, one
+  suggested, a line of why) or a plan to the person, and the same run carries on after the answer
+  (`needs_input`, `POST /api/runs/:id/answer`). A run that changed frames ends on a review
+  (`needs_review`): Keep or Revert per frame or for all, with a conflict check, an undo in the version
+  history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
+  agent go through the same review, and the frames of a stopped or failed run can still be reverted.
+  The Agents tab opens on what waits. See [runs.md, Questions and plans](runs.md#questions-and-plans)
+  and [Review](runs.md#review).
 - **Runs list** — `GET /api/canvases/:id/run-list` pages a canvas's runs by cursor with filters
   (needs me, working, settled, agent, kind), a count per filter, the runs and cost since a given
   time and each queued run's place in line. What a run cost now reaches editors only, over REST

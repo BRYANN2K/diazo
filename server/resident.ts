@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid'
 import { SPEECH_TOOLS, runSpeechTool } from './speechTools.ts'
 import { BLENDER_TOOLS, runBlenderTool } from './blenderTools.ts'
 import { DRIFT_SEVERITIES, isDriftSeverity } from '../shared/drift.ts'
@@ -73,17 +74,19 @@ import type {
   Frame,
   TaskFeedback,
 } from '../shared/types.ts'
-import type { RunOwner } from '../shared/runs.ts'
-import { CHAT_HISTORY_LINES, chatThreadId, cleanChatPlan } from '../shared/chat.ts'
+import { canAsk, MAX_QUESTION_OPTIONS, questionChoices, type RunAsk, type RunOwner } from '../shared/runs.ts'
+import { CHAT_HISTORY_LINES, chatThreadId, cleanChatPlan, MAX_CHAT_TEXT_CHARS } from '../shared/chat.ts'
 import { findInCanvas } from './canvasFind.ts'
 import { startRun } from './agentRuns.ts'
 import * as runs from './runs.ts'
+import * as runFrames from './runFrames.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import { attemptHistory } from './runResume.ts'
 import type { Runner } from './runner.ts'
 import { agentRunner, runnerMode } from './residentRunner.ts'
 import { RESIDENT_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import { RunTrace, toolCall } from './runTrace.ts'
+import { answersNote } from './runAnswers.ts'
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
@@ -284,7 +287,7 @@ ${OUTSIDE_TOOLS_RULE}
 - Never leave a frame worse than you found it.
 - Reference sites: when a request names a site or URL — a redesign of it, or "like acme.com" — call import_webpage with as_reference=true FIRST so an editable HTML snapshot lands on the canvas, then call screenshot_frame on that imported source and design from what is actually there: its real copy, nav labels, product facts, and imagery direction. Leave the imported source unchanged and deliver your work in a separate frame. If importing or editing the snapshot itself is the requested deliverable, use as_reference=false. view_website is read-only; use it only when you need to inspect a live page without adding it to the canvas. A redesign that invents content is wrong even when it looks good. If automated access is blocked and there is no existing source frame or attached screenshot, stop and ask the user to attach screenshots; never approximate the site from guesses.
 - Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. For UI icons use search_icons and hotlink the SVG URL (or draw an inline SVG); never use emoji or Unicode symbols (✕ □ ▸ ⟶ ↗) as icons, since they depend on the viewer's fonts and render as empty boxes or colour emoji. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it spends the requester's quota or money, so refine a near miss by prompt rather than regenerating blind. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
-- If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message.
+- If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message. When a queued card leaves you nothing to start from, ask_question instead of guessing: the person answers and you carry on.
 - A comment is a conversation. Each comment in the request carries its id: when the ask needs a decision only the person can make, ask with reply_to_comment (awaiting_answer: true) in that thread instead of guessing, then finish without changing the frame — the thread is handed back to them and stays open for their answer; resolve_comment closes a thread you have fully dealt with. When you finish, your final message is posted into every thread you worked on as your reply, so write it to the person who asked — what you changed and where, in a sentence or two, plain prose and no @mentions.
 - Your final message should be one or two sentences: what you changed and where.
 
@@ -371,6 +374,11 @@ interface RunState {
   arrangeWrites: number
   /** drift findings posted as comments: a drift card's delivery */
   driftFindings?: number
+  /** the cards of this run that can ask the person something and have not */
+  askableCards?: { id: string; title: string }[]
+  /** what the run put to the person and has not told its runs yet: a card's
+   *  question by card id, a plan or a question by the root of its thread */
+  asked?: { about: string; ask: RunAsk }[]
   /* ---- chat runs only ---- */
   /** the asks this chat run claimed, oldest first */
   chatAsks?: ChatMessage[]
@@ -381,7 +389,7 @@ interface RunState {
    *  like the repo link: find_references searches only these, and every
    *  reference a plan names must point inside them */
   libraryCanvases?: { id: string; name: string }[]
-  /** propose_plan or ask_in_chat landed: the chat turn is done */
+  /** every ask has its plan or its question: the chat turn is done */
   chatDone?: boolean
   /** a plan card already went out this run — a second call is refused */
   planProposed?: boolean
@@ -569,6 +577,27 @@ function framesAround(frames: Frame[], x: number, y: number): Frame[] {
   return [...real].sort((a, b) => gap(a) - gap(b)).slice(0, 2)
 }
 
+/** The words of one message, without its tool calls. */
+function wordsOf(content: Anthropic.MessageParam['content']): string {
+  if (typeof content === 'string') return content.trim()
+  return content
+    .flatMap((block) => (block.type === 'text' ? block.text : []))
+    .join(' ')
+    .trim()
+}
+
+/** What the agent ended on: '' when its last turn called tools or said nothing. */
+function closingWords(messages: readonly Anthropic.MessageParam[]): string {
+  const last = messages.at(-1)
+  return last?.role === 'assistant' ? wordsOf(last.content) : ''
+}
+
+/** The frames this execution writes belong to these runs (server/runFrames.ts). */
+async function bindExecution(executionId: string, runIds: readonly string[]) {
+  await runFrames.loadRunFrames(runIds)
+  runFrames.openExecution(executionId, runIds)
+}
+
 /**
  * Work one requester's queue for one agent. A run bills exactly one person:
  * the account behind the oldest claimable item, resolved BEFORE anything is
@@ -701,6 +730,7 @@ async function runAgent(
   const checks = stopChecks.get(canvasId) ?? new Set()
   stopChecks.set(canvasId, checks.add(stopCheck))
   try {
+    await bindExecution(meter.id, trace.ids())
     const tasks = actions.getTasks(canvasId)
     const items: FeedbackItem[] = claimed.map((f) => ({
       from: f.from,
@@ -744,10 +774,8 @@ async function runAgent(
         `Queued cards — work requests humans left on the board for you:\n` +
           cards.map((c) => cardBrief(c, RESIDENT_BRIEF_TOOLS)).join('\n'),
       )
-      const resumed = await resumeNotes(
-        cards.map((c, i) => ({ label: `the card “${c.status.slice(0, 80)}”`, runId: cardRunIds[i]! })),
-      )
-      if (resumed) sections.push(resumed)
+      const about = cards.map((c, i) => ({ label: `the card “${c.status.slice(0, 80)}”`, runId: cardRunIds[i]! }))
+      sections.push(...[await answersNote(about), await resumeNotes(about)].filter(Boolean))
     }
     if (comments.length > 0) {
       sections.push(
@@ -808,6 +836,8 @@ async function runAgent(
     /* a review pass legitimately ends without touching a frame; an
        originating pass that changed nothing has not delivered its card */
     const requireMutation = cards.length > 0 && !role.reviewer
+    /* a card a person queued can come back to them with a question */
+    const askable = cards.filter((_, i) => canAsk(runs.getRun(cardRunIds[i]!)?.kind ?? 'task'))
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: kickoff }]
     /* the requester's own linked project (server/localRepo.ts): the repo_*
        tools ride only when their link exists — their desktop app answers
@@ -839,7 +869,24 @@ async function runAgent(
       tokenWrites: 0,
       arrangeWrites: 0,
       driftFindings: 0,
+      askableCards: askable.map((c) => ({ id: c.id, title: c.status })),
     }
+    /* a tool call as a step of each run, then the question it asked, told to
+       the card's own run; once every card has asked, the turn is over */
+    const runTool = async (block: Anthropic.ToolUseBlockParam) => {
+      const result = await trace.step(
+        toolCall(block),
+        () => runState.mutatedFrames,
+        () => execTool(block, canvasId, actor, runState),
+      )
+      for (const { about, ask } of runState.asked?.splice(0) ?? [])
+        runLifecycle.agentAsked([cardRunIds[cards.findIndex((c) => c.id === about)]!], ask)
+      return result
+    }
+    const waits = (card: AgentTask) => runLifecycle.openAskOf(cardRunIds[cards.indexOf(card)]!) !== undefined
+    const everythingAsked = () =>
+      cards.length > 0 && claimed.length === 0 && comments.length === 0 && cards.every(waits)
+    const turnOver = () => (everythingAsked() ? 'You asked, and your turn is done: end it now.' : undefined)
     let refused = false
     let crashed = false
     let staleAccount = false
@@ -847,6 +894,8 @@ async function runAgent(
     let unavailableModel = false
     let finished = false
     let mutationNudgeSent = false
+    /* what it said when it first stopped without a change */
+    let saidBeforeNudge = ''
     let verificationNudgeSent = false
     let lintNudgeSent = false
     let outputLimitNudgeSent = false
@@ -947,6 +996,7 @@ async function runAgent(
         ...TOOLS.filter((tool) => !runState.mixedRequesters || !REQUESTER_OWNED_TOOLS.has(tool.name)),
         ...(repoLink ? REPO_TOOLS : []),
         ...(cards.some((c) => c.kind === 'drift') ? DRIFT_TOOLS : []),
+        ...(askable.length ? CARD_TOOLS : []),
       ]
       const noVisionBlock = runState.vision
         ? []
@@ -984,18 +1034,9 @@ async function runAgent(
                 content: runState.blockedWebsiteAccess,
                 is_error: true,
               }
-            if (canceled())
-              return {
-                type: 'tool_result',
-                tool_use_id: block.id,
-                content: 'This task has been stopped.',
-                is_error: true,
-              }
-            return trace.step(
-              toolCall(block),
-              () => runState.mutatedFrames,
-              () => execTool(block, canvasId, actor, runState),
-            )
+            const over = canceled() ? 'This task has been stopped.' : turnOver()
+            if (over) return { type: 'tool_result', tool_use_id: block.id, content: over, is_error: true }
+            return runTool(block)
           },
         })
         trace.turnEnded(result.text)
@@ -1008,6 +1049,10 @@ async function runAgent(
       } else
         for (let turn = 0; turn < maxTurns; turn++) {
           if (canceled()) return 'ran'
+          if (everythingAsked()) {
+            finished = true
+            break
+          }
           /* the status showing when the connection dropped, so a recovered
              run picks its narration back up instead of staying "reconnecting" */
           let interruptedStatus: string | undefined
@@ -1079,6 +1124,7 @@ async function runAgent(
                 priority: (block) => (block.name === 'import_webpage' ? 1 : 0),
                 blocked: (block) =>
                   (canceled() ? 'This task has been stopped.' : undefined) ??
+                  turnOver() ??
                   runState.blockedWebsiteAccess ??
                   importFailureInBatch ??
                   (importInBatch && block.name !== 'import_webpage'
@@ -1095,11 +1141,7 @@ async function runAgent(
                   console.log(
                     `[resident] tool canvas=${canvasId} name=${block.name}${typeof target === 'string' ? ` frame=${target}` : ''}`,
                   )
-                  const result = await trace.step(
-                    toolCall(block),
-                    () => runState.mutatedFrames,
-                    () => execTool(block, canvasId, actor, runState),
-                  )
+                  const result = await runTool(block)
                   if (block.name === 'import_webpage' && result.is_error && !runState.blockedWebsiteAccess) {
                     importFailureInBatch =
                       'The website import failed. Correct the tool error and retry the import before making design changes.'
@@ -1127,11 +1169,15 @@ async function runAgent(
             continue
           }
 
-          if (requireMutation && !deliveredWork(runState) && !mutationNudgeSent) {
+          if (requireMutation && !deliveredWork(runState) && !cards.every(waits) && !mutationNudgeSent) {
             mutationNudgeSent = true
+            saidBeforeNudge = wordsOf(res.content)
             messages.push({
               role: 'user',
               content:
+                (askable.length
+                  ? 'If the card leaves you nothing to start from, put your question to the person with ask_question. Otherwise: '
+                  : '') +
                 'You have not changed or created a deliverable frame, or saved a token change, yet, so the queued design card is not complete. Imported source frames are reference material and do not count as the deliverable. Make the requested change now. For a full redesign, use begin_frame_rewrite, append_frame_rewrite chunks under 12,000 characters, and commit_frame_rewrite, then verify it with screenshot_frame.',
             })
             continue
@@ -1192,17 +1238,29 @@ async function runAgent(
        or out-of-turns runs pause so nothing gets a false Done or auto-retry */
     const deliverableFrames = deliverableFrameIds(runState)
     const blockedWebsiteAccess = runState.blockedWebsiteAccess
-    const noMutation = finished && requireMutation && !deliveredWork(runState) && !blockedWebsiteAccess
+    const summary = finished ? closingWords(messages) : ''
+    const nothingChanged = finished && requireMutation && !deliveredWork(runState) && !blockedWebsiteAccess
+    /* a card that changed nothing and ended on words said why: a question for
+       the person, asked for it when the model did not call ask_question */
+    const said = summary || saidBeforeNudge
+    if (nothingChanged && said && !canceled()) {
+      const unasked = askable.filter((c) => !waits(c)).map((c) => cardRunIds[cards.indexOf(c)]!)
+      runLifecycle.agentAsked(unasked, questionAsk(said.slice(0, MAX_CHAT_TEXT_CHARS)))
+    }
+    const waiting = cards.filter(waits)
+    /* what the gates below hold: the cards that did not end on a question */
+    const settling = cards.filter((c) => !waits(c))
+    const noMutation = nothingChanged && settling.length > 0
     const unverifiedMutation =
       finished &&
       runState.vision &&
       !blockedWebsiteAccess &&
-      cards.length > 0 &&
+      settling.length > 0 &&
       verificationFrameIds(runState).some((id) => !runState.verifiedFrames.has(id))
     /* error-level lint findings on a deliverable hold the card, the way an
        unverified change does */
     const unresolvedLint =
-      finished && !blockedWebsiteAccess && cards.length > 0 && lintBlockedFrameIds(runState).length > 0
+      finished && !blockedWebsiteAccess && settling.length > 0 && lintBlockedFrameIds(runState).length > 0
     const exhausted = !finished && !refused && !crashed
     if (exhausted) actions.setAgentStatus(canvasId, actor, 'Ran out of turns — waiting for a retry')
     if (blockedWebsiteAccess && !staleAccount) {
@@ -1214,29 +1272,23 @@ async function runAgent(
     console.log(
       `[resident] run end canvas=${canvasId} agent=${role.name} turns=${turnsUsed} finished=${finished} refused=${refused} crashed=${crashed} mutations=${runState.mutatedFrames.size} sources=${runState.sourceFrames.size} deliverables=${deliverableFrames.length} tokenWrites=${runState.tokenWrites} arrangeWrites=${runState.arrangeWrites} verified=${runState.verifiedFrames.size}`,
     )
-    let summary = ''
-    if (finished) {
+    if (summary) {
       /* The closing summary remains useful when a no-op card is returned to
          the queue: it tells the human why no deliverable was accepted. */
-      const last = messages[messages.length - 1]
-      if (last?.role === 'assistant' && Array.isArray(last.content)) {
-        summary = last.content
-          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-          .map((b) => b.text)
-          .join(' ')
-        console.log(`[resident] summary canvas=${canvasId} ${summary.replace(/\s+/g, ' ').trim().slice(0, 500)}`)
-        actions.agentSummary(canvasId, actor, summary)
-      }
+      console.log(`[resident] summary canvas=${canvasId} ${summary.replace(/\s+/g, ' ').slice(0, 500)}`)
+      actions.agentSummary(canvasId, actor, summary)
     }
     if (canceled()) return 'ran'
+    /* however the run ended after it, its question is asked */
+    for (const c of waiting) actions.awaitCardAnswer(canvasId, c.id, actor.name)
     if (finished && !blockedWebsiteAccess && !noMutation && !unverifiedMutation && !unresolvedLint) {
       delivered = true
       for (const f of claimed) actions.completeTaskFeedback(f.id)
       settleComments(canvasId, comments, actor, { ok: true, summary }, runState)
       /* a card moves to the next agent in its pipeline, or finishes here */
-      for (const c of cards) actions.advanceCard(canvasId, c.id, actor)
+      for (const c of settling) actions.advanceCard(canvasId, c.id, actor)
       if (reviewRun) runs.moveRun(reviewRun.id, 'done')
-    } else {
+    } else if (settling.length || claimed.length || comments.length) {
       let reason: string
       if (staleAccount) {
         reason =
@@ -1260,16 +1312,19 @@ async function runAgent(
         reason = `${role.name} changed a frame but could not verify it. Retry when you are ready.`
       }
       /* a dead account or a blocked site will fail the same way on Retry */
-      trace.error(reason, !staleAccount && !unavailableModel && !blockedWebsiteAccess)
+      trace.error(
+        reason,
+        !staleAccount && !unavailableModel && !blockedWebsiteAccess,
+        reviewRun ? [reviewRun.id] : settling.map((c) => cardRunIds[cards.indexOf(c)]!),
+      )
       for (const f of claimed) actions.failTaskFeedback(f.id, reason)
       settleComments(canvasId, comments, actor, { ok: false, reason }, runState)
-      for (const c of cards) {
-        actions.failCard(canvasId, c.id, reason)
-      }
+      for (const c of settling) actions.failCard(canvasId, c.id, reason)
       if (reviewRun) runs.moveRun(reviewRun.id, 'failed', { error: reason })
     }
   } finally {
     trace.text.flush()
+    runFrames.closeExecution(meter.id)
     /* a review run the loop left open (a stop, a throw) settles with it */
     if (reviewRun && runs.getRun(reviewRun.id)?.state === 'running')
       runs.moveRun(reviewRun.id, delivered ? 'done' : 'failed', delivered ? {} : { error: 'The run did not finish.' })
@@ -1320,9 +1375,46 @@ Rules:
 - You cannot change the canvas from chat: only read tools exist here. Look before you speak — find_in_canvas, inspect_frame, get_frame_html, screenshot_frame, get_tokens, get_skill, get_prototype, get_reference, view_website, search_inspiration, and the repo_* tools when the asker linked a project.
 - Answer plain questions in your final message — it is posted to the thread. Keep it short: a chat bubble, not a document.
 - When the ask is design work — new screens, a redesign, a flow — investigate first, then end with ONE propose_plan call. The plan must stand on its own: what it is for, the screens to create with real sizes and what each shows, and the canvas or project pieces to reuse (token names, component names, file paths). When a reference library is listed in context, search it with find_references before planning: every screen names the library references it will reuse (canvas_id, frame_id, a label and why), and proposing none should mean the library genuinely had nothing close — an approved library frame wins over improvising one. Anything genuinely undecided goes into open_questions — the humans answer in chat before pressing Go design.
-- When you cannot produce a plan or an answer without a decision only a human can make, ask_in_chat one focused question and stop.
+- When you cannot produce a plan or an answer without a decision only a human can make, ask_in_chat one focused question and stop. When the likely answers are few and clear, offer them as 2 to 4 short options, name the one you suggest and say why in one line. The answer comes back to you in this same request: carry on from it.
 - Never describe design work as done — nothing is designed until an editor presses Go design.
 ${OUTSIDE_TOOLS_RULE}`
+
+/** What a question to the person holds, wherever it is asked. */
+const QUESTION_INPUT = {
+  question: { type: 'string' },
+  options: {
+    type: 'array',
+    items: { type: 'string' },
+    minItems: 2,
+    maxItems: MAX_QUESTION_OPTIONS,
+    description: 'Two to four short answers to pick from, a few words each',
+  },
+  suggested: { type: 'string', description: 'The option you suggest, exactly as written in options' },
+  why: { type: 'string', description: 'One line: why you ask, or why you suggest that option' },
+}
+
+/** A question of a run, from the tool's input. */
+function questionAsk(text: string, input: Record<string, unknown> = {}): Extract<RunAsk, { type: 'question' }> {
+  return { type: 'question', payload: { id: `q_${nanoid(8)}`, text, ...questionChoices(input) } }
+}
+
+/** How a queued card asks instead of guessing. Offered to the runs whose
+ *  cards a person queued (canAsk); a comment has its own thread to ask in. */
+const CARD_TOOLS: Anthropic.Tool[] = [
+  {
+    name: 'ask_question',
+    description:
+      'Ask the person who queued the card one focused question and end your turn on it. Use only when the card leaves you nothing to start from, or needs a decision only they can make: prefer the closest reasonable design. Offer options when the likely answers are few and clear; they can still answer in their own words. Their answer comes back to you in this same request.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ...QUESTION_INPUT,
+        card_id: { type: 'string', description: 'The card it is about, when the request carries several' },
+      },
+      required: ['question'],
+    },
+  },
+]
 
 /** The two write-shaped tools a chat run gets: they write to the CHAT, never
  *  the canvas. */
@@ -1385,11 +1477,11 @@ const CHAT_PLAN_TOOLS: Anthropic.Tool[] = [
   {
     name: 'ask_in_chat',
     description:
-      'Ask the humans one focused question in the chat thread and end your turn. Use only when you cannot answer or plan without a decision only they can make.',
+      'Ask the humans one focused question in the chat thread and end your turn. Use only when you cannot answer or plan without a decision only they can make. Offer options when the likely answers are few and clear; the humans can still answer in their own words.',
     input_schema: {
       type: 'object',
       properties: {
-        question: { type: 'string' },
+        ...QUESTION_INPUT,
         message_id: { type: 'string', description: 'The pending ask this answers, when several are open' },
       },
       required: ['question'],
@@ -1487,6 +1579,14 @@ async function planReferenceError(screens: ChatPlanScreen[], runState: RunState)
   return undefined
 }
 
+/** A plan or a question is in the thread: the turn ends once every ask of the
+ *  run has one, and the runs of that thread wait on it. */
+function askedInChat(runState: RunState, threadId: string, ask: RunAsk) {
+  const posted = (runState.chatPostedThreads ??= new Set()).add(threadId)
+  ;(runState.asked ??= []).push({ about: threadId, ask })
+  runState.chatDone = (runState.chatAsks ?? []).every((m) => posted.has(chatThreadId(m)))
+}
+
 /** The plan-only tool dispatch: read tools go to the shared executor, the
  *  two plan tools write into chat, and every write tool — advertised or
  *  hallucinated — is refused. */
@@ -1526,8 +1626,10 @@ export async function execChatTool(
       /* the new plan supersedes every still-open plan in the thread */
       actions.reviseChatPlans(canvasId, root, message.id)
       runState.planProposed = true
-      runState.chatDone = true
-      ;(runState.chatPostedThreads ??= new Set()).add(root)
+      askedInChat(runState, root, {
+        type: 'plan',
+        payload: { summary: clean.summary, screens: clean.screens.map((s) => s.name), messageId: message.id },
+      })
       return ok('plan posted to the chat — the humans review it now; your turn is done')
     }
     case 'ask_in_chat': {
@@ -1535,8 +1637,8 @@ export async function execChatTool(
       if (!question) return fail('question required')
       const message = postAgentChat(canvasId, actor, chatAskFor(runState, input.message_id), question)
       if (!message) return fail('could not post to the chat')
-      runState.chatDone = true
-      ;(runState.chatPostedThreads ??= new Set()).add(chatThreadId(message))
+      const ask = questionAsk(message.text, input)
+      askedInChat(runState, chatThreadId(message), { ...ask, payload: { ...ask.payload, messageId: message.id } })
       return ok('question posted — a human answers in chat; your turn is done')
     }
     case 'find_references': {
@@ -1613,7 +1715,7 @@ export async function execChatTool(
 
 /** What a chat run reads first: the threads its asks live in, then the asks
  *  themselves, then what the canvas already holds. */
-function chatKickoff(asks: ChatMessage[], frameList: string, resumed = ''): string {
+function chatKickoff(asks: ChatMessage[], frameList: string, notes: readonly string[] = []): string {
   const sections: string[] = []
   const threads = new Map<string, ChatMessage[]>()
   for (const m of asks) {
@@ -1636,7 +1738,7 @@ function chatKickoff(asks: ChatMessage[], frameList: string, resumed = ''): stri
     'Pending asks — answer each one, naming its message_id when several are open:\n' +
       asks.map((m) => `- ${m.id} — ${m.from}: "${m.text}"`).join('\n'),
   )
-  if (resumed) sections.push(resumed)
+  sections.push(...notes.filter(Boolean))
   if (frameList) sections.push(`Frames on the canvas right now:\n${frameList}`)
   return sections.join('\n\n')
 }
@@ -1677,6 +1779,7 @@ async function runChat(
   }
   const meter = startRun(picked, { canvasId, kind: 'chat', agent: role.name })
   const model = meter.model
+  actor.runId = meter.id
   const askRunIds = asks.map((m) => runLifecycle.chatRun(m).id)
   const trace = new RunTrace(canvasId, () => askRunIds)
   trace.attach(picked, meter.id)
@@ -1717,6 +1820,22 @@ async function runChat(
   }
   const checks = stopChecks.get(canvasId) ?? new Set()
   stopChecks.set(canvasId, checks.add(stopCheck))
+  /* a tool call as a step of each run, then the question or plan it put to
+     the person, told to the runs of the thread it is in */
+  const runTool = async (block: Anthropic.ToolUseBlockParam) => {
+    const result = await trace.step(
+      toolCall(block),
+      () => runState.mutatedFrames,
+      () => execChatTool(block, canvasId, actor, runState),
+    )
+    for (const { about, ask } of runState.asked?.splice(0) ?? []) {
+      runLifecycle.agentAsked(
+        askRunIds.filter((_, i) => chatThreadId(asks[i]!) === about),
+        ask,
+      )
+    }
+    return result
+  }
   const messages: Anthropic.MessageParam[] = []
   let finished = false
   let crashed = false
@@ -1726,11 +1845,12 @@ async function runChat(
     `[resident] chat run start canvas=${canvasId} agent=${role.name} model=${model.label}${model.userId ? ` on=${model.userId}` : ''} asks=${asks.length}`,
   )
   try {
+    await bindExecution(meter.id, askRunIds)
     actions.setAgentStatus(canvasId, actor, 'Reading the chat…')
     const visibleFrames = (canvas?.frames ?? []).filter((f) => !f.demo)
     const frameList = describeFrameList(visibleFrames, await imagesForFrames(visibleFrames.map((f) => f.id)), canvas)
-    const resumed = await resumeNotes(asks.map((m, i) => ({ label: `the ask ${m.id}`, runId: askRunIds[i]! })))
-    const kickoff = chatKickoff(asks, frameList, resumed)
+    const items = asks.map((m, i) => ({ label: `the ask ${m.id}`, runId: askRunIds[i]! }))
+    const kickoff = chatKickoff(asks, frameList, [await answersNote(items), await resumeNotes(items)])
     messages.push({ role: 'user', content: kickoff })
 
     /* the same context a card run plans under: the canvas's rules, its
@@ -1818,12 +1938,7 @@ async function runChat(
         maxTurns: CHAT_MAX_TURNS,
         isCanceled: canceled,
         signal: abort.signal,
-        execute: (block) =>
-          trace.step(
-            toolCall(block),
-            () => runState.mutatedFrames,
-            () => execChatTool(block, canvasId, actor, runState),
-          ),
+        execute: runTool,
       })
       trace.turnEnded(result.text)
       for (const usage of result.usage ?? []) trace.usage(usage)
@@ -1885,12 +2000,7 @@ async function runChat(
                 content: `Skipped ${block.name}. ${reason}`,
                 is_error: true,
               }),
-              execute: (block) =>
-                trace.step(
-                  toolCall(block),
-                  () => runState.mutatedFrames,
-                  () => execChatTool(block, canvasId, actor, runState),
-                ),
+              execute: runTool,
             },
           )
           messages.push({ role: 'user', content: results })
@@ -1909,6 +2019,7 @@ async function runChat(
     }
   } finally {
     trace.text.flush()
+    runFrames.closeExecution(meter.id)
     checks.delete(stopCheck)
     if (checks.size === 0) stopChecks.delete(canvasId)
     clearInterval(heartbeat)
@@ -1924,48 +2035,35 @@ async function runChat(
   console.log(
     `[resident] chat run end canvas=${canvasId} agent=${role.name} turns=${turnsUsed} finished=${finished} refused=${refused} crashed=${crashed} plan=${!!runState.planProposed}`,
   )
-  const last = messages[messages.length - 1]
-  const summary =
-    last?.role === 'assistant' && Array.isArray(last.content)
-      ? last.content
-          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-          .map((b) => b.text)
-          .join(' ')
-          .trim()
-      : ''
+  const summary = closingWords(messages)
   const posted = runState.chatPostedThreads ?? new Set()
-  if (finished) {
-    /* a run that ended on a question waits on the person's answer in the
-       thread (runLifecycle.threadReplied) instead of settling done */
-    if (trace.asked) for (const id of askRunIds) runs.moveRun(id, 'needs_input')
-    /* threads the agent already spoke in (a plan, a question) get no second
-       message; the rest get the closing words */
-    for (const m of asks) {
-      /* an ask stopped mid-run stays stopped */
-      if (m.failedAt) continue
-      const root = chatThreadId(m)
-      if (summary && !posted.has(root)) {
-        postAgentChat(canvasId, actor, m, summary)
-        posted.add(root)
-      }
+  const reason = refused
+    ? `${role.name} could not take that ask. Retry when you are ready.`
+    : crashed
+      ? `${role.name} hit a snag before finishing. Retry when you are ready.`
+      : `${role.name} ran out of turns before finishing. Retry when you are ready.`
+  /* threads the agent already spoke in (a plan, a question) get no second
+     message; the rest get the closing words, or why there are none */
+  const closing = finished ? summary : reason
+  for (const [i, m] of asks.entries()) {
+    /* an ask stopped mid-run stays stopped */
+    if (m.failedAt) continue
+    if (runLifecycle.openAskOf(askRunIds[i]!)) {
+      /* its question or plan is in the thread, however the run ended after it */
+      actions.awaitChatAnswer(m.id)
+      continue
+    }
+    const root = chatThreadId(m)
+    if (closing && !posted.has(root)) {
+      postAgentChat(canvasId, actor, m, closing)
+      posted.add(root)
+    }
+    if (finished) {
       actions.answerChatAsk(m.id)
+      continue
     }
-  } else {
-    const reason = refused
-      ? `${role.name} could not take that ask. Retry when you are ready.`
-      : crashed
-        ? `${role.name} hit a snag before finishing. Retry when you are ready.`
-        : `${role.name} ran out of turns before finishing. Retry when you are ready.`
-    trace.error(reason, true)
-    for (const m of asks) {
-      if (m.failedAt) continue
-      const root = chatThreadId(m)
-      if (!posted.has(root)) {
-        postAgentChat(canvasId, actor, m, reason)
-        posted.add(root)
-      }
-      actions.failChatAsk(m.id, reason)
-    }
+    runs.emit(askRunIds[i]!, { type: 'error', payload: { reason, retryable: true } })
+    actions.failChatAsk(m.id, reason)
   }
   return 'ran'
 }
@@ -2581,6 +2679,23 @@ export async function execTool(
           [`committed ${html.length} characters — the new design is revealing to viewers now${lint}`, ...reuse].join(
             '\n',
           ),
+        )
+      }
+      case 'ask_question': {
+        const text = String(input.question ?? '').trim()
+        if (!text) return fail('question required')
+        const open = runState.askableCards ?? []
+        const card = typeof input.card_id === 'string' ? open.find((c) => c.id === input.card_id) : open[0]
+        if (!card || (open.length > 1 && !input.card_id))
+          return fail(
+            open.length
+              ? `card_id required, one of: ${open.map((c) => `${c.id} (“${c.title.slice(0, 60)}”)`).join(', ')}`
+              : 'no card is left to ask about',
+          )
+        runState.askableCards = open.filter((c) => c !== card)
+        ;(runState.asked ??= []).push({ about: card.id, ask: questionAsk(text.slice(0, MAX_CHAT_TEXT_CHARS), input) })
+        return ok(
+          'question asked: the person answers on the card, and you carry on from it. You are done with this card.',
         )
       }
       case 'post_drift_finding': {

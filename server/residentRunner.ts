@@ -33,4 +33,5 @@ export const agentRunner = new Runner({
   timeoutMs: env.DOOP_RUN_TIMEOUT_MS,
   graceMs: env.DOOP_RUNNER_GRACE_MS,
   maxResumes: env.DOOP_RUN_MAX_RESUMES,
+  leaseMs: env.DOOP_RUNNER_LEASE_MS,
 })

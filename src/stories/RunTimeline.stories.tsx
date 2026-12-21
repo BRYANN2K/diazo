@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { RunTimeline } from '@/components/RunTimeline'
-import type { Run, RunEvent, RunEventBody, RunState } from '../../shared/runs'
+import type { Run, RunEvent, RunEventBody, RunFrame, RunState } from '../../shared/runs'
 
 /**
  * One request to the agent as it runs (docs/runs.md): its state, the steps it
@@ -75,10 +75,49 @@ export const WaitingOnYou: Story = {
         run={run('needs_input', { kind: 'chat', title: 'Plan a pricing page' })}
         events={events('run_needs_input', [
           ...STEPS.slice(0, 5),
-          { type: 'question', payload: { text: 'Three tiers or two? The brief names both.' } },
+          {
+            type: 'question',
+            payload: {
+              id: 'q1',
+              text: 'Three tiers or two? The brief names both.',
+              options: ['Two tiers', 'Three tiers'],
+              suggested: 'Three tiers',
+              why: 'It sets the layout of the comparison table.',
+            },
+          },
           { type: 'state', payload: { from: 'running', to: 'needs_input' } },
         ])}
         now={NOW}
+        onStop={() => {}}
+        onAnswer={() => Promise.resolve()}
+      />,
+    ),
+}
+
+const LEFT: RunFrame[] = [
+  { frameId: 'hero', name: 'Hero', change: 'changed', decision: 'pending', exists: true, editedSince: true },
+  { frameId: 'pricing', name: 'Pricing', change: 'created', decision: 'pending', exists: true, editedSince: false },
+  {
+    frameId: 'footer',
+    name: 'Footer',
+    change: 'changed',
+    decision: 'kept',
+    decidedBy: 'Ann Lee',
+    exists: true,
+    editedSince: false,
+  },
+]
+
+export const ReadyForReview: Story = {
+  name: 'Ready for review',
+  render: () =>
+    frame(
+      <RunTimeline
+        run={run('needs_review', { endedAt: NOW - 2000 })}
+        events={events('run_needs_review', STEPS.slice(0, 5))}
+        now={NOW}
+        frames={LEFT}
+        onDecide={() => {}}
       />,
     ),
 }
@@ -132,6 +171,8 @@ export const Stopped: Story = {
           { type: 'state', payload: { from: 'running', to: 'stopped', by: 'Ann Lee', reason: 'Stopped by Ann Lee.' } },
         ])}
         now={NOW}
+        frames={LEFT.slice(0, 1)}
+        onDecide={() => {}}
       />,
     ),
 }

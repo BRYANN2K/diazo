@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ChatMessage, ChatPlan, ChatPlanReference, ChatPlanScreen } from '../../shared/types'
+import type { Run } from '../../shared/runs'
 import { colorFor } from '../../shared/types'
 import { MAX_CHAT_TEXT_CHARS, chatThreadId, isOpenPlan } from '../../shared/chat'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
@@ -346,6 +347,9 @@ function ChatThread({ root, replies, onReply }: { root: ChatMessage; replies: Ch
           message.at - prev.at < GROUP_WINDOW_MS
         return <ChatLine key={message.id} message={message} grouped={grouped} />
       })}
+      {/* where each ask stands, after everything said about it: a run goes on
+          past its own question and the answer */}
+      {lines.map((message) => message.forAgent && <AskRun key={message.id} message={message} />)}
       {onReply && (
         <IconButton
           size="sm"
@@ -380,10 +384,8 @@ function Stamp({ at }: { at: number }) {
 }
 
 /** One line of the conversation: who and when, then the text — or the plan
- *  card the line carries. An ask shows where it stands under it, in the
- *  agent's place: queued, thinking, or failed with its reason and a Retry. */
+ *  card the line carries. */
 function ChatLine({ message, grouped }: { message: ChatMessage; grouped: boolean }) {
-  const asking = message.forAgent && !message.answeredAt && !message.failedAt
   /* a person's line is a bubble on the right; the agent's turn is plain
      text beside its mark, with its plan card under it */
   if (!message.agent) {
@@ -400,8 +402,6 @@ function ChatLine({ message, grouped }: { message: ChatMessage; grouped: boolean
             {message.text}
           </div>
         </div>
-        {asking && <AgentPending message={message} />}
-        {message.failedAt && <AskFailed message={message} />}
       </>
     )
   }
@@ -424,34 +424,55 @@ function ChatLine({ message, grouped }: { message: ChatMessage; grouped: boolean
           <PlanCard message={message} plan={message.plan} />
         </div>
       )}
-      {asking && <AgentPending message={message} />}
-      {message.failedAt && <AskFailed message={message} />}
     </div>
   )
 }
 
-/** The agent's turn while it is still coming: its glazed face and what it is
- *  doing, so the answer has a place to land before it arrives. With its run
- *  known (shared/runs.ts), that is the live timeline: the steps, the words as
- *  they stream, and Stop for an editor. */
+/** Where an ask stands, in the agent's place: queued, thinking, waiting on
+ *  the person (a question, a plan, frames to keep or revert), or failed with
+ *  its reason and a Retry. Nothing once it is answered and settled. */
+function AskRun({ message }: { message: ChatMessage }) {
+  const run = useStore((s) => s.runs.find((r) => r.chatMessageId === message.id))
+  const asking = !message.answeredAt && !message.failedAt
+  /* one that waited on the person stays, with what they decided */
+  const left = run?.state === 'needs_input' || run?.state === 'needs_review' || run?.outcome !== undefined
+  if (message.failedAt)
+    return (
+      <>
+        <AskFailed message={message} />
+        {/* what it changed before it stopped can still be put back */}
+        {run && run.frameIds.length > 0 && <AgentRun message={message} run={run} />}
+      </>
+    )
+  if (run) return asking || left ? <AgentRun message={message} run={run} /> : null
+  return asking ? <AgentPending message={message} /> : null
+}
+
+/** The ask's run as it happens (shared/runs.ts): the steps, the words as they
+ *  stream, Stop for an editor, then what it waits on. */
+function AgentRun({ message, run }: { message: ChatMessage; run: Run }) {
+  const canEdit = useStore(canEditOpenCanvas)
+  return (
+    <div data-chat-run="" className="flex min-w-0 items-start gap-1.5">
+      <ChatAvatar name={message.claimedBy ?? message.targetAgent ?? 'Diazo'} agent glaze={run.state === 'running'} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <LiveRunTimeline
+          runId={run.id}
+          hideQuestion
+          hideError={!!message.failedAt}
+          {...(canEdit ? { onStop: () => void api.stopChatAsk(message.id).catch(console.error) } : {})}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** The agent's turn before its run is known here: its glazed face and what it
+ *  is doing, so the answer has a place to land before it arrives. */
 function AgentPending({ message }: { message: ChatMessage }) {
   const t = useT()
   const agent = message.claimedBy ?? message.targetAgent ?? 'Diazo'
   const thinking = !!message.claimedBy
-  const runId = useStore((s) => s.runs.find((r) => r.chatMessageId === message.id)?.id)
-  const canEdit = useStore(canEditOpenCanvas)
-  if (runId) {
-    return (
-      <div data-chat-run="" className="flex min-w-0 items-start gap-1.5">
-        <ChatAvatar name={agent} agent glaze={thinking} />
-        <LiveRunTimeline
-          runId={runId}
-          className="min-w-0 flex-1"
-          {...(canEdit ? { onStop: () => void api.stopChatAsk(message.id).catch(console.error) } : {})}
-        />
-      </div>
-    )
-  }
   return (
     <div role="status" className="flex min-w-0 items-center gap-1.5">
       <ChatAvatar name={agent} agent glaze={thinking} />

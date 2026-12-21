@@ -226,9 +226,9 @@ describe('the plan card lifecycle', () => {
 
   it('a cancel closes the plan without queueing anything', () => {
     const message = postPlan()
-    const canceled = actions.cancelChatPlan(message.id)
+    const canceled = actions.cancelChatPlan(message.id, 'Ann')
     expect(canceled?.plan?.status).toBe('canceled')
-    expect(actions.cancelChatPlan(message.id)).toBeUndefined()
+    expect(actions.cancelChatPlan(message.id, 'Ann')).toBeUndefined()
     expect(actions.launchChatPlan(actions.findChatMessage(message.id)!, { name: 'X', userId: 'x' })).toBeUndefined()
     expect(actions.getTasks(canvasId)).toEqual([])
   })

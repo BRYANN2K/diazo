@@ -1318,6 +1318,8 @@ export const runs = pgTable(
     /** 'outside' = its card is left for an outside agent, so no runner takes it */
     route: text('route'),
     routeAgent: text('route_agent'),
+    /** how the review of its frames ended: 'kept' | 'reverted' | 'mixed'; null without one */
+    outcome: text('outcome'),
   },
   (t) => [
     index('runs_canvas_idx').on(t.canvasId, t.createdAt),
@@ -1335,11 +1337,47 @@ export const runEvents = pgTable(
     runId: text('run_id').notNull(),
     seq: integer('seq').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
-    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'plan' | 'question' | 'answer' | 'usage' | 'error' */
+    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
   },
   (t) => [primaryKey({ columns: [t.runId, t.seq] })],
+)
+
+/** The frames a run created or changed (server/runFrames.ts), each with the
+ *  person's decision on it. Written at the run's first write to the frame;
+ *  a run that ends without a review leaves none. */
+export const runFrames = pgTable(
+  'run_frames',
+  {
+    runId: text('run_id').notNull(),
+    frameId: text('frame_id').notNull(),
+    canvasId: text('canvas_id').notNull(),
+    /** the frame's name when the run last wrote it: a removed frame still has one */
+    name: text('name').notNull(),
+    /** the run created the frame, rather than changed it */
+    created: boolean('created').notNull().default(false),
+    /** the version holding the frame as it was before the run (frame_versions.id) */
+    beforeVersionId: text('before_version_id'),
+    /** the version holding what the run left, once a revert or a later write replaced it */
+    afterVersionId: text('after_version_id'),
+    /** the executions of the run that wrote it, as its versions name them (frame_versions.run_id) */
+    executions: jsonb('executions').$type<string[]>().notNull().default([]),
+    /** 'pending' | 'kept' | 'reverted' */
+    decision: text('decision').notNull().default('pending'),
+    decidedBy: text('decided_by'),
+    decidedByName: text('decided_by_name'),
+    decidedAt: bigint('decided_at', { mode: 'number' }),
+    /** the frame as a revert removed it, without its HTML: what brings it back */
+    removed: jsonb('removed'),
+    /** the run's first write to it */
+    touchedAt: bigint('touched_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runId, t.frameId] }),
+    index('run_frames_frame_idx').on(t.frameId),
+    index('run_frames_canvas_idx').on(t.canvasId),
+  ],
 )
 
 /** Where a component or a frame lives in the linked repo (shared/codeLinks.ts):

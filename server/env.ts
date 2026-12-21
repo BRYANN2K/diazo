@@ -175,13 +175,15 @@ const schema = {
   RESIDENT_TASK_LIMIT: nonNegativeInt({ default: 0 }),
   /* the run queue (server/runner.ts, docs/runs.md): who executes the agent's
      runs (`inline` in this process, `separate` in `bun run worker`), how many
-     at once, how long one may run, how long a shutdown waits for them, and
-     how many times a run the process lost is started over */
+     at once, how long one may run, how long a shutdown waits for them, how
+     many times a run the process lost is started over, and how long a lease
+     lasts without a heartbeat (a lost run is picked up after that long) */
   DOOP_AGENT_RUNNER: str({ choices: ['inline', 'separate'], default: 'inline' }),
   DOOP_RUNNER_CONCURRENCY: perMinute({ default: 2 }),
   DOOP_RUN_TIMEOUT_MS: perMinute({ default: 20 * 60_000 }),
   DOOP_RUNNER_GRACE_MS: nonNegativeInt({ default: 25_000 }),
   DOOP_RUN_MAX_RESUMES: nonNegativeInt({ default: 2 }),
+  DOOP_RUNNER_LEASE_MS: perMinute({ default: 60_000 }),
   DOOP_AGENT_MODEL: str({ default: 'claude-opus-5' }),
   DOOP_DISTILL_MODEL: str({ default: 'claude-haiku-4-5-20251001' }),
   DOOP_AGENT_OPENAI_MODEL: str({ default: 'gpt-5.6-terra' }),

@@ -1,7 +1,9 @@
 import { nanoid } from 'nanoid'
 import { roleByAgentName } from '../shared/agents.ts'
-import { describeStep, isSettled, type Run, type RunOwner } from '../shared/runs.ts'
+import { describeStep, isWorkOver, type Run, type RunOwner } from '../shared/runs.ts'
+import type { Actor } from '../shared/types.ts'
 import * as runs from './runs.ts'
+import * as runFrames from './runFrames.ts'
 import { claimHolder, claimUser, queueDeps, type LeaseRow } from './runQueue.ts'
 
 /**
@@ -18,7 +20,9 @@ import { claimHolder, claimUser, queueDeps, type LeaseRow } from './runQueue.ts'
  *
  * Each status is a step, closed by the next one; each frame it touches the
  * first time is a frame_touched. A Stop, or a claim lost to a long silence,
- * leaves a note the agent reads in its next tool result. The live entries
+ * leaves a note the agent reads in its next tool result. What an agent writes
+ * while it holds a claim names the card's run (claimedRunOf), so a review can
+ * put its frames back (server/runFrames.ts). The live entries
  * and notes live in this process; a claim is also written on its run's row
  * (`claimed_by`, with a lease the agent's tool calls push on, server/
  * runQueue.ts), so a restart restores it (hydrateClaims) and its silence
@@ -78,13 +82,33 @@ export interface AgentRef {
   owner: RunOwner
 }
 
-/** The agent's live entry, dropped when its run settled behind our back. */
+/** The account behind an outside agent, carried on the actor of its writes.
+ *  A symbol key stays in this process: actors are broadcast as JSON. */
+const ACCOUNT = Symbol('account')
+type AccountActor = Actor & { [ACCOUNT]?: string }
+
+/** The actor of an outside agent's call, known to act for this account. */
+export function actingFor(actor: Actor, ownerId: string | undefined): Actor {
+  const acting: AccountActor = { ...actor, ...(ownerId ? { [ACCOUNT]: ownerId } : {}) }
+  return acting
+}
+
+/** The run of the card this agent holds on the canvas, for its writes to
+ *  name. Another account's agent of the same name is not the one holding it. */
+export function claimedRunOf(canvasId: string, actor: Actor): string | undefined {
+  const entry = liveOf(canvasId, actor.name)
+  if (!entry?.taskId) return undefined
+  const account = (actor as AccountActor)[ACCOUNT]
+  return !entry.ownerId || entry.ownerId === account ? entry.runId : undefined
+}
+
+/** The agent's live entry, dropped when its run's work ended behind our back. */
 function liveOf(canvasId: string, agent: string): LiveRun | undefined {
   const runId = byAgent.get(agentKey(canvasId, agent))
   const entry = runId ? live.get(runId) : undefined
   if (!entry) return undefined
   const run = runs.getRun(entry.runId)
-  if (run && !isSettled(run.state)) return entry
+  if (run && !isWorkOver(run.state)) return entry
   drop(entry)
   return undefined
 }
@@ -93,6 +117,8 @@ function track(input: Omit<LiveRun, 'lastSeenAt' | 'savedAt'>, lastSeenAt = Date
   const entry: LiveRun = { ...input, lastSeenAt, savedAt: lastSeenAt }
   live.set(entry.runId, entry)
   byAgent.set(agentKey(entry.canvasId, entry.agent), entry.runId)
+  /* the claimed run is its own execution: the writes name it */
+  if (entry.taskId) runFrames.openExecution(entry.runId, [entry.runId])
   return entry
 }
 
@@ -105,7 +131,9 @@ function drop(entry: LiveRun) {
   live.delete(entry.runId)
   const key = agentKey(entry.canvasId, entry.agent)
   if (byAgent.get(key) === entry.runId) byAgent.delete(key)
-  if (entry.taskId) saveClaim('clear', () => queueDeps.clearClaim(entry.runId, entry.agent))
+  if (!entry.taskId) return
+  runFrames.closeExecution(entry.runId)
+  saveClaim('clear', () => queueDeps.clearClaim(entry.runId, entry.agent))
 }
 
 function openStep(entry: LiveRun, status: string) {
@@ -335,11 +363,11 @@ export function dropNotes(canvasId: string, agent: string, runId: string) {
   else notes.delete(key)
 }
 
-/* A run that settles or goes back to the queue stops being fed. A Stop,
+/* A run whose work ends or goes back to the queue stops being fed. A Stop,
    from whichever route, leaves the agent a note for its next tool result. */
 runs.onRunMoved((run, _from, options) => {
   const entry = live.get(run.id)
-  if (!entry || (run.state !== 'queued' && !isSettled(run.state))) return
+  if (!entry || (run.state !== 'queued' && !isWorkOver(run.state))) return
   drop(entry)
   if (run.state !== 'stopped') return
   const by = options.by ? ` by ${options.by}` : ''

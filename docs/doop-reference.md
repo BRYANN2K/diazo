@@ -905,7 +905,7 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `get_feedback`           | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                                           |
 | `list_queued_cards`      | The board cards no agent has taken yet, those left for you first, then oldest first: run id, request, who asked, who it is left for            |
 | `claim_card`             | Take a queued card (edit access) not left for another agent: the resident leaves it alone, the result is its full brief                        |
-| `finish_card`            | Close a claimed card, done (with a summary) or failed (with the reason)                                                                        |
+| `finish_card`            | Close a claimed card, done (with a summary; its frames then wait for a person to keep or revert) or failed (with the reason)                   |
 | `get_comments`           | Read element and canvas comments with their replies, optionally filtered by frame or resolution state, no claiming                             |
 | `reply_to_comment`       | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                        |
 | `resolve_comment`        | Resolve an element-comment thread; resolving an `@mention` thread records the exchange in canvas Memory                                        |
