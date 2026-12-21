@@ -8,7 +8,7 @@ import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter } from '../lib/keys'
 import { isCanvasElement } from '../lib/drawing'
-import { isResidentLimit } from './TeamAllowance'
+import { autosize, reportLimit } from '../lib/agentUi'
 import { refreshLocalRepo, useLocalRepo } from '../lib/localRepo'
 import { ModelPicker } from './ModelPicker'
 import { DiazoAgentMark } from './Logo'
@@ -30,24 +30,22 @@ import { Card } from './ui/card'
 import { Badge } from './ui/badge'
 import { Avatar } from './ui/avatar'
 import { Chip } from './ui/chip'
-import { Kbd } from './ui/kbd'
 import { StatusLabel } from './ui/status-label'
 import { Note } from './ui/note'
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
   CheckIcon,
   ClockIcon,
   EyeIcon,
   FolderIcon,
   LayoutTemplateIcon,
+  ReloadIcon,
   ReplyIcon,
   SparkIcon,
-  SyncIcon,
   XIcon,
 } from './ui/icons'
 import { useT } from '@/lib/i18n'
 import { ThinkingStatus } from './ui/thinking-status'
+import { LiveRunTimeline } from './RunTimeline'
 import { cn } from '@/lib/utils'
 
 /** the field grows with the draft up to this many lines, then scrolls */
@@ -59,26 +57,11 @@ const GROUP_WINDOW_MS = 5 * 60_000
 /** the conversation's reading width when the panel is docked wide */
 const COLUMN = 'mx-auto w-full max-w-[640px]'
 
-/* feedback and plan launches are metered like any other resident task — a
-   403 means the free tier ran out, so raise the connect wall */
 /** The composer's model pick rides on every ask, like a prompt-bar card's,
  *  so the chat answers on what the picker beside the send button shows. */
 function runnerArg() {
   const runner = currentRunnerPick()
   return runner ? { runner } : {}
-}
-
-function reportLimit(err: unknown) {
-  if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-  else console.error(err)
-}
-
-/** Size the field to its draft, up to MAX_COMPOSER_LINES. */
-function autosize(ta: HTMLTextAreaElement) {
-  ta.style.height = 'auto'
-  if (!ta.scrollHeight) return
-  const line = parseFloat(getComputedStyle(ta).lineHeight) || 20
-  ta.style.height = `${Math.min(ta.scrollHeight, Math.round(line * MAX_COMPOSER_LINES))}px`
 }
 
 function atEnd(el: HTMLElement) {
@@ -193,10 +176,9 @@ export function ChatPanel({ canvasId }: { canvasId: string }) {
         {away && (
           <Button
             size="pill"
-            className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-1 py-1 pr-2.5 pl-2 shadow-float hover:shadow-float"
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 shadow-float hover:shadow-float"
             onClick={jumpToLatest}
           >
-            <ArrowDownIcon size={12} />
             {latestId !== seenId ? t('panels.chatNewMessages') : t('panels.chatJumpLatest')}
           </Button>
         )}
@@ -449,11 +431,27 @@ function ChatLine({ message, grouped }: { message: ChatMessage; grouped: boolean
 }
 
 /** The agent's turn while it is still coming: its glazed face and what it is
- *  doing, so the answer has a place to land before it arrives. */
+ *  doing, so the answer has a place to land before it arrives. With its run
+ *  known (shared/runs.ts), that is the live timeline: the steps, the words as
+ *  they stream, and Stop for an editor. */
 function AgentPending({ message }: { message: ChatMessage }) {
   const t = useT()
   const agent = message.claimedBy ?? message.targetAgent ?? 'Diazo'
   const thinking = !!message.claimedBy
+  const runId = useStore((s) => s.runs.find((r) => r.chatMessageId === message.id)?.id)
+  const canEdit = useStore(canEditOpenCanvas)
+  if (runId) {
+    return (
+      <div data-chat-run="" className="flex min-w-0 items-start gap-1.5">
+        <ChatAvatar name={agent} agent glaze={thinking} />
+        <LiveRunTimeline
+          runId={runId}
+          className="min-w-0 flex-1"
+          {...(canEdit ? { onStop: () => void api.stopChatAsk(message.id).catch(console.error) } : {})}
+        />
+      </div>
+    )
+  }
   return (
     <div role="status" className="flex min-w-0 items-center gap-1.5">
       <ChatAvatar name={agent} agent glaze={thinking} />
@@ -487,7 +485,7 @@ function AskFailed({ message }: { message: ChatMessage }) {
         </Note>
         {canEdit && canvasId && (
           <Button size="pill" className="gap-1" onClick={() => api.retryChatAsk(message.id).catch(reportLimit)}>
-            <SyncIcon size={12} />
+            <ReloadIcon size={12} />
             {t('panels.chatRetry')}
           </Button>
         )}
@@ -860,7 +858,7 @@ function ChatComposer({
   }
 
   useLayoutEffect(() => {
-    if (inputRef.current) autosize(inputRef.current)
+    if (inputRef.current) autosize(inputRef.current, MAX_COMPOSER_LINES)
   }, [text])
 
   /* Reply on a thread, or a picked suggestion, puts the keyboard here */
@@ -968,25 +966,22 @@ function ChatComposer({
           {canEdit && <SkillMenu disabled={sending} onPick={pickSkill} />}
           {canEdit && <ModelPicker disabled={sending} />}
           <span className="flex-1" />
-          {ready && (
-            <span aria-hidden className="flex flex-none items-center gap-1 pr-1 text-caption text-ink-faint">
-              <Kbd>↩</Kbd>
-            </span>
-          )}
-          <IconButton
-            variant="primary"
-            size="md"
-            shape="round"
+          {/* a word, not an arrow (Abyss rule 4); ↩ sends, ⇧↩ breaks the line */}
+          <Button
+            variant="action"
+            size="sm"
             type="submit"
+            data-composer-send=""
             aria-label={sending ? t('panels.chatSending') : t('panels.chatSend')}
             title={t('panels.chatSendTitle')}
             disabled={!ready}
-            /* at rest the button is a quiet well, not a dimmed ink disc that
-               reads as muddy grey on the dark surface */
-            className="disabled:bg-paper-deep disabled:text-ink-faint disabled:opacity-100"
+            className={cn(
+              'h-7 rounded-pill px-3 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+              sending && 'animate-pulse',
+            )}
           >
-            <ArrowUpIcon className={cn(sending && 'animate-pulse')} />
-          </IconButton>
+            {sending ? t('panels.chatSending') : t('panels.chatSend')}
+          </Button>
         </div>
       </div>
       {error && (

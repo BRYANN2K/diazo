@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { CodeBlock } from '@/components/ui/code-block'
 import { IconButton } from '@/components/ui/icon-button'
-import { DownloadIcon, XIcon } from '@/components/ui/icons'
+import { UpdateIcon, XIcon } from '@/components/ui/icons'
 import { authClient } from '@/lib/auth'
 import { type PlainMessageKey, useT } from '@/lib/i18n'
 import { dismissUpdate, useDismissedUpdate, useUpdateStatus } from '@/lib/updateStatus'
@@ -56,7 +56,7 @@ export function ServerUpdateCardView({ status, onDismiss, className }: ServerUpd
     >
       <header className="flex items-center justify-between">
         <h2 id="server-update-title" className="flex items-center gap-2 text-body font-semibold text-ink">
-          <DownloadIcon size="rail" className="text-signal" aria-hidden />
+          <UpdateIcon size="rail" className="text-signal" aria-hidden />
           {t('updates.cardTitle')}
         </h2>
         <IconButton size="sm" className="-mr-1" aria-label={t('updates.cardDismiss')} onClick={onDismiss}>

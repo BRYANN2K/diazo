@@ -6,6 +6,7 @@ import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
 let currentCanvasId: string | null = null
@@ -26,6 +27,7 @@ export function connect(canvasId: string, guest = false) {
   /* a fresh attempt for a (possibly different) id — any not-found from a
      previous canvas must not leak into this one */
   useStore.getState().setCanvasNotFound(false)
+  useStore.getState().setCanvasForbidden(false)
   stopLoading?.()
   stopLoading = watchOpenPage()
   open()
@@ -139,9 +141,11 @@ function open() {
       return
     }
     if (ev.code === 4403) {
-      /* the owner locked this canvas — retrying would loop forever */
+      /* the owner locked this canvas, or it was never shared with this
+         account — retrying would loop forever. CanvasPage says so and offers
+         the way back to Home. */
       currentCanvasId = null
-      location.href = '/'
+      useStore.getState().setCanvasForbidden(true)
       return
     }
     if (ev.code === 4404) {
@@ -190,6 +194,7 @@ function handle(msg: ServerMessage) {
       s.setComments(msg.comments)
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
+      receiveRuns(msg.runs ?? [])
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -234,6 +239,12 @@ function handle(msg: ServerMessage) {
       break
     case 'chat':
       s.upsertChat(msg.message)
+      break
+    case 'run':
+      s.upsertRun(msg.run)
+      break
+    case 'run:event':
+      receiveRunEvent(msg.event)
       break
     case 'frame:drag':
       s.patchFrameLocal(msg.frameId, {

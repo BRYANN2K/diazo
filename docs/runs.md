@@ -1,0 +1,198 @@
+# Runs and run events
+
+How a request to the built-in agent is recorded, from the moment it is queued to the moment it
+settles, and how the browser follows it live. Read by contributors working on the resident agent,
+the Ask chat or the task cards.
+Status: current (phase 4 of the agent runtime: the durable queue), updated 2026-12-21
+
+## The model
+
+A **run** is one request to an agent: a task card, a chat ask, a review sweep, a duel side or an
+automation step. A card or an ask has exactly one run; Retry reuses it with `attempt + 1`.
+
+- Kinds: `chat`, `task`, `review`, `duel`, `automation`, `external` (an outside agent's own work).
+- States: `queued`, `running`, `needs_input`, `needs_review`, `done`, `failed`, `stopped`.
+- A run records who asked (`owner`), the agent, the frames it touched, the model as
+  `provider` + `model` id, the effort (`low`, `medium`, `high`, `max`; `xhigh` maps to `max`),
+  tokens in and out, the cost from the usage ledger, the error, and its timestamps.
+- Links back: `taskId` (the card), `chatMessageId` (the ask), `agentRunId` (the `agent_runs`
+  ledger row, which is still written as before).
+
+`shared/runs.ts` holds the types, the allowed transitions (`RUN_TRANSITIONS`) and the pure
+`transition()` function. `done` is final; `failed` and `stopped` only go back to `queued`
+(a retry). `stopped` is its own state, never a `failed` with a reason. `running` goes back to
+`queued` for a pipeline hand-off (same attempt), or as a new attempt: `newAttempt` when the
+outside agent that claimed the card left, `resumed` when the process running it stopped (its
+state event carries `resumed: true`, see [Resume](#resume)).
+
+## Events
+
+Each run has an append-only list of events numbered by `seq` from 1, with no gaps:
+
+| type            | payload                                                           |
+| --------------- | ----------------------------------------------------------------- |
+| `state`         | `from`, `to`, and who or why (`by`, `reason`)                     |
+| `text`          | a delta of the model's answer, coalesced to about one per 100 ms  |
+| `step_start`    | the tool, a short human summary, the frame it targets             |
+| `step_end`      | the same step, `ok` or the first line of its error                |
+| `frame_touched` | a frame the step created or changed                               |
+| `plan`          | the steps of a `propose_plan`                                     |
+| `question`      | a question to the person (`ask_in_chat`, a comment reply waiting) |
+| `answer`        | the reply that settles a `needs_input` run                        |
+| `usage`         | tokens in and out for one model turn                              |
+| `error`         | the reason, and whether a retry may help                          |
+
+Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
+`server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes
+`onText`, and still return the same final message. A transport that cannot stream emits the
+whole answer once at the end of the turn.
+
+## Where it is written
+
+- `server/runs.ts` is the registry: one in-memory entry per open or recent run, with writes to
+  the `runs` and `run_events` tables chained per run so they land in order. Migration
+  `0086_runs` adds both tables; `0087_run_queue` adds the lease columns (below).
+- `server/runQueue.ts` reads and writes the leases, `server/runner.ts` is the runner,
+  `server/residentRunner.ts` plugs the resident into it, `server/runResume.ts` builds the note
+  for a resumed attempt.
+- `server/runLifecycle.ts` maps the existing card and chat changes in `server/actions.ts` onto
+  run states (queued, claimed, handed off, done, failed, stopped, retried, answered).
+- `server/runTrace.ts` follows one resident execution in `server/resident.ts`: streamed text,
+  steps, frames, plans, questions, usage, cost and errors. One execution can serve several cards;
+  each card's run gets the events, and usage is split between them.
+- `server/externalRuns.ts` follows outside agents (below). `runs.onRunMoved` tells it of every
+  move, so a Stop from any route reaches the agent.
+
+## Reading and following a run
+
+- The canvas room sends the recent runs in `init` (`runs`), then `run` (the row, on every
+  change) and `run:event` (one event) as they happen. Guests do not receive them.
+- `GET /api/canvases/:id/runs` lists a canvas's recent runs; `GET /api/runs/:runId?after=<seq>`
+  reads a run and a page of its events after `seq` (`nextAfter` when there is more). Both need
+  view access to the canvas, like the chat and the task list.
+- `POST /api/runs/:runId/stop` and `POST /api/chat/:messageId/stop` stop a run. Both need edit
+  access, like a card's Stop.
+- The client (`src/lib/runs.ts`, `src/lib/runSync.ts`) merges events by `seq`. When it joins
+  mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
+  so nothing is shown twice or skipped. `RunTimeline` draws the steps, the streamed text and
+  Stop in the Ask chat and in a task card's expanded row.
+
+## Outside agents
+
+An agent connected over MCP (Claude Code, Codex, Cursor…) is a run author like the resident. It
+has at most one live run per canvas, which its `set_status` lines and frame edits feed:
+
+- **Its own work.** A non-empty `set_status` with no live run opens an `external` run: `agent` is
+  the name it gave, `owner` the token's user, `title` the status, and it starts `running`. Each
+  status is a step (`step_start` with tool `set_status`, closed by the next status), and the
+  first edit of each frame while the run is open is a `frame_touched` (the same path that feeds
+  the task lines, `trackTaskFrame` and `autoTask` in `server/actions.ts`). `set_status("")` ends
+  it `done`, so does its presence expiring.
+- **A board card.** `list_queued_cards` (view access) lists the queued prompt cards, oldest first,
+  with run id, title, who asked, attachments, scope, library references, page and pipeline.
+  `claim_card` (edit access) takes one atomically: the card must still be queued and untaken. The
+  card carries the agent's name, so the resident never starts it; the run moves to `running`
+  under the agent with a state event `by` the agent ("Claimed by …"), and the result carries the
+  same brief the resident's prompt gets (`server/cardBrief.ts`). A second claim, or a claim
+  after the resident took it, fails naming the holder. An agent holds one card at a time, and a
+  resident role's name cannot claim. `finish_card` (only the claimer, same name and same user)
+  with `done` moves the card on the way the resident does (next stage, or complete), with the
+  summary as a `text` event and an activity line; with `failed` it pauses the card for a Retry,
+  with the summary as the reason.
+- **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
+  frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
+  it" in its next tool result (the same channel as human feedback, `withFeedback` in
+  `server/mcp.ts`), once. A `set_status` before it has read that opens no new run, and
+  `finish_card` on a stopped run says it was stopped.
+- **A claimer that leaves.** Its presence expires after 20 s without a status or 60 s with one,
+  but the claim outlives it: writing a large page can keep an agent silent for minutes. When it
+  has called no tool on the canvas for `CLAIM_IDLE_MS` (10 minutes) before `finish_card`, the
+  card goes back to the queue: the run moves `running` to `queued` with
+  `attempt` + 1 and the reason in its state event, and the resident or another agent can take
+  it. The agent reads "CARD RELEASED" if it comes back.
+
+A claim is saved on the run: `claimed_by` holds `mcp:<user id>`, and `lease_until` the moment
+it goes back to the queue (`CLAIM_IDLE_MS` after the agent's last tool call, written at most
+every 30 s). On boot `externalRuns.hydrateClaims` reads the claims back, so a claim survives a
+restart and still goes back to the queue `CLAIM_IDLE_MS` after the agent's last call. A runner
+never takes a run with `claimed_by` set. Repository and drift cards are not listed: they need
+the resident's own runner.
+
+## The queue
+
+The resident's work goes through one runner per process (`agentRunner`). A run it executes is
+**leased**: `lease_owner` names the runner (`runner:<role>:<host>:<pid>:<nonce>`, so a restart
+is a new owner) and `lease_until` says until when.
+
+- **Claim.** Every lease is a compare-and-set `UPDATE`: it takes a run only if it is free or its
+  lease ran out. `claimNext` picks the oldest queued run (`created_at`, then `id`) with
+  `FOR UPDATE SKIP LOCKED`, so two runners on one database never execute the same run. The
+  resident leases the cards and asks a sweep is about to take (`adopt`) before it takes them;
+  a run another runner holds is left to it.
+- **Heartbeat.** Every 15 s the runner renews its leases for 60 s more. A run whose renewal
+  fails was resumed by another runner: this one lets it go.
+- **Release.** When a held run leaves `running` (done, failed, stopped, waiting for a person,
+  or down its pipeline), the runner frees its lease once the state is written.
+- **Cap.** At most `DOOP_RUNNER_CONCURRENCY` executions at once (default 2): a canvas sweep is
+  one, whatever number of cards it batches. More requests wait their turn, oldest first.
+- **Clock.** A run held longer than `DOOP_RUN_TIMEOUT_MS` (default 20 minutes) ends `failed`
+  with "Stopped after 20 minutes: a run may take at most that long. Retry when you are
+  ready.", and its model turn is aborted.
+- **Shutdown.** On `SIGTERM` the runner claims nothing new and lets running executions finish
+  for `DOOP_RUNNER_GRACE_MS` (default 25 s). It then ends the leases still held, so the next
+  runner resumes them at once instead of waiting for them to run out.
+
+One log line marks each move: `[runner] claim`, `settle`, `release`, `resume`, `fail`,
+`timeout`, `lost` and `skip`, with the run and canvas ids. `GET /healthz` reports
+`runner: { mode, cap, executing, waiting, held, draining }`.
+
+## Resume
+
+A run still `running` whose lease ran out lost its runner: the process stopped or hung. The
+runner's queue sweep (every 5 s, and once at boot) finds it:
+
+- Below `DOOP_RUN_MAX_RESUMES` (default 2) resumes in a row, the run goes back to `queued` with
+  `attempt + 1`, `resumed: true` and the reason "Picked up again: the process running it
+  stopped before it finished." The card or ask is free again, and the next sweep takes it.
+- Past the max, it ends `failed`: "The process running it stopped too many times before it
+  finished. Retry when you are ready."
+
+The new attempt's first prompt carries a note built from the previous attempt's events
+(`previousAttemptNote`): that it was cut off, the frames it touched, its last steps (done,
+failed or unfinished) and the end of its last answer, with the instruction to keep what is
+done and not redo it. A first attempt gets no note.
+
+This replaces "fail what was running on boot". `hydrateRuns()` fails only a running run that
+cannot be resumed (an `external` or `review` run, or one with no card or ask) with "Interrupted
+by a server restart"; the data loader in `server/db/persist.ts` leaves the cards and asks of a
+resumable running run as they are, for the runner to resume. Chat asks follow the same rule as
+cards. Queued work stays queued, and a `needs_input` run keeps waiting for its answer.
+
+## Modes
+
+`DOOP_AGENT_RUNNER` picks where the resident runs:
+
+- `inline` (default): in the web process, as before, through the runner above.
+- `separate`: a `server/worker.ts` process (`bun run worker`, needs `DATABASE_URL`) claims from
+  the same queue, and the web process stops running resident work. The two talk over Postgres
+  `LISTEN`/`NOTIFY` (`server/runBridge.ts`): `doop_run_events` carries a run id when its row or
+  events land, and the web process reads them from its last `seq` and broadcasts them to the
+  room in order; `doop_run_control` carries Stop (`POST /api/runs/:runId/stop` answers 202) and
+  wake-ups.
+
+**Separate mode is not ready to switch on.** The resident reads and writes the canvas, the
+cards, the chat and the comments in the web process's memory, so the worker refuses resident
+work and logs why. The bridge and the worker's claim loop are proven with a stand-in executor
+across two processes (`tests/runBridge.test.ts`). The next step, in a later phase: the worker
+runs the model loop and calls the shared registry tools on the web process through the per-run
+MCP endpoint.
+
+## Not yet
+
+- `needs_review` is a valid state but nothing sets it yet.
+- `set_status` task lines and the auto task still work as before, beside the runs. No panel
+  lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent
+  ("with Claude Code") wherever a run is shown.
+- A connected resident takes a new card at once, so outside agents mostly claim what it cannot
+  run (no model for that person) until routing arrives.
+- Separate mode (above) does not run the resident yet.

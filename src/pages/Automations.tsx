@@ -28,7 +28,7 @@ import { RoleMark } from '../components/RoleMark'
 import { Button } from '../components/ui/button'
 import { EmptyState } from '../components/ui/empty-state'
 import { IconButton } from '../components/ui/icon-button'
-import { ArrowRightIcon, GridIcon, PlusIcon } from '../components/ui/icons'
+import { GridIcon, PlusIcon } from '../components/ui/icons'
 import { Pressable } from '../components/ui/pressable'
 import { Skeleton } from '../components/ui/skeleton'
 import { Switch } from '../components/ui/switch'
@@ -41,7 +41,8 @@ import {
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
 import { MoreHorizontalIcon, TrashIcon } from '../components/ui/icons'
-import { DashContent, DashHeader, DashLayout, DashMain, DashTitle } from '../components/ui/dash'
+import { DashLayout, DashMain } from '../components/ui/dash'
+import { PageBody, PageHeader } from '../components/ui/page'
 import { cn } from '@/lib/utils'
 import { useT, type Translate } from '@/lib/i18n'
 
@@ -140,17 +141,22 @@ export function Automations() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="automations" canvases={canvases} />
-      <DashMain className="[background:var(--paper)]">
-        <DashHeader variant="bare">
-          <span className="flex-1" />
-          <Button variant="primary" size="bar" disabled={busy} onClick={() => create()}>
-            <PlusIcon width={15} height={15} strokeWidth={1.75} /> {t('automations.newAutomation')}
-          </Button>
-        </DashHeader>
+      <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <PageHeader
+          title={t('rail.automations')}
+          actions={
+            <Button
+              variant="action"
+              className="h-9 gap-2 rounded-pill pl-3 pr-3.5"
+              disabled={busy}
+              onClick={() => create()}
+            >
+              <PlusIcon size={16} /> {t('automations.newAutomation')}
+            </Button>
+          }
+        />
 
-        <DashContent className="pt-2 md:pt-3">
-          <DashTitle className="mb-5">{t('rail.automations')}</DashTitle>
-
+        <PageBody className="pt-3">
           {items === null ? (
             <div className="flex flex-col gap-2">
               {[0, 1, 2].map((i) => (
@@ -164,10 +170,10 @@ export function Automations() {
                 illustration={
                   <>
                     <ClockTile size={36} />
-                    <span className="h-px w-[22px] bg-ink-ghost" aria-hidden />
-                    <MetaTile size={36} className="border border-line bg-surface" />
-                    <span className="h-px w-[22px] bg-ink-ghost" aria-hidden />
-                    <span className="grid size-9 place-items-center rounded-control border border-line bg-surface text-ink">
+                    <span className="h-px w-[22px] bg-line" aria-hidden />
+                    <MetaTile size={36} className="shadow-ring" />
+                    <span className="h-px w-[22px] bg-line" aria-hidden />
+                    <span className="grid size-9 place-items-center rounded-control bg-surface text-ink shadow-ring">
                       <GridIcon />
                     </span>
                   </>
@@ -175,7 +181,7 @@ export function Automations() {
                 title={t('automations.emptyTitle')}
                 description={t('automations.emptyDescription')}
                 action={
-                  <Button variant="primary" disabled={busy} onClick={() => create()}>
+                  <Button variant="glass" className="h-9 rounded-pill px-3.5" disabled={busy} onClick={() => create()}>
                     {t('automations.newAutomationPlus')}
                   </Button>
                 }
@@ -183,8 +189,8 @@ export function Automations() {
               <Examples onUse={create} busy={busy} />
             </>
           ) : (
-            <div className="overflow-hidden rounded-panel border border-line bg-surface shadow-card">
-              <div className="hidden grid-cols-[52px_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_36px] items-center gap-3 border-b border-line-soft px-4 py-2.5 text-caption text-ink-faint md:grid">
+            <div>
+              <div className="hidden grid-cols-[52px_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_36px] items-center gap-3 pb-2.5 text-caption text-ink-3 md:grid">
                 <span />
                 <span>{t('automations.columnAutomation')}</span>
                 <span>{t('automations.columnCanvas')}</span>
@@ -199,7 +205,7 @@ export function Automations() {
                 return (
                   <div
                     key={a.id}
-                    className="grid cursor-pointer grid-cols-[52px_minmax(0,1fr)_36px] items-center gap-3 border-b border-line-soft px-4 py-3 transition-colors last:border-b-0 hover:bg-paper md:grid-cols-[52px_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_36px]"
+                    className="-mx-2.5 grid min-h-[56px] cursor-pointer grid-cols-[52px_minmax(0,1fr)_36px] items-center gap-3 rounded-row border-t border-line-soft px-2.5 py-2.5 transition-colors duration-fast hover:bg-well hover:duration-instant md:grid-cols-[52px_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_36px]"
                     onClick={() => navigate(`/automations/${a.id}`)}
                   >
                     {/* a click anywhere on the row opens the automation, and its name is
@@ -213,17 +219,17 @@ export function Automations() {
                     />
                     <div className="flex min-w-0 items-center gap-2.5">
                       {first?.type === 'pull' ? (
-                        <MetaTile size={24} className="border border-line bg-surface" />
+                        <MetaTile size={24} className="shadow-ring" />
                       ) : first?.type === 'slack' || first?.type === 'linear' ? (
                         <PullMark provider={first.type} size={24} />
                       ) : first?.type === 'agent' ? (
-                        <span className="grid size-6 flex-none place-items-center rounded-row border border-line bg-surface">
+                        <span className="grid size-6 flex-none place-items-center rounded-tag bg-surface shadow-ring">
                           <RoleMark role={roleById(first.roles[0])} size={14} />
                         </span>
                       ) : (
                         <ClockTile size={24} />
                       )}
-                      <span className="min-w-0 truncate text-copy text-ink-soft">
+                      <span className="min-w-0 truncate text-body text-ink-3">
                         <Pressable
                           layout="inline"
                           focus="ring"
@@ -239,7 +245,7 @@ export function Automations() {
                         {everyLine(t, a)}
                       </span>
                     </div>
-                    <span className="hidden min-w-0 items-center gap-2.5 text-body text-ink-soft md:flex">
+                    <span className="hidden min-w-0 items-center gap-2.5 text-body text-ink-2 md:flex">
                       {canvasIds.length ? (
                         <>
                           <FrameThumb size="xs" frameId={canvas?.previewFrameId} />
@@ -249,10 +255,10 @@ export function Automations() {
                           </span>
                         </>
                       ) : (
-                        <em className="not-italic text-ink-faint">{t('automations.pickCanvas')}</em>
+                        <span className="text-ink-3">{t('automations.pickCanvas')}</span>
                       )}
                     </span>
-                    <span className="hidden min-w-0 items-center gap-2 text-body text-ink-soft md:flex">
+                    <span className="hidden min-w-0 items-center gap-2 text-body text-ink-2 md:flex">
                       {a.lastRun ? (
                         <>
                           <RunDot status={a.lastRun.status} />
@@ -266,7 +272,7 @@ export function Automations() {
                           </span>
                           {a.lastRun.status === 'failed' && (
                             <b
-                              className="font-semibold text-accent-ink"
+                              className="font-medium text-danger"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 navigate(a.lastRun?.failure === 'reconnect' ? '/integrations' : `/automations/${a.id}`)
@@ -277,12 +283,10 @@ export function Automations() {
                           )}
                         </>
                       ) : (
-                        <span className="text-ink-faint">{t('automations.never')}</span>
+                        <span className="text-ink-3">{t('automations.never')}</span>
                       )}
                     </span>
-                    <span
-                      className={cn('hidden text-caption md:block', a.nextRunAt ? 'text-ink-soft' : 'text-ink-faint')}
-                    >
+                    <span className={cn('hidden text-body md:block', a.nextRunAt ? 'text-ink-2' : 'text-ink-3')}>
                       {a.nextRunAt
                         ? formatRunTime(a.nextRunAt)
                         : !a.enabled
@@ -296,7 +300,7 @@ export function Automations() {
                         <IconButton
                           aria-label={t('automations.actionsFor', { name: a.name })}
                           shape="round"
-                          className="text-ink-faint"
+                          className="text-ink-3"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <MoreHorizontalIcon className="size-4" />
@@ -313,7 +317,7 @@ export function Automations() {
               })}
             </div>
           )}
-        </DashContent>
+        </PageBody>
       </DashMain>
       <ConfirmDialog
         open={!!remove}
@@ -337,26 +341,27 @@ export function Automations() {
 export function Examples({ onUse, busy }: { onUse: (example: AutomationExample) => void; busy?: boolean }) {
   const t = useT()
   return (
-    <section className="mt-[30px]">
-      <h2 className="text-caption text-ink-faint">{t('automations.startFromExample')}</h2>
-      <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+    <section className="mt-10">
+      <h2 className="text-heading font-medium text-ink">{t('automations.startFromExample')}</h2>
+      <div className="mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         {AUTOMATION_EXAMPLES.map((e) => (
           <Pressable
             key={e.id}
             focus="ring"
-            className="group flex flex-col gap-2 rounded-card border border-line bg-surface px-4 pb-3.5 pt-4 shadow-card transition-[translate,border-color] duration-150 hover:-translate-y-[3px] hover:border-ink-faint"
+            className="group -mx-2.5 flex items-start gap-3.5 rounded-row border-t border-line-soft px-2.5 py-3.5 transition-colors duration-fast hover:bg-well hover:duration-instant"
             onClick={() => !busy && onUse(e)}
           >
-            <StepChain steps={e.steps} size={26} approval={e.trigger === 'approval'} />
-            <b className="mt-1 text-copy font-semibold">{exampleName(t, e)}</b>
-            <span className="text-body text-ink-soft">{exampleBlurb(t, e)}</span>
-            <div className="mt-auto flex items-center pt-1.5 text-caption text-ink-faint">
-              {e.trigger === 'approval' ? t('automations.whenApproved') : scheduleText(t, e.schedule)}
-              <b className="ml-auto inline-flex items-center gap-1 font-sans text-body font-semibold text-ink group-hover:text-accent-ink">
-                {t('automations.use')}
-                <ArrowRightIcon size={14} />
-              </b>
-            </div>
+            <StepChain steps={e.steps} size={24} approval={e.trigger === 'approval'} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-body font-medium text-ink">{exampleName(t, e)}</span>
+              <span className="text-body text-ink-2">{exampleBlurb(t, e)}</span>
+              <span className="mt-1 text-caption text-ink-3">
+                {e.trigger === 'approval' ? t('automations.whenApproved') : scheduleText(t, e.schedule)}
+              </span>
+            </span>
+            <span className="flex-none self-center text-body font-medium text-ink-2 group-hover:text-ink">
+              {t('automations.use')}
+            </span>
           </Pressable>
         ))}
       </div>

@@ -64,6 +64,8 @@ export const canvas = {
   notFoundTitle: 'Canvas not found',
   notFoundBody: '“{id}” doesn’t match a canvas we know about. It may have been deleted, or the link may be wrong.',
   backToCanvases: 'Back to your canvases',
+  noAccessTitle: 'You don’t have access to this canvas',
+  noAccessBody: 'Ask its owner to share it with you.',
 
   /* panels */
   resizeLayers: 'Resize Layers panel',
@@ -153,11 +155,9 @@ export const canvas = {
   saveName: 'Save name',
 
   /* import: shared */
-  reviewBeforeImport: 'Review before import',
   selectAll: 'Select all',
   clear: 'Clear',
   importing: 'Importing…',
-  optional: 'Optional',
 
   /* import: repository review */
   repoTitle: 'Import the design system',

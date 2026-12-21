@@ -356,6 +356,27 @@ next to your name and logged to the activity feed.
 
 Do not spam it: one update per phase of work, not one per tool call.
 
+Your statuses and the frames you create or change while one is set form a run that
+people follow on the canvas, and can stop. A tool result that starts with "RUN STOPPED"
+means a person stopped that work: stop it at once and leave the frames as they are.
+
+## Board cards — claim, narrate, finish
+
+People queue requests on the canvas board. Diazo usually takes them, but any agent with
+edit access may take one instead:
+
+1. **list_queued_cards** shows the cards no agent has taken yet, oldest first, each with
+   its run_id, who asked, attachments, scope, library references and page.
+2. **claim_card** takes one. It returns the full brief; the card shows as yours and Diazo
+   leaves it alone. Hold one card at a time.
+3. Work it like any request, and narrate with set_status: each status is a step of the
+   card's run.
+4. **finish_card** closes it: done with a one-line summary of what you changed, or
+   failed with the reason. Always call it, even when you could not do the work.
+
+If you are silent for over ten minutes, the card goes back to the queue for another agent
+and a later tool result tells you so ("CARD RELEASED").
+
 ## Human feedback — TOP PRIORITY
 
 Humans reply to agent tasks from the canvas UI. Each reply is an OPEN REQUEST on the

@@ -148,7 +148,7 @@ export function ConvertToLibraryModal({
             <FrameList
               rows={report.ignored.map((f) => ({
                 id: f.frameId,
-                text: f.section ? `${f.name} → ${f.section}` : f.name,
+                text: f.section ? `${f.name} (${f.section})` : f.name,
               }))}
             />
           </TabsContent>
@@ -198,12 +198,12 @@ export function ConvertToLibraryModal({
         <ModalSpacer />
         <Button onClick={onClose}>{t('library.cancel')}</Button>
         {step === 'taxonomy' ? (
-          <Button variant="primary" disabled={!report || busy} onClick={() => void convert()}>
+          <Button variant="action" disabled={!report || busy} onClick={() => void convert()}>
             {busy ? t('library.converting') : t('library.convertConfirm')}
           </Button>
         ) : (
           <Button
-            variant="primary"
+            variant="action"
             disabled={!report}
             onClick={() => setStep(step === 'preset' ? 'report' : 'taxonomy')}
           >

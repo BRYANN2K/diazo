@@ -83,6 +83,9 @@ export interface TurnRequest {
   messages: Anthropic.MessageParam[]
   maxTokens: number
   signal?: AbortSignal
+  /** the model's text as it streams, for the run's live timeline; what the
+   *  model receives is the same with or without it */
+  onText?: (delta: string) => void
 }
 
 export interface TurnResult {
@@ -218,7 +221,8 @@ function toInput(messages: Anthropic.MessageParam[]): unknown[] {
   return items
 }
 
-function toTools(tools: Anthropic.Tool[]): unknown[] {
+/** The resident's tools as the Responses API takes them. Exported for tests. */
+export function toTools(tools: Anthropic.Tool[]): unknown[] {
   return tools.map((tool) => ({
     type: 'function',
     name: tool.name,
@@ -302,7 +306,7 @@ function fromResponse(body: ResponseBody, model = ''): TurnResult {
  * and no output array, so trusting that event alone yields an empty turn.
  * api.openai.com does include the array, and it wins when present.
  */
-export async function readEventStream(res: Response): Promise<ResponseBody> {
+export async function readEventStream(res: Response, onText?: (delta: string) => void): Promise<ResponseBody> {
   if (!res.body) throw new Error('OpenAI returned no response body')
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -327,13 +331,15 @@ export async function readEventStream(res: Response): Promise<ResponseBody> {
         item?: NonNullable<ResponseBody['output']>[number]
         error?: { message?: string }
         message?: string
+        delta?: unknown
       }
       try {
         event = JSON.parse(payload)
       } catch {
         continue
       }
-      if (event.type === 'response.output_item.done' && event.item) streamed.push(event.item)
+      if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') onText?.(event.delta)
+      else if (event.type === 'response.output_item.done' && event.item) streamed.push(event.item)
       else if (event.type === 'response.completed' || event.type === 'response.incomplete') final = event.response
       else if (event.type === 'response.failed') failure = event.response?.error?.message || 'the response failed'
       else if (event.type === 'error') failure = event.error?.message || event.message || 'stream error'
@@ -388,14 +394,19 @@ async function runChatgpt(account: ModelAccount, req: TurnRequest): Promise<Turn
     signal: req.signal,
   })
   if (!res.ok) throw await responseError(res, 'ChatGPT')
-  return fromResponse(await readEventStream(res), modelFor(account))
+  return fromResponse(await readEventStream(res, req.onText), modelFor(account))
 }
 
 /** One turn against a plain OpenAI API key. */
 async function runApiKey(account: ModelAccount, req: TurnRequest): Promise<TurnResult> {
+  const streaming = Boolean(req.onText)
   const res = await fetch(OPENAI_URL, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${account.apiKey}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${account.apiKey}`,
+      'Content-Type': 'application/json',
+      ...(streaming ? { Accept: 'text/event-stream' } : {}),
+    },
     body: JSON.stringify({
       model: modelFor(account),
       instructions: req.system,
@@ -406,11 +417,13 @@ async function runApiKey(account: ModelAccount, req: TurnRequest): Promise<TurnR
       reasoning: { effort: effortFor(account) },
       max_output_tokens: req.maxTokens,
       store: false,
+      ...(streaming ? { stream: true } : {}),
     }),
     signal: req.signal,
   })
   if (!res.ok) throw await responseError(res, 'OpenAI')
-  return fromResponse((await res.json()) as ResponseBody, modelFor(account))
+  const body = streaming ? await readEventStream(res, req.onText) : ((await res.json()) as ResponseBody)
+  return fromResponse(body, modelFor(account))
 }
 
 /** Everything one Azure OpenAI call needs, straight from the AZURE_OPENAI_*
@@ -433,9 +446,14 @@ export function azureResponsesUrl(endpoint: string): string {
 
 /** One turn against an Azure OpenAI deployment. */
 export async function runAzureTurn(config: AzureConfig, req: TurnRequest): Promise<TurnResult> {
+  const streaming = Boolean(req.onText)
   const res = await fetch(azureResponsesUrl(config.endpoint), {
     method: 'POST',
-    headers: { 'api-key': config.apiKey, 'Content-Type': 'application/json' },
+    headers: {
+      'api-key': config.apiKey,
+      'Content-Type': 'application/json',
+      ...(streaming ? { Accept: 'text/event-stream' } : {}),
+    },
     body: JSON.stringify({
       model: config.deployment,
       instructions: req.system,
@@ -446,11 +464,13 @@ export async function runAzureTurn(config: AzureConfig, req: TurnRequest): Promi
       ...(AZURE_REASONING_EFFORT ? { reasoning: { effort: AZURE_REASONING_EFFORT } } : {}),
       max_output_tokens: req.maxTokens,
       store: false,
+      ...(streaming ? { stream: true } : {}),
     }),
     signal: req.signal,
   })
   if (!res.ok) throw await responseError(res, 'Azure OpenAI')
-  return fromResponse((await res.json()) as ResponseBody, config.deployment)
+  const body = streaming ? await readEventStream(res, req.onText) : ((await res.json()) as ResponseBody)
+  return fromResponse(body, config.deployment)
 }
 
 const transports: Record<

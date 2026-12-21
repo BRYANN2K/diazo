@@ -1256,6 +1256,72 @@ export const agentRuns = pgTable(
   (t) => [index('agent_runs_canvas_idx').on(t.canvasId, t.startedAt)],
 )
 
+/** Runs (shared/runs.ts, docs/runs.md): one piece of agent work, a board card
+ *  or a chat ask, from queued until it settles. Written on every state change
+ *  by server/runs.ts; the in-memory registry is the live copy. */
+export const runs = pgTable(
+  'runs',
+  {
+    id: text('id').primaryKey(),
+    canvasId: text('canvas_id').notNull(),
+    pageId: text('page_id'),
+    /** 'chat' | 'task' | 'review' | 'duel' | 'automation' | 'external' */
+    kind: text('kind').notNull(),
+    agent: text('agent').notNull(),
+    ownerId: text('owner_id'),
+    ownerName: text('owner_name').notNull(),
+    /** 'queued' | 'running' | 'needs_input' | 'needs_review' | 'done' | 'failed' | 'stopped' */
+    state: text('state').notNull(),
+    title: text('title').notNull(),
+    frameIds: jsonb('frame_ids').$type<string[]>().notNull().default([]),
+    model: text('model'),
+    /** 'low' | 'medium' | 'high' | 'max' */
+    effort: text('effort'),
+    provider: text('provider'),
+    attempt: integer('attempt').notNull().default(1),
+    tokensIn: integer('tokens_in').notNull().default(0),
+    tokensOut: integer('tokens_out').notNull().default(0),
+    costUsd: doublePrecision('cost_usd'),
+    error: text('error'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    startedAt: bigint('started_at', { mode: 'number' }),
+    endedAt: bigint('ended_at', { mode: 'number' }),
+    /** the board card this run is (agent_tasks.id) */
+    taskId: text('task_id'),
+    /** the chat ask this run answers (chat_messages.id) */
+    chatMessageId: text('chat_message_id'),
+    /** the usage ledger row of its latest execution (agent_runs.id) */
+    agentRunId: text('agent_run_id'),
+    /** the queue (server/runQueue.ts): until when the holder's lease runs; 0 when free */
+    leaseUntil: bigint('lease_until', { mode: 'number' }).notNull().default(0),
+    /** who holds the lease: a runner (`runner:…`) or an outside agent's user (`mcp:…`) */
+    leaseOwner: text('lease_owner'),
+    /** the outside agent that claimed the card (claim_card), while it holds it */
+    claimedBy: text('claimed_by'),
+  },
+  (t) => [
+    index('runs_canvas_idx').on(t.canvasId, t.createdAt),
+    index('runs_state_idx').on(t.state),
+    index('runs_task_idx').on(t.taskId),
+    index('runs_chat_message_idx').on(t.chatMessageId),
+    index('runs_queue_idx').on(t.state, t.leaseUntil, t.createdAt),
+  ],
+)
+
+/** A run's events, numbered by `seq` per run (shared/runs.ts RunEventBody). */
+export const runEvents = pgTable(
+  'run_events',
+  {
+    runId: text('run_id').notNull(),
+    seq: integer('seq').notNull(),
+    at: bigint('at', { mode: 'number' }).notNull(),
+    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'plan' | 'question' | 'answer' | 'usage' | 'error' */
+    type: text('type').notNull(),
+    payload: jsonb('payload').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.seq] })],
+)
+
 /** Where a component or a frame lives in the linked repo (shared/codeLinks.ts):
  *  a repo-relative path plus the export name. Canvas-level, one row per
  *  target; the repo itself is never read to store it. */

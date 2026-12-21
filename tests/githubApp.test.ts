@@ -337,10 +337,14 @@ describe('app REST when configured', () => {
     expect(setup.status).toBe(302)
     const back = new URL(setup.headers.get('location')!, 'http://x')
     expect(back.pathname).toBe(`/c/${canvasId}`)
-    /* the pass names the canvas and a nonce; the grants stay in the server */
+    /* the pass names the canvas and a nonce; the grants stay in the server.
+       Checked per field: the random nonce, expiry and signature can hold
+       "555" by chance, an installation id carried as a field cannot hide */
     const pass = back.searchParams.get('ghInstall')!
-    expect(pass.split('.').slice(0, 2)).toEqual(['gh-pass', canvasId])
-    expect(pass).not.toContain('555')
+    const fields = pass.split('.')
+    expect(fields.slice(0, 2)).toEqual(['gh-pass', canvasId])
+    expect(fields).toHaveLength(5)
+    expect(fields).not.toContain('555')
 
     /* the picker and the bind see what GitHub shows the user, not the
        installation's wider list (org/secret) */

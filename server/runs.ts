@@ -1,0 +1,700 @@
+import { nanoid } from 'nanoid'
+import { and, asc, desc, eq, gt, inArray, lt, max, ne, or } from 'drizzle-orm'
+import { db } from './db/index.ts'
+import { runEvents, runs as runsTable } from './db/schema.ts'
+import type { ServerMessage } from '../shared/types.ts'
+import {
+  isOpen,
+  isResumable,
+  isRunEventType,
+  isRunKind,
+  isRunState,
+  isSettled,
+  transition,
+  type Run,
+  type RunEffort,
+  type RunEvent,
+  type RunEventBody,
+  type RunKind,
+  type RunOwner,
+  type RunPage,
+  type RunState,
+  type RunUsagePayload,
+  type TransitionOptions,
+} from '../shared/runs.ts'
+
+/**
+ * The run registry (docs/runs.md): every open run of this process and the
+ * latest settled ones, in memory, mirrored to Postgres in order.
+ *
+ * Each change is applied here first, broadcast to the canvas room as a `run`
+ * (the row) or `run:event` (one event), then written through a per-run queue
+ * so rows and events land in the order they happened. A write that fails is
+ * logged and never fails the run it describes. The REST read serves a run's
+ * events from memory and falls back to the database for what memory dropped.
+ */
+
+type Broadcast = (canvasId: string, msg: ServerMessage) => void
+
+let broadcast: Broadcast = () => {}
+
+export function wireRuns(b: Broadcast) {
+  broadcast = b
+}
+
+/** Events a run keeps in memory; older ones are read back from the database. */
+const EVENTS_KEPT = 2_000
+/** Settled runs kept in memory after they end, newest first. */
+const SETTLED_KEPT = 300
+/** The largest page GET /api/runs/:id answers. */
+export const RUN_PAGE_MAX = 500
+/** The highest `seq` the column holds (an int4): "no upper bound" in a read.
+ *  Number.MAX_SAFE_INTEGER would overflow the parameter on Postgres. */
+export const SEQ_MAX = 2_147_483_647
+/** How far back boot reloads the runs a person may still act on. */
+const HYDRATE_WINDOW_MS = 14 * 24 * 60 * 60_000
+const HYDRATE_LIMIT = 5_000
+
+interface Entry {
+  run: Run
+  /** the newest events, contiguous, ending at `seq` */
+  events: RunEvent[]
+  /** the last seq handed out */
+  seq: number
+  /** this run's writes, chained so they land in order */
+  writes: Promise<void>
+}
+
+const entries = new Map<string, Entry>()
+const byTask = new Map<string, string>()
+const byChat = new Map<string, string>()
+/** settled run ids, oldest first, for eviction */
+const settledOrder: string[] = []
+
+export { isResumable }
+
+/* ---- persistence (swapped out in tests) ---- */
+
+type RunRow = typeof runsTable.$inferInsert
+
+function toRow(run: Run): RunRow {
+  return {
+    id: run.id,
+    canvasId: run.canvasId,
+    pageId: run.pageId ?? null,
+    kind: run.kind,
+    agent: run.agent,
+    ownerId: run.owner.userId ?? null,
+    ownerName: run.owner.name,
+    state: run.state,
+    title: run.title,
+    frameIds: run.frameIds,
+    model: run.model ?? null,
+    effort: run.effort ?? null,
+    provider: run.provider ?? null,
+    attempt: run.attempt,
+    tokensIn: run.tokensIn,
+    tokensOut: run.tokensOut,
+    costUsd: run.costUsd ?? null,
+    error: run.error ?? null,
+    createdAt: run.createdAt,
+    startedAt: run.startedAt ?? null,
+    endedAt: run.endedAt ?? null,
+    taskId: run.taskId ?? null,
+    chatMessageId: run.chatMessageId ?? null,
+    agentRunId: run.agentRunId ?? null,
+  }
+}
+
+export function fromRow(row: typeof runsTable.$inferSelect): Run {
+  const effort = row.effort as RunEffort | null
+  return {
+    id: row.id,
+    canvasId: row.canvasId,
+    ...(row.pageId ? { pageId: row.pageId } : {}),
+    kind: isRunKind(row.kind) ? row.kind : 'task',
+    agent: row.agent,
+    owner: { ...(row.ownerId ? { userId: row.ownerId } : {}), name: row.ownerName },
+    state: isRunState(row.state) ? row.state : 'failed',
+    title: row.title,
+    frameIds: Array.isArray(row.frameIds) ? row.frameIds.filter((id): id is string => typeof id === 'string') : [],
+    ...(row.model ? { model: row.model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(row.provider ? { provider: row.provider } : {}),
+    attempt: row.attempt,
+    tokensIn: row.tokensIn,
+    tokensOut: row.tokensOut,
+    ...(row.costUsd !== null ? { costUsd: row.costUsd } : {}),
+    ...(row.error ? { error: row.error } : {}),
+    createdAt: row.createdAt,
+    ...(row.startedAt !== null ? { startedAt: row.startedAt } : {}),
+    ...(row.endedAt !== null ? { endedAt: row.endedAt } : {}),
+    ...(row.taskId ? { taskId: row.taskId } : {}),
+    ...(row.chatMessageId ? { chatMessageId: row.chatMessageId } : {}),
+    ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}),
+  }
+}
+
+function fromEventRow(row: typeof runEvents.$inferSelect): RunEvent | undefined {
+  if (!isRunEventType(row.type)) return undefined
+  return { runId: row.runId, seq: row.seq, at: row.at, type: row.type, payload: row.payload } as RunEvent
+}
+
+/* `db` is unset until initDb() runs: unit tests drive the registry without one */
+const hasDb = () => Boolean(db)
+
+export const runDeps = {
+  now: () => Date.now(),
+  newId: () => `run_${nanoid(10)}`,
+  saveRun: async (run: Run) => {
+    if (!hasDb()) return
+    const row = toRow(run)
+    await db.insert(runsTable).values(row).onConflictDoUpdate({ target: runsTable.id, set: row })
+  },
+  saveEvent: async (event: RunEvent) => {
+    if (!hasDb()) return
+    await db
+      .insert(runEvents)
+      .values({ runId: event.runId, seq: event.seq, at: event.at, type: event.type, payload: event.payload })
+      .onConflictDoNothing()
+  },
+  loadRun: async (id: string): Promise<Run | undefined> => {
+    if (!hasDb()) return undefined
+    const [row] = await db.select().from(runsTable).where(eq(runsTable.id, id)).limit(1)
+    return row ? fromRow(row) : undefined
+  },
+  loadEvents: async (runId: string, after: number, before: number, limit: number): Promise<RunEvent[]> => {
+    if (!hasDb()) return []
+    const rows = await db
+      .select()
+      .from(runEvents)
+      .where(and(eq(runEvents.runId, runId), gt(runEvents.seq, after), lt(runEvents.seq, before)))
+      .orderBy(asc(runEvents.seq))
+      .limit(limit)
+    return rows.flatMap((row) => fromEventRow(row) ?? [])
+  },
+  /** a run's events of some types before a seq, oldest first: the first
+   *  `limit` of them, or the last `limit` with `newest` (the resume note) */
+  loadEventsOfTypes: async (
+    runId: string,
+    types: readonly RunEvent['type'][],
+    before: number,
+    limit: number,
+    newest: boolean,
+  ): Promise<RunEvent[]> => {
+    if (!hasDb()) return []
+    const rows = await db
+      .select()
+      .from(runEvents)
+      .where(and(eq(runEvents.runId, runId), inArray(runEvents.type, [...types]), lt(runEvents.seq, before)))
+      .orderBy(newest ? desc(runEvents.seq) : asc(runEvents.seq))
+      .limit(limit)
+    if (newest) rows.reverse()
+    return rows.flatMap((row) => fromEventRow(row) ?? [])
+  },
+  /** the last seq written for a run (0 when it has no event) */
+  loadLastSeq: async (runId: string): Promise<number> => {
+    if (!hasDb()) return 0
+    const [row] = await db
+      .select({ seq: max(runEvents.seq) })
+      .from(runEvents)
+      .where(eq(runEvents.runId, runId))
+    return row?.seq ?? 0
+  },
+  loadCanvasRuns: async (canvasId: string, limit: number): Promise<Run[]> => {
+    if (!hasDb()) return []
+    const rows = await db
+      .select()
+      .from(runsTable)
+      .where(eq(runsTable.canvasId, canvasId))
+      .orderBy(desc(runsTable.createdAt))
+      .limit(limit)
+    return rows.map(fromRow)
+  },
+  /** what boot reloads: every run not done, recent enough to act on */
+  loadActionable: async (since: number): Promise<{ run: Run; seq: number }[]> => {
+    if (!hasDb()) return []
+    const rows = await db
+      .select()
+      .from(runsTable)
+      .where(
+        and(
+          ne(runsTable.state, 'done'),
+          or(gt(runsTable.createdAt, since), inArray(runsTable.state, ['queued', 'running', 'needs_input'])),
+        ),
+      )
+      .orderBy(desc(runsTable.createdAt))
+      .limit(HYDRATE_LIMIT)
+    if (!rows.length) return []
+    const seqs = await db
+      .select({ runId: runEvents.runId, seq: max(runEvents.seq) })
+      .from(runEvents)
+      .where(
+        inArray(
+          runEvents.runId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .groupBy(runEvents.runId)
+    const seqOf = new Map(seqs.map((s) => [s.runId, s.seq ?? 0]))
+    return rows.map((row) => ({ run: fromRow(row), seq: seqOf.get(row.id) ?? 0 }))
+  },
+}
+
+/** Told once a run's row or one of its events has landed in the database. */
+type WriteListener = (runId: string) => void
+
+const writeListeners = new Set<WriteListener>()
+
+/** Follow the writes as they land, in order per run: the worker tells the web
+ *  process through Postgres (server/runBridge.ts). Returns the unsubscribe. */
+export function onRunWritten(listener: WriteListener): () => void {
+  writeListeners.add(listener)
+  return () => writeListeners.delete(listener)
+}
+
+function enqueue(entry: Entry, write: () => Promise<void>) {
+  const runId = entry.run.id
+  entry.writes = entry.writes
+    .then(write)
+    .then(() => {
+      for (const listener of writeListeners) listener(runId)
+    })
+    .catch((err: unknown) => console.error('[runs] could not write', err))
+}
+
+function publishRun(entry: Entry) {
+  const run = { ...entry.run, frameIds: [...entry.run.frameIds] }
+  broadcast(run.canvasId, { type: 'run', run })
+  enqueue(entry, () => runDeps.saveRun(run))
+}
+
+function indexRun(run: Run) {
+  if (run.taskId) byTask.set(run.taskId, run.id)
+  if (run.chatMessageId) byChat.set(run.chatMessageId, run.id)
+}
+
+function forget(id: string) {
+  const entry = entries.get(id)
+  if (!entry) return
+  entries.delete(id)
+  if (entry.run.taskId && byTask.get(entry.run.taskId) === id) byTask.delete(entry.run.taskId)
+  if (entry.run.chatMessageId && byChat.get(entry.run.chatMessageId) === id) byChat.delete(entry.run.chatMessageId)
+}
+
+/** A settled run stays readable from memory a while; the oldest settled go first. */
+function noteSettled(id: string) {
+  const at = settledOrder.indexOf(id)
+  if (at >= 0) settledOrder.splice(at, 1)
+  settledOrder.push(id)
+  while (settledOrder.length > SETTLED_KEPT) {
+    const old = settledOrder.shift()!
+    const entry = entries.get(old)
+    if (entry && isSettled(entry.run.state)) forget(old)
+  }
+}
+
+function push(entry: Entry, body: RunEventBody): RunEvent {
+  const event = { ...body, runId: entry.run.id, seq: ++entry.seq, at: runDeps.now() } as RunEvent
+  entry.events.push(event)
+  if (entry.events.length > EVENTS_KEPT) entry.events.splice(0, entry.events.length - EVENTS_KEPT)
+  broadcast(entry.run.canvasId, { type: 'run:event', event })
+  enqueue(entry, () => runDeps.saveEvent(event))
+  return event
+}
+
+/* ---- the registry ---- */
+
+export interface OpenRunInput {
+  canvasId: string
+  kind: RunKind
+  agent: string
+  owner: RunOwner
+  title: string
+  pageId?: string
+  frameIds?: string[]
+  model?: string
+  effort?: RunEffort
+  provider?: string
+  taskId?: string
+  chatMessageId?: string
+  /** a run opened by the agent picking work up starts running */
+  running?: boolean
+}
+
+const MAX_TITLE = 4_000
+
+/** A new run, queued (or running), with its first state event. */
+export function openRun(input: OpenRunInput): Run {
+  const now = runDeps.now()
+  const run: Run = {
+    id: runDeps.newId(),
+    canvasId: input.canvasId,
+    ...(input.pageId ? { pageId: input.pageId } : {}),
+    kind: input.kind,
+    agent: input.agent,
+    owner: input.owner,
+    state: 'queued',
+    title: input.title.trim().slice(0, MAX_TITLE),
+    frameIds: [...new Set(input.frameIds ?? [])],
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.effort ? { effort: input.effort } : {}),
+    ...(input.provider ? { provider: input.provider } : {}),
+    attempt: 1,
+    tokensIn: 0,
+    tokensOut: 0,
+    createdAt: now,
+    ...(input.taskId ? { taskId: input.taskId } : {}),
+    ...(input.chatMessageId ? { chatMessageId: input.chatMessageId } : {}),
+  }
+  const entry: Entry = { run, events: [], seq: 0, writes: Promise.resolve() }
+  entries.set(run.id, entry)
+  indexRun(run)
+  publishRun(entry)
+  push(entry, { type: 'state', payload: { from: null, to: 'queued' } })
+  if (input.running) moveRun(run.id, 'running')
+  return entry.run
+}
+
+export function getRun(id: string): Run | undefined {
+  return entries.get(id)?.run
+}
+
+export function runForTask(taskId: string): Run | undefined {
+  const id = byTask.get(taskId)
+  return id ? entries.get(id)?.run : undefined
+}
+
+export function runForChat(messageId: string): Run | undefined {
+  const id = byChat.get(messageId)
+  return id ? entries.get(id)?.run : undefined
+}
+
+/** Told of every move after it is recorded: the run as it is now, the state
+ *  it left and what the move said (who, why). */
+export type RunMoveListener = (run: Run, from: RunState, options: TransitionOptions) => void
+
+const moveListeners = new Set<RunMoveListener>()
+
+/** Follow every run's moves (server/externalRuns.ts hears a Stop this way,
+ *  whichever route caused it). Returns the unsubscribe. */
+export function onRunMoved(listener: RunMoveListener): () => void {
+  moveListeners.add(listener)
+  return () => moveListeners.delete(listener)
+}
+
+/** Move a run through the state machine (shared/runs.ts); a move the machine
+ *  does not allow changes nothing and returns undefined. */
+export function moveRun(id: string, to: RunState, options: TransitionOptions = {}): Run | undefined {
+  const entry = entries.get(id)
+  if (!entry) return undefined
+  const from = entry.run.state
+  const moved = transition(entry.run, to, runDeps.now(), options)
+  if (!moved) return undefined
+  entry.run = moved.run
+  publishRun(entry)
+  push(entry, moved.event)
+  if (isSettled(to)) noteSettled(id)
+  else {
+    const at = settledOrder.indexOf(id)
+    if (at >= 0) settledOrder.splice(at, 1)
+  }
+  for (const listener of moveListeners) {
+    try {
+      listener(entry.run, from, options)
+    } catch (err) {
+      console.error('[runs] a move listener failed', err)
+    }
+  }
+  return entry.run
+}
+
+export type RunPatch = Partial<
+  Pick<Run, 'kind' | 'agent' | 'model' | 'effort' | 'provider' | 'agentRunId' | 'pageId' | 'title'>
+>
+
+/** Change what the row says about the run (its agent, model…), not its state. */
+export function updateRun(id: string, patch: RunPatch): Run | undefined {
+  const entry = entries.get(id)
+  if (!entry) return undefined
+  const next = { ...entry.run }
+  let changed = false
+  for (const [key, value] of Object.entries(patch) as [keyof RunPatch, string | undefined][]) {
+    if (value === undefined || next[key] === value) continue
+    ;(next as Record<string, unknown>)[key] = value
+    changed = true
+  }
+  if (!changed) return entry.run
+  entry.run = next
+  publishRun(entry)
+  return entry.run
+}
+
+/** One event on an open run. A settled run takes no more: whatever its last
+ *  tool call reports after a Stop is not part of its story. */
+export function emit(id: string, body: RunEventBody): RunEvent | undefined {
+  const entry = entries.get(id)
+  if (!entry || isSettled(entry.run.state)) return undefined
+  return push(entry, body)
+}
+
+/** The run touched a frame: a frame_touched event, and the frame joins the
+ *  row's list (once). */
+export function touchFrame(id: string, frameId: string, details: { name?: string; created?: boolean } = {}) {
+  const entry = entries.get(id)
+  if (!entry || isSettled(entry.run.state)) return
+  push(entry, {
+    type: 'frame_touched',
+    payload: {
+      frameId,
+      ...(details.name ? { name: details.name } : {}),
+      ...(details.created ? { created: true } : {}),
+    },
+  })
+  if (entry.run.frameIds.includes(frameId)) return
+  entry.run = { ...entry.run, frameIds: [...entry.run.frameIds, frameId] }
+  publishRun(entry)
+}
+
+/** What a model call consumed: a usage event while the run is open, and the
+ *  row's token totals either way (a stopped run still paid for its last
+ *  turn). The cost comes from the ledger once the execution is priced
+ *  (addCost), so a price-table estimate and a provider's figure never add up
+ *  twice. */
+export function addUsage(id: string, usage: RunUsagePayload) {
+  const entry = entries.get(id)
+  if (!entry) return
+  if (!isSettled(entry.run.state)) push(entry, { type: 'usage', payload: usage })
+  entry.run = {
+    ...entry.run,
+    tokensIn: entry.run.tokensIn + usage.tokensIn,
+    tokensOut: entry.run.tokensOut + usage.tokensOut,
+  }
+  publishRun(entry)
+}
+
+/** One execution's priced cost (server/agentRuns.ts), added to the row. */
+export function addCost(id: string, costUsd: number) {
+  const entry = entries.get(id)
+  if (!entry || !(costUsd > 0)) return
+  entry.run = { ...entry.run, costUsd: (entry.run.costUsd ?? 0) + costUsd }
+  publishRun(entry)
+}
+
+/** The runs of a canvas this process holds, newest first. */
+export function canvasRuns(canvasId: string, limit = 50): Run[] {
+  return [...entries.values()]
+    .map((entry) => entry.run)
+    .filter((run) => run.canvasId === canvasId)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+}
+
+/** A canvas's runs for GET /api/canvases/:id/runs: the live copies first,
+ *  then older ones from the database, newest first. */
+export async function listRuns(canvasId: string, limit = 50): Promise<Run[]> {
+  const held = canvasRuns(canvasId, limit)
+  const stored = await runDeps.loadCanvasRuns(canvasId, limit).catch((err: unknown) => {
+    console.error('[runs] could not list runs', err)
+    return []
+  })
+  const seen = new Set(held.map((run) => run.id))
+  return [...held, ...stored.filter((run) => !seen.has(run.id))]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+}
+
+/** A run and its events after `after`, at most `limit` of them: what a
+ *  client that (re)connects reads before following the room. */
+export async function readRun(id: string, after = 0, limit = RUN_PAGE_MAX): Promise<RunPage | undefined> {
+  const size = Math.max(1, Math.min(RUN_PAGE_MAX, Math.floor(limit)))
+  const from = Math.max(0, Math.floor(after))
+  const entry = entries.get(id)
+  if (entry) {
+    const firstHeld = entry.events[0]?.seq ?? entry.seq + 1
+    let events: RunEvent[] = []
+    if (from + 1 < firstHeld) {
+      /* the start of the story left memory (or predates this process) */
+      await entry.writes
+      events = await runDeps.loadEvents(id, from, firstHeld, size)
+    }
+    if (events.length < size) {
+      const last = events.at(-1)?.seq ?? from
+      events = [...events, ...entry.events.filter((e) => e.seq > last).slice(0, size - events.length)]
+    }
+    const lastSeq = events.at(-1)?.seq ?? from
+    return {
+      run: { ...entry.run, frameIds: [...entry.run.frameIds] },
+      events,
+      ...(lastSeq < entry.seq ? { nextAfter: lastSeq } : {}),
+    }
+  }
+  const run = await runDeps.loadRun(id)
+  if (!run) return undefined
+  const events = await runDeps.loadEvents(id, from, SEQ_MAX, size + 1)
+  const page = events.slice(0, size)
+  return { run, events: page, ...(events.length > size ? { nextAfter: page.at(-1)!.seq } : {}) }
+}
+
+/** Wait until every write queued so far has landed (tests, shutdown). */
+export async function flushRuns(): Promise<void> {
+  await Promise.all([...entries.values()].map((entry) => entry.writes))
+}
+
+/* ---- boot ---- */
+
+export const INTERRUPTED_REASON = 'Interrupted by a server restart. Retry when you are ready.'
+
+/**
+ * Reload the runs a person may still act on. A run left `running` that can be
+ * resumed stays as it is: its lease runs out and the runner puts it back in
+ * the queue as a new attempt (or an outside agent's claim, restored from the
+ * row, carries on). One that cannot be resumed fails, after an error event.
+ */
+export async function hydrateRuns(): Promise<void> {
+  const loaded = await runDeps.loadActionable(runDeps.now() - HYDRATE_WINDOW_MS)
+  for (const { run, seq } of loaded.reverse()) {
+    if (entries.has(run.id)) continue
+    entries.set(run.id, { run, events: [], seq, writes: Promise.resolve() })
+    indexRun(run)
+    if (isSettled(run.state)) noteSettled(run.id)
+  }
+  for (const { run } of loaded) {
+    if (run.state !== 'running' || isResumable(run)) continue
+    emit(run.id, { type: 'error', payload: { reason: INTERRUPTED_REASON, retryable: true } })
+    moveRun(run.id, 'failed', { error: INTERRUPTED_REASON })
+  }
+}
+
+/** The most events of one type list a read returns. */
+const TYPED_READ_MAX = 10_000
+
+/**
+ * A run's events of some types, oldest first, before `before` (a seq): all of
+ * them up to a cap, or the last `last`. From memory when it holds the run's
+ * whole story, else from the database once this process's writes landed.
+ */
+export async function readEventsOfTypes(
+  id: string,
+  types: readonly RunEvent['type'][],
+  range: { before?: number; last?: number } = {},
+): Promise<RunEvent[]> {
+  const before = Math.min(range.before ?? SEQ_MAX, SEQ_MAX)
+  const limit = Math.min(range.last ?? TYPED_READ_MAX, TYPED_READ_MAX)
+  const entry = entries.get(id)
+  if (entry && (entry.seq === 0 || entry.events[0]?.seq === 1)) {
+    const held = entry.events.filter((e) => e.seq < before && types.includes(e.type))
+    return range.last ? held.slice(-limit) : held.slice(0, limit)
+  }
+  await entry?.writes
+  return runDeps.loadEventsOfTypes(id, types, before, limit, Boolean(range.last))
+}
+
+/** Wait until the writes queued so far for one run have landed: a lease is
+ *  taken on a row that exists. */
+export async function whenWritten(id: string): Promise<void> {
+  await entries.get(id)?.writes
+}
+
+/**
+ * A run another process writes (separate mode, server/runBridge.ts): its row
+ * and the events after the ones this process holds, read from the database.
+ * Nothing is written back; the room hears them as if they happened here.
+ * Events must follow the last one held (seq + 1, + 2…): one that would leave
+ * a gap or repeat is skipped, and the caller reads again from `heldSeq`.
+ */
+export function mirrorRun(run: Run, events: readonly RunEvent[]) {
+  let entry = entries.get(run.id)
+  if (!entry) {
+    entry = { run, events: [], seq: 0, writes: Promise.resolve() }
+    entries.set(run.id, entry)
+    indexRun(run)
+  }
+  const changed = JSON.stringify(entry.run) !== JSON.stringify(run)
+  entry.run = run
+  if (changed) broadcast(run.canvasId, { type: 'run', run: { ...run, frameIds: [...run.frameIds] } })
+  for (const event of events) {
+    if (event.runId !== run.id || event.seq !== entry.seq + 1) continue
+    entry.seq = event.seq
+    entry.events.push(event)
+    if (entry.events.length > EVENTS_KEPT) entry.events.splice(0, entry.events.length - EVENTS_KEPT)
+    broadcast(run.canvasId, { type: 'run:event', event })
+  }
+  if (isSettled(run.state)) noteSettled(run.id)
+}
+
+/**
+ * Hold a run another process opened, to work it here (a worker took it from
+ * the queue): its row and its last seq, read from the database, so the events
+ * written here follow the ones already written.
+ */
+export async function holdRun(id: string): Promise<Run | undefined> {
+  const held = entries.get(id)
+  if (held) return held.run
+  const [run, seq] = await Promise.all([runDeps.loadRun(id), runDeps.loadLastSeq(id)])
+  if (!run || entries.has(id)) return entries.get(id)?.run ?? run
+  entries.set(id, { run, events: [], seq, writes: Promise.resolve() })
+  indexRun(run)
+  if (isSettled(run.state)) noteSettled(id)
+  return run
+}
+
+/** The last event seq this process holds for a run (0 when none). */
+export function heldSeq(id: string): number {
+  return entries.get(id)?.seq ?? 0
+}
+
+/** Every run this process holds (tests). */
+export function _resetRuns() {
+  entries.clear()
+  byTask.clear()
+  byChat.clear()
+  settledOrder.length = 0
+}
+
+/* ---- streamed text ---- */
+
+/** How often streamed model text becomes an event. */
+export const TEXT_FLUSH_MS = 100
+
+export interface TextStream {
+  push(delta: string): void
+  /** emit what is buffered now: before a step, or when the turn ends */
+  flush(): void
+}
+
+/**
+ * Model text as coalesced `text` events: deltas are buffered and emitted
+ * about every TEXT_FLUSH_MS, to every run `targets` names at that moment (a
+ * resident batch serves one run per card it claimed).
+ */
+export function textStream(targets: () => readonly string[], interval = TEXT_FLUSH_MS): TextStream {
+  let buffer = ''
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    if (timer) clearTimeout(timer)
+    timer = undefined
+    if (!buffer) return
+    const delta = buffer
+    buffer = ''
+    for (const id of targets()) emit(id, { type: 'text', payload: { delta } })
+  }
+  return {
+    push(delta) {
+      if (!delta) return
+      buffer += delta
+      timer ??= setTimeout(flush, interval)
+    },
+    flush,
+  }
+}
+
+/** Every open run this process holds, on any canvas. */
+export function allOpenRuns(): Run[] {
+  return [...entries.values()].map((entry) => entry.run).filter((run) => isOpen(run.state))
+}
+
+/** Open runs of a canvas (the room's `init`). */
+export function openRuns(canvasId: string): Run[] {
+  return canvasRuns(canvasId, Number.MAX_SAFE_INTEGER).filter((run) => isOpen(run.state))
+}

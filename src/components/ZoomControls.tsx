@@ -66,13 +66,16 @@ export function ZoomControls({
     <div
       data-zoom-controls=""
       className={cn(
-        /* quiet text in the bottom right corner, level with the bar: above the
-           Motion timeline while it is open (--chrome-bottom) and clear of the
-           Inspector (--chrome-right), both set by the page */
+        /* a small glass pill in the bottom right corner, level with the
+           bar's middle: above the Motion timeline while it is open
+           (--chrome-bottom) and clear of the Inspector (--chrome-right), both
+           set by the page. A phone has no room beside the bar, so there it
+           sits 8px above the bar's right end, and the task cards leave it
+           room (AgentTaskStack). */
         'absolute z-[35] transition-[right,bottom] duration-slow ease-abyss',
         isMobile
-          ? 'right-3 bottom-[calc(84px+env(safe-area-inset-bottom))]'
-          : 'right-[calc(var(--chrome-right,12px)+12px)] bottom-[calc(var(--chrome-bottom,0px)+36px)]',
+          ? 'right-3 bottom-[calc(60px+env(safe-area-inset-bottom))]'
+          : 'right-[calc(var(--chrome-right,12px)+12px)] bottom-[calc(var(--chrome-bottom,0px)+24px)]',
         hidden && 'hidden',
       )}
     >
@@ -80,7 +83,7 @@ export function ZoomControls({
         <DropdownMenuTrigger asChild>
           <ToolbarButton
             aria-label={t('canvas.zoomLevel')}
-            className="h-7 min-h-0 w-auto rounded-pill bg-transparent px-2 font-mono text-[11px] text-ink-3 hover:bg-well hover:text-ink sm:w-auto sm:px-2 data-[state=open]:bg-well data-[state=open]:text-ink"
+            className="glass h-7 min-h-0 w-auto rounded-pill px-2.5 text-meta text-ink-2 tabular-nums hover:bg-well hover:text-ink sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:bg-well data-[state=open]:text-ink"
           >
             <span ref={labelRef}>100%</span>
           </ToolbarButton>

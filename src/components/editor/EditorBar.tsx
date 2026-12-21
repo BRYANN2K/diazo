@@ -5,7 +5,7 @@ import { ACTIONS } from '../../lib/actions/registry'
 import { useDictation } from '../../hooks/useDictation'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
-import { ActionRow } from '../MainMenu'
+import { ActionRow, MenuEndSlot, MenuGlyph, MenuKeys } from '../MainMenu'
 import { Button } from '../ui/button'
 import { Toolbar, ToolbarButton, ToolbarHighlight } from '../ui/toolbar'
 import { Tooltip } from '../ui/tooltip'
@@ -21,21 +21,40 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { MenuHint } from '../ui/menu'
 import {
+  AddFileIcon,
+  BookOpenIcon,
   BoxIcon,
   CircleIcon,
+  ClapperboardIcon,
+  ClockIcon,
   CommentIcon,
+  CopyIcon,
   CursorIcon,
   FrameIcon,
   HandIcon,
+  ImagesIcon,
+  InfoIcon,
+  LayersIcon,
+  LinkIcon,
   MarkIcon,
   MicIcon,
   MoreHorizontalIcon,
+  PlayIcon,
+  PlugIcon,
+  PrototypeModeIcon,
+  PulseIcon,
+  RedoStepIcon,
+  SearchIcon,
+  SlidersIcon,
   SparkIcon,
   TextIcon,
+  UndoStepIcon,
+  VectorIcon,
+  ZoomInIcon,
 } from '../ui/icons'
 import { ReviewBar } from './ReviewBar'
+import { BarSeparator, askPill, barButton, barSurface } from './barParts'
 
 /* The bar's tools, in the order Bryan approved on mockup 08: Select and
    Hand, Mark (Review Ink), then the drawing tools, then Comment. The vector
@@ -53,10 +72,6 @@ const BAR_TOOLS: { id: Tool; icon: ReactNode }[] = [
 
 const toolMeta = (id: Tool) => TOOLS.find((entry) => entry.id === id)!
 
-/** A 44px round button of the bar: the icon at 20px, a tooltip with its key. */
-const barButton =
-  'relative z-[1] size-11 min-h-11 min-w-11 rounded-pill text-ink-2 hover:bg-transparent hover:text-ink aria-pressed:text-ink sm:size-11 sm:min-h-11 sm:min-w-11 [&_svg]:size-5'
-
 /** The label of a tooltip, with the key that does the same in a cap. */
 export function ShortcutLabel({ label, keys }: { label: string; keys?: string }) {
   return (
@@ -70,6 +85,8 @@ export function ShortcutLabel({ label, keys }: { label: string; keys?: string })
 /** What the "…" menu can open: the page's own dialogs and panels. */
 export interface EditorBarMenu {
   onConnectAi?: () => void
+  /** a phone has no Play in its top line: Present lives here */
+  onPresent?: () => void
   motionOpen?: boolean
   onToggleMotion?: () => void
   onPageSettings?: () => void
@@ -114,14 +131,7 @@ export function EditorBar({
   if (tool === 'mark') return <ReviewBar className={className} />
 
   return (
-    <Toolbar
-      aria-label={t('stage.canvasTools')}
-      data-editor-bar=""
-      className={cn(
-        'glass pointer-events-auto h-[60px] max-w-[calc(100vw-16px)] gap-1 overflow-x-auto overscroll-x-contain rounded-pill p-2 [scrollbar-width:none]',
-        className,
-      )}
-    >
+    <Toolbar aria-label={t('stage.canvasTools')} data-editor-bar="" className={cn(barSurface, className)}>
       {!guest && canEdit && (
         <AskButtons canvasId={canvasId} askOpen={askOpen} onToggleAsk={onToggleAsk} onDictate={onDictate} />
       )}
@@ -129,38 +139,36 @@ export function EditorBar({
         <Button
           variant="bare"
           aria-pressed={askOpen}
-          className="press h-11 flex-none gap-2 rounded-pill bg-well pr-5 pl-4 text-heading max-sm:px-3 font-medium text-ink hover:bg-well aria-pressed:shadow-ring"
+          className={cn(
+            askPill,
+            'bg-well font-medium text-ink hover:bg-well aria-pressed:shadow-ring max-sm:w-auto max-sm:px-3',
+          )}
           onClick={onToggleAsk}
         >
-          <CommentIcon className="size-5" />
+          <CommentIcon />
           {t('panels.activityComments')}
         </Button>
       )}
       {!guest && <BarSeparator />}
       {/* one fill slides between the tools; the buttons stay transparent */}
-      <div className="relative flex flex-none items-center gap-1">
+      <div className="relative flex flex-none items-center">
         <ToolbarHighlight activeKey={tool} className="rounded-pill bg-well" />
-        {tools.map((entry, i) => {
+        {tools.map((entry) => {
           const meta = toolMeta(entry.id)
           const label = t(meta.label)
-          /* Mark, then the drawing tools, then Comment, each start a group */
-          const groupStart = i > 0 && (entry.id === 'mark' || entry.id === 'frame' || entry.id === 'comment')
           return (
-            <span key={entry.id} className="flex items-center gap-1">
-              {groupStart && <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />}
-              <Tooltip label={<ShortcutLabel label={label} keys={meta.key} />} side="top">
-                <ToolbarButton
-                  aria-label={label}
-                  aria-keyshortcuts={meta.key}
-                  aria-pressed={tool === entry.id}
-                  data-tool={entry.id}
-                  className={barButton}
-                  onClick={() => setTool(entry.id)}
-                >
-                  {entry.icon}
-                </ToolbarButton>
-              </Tooltip>
-            </span>
+            <Tooltip key={entry.id} label={<ShortcutLabel label={label} keys={meta.key} />} side="top">
+              <ToolbarButton
+                aria-label={label}
+                aria-keyshortcuts={meta.key}
+                aria-pressed={tool === entry.id}
+                data-tool={entry.id}
+                className={barButton}
+                onClick={() => setTool(entry.id)}
+              >
+                {entry.icon}
+              </ToolbarButton>
+            </Tooltip>
           )
         })}
       </div>
@@ -168,10 +176,6 @@ export function EditorBar({
       <MoreMenu canvasId={canvasId} guest={guest} lit={menuTool} menu={menu} />
     </Toolbar>
   )
-}
-
-function BarSeparator() {
-  return <span aria-hidden className="mx-1.5 h-[22px] w-px flex-none bg-line" />
 }
 
 /** Talk (dictation, where the browser can) and Ask (the composer sheet). */
@@ -220,7 +224,8 @@ function AskButtons({
             aria-pressed={listening}
             aria-label={listening ? t('editor.talkStop') : t('editor.talk')}
             className={cn(
-              'press h-11 flex-none gap-2 rounded-pill bg-action pr-5 pl-4 text-heading max-sm:px-3 font-semibold text-on-action shadow-[inset_0_1px_0_rgb(255_255_255/0.22)] hover:bg-action hover:text-on-action',
+              askPill,
+              'bg-action font-semibold text-on-action shadow-[inset_0_1px_0_rgb(255_255_255/0.22)] hover:bg-action hover:text-on-action',
               listening && 'shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)]',
             )}
             onClick={() => {
@@ -228,7 +233,7 @@ function AskButtons({
               dictation.toggle()
             }}
           >
-            <MicIcon className={cn('size-5', listening && 'animate-[status-pulse_1.6s_ease-in-out_infinite]')} />
+            <MicIcon className={cn(listening && 'animate-[status-pulse_1.6s_ease-in-out_infinite]')} />
             {/* a phone keeps the glyph only, so the tools stay in reach */}
             <span className="max-sm:sr-only">{listening ? t('editor.talkListening') : t('editor.talk')}</span>
           </Button>
@@ -241,10 +246,13 @@ function AskButtons({
           data-canvas={canvasId}
           aria-pressed={askOpen}
           aria-expanded={askOpen}
-          className="press h-11 flex-none gap-2 rounded-pill bg-well pr-5 pl-4 text-heading max-sm:px-3 font-medium text-ink hover:bg-well hover:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--line),0_0_24px_-6px_color-mix(in_srgb,var(--life)_35%,transparent)]"
+          className={cn(
+            askPill,
+            'bg-well font-medium text-ink hover:bg-well hover:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--line),0_0_24px_-6px_color-mix(in_srgb,var(--life)_35%,transparent)]',
+          )}
           onClick={onToggleAsk}
         >
-          <SparkIcon className="size-5" />
+          <SparkIcon />
           <span className="max-sm:sr-only">{t('editor.ask')}</span>
         </Button>
       </Tooltip>
@@ -254,7 +262,63 @@ function AskButtons({
 
 const action = (id: string) => ACTIONS.find((a) => a.id === id)!
 
-/** "…": everything the bar does not show, in four short groups. */
+/** A row of "…": its glyph, its label, its key cap, then the end slot. */
+function MoreRow({
+  icon,
+  label,
+  keys,
+  onSelect,
+}: {
+  icon: ReactNode
+  label: string
+  keys?: string
+  onSelect: () => void
+}) {
+  return (
+    <DropdownMenuItem onSelect={onSelect}>
+      <MenuGlyph>{icon}</MenuGlyph>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {keys && <MenuKeys>{keys}</MenuKeys>}
+      <MenuEndSlot />
+    </DropdownMenuItem>
+  )
+}
+
+/** A toggle of "…": the same row, its check in the end slot. */
+function MoreToggle({
+  icon,
+  label,
+  keys,
+  checked,
+  onSelect,
+  ...props
+}: {
+  icon: ReactNode
+  label: string
+  keys?: string
+  checked: boolean
+  onSelect: () => void
+  'aria-label'?: string
+  'aria-keyshortcuts'?: string
+  'data-tool'?: string
+}) {
+  return (
+    <DropdownMenuCheckboxItem indicator="end" checked={checked} onSelect={onSelect} {...props}>
+      <MenuGlyph>{icon}</MenuGlyph>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {keys && <MenuKeys>{keys}</MenuKeys>}
+    </DropdownMenuCheckboxItem>
+  )
+}
+
+/** A group's quiet heading in "…". */
+function MoreCaption({ children }: { children: ReactNode }) {
+  return <DropdownMenuCaption className="font-medium text-ink-3">{children}</DropdownMenuCaption>
+}
+
+/** "…": everything the bar does not show, in four short groups, every row
+ *  led by its glyph. Nothing here is a bare grey row: a command that cannot
+ *  run right now says why on hover. */
 function MoreMenu({
   canvasId,
   guest,
@@ -272,9 +336,15 @@ function MoreMenu({
   const role = useStore(roleOf)
   const canEdit = useStore(canEditOpenCanvas)
   const prototypeMode = useStore((s) => s.prototypeMode)
-  const row = (id: string, label: PlainMessageKey) => <ActionRow action={action(id)} label={t(label)} />
+  const row = (id: string, label: PlainMessageKey, icon: ReactNode, reason?: string) => (
+    <ActionRow action={action(id)} label={t(label)} icon={<MenuGlyph>{icon}</MenuGlyph>} reason={reason} />
+  )
   const pen = toolMeta('path')
   const zoom = toolMeta('zoom')
+  /* a row picked with a pointer does not send focus back to "…": the focus
+     would open its tooltip over whatever the row opened (the player, a
+     panel). A keyboard pick or Esc still returns focus, as it must. */
+  const pointerPick = useRef(false)
   return (
     <DropdownMenu modal={false}>
       <Tooltip label={t('editor.moreTitle')} side="top">
@@ -289,88 +359,122 @@ function MoreMenu({
           </ToolbarButton>
         </DropdownMenuTrigger>
       </Tooltip>
-      <DropdownMenuContent side="top" align="end" width="lg" sideOffset={14} data-editor-menu="">
+      <DropdownMenuContent
+        side="top"
+        align="end"
+        width="lg"
+        sideOffset={10}
+        data-editor-menu=""
+        onPointerUp={() => {
+          pointerPick.current = true
+        }}
+        onKeyDown={() => {
+          pointerPick.current = false
+        }}
+        onCloseAutoFocus={(event) => {
+          if (pointerPick.current) event.preventDefault()
+          pointerPick.current = false
+        }}
+      >
         {canEdit && (
           <>
-            <DropdownMenuCaption>{t('editor.moreEdit')}</DropdownMenuCaption>
-            {row('undo', 'actions.undo')}
-            {row('redo', 'actions.redo')}
+            <MoreCaption>{t('editor.moreEdit')}</MoreCaption>
+            {row('undo', 'actions.undo', <UndoStepIcon />)}
+            {row('redo', 'actions.redo', <RedoStepIcon />)}
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuCaption>{t('editor.moreTools')}</DropdownMenuCaption>
+        <MoreCaption>{t('editor.moreTools')}</MoreCaption>
         {toolAllowed('path', role) && (
-          <DropdownMenuCheckboxItem
+          <MoreToggle
             aria-label={t(pen.label)}
             aria-keyshortcuts={pen.key}
             data-tool="path"
+            icon={<VectorIcon />}
+            label={t(pen.label)}
+            keys={pen.key}
             checked={tool === 'path'}
             onSelect={() => useStore.getState().setTool(tool === 'path' ? 'select' : 'path')}
-          >
-            <span className="min-w-0 flex-1 truncate">{t(pen.label)}</span>
-            <MenuHint>{pen.key}</MenuHint>
-          </DropdownMenuCheckboxItem>
+          />
         )}
-        <DropdownMenuCheckboxItem
+        <MoreToggle
+          icon={<ZoomInIcon />}
+          label={t('editor.zoomTool')}
+          keys={zoom.key}
           checked={tool === 'zoom'}
           onSelect={() => useStore.getState().setTool(tool === 'zoom' ? 'select' : 'zoom')}
-        >
-          <span className="min-w-0 flex-1 truncate">{t('editor.zoomTool')}</span>
-          <MenuHint>{zoom.key}</MenuHint>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
+        />
+        <MoreToggle
+          icon={<PrototypeModeIcon />}
+          label={t('canvas.prototypeMode')}
           checked={prototypeMode}
           onSelect={() => useStore.getState().setPrototypeMode(!prototypeMode)}
-        >
-          <span className="min-w-0 flex-1 truncate">{t('canvas.prototypeMode')}</span>
-        </DropdownMenuCheckboxItem>
+        />
         <DropdownMenuSeparator />
-        <DropdownMenuCaption>{t('editor.moreCanvas')}</DropdownMenuCaption>
-        {!guest && canEdit && row('import', 'actions.import')}
-        {!guest && row('export', 'actions.export')}
+        <MoreCaption>{t('editor.moreCanvas')}</MoreCaption>
+        {row('layers-panel', 'canvas.layers', <LayersIcon />)}
+        {menu.onPresent && <MoreRow icon={<PlayIcon />} label={t('actions.present')} onSelect={menu.onPresent} />}
+        {!guest && canEdit && row('import', 'actions.import', <AddFileIcon />)}
+        {!guest && row('export', 'actions.export', <ImagesIcon />)}
         {menu.onToggleMotion && (
-          <DropdownMenuCheckboxItem checked={!!menu.motionOpen} onSelect={menu.onToggleMotion}>
-            <span className="min-w-0 flex-1 truncate">{t('motion.open')}</span>
-          </DropdownMenuCheckboxItem>
+          <MoreToggle
+            icon={<ClapperboardIcon />}
+            label={t('motion.open')}
+            checked={!!menu.motionOpen}
+            onSelect={menu.onToggleMotion}
+          />
         )}
         {menu.onPageSettings && (
-          <DropdownMenuItem onSelect={menu.onPageSettings}>{t('editor.pageSettings')}</DropdownMenuItem>
+          <MoreRow icon={<SlidersIcon />} label={t('editor.pageSettings')} onSelect={menu.onPageSettings} />
         )}
-        {row('find', 'actions.find')}
-        {row('version-history', 'actions.versionHistory')}
+        {row('find', 'actions.find', <SearchIcon />)}
+        {row('version-history', 'actions.versionHistory', <ClockIcon />, t('editor.versionHistoryReason'))}
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t('editor.canvasInfo')}</DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger>
+            <MenuGlyph>
+              <InfoIcon />
+            </MenuGlyph>
+            <span className="min-w-0 flex-1 truncate">{t('editor.canvasInfo')}</span>
+          </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-[min(260px,calc(100vw-24px))]">
-            <DropdownMenuCaption>{t('editor.canvasIdCaption')}</DropdownMenuCaption>
-            <p data-canvas-id="" className="m-0 truncate px-2 pb-1.5 font-mono text-caption text-ink-2 select-all">
+            <MoreCaption>{t('editor.canvasIdCaption')}</MoreCaption>
+            <p data-canvas-id="" className="m-0 truncate px-2.5 pb-1.5 font-mono text-caption text-ink-2 select-all">
               {canvasId}
             </p>
-            <DropdownMenuItem onSelect={() => menu.onCopy(canvasId, t('canvas.idCopied'))}>
-              {t('canvas.copyId')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => menu.onCopy(`${location.origin}/c/${canvasId}`, t('canvas.linkCopied'))}>
-              {t('canvas.copyLink')}
-            </DropdownMenuItem>
+            <MoreRow
+              icon={<CopyIcon />}
+              label={t('canvas.copyId')}
+              onSelect={() => menu.onCopy(canvasId, t('canvas.idCopied'))}
+            />
+            <MoreRow
+              icon={<LinkIcon />}
+              label={t('canvas.copyLink')}
+              onSelect={() => menu.onCopy(`${location.origin}/c/${canvasId}`, t('canvas.linkCopied'))}
+            />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         {!guest && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuCaption>{t('editor.moreAgents')}</DropdownMenuCaption>
+            <MoreCaption>{t('editor.moreAgents')}</MoreCaption>
             {menu.onConnectAi && (
-              <DropdownMenuItem onSelect={menu.onConnectAi}>{t('canvas.connectAi')}</DropdownMenuItem>
+              <MoreRow icon={<PlugIcon />} label={t('canvas.connectAi')} onSelect={menu.onConnectAi} />
             )}
             {canEdit && (
-              <DropdownMenuItem onSelect={() => menu.onOpenTab('activity')}>
-                {t('editor.agentActivity')}
-              </DropdownMenuItem>
+              <MoreRow
+                icon={<PulseIcon />}
+                label={t('editor.agentActivity')}
+                onSelect={() => menu.onOpenTab('activity')}
+              />
             )}
             {canEdit && (
-              <DropdownMenuItem onSelect={() => menu.onOpenTab('memory')}>{t('editor.memory')}</DropdownMenuItem>
+              <MoreRow icon={<BookOpenIcon />} label={t('editor.memory')} onSelect={() => menu.onOpenTab('memory')} />
             )}
-            <DropdownMenuItem onSelect={() => menu.onOpenTab('comments')}>
-              {t('panels.activityComments')}
-            </DropdownMenuItem>
+            <MoreRow
+              icon={<CommentIcon />}
+              label={t('panels.activityComments')}
+              onSelect={() => menu.onOpenTab('comments')}
+            />
           </>
         )}
       </DropdownMenuContent>

@@ -41,7 +41,7 @@ import { textFocus } from '../lib/findPreviewRuntime'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, XIcon } from './ui/icons'
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, XIcon } from './ui/icons'
 import { Input } from './ui/input'
 import { Kbd } from './ui/kbd'
 import { Segmented, SegmentedItem } from './ui/segmented'
@@ -610,10 +610,10 @@ export function FindBar({
               disabled={!listLength}
               onClick={() => move(-1)}
             >
-              <ArrowUpIcon width={14} height={14} aria-hidden />
+              <ChevronUpIcon width={14} height={14} aria-hidden />
             </IconButton>
             <IconButton size="sm" aria-label={t('actions.nextMatch')} disabled={!listLength} onClick={() => move(1)}>
-              <ArrowDownIcon width={14} height={14} aria-hidden />
+              <ChevronDownIcon width={14} height={14} aria-hidden />
             </IconButton>
             <IconButton size="sm" aria-label={t('actions.closeFind')} onClick={onClose}>
               <XIcon width={14} height={14} aria-hidden />

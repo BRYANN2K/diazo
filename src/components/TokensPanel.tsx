@@ -49,6 +49,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CodeIcon,
   DesktopIcon,
   PaletteIcon,
   PlusIcon,
@@ -56,7 +57,6 @@ import {
   RulerIcon,
   SpaceIcon,
   SquareDashedIcon,
-  SyncIcon,
   TextIcon,
   TextSizeIcon,
   VerticalPaddingIcon,
@@ -238,7 +238,7 @@ export function TokensSection() {
               title={t('panels.tokenSyncAction')}
               onClick={() => setSyncOpen(true)}
             >
-              <SyncIcon className="size-3.5" />
+              <CodeIcon className="size-3.5" />
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -605,7 +605,7 @@ export function TokenModal({
           {t('common.cancel')}
         </Button>
         {!readOnly && (
-          <Button variant="primary" disabled={!canSave} onClick={() => void save()}>
+          <Button variant="action" disabled={!canSave} onClick={() => void save()}>
             {busy ? t('panels.tokensSaving') : t('common.save')}
           </Button>
         )}

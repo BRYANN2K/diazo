@@ -44,6 +44,7 @@ export const inspector: Catalog['inspector'] = {
   tabPrototype: 'Protótipo',
   inParent: 'em {parent}',
   selectParent: 'Selecionar pai',
+  parent: 'Pai',
   readingElement: 'Lendo o elemento…',
   sectionAlignment: 'Alinhamento',
   sectionPosition: 'Posição',
@@ -202,6 +203,7 @@ export const inspector: Catalog['inspector'] = {
   closeImageSettings: 'Fechar configurações da imagem',
   imageUrl: 'URL da imagem',
   applyImageUrl: 'Aplicar URL da imagem',
+  applyShort: 'Aplicar',
   uploadImage: 'Enviar imagem',
   currentImage: 'Imagem atual',
   uploading: 'Enviando…',
@@ -294,7 +296,6 @@ export const inspector: Catalog['inspector'] = {
   // exportar frame como código
   frameCodeAction: 'Exportar como código',
   frameCodeActionTitle: 'Transformar este frame num componente React ou Astro no repositório vinculado',
-  frameCodeEyebrow: 'Frame → código',
   frameCodeTitle: 'Exportar este frame como componente',
   frameCodePath: 'Arquivo de saída',
   frameCodeRefresh: 'Visualizar',

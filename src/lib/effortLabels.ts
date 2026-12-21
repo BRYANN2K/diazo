@@ -15,6 +15,14 @@ const EFFORT_BLURBS: Record<string, PlainMessageKey> = {
   high: 'models.effortHighBlurb',
   xhigh: 'models.effortXhighBlurb',
 }
+/* the few words a level gets on its menu row, after its name ("Low — quick edits") */
+const EFFORT_HINTS: Record<string, PlainMessageKey> = {
+  low: 'models.effortLowHint',
+  medium: 'models.effortMediumHint',
+  high: 'models.effortHighHint',
+  xhigh: 'models.effortXhighHint',
+  max: 'models.effortMaxHint',
+}
 /* a desktop agent's dial reads differently: it is the CLI's own levels */
 const CLAUDE_EFFORT_BLURBS: Record<string, PlainMessageKey> = {
   low: 'models.claudeEffortLowBlurb',
@@ -33,19 +41,22 @@ export function effortLabel(effort: string, options: readonly RunnerOption[] | u
 
 /** A connection's effort options, named and blurred in the active language,
  *  for an effort dial. A step the table does not know is called the server's
- *  default, as the composer's picker always has. */
+ *  default, as the composer's picker always has. `hint` is the short form a
+ *  one-line menu row carries; a level the table does not know has none. */
 export function effortOptions(
   provider: RunnerProvider,
   options: readonly RunnerOption[],
   t: Translate,
-): { id: string; name: string; blurb: string }[] {
+): { id: string; name: string; blurb: string; hint?: string }[] {
   const blurbs = isLocalRunner(provider) ? CLAUDE_EFFORT_BLURBS : EFFORT_BLURBS
   return options.map((option) => {
     const name = EFFORT_NAMES[option.id]
     const blurb = blurbs[option.id]
+    const hint = EFFORT_HINTS[option.id]
     return {
       id: option.id,
       name: name ? t(name) : option.name,
+      ...(hint ? { hint: t(hint) } : {}),
       /* a level the table does not know keeps the provider's own words */
       blurb: blurb ? t(blurb) : option.blurb || t('models.effortServerDefault'),
     }

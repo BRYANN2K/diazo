@@ -37,23 +37,10 @@ const LEGACY_CHROME = [
   'src/components/WorkingNow.tsx',
   'src/components/ZoomControls.tsx',
   /* the modals and flows that open over the editor */
-  'src/components/ConnectModal.tsx',
-  'src/components/CursorInstall.tsx',
-  'src/components/ExportModal.tsx',
-  'src/components/FrameExportModal.tsx',
-  'src/components/FrameHistoryModal.tsx',
-  'src/components/ImportSources.tsx',
-  'src/components/LocalClaude.tsx',
-  'src/components/Onboarding.tsx',
-  /* the automation editor */
-  'src/pages/AutomationEditor.tsx',
-  /* settings panes and the sign-in form (an oxlint disable ESLint cannot
-     resolve): small, next in line */
-  'src/components/ModelAccount.tsx',
+  /* the limit wall (a modal) and the sign-in form (an oxlint disable ESLint
+     cannot resolve) */
   'src/components/TeamAllowance.tsx',
-  'src/pages/Admin.tsx',
   'src/pages/AuthPage.tsx',
-  'src/pages/Workspace.tsx',
 ]
 
 const COMPONENT_LAYER_MESSAGE =
@@ -120,6 +107,106 @@ const COMPONENT_LAYER_SELECTORS = [
   ...classSelectors('font-(bold|extrabold|black|\\[)', WEIGHT_MESSAGE),
   ...classSelectors('(bg|text|border)-\\[#', COLOUR_MESSAGE),
 ]
+
+/* Abyss rule 4 (docs/design/abyss.md): no arrows anywhere in the UI. An
+   arrow icon or an arrow character says "go there" where a word says it
+   better; a disclosure gets a chevron, a key cap goes through formatChord
+   (src/lib/actions/chords.ts), which is neither JSX text nor a catalogue
+   string. No file is exempt. Two halves: the arrow icons cannot be imported
+   from lucide-react, and arrow characters cannot sit in JSX text, in a string
+   handed to JSX, or in a UI string of the i18n catalogues. */
+const ARROW_MESSAGE =
+  'No arrows in the UI (Abyss rule 4, docs/design/abyss.md): say it in words, use a chevron for a disclosure, or drop it.'
+/* Every lucide glyph drawn with an arrowhead or an arrow stroke, checked
+   against its SVG, not its name (docs/design/abyss.md, rule 4). Families ban
+   every glyph whose name starts so; the exact names stop where a sibling has
+   no arrow (Share2 is the node graph, Maximize the four corners). */
+const ARROW_ICON_FAMILIES = [
+  '\\w*Arrow',
+  '\\w*Sync',
+  'Move',
+  'ExternalLink',
+  'Undo',
+  'Redo',
+  'Corner',
+  'Download',
+  'Upload',
+  'Reply',
+  'Refresh',
+  'Rotate',
+  'Repeat',
+  'Iteration',
+  'Trending',
+  'Navigation',
+  'Signpost',
+  '(Fold|Unfold)(Horizontal|Vertical)',
+  '(HardDrive|Cloud)(Download|Upload)',
+  '(File|Folder)(Input|Output|Down|Up)',
+  '(Image|Monitor|Book)(Down|Up)',
+]
+const ARROW_ICON_EXACT = [
+  'Share',
+  'MessageSquareShare',
+  'ScreenShare',
+  'History',
+  'Log(In|Out)',
+  'Import',
+  'ArchiveRestore',
+  'Scaling',
+  'Shuffle',
+  'ListRestart',
+  'List(End|Start)',
+  'Sort(Asc|Desc)',
+  'WrapText',
+  'TextWrap',
+  'Maximize2',
+  'Minimize2',
+  'Expand',
+  'Shrink',
+  'PictureInPicture',
+  'Replace(All)?',
+  'Merge',
+  'Split',
+  'Combine',
+  'Recycle',
+  'Forward',
+  'PhoneForwarded',
+  'Message(Square|Circle)Reply',
+  'Milestone',
+]
+const ARROW_ICON_NAMES = `^(Lucide)?((${ARROW_ICON_FAMILIES.join('|')})|(${ARROW_ICON_EXACT.join('|')})(Icon)?$)`
+/* the same glyphs by their deep-import file names (kebab case) */
+const ARROW_ICON_FILES =
+  '^lucide-react/(dist/esm/)?icons/(' +
+  '([a-z0-9-]*arrow|[a-z0-9-]*sync|move|external-link|undo|redo|corner-|download|upload|reply|refresh-|rotate-|repeat|iteration-|trending-|navigation|signpost|(fold|unfold)-(horizontal|vertical)|(hard-drive|cloud)-(download|upload)|(file|folder)-(input|output|down|up)|(image|monitor|book)-(down|up))' +
+  '|(share|message-square-share|screen-share|history|log-(in|out)|import|archive-restore|scaling|shuffle|list-restart|list-(end|start)|sort-(asc|desc)|wrap-text|text-wrap|maximize-2|minimize-2|expand|shrink|picture-in-picture|replace(-all)?|merge|split|combine|recycle|forward|phone-forwarded|message-(square|circle)-reply|milestone)(\\.m?js)?$)'
+const ARROW_IMPORT_PATTERNS = [
+  { regex: '^lucide-react$', importNamePattern: ARROW_ICON_NAMES, message: ARROW_MESSAGE },
+  { regex: ARROW_ICON_FILES, message: ARROW_MESSAGE },
+]
+/* →, ↗, ←, ⟶ and their cousins, and the typed "->" */
+const ARROW_CHARS = '/[←→↖↗↘↙⇐⇒⇠⇢⟵⟶⟹➔➜]|->/'
+const ARROW_JSX_SELECTORS = [
+  { selector: `JSXText[value=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+  { selector: `JSXAttribute Literal[value=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+  { selector: `JSXExpressionContainer Literal[value=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+  { selector: `JSXAttribute TemplateElement[value.cooked=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+  { selector: `JSXExpressionContainer TemplateElement[value.cooked=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+]
+const ARROW_STRING_SELECTORS = [
+  { selector: `Literal[value=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+  { selector: `TemplateElement[value.cooked=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+]
+
+/* The arrow rules reach every file under src, and a few of those silence an
+   oxlint React rule with an `eslint-disable` comment (oxlint reads them).
+   ESLint must know a rule to read a comment naming it, so it gets these
+   names as rules that report nothing; oxlint still runs the real ones. */
+const OXLINT_RULE = { meta: { type: 'problem', schema: false }, create: () => ({}) }
+const OXLINT_RULE_NAMES = {
+  react: { rules: { 'set-state-in-effect': OXLINT_RULE, 'exhaustive-deps': OXLINT_RULE } },
+  'react-hooks': { rules: { 'exhaustive-deps': OXLINT_RULE } },
+}
 
 /* oxlint (`.oxlintrc.json`) carries the rule set, including the type-aware
    rules via tsgolint. ESLint stays for what oxlint cannot cover: the
@@ -196,6 +283,29 @@ export default tseslint.config(
     },
   },
   {
+    /* no arrows (ARROW_MESSAGE above): the icons, everywhere in the app */
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: { parser: tseslint.parser },
+    plugins: OXLINT_RULE_NAMES,
+    /* a comment silencing an oxlint rule never looks used to ESLint */
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+    rules: { 'no-restricted-imports': ['error', { patterns: ARROW_IMPORT_PATTERNS }] },
+  },
+  {
+    /* …the characters in JSX, everywhere in the app (the component layer
+       below repeats these selectors, since a later no-restricted-syntax
+       replaces an earlier one rather than adding to it)… */
+    files: ['src/**/*.tsx'],
+    languageOptions: { parser: tseslint.parser },
+    rules: { 'no-restricted-syntax': ['error', ...ARROW_JSX_SELECTORS] },
+  },
+  {
+    /* …and in every UI string of both catalogues */
+    files: ['src/lib/i18n/**/*.ts'],
+    languageOptions: { parser: tseslint.parser },
+    rules: { 'no-restricted-syntax': ['error', ...ARROW_STRING_SELECTORS] },
+  },
+  {
     /* the component layer: a screen under src/pages, src/components or
        src/integrations uses the ui primitives, not <button>/<input>/<select>/
        <textarea> or a role="button" div, sizes type and corners with the named
@@ -208,6 +318,6 @@ export default tseslint.config(
     files: ['src/pages/**/*.tsx', 'src/components/**/*.tsx', 'src/integrations/**/*.tsx'],
     ignores: ['src/components/ui/**', ...LEGACY_CHROME],
     languageOptions: { parser: tseslint.parser },
-    rules: { 'no-restricted-syntax': ['error', ...COMPONENT_LAYER_SELECTORS] },
+    rules: { 'no-restricted-syntax': ['error', ...COMPONENT_LAYER_SELECTORS, ...ARROW_JSX_SELECTORS] },
   },
 )

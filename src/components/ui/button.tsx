@@ -57,7 +57,7 @@ const buttonVariants = cva(
         icon: 'size-[30px] p-0',
         'icon-sm': 'size-[26px] rounded-tag p-0',
         /* a text action inside a line of copy or a selection bar ("Clear",
-           "Select page", "Codex & other clients →"): no box, no fill, the
+           "Select page", "Codex & other clients"): no box, no fill, the
            caption step. Pair it with `bare` or `link`. */
         inline: 'h-auto gap-1 rounded-tag p-0 text-caption hover:bg-transparent active:scale-100',
         /* a button holding more than a label (a title over a line of text, a

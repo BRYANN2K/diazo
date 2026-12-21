@@ -97,6 +97,19 @@ describe('runAnthropicTurn', () => {
     expect(result.content).toEqual(CONTENT)
   })
 
+  it('hands the streamed text to the run as it arrives, the turn unchanged', async () => {
+    const deltas: string[] = []
+    const result = await runAnthropicTurn(client, 'fake', {
+      system: [{ text: 'sys' }],
+      tools: [],
+      messages: [{ role: 'user', content: 'hi' }],
+      maxTokens: 1000,
+      onText: (delta) => deltas.push(delta),
+    })
+    expect(deltas.join('')).toBe(CONTENT[0]!.text)
+    expect(result.content).toEqual(CONTENT)
+  })
+
   it('keeps the cache breakpoint on the system block', async () => {
     await runAnthropicTurn(client, 'fake', {
       system: [{ text: 'cached', cache: true }, { text: 'fresh' }],

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { isResumable } from '../../shared/runs.ts'
 import path from 'node:path'
 import { nanoid } from 'nanoid'
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
@@ -1133,6 +1134,14 @@ export function deleteCanvas(canvasId: string) {
   swallow(db.delete(t.decisions).where(eq(t.decisions.canvasId, canvasId)))
   swallow(db.delete(t.memoryProposals).where(eq(t.memoryProposals.canvasId, canvasId)))
   swallow(db.delete(t.agentRuns).where(eq(t.agentRuns.canvasId, canvasId)))
+  /* runs and their events (server/runs.ts) hold the model's words: they go
+     with the canvas, the events before the runs the subquery reads */
+  swallow(
+    db
+      .delete(t.runEvents)
+      .where(inArray(t.runEvents.runId, db.select({ id: t.runs.id }).from(t.runs).where(eq(t.runs.canvasId, canvasId))))
+      .then(() => db.delete(t.runs).where(eq(t.runs.canvasId, canvasId))),
+  )
   swallow(db.delete(t.modelDuels).where(eq(t.modelDuels.canvasId, canvasId)))
   swallow(db.delete(t.canvasMembers).where(eq(t.canvasMembers.canvasId, canvasId)))
   /* dev tasks and their stored handoff packs go with the canvas */
@@ -1517,6 +1526,7 @@ export async function hydrate(): Promise<Hydrated> {
     compositionRows,
     renderJobRows,
     reviewRows,
+    runningRows,
   ] = await Promise.all([
     db.select().from(t.canvases),
     /* every column but html: frame HTML is most of the database and loads
@@ -1538,7 +1548,16 @@ export async function hydrate(): Promise<Hydrated> {
     db.select().from(t.compositions),
     db.select().from(t.renderJobs).orderBy(desc(t.renderJobs.createdAt)),
     db.select().from(t.reviews).orderBy(desc(t.reviews.createdAt)),
+    /* the runs a restart cut off: their card or ask waits for the runner to
+       resume it (server/runner.ts) instead of failing here */
+    db
+      .select({ kind: t.runs.kind, taskId: t.runs.taskId, chatMessageId: t.runs.chatMessageId })
+      .from(t.runs)
+      .where(eq(t.runs.state, 'running')),
   ])
+  const resuming = runningRows.filter((row) => isResumable(row))
+  const resumingCards = new Set(resuming.flatMap((row) => (row.taskId ? [row.taskId] : [])))
+  const resumingAsks = new Set(resuming.flatMap((row) => (row.chatMessageId ? [row.chatMessageId] : [])))
 
   const canvases: Canvas[] = canvasRows.map((c) => ({
     id: c.id,
@@ -1667,7 +1686,7 @@ export async function hydrate(): Promise<Hydrated> {
        actions.trimTaskLog keeps in memory) */
     if (list.length >= LOG_CAP && !isOpenCard) continue
     const endedAt = isOpenCard ? undefined : (row.endedAt ?? now)
-    const interruptedCard = isOpenCard && !!row.agentName
+    const interruptedCard = isOpenCard && !!row.agentName && !resumingCards.has(row.id)
     const failedAt = row.failedAt ?? (interruptedCard ? now : undefined)
     const failureReason = row.failureReason ?? (interruptedCard ? interruptedReason : undefined)
     if (row.endedAt == null && !isOpenCard) swallow(db.update(t.tasks).set({ endedAt }).where(eq(t.tasks.id, row.id)))
@@ -1809,7 +1828,8 @@ export async function hydrate(): Promise<Hydrated> {
   for (const row of chatRows) {
     const list = chat.get(row.canvasId) ?? []
     if (list.length >= LOG_CAP) continue
-    const interrupted = row.claimedBy != null && row.answeredAt == null && row.failedAt == null
+    const interrupted =
+      row.claimedBy != null && row.answeredAt == null && row.failedAt == null && !resumingAsks.has(row.id)
     const failedAt = row.failedAt ?? (interrupted ? now : undefined)
     const failureReason = row.failureReason ?? (interrupted ? interruptedReason : undefined)
     if (interrupted) {

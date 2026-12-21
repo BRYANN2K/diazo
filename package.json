@@ -11,6 +11,7 @@
     "diazo": "bun cli/bin/doop.ts",
     "doop": "bun cli/bin/doop.ts",
     "start": "NODE_ENV=production tsx server/index.ts",
+    "worker": "tsx --env-file-if-exists=.env server/worker.ts",
     "typecheck": "tsgo --noEmit",
     "test": "vitest run",
     "test:linux": "sh scripts/test-linux.sh",

@@ -18,7 +18,7 @@ import { Note } from './ui/note'
 import { EmptyState } from './ui/empty-state'
 import { cn } from '../lib/utils'
 import { CardDescription, CardHeader, CardRow, CardTitle, SettingsCard } from './ui/card'
-import { DesktopIcon, TrashIcon, UploadIcon } from './ui/icons'
+import { AddFileIcon, DesktopIcon, TrashIcon } from './ui/icons'
 
 const ACCEPT = '.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2'
 
@@ -186,7 +186,7 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
         </Button>
       )}
       <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
-        <UploadIcon /> {uploading > 0 ? t('fonts.uploading') : t('fonts.uploadButton')}
+        <AddFileIcon /> {uploading > 0 ? t('fonts.uploading') : t('fonts.uploadButton')}
       </Button>
     </div>
   )
@@ -195,7 +195,7 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
 
   return (
     <SettingsCard
-      className={cn(dragging && 'shadow-[0_0_0_2px_var(--brand)]')}
+      className={cn(dragging && 'rounded-card shadow-[0_0_0_2px_var(--signal)]')}
       /* font files dropped anywhere on the card upload like picked ones */
       onDragOver={(event) => {
         if (busy || !hasFiles(event)) return
@@ -238,11 +238,10 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
       />
 
       {fonts?.length === 0 ? (
-        <div className="flex flex-col gap-2 px-4 py-5 sm:px-[22px]">
+        <div className="flex flex-col gap-2 py-3">
           <EmptyState
             variant="dashed"
-            /* a 1px hairline: the 1.5px default reads heavy inside a card */
-            className="border"
+            className="rounded-card border border-dashed border-line py-10"
             title={t('fonts.emptyTitle')}
             description={workspaceId ? t('fonts.emptyWorkspace') : t('fonts.emptyPersonal')}
             action={uploadButton}

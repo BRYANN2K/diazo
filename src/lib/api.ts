@@ -1,4 +1,5 @@
 import type { CanvasSkill } from '../../shared/skills'
+import type { Run, RunPage } from '../../shared/runs'
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
@@ -1250,6 +1251,12 @@ export const api = {
       body: JSON.stringify({ screen, libraryId }),
     }),
   retryChatAsk: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/retry`, { method: 'POST' }),
+  /** stop an ask for the agent, waiting or mid-run; Retry asks again */
+  stopChatAsk: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/stop`, { method: 'POST' }),
+  /* runs (shared/runs.ts): a card or an ask with its events, paged by seq */
+  listCanvasRuns: (canvasId: string) => req<Run[]>(`/api/canvases/${canvasId}/runs`),
+  getRun: (runId: string, after = 0) => req<RunPage>(`/api/runs/${encodeURIComponent(runId)}?after=${after}`),
+  stopRun: (runId: string) => req<Run>(`/api/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' }),
   /* the reference library: the canvases the chat agent builds plans from */
   getLibrary: () => req<{ canvases: LibraryCanvas[] }>('/api/library'),
   setLibrary: (canvasIds: string[]) =>

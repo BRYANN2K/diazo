@@ -1,0 +1,50 @@
+import * as actions from '../actions.ts'
+import { env } from '../env.ts'
+import type { FrameImage } from '../../shared/imageDescriptions.ts'
+import type { FrameApproval } from '../../shared/types.ts'
+
+/** A frame as MCP tools report it: its place, status and size, and a public render of its design. */
+export function frameSummary(
+  f: {
+    canvasId?: string
+    pageId?: string
+    id: string
+    name: string
+    x: number
+    y: number
+    width: number
+    height: number
+    updatedAt: number
+    updatedBy: string
+    html: string
+    demo?: boolean
+    hidden?: boolean
+    locked?: boolean
+    rotation?: number
+    approval?: FrameApproval | null
+  },
+  images?: FrameImage[],
+) {
+  return {
+    id: f.id,
+    pageId: f.pageId,
+    name: f.name,
+    ...actions.frameStatusView(f),
+    approval: f.approval ?? null,
+    ...(f.demo ? { demo: true } : {}),
+    ...(f.hidden ? { hidden: true } : {}),
+    ...(f.locked ? { locked: true } : {}),
+    x: f.x,
+    y: f.y,
+    width: f.width,
+    height: f.height,
+    ...(f.rotation ? { rotation: f.rotation } : {}),
+    updatedAt: new Date(f.updatedAt).toISOString(),
+    updatedBy: f.updatedBy,
+    ...(images?.length ? { images } : {}),
+    htmlBytes: f.html.length,
+    /* public render of the CURRENT design — downloadable/hotlinkable
+       (append &download, or .jpg?quality=90 for JPEG) */
+    image_url: `${env.BETTER_AUTH_URL}/i/${f.id}.png?scale=2`,
+  }
+}

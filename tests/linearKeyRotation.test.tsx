@@ -123,7 +123,7 @@ it('keeps setup details inside the modal until Connect is clicked', async () => 
   await act(async () => button('Connect').click())
   const dialog = document.querySelector('[role="dialog"]')!
   expect(dialog.textContent).toContain('Workspace members who can delegate to Diazo can start these runs.')
-  expect(dialog.textContent).toContain('Settings → Security & access')
+  expect(dialog.textContent).toContain('Settings, Security & access')
   expect(button('Install Diazo agent')).toBeDefined()
   expect(input()).not.toBeNull()
   expect(mocks.req).not.toHaveBeenCalled()

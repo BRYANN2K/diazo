@@ -173,12 +173,12 @@ it('keeps a stored pick for the Plan with its effort, and opens the effort’s o
   expect(effortButton()?.textContent).toBe('Max')
   expect(effortButton()?.getAttribute('aria-label')).toBe('Reasoning effort: Max')
   expect(currentRunnerPick()).toEqual({ provider: 'claude-local', model: 'opus', effort: 'max' })
-  /* the effort menu: the levels as radios, the dial's scale under them */
+  /* the effort menu: the levels as radios, each one line with its few words */
   await open(effortButton())
   expect(radioLabels()).toEqual(['Default', 'Medium', 'Max'])
   expect(radio('Max')?.getAttribute('aria-checked')).toBe('true')
-  expect(menu()!.textContent).toContain('Faster')
-  expect(menu()!.textContent).toContain('Smarter')
+  expect(radio('Max')?.textContent).toBe('Max— everything it has')
+  expect(radio('Default')?.textContent).toBe('Default— its own setting')
 })
 
 it('picks an effort from its own menu, or Default which sends none', async () => {

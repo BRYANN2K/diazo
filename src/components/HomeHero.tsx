@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { DRAFT_OPTIONS, DRAFTS_STORAGE_KEY, isDraftCount, readStoredDrafts, type DraftCount } from '../lib/homePrompt'
 import { setPromptBoxHidden, usePromptBoxHidden } from '../lib/homePreferences'
 import { ghostRuns, useGhostSuggestion } from '../lib/ghostSuggestion'
+import { useDictation } from '../hooks/useDictation'
 import { useReducedMotion } from '../lib/motion'
 import { cn } from '@/lib/utils'
 import { JellyGlyph } from './abyss/JellyGlyph'
@@ -28,6 +29,7 @@ import {
   CirclePlusIcon,
   CopyIcon,
   FolderIcon,
+  MicIcon,
   PlusIcon,
   SparkIcon,
   WebIcon,
@@ -44,6 +46,10 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
  * offers the suggestions and the commands the home page used to show as a
  * chip row: import, automations, agents, integrations, templates. The "+"
  * menu holds the same actions and "Connect your existing designs".
+ *
+ * The mic before Create dictates into the field, after anything already typed,
+ * and is pressed while it listens; typing takes over from it. A browser with no
+ * speech recognition does not show it.
  *
  * The composer does not design on this page. A send makes a new canvas, queues
  * the brief as its first board card and opens it, where the agent's work
@@ -193,9 +199,34 @@ export function HomeHero({
     setActiveIndex(-1)
   }
 
+  /* what the field held when the mic started; null once typing took over, so
+     a late result from the recognizer cannot overwrite what was typed */
+  const spokenAfter = useRef<string | null>(null)
+  const dictation = useDictation({
+    onTranscript: (words) => {
+      const before = spokenAfter.current
+      if (before === null || !words) return
+      edit(before ? `${before} ${words}` : words)
+    },
+  })
+
+  function toggleDictation() {
+    if (!dictation.listening) spokenAfter.current = text.trim()
+    dictation.toggle()
+  }
+
+  function editByHand(next: string) {
+    if (dictation.listening) {
+      spokenAfter.current = null
+      dictation.stop()
+    }
+    edit(next)
+  }
+
   function submit() {
     const trimmed = text.trim()
     if (!trimmed || busy || trimmed.startsWith('/')) return
+    dictation.stop()
     void actions.onPrompt(trimmed, drafts)
   }
 
@@ -288,7 +319,7 @@ export function HomeHero({
               aria-controls={`${id}-menu`}
               aria-autocomplete="list"
               aria-activedescendant={activeOption?.id}
-              onChange={(e) => edit(e.target.value)}
+              onChange={(e) => editByHand(e.target.value)}
               onKeyDown={onKeyDown}
               onFocus={() => {
                 setFocused(true)
@@ -381,6 +412,25 @@ export function HomeHero({
           <span className="flex min-w-0 items-center gap-1 [&_[data-slot=menu-button]]:shadow-none">
             <ModelPicker disabled={busy} />
           </span>
+          {dictation.supported ? (
+            <IconButton
+              data-slot="home-dictate"
+              data-listening={dictation.listening ? '' : undefined}
+              aria-label={dictation.listening ? t('home.dictateStop') : t('home.dictate')}
+              aria-pressed={dictation.listening}
+              on={dictation.listening}
+              shape="round"
+              size="lg"
+              className={cn('ml-1', dictation.listening && 'text-signal data-[on]:text-signal')}
+              disabled={busy}
+              onClick={toggleDictation}
+            >
+              <MicIcon
+                size={17}
+                className={cn(dictation.listening && 'animate-[status-pulse_1.6s_ease-in-out_infinite]')}
+              />
+            </IconButton>
+          ) : null}
           <Button
             variant="action"
             className="ml-1.5 h-[34px] rounded-pill px-4 text-body disabled:bg-well disabled:text-ink-2 disabled:opacity-100 disabled:shadow-none"
@@ -390,6 +440,12 @@ export function HomeHero({
             {t('home.create')}
           </Button>
         </div>
+        {dictation.error ? (
+          <p role="alert" className="mt-2 flex items-center gap-1.5 text-caption text-danger">
+            <MicIcon size={14} className="flex-none" />
+            {t('home.dictateDenied', { error: dictation.error })}
+          </p>
+        ) : null}
       </div>
 
       {menuOpen ? (
@@ -451,7 +507,7 @@ export function HomeHero({
               {t('common.cancel')}
             </Button>
             <Button
-              variant="primary"
+              variant="action"
               onClick={() => {
                 setConfirmHide(false)
                 setPromptBoxHidden(true)

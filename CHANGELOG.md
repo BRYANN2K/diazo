@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in Diazo, newest first. Read by users, instance admins and contributors.
-Status: current through the fork's first changes, updated 2026-12-20
+Status: current through the fork's first changes, updated 2026-12-21
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), 0.x, so a breaking change bumps the minor.
 
@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The `diazo` command reads an id that starts with "-" (about one in 64) as an id: `diazo link`,
+  `pull`, `open` and `--canvas`/`--frame` no longer fail on it with an unknown option.
+- Agent work survives a restart: a card or an Ask request the agent was working on when the
+  server stopped is picked up again, and the agent is told what the first try already did.
+  After two such tries it stops with a clear reason. A card an outside agent claimed stays
+  claimed across a restart. A run now stops after 20 minutes, and the server runs at most two
+  at once by default (instance admins: `DOOP_RUNNER_CONCURRENCY`, `DOOP_RUN_TIMEOUT_MS`).
 - Restyle Diazo with Abyss: a deep-water dark theme by default (light stays
   one click away in Settings, Appearance), Geist and Geist Mono self-hosted,
   softer radii, glass surfaces and the slow Abyss easing. The agent's colour
@@ -24,6 +31,36 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   with a selection, the agent's tasks as cards above the bar and the chat as an
   Ask sheet rising from it. Talk dictates into Ask where the browser supports
   speech recognition. Review mode turns the bar into Fix / Keep / Idea.
+- Settings, Workspace, Libraries, Automations, Integrations, Community and
+  Admin on Abyss: the slim rail, a quiet title with the page's one action,
+  panes as quiet tabs, sections without boxes and lists as calm rows. A
+  canvas, library, automation or workspace that is not there, or a canvas you
+  may not open, now says so on one calm page with the way back (a canvas you
+  may not open used to send you to Home without a word).
+- Give every dialog the same calm glass look: Share is rebuilt (invite, people,
+  link access and workspace on one card), actions sit on the right with one blue
+  button at most, and the command palette shows shortcuts as key caps. Arrows
+  are gone from buttons and labels. Home's composer gets a mic to dictate a
+  brief where the browser supports speech recognition.
+- Tighten the editor chrome: the top line is two glass islands, so the canvas
+  name and the page no longer sit on a frame; the bar is 44px with 13px labels;
+  task cards, menus, frame names and the zoom are smaller; every entry of "…"
+  has its glyph and key cap. In Ask, recent tasks are one calm row each, the
+  effort menu is one line per level and the composers send with a Send button.
+- Follow the agent while it works: a request in Ask and a task card now show
+  its steps, the frames it touches and its answer as it streams, with Stop on
+  the run itself. Every request is kept as a run (queued, working, waiting on
+  you, done, failed or stopped) with its model, effort, tokens and cost, and a
+  run cut off by a server restart now says so.
+- Agents you connect yourself (Claude Code, Codex, Cursor…) now show up as
+  runs too: their status lines become steps you can follow and stop, with the
+  frames they touch. With edit access they can take a card waiting on the
+  board, work it and finish it, and the card shows which agent has it. Stop
+  keeps what they already made; an agent silent for ten minutes hands its card
+  back to the queue.
+- No glyph carries an arrow any more. Export and download show a disk, upload an
+  image or a file with a plus, reply a speech bubble, retry and reload an open
+  ring, sign out an open door, and restarting a prototype goes back to the start.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.
@@ -34,6 +71,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   desktop installs; the Blender op relay behind grants; server-side renders
   (webm/pngseq, 60 s, 1080p, 30 fps, one per account); Lottie and HyperFrames
   interchange; and the motion duel.
+- Internal: the 68 canvas tools that agents over MCP and the Diazo Agent both use are defined once
+  (`server/tools/`, see docs/tools.md); the Diazo Agent's calls to them are checked like MCP's.
 
 
 ### Added

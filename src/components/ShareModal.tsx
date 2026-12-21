@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { DialogFamilyTabs } from './DialogFamily'
+import { useEffect, useState, type ReactNode } from 'react'
 import { COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
 import { toLinkAccess, type LinkAccess } from '../../shared/canvasRole'
 import { navigate } from '../App'
@@ -10,15 +9,15 @@ import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
-import { Checkbox } from './ui/checkbox'
-import { IconButton } from './ui/icon-button'
-import { BuildingIcon, CopyIcon, XIcon } from './ui/icons'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { BuildingIcon, LinkIcon, UsersIcon, WebIcon } from './ui/icons'
 import { Input } from './ui/input'
 import { PersonRow } from './ui/list'
+import { MenuButton } from './ui/menu-button'
 import { Modal, ModalTitle } from './ui/modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { Switch } from './ui/switch'
 import { Textarea } from './ui/textarea'
-import { ToggleChipGroup, ToggleChipItem } from './ui/toggle-chip'
 import { LibraryVisibilitySection } from './library/LibraryVisibilitySection'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
 
@@ -39,19 +38,12 @@ type SharePatch = Partial<
   Pick<ShareableCanvas, 'linkAccess' | 'memberIds' | 'workspaceId' | 'publishedAt' | 'description' | 'category'>
 >
 
-/* What each share-link level grants, as the picker and the read-out say it. */
+/* What each share-link level grants, as the line under "Anyone with the link" says it. */
 const LINK_ACCESS_LABELS: Record<LinkAccess, PlainMessageKey> = {
-  none: 'panels.shareAccessNone',
-  view: 'panels.shareAccessView',
-  comment: 'panels.shareAccessComment',
-  edit: 'panels.shareAccessEdit',
-}
-
-const LINK_ACCESS_SUMMARY: Record<LinkAccess, PlainMessageKey> = {
-  none: 'panels.shareSummaryNone',
-  view: 'panels.shareSummaryView',
-  comment: 'panels.shareSummaryComment',
-  edit: 'panels.shareSummaryEdit',
+  none: 'panels.shareLinkNone',
+  view: 'panels.shareLinkView',
+  comment: 'panels.shareLinkComment',
+  edit: 'panels.shareLinkEdit',
 }
 
 /* the gallery shelves; the ids are what the server stores */
@@ -204,97 +196,153 @@ export function ShareModal({
     }
   }
 
+  const linkSelect = (
+    <Select value={linkAccess} disabled={busy} onValueChange={(value) => void setLink(toLinkAccess(value))}>
+      <SelectTrigger
+        variant="quiet"
+        size="auto"
+        aria-label={t('panels.shareLinkAria')}
+        title={t('panels.shareLinkTitle')}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {LINK_ACCESS_ORDER.map((level) => (
+          <SelectItem key={level} value={level}>
+            {t(LINK_ACCESS_LABELS[level])}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+
   return (
     <Modal size="sm" onClose={onClose}>
-      <>
-        <ModalTitle className="min-w-0">{t('panels.shareTitle', { name: canvas.name })}</ModalTitle>
-        <DialogFamilyTabs active="share" />
-        {isOwner && (
-          <>
-            <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row">
-              <Input
-                variant="well"
-                className="flex-1"
-                autoFocus
-                placeholder={t('panels.shareInvitePlaceholder')}
-                value={email}
-                disabled={busy}
-                onChange={(event) => setEmail(event.target.value)}
-                onKeyDown={(event) => event.key === 'Enter' && invite()}
-              />
-              <Button
-                variant="primary"
-                className="justify-center"
-                disabled={busy || people === null || !email.trim()}
-                onClick={invite}
-              >
-                {t('panels.shareInvite')}
-              </Button>
-            </div>
-          </>
-        )}
-        {error && <p className="mx-[2px] mt-2 text-label text-accent-ink">{error}</p>}
-        <div className="mt-[14px] mb-1 flex max-h-[40vh] flex-col gap-[2px] overflow-y-auto">
-          {(people ?? []).map((person) => (
-            <PersonRow
-              key={person.userId}
-              className="px-[2px] py-1.5"
-              avatar={<Avatar name={person.name} image={person.image} size={28} />}
-              name={person.userId === meId ? t('panels.shareYou', { name: person.name }) : person.name}
-              detail={person.email}
-              trailing={
-                person.owner ? (
-                  <span className="text-label text-ink-faint">{t('panels.shareOwner')}</span>
-                ) : isOwner || person.userId === meId ? (
-                  <IconButton
-                    variant="danger"
-                    size="sm"
-                    aria-label={
-                      person.userId === meId ? t('panels.shareLeave') : t('panels.shareRemove', { name: person.name })
-                    }
-                    disabled={busy}
-                    onClick={() => remove(person.userId)}
-                  >
-                    <XIcon width={14} height={14} />
-                  </IconButton>
-                ) : (
-                  <span className="text-label text-ink-faint">{t('panels.shareCanEdit')}</span>
-                )
-              }
+      <ModalTitle className="truncate" context={canvas.name}>
+        {t('canvas.share')}
+      </ModalTitle>
+      {isOwner && (
+        <div className="mt-[18px] flex flex-col items-stretch gap-2 sm:flex-row">
+          <span className="relative flex-1">
+            <Input
+              variant="well"
+              inputSize="lg"
+              className="pr-[84px]"
+              autoFocus
+              aria-label={t('panels.shareInvitePlaceholder')}
+              placeholder={t('panels.shareInvitePlaceholder')}
+              value={email}
+              disabled={busy}
+              onChange={(event) => setEmail(event.target.value)}
+              onKeyDown={(event) => event.key === 'Enter' && invite()}
             />
-          ))}
-          {people === null && <p className="text-label text-ink-faint">{t('common.loading')}</p>}
-          {canvas.workspaceId && (
-            <PersonRow
-              className="px-[2px] py-1.5"
-              avatar={
-                <span className="grid size-7 flex-none place-items-center rounded-full bg-paper-deep text-ink-soft">
-                  <BuildingIcon width={14} height={14} aria-hidden />
-                </span>
-              }
-              name={
-                workspace ? t('panels.shareEveryoneIn', { name: workspace.name }) : t('panels.shareEveryoneInWorkspace')
-              }
-              detail={
-                workspace
-                  ? t('panels.sharePeople', { count: workspace.memberCount })
-                  : t('panels.shareWorkspaceMembers')
-              }
-              trailing={<span className="text-label text-ink-faint">{t('panels.shareCanEdit')}</span>}
-            />
-          )}
+            {/* what an invite grants, said where the address is typed */}
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-body text-ink-2">
+              {t('panels.shareCanEdit')}
+            </span>
+          </span>
+          <Button
+            variant="action"
+            className="h-10 justify-center px-4"
+            disabled={busy || people === null || !email.trim()}
+            onClick={invite}
+          >
+            {t('panels.shareInvite')}
+          </Button>
         </div>
-        {/* filing: a workspace canvas is open to the whole team, so the
-            choice sits with the access controls rather than in a menu */}
-        {isOwner && workspaces.length > 0 && (
-          <div className="mt-2.5 flex flex-col gap-2 border-t border-line-soft pt-3.5 sm:flex-row sm:items-center">
-            <span className="text-body font-medium text-ink">{t('panels.shareWorkspace')}</span>
+      )}
+      {error && <p className="mt-2 text-label text-danger">{error}</p>}
+      <div className="mt-3.5 flex max-h-[40vh] flex-col overflow-y-auto">
+        {(people ?? []).map((person) => (
+          <PersonRow
+            key={person.userId}
+            className="h-[52px] gap-3"
+            avatar={<Avatar name={person.name} image={person.image} size={32} />}
+            name={
+              person.userId === meId ? (
+                <>
+                  {person.name} <span className="font-normal text-ink-3">{t('panels.shareYouTag')}</span>
+                </>
+              ) : (
+                person.name
+              )
+            }
+            detail={<span className="text-body text-ink-3">{person.email}</span>}
+            trailing={
+              person.owner ? (
+                <span className="text-body text-ink-3">{t('panels.shareOwner')}</span>
+              ) : isOwner || person.userId === meId ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <MenuButton
+                      variant="quiet"
+                      className="text-body text-ink-2"
+                      disabled={busy}
+                      aria-label={t('panels.shareAccessFor', { name: person.name })}
+                    >
+                      {t('panels.shareCanEdit')}
+                    </MenuButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" width="md">
+                    <DropdownMenuItem onSelect={() => void remove(person.userId)}>
+                      {person.userId === meId ? t('panels.shareLeave') : t('panels.shareRemove', { name: person.name })}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <span className="text-body text-ink-2">{t('panels.shareCanEdit')}</span>
+              )
+            }
+          />
+        ))}
+        {people === null && <p className="py-2 text-body text-ink-3">{t('common.loading')}</p>}
+        {canvas.workspaceId && (
+          <PersonRow
+            className="h-[52px] gap-3"
+            avatar={<ShareGlyph icon={<UsersIcon width={16} height={16} />} />}
+            name={
+              workspace ? t('panels.shareEveryoneIn', { name: workspace.name }) : t('panels.shareEveryoneInWorkspace')
+            }
+            detail={
+              <span className="text-body text-ink-3">
+                {workspace
+                  ? t('panels.sharePeople', { count: workspace.memberCount })
+                  : t('panels.shareWorkspaceMembers')}
+              </span>
+            }
+            trailing={<span className="text-body text-ink-2">{t('panels.shareCanEdit')}</span>}
+          />
+        )}
+      </div>
+      <div className="-mx-6 mt-3 mb-3.5 h-px bg-line-soft" aria-hidden />
+      <PersonRow
+        className="gap-3"
+        avatar={<ShareGlyph icon={<WebIcon width={16} height={16} />} />}
+        name={t('panels.shareAnyone')}
+        detail={
+          isOwner ? linkSelect : <span className="text-body text-ink-2">{t(LINK_ACCESS_LABELS[linkAccess])}</span>
+        }
+        trailing={
+          <Button className="h-9 gap-2 px-3.5" onClick={copy}>
+            <LinkIcon className="size-[15px]" />
+            {t('panels.shareCopyLink')}
+          </Button>
+        }
+      />
+      {/* filing: a workspace canvas is open to the whole team, so the
+          choice sits with the access controls rather than in a menu */}
+      {isOwner && workspaces.length > 0 && (
+        <PersonRow
+          className="mt-3 gap-3"
+          avatar={<ShareGlyph icon={<BuildingIcon width={16} height={16} />} />}
+          name={t('panels.shareWorkspace')}
+          detail={
             <Select
               value={canvas.workspaceId ?? PERSONAL_WORKSPACE}
               disabled={busy}
               onValueChange={(value) => void move(value === PERSONAL_WORKSPACE ? '' : value)}
             >
-              <SelectTrigger className="sm:ml-auto sm:w-[240px]" aria-label={t('panels.shareWorkspaceAria')}>
+              <SelectTrigger variant="quiet" size="auto" aria-label={t('panels.shareWorkspaceAria')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -307,58 +355,33 @@ export function ShareModal({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-        )}
-        <div className="mt-2.5 flex flex-col items-stretch justify-between gap-2.5 border-t border-line-soft pt-3.5 sm:flex-row sm:items-center">
-          {isOwner ? (
-            <div className="flex items-center gap-2">
-              <span className="text-body font-medium text-ink">{t('panels.shareAnyoneCan')}</span>
-              <Select value={linkAccess} disabled={busy} onValueChange={(value) => void setLink(toLinkAccess(value))}>
-                <SelectTrigger
-                  size="sm"
-                  className="w-[132px]"
-                  aria-label={t('panels.shareLinkAria')}
-                  title={t('panels.shareLinkTitle')}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LINK_ACCESS_ORDER.map((level) => (
-                    <SelectItem key={level} value={level}>
-                      {t(LINK_ACCESS_LABELS[level])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : (
-            <span className="text-label text-ink-faint">{t(LINK_ACCESS_SUMMARY[linkAccess])}</span>
-          )}
-          <Button className="justify-center gap-2" onClick={copy}>
-            <CopyIcon className="size-3.5" />
-            {t('panels.shareCopyLink')}
-          </Button>
-        </div>
-        {canvas.library && (
-          <LibraryVisibilitySection
-            canvasId={canvas.id}
-            library={canvas.library}
-            inWorkspace={!!canvas.workspaceId}
-            canManage={isOwner}
-          />
-        )}
-        {isOwner && (
-          <CommunityListing canvas={canvas} busy={busy} setBusy={setBusy} setError={setError} onChange={onChange} />
-        )}
-        {upgrade && (
-          <UpgradeModal
-            workspaceId={upgrade}
-            reason={t('panels.shareUpgradeReason')}
-            onClose={() => setUpgrade(null)}
-          />
-        )}
-      </>
+          }
+        />
+      )}
+      {canvas.library && (
+        <LibraryVisibilitySection
+          canvasId={canvas.id}
+          library={canvas.library}
+          inWorkspace={!!canvas.workspaceId}
+          canManage={isOwner}
+        />
+      )}
+      {isOwner && (
+        <CommunityListing canvas={canvas} busy={busy} setBusy={setBusy} setError={setError} onChange={onChange} />
+      )}
+      {upgrade && (
+        <UpgradeModal workspaceId={upgrade} reason={t('panels.shareUpgradeReason')} onClose={() => setUpgrade(null)} />
+      )}
     </Modal>
+  )
+}
+
+/** The 32px tile a group, the link or the workspace wears in the list (09). */
+function ShareGlyph({ icon }: { icon: ReactNode }) {
+  return (
+    <span className="grid size-8 flex-none place-items-center rounded-control bg-well text-ink-2" aria-hidden>
+      {icon}
+    </span>
   )
 }
 
@@ -410,43 +433,46 @@ function CommunityListing({
   }
 
   return (
-    <div className="mt-3.5 border-t border-line-soft pt-3.5">
-      <label
-        className="flex cursor-pointer items-center gap-2 text-body font-medium text-ink"
-        title={t('panels.shareGalleryTitle')}
-      >
-        <Checkbox checked={published} disabled={busy} onChange={(event) => save(event.target.checked)} />
-        {t('panels.shareGallery')}
-      </label>
-      <p className="mt-1 pl-[26px] text-label leading-snug text-ink-faint">{t('panels.shareGalleryBlurb')}</p>
+    <div className="mt-4 rounded-card bg-well px-3.5 py-3">
+      <div className="flex items-center gap-3">
+        <label htmlFor="share-gallery" className="min-w-0 flex-1 cursor-pointer" title={t('panels.shareGalleryTitle')}>
+          <span className="block text-body text-ink">{t('panels.shareGallery')}</span>
+          <span className="mt-0.5 block text-body text-ink-3">{t('panels.shareGalleryBlurb')}</span>
+        </label>
+        <Switch id="share-gallery" checked={published} disabled={busy} onCheckedChange={(next) => void save(next)} />
+      </div>
       {published && (
-        <div className="mt-3 flex flex-col gap-2.5 pl-[26px]">
+        <div className="mt-3 flex flex-col gap-2.5">
           <Textarea
             rows={2}
             maxLength={280}
             variant="well"
+            aria-label={t('panels.shareDescriptionPlaceholder')}
             placeholder={t('panels.shareDescriptionPlaceholder')}
             value={description}
             disabled={busy}
             onChange={(event) => setDescription(event.target.value)}
           />
-          <ToggleChipGroup
-            aria-label={t('panels.shareShelf')}
-            className="gap-1.5"
-            value={category}
-            onValueChange={(next) => setCategory(next as CommunityCategory)}
-          >
-            {COMMUNITY_CATEGORIES.map((value) => (
-              <ToggleChipItem key={value} value={value} size="sm" disabled={busy}>
-                {t(CATEGORY_LABELS[value])}
-              </ToggleChipItem>
-            ))}
-          </ToggleChipGroup>
-          {dirty && (
-            <Button size="sm" className="self-start" disabled={busy} onClick={() => save(true)}>
-              {t('panels.shareUpdateListing')}
-            </Button>
-          )}
+          <div className="flex items-center gap-3">
+            <span className="text-body text-ink-2">{t('panels.shareShelf')}</span>
+            <Select value={category} disabled={busy} onValueChange={(next) => setCategory(next as CommunityCategory)}>
+              <SelectTrigger variant="quiet" size="auto" className="text-ink" aria-label={t('panels.shareShelf')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMMUNITY_CATEGORIES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t(CATEGORY_LABELS[value])}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {dirty && (
+              <Button size="sm" className="ml-auto" disabled={busy} onClick={() => save(true)}>
+                {t('panels.shareUpdateListing')}
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </div>

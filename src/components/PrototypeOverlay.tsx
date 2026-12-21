@@ -7,21 +7,14 @@ import { usePageCanvas } from '../lib/pages'
 import { inspectElement, onFrameChange, scanHotspots, type ScannedHotspot } from '../lib/frameBridge'
 import { elementInteractions, saveInteractions } from '../lib/prototype'
 import { isLayerLocked } from '../lib/layerEdits'
-import {
-  ArrowDownIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ExportIcon,
-  FlowStartIcon,
-  XIcon,
-  type IconProps,
-} from './ui/icons'
+import { FlowStartIcon, FrameIcon, TargetIcon, WebIcon, XIcon, type IconProps } from './ui/icons'
 import { t as translate, useT, type PlainMessageKey } from '@/lib/i18n'
 
 /** What a link without a connector says beside its hotspot: a glyph for the
- *  kind of jump and the place it lands — a name or URL from the design as
+ *  kind of jump where one says it better than a word (never an arrow, Abyss
+ *  rule 4), and the place it lands — a name or URL from the design as
  *  `text`, or a word of the editor's own as a `message` translated on render. */
-type LinkLabel = { icon: ComponentType<IconProps> } & ({ text: string } | { message: PlainMessageKey })
+type LinkLabel = { icon?: ComponentType<IconProps> } & ({ text: string } | { message: PlainMessageKey })
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -123,8 +116,8 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
               box,
               path: null,
               label: elsewhere
-                ? { icon: ArrowRightIcon, text: `${elsewhere.name}${page ? ` (${page.name})` : ''}` }
-                : { icon: ArrowRightIcon, message: 'panels.protoMissingFrame' },
+                ? { icon: FrameIcon, text: `${elsewhere.name}${page ? ` (${page.name})` : ''}` }
+                : { icon: FrameIcon, message: 'panels.protoMissingFrame' },
               picked: isPicked,
             })
           }
@@ -174,7 +167,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
                 data-proto-connector=""
               />
             )}
-            {link.label && (
+            {link.label?.icon && (
               <link.label.icon
                 x={link.box.x + link.box.width + 6 / zoom}
                 y={link.box.y + link.box.height / 2 - 5.5 / zoom}
@@ -184,7 +177,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
             )}
             {link.label && (
               <text
-                x={link.box.x + link.box.width + 20 / zoom}
+                x={link.box.x + link.box.width + (link.label.icon ? 20 : 6) / zoom}
                 y={link.box.y + link.box.height / 2}
                 dominantBaseline="middle"
                 fill="currentColor"
@@ -223,13 +216,13 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
 function describe(i: Interaction): LinkLabel | null {
   switch (i.action) {
     case 'back':
-      return { icon: ArrowLeftIcon, message: 'common.back' }
+      return { message: 'common.back' }
     case 'close-overlay':
       return { icon: XIcon, message: 'panels.protoCloseOverlay' }
     case 'scroll-to':
-      return { icon: ArrowDownIcon, text: i.target ?? '' }
+      return { icon: TargetIcon, text: i.target ?? '' }
     case 'url':
-      return { icon: ExportIcon, text: i.target ?? '' }
+      return { icon: WebIcon, text: i.target ?? '' }
     default:
       return null
   }

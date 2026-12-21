@@ -121,6 +121,6 @@ describe('the rules editor', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(host.querySelector('[data-testid="rules-preview"]')!.textContent).toContain('Variants: 2 → 0')
+    expect(host.querySelector('[data-testid="rules-preview"]')!.textContent).toContain('Variants: 2, now 0')
   })
 })

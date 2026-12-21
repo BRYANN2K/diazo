@@ -238,14 +238,19 @@
   --radius-card: var(--r-md);
   --radius-panel: var(--r-md);
   --radius-sheet: var(--r-lg);
-  /* The type scale, by role, on Abyss's four sizes: 11 (meta), 13 (the
-     chrome's voice), 15 (titles, ledes) and 36 (display). The role names
+  /* The type scale, by role, on Abyss's sizes: 11 (captions), 12 (the
+     editor's meta), 13 (the chrome's voice), 15 (titles, ledes) and 36
+     (display). The role names
      stay so screens keep their meaning; several now share a size. Line
      heights and tracking ride along, so one class sets all three. */
   --text-micro: 11px;
   --text-micro--line-height: 1.4;
   --text-caption: 11px;
   --text-caption--line-height: 1.45;
+  /* the editor chrome's meta line (a task card's agent and time, a frame's
+     name over the canvas, the zoom): one step over the caption, Geist sans */
+  --text-meta: 12px;
+  --text-meta--line-height: 1.4;
   --text-label: 13px;
   --text-label--line-height: 1.4;
   --text-label--letter-spacing: -0.005em;
@@ -848,6 +853,23 @@ body[data-panel-resizing] * {
 @keyframes modal-out {
   to {
     transform: scale(0.96);
+    opacity: 0;
+  }
+}
+
+/* Abyss dialogs (mockup 09): in on the Abyss curve from 6px below at .98,
+   out at 70% of that on the exit curve. The global reduced-motion rule turns
+   both into a short fade. */
+@keyframes dialog-in {
+  from {
+    transform: translateY(6px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    transform: translateY(4px) scale(0.98);
     opacity: 0;
   }
 }

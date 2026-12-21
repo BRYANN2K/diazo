@@ -4,19 +4,13 @@ import { formatCost, formatTokens, type AgentRunRecord, type UsageReport } from 
 import { api, errorMessage } from '../lib/api'
 import { timeAgo } from '../lib/time'
 import { useT } from '../lib/i18n'
+import { formatDuration } from '../lib/agentUi'
 import { ListHint, ListItem, ListMeta, ListRow, ListSection, ListSummary, ListTitle } from './ui/list'
 import { RunReplayModal } from './RunReplayModal'
 import { PanelBody } from './ui/panel'
 import { Button } from './ui/button'
-import { SyncIcon } from './ui/icons'
+import { ReloadIcon } from './ui/icons'
 import { modelNameForId } from '../../shared/agentRunner'
-
-function elapsed(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`
-}
 
 /** The Usage tab of the agents panel: what every resident run on this canvas
  *  consumed, totalled per model and listed per run, newest first. Read when
@@ -59,19 +53,20 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
       <ListSection>
         {t('usage.totalRuns', { count: total.runs })}
         <Button variant="ghost" size="sm" onClick={() => setNonce((n) => n + 1)} aria-label={t('usage.refresh')}>
-          <SyncIcon />
+          <ReloadIcon />
         </Button>
       </ListSection>
       <ListItem>
-        {/* the total rolls its changed digits (NumberRoll, 28px) as runs land */}
+        {/* the total rolls its changed digits (NumberRoll) as runs land, on the
+            editor chrome's 13px like every row of the Ask sheet */}
         <ListTitle>
           <span className="sr-only">{t('usage.totalCost', { cost: formatCost(total.costUsd) })}</span>
-          <NumberRoll size="lg" value={formatCost(total.costUsd)} aria-hidden />
+          <NumberRoll value={formatCost(total.costUsd)} aria-hidden />
         </ListTitle>
         <ListSummary>
           {t('usage.tokensInOut', { input: formatTokens(total.inputTokens), output: formatTokens(total.outputTokens) })}
           {' · '}
-          {t('usage.totalTime', { time: elapsed(total.durationMs) })}
+          {t('usage.totalTime', { time: formatDuration(total.durationMs) })}
         </ListSummary>
         {notes.length > 0 && <ListMeta>{notes.join(' · ')}</ListMeta>}
       </ListItem>
@@ -133,7 +128,7 @@ function RunRow({ run, onOpen }: { run: AgentRunRecord; onOpen: () => void }) {
             input: formatTokens(run.inputTokens + run.cacheReadTokens + run.cacheWriteTokens),
             output: formatTokens(run.outputTokens),
           }),
-          elapsed(run.endedAt - run.startedAt),
+          formatDuration(run.endedAt - run.startedAt),
           outcome,
           timeAgo(run.startedAt),
         ].join(' · ')}

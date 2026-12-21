@@ -49,15 +49,15 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 ## Typography
 
 - **Geist** (400 / 500 / 600) for the chrome and its headings (`--font-ui`, `--font-display`,
-  `--font-hero`), **Geist Mono** (400 / 500) for meta only: counts, timings, ids, sizes, key caps,
-  code, the jellyfish's ASCII (`--font-mono`). Self-hosted variable woff2 (latin + latin-ext) in
+  `--font-hero`), **Geist Mono** (400 / 500) for ids, sizes, key caps, code and the jellyfish's
+  ASCII (`--font-mono`); the editor's counts and timings are Geist with tabular numbers. Self-hosted variable woff2 (latin + latin-ext) in
   `src/assets/fonts` with their OFL licences; no Google Fonts request for the UI's own faces. Every
   stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
 - Rows and menu items stay 30px, chips 26px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`).
-- **The scale** has four sizes, 11 / 13 / 15 / 36. The `--text-*` role tokens resolve onto them
+- **The scale** has five sizes, 11 / 12 / 13 / 15 / 36. The `--text-*` role tokens resolve onto them
   (each carries its line height and tracking, so one class sets all three). `text-[Npx]` is for a
   one-off the scale cannot name.
 
@@ -65,6 +65,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   | -------------- | ---- | ----------------------------------------------------------- |
   | `text-micro`   | 11px | key caps, mono meta                                         |
   | `text-caption` | 11px | timestamps, counts, hints, badges, the line under a row     |
+  | `text-meta`    | 12px | the editor chrome's meta: task cards, frame names, the zoom |
   | `text-label`   | 13px | chrome labels, field labels, small buttons                  |
   | `text-body`    | 13px | the chrome's voice: rail rows, buttons, chips, menus, lists |
   | `text-copy`    | 13px | prose inside cards and dialogs (looser leading)             |
@@ -74,9 +75,13 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   | `text-display` | 36px | the display line, the home greeting                         |
 
 - **Weights**: 400 for text, 500 for labels, buttons, titles and the display line, 600 for badges.
-- Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px, and
-  nowhere else. No arrow icons in buttons or links (abyss.md, rule 4); chevrons for dropdowns and
-  trees only. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
+- Icons: Lucide via `src/components/ui/icons.tsx`, stroke 1.5 (`ICON_STROKE`), 14 / 16 / 20px (18px on the editor bar's tools), and
+  nowhere else. No arrows in the UI (abyss.md, rule 4): no arrow icon in a button or link, no
+  arrow character (`→`, `↗`, `->`…) in JSX or a catalogue string; chevrons for dropdowns, trees and
+  previous / next only. ESLint holds all of `src` to it (`no-restricted-imports` on every lucide
+  glyph with an arrowhead or an arrow stroke, download, upload, share, reply and sync included,
+  `no-restricted-syntax` on the characters), with
+  no exemption list; key symbols (`⌘ ⇧ ↵ ↑ ↓`) are not arrows. Tabs are icon + label; when a strip runs out of room (`useFitLevel`), the tabs not
   in view fold to their icon first (`PanelIconTab compact`), then the open one, each keeping its
   label as the accessible name and in a `Tooltip`. One glyph per destination: Community is `WebIcon`,
   Automations `WorkflowIcon`, Integrations `BlocksIcon`.
@@ -207,7 +212,9 @@ Each has a story.
   `Textarea variant="code"` is the dark HTML editor, `hero` the borderless 22 / 36px composer
   line of Home, whose type `heroTextClass` repeats for the ghost suggestion over it); `Switch` - an on/off that applies at once
   (brand track, `size` sm 26x16 / md 34x20); `Select` - one value from a short list
-  (`SelectTrigger` `size` sm 32px / md 36px, a ring control like `Input`; `value=""` shows the
+  (`SelectTrigger` `size` sm 32px / md 36px / auto, `variant` ring, a ring control like `Input`, or
+  quiet, the bare ink-2 label and chevron of a row's detail line, as Share sets its link access;
+  `value=""` shows the
   placeholder and no `SelectItem` may use the empty string, so a real "none" needs a sentinel);
   `SearchField` - the leading-glyph search
   (`ring` 30px pill, `bar` the palette's 48px top line; `size="header"` puts the ring on its own
@@ -216,12 +223,13 @@ Each has a story.
   `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a
   pill track filled to a round thumb, a dot per step, a native range input underneath.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
-  `SettingsCard` - one section of a settings pane (Settings, Workspace): a `Card` at the 1000px
-  settings width with the section spacing, any `tone`; `CardRow` - its labelled row, whose
+  `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 15px
+  title and a line of description, its rows on hairlines, separated from the next section by
+  space (`tone` is accepted and ignored); `CardRow` - its labelled row, whose
   `control` slot holds the field at one width (`controlWidth` md 280px, lg 420px) so a card's
   fields line up, full width on phones; `EmptyState` (`card` hero on a list page, `dashed` with an `illustration` row on a table page:
   title, description, one `action`), `Tile` (the cover-and-meta grid tile on Home, Community and
-  Admin: `tone` frosted/solid, `TileCover aspect="5/3|16/10|4/3"` the dotted well, `TileBody`,
+  Admin: `tone` frosted/solid, `TileCover aspect="5/3|16/10|4/3"` the well with Home's card shadow, `TileBody`,
   and `MetaLine`, which joins its parts with the quiet `·` and takes a separator-free `trailing`
   badge), `Callout`, `Note`, `Badge` (`tone` default/accent/outline/
   admin/banned, `brand` for the one highlighted option, `success` for a confirmed state; `shape`
@@ -256,14 +264,31 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   paper-deep fill): `size` xs 34x22 (table rows, menu items), sm 64x40 (list rows, the search
   palette, the export checklist), md 96px tall at its column's width (frame strips).
 - `Modal`, `Sheet`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Toast` - overlays.
+  Every dialog speaks one language (abyss.md, Dialogs; Share is the reference, mockup 09):
+  `glass-strong` over the blurred `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 15px
+  `ModalTitle` (its `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a
+  price, never an eyebrow pill), 13px `ModalLede` and body in ink-2, the round × in the corner after
+  the content in focus order, and `ModalActions` right-aligned with at most one blue
+  `variant="action"` button; Cancel and Close stay ghost or ring. It enters 6px up from .98 over
+  280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the blue action, or
+  ink for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same glass on its
+  side's two corners. The command palette is a `Modal` around `Command`: a 56px search line at
+  15px, ink-3 group captions, 32px rows and each chord as a `Kbd` (`CommandShortcut`).
   A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px;
   unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
   group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn
   for you), and `description` on an item or radio item for the caption sub-line under its label.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
+- `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
+  `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
+  (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 15px title
+  with the page's actions at the right edge (one `action` button at most), quiet text tabs for
+  panes (the lit one on the well), and one calm full-page state for not found, no access and
+  nothing yet: a still jellyfish, a 15px title, one sentence, one action (`PageStateScreen` adds
+  the wordmark when there is no rail, as for a canvas).
 - `AuthScreen` + `AuthCard` (`screen.tsx`) - every signed-out screen (sign-in, OAuth consent, the
-  desktop hand-offs, a missing canvas): the wordmark and a `DashTitle` on one card, with
+  desktop hand-offs): the wordmark and a `DashTitle` on one card, with
   `AuthCardText` for its prose and `align="center"` for a centred card. `InstallBlock` - an agent's
   one-click install in Connect AI (Codex, Claude Desktop, Cursor): `action`, a `status` line, an
   `error`, and the `manual` steps in a `Disclosure`.

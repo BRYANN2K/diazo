@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { TokenDiffEntry } from '../../shared/tokenSync'
 import { api, errorMessage } from '../lib/api'
 import { t as translate, useT } from '../lib/i18n'
-import { Modal, ModalActions, ModalEyebrow, ModalLede, ModalTitle } from './ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
 import { Checkbox } from './ui/checkbox'
@@ -140,7 +140,6 @@ export function TokenSyncModal({ canvasId, onClose }: { canvasId: string; onClos
 
   return (
     <Modal size="lg" onClose={onClose} aria-label={t('panels.tokenSyncTitle')}>
-      <ModalEyebrow>{t('panels.tokenSyncEyebrow')}</ModalEyebrow>
       <ModalTitle>{t('panels.tokenSyncTitle')}</ModalTitle>
       {!preview && !error && <ModalLede className="mt-4">{t('panels.tokenSyncReading')}</ModalLede>}
       {error && !preview && <p className="mt-4 text-copy text-danger">! {error}</p>}
@@ -173,7 +172,7 @@ export function TokenSyncModal({ canvasId, onClose }: { canvasId: string; onClos
               {t('common.back')}
             </Button>
             <Button
-              variant="primary"
+              variant="action"
               disabled={busy || !patch.patch}
               title={t('panels.tokenSyncWriteTitle')}
               onClick={() => void writePatch()}
@@ -192,9 +191,7 @@ export function TokenSyncModal({ canvasId, onClose }: { canvasId: string; onClos
             ))}
           </ul>
           <ModalActions>
-            <Button variant="primary" onClick={onClose}>
-              {t('common.close')}
-            </Button>
+            <Button onClick={onClose}>{t('common.close')}</Button>
           </ModalActions>
         </>
       )}
@@ -236,7 +233,7 @@ export function TokenSyncModal({ canvasId, onClose }: { canvasId: string; onClos
                 {t('panels.tokenSyncToRepo', { count: outgoing.length })}
               </Button>
             )}
-            <Button variant="primary" disabled={busy || picked.size === 0} onClick={() => void apply()}>
+            <Button variant="action" disabled={busy || picked.size === 0} onClick={() => void apply()}>
               {busy ? t('panels.tokenSyncApplying') : t('panels.tokenSyncApply', { count: picked.size })}
             </Button>
           </ModalActions>
@@ -246,9 +243,7 @@ export function TokenSyncModal({ canvasId, onClose }: { canvasId: string; onClos
         <>
           <ModalLede className="mt-4">{t('panels.tokenSyncApplied', { count: applied })}</ModalLede>
           <ModalActions>
-            <Button variant="primary" onClick={onClose}>
-              {t('common.close')}
-            </Button>
+            <Button onClick={onClose}>{t('common.close')}</Button>
           </ModalActions>
         </>
       )}

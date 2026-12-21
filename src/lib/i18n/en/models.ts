@@ -54,6 +54,12 @@ export const models = {
   effortHighBlurb: 'More thinking per turn — for layouts that have to be right',
   effortXhighBlurb: 'The most thinking, and the slowest and priciest turns',
   effortServerDefault: 'The server’s default',
+  effortLowHint: 'quick edits',
+  effortMediumHint: 'everyday work',
+  effortHighHint: 'careful layouts',
+  effortXhighHint: 'deepest, slowest',
+  effortMaxHint: 'everything it has',
+  effortDefaultHint: 'its own setting',
 
   /* ModelAccount */
   signInIncomplete: 'That sign-in did not complete',
@@ -65,7 +71,7 @@ export const models = {
   saveKey: 'Save key',
   deviceStep1Before: 'One-time setup: turn on ',
   deviceStep1Bold: 'device code authorization',
-  deviceStep1After: ' in ChatGPT → Settings → Security. (On a workspace account an admin has to allow it.)',
+  deviceStep1After: ' in ChatGPT, under Settings, then Security. (On a workspace account an admin has to allow it.)',
   deviceStep2Before: 'Open',
   deviceStep2After: 'and enter this code:',
   waitingApproval: 'Waiting for approval…',

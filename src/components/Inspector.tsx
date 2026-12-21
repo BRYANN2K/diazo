@@ -16,7 +16,7 @@ import { FrameCodeModal } from './FrameCodeModal'
 import { cn } from '@/lib/utils'
 import { Panel, PanelClose, PanelHeader, type PanelSurface } from './ui/panel'
 import { Collapsible, CollapsibleContent } from './ui/collapsible'
-import { CopyIcon, DownloadIcon, FrameIcon, LockIcon } from './ui/icons'
+import { CopyIcon, FrameIcon, LockIcon, SaveIcon } from './ui/icons'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
@@ -326,7 +326,7 @@ export function Inspector({
               title={t('inspector.exportImageTitle')}
               onClick={() => void downloadFrameExport(frame, exportSettings.format, exportSettings.scale)}
             >
-              <DownloadIcon className="size-3.5" />
+              <SaveIcon className="size-3.5" />
               {t('inspector.export')}
             </Button>
             <Button
@@ -390,7 +390,7 @@ export function Inspector({
                 title={t('inspector.exportHtmlTitle')}
                 onClick={() => downloadFrameHtml(frame, draft)}
               >
-                <DownloadIcon className="size-3.5" />
+                <SaveIcon className="size-3.5" />
                 {t('inspector.export')}
               </Button>
             </div>

@@ -78,9 +78,8 @@ import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
-import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
-import { ArrowLeftIcon, BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
-import { Badge } from '../components/ui/badge'
+import { PageStateScreen } from '../components/ui/page'
+import { BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
 import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
@@ -89,7 +88,7 @@ import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
 import { Textarea } from '../components/ui/textarea'
-import { Modal, ModalActions, ModalEyebrow, ModalLede, ModalTitle } from '../components/ui/modal'
+import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
 import { RULER_PX } from '../components/Rulers'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
@@ -100,8 +99,9 @@ import { NO_INSETS, type StageInsets } from '../lib/viewFit'
 import { usePanelLayout } from '../lib/panelLayout'
 
 /* The Abyss shell's geometry, in px from the window's edges (docs/design/abyss.md).
-   The canvas takes the whole window; over it float a quiet top line, the bar
-   at the bottom centre (with the agent's task cards or the Ask sheet just
+   The canvas takes the whole window; over it float two glass islands at the
+   top (the canvas and its page on the left, presence and Share on the right),
+   the bar at the bottom centre (with the agent's task cards or the Ask sheet just
    above it), and two summoned panels: Layers on the left when someone opens
    it, the Inspector on the right while a frame is selected. --chrome-left /
    --chrome-right mark where the open canvas begins and ends, for the find
@@ -118,14 +118,15 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
 }
 const LAYERS_W = 252
 const INSPECTOR_W = 272
-/* the top line on desktop; panels hang 8px under its controls' row */
-const TOP_H = 72
-const PANEL_TOP = 64
+/* the top line on desktop: two 40px islands 12px from the top; panels hang
+   8px under them */
+const TOP_H = 52
+const PANEL_TOP = 60
 /* the docked top line is a flat strip */
 const DOCKED_TOP_H = 56
-/* the bar: 60px tall, 24px off the bottom; what floats above it starts 12px higher */
-const BAR_BOTTOM = 24
-const BAR_H = 60
+/* the bar: 44px tall, 16px off the bottom; what floats above it starts 12px higher */
+const BAR_BOTTOM = 16
+const BAR_H = 44
 const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
 /* the narrowest stage docked panels squeeze it to, while their minimums allow */
 const DOCKED_STAGE_MIN = 320
@@ -360,6 +361,7 @@ export function CanvasPage({
   const updateReady = useStore((s) => s.updateReady)
   const limitWall = useStore((s) => s.limitWall)
   const canvasNotFound = useStore((s) => s.canvasNotFound)
+  const canvasForbidden = useStore((s) => s.canvasForbidden)
 
   /* keep the desktop shell's tab label in step with the live canvas name.
      The store's canvas briefly lags a navigation (the previous page's data
@@ -376,6 +378,7 @@ export function CanvasPage({
       useStore.getState().setCanvas(null)
       useStore.getState().setPresences([])
       useStore.getState().setCanvasNotFound(false)
+      useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
       clearHistory()
@@ -866,19 +869,35 @@ export function CanvasPage({
     setShowConnect(true)
   }
 
+  /* the canvas is there but not for this account: say so, with the way
+     back, rather than bouncing to Home without a word */
+  if (canvasForbidden) {
+    return (
+      <PageStateScreen
+        title={t('canvas.noAccessTitle')}
+        description={t('canvas.noAccessBody')}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+            {t('canvas.backToCanvases')}
+          </Button>
+        }
+      />
+    )
+  }
   /* the id in the URL isn't a canvas — a typo, a stale link, or one someone
      just deleted. Say so plainly rather than opening a canvas shell that
      can't load anything and never will. */
   if (canvasNotFound) {
     return (
-      <AuthScreen>
-        <AuthCard title={t('canvas.notFoundTitle')} align="center">
-          <AuthCardText>{t('canvas.notFoundBody', { id: canvasId })}</AuthCardText>
-          <Button className="self-center" onClick={() => navigate('/')}>
+      <PageStateScreen
+        title={t('canvas.notFoundTitle')}
+        description={t('canvas.notFoundBody', { id: canvasId })}
+        action={
+          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
-        </AuthCard>
-      </AuthScreen>
+        }
+      />
     )
   }
 
@@ -1042,7 +1061,7 @@ export function CanvasPage({
               draft's chip, or the Ask sheet */}
           <div
             data-bar-dock=""
-            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-3 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
+            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM }}
           >
             {askShown && (
@@ -1066,6 +1085,7 @@ export function CanvasPage({
               onDictate={dictate}
               menu={{
                 onConnectAi: readOnly ? undefined : openConnect,
+                onPresent: isMobile && playFrom ? () => setPresenting(playFrom) : undefined,
                 motionOpen,
                 onToggleMotion: guest || readOnly || isMobile ? undefined : () => setMotionOpen((open) => !open),
                 onPageSettings:
@@ -1482,15 +1502,9 @@ function ImportModal({
       <>
         {repoReview ? (
           <>
-            <div className="flex flex-col items-start justify-between gap-2.5 sm:flex-row sm:gap-6">
-              <div className="flex flex-col gap-[5px]">
-                <ModalEyebrow>{t('canvas.reviewBeforeImport')}</ModalEyebrow>
-                <ModalTitle>{t('canvas.repoTitle')}</ModalTitle>
-              </div>
-              <Badge shape="pill">
-                {repoReview.connection.repo}@{repoReview.connection.branch}
-              </Badge>
-            </div>
+            <ModalTitle context={`${repoReview.connection.repo}@${repoReview.connection.branch}`}>
+              {t('canvas.repoTitle')}
+            </ModalTitle>
             <ModalLede>
               {repoReview.manifest.framework
                 ? `${t('canvas.repoFramework', { framework: repoReview.manifest.framework })} `
@@ -1587,11 +1601,10 @@ function ImportModal({
                   setError(null)
                 }}
               >
-                <ArrowLeftIcon size={14} />
                 {t('common.back')}
               </Button>
               <Button
-                variant="primary"
+                variant="action"
                 disabled={!!busy || (!repoSelected.size && !extractSystem)}
                 onClick={importRepoScreens}
               >
@@ -1605,8 +1618,9 @@ function ImportModal({
           <>
             {source === null ? (
               <>
-                <DialogFamilyTabs active="import" />
-                <SourcePicker onPick={setSource} sources={importSources()} />
+                <SourcePicker onPick={setSource} sources={importSources()}>
+                  <DialogFamilyTabs active="import" />
+                </SourcePicker>
               </>
             ) : source === 'website' ? (
               <>
@@ -1644,20 +1658,13 @@ function ImportModal({
                     setWholeSite(next)
                     setError(null)
                   }}
-                  title={
-                    <>
-                      {t('canvas.wholeSiteTitle')}{' '}
-                      <em className="ml-[7px] rounded-full bg-paper-deep px-1.5 py-px text-micro font-medium not-italic text-ink-faint">
-                        {t('canvas.optional')}
-                      </em>
-                    </>
-                  }
+                  title={t('canvas.wholeSiteTitle')}
                   description={t('canvas.wholeSiteDescription')}
                 />
                 {error && <p className={errorNoteCls}>{error}</p>}
                 <ImportStepFooter note={t('canvas.websiteNote')} onBack={() => setSource(null)} backDisabled={!!busy}>
                   <Button
-                    variant="primary"
+                    variant="action"
                     disabled={!!busy || !url.trim()}
                     onClick={wholeSite ? discover : runSinglePage}
                   >
@@ -1693,13 +1700,7 @@ function ImportModal({
           </>
         ) : (
           <>
-            <div className="flex flex-col items-start justify-between gap-2.5 sm:flex-row sm:gap-6">
-              <div className="flex flex-col gap-[5px]">
-                <ModalEyebrow>{t('canvas.reviewBeforeImport')}</ModalEyebrow>
-                <ModalTitle>{t('canvas.choosePages')}</ModalTitle>
-              </div>
-              <Badge shape="pill">{new URL(discovery.siteUrl).hostname}</Badge>
-            </div>
+            <ModalTitle context={new URL(discovery.siteUrl).hostname}>{t('canvas.choosePages')}</ModalTitle>
             <ModalLede>{t('canvas.pagesFound', { count: discovery.pages.length })}</ModalLede>
             <SelectionBar
               className="mt-5"
@@ -1775,10 +1776,9 @@ function ImportModal({
                   setError(null)
                 }}
               >
-                <ArrowLeftIcon size={14} />
                 {t('common.back')}
               </Button>
-              <Button variant="primary" disabled={!!busy || !selectedCount} onClick={importSelected}>
+              <Button variant="action" disabled={!!busy || !selectedCount} onClick={importSelected}>
                 {busy === 'importing'
                   ? t('canvas.importingCount', { count: selectedCount })
                   : t('canvas.importPages', { count: selectedCount })}
@@ -1834,7 +1834,7 @@ function RenameSelfModal({ current, onClose }: { current: string; onClose: () =>
           <Button variant="ghost" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={busy || !clean || clean === current} onClick={save}>
+          <Button variant="action" disabled={busy || !clean || clean === current} onClick={save}>
             {busy ? t('canvas.saving') : t('canvas.saveName')}
           </Button>
         </ModalActions>
@@ -1976,7 +1976,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           />
         </Field>
         <Button
-          variant="primary"
+          variant="action"
           className="justify-center self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
@@ -2217,7 +2217,7 @@ function GithubSection({
           </div>
         )}
         {appEnabled && !pickerRepos && (
-          <Button variant="primary" className="justify-center self-start" disabled={!!busy} onClick={startInstall}>
+          <Button variant="action" className="justify-center self-start" disabled={!!busy} onClick={startInstall}>
             {busy === 'connecting' ? t('canvas.openingGithub') : t('canvas.connectGithub')}
           </Button>
         )}
@@ -2260,7 +2260,7 @@ function GithubSection({
               />
             </div>
             <Button
-              variant="primary"
+              variant="action"
               className="justify-center self-start"
               disabled={!!busy || !repo.trim() || !token.trim()}
               onClick={connectRepo}

@@ -7,7 +7,7 @@ import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { clientToWorld, dropComment, DRAG_THRESHOLD_PX } from '../lib/commentMove'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
-import { CheckIcon, CommentIcon, LinkIcon, SparkIcon, SyncIcon } from './ui/icons'
+import { CheckIcon, CommentIcon, LinkIcon, ReloadIcon, SparkIcon } from './ui/icons'
 import { IconButton } from './ui/icon-button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
@@ -360,7 +360,7 @@ export function CommentThread({
                       className="shrink-0 px-[9px] py-[3px] text-[11px]"
                       onClick={() => onRetry(c.id)}
                     >
-                      <SyncIcon size={12} />
+                      <ReloadIcon size={12} />
                       {t('stage.retry')}
                     </Button>
                   )}

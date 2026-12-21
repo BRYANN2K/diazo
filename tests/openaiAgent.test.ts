@@ -346,6 +346,21 @@ describe('Codex-backend SSE stream', () => {
     ])
   })
 
+  it('hands each text delta to the run as it streams', async () => {
+    const deltas: string[] = []
+    const body = await _internal.readEventStream(
+      sse([
+        'data: {"type":"response.output_text.delta","delta":"Hel"}\n',
+        'data: {"type":"response.output_text.delta","delta":"lo"}\n',
+        'data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"Hello"}]}}\n',
+        'data: {"type":"response.completed","response":{"status":"completed"}}\n',
+      ]),
+      (delta) => deltas.push(delta),
+    )
+    expect(deltas).toEqual(['Hel', 'lo'])
+    expect(fromResponse(body).content).toEqual([{ type: 'text', text: 'Hello' }])
+  })
+
   it('prefers the completed event own output when it has one (api.openai.com)', async () => {
     const body = await _internal.readEventStream(
       sse([

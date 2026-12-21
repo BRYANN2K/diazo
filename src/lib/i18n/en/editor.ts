@@ -27,6 +27,7 @@ export const editor = {
   canvasIdCaption: 'Canvas ID, for the MCP tools',
   agentActivity: 'Agent activity',
   memory: 'Memory',
+  versionHistoryReason: 'Select one frame to see its versions',
 
   /* agent tasks above the bar */
   tasksLabel: 'Agent tasks',
@@ -41,6 +42,11 @@ export const editor = {
   taskMore: { one: '{count} more', other: '{count} more' },
   taskMoreTitle: 'Open every task',
   taskWorking: '{name} is working',
+  /* a task's state in the Ask sheet's Recent tasks meta line */
+  taskStateWorking: 'working',
+  taskStateReview: 'needs review',
+  taskStateDone: 'done',
+  taskStateFailed: 'failed',
 
   /* Review Ink's bar */
   reviewBar: 'Review tools',

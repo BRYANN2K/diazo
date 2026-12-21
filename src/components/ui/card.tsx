@@ -30,53 +30,59 @@ function Card({ className, tone, shape, ...props }: React.ComponentProps<'div'> 
   return <div data-slot="card" className={cn(cardVariants({ tone, shape, className }))} {...props} />
 }
 
-/** A section of a settings pane (Settings, Workspace): a Card at the settings
- *  column's width, spaced from the section above it, clipping its rows to its
- *  corners. A component rather than a `Card` variant because this is page
- *  layout, not a look: it takes every `tone` (the danger zone is
- *  `<SettingsCard tone="flat">`), and `Card` itself stays free of outer margins. */
-function SettingsCard({ className, ...props }: React.ComponentProps<typeof Card>) {
+/* Inside a SettingsCard the card parts drop their box: the section is the
+   page's own column, its rows calm hairline rows (Abyss: sections separated
+   by space rather than boxes). A boxed Card elsewhere keeps its padding. */
+const SectionContext = React.createContext(false)
+
+/** A section of a settings pane (Settings, Workspace, Admin, Integrations): a
+ *  title, a line of why, then its rows, spaced from the section above it. It
+ *  draws no box; `tone="flat"` is kept for callers and draws nothing either,
+ *  and `tone="danger"` is the danger zone, a section whose title says so. */
+function SettingsCard({
+  className,
+  tone: _tone,
+  shape: _shape,
+  ...props
+}: Omit<React.ComponentProps<typeof Card>, 'tone'> & { tone?: VariantProps<typeof cardVariants>['tone'] | 'danger' }) {
   return (
-    <Card
-      data-slot="settings-card"
-      className={cn('mt-4 max-w-[1000px] overflow-hidden sm:mt-5', className)}
-      {...props}
-    />
+    <SectionContext.Provider value={true}>
+      <section
+        data-slot="settings-card"
+        className={cn('mt-10 min-w-0 max-w-[880px] first:mt-6 sm:mt-12 sm:first:mt-8', className)}
+        {...props}
+      />
+    </SectionContext.Provider>
   )
 }
 
 function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
+  const section = React.useContext(SectionContext)
   return (
     <div
       data-slot="card-header"
-      className={cn('border-b border-line-soft px-4 pb-[15px] pt-[17px] sm:px-[22px] sm:pb-4 sm:pt-[18px]', className)}
+      className={cn(
+        section ? 'pb-3' : 'border-b border-line-soft px-4 pb-[15px] pt-[17px] sm:px-[22px] sm:pb-4 sm:pt-[18px]',
+        className,
+      )}
       {...props}
     />
   )
 }
 
 function CardTitle({ className, ...props }: React.ComponentProps<'h2'>) {
-  return (
-    <h2
-      data-slot="card-title"
-      className={cn('text-lead font-medium tracking-[-0.01em] text-ink', className)}
-      {...props}
-    />
-  )
+  return <h2 data-slot="card-title" className={cn('text-heading font-medium text-ink', className)} {...props} />
 }
 
 function CardDescription({ className, ...props }: React.ComponentProps<'p'>) {
   return (
-    <p
-      data-slot="card-description"
-      className={cn('mt-1.5 max-w-[62em] text-body text-ink-soft', className)}
-      {...props}
-    />
+    <p data-slot="card-description" className={cn('mt-1 max-w-[62em] text-body text-ink-2', className)} {...props} />
   )
 }
 
 function CardBody({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="card-body" className={cn('px-4 py-4 sm:px-5', className)} {...props} />
+  const section = React.useContext(SectionContext)
+  return <div data-slot="card-body" className={cn(section ? 'py-3' : 'px-4 py-4 sm:px-5', className)} {...props} />
 }
 
 /* The field a row edits sits at a fixed width from sm up, so the fields of one
@@ -107,17 +113,20 @@ function CardRow({
   control?: React.ReactNode
   controlWidth?: keyof typeof cardControlWidths
 }) {
+  const section = React.useContext(SectionContext)
   return (
     <div
       data-slot="card-row"
       className={cn(
-        'flex flex-col items-stretch gap-2 border-b border-line-soft px-4 py-[15px] last:border-b-0 sm:flex-row sm:items-center sm:gap-[14px] sm:px-[22px] sm:py-[14px]',
+        section
+          ? 'flex min-h-[52px] flex-col items-stretch gap-2 border-t border-line-soft py-3 sm:flex-row sm:items-center sm:gap-[14px]'
+          : 'flex flex-col items-stretch gap-2 border-b border-line-soft px-4 py-[15px] last:border-b-0 sm:flex-row sm:items-center sm:gap-[14px] sm:px-[22px] sm:py-[14px]',
         className,
       )}
       {...props}
     >
       {label ? (
-        <span className="flex-none text-body font-medium text-ink-soft sm:w-[150px] sm:font-normal sm:text-ink-faint">
+        <span className="flex-none text-body font-medium text-ink-2 sm:w-[160px] sm:font-normal sm:text-ink-3">
           {label}
         </span>
       ) : null}

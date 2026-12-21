@@ -120,7 +120,7 @@ export const connect = {
   agentKeyCreateTitle: 'Create an agent key',
   agentKeyCreateBody:
     'Name it after the agent that will use it. Copy the key when it appears: it is shown only once, and you can revoke it there at any time.',
-  agentKeyOpen: 'Open Settings → Agent keys',
+  agentKeyOpen: 'Open Agent keys in Settings',
   agentKeySendTitle: 'Send it with every request',
   agentKeySendBody:
     'Add the server with your key as a bearer header, replacing dpk_… with it. n8n’s MCP Client node, Mastra’s MCPClient and most MCP SDKs take headers like this.',

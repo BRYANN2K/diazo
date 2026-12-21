@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-20
+Status: current, updated 2026-12-21
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -30,18 +30,26 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
-- **Abyss editor shell** — the canvas comes first: no side panel opens by default. One quiet top
-  line (the Diazo mark's menu with Home, Settings, help and shortcuts, the canvas name, the page
-  switcher, a Layers toggle, presence, Play, Share) and one glass bar at the bottom centre: Talk
-  and Ask, Select, Hand, Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo,
-  the vector path and zoom tools, Import, Export, Motion, find, history, canvas info, the agent
-  views). Talk is dictation through the browser's speech recognition (`useDictation`, hidden
+- **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two glass
+  islands at the top, so no chrome sits on a frame (left: the Diazo mark's menu with Home,
+  Settings, help and shortcuts, the canvas name, the page switcher, a Layers toggle; right:
+  presence, Play, Share) and one 44px glass bar at the bottom centre: Talk and Ask, Select, Hand,
+  Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
+  tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
+  info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk is dictation through the browser's speech recognition (`useDictation`, hidden
   where there is none) into Ask, the agent composer rising from the bar in place of the right
   chat panel. Agent tasks are glass cards above the bar (two, then "n more"); Layers is summoned
   (toggle or L) and the Inspector follows the selection, both as glass islands. Frame names carry
-  a status dot, with their tags on hover, selection or in review; the zoom level is quiet text in
-  the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
+  a status dot, with their tags on hover, selection or in review; the zoom level is a small glass
+  pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review, and each note sits beside its mark ([design/abyss.md](design/abyss.md)).
+- **Abyss dialogs** — every dialog, sheet and confirm shares one glass language: a 15px title with
+  quiet context after it, right-aligned actions with one blue action at most, the × last in focus
+  order. Share follows mockup 09 (invite line, people with their access, link access and workspace
+  as rows, the community gallery as a switch). The command palette has a big quiet search line and
+  key caps. Arrows are gone from the UI and ESLint keeps them out. Home's composer has a mic before
+  Create that dictates into the field where the browser has speech recognition
+  ([design/abyss.md, Dialogs](design/abyss.md#dialogs)).
 
 - **⌘F across every page** — a palette: This canvas (this page or all pages), Library or All as
   one segmented control, results in sections (canvas matches, then library items with their
@@ -197,6 +205,27 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Usage meter** — every model transport reports its tokens, each resident run lands in an
   `agent_runs` ledger with its time and cost (the provider's figure, else a per-model price
   table), and a Usage tab shows the totals per run and per model. Agents call `get_usage`.
+- **Runs and live events** — every card, chat ask, review sweep, duel side and automation step
+  is a run (`runs`, `run_events`, migration 0086) with a state machine in `shared/runs.ts`
+  (queued, running, needs_input, needs_review, done, failed, stopped), its model, effort, tokens
+  and cost, and an ordered event list: state changes, tool steps, frames touched, plans,
+  questions, usage, errors and the model's text streamed in ~100 ms deltas by every transport.
+  The canvas room sends `run` and `run:event`; `GET /api/runs/:id?after=` pages the events by
+  seq for a client that joins mid-run; Stop is its own state. `RunTimeline` shows it in Ask and
+  in a task card's row. See [runs.md](runs.md).
+- **Outside agents as runs** — an MCP agent's `set_status` lines open an `external` run (each
+  status a step, each frame it touches a `frame_touched`), ended by `set_status("")`, by Stop or
+  when its presence expires. With edit access it lists queued cards (`list_queued_cards`), claims
+  one atomically (`claim_card`, which returns the card's brief and keeps the resident off it) and
+  closes it with `finish_card`. Stop reaches it in its next tool result; a claimer silent for ten
+  minutes hands the card back to the queue as a new attempt. See
+  [runs.md, Outside agents](runs.md#outside-agents).
+- **Durable agent queue** — the resident's runs are leased by a runner (migration 0087: a
+  compare-and-set lease renewed every 15 s), capped at two executions and 20 minutes each by
+  default. A run whose runner stopped is queued again with `attempt + 1` and a note of what the
+  cut-off attempt did, twice at most, then fails; outside-agent claims survive a restart.
+  `/healthz` reports the runner. A separate worker process exists but is not ready to switch on.
+  See [runs.md, The queue](runs.md#the-queue).
 - **Run replay** — every frame version and activity line a resident run writes carries its run
   id: open a run from the Usage tab to see its timeline and each frame before and after, then roll
   the whole run back in one undo step (frames edited since need a confirmation).

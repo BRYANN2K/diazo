@@ -57,6 +57,12 @@ export const models: Catalog['models'] = {
   effortHighBlurb: 'Mais raciocínio por turno — para layouts que precisam ficar certos',
   effortXhighBlurb: 'O máximo de raciocínio, com os turnos mais lentos e caros',
   effortServerDefault: 'O padrão do servidor',
+  effortLowHint: 'edições rápidas',
+  effortMediumHint: 'trabalho do dia a dia',
+  effortHighHint: 'layouts cuidadosos',
+  effortXhighHint: 'mais profundo, mais lento',
+  effortMaxHint: 'tudo o que tem',
+  effortDefaultHint: 'a configuração dela',
 
   /* ModelAccount */
   signInIncomplete: 'Esse login não foi concluído',
@@ -70,7 +76,7 @@ export const models: Catalog['models'] = {
   deviceStep1Before: 'Configuração única: ative a ',
   deviceStep1Bold: 'autorização por código de dispositivo',
   deviceStep1After:
-    ' no ChatGPT → Configurações → Segurança. (Em uma conta de workspace, um administrador precisa permitir.)',
+    ' no ChatGPT, em Configurações, depois Segurança. (Em uma conta de workspace, um administrador precisa permitir.)',
   deviceStep2Before: 'Abra',
   deviceStep2After: 'e digite este código:',
   waitingApproval: 'Aguardando aprovação…',

@@ -164,7 +164,7 @@ export function NewLibraryModal({ onClose, onPath }: { onClose: () => void; onPa
         <Button onClick={() => setEmpty(false)}>{t('library.back')}</Button>
         <ModalSpacer />
         <Button onClick={onClose}>{t('library.cancel')}</Button>
-        <Button variant="primary" disabled={!name.trim() || busy} onClick={() => void create()}>
+        <Button variant="action" disabled={!name.trim() || busy} onClick={() => void create()}>
           {busy ? t('library.newCreating') : t('library.newCreate')}
         </Button>
       </ModalActions>

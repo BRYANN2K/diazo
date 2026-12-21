@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@/components/ui/button'
-import { PlusIcon, SearchIcon, UploadIcon } from '@/components/ui/icons'
+import { AddFileIcon, PlusIcon, SearchIcon } from '@/components/ui/icons'
 
 const meta = {
   title: 'Primitives/Button',
@@ -42,13 +42,13 @@ export const Variants: Story = {
         <PlusIcon width={15} height={15} strokeWidth={1.75} /> New canvas
       </Button>
       <Button>
-        <UploadIcon width={15} height={15} /> Import
+        <AddFileIcon width={15} height={15} /> Import
       </Button>
       <Button variant="ghost">Manage</Button>
       <Button variant="agent">Ask Diazo</Button>
       <Button variant="danger">Disconnect</Button>
       <Button variant="bare">Cancel</Button>
-      <Button variant="link">Codex &amp; other clients →</Button>
+      <Button variant="link">Codex &amp; other clients</Button>
       <Button variant="danger-solid">Retry</Button>
       <Button variant="solid" size="sm">
         Copy
@@ -101,7 +101,7 @@ export const InlineActions: Story = {
         </span>
       </div>
       <Button variant="link" size="inline" className="self-start text-accent-ink">
-        Codex &amp; other clients →
+        Codex &amp; other clients
       </Button>
     </div>
   ),
@@ -130,7 +130,7 @@ export const HeaderActions: Story = {
   render: () => (
     <div className="flex items-center gap-2">
       <Button className="h-8 gap-[7px] rounded-control pl-2.5 pr-3 text-body">
-        <UploadIcon width={15} height={15} className="text-ink-soft" /> Import
+        <AddFileIcon width={15} height={15} className="text-ink-soft" /> Import
       </Button>
       <Button variant="primary" className="h-8 gap-[7px] rounded-control pl-2.5 pr-3 text-body">
         <PlusIcon width={15} height={15} strokeWidth={1.75} /> New canvas

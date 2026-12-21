@@ -239,7 +239,8 @@ function toMessages(
   return out
 }
 
-function toTools(tools: Anthropic.Tool[]): unknown[] {
+/** The resident's tools as Chat Completions takes them. Exported for tests. */
+export function toTools(tools: Anthropic.Tool[]): unknown[] {
   return tools.map((tool) => ({
     type: 'function',
     function: { name: tool.name, description: tool.description ?? '', parameters: tool.input_schema },
@@ -321,9 +322,16 @@ function fromCompletion(body: CompletionBody, label: string, model = ''): TurnRe
 
 export async function runChatCompletionsTurn(config: ChatCompletionsConfig, req: TurnRequest): Promise<TurnResult> {
   const send = config.fetch ?? fetch
+  /* the built-in providers stream when the run follows the text live; a
+     custom provider's endpoint may not, so it answers in one piece */
+  const streaming = Boolean(req.onText) && !config.fetch
   const res = await send(config.url, {
     method: 'POST',
-    headers: { ...config.headers, 'Content-Type': 'application/json' },
+    headers: {
+      ...config.headers,
+      'Content-Type': 'application/json',
+      ...(streaming ? { Accept: 'text/event-stream' } : {}),
+    },
     body: JSON.stringify({
       model: config.model,
       messages: toMessages(req.system, req.messages, config.vision, config.echoReasoning),
@@ -331,12 +339,113 @@ export async function runChatCompletionsTurn(config: ChatCompletionsConfig, req:
       tool_choice: 'auto',
       [config.tokenParam ?? 'max_tokens']: req.maxTokens,
       ...(config.usageAccounting ? { usage: { include: true } } : {}),
+      ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),
     ...(req.signal ? { signal: req.signal } : {}),
   })
   if (!res.ok) throw await responseError(res, config.label)
-  return fromCompletion((await res.json()) as CompletionBody, config.label, config.model)
+  const body = streaming ? await readCompletionStream(res, req.onText) : ((await res.json()) as CompletionBody)
+  return fromCompletion(body, config.label, config.model)
+}
+
+interface CompletionChunk {
+  model?: string
+  usage?: unknown
+  error?: { message?: string } | null
+  choices?: {
+    finish_reason?: string | null
+    /* Kimi reports the usage on the last choice rather than the chunk */
+    usage?: unknown
+    delta?: {
+      content?: string | null
+      reasoning_content?: string | null
+      refusal?: string | null
+      tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[]
+    }
+  }[]
+}
+
+/**
+ * A streamed Chat Completions answer, put back together into the body the
+ * one-shot request returns: text and reasoning joined, each tool call's
+ * argument fragments joined by index. Text goes to `onText` as it arrives.
+ */
+export async function readCompletionStream(res: Response, onText?: (delta: string) => void): Promise<CompletionBody> {
+  if (!res.body) throw new Error('The model returned no response body')
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let content = ''
+  let reasoning = ''
+  let refusal = ''
+  let finish: string | undefined
+  let model: string | undefined
+  let usage: unknown
+  let error: { message?: string } | undefined
+  const calls = new Map<number, { id?: string; name: string; args: string }>()
+  const take = (chunk: CompletionChunk) => {
+    if (chunk.error?.message) error = chunk.error
+    if (chunk.model) model = chunk.model
+    if (chunk.usage) usage = chunk.usage
+    const choice = chunk.choices?.[0]
+    if (!choice) return
+    if (choice.usage) usage = choice.usage
+    if (choice.finish_reason) finish = choice.finish_reason
+    const delta = choice.delta
+    if (!delta) return
+    if (delta.content) {
+      content += delta.content
+      onText?.(delta.content)
+    }
+    if (delta.reasoning_content) reasoning += delta.reasoning_content
+    if (delta.refusal) refusal += delta.refusal
+    for (const call of delta.tool_calls ?? []) {
+      const at = call.index ?? calls.size
+      const held = calls.get(at) ?? { name: '', args: '' }
+      if (call.id) held.id = call.id
+      if (call.function?.name) held.name += call.function.name
+      if (call.function?.arguments) held.args += call.function.arguments
+      calls.set(at, held)
+    }
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let cut = buffer.indexOf('\n')
+    for (; cut >= 0; cut = buffer.indexOf('\n')) {
+      const line = buffer.slice(0, cut).trim()
+      buffer = buffer.slice(cut + 1)
+      if (!line.startsWith('data:')) continue
+      const payload = line.slice(5).trim()
+      if (!payload || payload === '[DONE]') continue
+      try {
+        take(JSON.parse(payload) as CompletionChunk)
+      } catch {
+        /* a keep-alive or a malformed line carries nothing we need */
+      }
+    }
+  }
+  const toolCalls = [...calls.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, call]) => ({ ...(call.id ? { id: call.id } : {}), function: { name: call.name, arguments: call.args } }))
+  return {
+    ...(model ? { model } : {}),
+    ...(usage ? { usage } : {}),
+    ...(error ? { error } : {}),
+    choices: [
+      {
+        ...(finish ? { finish_reason: finish } : {}),
+        message: {
+          content: content || null,
+          ...(reasoning ? { reasoning_content: reasoning } : {}),
+          ...(refusal ? { refusal } : {}),
+          ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+        },
+      },
+    ],
+  }
 }
 
 /* exported for tests */
-export const _internal = { toMessages, toTools, fromCompletion }
+export const _internal = { toMessages, toTools, fromCompletion, readCompletionStream }

@@ -10,7 +10,10 @@ import { modalVariants, overlayCls } from './modal'
    styled, it says what will happen in the app's own voice, and — the part
    window.confirm cannot do — it names its action ("Delete guide") instead of
    an anonymous OK. Radix gives it the alertdialog role, focus on the safe
-   action, and Escape/outside-click that both mean cancel. */
+   action, and Escape/outside-click that both mean cancel. It wears the
+   dialog's glass (modalVariants); the confirm is the one blue action, or the
+   ink button when it destroys something (Abyss: delete is ink plus a
+   confirm, red is for failures). */
 function ConfirmDialog({
   open,
   onOpenChange,
@@ -39,18 +42,18 @@ function ConfirmDialog({
           data-slot="confirm-dialog"
           className={cn(modalVariants({ size: 'sm' }), 'z-[80]')}
         >
-          <AlertDialogPrimitive.Title className="text-lead font-medium leading-5">{title}</AlertDialogPrimitive.Title>
+          <AlertDialogPrimitive.Title className="text-heading font-medium text-ink">{title}</AlertDialogPrimitive.Title>
           {description ? (
-            <AlertDialogPrimitive.Description className="mt-1 text-copy leading-[22px] text-ink-soft">
+            <AlertDialogPrimitive.Description className="mt-1.5 text-copy text-ink-2">
               {description}
             </AlertDialogPrimitive.Description>
           ) : null}
-          <div className="mt-6 flex flex-wrap justify-end gap-2.5 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center">
+          <div className="mt-6 flex flex-wrap justify-end gap-2 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center">
             <AlertDialogPrimitive.Cancel asChild>
               <Button variant="ghost">{cancelLabel ?? t('common.cancel')}</Button>
             </AlertDialogPrimitive.Cancel>
             <AlertDialogPrimitive.Action asChild>
-              <Button variant={destructive ? 'danger-solid' : 'primary'} onClick={onConfirm}>
+              <Button variant={destructive ? 'primary' : 'action'} onClick={onConfirm}>
                 {confirmLabel ?? t('ui.confirm')}
               </Button>
             </AlertDialogPrimitive.Action>

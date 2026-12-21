@@ -66,7 +66,16 @@ import { elementIdSelector } from '../../shared/elementId'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Tooltip } from './ui/tooltip'
-import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, GithubIcon, LockIcon, SyncIcon, SparkIcon } from './ui/icons'
+import {
+  CodeIcon,
+  CommentIcon,
+  EditIcon,
+  EyeClosedIcon,
+  GithubIcon,
+  LockIcon,
+  RadioTowerIcon,
+  SparkIcon,
+} from './ui/icons'
 import { isSyncedFrame } from '../lib/sync'
 import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
@@ -2070,7 +2079,7 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
+              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta text-ink-3 group-data-[selected]:text-signal"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2092,7 +2101,7 @@ export const FrameView = memo(function FrameView({
               {isSyncedFrame(frame.html) && (
                 <Tooltip label={t('stage.syncedTip')} side="top" align="start">
                   <span className="flex shrink-0 items-center text-brand">
-                    <SyncIcon width={11} height={11} />
+                    <RadioTowerIcon width={11} height={11} />
                   </span>
                 </Tooltip>
               )}
@@ -2124,7 +2133,7 @@ export const FrameView = memo(function FrameView({
               {stream && (
                 <span
                   data-frame-drafting=""
-                  className="shrink-0 font-mono text-caption text-life @max-[180px]/title:hidden"
+                  className="shrink-0 text-meta text-life tabular-nums @max-[180px]/title:hidden"
                   title={t('stage.isDesigning', { name: stream.name })}
                 >
                   {draftStep ? `${t('editor.frameDrafting')} · ${draftStep}` : t('editor.frameDrafting')}

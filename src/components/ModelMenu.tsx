@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
+import { ChevronRightIcon } from './ui/icons'
 import { SearchField } from './ui/search-field'
 
 /* the radio id standing for "no effort sent" */
@@ -368,11 +368,11 @@ function ModelMenuList({
 
 /**
  * The effort pill's own popover: the connection's effort levels as a radio
- * list, each named and blurred in the active language, plus a "Default" row
- * when the connection has no effort of its own (nothing is sent and it runs
- * its own setting, which `onEffort(undefined)` reports). The Faster/Smarter
- * caption under the list says which way the scale runs. Renders nothing where
- * the picked connection has no dial.
+ * list, one 30px line each ("Low — quick edits") with the check at its end,
+ * plus a "Default" row when the connection has no effort of its own (nothing
+ * is sent and it runs its own setting, which `onEffort(undefined)` reports).
+ * The rows run from fastest to most thorough, so their words say which way
+ * the scale goes. Renders nothing where the picked connection has no dial.
  */
 export function EffortMenu({
   runner,
@@ -410,25 +410,27 @@ export function EffortMenu({
           onValueChange={(id) => onEffort(id === DEFAULT_EFFORT ? undefined : id)}
         >
           {withDefault && (
-            <DropdownMenuRadioItem value={DEFAULT_EFFORT} description={t('panels.modelEffortDefaultBlurb')}>
-              {t('panels.modelEffortDefault')}
+            <DropdownMenuRadioItem value={DEFAULT_EFFORT}>
+              <EffortRowText name={t('panels.modelEffortDefault')} hint={t('models.effortDefaultHint')} />
             </DropdownMenuRadioItem>
           )}
           {effortOptions(runner.provider, efforts, t).map((o) => (
-            <DropdownMenuRadioItem key={o.id} value={o.id} description={o.blurb}>
-              {o.name}
+            <DropdownMenuRadioItem key={o.id} value={o.id}>
+              <EffortRowText name={o.name} hint={o.hint} />
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-caption text-ink-faint">
-          <span>{t('panels.effortFaster')}</span>
-          <span aria-hidden className="flex items-center">
-            <ChevronLeftIcon width={12} height={12} />
-            <ChevronRightIcon width={12} height={12} />
-          </span>
-          <span>{t('panels.effortSmarter')}</span>
-        </div>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** An effort row's one line: the level, then its few words in the quiet ink. */
+function EffortRowText({ name, hint }: { name: string; hint?: string }) {
+  return (
+    <span data-slot="dropdown-menu-item-text" className="flex min-w-0 flex-1 gap-1">
+      <span className="flex-none">{name}</span>
+      {hint && <span className="min-w-0 truncate text-ink-3">— {hint}</span>}
+    </span>
   )
 }
