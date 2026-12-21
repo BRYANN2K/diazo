@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import {
+  agentPreferences,
   frameDevTasks,
   linearOAuthStates,
   liveActivities,
@@ -43,5 +44,6 @@ export async function purgeUserData(userId: string): Promise<{ deletedCanvases: 
   for (const workspaceId of workspaceIdsFor(userId)) await leaveWorkspace(workspaceId, userId)
   await db.delete(liveActivities).where(eq(liveActivities.userId, userId))
   await db.delete(liveActivityStarters).where(eq(liveActivityStarters.userId, userId))
+  await db.delete(agentPreferences).where(eq(agentPreferences.userId, userId))
   return { deletedCanvases }
 }

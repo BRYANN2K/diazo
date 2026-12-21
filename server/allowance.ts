@@ -124,7 +124,17 @@ export async function consumeResidentTask(userId: string): Promise<Allowance & {
  *  closed or its frame vanished between metering and the write. Only a
  *  metered spend (not a byo-model pass) is returned, never below zero. */
 export async function refundResidentTask(gate: Allowance & { ok: boolean }, userId: string): Promise<void> {
-  if (!gate.ok || gate.byoModel) return
+  if (heldTask(gate, userId)) await giveBackResidentTask(userId)
+}
+
+/** The account whose free task a new card holds, when the gate metered one:
+ *  kept on the card (AgentTask.heldTask) until the resident starts it. */
+export function heldTask(gate: Allowance & { ok: boolean }, userId: string): string | undefined {
+  return gate.ok && !gate.byoModel ? userId : undefined
+}
+
+/** Give back one metered task: its card will not run on the resident. */
+export async function giveBackResidentTask(userId: string): Promise<void> {
   await db
     .update(residentUsage)
     .set({ used: sql`greatest(${residentUsage.used} - 1, 0)`, updatedAt: Date.now() })

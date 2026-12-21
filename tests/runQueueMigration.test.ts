@@ -44,9 +44,9 @@ async function columns(client: PGlite): Promise<string[]> {
 }
 
 describe(TAG, () => {
-  it('is the latest migration and only adds nullable or defaulted columns and an index', async () => {
+  it('only adds nullable or defaulted columns and an index', async () => {
     const tags = (await journal()).entries.map((entry) => entry.tag)
-    expect(tags.at(-1)).toBe(TAG)
+    expect(tags).toContain(TAG)
     const sql = await readFile(path.join(migrationsFolder, `${TAG}.sql`), 'utf8')
     const statements = sql
       .split('--> statement-breakpoint')

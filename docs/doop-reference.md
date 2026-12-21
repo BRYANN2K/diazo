@@ -506,7 +506,7 @@ own agent over MCP.
 | `RESIDENT_TASK_LIMIT`           | `0`                         | Free Doop Agent tasks per account; `0` means a connected account from the first task |
 | `DOOP_AGENT_MODEL`              | `claude-opus-5`             | Model for the Doop Agent on the server's Anthropic key                               |
 | `DOOP_AGENT_OPENAI_MODEL`       | `gpt-5.6-terra`             | Default tier on a user's account; each user can pick another in Settings             |
-| `DOOP_AGENT_OPENAI_EFFORT`      | `medium`                    | Default reasoning effort on a user's OpenAI account; each user can pick low–xhigh    |
+| `DOOP_AGENT_OPENAI_EFFORT`      | `medium`                    | Default effort on a user's OpenAI account until they pick one ([effort](effort.md))  |
 | `DOOP_AGENT_OPENROUTER_MODEL`   | `moonshotai/kimi-k2.6`      | Default model on a connected OpenRouter key                                          |
 | `DOOP_AGENT_GEMINI_MODEL`       | `gemini-3.7-flash`          | Default model on a connected Gemini key                                              |
 | `DOOP_AGENT_DEEPSEEK_MODEL`     | `deepseek-flash`            | Default model on a connected DeepSeek key                                            |
@@ -903,8 +903,8 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `set_prototype_start`    | Choose the frame a page's clickable prototype starts on                                                                                        |
 | **Collaboration**        |                                                                                                                                                |
 | `get_feedback`           | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                                           |
-| `list_queued_cards`      | The board cards no agent has taken yet, oldest first: run id, request, who asked, attachments, scope                                           |
-| `claim_card`             | Take a queued card (edit access): the resident leaves it alone, the result is its full brief                                                   |
+| `list_queued_cards`      | The board cards no agent has taken yet, those left for you first, then oldest first: run id, request, who asked, who it is left for            |
+| `claim_card`             | Take a queued card (edit access) not left for another agent: the resident leaves it alone, the result is its full brief                        |
 | `finish_card`            | Close a claimed card, done (with a summary) or failed (with the reason)                                                                        |
 | `get_comments`           | Read element and canvas comments with their replies, optionally filtered by frame or resolution state, no claiming                             |
 | `reply_to_comment`       | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                        |

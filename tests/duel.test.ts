@@ -100,6 +100,25 @@ describe('startDuel', () => {
     for (const entry of duel.entries) expect(cards.find((c) => c.id === entry.cardId)?.runner).toEqual(entry.runner)
   })
 
+  it('gives every pick the same effort: the one asked for, else the first a pick names, else Medium', async () => {
+    store.init([structuredClone(CANVAS)])
+    vi.spyOn(duelDeps, 'insert').mockResolvedValue()
+    const start = async (efforts: (string | undefined)[], effort?: string) => {
+      const picks = [gpt, claude].map((pick, i) => ({ ...pick, ...(efforts[i] ? { effort: efforts[i] } : {}) }))
+      const duel = await startDuel({ canvasId: 'c1', brief: 'Hero', picks, effort, actor: human, userId: 'u1' })
+      return duel.entries.map((entry) => entry.runner.effort)
+    }
+    expect(await start([undefined, undefined])).toEqual(['medium', 'medium'])
+    expect(await start([undefined, 'high'])).toEqual(['high', 'high'])
+    expect(await start(['low', 'xhigh'])).toEqual(['low', 'low'])
+    expect(await start(['low', 'high'], 'max')).toEqual(['max', 'max'])
+    /* one model against itself is no duel once both think as hard */
+    const twice = [gpt, { ...gpt, effort: 'max' }]
+    await expect(
+      startDuel({ canvasId: 'c1', brief: 'Hero', picks: twice, actor: human, userId: 'u1' }),
+    ).rejects.toThrow('they all run at the same effort')
+  })
+
   it('refuses a request that is no duel before touching the canvas', async () => {
     store.init([structuredClone(CANVAS)])
     await expect(

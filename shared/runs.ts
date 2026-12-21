@@ -13,6 +13,7 @@
  */
 
 import { roleByAgentName } from './agents.ts'
+import type { CardRoute } from './cardRoute.ts'
 
 export const RUN_KINDS = ['chat', 'task', 'review', 'duel', 'automation', 'external'] as const
 export type RunKind = (typeof RUN_KINDS)[number]
@@ -80,6 +81,8 @@ export interface Run {
   chatMessageId?: string
   /** the usage ledger row of its latest execution (agent_runs.id) */
   agentRunId?: string
+  /** its card is left for an outside agent (shared/cardRoute.ts) */
+  route?: CardRoute
 }
 
 /* ---- events ---- */
@@ -323,7 +326,9 @@ export function toRunEffort(level: string | undefined): RunEffort | undefined {
 /**
  * The provider level for a notch, out of the levels the connection offers:
  * the notch's own level when offered, else the closest one below it, else the
- * lowest offered. Max is the highest level offered.
+ * lowest offered. Max is the highest level offered. A missing Medium is High
+ * where there is one: the providers with only Low, High and Max (DeepSeek,
+ * Kimi) say themselves that Medium means High.
  */
 export function fromRunEffort(effort: RunEffort, offered: readonly string[]): string | undefined {
   if (offered.length === 0) return undefined
@@ -336,6 +341,10 @@ export function fromRunEffort(effort: RunEffort, offered: readonly string[]): st
   const exact = ranked.filter((r) => r.rank === want)
   /* `low` and `minimal` are both Low: the one named `low` wins */
   if (exact.length) return (exact.find((r) => r.level === effort) ?? exact[0])!.level
+  if (effort === 'medium') {
+    const high = ranked.find((r) => r.level === 'high')
+    if (high) return high.level
+  }
   const below = ranked.filter((r) => r.rank < want)
   return (below.at(-1) ?? ranked[0])!.level
 }

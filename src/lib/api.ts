@@ -1,5 +1,6 @@
 import type { CanvasSkill } from '../../shared/skills'
-import type { Run, RunPage } from '../../shared/runs'
+import type { Run, RunEffort, RunPage } from '../../shared/runs'
+import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/modelPreferences'
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
@@ -18,6 +19,8 @@ import type { TokenDiff } from '../../shared/tokenSync'
 import type { PatchSummary } from '../../shared/patch'
 import type { FrameCodeInput, FrameCodePreview } from '../../shared/frameCode'
 import type { ImageDescriptionMode, ImageDescriptionPreference } from '../../shared/imageDescriptions'
+import type { CardRouteChoice } from '../../shared/cardRoute'
+import type { RunListPage, RunListQuery } from '../../shared/runList'
 import type { AgentRunners, LocalRunnerProvider, RunnerPick, RunnerProvider } from '../../shared/agentRunner'
 import type { CanvasFindResult } from '../../shared/canvasFind'
 import type {
@@ -606,10 +609,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ url }),
     }),
-  startDuel: (canvasId: string, brief: string, picks: RunnerPick[], pageId?: string) =>
+  /** `effort` is the one notch every pick runs at; without it, the first a
+   *  pick names, else Medium */
+  startDuel: (canvasId: string, brief: string, picks: RunnerPick[], pageId?: string, effort?: RunEffort) =>
     req<ModelDuel>(`/api/canvases/${canvasId}/duels`, {
       method: 'POST',
-      body: JSON.stringify({ brief, picks, pageId }),
+      body: JSON.stringify({ brief, picks, pageId, effort }),
     }),
   pickDuel: (canvasId: string, duelId: string, frameId: string) =>
     req<DuelView>(`/api/canvases/${canvasId}/duels/${duelId}/pick`, {
@@ -961,8 +966,16 @@ export const api = {
       body: JSON.stringify({ urls }),
     }),
   agentAllowance: () => req<Allowance>('/api/agent-allowance'),
-  /** the connections the composer may send a task to */
+  /** the model menu: the person's favourites and last pick, and the
+   *  connections the composer may send a task to with their models */
   agentRunners: () => req<AgentRunners>('/api/agent-runners'),
+  /** the person's starred models and last pick, on every browser of theirs */
+  modelPreferences: () => req<ModelPreferences>('/api/agent-preferences'),
+  /** the whole list, in order: starring, unstarring and moving are one call */
+  saveFavoriteModels: (favorites: FavoriteModel[]) =>
+    req<ModelPreferences>('/api/agent-preferences/favorites', { method: 'PUT', body: JSON.stringify({ favorites }) }),
+  saveLastPick: (pick: LastPick) =>
+    req<ModelPreferences>('/api/agent-preferences/last-pick', { method: 'PUT', body: JSON.stringify({ pick }) }),
   /** which connection comments, @mentions and automations run on */
   setDefaultRunner: (provider: RunnerProvider) =>
     req<ModelAccounts>('/api/agent-runners/default', { method: 'PUT', body: JSON.stringify({ provider }) }),
@@ -1035,10 +1048,18 @@ export const api = {
     attachments?: string[],
     scope?: CardScope,
     runner?: RunnerPick,
+    route?: CardRouteChoice,
   ) =>
     req(`/api/canvases/${canvasId}/cards`, {
       method: 'POST',
-      body: JSON.stringify({ title, agents, attachments, scope, runner }),
+      body: JSON.stringify({ title, agents, attachments, scope, runner, route }),
+    }),
+  /** Who takes a waiting card: anyone, or an outside agent, optionally one by
+   *  name. A 409 when an agent took it meanwhile. */
+  setCardRoute: (canvasId: string, cardId: string, route: CardRouteChoice) =>
+    req<AgentTask>(`/api/canvases/${canvasId}/cards/${cardId}/route`, {
+      method: 'PATCH',
+      body: JSON.stringify(route),
     }),
   completeCard: (canvasId: string, cardId: string) =>
     req(`/api/canvases/${canvasId}/cards/${cardId}/done`, { method: 'POST' }),
@@ -1255,6 +1276,12 @@ export const api = {
   stopChatAsk: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/stop`, { method: 'POST' }),
   /* runs (shared/runs.ts): a card or an ask with its events, paged by seq */
   listCanvasRuns: (canvasId: string) => req<Run[]>(`/api/canvases/${canvasId}/runs`),
+  /** the runs list a page at a time: filters, counts, totals, places in line */
+  listRunPage: (canvasId: string, query: RunListQuery = {}) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value))
+    return req<RunListPage>(`/api/canvases/${canvasId}/run-list?${params}`)
+  },
   getRun: (runId: string, after = 0) => req<RunPage>(`/api/runs/${encodeURIComponent(runId)}?after=${after}`),
   stopRun: (runId: string) => req<Run>(`/api/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' }),
   /* the reference library: the canvases the chat agent builds plans from */

@@ -166,6 +166,9 @@ function cardForAgent(canvas: Canvas, card: AgentTask, run: Run) {
     asked_by: card.queuedBy ?? null,
     asked_at: new Date(card.startedAt).toISOString(),
     attempt: run.attempt,
+    /* who may take it: an outside card is left for an agent like the caller,
+       or for the one it names */
+    left_for: card.route ? (card.route.agent ?? 'any outside agent') : null,
     attachments: (card.attachments ?? []).map((id) => ({ frame_id: id, name: frameName(id) })),
     scope: card.scope
       ? {
@@ -1029,7 +1032,7 @@ export function buildMcpServer(
     {
       title: 'List queued board cards',
       description:
-        'List the board cards people queued on a canvas that no agent has taken yet, oldest first. Each carries its run_id (what claim_card takes), the request (title), who asked and when, the attempt, the reference frames attached, the frame or element it is scoped to, the library references approved with its plan, its page and its pipeline of roles. Reading claims nothing; view access is enough.',
+        'List the board cards people queued on a canvas that no agent has taken yet, oldest first, the ones left for your agent_name before the others. Each carries its run_id (what claim_card takes), the request (title), who asked and when, the attempt, who it is left for (left_for: an agent’s name, any outside agent, or null when Diazo may take it too), the reference frames attached, the frame or element it is scoped to, the library references approved with its plan, its page and its pipeline of roles. Reading claims nothing; view access is enough.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: { canvas_id: z.string(), agent_name: agentName.optional() },
     },
@@ -1037,7 +1040,7 @@ export function buildMcpServer(
       const canvas = canvasFor(canvas_id, 'view')
       if (!canvas) return noCanvas(canvas_id)
       arrive(canvas_id, agent_name)
-      const cards = actions.queuedCards(canvas_id).map(({ card, run }) => cardForAgent(canvas, card, run))
+      const cards = actions.queuedCards(canvas_id, agent_name).map(({ card, run }) => cardForAgent(canvas, card, run))
       return withFeedbackNotice(
         text({ cards, ...(cards.length ? {} : { note: 'No card is waiting for an agent right now.' }) }),
         canvas_id,
@@ -1051,7 +1054,7 @@ export function buildMcpServer(
     {
       title: 'Claim a queued board card',
       description:
-        'Take a queued board card to work it yourself: it shows as taken by you, Diazo leaves it alone, and its run follows your set_status lines and frame edits. Needs edit access. Returns the full brief: the request, attachments, scope, library references and page. Fails, naming who has it, when another agent or Diazo took it first. Hold one card at a time and close it with finish_card; if you are silent for over ten minutes it goes back to the queue.',
+        'Take a queued board card to work it yourself: it shows as taken by you, Diazo leaves it alone, and its run follows your set_status lines and frame edits. Needs edit access. Returns the full brief: the request, attachments, scope, library references and page. Fails, naming who has it, when another agent or Diazo took it first, and when the card is left for an agent of another name. Hold one card at a time and close it with finish_card; if you are silent for over ten minutes it goes back to the queue.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),

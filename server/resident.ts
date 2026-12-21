@@ -658,6 +658,11 @@ async function runAgent(
   if (reviewRun) await queueRunner.adopt(canvasId, [reviewRun.id])
   const trace = new RunTrace(canvasId, () => [...cardRunIds, ...(reviewRun ? [reviewRun.id] : [])])
   trace.attach(picked, meter.id)
+  const workedRunIds = [
+    ...allCards.map((c) => runLifecycle.cardRun(canvasId, c).id),
+    ...(reviewRun ? [reviewRun.id] : []),
+  ]
+  for (const id of workedRunIds) runs.setRunEffort(id, picked.effort)
   /* latched: Retry clears a stopped card's failure on this same object, and
      the old run, still letting go, must not take the retried card for its own */
   let stopped = false
@@ -1675,6 +1680,7 @@ async function runChat(
   const askRunIds = asks.map((m) => runLifecycle.chatRun(m).id)
   const trace = new RunTrace(canvasId, () => askRunIds)
   trace.attach(picked, meter.id)
+  for (const id of askRunIds) runs.setRunEffort(id, picked.effort)
   const canvas = store.getCanvas(canvasId)
   const repoUserId = payer || canvas?.ownerId
   const repoLink = repoUserId ? await linkFor(repoUserId, canvasId).catch(() => undefined) : undefined

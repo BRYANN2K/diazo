@@ -110,6 +110,10 @@ import { LayerNotFoundError, layerRefFromQuery, layerSelector } from './layerExp
 import { followFrameWrites } from './thumbs.ts'
 import { parsePreviewWidth } from '../shared/framePreview.ts'
 import * as actions from './actions.ts'
+import { changeCardRoute, ROUTE_PROBLEM } from './cardRouting.ts'
+import { messageWithoutCost, pageWithoutCost, withoutCost } from './runCost.ts'
+import { parseRunListQuery, runList, RunListError } from './runList.ts'
+import { parseCardRoute } from '../shared/cardRoute.ts'
 import { checkAndStore } from './frameChecks.ts'
 import { liveActivitiesRouter, logLiveActivityRequests, startLiveActivityDelivery } from './liveActivities.ts'
 import { onCanvasEvent } from './events.ts'
@@ -202,7 +206,8 @@ import { getLocalAgentPreference } from './localAgentPreferences.ts'
 import { serverTierInfo } from './agentModel.ts'
 import { imageModelAvailability, serverImageGenEnabled } from './imageGen.ts'
 import { setImagePref } from './imagePrefs.ts'
-import { accountsView, catalogForAccount, listRunners } from './agentRunners.ts'
+import { accountsView, catalogForAccount } from './agentRunners.ts'
+import { agentPreferencesRouter, modelMenu } from './agentPreferences.ts'
 import { CustomProviderError, discoverCustomModels, takeProbeSlot, testCustomProvider } from './customProviders.ts'
 import { CustomProviderUrlError, customProvidersEnabled, reachableUrl } from './customProviderFetch.ts'
 import {
@@ -313,7 +318,7 @@ seed()
    human explicitly retries them. */
 {
   const pending = [...data.tasks.entries()]
-    .filter(([, list]) => list.some((t) => t.queuedBy && !t.agentName && !t.endedAt))
+    .filter(([, list]) => list.some((t) => t.queuedBy && !t.agentName && !t.endedAt && !t.route))
     .map(([canvasId]) => canvasId)
   pending.forEach((canvasId, i) => {
     setTimeout(
@@ -481,10 +486,17 @@ function send(ws: WebSocket, msg: ServerMessage) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg))
 }
 
+/** A room message as this member may see it: what a run cost is for editors.
+ *  `priceless` is the message without it, itself when it carries none. */
+function forMember(conn: Conn, msg: ServerMessage, priceless: ServerMessage): ServerMessage {
+  return priceless === msg || roleAllows(connRole(conn), 'edit') ? msg : priceless
+}
+
 function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: string) {
+  const priceless = messageWithoutCost(msg)
   for (const c of room(canvasId)) {
     if (excludeClientId && c.presence.clientId === excludeClientId) continue
-    const shown = c.userId ? msg : forGuest(msg)
+    const shown = c.userId ? forMember(c, msg, priceless) : forGuest(msg)
     if (shown) send(c.ws, shown)
   }
 }
@@ -1330,6 +1342,9 @@ function checkRole(req: express.Request, res: express.Response, canvas: Canvas, 
   return true
 }
 
+/** What runs cost is for editors, like the usage panel (server/runCost.ts). */
+const readsCost = (req: express.Request, canvas: Canvas) => roleAllows(canvasRole(req.user!.id, canvas), 'edit')
+
 const ROLE_DENIED: Record<CanvasRole, string> = {
   view: 'this canvas is private — ask the owner for access',
   comment: 'you can view this canvas but not comment — ask the owner for access',
@@ -1769,6 +1784,7 @@ app.post('/api/frames/:id/code/write', async (req, res) => {
 app.use('/api/admin', adminRouter)
 app.use('/api/community', communityRouter)
 app.use('/api/automations', automationsRouter)
+app.use('/api/agent-preferences', agentPreferencesRouter)
 app.use('/api/integrations', integrationsRouter)
 app.use('/api/workspaces', workspaces.workspacesRouter)
 app.use('/api/live-activities', liveActivitiesRouter)
@@ -1783,10 +1799,11 @@ app.get('/api/agent-allowance', (req, res) => {
     .catch(() => res.status(500).json({ error: 'allowance unavailable' }))
 })
 
-/* the connections the composer may send a task to, and the Settings default */
+/* the model menu: the person's favourites, the connections the composer may
+   send a task to, and the Settings default */
 app.get('/api/agent-runners', (req, res) => {
-  listRunners(req.user!.id)
-    .then((runners) => res.json(runners))
+  modelMenu(req.user!.id)
+    .then((menu) => res.json(menu))
     .catch(() => res.status(500).json({ error: 'runners unavailable' }))
 })
 
@@ -4251,9 +4268,26 @@ app.post('/api/chat/:messageId/stop', (req, res) => {
    settled, and its events. Read like the chat and the task list (anyone who
    can view the canvas), stopped like a card (editors). */
 app.get('/api/canvases/:id/runs', async (req, res) => {
-  if (!requireCanvas(req, res, req.params.id, 'view')) return
+  const canvas = requireCanvas(req, res, req.params.id, 'view')
+  if (!canvas) return
   const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50))
-  res.json(await listRuns(req.params.id, limit))
+  const runs = await listRuns(req.params.id, limit)
+  res.json(readsCost(req, canvas) ? runs : runs.map(withoutCost))
+})
+
+/* the runs list a page at a time (server/runList.ts): filters, counts, the
+   totals since a time, and each queued run's place in line */
+app.get('/api/canvases/:id/run-list', async (req, res) => {
+  const canvas = requireCanvas(req, res, req.params.id, 'view')
+  if (!canvas) return
+  try {
+    const query = parseRunListQuery(req.query)
+    res.json(await runList(canvas.id, query, { withCost: readsCost(req, canvas) }))
+  } catch (err) {
+    if (err instanceof RunListError) return res.status(400).json({ error: err.message })
+    console.error('[runs] could not list a page of runs', err)
+    res.status(500).json({ error: 'The runs could not be listed' })
+  }
 })
 
 /* one run and a page of its events after `after` (a seq): a client that
@@ -4263,8 +4297,9 @@ app.get('/api/runs/:runId', async (req, res) => {
   const limit = Math.max(1, Math.min(RUN_PAGE_MAX, Number(req.query.limit) || RUN_PAGE_MAX))
   const page = await readRun(String(req.params.runId), after, limit)
   if (!page) return res.status(404).json({ error: 'run not found' })
-  if (!requireCanvas(req, res, page.run.canvasId, 'view')) return
-  res.json(page)
+  const canvas = requireCanvas(req, res, page.run.canvasId, 'view')
+  if (!canvas) return
+  res.json(readsCost(req, canvas) ? page : pageWithoutCost(page))
 })
 
 app.post('/api/runs/:runId/stop', async (req, res) => {
@@ -4558,6 +4593,7 @@ app.post('/api/canvases/:id/duels', async (req, res) => {
       ...(pageId ? { pageId } : {}),
       brief,
       picks,
+      effort: req.body?.effort,
       actor: userActor(req),
       userId: req.user!.id,
     })
@@ -4605,6 +4641,7 @@ app.post('/api/canvases/:id/motion-duels', async (req, res) => {
       pageId,
       brief,
       picks,
+      effort: req.body?.effort,
       actor: userActor(req),
       userId: req.user!.id,
     })
@@ -4620,8 +4657,12 @@ app.post('/api/canvases/:id/cards', async (req, res) => {
   if (!requireCanvas(req, res, req.params.id, 'edit')) return
   const title = String(req.body?.title ?? '').trim()
   if (!title) return res.status(400).json({ error: 'empty title' })
-  const gate = await allowance.consumeResidentTask(req.user!.id)
-  if (!gate.ok) {
+  /* `route` leaves the card for an outside agent (docs/runs.md): the resident
+     never runs it, so it spends no resident task */
+  const choice = req.body?.route == null ? { to: 'any' as const } : parseCardRoute(req.body.route)
+  if (!choice) return res.status(400).json({ error: ROUTE_PROBLEM })
+  const gate = choice.to === 'any' ? await allowance.consumeResidentTask(req.user!.id) : undefined
+  if (gate && !gate.ok) {
     return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
   }
   const card = actions.addQueuedCard(
@@ -4633,9 +4674,20 @@ app.post('/api/canvases/:id/cards', async (req, res) => {
     req.user!.id,
     req.body?.scope,
     req.body?.runner,
+    undefined,
+    choice.to === 'outside' ? { route: choice } : { heldTask: gate && allowance.heldTask(gate, req.user!.id) },
   )
   if (!card) return res.status(404).json({ error: 'canvas not found or empty title' })
   res.json(card)
+})
+
+/* Who takes a waiting card: anyone, or an outside agent (server/cardRouting.ts). */
+app.patch('/api/canvases/:canvasId/cards/:id/route', async (req, res) => {
+  if (!requireCanvas(req, res, req.params.canvasId, 'edit')) return
+  const choice = parseCardRoute(req.body)
+  if (!choice) return res.status(400).json({ error: ROUTE_PROBLEM })
+  const { status, body } = await changeCardRoute(req.params.canvasId, req.params.id, choice, req.user!)
+  res.status(status).json(body)
 })
 
 app.post('/api/canvases/:canvasId/cards/:id/done', (req, res) => {
@@ -4647,11 +4699,14 @@ app.post('/api/canvases/:canvasId/cards/:id/done', (req, res) => {
 
 app.post('/api/canvases/:canvasId/cards/:id/retry', async (req, res) => {
   if (!requireCanvas(req, res, req.params.canvasId, 'edit')) return
-  const gate = await allowance.consumeResidentTask(req.user!.id)
-  if (!gate.ok) {
+  /* a card left for an outside agent goes back to waiting for one */
+  const outside = actions.boardCard(req.params.canvasId, req.params.id)?.route
+  const gate = outside ? undefined : await allowance.consumeResidentTask(req.user!.id)
+  if (gate && !gate.ok) {
     return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
   }
-  const card = actions.retryCard(req.params.canvasId, req.params.id, req.user!.name)
+  const held = gate && allowance.heldTask(gate, req.user!.id)
+  const card = actions.retryCard(req.params.canvasId, req.params.id, req.user!.name, held)
   if (!card) return res.status(404).json({ error: 'card not found' })
   res.json(card)
 })
@@ -4968,7 +5023,7 @@ wss.on('connection', (ws, upgradeReq) => {
         comments: actions.getComments(msg.canvasId),
         reviews: actions.getReviews(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
-        runs: canvasRuns(msg.canvasId),
+        runs: role === 'edit' ? canvasRuns(msg.canvasId) : canvasRuns(msg.canvasId).map(withoutCost),
         decisions: actions.getDecisions(msg.canvasId),
         proposals: actions.getProposals(msg.canvasId),
         selfColor: presence.color,
@@ -4986,7 +5041,7 @@ wss.on('connection', (ws, upgradeReq) => {
       if (role !== 'edit') return
       demo.maybePlay(msg.canvasId) // first visit to a fresh signup canvas: the demo agent performs
       /* Start never-attempted cards. Failed/interrupted cards are excluded. */
-      if (actions.getTasks(msg.canvasId).some((t) => t.queuedBy && !t.agentName && !t.endedAt)) {
+      if (actions.getTasks(msg.canvasId).some((t) => t.queuedBy && !t.agentName && !t.endedAt && !t.route)) {
         import('./resident.ts').then((r) => r.onFeedback(msg.canvasId)).catch(() => {})
       }
       return

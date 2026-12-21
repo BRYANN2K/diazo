@@ -178,7 +178,7 @@ it('keeps a stored pick for the Plan with its effort, and opens the effort’s o
   expect(radioLabels()).toEqual(['Default', 'Medium', 'Max'])
   expect(radio('Max')?.getAttribute('aria-checked')).toBe('true')
   expect(radio('Max')?.textContent).toBe('Max— everything it has')
-  expect(radio('Default')?.textContent).toBe('Default— its own setting')
+  expect(radio('Default')?.textContent).toBe('Default— medium')
 })
 
 it('picks an effort from its own menu, or Default which sends none', async () => {

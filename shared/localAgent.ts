@@ -85,8 +85,8 @@ export function normalizeClaudeModel(model: unknown): ClaudeModel {
   return isClaudeModel(model) ? model : DEFAULT_CLAUDE_MODEL
 }
 
-/** `claude --effort`: how hard it thinks per turn; unset leaves the CLI's own
- *  setting. Mirrored by `valid_effort` in claude.rs. */
+/** `claude --effort`: how hard it thinks per turn; unset runs at Medium
+ *  (shared/effort.ts). Mirrored by `valid_effort` in claude.rs. */
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number]
 
@@ -105,7 +105,7 @@ export function isClaudeEffort(value: unknown): value is ClaudeEffort {
 export interface LocalAgentPreference {
   enabled: boolean
   model: ClaudeModel
-  /** unset = the CLI's own effort setting */
+  /** unset = Medium, where the model has an effort control */
   effort?: ClaudeEffort
 }
 

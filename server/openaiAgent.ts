@@ -4,6 +4,8 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { ModelAccount } from './modelAccounts.ts'
 import { ModelStreamInterruptedError } from './modelTurnRetry.ts'
 import { fromResponsesUsage, type TokenUsage } from '../shared/usage.ts'
+import { effortLevels, resolveEffort, type EffortLevel, type ResolvedEffort } from '../shared/effort.ts'
+import { toRunEffort } from '../shared/runs.ts'
 
 /**
  * Runs one Doop Agent turn on OpenAI, speaking the Anthropic message shape
@@ -66,6 +68,22 @@ export function modelFor(account: Pick<ModelAccount, 'model'>): string {
 /** How hard it thinks per turn: the user's choice, else the server default. */
 export function effortFor(account: Pick<ModelAccount, 'effort'>): string {
   return account.effort || REASONING_EFFORT
+}
+
+/** That choice as its model takes it; undefined for a model with no effort
+ *  control, which refuses the field (shared/effort.ts). */
+export function openaiEffort(account: Pick<ModelAccount, 'model' | 'effort'>): ResolvedEffort | undefined {
+  return resolveEffort(effortLevels('openai-key', modelFor(account)), effortFor(account))
+}
+
+/** The `reasoning` block of a request, when the model takes one. */
+function reasoning(level: EffortLevel | undefined, extra: { summary?: 'auto' } = {}) {
+  return level ? { reasoning: { effort: level, ...extra } } : {}
+}
+
+/** The effort an Azure deployment runs at: what the operator set, or none. */
+export function azureEffort(): ResolvedEffort['notch'] | undefined {
+  return toRunEffort(AZURE_REASONING_EFFORT)
 }
 /* The Codex backend only answers clients it recognises, so this is the value
    it expects rather than a free-form product name. Override if OpenAI ever
@@ -387,7 +405,7 @@ async function runChatgpt(account: ModelAccount, req: TurnRequest): Promise<Turn
       tools: toTools(req.tools),
       tool_choice: 'auto',
       parallel_tool_calls: false,
-      reasoning: { effort: effortFor(account), summary: 'auto' },
+      ...reasoning(openaiEffort(account)?.level, { summary: 'auto' }),
       store: false,
       stream: true,
     }),
@@ -414,7 +432,7 @@ async function runApiKey(account: ModelAccount, req: TurnRequest): Promise<TurnR
       tools: toTools(req.tools),
       tool_choice: 'auto',
       parallel_tool_calls: false,
-      reasoning: { effort: effortFor(account) },
+      ...reasoning(openaiEffort(account)?.level),
       max_output_tokens: req.maxTokens,
       store: false,
       ...(streaming ? { stream: true } : {}),
