@@ -30,7 +30,7 @@ import { Input } from './ui/input'
 import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { Disclosure } from './ui/collapsible'
 import { AppIcon } from './ui/brand-mark'
-import { DownloadIcon } from './ui/icons'
+import { DesktopIcon } from './ui/icons'
 import { cn } from '@/lib/utils'
 import { DOWNLOAD_URL } from '../lib/siteLinks'
 
@@ -94,7 +94,7 @@ function DesktopOnlyClaudeRow({ active }: { active: boolean }) {
           target="_blank"
           rel="noreferrer"
         >
-          <DownloadIcon width={14} height={14} strokeWidth={1.8} aria-hidden />
+          <DesktopIcon width={14} height={14} strokeWidth={1.8} aria-hidden />
           {t('models.downloadShort')}
         </a>
       }

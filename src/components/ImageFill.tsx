@@ -5,7 +5,7 @@ import { replaceElementImage, type ElementInfo, type StylePatch } from '../lib/f
 import { isLayerLocked } from '../lib/layerEdits'
 import { useStore } from '../lib/store'
 import { Button } from './ui/button'
-import { UploadIcon, XIcon } from './ui/icons'
+import { ImagePlusIcon, XIcon } from './ui/icons'
 import { Input } from './ui/input'
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover'
 import { PropertyRow, SelectField } from './ui/property-field'
@@ -237,7 +237,7 @@ export function ImageFill({
                 className={`absolute inset-0 flex items-center justify-center bg-ink/15 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${busy ? 'opacity-100' : 'opacity-0'}`}
               >
                 <span className="flex items-center gap-1.5 rounded-row bg-surface px-3 py-2 text-label font-medium text-ink shadow-pop">
-                  <UploadIcon size="rail" />
+                  <ImagePlusIcon size="rail" />
                   {busy === 'upload'
                     ? t('inspector.uploading')
                     : busy === 'url'

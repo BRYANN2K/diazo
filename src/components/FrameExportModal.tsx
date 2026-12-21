@@ -12,7 +12,7 @@ import { ExportOptions } from './ExportOptions'
 import { AppIcon } from './ui/brand-mark'
 import { Button } from './ui/button'
 import { ChoiceList, ChoiceRow } from './ui/choice-list'
-import { ImportIcon } from './ui/icons'
+import { SaveIcon } from './ui/icons'
 import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { useT } from '@/lib/i18n'
 
@@ -49,7 +49,7 @@ export function FrameExportModal({
     onClose()
   }
 
-  const downloadMark = <ImportIcon size="rail" />
+  const downloadMark = <SaveIcon size="rail" />
   return (
     <Modal size="sm" onClose={onClose}>
       <ModalTitle className="break-words">

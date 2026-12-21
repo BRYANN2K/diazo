@@ -18,7 +18,7 @@ import { Note } from './ui/note'
 import { EmptyState } from './ui/empty-state'
 import { cn } from '../lib/utils'
 import { CardDescription, CardHeader, CardRow, CardTitle, SettingsCard } from './ui/card'
-import { DesktopIcon, TrashIcon, UploadIcon } from './ui/icons'
+import { AddFileIcon, DesktopIcon, TrashIcon } from './ui/icons'
 
 const ACCEPT = '.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2'
 
@@ -186,7 +186,7 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
         </Button>
       )}
       <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
-        <UploadIcon /> {uploading > 0 ? t('fonts.uploading') : t('fonts.uploadButton')}
+        <AddFileIcon /> {uploading > 0 ? t('fonts.uploading') : t('fonts.uploadButton')}
       </Button>
     </div>
   )
