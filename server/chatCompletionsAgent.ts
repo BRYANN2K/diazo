@@ -239,7 +239,8 @@ function toMessages(
   return out
 }
 
-function toTools(tools: Anthropic.Tool[]): unknown[] {
+/** The resident's tools as Chat Completions takes them. Exported for tests. */
+export function toTools(tools: Anthropic.Tool[]): unknown[] {
   return tools.map((tool) => ({
     type: 'function',
     function: { name: tool.name, description: tool.description ?? '', parameters: tool.input_schema },
