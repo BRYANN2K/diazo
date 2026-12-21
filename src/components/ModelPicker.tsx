@@ -43,7 +43,8 @@ export function ModelPicker({ disabled = false }: { disabled?: boolean }) {
     })
   }
 
-  const pill = 'h-[26px] min-w-0 gap-[5px] rounded-pill px-[9px] text-ink shadow-ring hover:bg-well'
+  /* 28px chips on the composer's foot, 13px labels (Abyss, compact) */
+  const pill = 'h-7 min-w-0 gap-1.5 rounded-pill px-2.5 text-ink shadow-ring hover:bg-well'
   /* the model pill is the one that gives way in a narrow foot: MenuButton is
      flex-none, so it opts back into shrinking and its label truncates down
      to its mark; the effort pill and the send button keep their size */

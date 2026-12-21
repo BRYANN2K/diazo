@@ -151,22 +151,33 @@ function DropdownMenuCaption({ className, ...props }: React.ComponentProps<typeo
   )
 }
 
-/** A row that is on or off (a View toggle): the check sits before its label. */
+/** A row that is on or off (a View toggle): the check sits before its label,
+ *  or with `indicator="end"` in the 14px slot at the row's end, so a menu
+ *  that leads every row with an icon keeps one column (the editor's "…"). */
 function DropdownMenuCheckboxItem({
   className,
   children,
+  indicator = 'start',
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & { indicator?: 'start' | 'end' }) {
+  const check = <CheckIcon width={14} height={14} aria-hidden />
   return (
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
-      className={cn(menuItemVariants(), itemClass, 'relative pl-7', className)}
+      className={cn(menuItemVariants(), itemClass, indicator === 'start' && 'relative pl-7', className)}
       {...props}
     >
-      <DropdownMenuPrimitive.ItemIndicator className="absolute left-2 flex text-signal">
-        <CheckIcon width={14} height={14} aria-hidden />
-      </DropdownMenuPrimitive.ItemIndicator>
+      {indicator === 'start' && (
+        <DropdownMenuPrimitive.ItemIndicator className="absolute left-2 flex text-signal">
+          {check}
+        </DropdownMenuPrimitive.ItemIndicator>
+      )}
       {children}
+      {indicator === 'end' && (
+        <span aria-hidden className="flex w-3.5 flex-none justify-center text-signal">
+          <DropdownMenuPrimitive.ItemIndicator className="flex">{check}</DropdownMenuPrimitive.ItemIndicator>
+        </span>
+      )}
     </DropdownMenuPrimitive.CheckboxItem>
   )
 }

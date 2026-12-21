@@ -84,7 +84,8 @@ export function TopBarTitle({
   placeholder?: string
   loading?: boolean
   pill?: boolean
-  /** the editor's top line (Abyss): the name at the heading step, no box until hovered */
+  /** the editor's top island (Abyss): the name at 13px, no box until hovered,
+   *  cut with an ellipsis past 280px and whole in its tooltip */
   editor?: boolean
   /** shows the name as text: the caller cannot rename it */
   readOnly?: boolean
@@ -95,14 +96,19 @@ export function TopBarTitle({
   const pillCls =
     'h-7 rounded-[6px] px-1.5 font-sans text-[12.5px] font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-[12.5px]'
   const editorCls =
-    'h-8 rounded-control px-1.5 font-sans text-heading font-medium text-ink hover:border-transparent hover:bg-well focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-heading'
+    'h-8 rounded-control px-1.5 font-sans text-body font-medium text-ink hover:border-transparent hover:bg-well focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-body sm:max-w-[280px]'
   const staticCls = editor
-    ? 'px-1.5 text-heading font-medium text-ink'
+    ? 'px-1.5 text-body font-medium text-ink sm:max-w-[280px]'
     : pill
       ? 'px-1.5 text-[12.5px] font-medium'
       : 'px-2 py-[5px] font-display text-[15px] font-semibold'
   if (loading) return <span className={cn(titleCls, staticCls)}>…</span>
-  if (readOnly) return <span className={cn(titleCls, 'truncate', staticCls)}>{value || shownPlaceholder}</span>
+  if (readOnly)
+    return (
+      <span className={cn(titleCls, 'truncate', staticCls)} title={editor ? value : undefined}>
+        {value || shownPlaceholder}
+      </span>
+    )
   const shown = draft ?? value
   /* the field is as wide as its text and no wider: an invisible mirror of the
      text in the same font sits in the same grid cell and sets the width, so a
@@ -118,6 +124,7 @@ export function TopBarTitle({
         variant="title"
         inputSize="sm"
         className={cn(fieldCls, 'col-start-1 row-start-1 truncate')}
+        title={editor && draft === null ? value : undefined}
         value={shown}
         placeholder={shownPlaceholder}
         onFocus={() => setDraft(value)}

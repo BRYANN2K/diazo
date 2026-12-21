@@ -274,13 +274,10 @@ export const panels = {
   modelConnect: 'Connect a model…',
   modelOffline: 'Desktop app not running',
   modelEffortDefault: 'Default',
-  modelEffortDefaultBlurb: 'Whatever the connection is set to',
   modelEffortAria: 'Reasoning effort: {label}',
   modelSearch: 'Search models',
   modelNoMatch: 'No model matches “{query}”.',
   modelOlder: 'Older ({count})',
-  effortFaster: 'Faster',
-  effortSmarter: 'Smarter',
 
   shareCategoryWebsite: 'Websites',
   shareCategoryApp: 'Web apps',

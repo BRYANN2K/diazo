@@ -35,6 +35,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   button at most, and the command palette shows shortcuts as key caps. Arrows
   are gone from buttons and labels. Home's composer gets a mic to dictate a
   brief where the browser supports speech recognition.
+- Tighten the editor chrome: the top line is two glass islands, so the canvas
+  name and the page no longer sit on a frame; the bar is 44px with 13px labels;
+  task cards, menus, frame names and the zoom are smaller; every entry of "…"
+  has its glyph and key cap. In Ask, recent tasks are one calm row each, the
+  effort menu is one line per level and the composers send with a Send button.
 - Add the partial speech job backend: estimates, persisted transcripts, voice-over
   audio clips, secure desktop relay, and matching canvas tools. Local engine
   installers and the speech sidecar remain pending.

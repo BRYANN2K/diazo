@@ -25,6 +25,7 @@ export const editor: Catalog['editor'] = {
   canvasIdCaption: 'ID do canvas, para as ferramentas MCP',
   agentActivity: 'Atividade dos agentes',
   memory: 'Memória',
+  versionHistoryReason: 'Selecione um frame para ver as versões dele',
 
   tasksLabel: 'Tarefas dos agentes',
   taskStep: 'etapa {step} de {total}',
@@ -38,6 +39,10 @@ export const editor: Catalog['editor'] = {
   taskMore: { one: 'mais {count}', other: 'mais {count}' },
   taskMoreTitle: 'Abrir todas as tarefas',
   taskWorking: '{name} está trabalhando',
+  taskStateWorking: 'trabalhando',
+  taskStateReview: 'aguardando revisão',
+  taskStateDone: 'concluído',
+  taskStateFailed: 'falhou',
 
   reviewBar: 'Ferramentas de revisão',
   reviewHint: 'Modo revisão · desenhe em qualquer frame',

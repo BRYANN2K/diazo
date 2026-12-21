@@ -231,7 +231,9 @@ describe('the duel dialog', () => {
         .find((el) => el.textContent?.startsWith('Medium'))!
         .getAttribute('aria-checked'),
     ).toBe('true')
-    expect(menu()!.textContent).toContain('Smarter')
+    // each level carries its few words on the row; the Faster/Smarter footer is gone
+    expect(menu()!.textContent).toContain('Medium— everyday work')
+    expect(menu()!.textContent).not.toContain('Smarter')
   })
 
   it('says inside the menu when a desktop connection is not running', async () => {

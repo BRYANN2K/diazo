@@ -9,6 +9,7 @@ import { getIdentity } from '../lib/identity'
 import type { ComposerPlacement } from '../lib/composerPlacement'
 import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
+import { reportLimit } from '../lib/agentUi'
 import { CommentComposer, CommentPin, CommentThread, PIN_SCALE } from './CommentPopovers'
 import { cn } from '@/lib/utils'
 import { CommentIcon } from './ui/icons'
@@ -28,12 +29,6 @@ export interface CanvasComposeAt {
 /* the composer hangs off its anchor point and counter-scales from it, so it
    keeps its screen size at every zoom like the pins */
 const ANCHOR_SCALE = 'origin-top-left [transform:scale(calc(1/var(--zoom,1)))]'
-
-/* the wall explains a hit limit; anything else is logged */
-function reportLimit(err: unknown) {
-  if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-  else console.error(err)
-}
 
 /** Comments pinned to the canvas itself — a point on the page rather than
  *  an element: their pins on the active page, the thread that is open, and

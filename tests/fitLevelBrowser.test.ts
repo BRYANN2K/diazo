@@ -30,8 +30,30 @@ describe.skipIf(!findBrowserPath())('useFitLevel in Chromium', { timeout: 30_000
       active,
       tabs,
     })
-    /* the folds run in layout effects; give them a frame to settle */
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))))
+    /* the folds run in layout effects and resize observers, which can take
+       more than one frame under load: wait until the folded set holds still
+       for two frames in a row (at most 20) */
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const folded = () =>
+            [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+              .map((tab) => (tab.hasAttribute('data-compact') ? '1' : '0'))
+              .join('')
+          let last = folded()
+          let still = 0
+          let frames = 0
+          const tick = () => {
+            const now = folded()
+            still = now === last ? still + 1 : 0
+            last = now
+            frames += 1
+            if (still >= 2 || frames >= 20) resolve(null)
+            else requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        }),
+    )
     return page.evaluate(() => {
       const list = document.querySelector<HTMLElement>('[data-slot="panel-tabs"]')!
       const compact: Record<string, boolean> = {}
