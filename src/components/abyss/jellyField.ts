@@ -16,7 +16,7 @@ export const GLYPH_RAMP = ['.', ':', '-', '~', '+', '=', 'c', 'o', 'x', '*', '%'
 export const JELLY_FPS = 30
 
 export type JellyPaletteName = 'dark' | 'light'
-export type JellyVariant = 'hero' | 'mini'
+export type JellyVariant = 'hero' | 'mini' | 'sketch'
 
 export interface JellyPalette {
   /** the dot grid behind the field */
@@ -167,6 +167,8 @@ export interface JellyOptions {
   jellies: readonly JellySpec[] | null
   /** seconds the field is advanced before its first frame */
   t0: number
+  /** the most bitmap pixels a field pixel is drawn with, on each side */
+  sharpest: number
 }
 
 export interface JellyOptionsInput {
@@ -178,6 +180,10 @@ export interface JellyOptionsInput {
   count?: number
   /** hero: glyph grid density, 1 = a 7x11px cell; 2 halves the cell */
   density?: number
+  /** hero: a jelly's base radius in px (90) */
+  size?: number
+  /** hero: the share of violet jellies (0.2) */
+  violet?: number
   seed?: number
   avoid?: readonly (readonly [number, number])[]
   /** hero: where the first jellies start, by hand (an approved composition) */
@@ -204,10 +210,26 @@ const HERO: Omit<JellyOptions, 'palette'> = {
   avoid: [],
   jellies: null,
   t0: 9,
+  sharpest: 2,
+}
+
+/** The two small jellies over the sketch of a frame an agent is about to fill,
+ *  on a field of 360 pixels or so that is scaled with its frame. */
+const SKETCH: Omit<JellyOptions, 'palette'> = {
+  ...HERO,
+  cell: [5, 8],
+  count: 2,
+  size: 34,
+  speed: 1.6,
+  seed: 21,
+  snow: 0,
+  grid: false,
+  sharpest: 4,
 }
 
 /** The full options of a field from what a caller sets. */
 export function jellyOptions(input: JellyOptionsInput): JellyOptions {
+  if (input.variant === 'sketch') return { ...SKETCH, palette: input.palette, seed: input.seed ?? SKETCH.seed }
   const seed = input.seed ?? HERO.seed
   if (input.variant === 'mini') {
     const side = Math.max(1.4, input.width / 22)
@@ -235,6 +257,8 @@ export function jellyOptions(input: JellyOptionsInput): JellyOptions {
     seed,
     cell: [HERO.cell[0] / density, HERO.cell[1] / density],
     count: Math.max(0, Math.round(input.count ?? HERO.count)),
+    size: input.size ?? HERO.size,
+    violet: input.violet ?? HERO.violet,
     avoid: input.avoid ?? [],
     jellies: input.jellies?.length ? input.jellies : null,
   }
@@ -268,6 +292,8 @@ interface Jelly {
   tint: 0 | 1
   tents: Tentacle[]
   arms: Arm[]
+  /** its bell has left the field and the next jelly is on its way up */
+  followed: boolean
 }
 
 interface Snow {
@@ -358,7 +384,7 @@ export class JellyField {
   resize(width: number, height: number, dpr: number): boolean {
     const W = Math.max(1, Math.round(width))
     const H = Math.max(1, Math.round(height))
-    const scale = Math.min(Math.max(dpr, 1), 2)
+    const scale = Math.min(Math.max(dpr, 1), this.options.sharpest)
     if (this.jellies && W === this.W && H === this.H && scale === this.dpr) return false
     this.W = W
     this.H = H
@@ -429,6 +455,7 @@ export class JellyField {
       tint: spec?.tint ?? (R() < o.violet ? 1 : 0),
       tents: [],
       arms: [],
+      followed: false,
     }
     const n = mini ? 5 : 6 + Math.floor(R() * 4)
     for (let i = 0; i < n; i++)
@@ -492,16 +519,20 @@ export class JellyField {
 
   private step(dt: number): void {
     if (!this.options.drift || !this.jellies) return
-    for (let i = 0; i < this.jellies.length; i++) {
-      const j = this.jellies[i]!
+    /* the next jelly sets off as soon as a bell has left, while the tentacles
+       still trail behind it: waiting for those left the water empty for a
+       good while, the first big ones leaving together */
+    for (const j of [...this.jellies]) {
       const p = this.pulse(j, this.t)
       j.y -= j.vy * (0.45 + 1.35 * p) * dt
-      if (j.y < -j.R * 4.2) {
+      if (!j.followed && j.y < -j.R * 0.3) {
+        j.followed = true
         const next = this.make(false)
         next.ph = j.ph
-        this.jellies[i] = next
+        this.jellies.push(next)
       }
     }
+    this.jellies = this.jellies.filter((j) => j.y >= -j.R * 4.2)
     for (const s of this.snow) {
       s.y -= s.v * dt
       if (s.y < -4) {
@@ -798,6 +829,30 @@ export function createJellyClock(host: JellyClockHost, fps = JELLY_FPS): JellyCl
     },
     get size() {
       return subscribers.size
+    },
+  }
+}
+
+/** Lets one of several fields move at a time: the first to ask, until it
+ *  leaves; then the next one is told it may. */
+export interface JellyTurns {
+  /** Ask for the turn; true while it is `field`'s. */
+  ask(field: () => void): boolean
+  leave(field: () => void): void
+}
+
+export function createJellyTurns(): JellyTurns {
+  const waiting = new Set<() => void>()
+  const first = () => waiting.values().next().value
+  return {
+    ask(field) {
+      waiting.add(field)
+      return first() === field
+    },
+    leave(field) {
+      const had = first() === field
+      waiting.delete(field)
+      if (had) first()?.()
     },
   }
 }

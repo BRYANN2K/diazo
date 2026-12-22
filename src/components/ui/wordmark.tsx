@@ -16,11 +16,14 @@ function Wordmark({
   return (
     <span
       data-slot="wordmark"
-      className={cn('flex items-center', size === 'sm' ? 'gap-1.5' : 'gap-2', className)}
+      className={cn('flex items-center', size === 'sm' ? 'gap-[9px]' : 'gap-2', className)}
       {...props}
     >
-      <Logo className={size === 'sm' ? 'size-[24px]' : 'size-[28px]'} />
-      <DiazoWordmark height={size === 'sm' ? 18 : 22} className="translate-y-[1px]" />
+      <Logo className={size === 'sm' ? 'size-[22px]' : 'size-[28px]'} />
+      <DiazoWordmark
+        height={size === 'sm' ? 14 : 22}
+        className={size === 'sm' ? '-translate-y-px' : 'translate-y-px'}
+      />
     </span>
   )
 }

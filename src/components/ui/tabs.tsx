@@ -18,18 +18,18 @@ function Tabs({ className, orientation = 'horizontal', ...props }: React.Compone
   )
 }
 
-/* 01 Foundations · Tabs: a well strip of icon + label tabs with a surface
-   indicator that glides to the active tab on ease-in-out 200ms. `line` is
+/* 01 Foundations · Tabs: a quiet strip of icon + label tabs with a lit fill
+   that glides to the active tab on ease-in-out 200ms. `line` is
    the underlined strip, `card` the phone's full-width pane switcher. */
 const tabsListVariants = cva(
   'group/tabs-list relative inline-flex w-fit items-center justify-center text-ink-2 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none',
   {
     variants: {
       variant: {
-        default: 'gap-0.5 rounded-[9px] bg-well p-0.75 group-data-horizontal/tabs:h-8',
+        default: 'gap-0.5 rounded-[9px] bg-fill p-0.75 group-data-horizontal/tabs:h-8',
         line: 'gap-1 bg-transparent group-data-horizontal/tabs:h-8',
         /* the phone's pane switcher: a full-width 40px card in place of the sidebar */
-        card: 'h-10 w-full gap-0.5 rounded-control bg-surface p-1 shadow-ring group-data-horizontal/tabs:h-10',
+        card: 'h-10 w-full gap-0.5 rounded-control bg-fill p-1 group-data-horizontal/tabs:h-10',
       },
     },
     defaultVariants: {
@@ -53,12 +53,7 @@ function TabsList({
       className={cn(tabsListVariants({ variant }), className)}
       {...props}
     >
-      {variant === 'line' ? null : (
-        <GlideIndicator
-          activeSelector={ACTIVE_TAB}
-          className="rounded-[7px] bg-surface shadow-[0_0_0_1px_var(--line),0_1px_2px_rgba(0,0,0,0.06)]"
-        />
-      )}
+      {variant === 'line' ? null : <GlideIndicator activeSelector={ACTIVE_TAB} className="rounded-[7px] bg-fill-3" />}
       {children}
     </TabsPrimitive.List>
   )

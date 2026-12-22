@@ -72,7 +72,7 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        'flex h-8 cursor-pointer items-center gap-2.5 rounded-row px-2.5 text-body text-ink outline-none select-none data-[selected=true]:bg-well data-[disabled=true]:pointer-events-none data-[disabled=true]:text-ink-3',
+        'flex h-8 cursor-pointer items-center gap-2.5 rounded-row px-2.5 text-body text-ink outline-none select-none data-[selected=true]:bg-fill-2 data-[disabled=true]:pointer-events-none data-[disabled=true]:text-ink-3',
         className,
       )}
       {...props}

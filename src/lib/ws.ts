@@ -4,6 +4,7 @@ import type { ClientMessage, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
+import { presenceColor } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
 import { receiveRunEvent, receiveRuns } from './runSync'
@@ -195,6 +196,7 @@ function handle(msg: ServerMessage) {
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
+      s.setFrameWork({ pendingFrames: msg.pendingFrames ?? {}, streams: msg.streams ?? {} })
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -246,6 +248,9 @@ function handle(msg: ServerMessage) {
     case 'run:event':
       receiveRunEvent(msg.event)
       break
+    case 'run:frame':
+      s.markPendingFrame(msg)
+      break
     case 'frame:drag':
       s.patchFrameLocal(msg.frameId, {
         x: msg.x,
@@ -257,12 +262,12 @@ function handle(msg: ServerMessage) {
       break
     case 'frame:created':
       s.upsertFrame(msg.frame)
-      if (msg.actor.clientId !== me) s.flash(msg.frame.id, msg.actor.color)
+      if (msg.actor.clientId !== me) s.flash(msg.frame.id, presenceColor(msg.actor))
       break
     case 'frame:updated':
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, msg.actor.color)
+      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, presenceColor(msg.actor))
       break
     case 'frame:streaming':
       s.setStream(msg.frameId, msg.active ? { name: msg.actor.name, color: msg.actor.color } : null)

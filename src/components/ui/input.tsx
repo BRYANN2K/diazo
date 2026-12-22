@@ -11,24 +11,25 @@ export const fieldVariants = cva(
   {
     variants: {
       variant: {
-        /* 01 Foundations · Field: a well inside a line ring; on focus the
-           surface, a signal edge and a 3px signal wash */
+        /* 01 Foundations · Field: the resting fill inside a hairline; on focus
+           it keeps its fill and takes a blue edge and a 4px halo */
         default:
-          'rounded-control border border-line bg-well px-2.5 focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash md:text-body',
-        /* the same well in a modal or form */
-        well: 'rounded-control border border-line bg-well px-2.5 focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash md:text-body',
-        /* ids, keys, URLs, sizes — the mono well */
-        mono: 'rounded-control border border-line bg-well px-2.25 font-mono focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash md:text-label',
+          'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-4 focus:ring-action/22 md:text-body',
+        /* the same field in a modal or form */
+        well: 'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-4 focus:ring-action/22 md:text-body',
+        /* ids, keys, URLs, sizes: the mono field */
+        mono: 'rounded-control border border-line-soft bg-fill px-2.25 font-mono focus:border-action focus:ring-4 focus:ring-action/22 md:text-label',
         /* lives inside another bordered shell (search rows, the prompt bar) */
         bare: 'border-0 bg-transparent p-0 focus:ring-0 md:text-copy',
         /* an editable heading: invisible until you hover or focus it */
         title:
-          'rounded-control border border-transparent bg-transparent px-2 font-display font-semibold hover:border-line focus:border-signal focus:bg-surface md:text-lead',
+          'rounded-control border border-transparent bg-transparent px-2 font-display font-semibold hover:border-line focus:border-action focus:bg-fill md:text-lead',
       },
       inputSize: {
         sm: 'h-[30px] py-1',
         md: 'h-8 py-1.5',
-        lg: 'h-10 py-2',
+        /* 01's own field: 40px, a 12px corner, 12px in */
+        lg: 'h-10 rounded-field px-3 py-2',
         auto: '',
       },
     },

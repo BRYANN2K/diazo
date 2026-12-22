@@ -25,7 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { DesktopIcon, GearIcon, HelpIcon, LogOutIcon, ShieldIcon, WebIcon } from './ui/icons'
+import { DesktopIcon, HelpIcon, LogOutIcon, SettingsIcon, ShieldIcon, WebIcon } from './ui/icons'
 import { DOWNLOAD_URL, WEBSITE_URL } from '../lib/siteLinks'
 import { purgeComposerDrafts } from '../lib/composerDrafts'
 
@@ -38,7 +38,7 @@ export function AccountMenu({
   align,
   children,
 }: {
-  /** the round presence face the editor's rail wears, instead of the ink square */
+  /** the smaller face the slim rail wears, inside a round icon button */
   face?: boolean
   side?: React.ComponentProps<typeof DropdownMenuContent>['side']
   align?: React.ComponentProps<typeof DropdownMenuContent>['align']
@@ -60,13 +60,13 @@ export function AccountMenu({
             aria-label={t('shell.account')}
             title={name}
             shape="round"
-            className="size-7 hover:bg-transparent focus-visible:ring-ink-faint data-[state=open]:ring-2 data-[state=open]:ring-ink-faint"
+            className="hover:bg-transparent focus-visible:ring-ink-faint data-[state=open]:ring-2 data-[state=open]:ring-ink-faint"
           >
             <Avatar
               name={name}
               image={image}
               color={colorFor(session?.user.id ?? name)}
-              size={28}
+              size={30}
               className="shadow-none"
             />
           </IconButton>
@@ -78,7 +78,13 @@ export function AccountMenu({
             focus="ring"
             className="flex-none rounded-full"
           >
-            <Avatar tone="ink" name={name} image={image} size={34} />
+            <Avatar
+              name={name}
+              image={image}
+              color={colorFor(session?.user.id ?? name)}
+              size={34}
+              className="shadow-none"
+            />
           </Pressable>
         )}
       </DropdownMenuTrigger>
@@ -113,7 +119,7 @@ export function AccountMenu({
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => navigate('/settings')}>
-          <GearIcon size="rail" /> {t('shell.settings')}
+          <SettingsIcon size="rail" /> {t('shell.settings')}
         </DropdownMenuItem>
         {me?.admin && (
           <DropdownMenuItem onSelect={() => navigate('/admin')}>

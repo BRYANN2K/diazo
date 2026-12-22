@@ -1,19 +1,22 @@
 import { useMemo, useRef, useState } from 'react'
-import { colorFor, type ElementComment } from '../../shared/types'
-import { INK_HEX, markNumbers } from '../../shared/reviewInk'
+import type { ElementComment } from '../../shared/types'
+import { markNumbers } from '../../shared/reviewInk'
+import { MARK_FILL } from '../lib/inkColors'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter } from '../lib/keys'
 import { isCanvasComment } from '../../shared/comments'
-import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
+import { authorColor, pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
 import { cn } from '@/lib/utils'
+import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { PanelBody } from './ui/panel'
 import { CheckIcon, LinkIcon } from './ui/icons'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
+import { ContextMenuRow } from './ContextMenuRow'
 import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
 import { Disclosure } from './ui/collapsible'
@@ -171,13 +174,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label leading-[18px] hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-              <span
-                aria-hidden
-                className="grid size-4 flex-none place-items-center rounded-full text-[8px] leading-none font-medium text-white"
-                style={{ background: colorFor(root.from) }}
-              >
-                {root.from.slice(0, 1).toUpperCase()}
-              </span>
+              <Avatar aria-hidden name={root.from} color={authorColor(root)} size={18} className="shadow-none" />
               <b className="truncate font-medium text-ink">{root.from}</b>
             </span>
             <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
@@ -209,10 +206,11 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onSelect={() => void copyCommentLink(root)}>
-            <LinkIcon size="rail" />
-            {t('stage.copyCommentLink')}
-          </ContextMenuItem>
+          <ContextMenuRow
+            icon={<LinkIcon />}
+            label={t('stage.copyCommentLink')}
+            onSelect={() => void copyCommentLink(root)}
+          />
         </ContextMenuContent>
       </ContextMenu>
       {resolved && thread.replies.length > 0 && (
@@ -242,7 +240,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
               ref={fieldRef}
               variant="bare"
               inputSize="auto"
-              className="h-7 w-full min-w-0 rounded-row bg-surface px-2.5 shadow-ring focus:shadow-elevation-1-focus md:text-label"
+              className="h-7 w-full min-w-0 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus md:text-label"
               placeholder={t('stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
               value={draft}
@@ -284,7 +282,7 @@ function MarkTitle({ root }: { root: ElementComment }) {
     <>
       <span
         className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-white"
-        style={{ backgroundColor: root.ink ? INK_HEX[root.ink.color] : undefined }}
+        style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
       >
         {n}
       </span>

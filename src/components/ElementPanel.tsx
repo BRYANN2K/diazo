@@ -28,6 +28,7 @@ import { flexSizeAxis } from '../lib/flexLayout'
 import { cn } from '@/lib/utils'
 import { LayerKindIcon } from './LayerKindIcon'
 import { FlexLayoutControls, PaddingControls } from './FlexLayoutControls'
+import { FailureLine } from './FailureLine'
 import {
   Panel,
   PanelBody,
@@ -64,7 +65,7 @@ import {
   type TokenType,
 } from '../../shared/designTokens'
 import { TOKEN_TYPE_LABEL, TokenSwatch } from './TokensPanel'
-import { api } from '../lib/api'
+import { api, errorMessage } from '../lib/api'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BracesIcon, PlusIcon } from './ui/icons'
 import type { FieldToken } from './ui/property-field'
@@ -546,14 +547,17 @@ function TokenMenu({
     try {
       const { results, tokens: next } = await api.createTokens(canvasId, [{ name: typed, type, value: value.trim() }])
       const [result] = results
-      if (result?.result === 'error') throw new Error(result.message)
+      if (result?.result === 'error') {
+        setError(result.message ?? t('inspector.tokenCreateFailed'))
+        return
+      }
       /* the room will send the same list; applying it now shows the chip at once */
       const state = useStore.getState()
       if (state.canvas?.id === canvasId) state.setTokensLocal(next, state.canvas.tokenThemes ?? [])
       onPick(typed)
       close()
     } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^\d+\s*/, '') : t('inspector.tokenCreateFailed'))
+      setError(errorMessage(e, t('inspector.tokenCreateFailed')))
     } finally {
       setBusy(false)
     }
@@ -610,7 +614,7 @@ function TokenMenu({
                   <span className="px-0.5 text-caption text-ink-faint">
                     {t('inspector.tokenNewTitle', { type: t(TOKEN_TYPE_LABEL[type]).toLowerCase() })}
                   </span>
-                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-sub px-2 focus-within:bg-surface focus-within:shadow-elevation-1-focus">
+                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-fill px-2 focus-within:shadow-field-focus">
                     <span className="w-10 flex-none text-micro text-ink-faint">{t('inspector.tokenName')}</span>
                     <input
                       aria-label={t('inspector.tokenNewName')}
@@ -621,7 +625,7 @@ function TokenMenu({
                       onChange={(e) => setName(e.target.value)}
                     />
                   </label>
-                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-sub px-2 focus-within:bg-surface focus-within:shadow-elevation-1-focus">
+                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-fill px-2 focus-within:shadow-field-focus">
                     <span className="w-10 flex-none text-micro text-ink-faint">{t('inspector.tokenValue')}</span>
                     {swatch && (
                       <span
@@ -637,7 +641,7 @@ function TokenMenu({
                       onChange={(e) => setValue(e.target.value)}
                     />
                   </label>
-                  {error && <p className="px-0.5 text-micro text-accent-ink">{error}</p>}
+                  {error && <FailureLine className="px-0.5">{error}</FailureLine>}
                   <button
                     type="submit"
                     disabled={!canCreate}
@@ -933,7 +937,7 @@ function DesignTab({
                 size="icon-sm"
                 className={cn(
                   'size-5 rounded-tag',
-                  ratio !== null ? 'bg-ink text-paper hover:bg-ink/85 hover:text-paper' : 'text-ink-faint',
+                  ratio !== null ? 'bg-fill-3 text-ink hover:bg-fill-3' : 'text-ink-faint',
                 )}
                 aria-label={t('inspector.linkSize')}
                 aria-pressed={ratio !== null}
@@ -1048,7 +1052,6 @@ function DesignTab({
           <Switch
             size="sm"
             aria-label={t('inspector.clipContent')}
-            className="data-[state=checked]:bg-ink"
             checked={info.clipsContent}
             onCheckedChange={(on) => apply({ overflow: on ? 'hidden' : 'visible' })}
           />

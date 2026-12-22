@@ -33,7 +33,7 @@ export const Inputs: Story = {
   ),
 }
 
-/** `variant="well"`: the filled field of a modal or form, paper inside a hairline, no focus glow. */
+/** `variant="well"`: the field of a modal or form, on the resting fill like every other one. */
 export const Wells: Story = {
   render: () => (
     <div className="flex max-w-[420px] flex-col gap-5">
@@ -88,6 +88,17 @@ function CheckboxDemo() {
         title="Pricing page"
         description="3 frames · edited 2d ago"
       />
+      {/* no label around it: the square takes the click by itself */}
+      <Checkbox aria-label="On its own" checked={on} onChange={(e) => setOn(e.target.checked)} />
+      <Checkbox aria-label="Not available" checked disabled readOnly />
+      <div className="w-[260px]">
+        <CheckboxCard
+          checked={on}
+          onChange={setOn}
+          title="Import every page of the website, including the ones behind a sign-in"
+          description="https://www.example.com/a/path/that/never/ends/and-cannot-break/index.html"
+        />
+      </div>
     </div>
   )
 }

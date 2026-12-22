@@ -20,6 +20,8 @@ function lastHeld(runId: string): number {
   return useStore.getState().runEvents[runId]?.at(-1)?.seq ?? 0
 }
 
+const heldRow = (runId: string) => useStore.getState().runs.find((run) => run.id === runId)
+
 /** Read what the client misses of a run, page by page, until it holds every
  *  event the server had when it asked. `tail` also reads past the newest
  *  event held: after a reconnect, the end of the story is what is missing. */
@@ -32,9 +34,11 @@ export async function syncRun(runId: string, { tail = false } = {}): Promise<voi
   try {
     let after = missingAfter(useStore.getState(), runId) ?? (tail ? lastHeld(runId) : undefined)
     for (let page = 0; page < MAX_PAGES && after !== undefined; page++) {
+      const before = heldRow(runId)
       const res = await api.getRun(runId, after)
       const s = useStore.getState()
-      s.upsertRun(res.run)
+      /* a row the room sent meanwhile is newer than the one just read */
+      if (heldRow(runId) === before) s.upsertRun(res.run)
       s.addRunEvents(runId, res.events)
       /* an empty page means the server holds nothing past `after` */
       if (!res.events.length) break

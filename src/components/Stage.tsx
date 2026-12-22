@@ -36,8 +36,9 @@ import { isTypingTarget, MOD_KEY } from '../lib/keys'
 import { cn } from '../lib/utils'
 import { gesture } from '../lib/gesture'
 import { hasFrameClip, pasteFrameAtScreen } from '../lib/frameClipboard'
-import { MenuHint } from './ui/menu'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
+import { ClipboardIcon, PlusIcon } from './ui/icons'
+import { ContextMenuRow } from './ContextMenuRow'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
 import { isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
@@ -308,7 +309,12 @@ export function Stage({
       /* the camera's offset, for chrome drawn in screen px (FrameLabelLayer) */
       labels.style.setProperty('--vx', `${vp.x}px`)
       labels.style.setProperty('--vy', `${vp.y}px`)
-      const period = 26 * vp.zoom
+      /* the dots keep their density: 24 screen px at 25, 50 and 100 %, and the
+         step doubles as the board shrinks or halves as it grows, so it stays
+         between 17 and 34. A film's camera can pass through zero or below, so
+         the zoom has a floor here */
+      const scale = Math.max(vp.zoom, 0.01)
+      const period = 24 * scale * 2 ** -Math.round(Math.log2(scale))
       grid.style.backgroundSize = `${period}px ${period}px`
       /* one period of overhang: the layer slides back by up to a period */
       grid.style.width = grid.style.height = `calc(100% + ${period}px)`
@@ -1282,14 +1288,14 @@ export function Stage({
 
         {canvas && (
           <ContextMenuContent>
-            <ContextMenuItem
-              disabled={!hasFrameClip()}
+            <ContextMenuRow
+              icon={<ClipboardIcon />}
+              label={t('stage.paste')}
+              keys={`${MOD_KEY}V`}
+              blocked={!hasFrameClip() && t('stage.menuNoFrameToPaste')}
               onSelect={() => pasteFrameAtScreen(canvas.id, bgAt.current.x, bgAt.current.y)}
-            >
-              {t('stage.paste')}
-              <MenuHint>{MOD_KEY}V</MenuHint>
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={onAddFrame}>{t('stage.newFrame')}</ContextMenuItem>
+            />
+            <ContextMenuRow icon={<PlusIcon />} label={t('stage.newFrame')} onSelect={onAddFrame} />
           </ContextMenuContent>
         )}
       </ContextMenu>

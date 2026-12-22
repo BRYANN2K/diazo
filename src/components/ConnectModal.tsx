@@ -548,7 +548,7 @@ function AgentSteps({
    stay in reach on the long agent screens (the JSON config plus the headless
    note runs past a laptop viewport). */
 const body = 'min-h-0 flex-1 overflow-y-auto p-5'
-const footer = 'mt-0 shrink-0 items-center border-t border-line-soft bg-surface px-5 py-4'
+const footer = 'mt-0 shrink-0 items-center border-t border-line-soft px-5 py-4'
 
 /** The pressed-button pair that picks how an agent connects (Claude's app
  *  or online; a generic client's browser sign-in or agent key). */

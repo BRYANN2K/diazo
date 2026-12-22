@@ -5,7 +5,7 @@ import { ChevronRightIcon } from './icons'
 import { Pressable } from './pressable'
 
 /* A short list of things to go to, one per row, laid out the way Settings →
-   Diazo Agent lists its connections: one ringed panel, hairlines between the
+   Diazo Agent lists its connections: one quiet box, hairlines between the
    rows, each row an app icon, a name with a line under it, and a chevron.
    The import picker lists its sources with it and a frame's export its
    formats. */
@@ -14,7 +14,7 @@ function ChoiceList({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       role="list"
       data-slot="choice-list"
-      className={cn('overflow-hidden rounded-panel bg-surface shadow-ring', className)}
+      className={cn('overflow-hidden rounded-card bg-fill', className)}
       {...props}
     />
   )
@@ -31,13 +31,17 @@ interface ChoiceRowProps extends Omit<React.ComponentProps<'button'>, 'title'> {
 
 function ChoiceRow({ icon, title, description, trailing, disabled, className, ...props }: ChoiceRowProps) {
   return (
-    <div role="listitem" className="border-b border-line-soft last:border-b-0">
+    /* the box clips its rows: the first and the last take its corners, so a focus ring keeps its own */
+    <div
+      role="listitem"
+      className="border-b border-line-soft first:*:rounded-t-card last:border-b-0 last:*:rounded-b-card"
+    >
       <Pressable
         data-slot="choice-row"
         disabled={disabled}
         className={cn(
           'group flex items-center gap-3.5 px-4 py-3 transition-colors',
-          disabled ? 'cursor-default' : 'hover:bg-sub',
+          disabled ? 'cursor-default' : 'hover:bg-fill',
           className,
         )}
         {...props}

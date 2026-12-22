@@ -4,10 +4,10 @@ import { colorFor } from '../../shared/types'
 
 /**
  * Who is here, as one face: a disc on a 2px surface collar. A person is
- * their initials on a 22% tint of their colour; an agent is its brand mark
- * on the surface, and wears the silver glaze while it works. The same face
- * sits in the canvas's presence pill (24px), on a canvas card (18px) and in
- * the account menu and member rows (28–32px).
+ * their dark initials on a pastel of their colour, the same in both themes; an
+ * agent is its brand mark on the surface, and wears the silver glaze while it
+ * works. The same face sits in the canvas's presence pill (24px), on a canvas
+ * card (18px), in member rows (32px) and on the dashboard's account button (28px).
  */
 const meta = {
   title: 'Primitives/Avatar',
@@ -15,7 +15,6 @@ const meta = {
   args: { name: 'Kevin Goedecke', kind: 'user', size: 24, color: colorFor('kevin'), glaze: false },
   argTypes: {
     kind: { control: 'radio', options: ['user', 'agent'] },
-    tone: { control: 'radio', options: ['tint', 'ink'] },
     size: { control: { type: 'range', min: 16, max: 48, step: 2 } },
     color: { control: 'color' },
     glaze: { control: 'boolean' },
@@ -74,20 +73,22 @@ export const Photo: Story = {
         {[18, 24, 28, 32].map((size) => (
           <Avatar key={size} name="Kevin Goedecke" image={PHOTO} color={colorFor('kevin')} size={size} />
         ))}
-        <Avatar tone="ink" name="Kevin Goedecke" image={PHOTO} size={34} />
       </div>
       <AvatarStack people={PEOPLE.map((p, i) => (i === 1 ? { ...p, image: PHOTO } : p))} />
     </div>
   ),
 }
 
-/** Agents: the brand mark on the surface; a glazed face is one that is working right now. */
+/** Agents: the brand mark on the surface; a glazed face is one that is working right now. The
+ *  Diazo Agent shows its jellyfish while it works, its two Ds at rest. */
 export const Agents: Story = {
   render: () => (
     <div className="flex items-center gap-5">
       <Avatar name="Claude Code" kind="agent" glaze />
       <Avatar name="Codex" kind="agent" glaze glazeDelay={1.3} />
       <Avatar name="Cursor" kind="agent" />
+      <Avatar name="Diazo" kind="agent" />
+      <Avatar name="Diazo" kind="agent" glaze />
       <Avatar name="Diazo Reviewer" kind="agent" />
     </div>
   ),
@@ -102,18 +103,6 @@ export const Sizes: Story = {
       <span className="text-caption text-ink-faint">
         18 on a canvas card · 24 in the presence pill · 28–32 in menus and rows
       </span>
-    </div>
-  ),
-}
-
-/** `tone="ink"`: the signed-in account's own face on the dashboard, initials on an ink disc. */
-export const Ink: Story = {
-  name: 'Ink (account)',
-  render: () => (
-    <div className="flex items-center gap-5">
-      <Avatar tone="ink" name="Kevin Goedecke" size={34} />
-      <Avatar tone="ink" name="Madonna" size={28} />
-      <span className="text-caption text-ink-faint">34 on the dashboard's account button</span>
     </div>
   ),
 }

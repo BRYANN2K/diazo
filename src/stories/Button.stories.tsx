@@ -13,6 +13,8 @@ const meta = {
         'default',
         'primary',
         'ghost',
+        'clear',
+        'glass',
         'agent',
         'danger',
         'bare',
@@ -20,7 +22,6 @@ const meta = {
         'link',
         'danger-solid',
         'solid',
-        'inverse',
       ],
     },
     size: { control: 'select', options: ['pill', 'sm', 'md', 'lg', 'bar', 'icon', 'icon-sm', 'inline', 'auto'] },
@@ -34,7 +35,7 @@ type Story = StoryObj<typeof meta>
 
 export const Playground: Story = {}
 
-/** One ink primary per screen; the ring button is the workhorse, ghost sits in toolbars, agent is an action an agent will run. */
+/** One ink primary per screen; the filled button is the workhorse, ghost sits in toolbars, agent is an action an agent will run. */
 export const Variants: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3">
@@ -53,11 +54,6 @@ export const Variants: Story = {
       <Button variant="solid" size="sm">
         Copy
       </Button>
-      <span className="rounded-control bg-ink p-2">
-        <Button variant="inverse" size="sm">
-          Inverse
-        </Button>
-      </span>
     </div>
   ),
 }
@@ -124,17 +120,27 @@ export const MultiLine: Story = {
   ),
 }
 
-/** The home design's header buttons: 32px tall, 8px corners, the body step. */
+/** A page's header: `clear` beside the one primary, both `lg` (36px). */
 export const HeaderActions: Story = {
-  name: 'Header actions (home)',
+  name: 'Header actions (a page)',
   render: () => (
     <div className="flex items-center gap-2">
-      <Button className="h-8 gap-[7px] rounded-control pl-2.5 pr-3 text-body">
-        <AddFileIcon width={15} height={15} className="text-ink-soft" /> Import
+      <Button variant="clear" size="lg">
+        Import
       </Button>
-      <Button variant="primary" className="h-8 gap-[7px] rounded-control pl-2.5 pr-3 text-body">
-        <PlusIcon width={15} height={15} strokeWidth={1.75} /> New canvas
+      <Button variant="primary" size="lg" className="gap-2">
+        <PlusIcon size={16} /> New canvas
       </Button>
+    </div>
+  ),
+}
+
+/** `glass`: a button over a picture, a frame or running text. */
+export const OverAPicture: Story = {
+  name: 'Over a picture (glass)',
+  render: () => (
+    <div className="grid h-[160px] w-[320px] place-items-center rounded-cover [background:linear-gradient(120deg,var(--signal),var(--life))]">
+      <Button variant="glass">Jump to the latest</Button>
     </div>
   ),
 }

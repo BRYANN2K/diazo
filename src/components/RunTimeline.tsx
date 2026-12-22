@@ -25,7 +25,7 @@ import { RunFrames } from './RunFrames'
 import { RunQuestion, type RunAnswer } from './RunQuestion'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
-import { CheckIcon } from './ui/icons'
+import { CheckIcon, StopIcon } from './ui/icons'
 
 /* A run as it happens (shared/runs.ts): one line for where it stands, its
    steps as they start and end, the model's words as they stream, Stop while
@@ -203,7 +203,7 @@ export function RunTimeline({
               onStop()
             }}
           >
-            <span aria-hidden className="size-2 bg-current" />
+            <StopIcon size={12} />
             {t('panels.runStop')}
           </Button>
         )}

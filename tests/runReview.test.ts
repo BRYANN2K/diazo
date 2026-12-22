@@ -115,6 +115,33 @@ describe('what a run answers for', () => {
     expect(store.getFrame(home.id)).toMatchObject({ width, height, x: 900, name: 'Home page' })
   })
 
+  it('tells the room each frame as it starts and stops waiting, and a client that joins what is left', async () => {
+    const told: unknown[] = []
+    runFrames.wireRunFrames((room, msg) => {
+      if (room === canvasId && msg.type === 'run:frame') told.push([msg.runId, msg.frameId, msg.change])
+    })
+    const home = addFrame()
+    const { run, finish } = cardRun()
+    runFrames.openExecution('e1', [run.id])
+    actions.updateFrame(home.id, { html: page('Home!') }, agent('e1'))
+    actions.updateFrame(home.id, { html: page('Home!!') }, agent('e1'))
+    const made = actions.createFrame(canvasId, { name: 'Draft', html: page('Draft') }, agent('e1'))!
+    expect(told.splice(0)).toEqual([
+      [run.id, home.id, 'changed'],
+      [run.id, made.id, 'created'],
+    ])
+    expect(runFrames.pendingFrames(canvasId)).toEqual({ [run.id]: { [home.id]: 'changed', [made.id]: 'created' } })
+    expect(runFrames.pendingFrames('another-canvas')).toEqual({})
+    finish()
+    await decide(run, { decision: 'keep', frameId: home.id, by, actor: ann })
+    expect(told.splice(0)).toEqual([[run.id, home.id, null]])
+    expect(runFrames.pendingFrames(canvasId)).toEqual({ [run.id]: { [made.id]: 'created' } })
+    await decide(run, { decision: 'revert', by, actor: ann })
+    expect(told).toEqual([[run.id, made.id, null]])
+    expect(runFrames.pendingFrames(canvasId)).toEqual({})
+    runFrames.wireRunFrames(() => {})
+  })
+
   it('moving or renaming a frame leaves nothing to review', () => {
     const home = addFrame()
     const { run, finish } = cardRun()

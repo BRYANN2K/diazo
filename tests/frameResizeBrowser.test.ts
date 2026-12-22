@@ -126,25 +126,36 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
     await page.screenshot({ path: '/tmp/doop-frame-resize-grips.png' })
   })
 
-  it('keeps the grips and the ring at screen size when zoomed in', async () => {
+  it('keeps the grips and the rings at screen size when zoomed in', async () => {
     /* bounding rects are screen px: the fixture lays its world out at CSS
        zoom k and transforms by the rest, as the Stage does */
     const gripAt = () => page.$eval('[data-frame-resize-handle="se"] > div', (el) => el.getBoundingClientRect().width)
     const frameAt = () => page.$eval('[data-frame-surface]', (el) => el.getBoundingClientRect().width)
-    /* the ring is an outline, which no rect measures: its computed width
-       times the zoom is its size on screen */
-    const ringAt = async (zoom: number) =>
-      (await page.$eval('[data-frame-surface]', (el) => parseFloat(getComputedStyle(el).outlineWidth))) * zoom
-    expect(await gripAt()).toBe(6)
-    expect(await ringAt(1)).toBe(2)
+    /* a ring is an outline, which no rect measures: its computed width times
+       the zoom is its size on screen */
+    const ringAt = async (ring: string, zoom: number) =>
+      (await page.$eval(ring, (el) => parseFloat(getComputedStyle(el).outlineWidth))) * zoom
+    const SELECTION = '[data-frame-selection]'
+    /* somebody else at work in the frame */
+    const REMOTE = '[data-frame-surface]'
+    /* 1.5px, which the browser rounds down to whole pixels of the screen: 1
+       here, 1.5 on a dense one */
+    const selectionIsThin = async (zoom: number) => {
+      expect(await ringAt(SELECTION, zoom)).toBeGreaterThan(0.99)
+      expect(await ringAt(SELECTION, zoom)).toBeLessThan(1.51)
+    }
+    expect(await gripAt()).toBe(8)
+    await selectionIsThin(1)
+    expect(await ringAt(REMOTE, 1)).toBe(2)
     for (const zoom of [3, 16]) {
       await page.evaluate((z) => window.elementPanelHarness.setZoom(z), zoom)
       expect(await frameAt()).toBe(600 * zoom)
-      expect(await gripAt()).toBeCloseTo(6, 3)
-      expect(await ringAt(zoom)).toBeCloseTo(2, 3)
+      expect(await gripAt()).toBeCloseTo(8, 3)
+      await selectionIsThin(zoom)
+      expect(await ringAt(REMOTE, zoom)).toBeCloseTo(2, 3)
     }
     await page.evaluate(() => window.elementPanelHarness.setZoom(1))
-    expect(await gripAt()).toBe(6)
+    expect(await gripAt()).toBe(8)
   })
 
   it('drags the south-east grip, saving once and recording one undo step', async () => {

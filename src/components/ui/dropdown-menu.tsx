@@ -23,7 +23,7 @@ const dropdownMenuContentVariants = cva(
   /* never taller than the room Radix measured beside the trigger: a long menu
      (the model list, with its wrapping blurbs) scrolls instead of running off a
      short window */
-  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-card bg-surface p-1.5 text-body text-ink shadow-pop animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
+  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-menu glass-strong p-1.5 text-body text-ink animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
   {
     variants: {
       width: {
@@ -60,7 +60,7 @@ function DropdownMenuContent({
 
 /* what every row in the menu shares, whichever primitive renders it */
 const itemClass =
-  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-well data-[state=checked]:bg-signal-wash data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
+  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-signal-wash data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
 
 /** The line under a row's label ("2 takes, side by side"). Children become the label. */
 type ItemDescription = {
@@ -129,7 +129,7 @@ function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typ
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn('-mx-1.5 my-1.5 h-px bg-line', className)}
+      className={cn('mx-1.5 my-1.5 h-px bg-line-soft', className)}
       {...props}
     />
   )
@@ -152,14 +152,19 @@ function DropdownMenuCaption({ className, ...props }: React.ComponentProps<typeo
 }
 
 /** A row that is on or off (a View toggle): the check sits before its label,
- *  or with `indicator="end"` in the 14px slot at the row's end, so a menu
- *  that leads every row with an icon keeps one column (the editor's "…"). */
+ *  or with `indicator="end"` at the row's end, so a menu that leads every row
+ *  with an icon keeps one column (the editor's "…"). `keys`, its shortcut,
+ *  comes after that check and keeps the menu's right edge. */
 function DropdownMenuCheckboxItem({
   className,
   children,
   indicator = 'start',
+  keys,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & { indicator?: 'start' | 'end' }) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & {
+  indicator?: 'start' | 'end'
+  keys?: React.ReactNode
+}) {
   const check = <CheckIcon width={14} height={14} aria-hidden />
   return (
     <DropdownMenuPrimitive.CheckboxItem
@@ -174,10 +179,11 @@ function DropdownMenuCheckboxItem({
       )}
       {children}
       {indicator === 'end' && (
-        <span aria-hidden className="flex w-3.5 flex-none justify-center text-signal">
-          <DropdownMenuPrimitive.ItemIndicator className="flex">{check}</DropdownMenuPrimitive.ItemIndicator>
-        </span>
+        <DropdownMenuPrimitive.ItemIndicator className="flex flex-none text-signal">
+          {check}
+        </DropdownMenuPrimitive.ItemIndicator>
       )}
+      {keys}
     </DropdownMenuPrimitive.CheckboxItem>
   )
 }
@@ -193,7 +199,7 @@ function DropdownMenuSubTrigger({
   return (
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
-      className={cn(menuItemVariants(), itemClass, 'data-[state=open]:bg-well', className)}
+      className={cn(menuItemVariants(), itemClass, 'data-[state=open]:bg-fill-2', className)}
       {...props}
     >
       {children}

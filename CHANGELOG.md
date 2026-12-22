@@ -9,6 +9,51 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The app now looks like its approved design, in dark and in light. What is active or raised is
+  lighter than its panel, not darker. A white frame behind a panel no longer leaves a grey stain
+  on it. Icons are a little bolder, with the design's own drawings. Buttons are round-ended, and
+  fields, menus, switches, tags, key caps, faces and review marks follow the design too.
+- In the editor, the agent's task cards show its jellyfish, and fold into one line while the
+  properties are open: "Diazo is drafting Pricing", and how many more. The page switcher's menu
+  ends with "Add page".
+- On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and
+  your drafts are in the "+" menu. The jellyfish no longer leave the water empty after a while.
+- A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
+- The Diazo Agent shows its jellyfish among the people on the canvas while it works.
+- Small texts that were too pale in light are darker: units, status tags, counts, error messages.
+- Each frame tells what the agent is doing with it, next to its name: "drafting · 3/5" while it is
+  drawn, "waiting for your answer" when a question is about it, then "changed by Diazo" or
+  "new, by Diazo" until you keep or revert it. Everyone signed in on the canvas sees it live. Zoomed
+  out, the first word stays.
+- Fix a run that stayed "working" on the canvas after it had ended, when its page was slow to read it.
+- Review notes no longer cover the design: in review mode each one sits in the margin beside its
+  frame, level with its mark, and the frame's name is followed by its counts (1 fix, 1 keep, 1 idea).
+  A selected frame shows its name alone: status, lint and accessibility are in the Inspector.
+- Outside review mode, the canvas shows your designs without the strokes and numbers of a review.
+  They come back with the Mark tool, or one at a time from the Comments panel.
+- The Layers panel and the frame's Inspector are laid out again, shorter and quieter. The word at
+  the head of Layers opens its menu (Components, Variables, Libraries, New frame, Collapse all),
+  the pages open from its foot, and "/" searches it. The Inspector sets a frame to a desktop,
+  tablet or phone width in one click, shows the design's fill and padding, and keeps exports,
+  History, Rotate and Delete behind "…".
+- Every right-click menu reads the same way: one width, an icon before each command, the commands
+  of a frame and of an element in the same order. A command that cannot run says why when you point
+  at it, "Unlock it first" for instance.
+- The remaining panels follow the design too: Components, the library panel, its inbox, its rules
+  and its items, the search results, Account, sign-in, agent keys and Memory. When something does
+  not load or save, the panel now says so, often with "Try again"; it used to look empty, or to say
+  nothing. Long names no longer run out of their panel.
+- So do the dialogs: tokens, skills, connected agents, deleting your account, and the four of a
+  library (add to it, turn a canvas into one, organise it with AI, start a new one). Every error has
+  the same look, and says what happened or what is expected instead of a raw answer or "Invalid".
+- On a phone: a message shows over an open panel instead of under it, the open tab of Settings is
+  in view, token fields have room, and the categories of a library no longer run off the screen.
+- Fix "Organise with AI", whose Unclassified tab could open empty.
+- Pages can be filtered and renamed on a phone: what you typed went to the canvas tools. On a
+  computer, Rename in a page's menu now opens the name ready to type.
+- The name of a hidden layer stays readable.
+- Fix the getting-started card, which could cover the pages of the Layers panel, and the bar in a
+  narrow window. It now waits while Layers is open.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with

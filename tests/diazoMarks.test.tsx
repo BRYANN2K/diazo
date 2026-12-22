@@ -87,7 +87,7 @@ it('knows the built-in agent under its new and its former name', () => {
   expect(isDiazoAgent('Some MCP client')).toBe(false)
 })
 
-it('gives the built-in agent its own face in the presence pill, animated when glazed', () => {
+it('gives the built-in agent its own face in the presence pill, and its jellyfish while it works', () => {
   render(
     <>
       <Avatar name="Diazo" kind="agent" />
@@ -97,7 +97,9 @@ it('gives the built-in agent its own face in the presence pill, animated when gl
   )
   const [idle, busy, claude] = [...container.querySelectorAll('[data-slot="avatar"]')]
   expect(idle!.querySelector('svg[data-mark="diazo-agent"]')).not.toBeNull()
-  expect(busy!.querySelector('.diazo-agent-working')).not.toBeNull()
+  expect(idle!.querySelector('canvas')).toBeNull()
+  expect(busy!.querySelector('[data-agent-face="working"] canvas')).not.toBeNull()
+  expect(busy!.querySelector('svg[data-mark="diazo-agent"]')).toBeNull()
   /* the agent's own animation replaces the silver sweep */
   expect(busy!.classList.contains('glaze-sweep')).toBe(false)
   expect(claude!.classList.contains('glaze-sweep')).toBe(true)

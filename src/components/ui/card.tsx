@@ -5,14 +5,14 @@ import { cn } from '@/lib/utils'
 
 /* Cards draw at the 12px card corner, the same as the home and gallery tiles
    (01 Foundations: radius-card). */
-const cardVariants = cva('min-w-0 bg-surface', {
+const cardVariants = cva('min-w-0 bg-fill', {
   variants: {
     tone: {
       /* a resting surface: squircle corners, no drawn border — the edge is
          the half-pixel ring inside the elevation shadow */
       default: 'rounded-card corner-squircle shadow-elevation-1',
       /* settings/admin sections: a flat panel that groups rows */
-      flat: 'rounded-card border border-line',
+      flat: 'rounded-card',
       /* clickable tiles (canvas cards): the shadow deepens on hover — the
          lift is under the card, nothing is redrawn */
       raised:
@@ -126,11 +126,12 @@ function CardRow({
       {...props}
     >
       {label ? (
-        <span className="flex-none text-body font-medium text-ink-2 sm:w-[160px] sm:font-normal sm:text-ink-3">
+        <span className="min-w-0 flex-none text-body font-medium break-words text-ink-2 sm:w-[160px] sm:font-normal">
           {label}
         </span>
       ) : null}
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+      {/* nothing in it, no slot: on a phone it would leave a gap between the label and the action */}
+      <span data-slot="card-row-body" className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 empty:hidden">
         {control ? (
           <span
             data-slot="card-control"

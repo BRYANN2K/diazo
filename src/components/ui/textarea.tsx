@@ -9,15 +9,16 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default:
-          'rounded-control border border-line bg-well px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash',
-        /* the Input well */
-        well: 'rounded-control border border-line bg-well px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash',
-        /* an HTML editor: the dark code well at the caption step, tabs two wide */
-        code: 'border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
+          'rounded-control border border-line-soft bg-fill px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-action focus:ring-4 focus:ring-action/22',
+        /* the Input's field */
+        well: 'rounded-control border border-line-soft bg-fill px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-action focus:ring-4 focus:ring-action/22',
+        /* an HTML editor: the dark code well at the caption step, tabs two wide. Dark in
+           both themes, so its placeholder and its scroll bar take the dark tokens */
+        code: 'dark border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
         /* composers: the surrounding card is the field, this is just the text */
         bare: 'border-0 bg-transparent p-0',
         /* the home composer: the brief written at the display step */
-        hero: 'border-0 bg-transparent p-0 text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15]',
+        hero: 'border-0 bg-transparent p-0 text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15] md:tracking-[-0.03em]',
       },
     },
     defaultVariants: { variant: 'default' },
@@ -33,6 +34,6 @@ const Textarea = React.forwardRef<
 
 /** The hero variant's type, for text drawn over the field in its place (the
  *  home composer's ghost suggestion): the same size, line and tracking. */
-const heroTextClass = 'text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15]'
+const heroTextClass = 'text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15] md:tracking-[-0.03em]'
 
 export { Textarea, textareaVariants, heroTextClass }

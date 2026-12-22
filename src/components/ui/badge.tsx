@@ -17,7 +17,7 @@ const badgeVariants = cva(
     variants: {
       tone: {
         /* neutral: counts, Default */
-        default: 'bg-well text-ink-2',
+        default: 'bg-fill-2 text-ink-2',
         /* selected, You */
         signal: 'bg-signal-wash text-action-ink',
         /* Writing, Queued for Orca, agent-made */
@@ -47,8 +47,6 @@ const badgeVariants = cva(
         false: '',
       },
     },
-    /* the neutral pill sits on a paper fill rather than the hairline alone */
-    compoundVariants: [{ tone: 'default', shape: 'pill', className: 'bg-paper' }],
     defaultVariants: { tone: 'default', shape: 'tag', interactive: false },
   },
 )

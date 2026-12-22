@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { DraftingEdge, DraftSketch, RunLabel } from '@/components/FrameRunLabel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
@@ -61,6 +62,34 @@ export const Beam: Story = {
   render: () => (
     <div className="agent-beam relative grid h-[180px] w-[280px] place-items-center rounded-row bg-surface shadow-ring">
       <span className="text-caption text-ink-3">Diazo is writing this frame</span>
+    </div>
+  ),
+}
+
+/** On the canvas: the empty frame an agent is about to fill, the next one it
+ *  made (still: one sketch at most moves on a page), and one it draws again. */
+export const FrameBeingDrawn: Story = {
+  name: 'Frame being drawn',
+  render: () => (
+    <div className="flex flex-wrap gap-12 bg-ground p-10">
+      {(['Pricing', 'Checkout', 'Landing'] as const).map((name, i) => (
+        <div key={name} className="flex flex-col gap-1.5">
+          <div className="flex gap-1.5 text-meta text-ink-3">
+            {name}
+            <RunLabel
+              note={
+                i === 1
+                  ? { kind: 'created', agent: 'Diazo' }
+                  : { kind: 'drafting', agent: 'Diazo', step: { index: 3, total: 5 } }
+              }
+            />
+          </div>
+          <div className="relative h-[225px] w-[360px] bg-surface">
+            {i < 2 && <DraftSketch width={360} height={225} moving={i === 0} />}
+            {i !== 1 && <DraftingEdge />}
+          </div>
+        </div>
+      ))}
     </div>
   ),
 }

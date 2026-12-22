@@ -315,6 +315,12 @@ export function heartbeatAgent(canvasId: string, actor: Actor) {
   touch(canvasId, actor)
 }
 
+/** The frame an agent works on, before its first write there; null at the
+ *  start of its work, so the frame its last run ended on is let go. */
+export function agentOnFrame(canvasId: string, actor: Actor, frameId: string | null) {
+  touch(canvasId, actor, frameId)
+}
+
 /** Same agent identity = same name. (Owner-scoping deferred until MCP auth.) */
 function sameAgent(t: { agentName: string }, actor: Actor): boolean {
   return t.agentName === actor.name
@@ -3173,6 +3179,14 @@ function sharedSpan(a: string, b: string): { prefix: number; shared: number } {
   let suffix = 0
   while (suffix < room && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++
   return { prefix, shared: prefix + suffix }
+}
+
+/** The canvas's frames being streamed into, for a client that joins meanwhile. */
+export function openStreams(canvasId: string): Record<string, Actor> {
+  const open: Record<string, Actor> = {}
+  for (const [frameId, { actor }] of [...reveals, ...streams])
+    if (store.getFrame(frameId)?.canvasId === canvasId) open[frameId] = actor
+  return open
 }
 
 function startReveal(frame: Frame, actor: Actor, shown: number) {

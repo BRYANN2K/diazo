@@ -1,8 +1,13 @@
-import type { Canvas, ElementComment, Frame } from '../../shared/types'
+import { colorFor, type Canvas, type ElementComment, type Frame } from '../../shared/types'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { isCanvasComment } from '../../shared/comments'
 import type { Review } from '../../shared/reviewInk'
 import { useStore } from './store'
+
+/** The colour of whoever wrote a comment: their account's, as on their face
+ *  everywhere else. An agent, or a comment from before accounts were kept, goes
+ *  by name. */
+export const authorColor = (c: Pick<ElementComment, 'from' | 'fromUserId'>) => colorFor(c.fromUserId ?? c.from)
 
 /** One comment thread: its root pin plus the replies under it. */
 export interface CommentThreadGroup {

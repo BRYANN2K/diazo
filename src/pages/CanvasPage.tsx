@@ -1,6 +1,7 @@
 import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type PanelTab } from '../lib/store'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
@@ -17,6 +18,7 @@ import {
   type RepoManifest,
   type RepoScreen,
   type SyncKeyInfo,
+  errorMessage,
 } from '../lib/api'
 import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
@@ -41,7 +43,7 @@ import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
 import { pageFrames } from '../../shared/pages'
-import type { Frame } from '../../shared/types'
+import { colorFor, type Frame } from '../../shared/types'
 import type { DriftComparison } from '../../shared/drift'
 import { DriftModal } from '../components/DriftModal'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from '../components/ImportSources'
@@ -84,9 +86,11 @@ import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
+import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
+import { Pressable } from '../components/ui/pressable'
 import { Textarea } from '../components/ui/textarea'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
@@ -117,7 +121,7 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 }
 const LAYERS_W = 252
-const INSPECTOR_W = 272
+const INSPECTOR_W = 288
 /* the top line on desktop: two 40px islands 12px from the top; panels hang
    8px under them */
 const TOP_H = 52
@@ -190,9 +194,11 @@ const STARTER_HTML = `<!doctype html>
 </body>
 </html>`
 
+/* A panel in a phone's sheet: one height whatever it holds, the canvas still showing over it. */
+const PHONE_SHEET = 'h-[min(78svh,680px)] max-h-[calc(100svh-56px)] gap-0 p-0'
+
 /* Small captions the import flow repeats under its fields. */
 const importNoteCls = 'mt-2.5 text-[11.5px] leading-[1.4] text-ink-faint'
-const errorNoteCls = 'mt-2.5 text-[13px] text-accent-ink'
 
 export function CanvasPage({
   canvasId,
@@ -825,6 +831,9 @@ export function CanvasPage({
     '--chrome-top': `${topH + rulerInset}px`,
     '--chrome-left': `${chrome.left}px`,
     '--chrome-right': `${chrome.right}px`,
+    /* the zoom keeps its corner under a floating Inspector, and steps aside
+       for a docked one, which goes down to the window's edge */
+    '--zoom-right': docked ? `${chrome.right}px` : '0px',
   } as CSSProperties
   /* what the top line, the bar and the summoned panels cover of the stage,
      which spans the whole window; phones open their panels as sheets */
@@ -861,7 +870,8 @@ export function CanvasPage({
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
-    color: presences[me.clientId]?.color ?? 'var(--brand)',
+    /* the account's colour, as on every other page and as the others see it */
+    color: session ? colorFor(session.user.id) : 'var(--brand)',
   }
 
   function openConnect() {
@@ -877,7 +887,7 @@ export function CanvasPage({
         title={t('canvas.noAccessTitle')}
         description={t('canvas.noAccessBody')}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+          <Button variant="clear" size="lg" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
         }
@@ -893,7 +903,7 @@ export function CanvasPage({
         title={t('canvas.notFoundTitle')}
         description={t('canvas.notFoundBody', { id: canvasId })}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+          <Button variant="clear" size="lg" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
         }
@@ -973,22 +983,21 @@ export function CanvasPage({
               </div>
             )}
             {decisionToast && (
-              <Button
-                variant="bare"
-                size="auto"
-                className="glass max-w-full gap-2.5 rounded-card px-3.5 py-2.5 font-normal hover:bg-transparent sm:max-w-[320px] [&_svg]:text-ink-soft"
+              <Pressable
+                focus="ring"
+                className="glass press flex w-auto max-w-full items-start gap-2.5 rounded-card px-3.5 py-2.5 hover:over-fill-2 sm:max-w-[320px]"
                 title={t('canvas.openMemory')}
                 onClick={() => {
                   openAskTab('memory')
                   setDecisionToast(null)
                 }}
               >
-                <BrainIcon className="mt-0.5 size-4" />
+                <BrainIcon className="mt-0.5 size-4 flex-none text-ink-2" />
                 <span className="min-w-0">
                   <b className="block text-body font-medium text-ink">{t('canvas.savedToMemory')}</b>
-                  <span className="mt-px line-clamp-2 text-label text-ink-soft">{decisionToast}</span>
+                  <span className="mt-px line-clamp-2 text-label text-ink-2">{decisionToast}</span>
                 </span>
-              </Button>
+              </Pressable>
             )}
           </div>
           {timelineShown && activePageId && (
@@ -1026,7 +1035,7 @@ export function CanvasPage({
               frame={selectedFrame}
               selector={panelElement.selector}
               surface={panelSurface}
-              className="w-[272px]"
+              className="w-[288px]"
               style={
                 docked
                   ? { right: 0, top: DOCKED_TOP_H }
@@ -1038,7 +1047,7 @@ export function CanvasPage({
             <Inspector
               frame={selectedFrame}
               surface={panelSurface}
-              className="w-[272px]"
+              className="w-[288px]"
               style={
                 docked
                   ? { right: 0, top: DOCKED_TOP_H }
@@ -1049,7 +1058,7 @@ export function CanvasPage({
           {!isMobile && pageShown && (
             <PagePanel
               surface={panelSurface}
-              className="w-[272px]"
+              className="w-[288px]"
               style={
                 docked
                   ? { right: 0, top: DOCKED_TOP_H }
@@ -1071,8 +1080,10 @@ export function CanvasPage({
                 onConnect={readOnly ? undefined : openConnect}
               />
             )}
-            {tasksShown && <AgentTaskStack onShowAll={() => openAskTab('tasks')} />}
             {!askShown && <ReviewDraftChip />}
+            {tasksShown && (
+              <AgentTaskStack folded={!isMobile && propertiesShown} onShowAll={() => openAskTab('tasks')} />
+            )}
             <EditorBar
               canvasId={canvasId}
               guest={guest}
@@ -1114,7 +1125,7 @@ export function CanvasPage({
                  tooltip would pop on the sheet's auto-focus; the finger is
                  the focus on a phone anyway */
               onOpenAutoFocus={(e) => e.preventDefault()}
-              className="max-h-[calc(100svh-56px)] gap-0 rounded-t-2xl border-line bg-surface p-0 shadow-pop data-[side=bottom]:h-[min(78svh,680px)]"
+              className={PHONE_SHEET}
             >
               <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
               <LayersPanel
@@ -1133,21 +1144,13 @@ export function CanvasPage({
               if (!open) select(null)
             }}
           >
-            <SheetContent
-              side="bottom"
-              showCloseButton={false}
-              className="max-h-[calc(100svh-56px)] gap-0 rounded-t-2xl border-line bg-surface p-0 shadow-pop data-[side=bottom]:h-[min(78svh,680px)]"
-            >
+            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
               <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
               {selectedFrame && <Inspector frame={selectedFrame} surface="inline" />}
             </SheetContent>
           </Sheet>
           <Sheet open={askOpen && !guest && !uiHidden} onOpenChange={setAskOpen}>
-            <SheetContent
-              side="bottom"
-              showCloseButton={false}
-              className="max-h-[calc(100svh-56px)] gap-0 rounded-t-2xl border-line bg-surface p-0 shadow-pop data-[side=bottom]:h-[min(78svh,680px)]"
-            >
+            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
               <SheetTitle className="sr-only">{t('canvas.canvasActivity')}</SheetTitle>
               <ActivityPanel canvasId={canvasId} onClose={() => setAskOpen(false)} surface="inline" />
             </SheetContent>
@@ -1271,22 +1274,26 @@ export function CanvasPage({
           onConverted={() => showToast(translate('library.converted'))}
         />
       )}
-      {/* every message at once, stacked: the newest in front */}
-      <ToastStack>
-        {storeNotice && (
-          <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
-            {storeNotice.busy && <ToastSpinner />}
-            {storeNotice.text}
-          </Toast>
-        )}
-        {toast && <Toast key="toast">{toast}</Toast>}
-        {updateReady && (
-          <Toast key="update">
-            {t('canvas.appUpdated')}
-            <ToastAction onClick={() => location.reload()}>{t('canvas.reload')}</ToastAction>
-          </Toast>
-        )}
-      </ToastStack>
+      {/* every message at once, stacked: the newest in front. Out of the page's
+          layers, so a phone's sheet does not cover it */}
+      {createPortal(
+        <ToastStack>
+          {storeNotice && (
+            <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
+              {storeNotice.busy && <ToastSpinner />}
+              {storeNotice.text}
+            </Toast>
+          )}
+          {toast && <Toast key="toast">{toast}</Toast>}
+          {updateReady && (
+            <Toast key="update">
+              {t('canvas.appUpdated')}
+              <ToastAction onClick={() => location.reload()}>{t('canvas.reload')}</ToastAction>
+            </Toast>
+          )}
+        </ToastStack>,
+        document.body,
+      )}
     </div>
   )
 }
@@ -1327,11 +1334,6 @@ function ImportModal({
   const [repoSelected, setRepoSelected] = useState<Set<string>>(new Set())
   const [extractSystem, setExtractSystem] = useState(true)
   const [showPages, setShowPages] = useState(false)
-
-  function errorMessage(caught: unknown, fallback: string) {
-    if (caught instanceof ApiError) return String(caught.body.error ?? fallback)
-    return caught instanceof Error ? caught.message.replace(/^\d+\s*/, '') : fallback
-  }
 
   function normalizedUrl() {
     const clean = url.trim()
@@ -1538,7 +1540,7 @@ function ImportModal({
             />
             <div
               className={cn(
-                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-[11px] border border-line bg-paper transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
+                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-card bg-fill transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
                 busy && 'opacity-[0.58]',
               )}
               role="group"
@@ -1546,7 +1548,7 @@ function ImportModal({
             >
               {visibleScreens.map((screen, index) => (
                 <label
-                  className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-line bg-surface px-3 py-[9px] first:rounded-t-[10px] last:rounded-t-none last:rounded-b-[10px] last:border-b-0 hover:bg-paper"
+                  className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-line-soft px-3 py-[9px] last:border-b-0 hover:bg-fill-2"
                   key={screenKey(screen)}
                 >
                   <Checkbox
@@ -1566,9 +1568,7 @@ function ImportModal({
                   <span
                     className={cn(
                       'rounded-full px-2 py-[3px] text-micro font-medium',
-                      screen.source === 'placeholder'
-                        ? 'bg-paper-deep text-ink-faint'
-                        : 'bg-accent-ink/10 text-accent-ink',
+                      screen.source === 'placeholder' ? 'bg-paper-deep text-ink-2' : 'bg-accent-ink/10 text-accent-ink',
                     )}
                   >
                     {kindLabel(screen)}
@@ -1591,7 +1591,7 @@ function ImportModal({
             {busy === 'importing' && (
               <p className={cn(importNoteCls, 'text-accent-ink')}>{t('canvas.repoImporting')}</p>
             )}
-            {error && <p className={errorNoteCls}>{error}</p>}
+            {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
               <Button
                 variant="ghost"
@@ -1661,7 +1661,7 @@ function ImportModal({
                   title={t('canvas.wholeSiteTitle')}
                   description={t('canvas.wholeSiteDescription')}
                 />
-                {error && <p className={errorNoteCls}>{error}</p>}
+                {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
                 <ImportStepFooter note={t('canvas.websiteNote')} onBack={() => setSource(null)} backDisabled={!!busy}>
                   <Button
                     variant="action"
@@ -1722,7 +1722,7 @@ function ImportModal({
             />
             <div
               className={cn(
-                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-[11px] border border-line bg-paper transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
+                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-card bg-fill transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
                 busy && 'opacity-[0.58]',
               )}
               role="group"
@@ -1739,7 +1739,7 @@ function ImportModal({
                 const path = pathname + pageUrl.search
                 return (
                   <label
-                    className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)] items-center gap-2.5 border-b border-line bg-surface px-3 py-[9px] first:rounded-t-[10px] last:rounded-t-none last:rounded-b-[10px] last:border-b-0 hover:bg-paper"
+                    className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)] items-center gap-2.5 border-b border-line-soft px-3 py-[9px] last:border-b-0 hover:bg-fill-2"
                     key={page.url}
                   >
                     <Checkbox
@@ -1766,7 +1766,7 @@ function ImportModal({
                 {t('canvas.capturingPages', { count: selectedCount })}
               </p>
             )}
-            {error && <p className={errorNoteCls}>{error}</p>}
+            {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
               <Button
                 variant="ghost"
@@ -1947,7 +1947,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             />
             <Button
               size="sm"
-              className="absolute top-3 right-3.5 gap-1.5 bg-surface px-2.5 text-xs"
+              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-xs"
               onClick={() => copySnippet(k)}
             >
               {copiedId === k.id ? (
@@ -1977,7 +1977,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </Field>
         <Button
           variant="action"
-          className="justify-center self-end sm:h-12"
+          className="justify-center rounded-field self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
         >
@@ -2058,7 +2058,7 @@ function GithubSection({
   }, [canvasId, installPass])
 
   function failed(caught: unknown, fallback: string) {
-    setError(caught instanceof ApiError ? String(caught.body.error ?? fallback) : fallback)
+    setError(errorMessage(caught, fallback))
     setBusy(null)
   }
 
@@ -2182,7 +2182,7 @@ function GithubSection({
           </div>
         ))}
         {unconnectedRepos && (
-          <div className="flex flex-col gap-1.5 rounded-[11px] border border-line bg-paper p-2.5">
+          <div className="flex flex-col gap-1.5 rounded-card bg-fill p-2.5">
             <b className="text-[12px] text-ink-soft">{t('canvas.pickRepo')}</b>
             {unconnectedRepos.map((r) => (
               <div key={r.fullName} className="flex items-center gap-2 text-[13px]">
@@ -2269,7 +2269,7 @@ function GithubSection({
             </Button>
           </div>
         )}
-        {error && <p className={errorNoteCls}>{error}</p>}
+        {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
       </div>
       <ImportStepFooter
         note={appEnabled ? t('canvas.githubNoteApp') : t('canvas.githubNoteToken')}

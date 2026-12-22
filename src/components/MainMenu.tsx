@@ -19,13 +19,13 @@ import {
   BoxIcon,
   EditIcon,
   EyeIcon,
-  GearIcon,
   HelpIcon,
   HomeIcon,
   KeyboardIcon,
   LayersIcon,
   PageIcon,
   SearchIcon,
+  SettingsIcon,
   TextIcon,
 } from './ui/icons'
 import { navigate } from '../lib/navigate'
@@ -50,15 +50,11 @@ function MenuRows({ menu }: { menu: MenuId }) {
   ))
 }
 
-/** The 14px slot every row of the editor's menus ends with: a toggle's check,
- *  a submenu's chevron, or nothing, so the shortcuts line up in one column. */
-export function MenuEndSlot() {
-  return <span aria-hidden className="w-3.5 flex-none" />
-}
-
-/** A shortcut at a row's end, as a key cap. */
+/** A shortcut at a row's end: the key cap's type with no cap, so a long menu
+ *  stays a column of words. It ends the row, so every shortcut shares one
+ *  right edge; a toggle's check sits before it. */
 export function MenuKeys({ children }: { children: ReactNode }) {
-  return <Kbd className="ml-auto">{children}</Kbd>
+  return <Kbd className="ml-auto min-w-0 bg-transparent px-0">{children}</Kbd>
 }
 
 /** One registry command as a menu row: the glyph column (when the menu has
@@ -87,11 +83,11 @@ export function ActionRow({
         indicator="end"
         checked={action.checked()}
         disabled={disabled}
+        keys={hint}
         onSelect={() => runAction(action)}
       >
         {icon}
         {text}
-        {hint}
       </DropdownMenuCheckboxItem>
     )
   }
@@ -105,7 +101,6 @@ export function ActionRow({
       {icon}
       {text}
       {hint}
-      <MenuEndSlot />
     </DropdownMenuItem>
   )
   if (!disabled || !reason) return row
@@ -116,10 +111,10 @@ export function ActionRow({
   )
 }
 
-/** A menu row's leading glyph: 16px, quiet, one column for every row. */
+/** A menu row's leading glyph: 16px, in the label's ink, one column for every row. */
 export function MenuGlyph({ children }: { children: ReactNode }) {
   return (
-    <span aria-hidden className="flex size-4 flex-none items-center justify-center text-ink-2 [&_svg]:size-4">
+    <span aria-hidden className="flex size-4 flex-none items-center justify-center text-ink [&_svg]:size-4">
       {children}
     </span>
   )
@@ -153,10 +148,9 @@ export function MainMenu({ trigger, guest = false }: { trigger: ReactNode; guest
         {!guest && (
           <DropdownMenuItem onSelect={() => navigate('/settings')}>
             <MenuGlyph>
-              <GearIcon />
+              <SettingsIcon />
             </MenuGlyph>
             <span className="min-w-0 flex-1 truncate">{t('shell.settings')}</span>
-            <MenuEndSlot />
           </DropdownMenuItem>
         )}
         <ActionRow

@@ -46,22 +46,31 @@ export interface Server {
   crash(): Promise<void>
 }
 
-/** An OS-assigned port, released again so a child can bind it. */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
+const isFree = (port: number) =>
+  new Promise<boolean>((resolve) => {
     const probe = createServer()
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => {
-      const address = probe.address()
-      const port = typeof address === 'object' && address ? address.port : 0
-      probe.close(() => resolve(port))
-    })
+    probe.once('error', () => resolve(false))
+    probe.listen(port, () => probe.close(() => resolve(true)))
   })
+
+/**
+ * A port nobody uses, for a child to bind, and to bind again after a restart.
+ * The system draws the ports of its own connections and of every `listen(0)`
+ * from 32768 up (49152 on a Mac): one of those can be gone before a server is
+ * back. So these are lower. The remainder by 16 is the number of the test
+ * process: two that run together never draw the same port.
+ */
+export async function freePort(): Promise<number> {
+  const own = Number(process.env.VITEST_POOL_ID ?? 0) % 16
+  for (;;) {
+    const port = 12_000 + 16 * Math.floor(Math.random() * 1_290) + own
+    if (await isFree(port)) return port
+  }
 }
 
 /**
- * Boot a server on an OS-assigned port (or `env.PORT`, for a caller that had
- * to know it first). `env` overrides the process environment; BETTER_AUTH_URL
+ * Boot a server on a free port (or `env.PORT`, for a caller that had to know
+ * it first). `env` overrides the process environment; BETTER_AUTH_URL
  * defaults to the server's own origin. Pass `reuseDir` (a previous server's
  * dataDir) to reboot the same database on the same port.
  *
@@ -92,9 +101,9 @@ export async function boot(
   const fixed = env.PORT ?? (reuseDir ? readFileSync(portFile, 'utf8') : undefined)
   /* The server must know its origin before it binds (BETTER_AUTH_URL is baked
      into responses), so the port is picked up front. Between that pick and
-     the bind a parallel worker can be handed the same number; the child's own
-     "bound" log line is the proof it won, and a child that died first (EADDRINUSE)
-     is simply started again on another port. */
+     the bind something else can take it; the child's own "bound" log line is
+     the proof it won, and a child that died first (EADDRINUSE) is simply
+     started again on another port. */
   for (let attempt = 1; ; attempt++) {
     const port = fixed ? Number(fixed) : await freePort()
     const base = `http://localhost:${port}`

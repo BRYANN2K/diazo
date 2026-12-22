@@ -78,7 +78,7 @@ export const WorkingGlyph: Story = {
   render: () => (
     <div className="flex flex-col gap-8">
       <div className="flex items-end gap-6">
-        {([18, 20, 24, 32, 48] as const).map((size) => (
+        {([18, 20, 24, 32, 44] as const).map((size) => (
           <div key={size} className="flex flex-col items-center gap-2">
             <JellyGlyph size={size} />
             <span className="font-mono text-micro text-ink-3">{size}</span>
@@ -86,7 +86,7 @@ export const WorkingGlyph: Story = {
         ))}
       </div>
       <div className="flex w-[440px] items-center gap-3 rounded-card p-2.5 glass">
-        <JellyGlyph size={32} label="Diazo is working" />
+        <JellyGlyph size={32} label="Diazo is working" className="bg-fill shadow-none" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-body font-medium text-ink">Drafting Pricing — Toggle</span>
           <span className="font-mono text-micro text-ink-3">Diazo · step 3 of 5 · 0:42</span>

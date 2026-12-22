@@ -3,14 +3,9 @@ import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { navigate } from '../App'
 import { Logo } from './Logo'
-import { XIcon } from './ui/icons'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from './ui/context-menu'
+import { LinkIcon, NewWindowIcon, ReloadIcon, XIcon } from './ui/icons'
+import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from './ui/context-menu'
+import { ContextMenuRow } from './ContextMenuRow'
 import { cn } from '@/lib/utils'
 import { closeAllTabs, closeOtherTabs, closeTab, ensureTab, openCanvasTab, openExternal, useTabs } from '../lib/desktop'
 import { hasInsetTrafficLights, isDesktopShell } from '../lib/shell'
@@ -45,7 +40,7 @@ export function DesktopTabs({ path }: { path: string }) {
   return (
     <div
       data-tauri-drag-region
-      className="fixed inset-x-0 top-0 z-[800] flex h-10 items-end gap-[3px] border-b border-line bg-paper-deep px-2"
+      className="fixed inset-x-0 top-0 z-[800] flex h-10 items-end gap-[3px] border-b border-line bg-paper over-fill-2 px-2"
     >
       {hasInsetTrafficLights() && <div data-tauri-drag-region className="w-[70px] flex-none" />}
       <button
@@ -121,22 +116,34 @@ function TabContextMenu({ tab, path }: { tab: CanvasTab; path: string }) {
   const on = path === `/c/${tab.id}`
   return (
     <ContextMenuContent className="z-[850]">
-      <ContextMenuItem onSelect={() => navigator.clipboard.writeText(url)}>{t('canvas.copyLink')}</ContextMenuItem>
+      <ContextMenuRow
+        icon={<LinkIcon />}
+        label={t('canvas.copyLink')}
+        onSelect={() => navigator.clipboard.writeText(url)}
+      />
       {/* a full load of that canvas: the tab's own page when it's current,
           otherwise a hard navigation there (tabs are in-page routes, so
           there is nothing else to refresh) */}
-      <ContextMenuItem onSelect={() => (on ? location.reload() : location.assign(url))}>
-        {t('canvas.reload')}
-      </ContextMenuItem>
+      <ContextMenuRow
+        icon={<ReloadIcon />}
+        label={t('canvas.reload')}
+        onSelect={() => (on ? location.reload() : location.assign(url))}
+      />
       {/* the shell's opener IPC hands the URL to the system browser; without
           it (a plain browser, or a pre-0.1.2 shell) a new tab is the closest thing */}
-      <ContextMenuItem onSelect={() => openExternal(url) || window.open(url, '_blank', 'noopener')}>
-        {t('canvas.openInBrowser')}
-      </ContextMenuItem>
+      <ContextMenuRow
+        icon={<NewWindowIcon />}
+        label={t('canvas.openInBrowser')}
+        onSelect={() => openExternal(url) || window.open(url, '_blank', 'noopener')}
+      />
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => closeTab(tab.id, path)}>{t('common.close')}</ContextMenuItem>
-      <ContextMenuItem onSelect={() => closeOtherTabs(tab.id, path)}>{t('canvas.closeOtherTabs')}</ContextMenuItem>
-      <ContextMenuItem onSelect={closeAllTabs}>{t('canvas.closeAllTabs')}</ContextMenuItem>
+      <ContextMenuRow icon={<XIcon />} label={t('common.close')} onSelect={() => closeTab(tab.id, path)} />
+      <ContextMenuRow
+        icon={<XIcon />}
+        label={t('canvas.closeOtherTabs')}
+        onSelect={() => closeOtherTabs(tab.id, path)}
+      />
+      <ContextMenuRow icon={<XIcon />} label={t('canvas.closeAllTabs')} onSelect={closeAllTabs} />
     </ContextMenuContent>
   )
 }

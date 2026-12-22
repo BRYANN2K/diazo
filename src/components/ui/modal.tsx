@@ -5,6 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
+import { keepOpenForToast } from './toast'
 
 /* 01 Foundations · Dialog: the one modal shell (Share, Export, Import, Skill,
    token diff…), in the Abyss dialog language (mockup 09, Share). A
@@ -103,6 +104,7 @@ function Modal({
   size,
   className,
   children,
+  onInteractOutside,
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, 'onOpenChange'> &
   VariantProps<typeof modalVariants> & {
@@ -131,6 +133,10 @@ function Modal({
           ref={contentRef}
           data-slot="modal"
           className={cn(modalVariants({ size, className }))}
+          onInteractOutside={(event) => {
+            keepOpenForToast(event)
+            onInteractOutside?.(event)
+          }}
           {...props}
         >
           {children}
@@ -139,7 +145,7 @@ function Modal({
           {showClose && (
             <DialogPrimitive.Close
               aria-label={t('common.close')}
-              className="absolute top-4 right-[18px] z-[1] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-well hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              className="absolute top-[22px] right-6 z-[1] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
               <XIcon className="size-4" />
             </DialogPrimitive.Close>
@@ -175,12 +181,12 @@ function ModalTitle({
   return (
     <DialogPrimitive.Title
       data-slot="modal-title"
-      className={cn('min-h-[26px] pr-10 text-heading font-medium text-ink', className)}
+      className={cn('min-h-[30px] py-[5px] pr-10 text-heading font-medium text-ink', className)}
       {...props}
     >
       {children}
       {context ? (
-        <span data-slot="modal-title-context" className="ml-2.5 font-normal text-ink-3">
+        <span data-slot="modal-title-context" className="ml-2.5 text-body font-normal text-ink-3">
           {context}
         </span>
       ) : null}
@@ -199,13 +205,15 @@ function ModalLede({ className, ...props }: React.ComponentProps<typeof DialogPr
 }
 
 /** The foot: actions at the right end, the main one last; on small phones
- *  they share the row full width. */
+ *  they share the row full width. What comes before a `ModalSpacer` (Delete,
+ *  Back, a count) keeps its own size and the left end. */
 function ModalActions({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="modal-actions"
       className={cn(
         'mt-6 flex flex-wrap items-center justify-end gap-2 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center',
+        '[&>*:has(~[data-slot=modal-spacer])]:max-xs:max-w-full [&>*:has(~[data-slot=modal-spacer])]:max-xs:flex-none',
         className,
       )}
       {...props}
@@ -213,9 +221,10 @@ function ModalActions({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-/** Pushes the actions after it to the other end of the row. */
+/** Pushes the actions after it to the other end of the row; on a small phone
+ *  those actions take that room themselves. */
 function ModalSpacer() {
-  return <span data-slot="modal-spacer" className="flex-1" aria-hidden />
+  return <span data-slot="modal-spacer" className="flex-1 max-xs:hidden" aria-hidden />
 }
 
 /** A read-only block of markdown or copy inside a modal. */
@@ -224,7 +233,7 @@ function MarkdownBlock({ className, ...props }: React.ComponentProps<'pre'>) {
     <pre
       data-slot="markdown-block"
       className={cn(
-        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card bg-well px-[18px] py-4 font-mono text-label leading-[1.65] text-ink [word-break:break-word]',
+        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card bg-fill px-[18px] py-4 font-mono text-label leading-[1.65] text-ink [word-break:break-word]',
         className,
       )}
       {...props}

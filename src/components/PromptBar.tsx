@@ -346,7 +346,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {attachments.map((a) => (
-            <div key={a.preview} className="relative h-11 w-11 overflow-hidden rounded-row bg-paper shadow-ring">
+            <div key={a.preview} className="relative h-11 w-11 overflow-hidden rounded-row bg-fill-2 shadow-ring">
               <img src={a.preview} alt={a.file.name} className="block h-full w-full object-cover" />
               <Button
                 variant="bare"
@@ -361,10 +361,10 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           ))}
         </div>
       )}
-      {/* Composer: a surface card on the line ring; typing gives it the
-          signal ring, a run morphs Send into a Stop square in an orange ring */}
+      {/* Composer: the resting fill inside a hairline; typing gives it the
+          blue ring and halo of a focused field */}
       <form
-        className="rounded-card bg-surface pt-2.5 pr-2.5 pb-2 pl-3 shadow-ring transition-shadow duration-fast focus-within:shadow-[0_0_0_1px_var(--signal),0_0_0_3px_var(--signal-wash)]"
+        className="rounded-card bg-fill pt-2.5 pr-2.5 pb-2 pl-3 shadow-field transition-shadow duration-fast focus-within:shadow-field-focus"
         onSubmit={(e) => {
           e.preventDefault()
           void submit(text)
@@ -384,7 +384,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
         {chip && (
           <div className="mb-2 flex">
             <span
-              className="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] pr-1 pl-2 text-label text-ink-soft shadow-ring"
+              className="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[8px] bg-fill-2 pr-1 pl-2 text-label text-ink-2"
               title={
                 chip.kind === 'frame'
                   ? t('panels.promptScopedFrame', { name: chip.label })
@@ -438,7 +438,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           <Button
             variant="bare"
             size="icon-sm"
-            className="size-7 rounded-control text-ink-2 hover:bg-well hover:text-ink"
+            className="size-7 text-ink-2 hover:bg-well hover:text-ink"
             aria-label={t('panels.promptAttach')}
             title={t('panels.promptAttachTitle')}
             disabled={busy}
@@ -450,7 +450,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 flex-none rounded-pill px-2.5 text-label text-ink-2 shadow-ring hover:text-ink @max-[300px]/foot:px-[7px]"
+            className="h-7 flex-none rounded-pill px-2.5 text-label text-ink-2 hover:text-ink @max-[300px]/foot:px-[7px]"
             title={t('duel.openTitle')}
             disabled={busy}
             onClick={() => setDuelOpen(true)}
@@ -475,10 +475,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
                 variant="action"
                 size="sm"
                 data-composer-send=""
-                className={cn(
-                  'h-7 rounded-pill px-3 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
-                  busy && 'disabled:text-ink-2',
-                )}
+                className="h-7 rounded-pill px-3"
                 type="submit"
                 aria-label={t('panels.promptSend')}
                 disabled={busy || !text.trim()}

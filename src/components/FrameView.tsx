@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { AgentTask, ElementComment, Frame } from '../../shared/types'
+import type { ElementComment, Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isLayerLocked, standaloneSelector } from '../lib/layerEdits'
@@ -16,6 +16,7 @@ import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { getIdentity } from '../lib/identity'
+import { presenceColor } from '../lib/presence'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
 
 /** `<script>`, inline event handlers or `javascript:` URLs: anything that runs inside the frame. */
@@ -24,6 +25,7 @@ export function hasExecutableContent(html: string): boolean {
 }
 import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, counterZoom } from '../lib/layoutZoom'
 import { type FrameLod } from '../lib/frameLod'
+import { frameNote } from '../lib/frameRuns'
 import { FrameImage } from './FrameImage'
 import { recordCreates, recordUpdate, recordUpdates, trackSave } from '../lib/history'
 import {
@@ -48,6 +50,8 @@ import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
 import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
 import { FrameLintBadge } from './FrameLintBadge'
+import { DRAFTING_TITLE, FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
+import { FrameNoteCounts } from './FrameNoteCounts'
 import { scheduleFrameLint } from '../lib/frameLint'
 import { FrameChecksBadge } from './FrameChecksBadge'
 import { scheduleFrameChecks } from '../lib/frameChecks'
@@ -148,7 +152,7 @@ const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-
 const POPOVER_SCALE_CLEAR = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_30px))]'
 
 /* screen px between a frame's name and its top edge, at every zoom */
-const LABEL_GAP = 6
+const LABEL_GAP = 5
 
 /** The world y of the lowest point a frame reaches, turned or not. */
 function badgeBottom(frame: Frame): number {
@@ -159,20 +163,13 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
-/** The step a running task of the agent is at, as "3/5"; empty without steps. */
-function taskStepOf(tasks: readonly AgentTask[], agentName: string): string {
-  const task = tasks.find((t) => t.agentName === agentName && !t.endedAt && !t.failedAt)
-  const total = task?.pipeline?.length ?? 0
-  if (!task || total < 2) return ''
-  return `${Math.min(total, (task.stage ?? 0) + 1)}/${total}`
-}
 const EDITOR_CHIP =
   'inline-flex items-center gap-1 rounded-full px-[7px] py-0.5 text-[10px] font-bold text-white animate-[chip-in_0.25s_ease] @max-[180px]/title:px-[4px] @max-[180px]/title:py-[3px]'
 /* a frame narrower on screen than a chip's words keeps only its icon, so
    neighbouring frames' chips never run into each other */
 const EDITOR_CHIP_TEXT = '@max-[180px]/title:hidden'
 /* the element toolbar's buttons sit on ink and stay compact */
-const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-xs'
+const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-meta text-ink'
 
 /** A hidden frame's place on the stage: nothing, unless it is selected —
  *  then a dashed box with its name, so a pick from the Layers panel still
@@ -343,14 +340,17 @@ export const FrameView = memo(function FrameView({
   const select = useStore((s) => s.select)
   const flash = useStore((s) => s.flashes[frame.id])
   const stream = useStore((s) => s.streams[frame.id])
-  /* "3/5" while the drafting agent runs a task with steps */
-  const draftStep = useStore((s) => (stream ? taskStepOf(s.tasks, stream.name) : ''))
+  /* the agent the frame's label names, and whether it is drawing it now */
+  const labelAgent = useStore((s) => frameNote(s, frame.id)?.agent)
+  const drafting = useStore((s) => frameNote(s, frame.id)?.kind === 'drafting')
   /* select the stable presences map, derive in render — a selector that
      builds a fresh array re-renders every frame on EVERY store update
      (zustand compares by identity), which defeats the memo above */
   const presences = useStore((s) => s.presences)
   const me = getIdentity().clientId
-  const editors = Object.values(presences).filter((p) => p.activeFrameId === frame.id && p.clientId !== me)
+  const editors = Object.values(presences).filter(
+    (p) => p.activeFrameId === frame.id && p.clientId !== me && !(p.kind === 'agent' && p.name === labelAgent),
+  )
   const [dragging, setDragging] = useState(false)
   /* a pasted image being resized: the picture as each move leaves it, drawn
      by a plain <img> over the frame while its document is hidden, so the
@@ -1984,13 +1984,7 @@ export const FrameView = memo(function FrameView({
           /* the Stage reads this: a press on a locked frame is a press on the canvas */
           data-frame-locked={frame.locked ? '' : undefined}
           data-selected={selected ? '' : undefined}
-          className={cn(
-            'group absolute',
-            /* an agent writing into the frame: a 1px orange beam travels round
-               its edge over a faint orange ring (frozen under reduced motion) */
-            stream &&
-              "agent-beam before:z-[3] after:pointer-events-none after:absolute after:-inset-px after:z-[3] after:border after:border-agent/35 after:content-['']",
-          )}
+          className="group absolute"
           style={
             {
               left: frame.x,
@@ -2002,7 +1996,7 @@ export const FrameView = memo(function FrameView({
               /* selected, the frame's parts take its place in the stack one by
                  one, so its selection chrome can rise above the whole page */
               zIndex: selected ? undefined : stack,
-              '--editing-color': stream?.color ?? remoteEditor?.color ?? flash?.color,
+              '--editing-color': stream ? 'var(--life)' : remoteEditor ? presenceColor(remoteEditor) : flash?.color,
             } as React.CSSProperties
           }
           /* stop the event here so the Stage's background menu — whose trigger
@@ -2051,13 +2045,13 @@ export const FrameView = memo(function FrameView({
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-[rgb(60,130,246)] px-2 py-1 text-label font-medium text-white tabular-nums"
+                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-action px-2.5 py-1 font-mono text-caption text-on-action tabular-nums"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
                      leaves the badge across the frame */
                   top: `calc(var(--vy, 0px) + ${badgeBottom(frame)}px * var(--zoom, 1))`,
-                  transform: `translate(-50%, ${LABEL_GAP + 4}px)`,
+                  transform: 'translate(-50%, 10px)',
                 }}
               >
                 {sizeLabel(frame)}
@@ -2079,7 +2073,10 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta text-ink-3 group-data-[selected]:text-signal"
+              className={cn(
+                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
+                drafting && DRAFTING_TITLE,
+              )}
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2124,45 +2121,50 @@ export const FrameView = memo(function FrameView({
                 </Tooltip>
               )}
               {isLive && <LiveFrameBadge frame={frame} />}
-              {/* the name and its status dot; the agent drafting the frame turns
-                  the dot to life and says so after the name */}
-              <FrameStatusDot frame={frame} drafting={!!stream} />
-              <span data-frame-name="" className="min-w-0 overflow-hidden text-ellipsis">
+              {/* the name and its status dot, then what an agent is doing with the frame */}
+              <FrameStatusDot frame={frame} drafting={drafting} />
+              <span
+                data-frame-name=""
+                className={cn('min-w-0 overflow-hidden text-ellipsis', labelAgent && LABELLED_NAME)}
+              >
                 {frame.name}
               </span>
-              {stream && (
+              <FrameRunLabel frameId={frame.id} />
+              <FrameNoteCounts frameId={frame.id} />
+              {/* the status tag, lint and checks wait for a pointer, so the
+                  canvas reads as names. A selected frame shows its name alone
+                  (they are in the Inspector), one under review its counts */}
+              {!selected && tool !== 'mark' && (
                 <span
-                  data-frame-drafting=""
-                  className="shrink-0 text-meta text-life tabular-nums @max-[180px]/title:hidden"
-                  title={t('stage.isDesigning', { name: stream.name })}
+                  data-frame-badges=""
+                  /* on a narrow frame the tags give way before the name */
+                  className="hidden min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex"
                 >
-                  {draftStep ? `${t('editor.frameDrafting')} · ${draftStep}` : t('editor.frameDrafting')}
+                  <FrameApprovalBadge frame={frame} />
+                  <FrameLintBadge frame={frame} />
+                  <FrameChecksBadge frame={frame} />
                 </span>
               )}
-              {/* the status tag, lint and checks wait for a pointer, a
-                  selection or review mode, so the canvas reads as names */}
-              <span
-                data-frame-badges=""
-                className={cn(
-                  /* on a narrow frame the tags give way before the name */
-                  'min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex group-data-[selected]:flex',
-                  tool === 'mark' ? 'flex' : 'hidden',
-                )}
-              >
-                <FrameApprovalBadge frame={frame} />
-                <FrameLintBadge frame={frame} />
-                <FrameChecksBadge frame={frame} />
-              </span>
-              <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
-                {editors
-                  .filter((p) => p.name !== stream?.name)
-                  .map((p) => (
-                    <span key={p.clientId} className={EDITOR_CHIP} style={{ background: p.color }} title={p.name}>
-                      {p.kind === 'agent' ? <AgentIcon name={p.name} size={9} color="#fff" /> : <EditIcon size={9} />}
+              {editors.length > 0 && (
+                <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
+                  {editors.map((p) => (
+                    <span
+                      key={p.clientId}
+                      /* an agent wears life, whatever colour its presence was given, as its cursor does */
+                      className={cn(EDITOR_CHIP, p.kind === 'agent' && 'bg-life text-ground')}
+                      style={p.kind === 'agent' ? undefined : { background: p.color }}
+                      title={p.name}
+                    >
+                      {p.kind === 'agent' ? (
+                        <AgentIcon name={p.name} size={9} color="currentColor" />
+                      ) : (
+                        <EditIcon size={9} />
+                      )}
                       <span className={EDITOR_CHIP_TEXT}>{p.name}</span>
                     </span>
                   ))}
-              </span>
+                </span>
+              )}
             </div>
           )}
 
@@ -2197,22 +2199,28 @@ export const FrameView = memo(function FrameView({
                  tool's bubble come from the Stage, which overrides every
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
-              /* no edge at rest, as in Figma: the artwork meets the canvas
-                 directly. A hovered frame wears a soft one-screen-pixel brand ring
-                 (the selected one has its own), a dragged one lifts */
+              /* a hairline of one screen pixel, barely rounded corners and a
+                 soft shade under the frame, the same at every zoom. The hairline
+                 turns brand under the pointer; a selected frame has its own ring
+                 instead, and a dragged one lifts */
+              !isCanvasElement(frame.html) && 'rounded-frame',
               !isCanvasElement(frame.html) &&
                 (dragging
                   ? 'shadow-pop'
-                  : !selected &&
-                    'hover:shadow-[0_0_0_calc(1px/var(--zoom,1))_color-mix(in_srgb,var(--brand)_55%,transparent)]'),
+                  : cn(
+                      'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(18px/var(--zoom,1))_calc(40px/var(--zoom,1))_calc(-22px/var(--zoom,1))_var(--frame-shade)]',
+                      selected
+                        ? '[--frame-edge:transparent]'
+                        : '[--frame-edge:var(--frame-line)] hover:[--frame-edge:color-mix(in_srgb,var(--brand)_55%,transparent)]',
+                    )),
               editing && 'cursor-text',
               !stream &&
                 remoteEditor &&
                 'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color,var(--brand))]',
               stream && 'outline-none',
             )}
-            /* a remote editor's ring has the selection ring's geometry: two
-               screen pixels straddling the frame's edge at every zoom */
+            /* a remote editor's ring: two screen pixels straddling the
+               frame's edge at every zoom, so it still shows round your own */
             style={{
               outlineWidth: 'calc(2px / var(--zoom, 1))',
               outlineOffset: 'calc(-1px / var(--zoom, 1))',
@@ -2358,6 +2366,8 @@ export const FrameView = memo(function FrameView({
             but not under a file drag, whose drop belongs to the canvas */}
             {(!editing || panMode || fileDragging || !editsText) && <div className="absolute inset-0" />}
           </div>
+          {/* over the surface, at its place in the stack */}
+          <FrameDraft frame={frame} style={{ zIndex: selected ? stack : undefined }} />
           {/* everything drawn over the frame rather than in it: selection ring,
               element outlines, grips, comments and the element toolbar. While
               the frame is selected the layer stacks above every frame, so a
@@ -2368,15 +2378,17 @@ export const FrameView = memo(function FrameView({
             style={{ zIndex: selected ? SELECTION_CHROME_Z : undefined }}
           >
             {/* the frame's selection ring (not over an agent's stream, which has
-              its own): two screen pixels straddling its edge, so on the pixel
-              grid it runs down the middle of the edge's line */}
+              its own): a line and a half on its edge, at every zoom */}
             {/* a picked element inside the frame is the selection: the frame
               keeps no ring of its own then, as its grips go too */}
             {selected && (!wantedSel || shellPicked) && !pathEdit && !stream && !shapeMoving && (
               <div
                 data-frame-selection=""
-                className="pointer-events-none absolute inset-0 outline-solid outline-brand"
-                style={{ outlineWidth: 'calc(2px / var(--zoom, 1))', outlineOffset: 'calc(-1px / var(--zoom, 1))' }}
+                className={cn(
+                  'pointer-events-none absolute inset-0 outline-solid outline-signal',
+                  !isCanvasElement(frame.html) && 'rounded-frame',
+                )}
+                style={{ outlineWidth: 'calc(1.5px / var(--zoom, 1))', outlineOffset: 'calc(-0.5px / var(--zoom, 1))' }}
               />
             )}
             {/* the element's hover and selection furniture: outlines, grips and
@@ -2389,7 +2401,7 @@ export const FrameView = memo(function FrameView({
               {frameCommentHover && (
                 <div
                   data-frame-comment-hover=""
-                  className="pointer-events-none absolute inset-0 z-[4] bg-[rgba(60,130,246,0.06)] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                  className="pointer-events-none absolute inset-0 z-[4] bg-signal/6 shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                 />
               )}
               {/* above the selection outline (z-[3]), or that outline covers the
@@ -2404,7 +2416,7 @@ export const FrameView = memo(function FrameView({
                   <div className="pointer-events-none absolute inset-0 z-[4] overflow-hidden">
                     <div
                       data-hover-wash=""
-                      className="absolute bg-[rgba(60,130,246,0.06)]"
+                      className="absolute bg-signal/6"
                       style={{
                         left: hover.rect.x,
                         top: hover.rect.y,
@@ -2415,7 +2427,7 @@ export const FrameView = memo(function FrameView({
                   </div>
                   <div
                     data-hover-outline=""
-                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                     style={{
                       left: hover.rect.x,
                       top: hover.rect.y,
@@ -2425,7 +2437,7 @@ export const FrameView = memo(function FrameView({
                   >
                     <span
                       className={cn(
-                        'absolute top-0 left-0 whitespace-nowrap bg-[#3c82f6] px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-white',
+                        'absolute top-0 left-0 whitespace-nowrap bg-action px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-on-action',
                         hover.rect.y < 18
                           ? 'origin-top-left rounded-[0_0_4px_0] [transform:translateY(0)_scale(min(calc(1/var(--zoom,1)),2.4))]'
                           : 'origin-bottom-left rounded-[4px_4px_4px_0] [transform:translateY(-100%)_scale(min(calc(1/var(--zoom,1)),2.4))]',
@@ -2447,7 +2459,7 @@ export const FrameView = memo(function FrameView({
                   <div
                     data-element-outline=""
                     /* a one-pixel hairline, the way Paper outlines a selection */
-                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                     /* on the element's own box, turned with it */
                     style={selectionBox(probe.rect, probe.rotation, probe.box)}
                   />
@@ -2457,7 +2469,7 @@ export const FrameView = memo(function FrameView({
               {editing && activeHit && (
                 <div
                   data-editing-outline=""
-                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                   style={{
                     left: activeHit.rect.x,
                     top: activeHit.rect.y,
@@ -2480,7 +2492,7 @@ export const FrameView = memo(function FrameView({
                         <div
                           key={selector}
                           data-picked-element=""
-                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                           style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
                         />
                       )
@@ -2509,7 +2521,7 @@ export const FrameView = memo(function FrameView({
               whose overflow would clip an outline. */}
             {flash && (
               <div
-                /* the selection ring's own geometry, in the editor's colour */
+                /* the remote editor's ring, in their colour */
                 className="pointer-events-none absolute inset-0 outline-solid outline-[var(--editing-color)] animate-[fade-out_1.2s_ease-out_forwards]"
                 style={
                   {
@@ -2599,7 +2611,7 @@ export const FrameView = memo(function FrameView({
                       {!composing ? (
                         <>
                           {editing && (
-                            <div className="mb-1 flex w-fit rounded-control bg-ink p-1 shadow-pop">
+                            <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
                               <TextFormatToolbar
                                 state={textFormat}
                                 onFormat={(command) =>
@@ -2611,12 +2623,12 @@ export const FrameView = memo(function FrameView({
                               />
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-ink px-[7px] py-[5px] shadow-pop">
-                            <span className="rounded-[5px] bg-paper/[0.14] px-[5px] py-px font-mono text-caption font-semibold text-paper">
+                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-[12px] px-[7px] py-[5px]">
+                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px font-mono text-caption font-medium text-ink-2">
                               {anchor.tag}
                             </span>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               onClick={() => {
                                 setComposePrefill('')
@@ -2626,7 +2638,7 @@ export const FrameView = memo(function FrameView({
                               <CommentIcon size="rail" /> {t('stage.elementComment')}
                             </Button>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               onClick={() => {
                                 /* pre-mentioned → the comment dispatches as an agent
@@ -2638,14 +2650,14 @@ export const FrameView = memo(function FrameView({
                               <SparkIcon size="rail" /> {t('stage.askAi')}
                             </Button>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
                             >
                               <CodeIcon size="button" /> {t('stage.code')}
                             </Button>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               aria-label={t('stage.copyLinkToElement')}
                               onClick={() => void copyElementLink(frame, anchor)}
@@ -2654,7 +2666,7 @@ export const FrameView = memo(function FrameView({
                             </Button>
                             {!editing && canEdit && anchor.text !== '' && (
                               <Button
-                                variant="inverse"
+                                variant="ghost"
                                 className={EL_TOOLBAR_BTN}
                                 onClick={() => {
                                   enterEdit()

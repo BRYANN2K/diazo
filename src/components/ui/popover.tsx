@@ -22,7 +22,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         collisionPadding={12}
         className={cn(
-          'z-[70] w-[min(280px,calc(100vw-24px))] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-panel bg-surface text-body text-ink shadow-pop outline-none',
+          'z-[70] w-[min(280px,calc(100vw-24px))] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-menu glass-strong text-body text-ink outline-none',
           className,
         )}
         {...props}

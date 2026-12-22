@@ -40,6 +40,7 @@ export const editor: Catalog['editor'] = {
   taskMore: { one: 'mais {count}', other: 'mais {count}' },
   taskMoreTitle: 'Abrir todas as tarefas',
   taskWorking: '{name} está trabalhando',
+  taskDrafting: '{name} está rascunhando {frame}',
   taskStateWorking: 'trabalhando',
   taskStateReview: 'aguardando revisão',
   taskStateDone: 'concluído',
@@ -55,4 +56,12 @@ export const editor: Catalog['editor'] = {
   reviewDelete: 'Apagar a marca',
 
   frameDrafting: 'rascunhando',
+  frameDraftingStep: 'rascunhando, {index} de {total}',
+  frameWaiting: 'aguardando',
+  frameWaitingAnswer: 'aguardando sua resposta',
+  frameWaitingAnyAnswer: 'aguardando uma resposta',
+  frameCreated: 'novo',
+  frameCreatedBy: 'novo, por {name}',
+  frameChanged: 'alterado',
+  frameChangedBy: 'alterado por {name}',
 }

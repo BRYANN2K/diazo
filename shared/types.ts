@@ -8,7 +8,7 @@ import type { ComponentDef } from './components.ts'
 import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
 import type { CardRoute } from './cardRoute.ts'
-import type { Run, RunEvent } from './runs.ts'
+import type { PendingFrames, Run, RunEvent, RunFrame } from './runs.ts'
 import type { FrameLint } from './slopRules.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
@@ -797,6 +797,10 @@ export type ServerMessage =
       /** the canvas's open runs and the latest settled ones, newest first;
        *  their events are read over REST (GET /api/runs/:id) */
       runs?: Run[]
+      /** the frames runs left and nobody has decided on yet */
+      pendingFrames?: PendingFrames
+      /** the frames an agent is streaming a design into: frame id -> who */
+      streams?: Record<string, Actor>
       decisions: DesignDecision[]
       proposals: MemoryProposal[]
       selfColor: string
@@ -827,6 +831,9 @@ export type ServerMessage =
   | { type: 'run'; run: Run }
   /** one event of a run, in seq order per run */
   | { type: 'run:event'; event: RunEvent }
+  /** a run created or changed a frame; null once somebody decided on it, or
+   *  it left nothing there to decide */
+  | { type: 'run:frame'; runId: string; frameId: string; change: RunFrame['change'] | null }
   | {
       type: 'frame:drag'
       clientId: string
@@ -889,7 +896,7 @@ export const CURSOR_PALETTE = [
   '#D0341F', // vermillion
   '#C77800', // amber
   '#D62A7E', // magenta
-  '#0E8A8A', // teal
+  '#6B7A0C', // olive (no teal: cyan belongs to an agent at work)
   '#8E2E5C', // plum
 ]
 

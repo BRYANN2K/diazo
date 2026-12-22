@@ -5,8 +5,9 @@ import { cn } from '@/lib/utils'
 
 /* Status marker. Round for a state (a task's outcome), square for an actor
    (an agent's colour swatch) — the shape is how you tell the two apart at
-   8px, so it is a variant rather than an ad-hoc border radius. */
-const dotVariants = cva('inline-block shrink-0', {
+   8px, so it is a variant rather than an ad-hoc border radius. Its colour is
+   its meaning, so forced colours leave it alone. */
+const dotVariants = cva('inline-block shrink-0 forced-color-adjust-none', {
   variants: {
     shape: { round: 'rounded-full', square: 'rounded-sm' },
     tone: {
@@ -16,7 +17,7 @@ const dotVariants = cva('inline-block shrink-0', {
       running: 'bg-brand animate-[status-pulse_1.6s_ease-in-out_infinite]',
       done: 'bg-success',
       failed: 'bg-accent-ink',
-      muted: 'bg-line',
+      muted: 'bg-ink-3',
     },
     size: { sm: 'size-1.5', md: 'size-2', lg: 'size-2.5' },
   },

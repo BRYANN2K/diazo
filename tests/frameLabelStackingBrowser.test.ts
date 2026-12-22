@@ -155,7 +155,7 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
     expect(onTop).toBe(true)
   })
 
-  it('keeps the name 12px type a fixed gap above the frame at every zoom', async () => {
+  it('keeps the name 13px type a fixed gap above the frame at every zoom', async () => {
     for (const zoom of [0.25, 1, 3]) {
       await seed([frame('only', 100, 100, 400, 300)], zoom)
       const box = await page.evaluate(() => {
@@ -171,10 +171,10 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
         }
       })
       expect(box.left).toBeCloseTo(0, 0)
-      expect(box.gap).toBeCloseTo(6, 0)
+      expect(box.gap).toBeCloseTo(5, 0)
       expect(box.right).toBeGreaterThanOrEqual(-0.5)
-      // 12px type on the editor's meta line (1.4), the same on screen whatever the zoom
-      expect(box.textHeight).toBeCloseTo(12 * 1.4, 0)
+      // 13px type on the interface's own line (1.45), the same on screen whatever the zoom
+      expect(box.textHeight).toBeCloseTo(13 * 1.45, 0)
     }
   })
 })

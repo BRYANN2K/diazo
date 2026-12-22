@@ -76,7 +76,7 @@ import { classifyDriftUrl } from '../shared/drift.ts'
 import { usageReport } from './agentRuns.ts'
 import { RUN_PAGE_MAX, findRun, flushRuns, getRun, hydrateRuns, listRuns, readRun, roomRuns, wireRuns } from './runs.ts'
 import * as externalRuns from './externalRuns.ts'
-import { flushRunFrames, hydrateRunFrames, removedFrame } from './runFrames.ts'
+import { flushRunFrames, hydrateRunFrames, pendingFrames, removedFrame, wireRunFrames } from './runFrames.ts'
 import { decide, refusalOf, reviewFrames, rollBackExecution } from './runReview.ts'
 import { hydrateOpenAsks, openAskOf } from './runLifecycle.ts'
 import { AskContextError, checkAskContext } from './askContext.ts'
@@ -425,6 +425,7 @@ const GUEST_HIDDEN: ReadonlySet<ServerMessage['type']> = new Set([
   /* a run is a task or an ask with its steps and the model's words */
   'run',
   'run:event',
+  'run:frame',
 ] satisfies ServerMessage['type'][])
 
 /** A presence as a guest sees it: without the status line, which carries
@@ -578,6 +579,7 @@ setInterval(() => {
 
 actions.wire(broadcast, agentTouch)
 wireRuns(broadcast)
+wireRunFrames(broadcast)
 wireDevTasks(broadcast)
 /* a `queued` dev task's launch job lives in this process's memory — after a
    restart nothing can claim it, so it is failed like an expired one */
@@ -5024,6 +5026,7 @@ function joinAsGuest(ws: WebSocket, canvasId: string, clientId: string, canvas: 
     chat: [],
     decisions: [],
     proposals: [],
+    streams: actions.openStreams(canvasId),
     selfColor: presence.color,
     serverBuild: BUILD_ID,
   })
@@ -5106,7 +5109,8 @@ wss.on('connection', (ws, upgradeReq) => {
         userId: session.user.id,
         name: session.user.name, // session identity, not whatever the client claims
         image: avatarUrl(session.user.image),
-        color: colorFor(msg.clientId),
+        /* the account's colour, as on every page: one person, one colour */
+        color: colorFor(session.user.id),
         kind: 'user',
         activeFrameId: null,
       }
@@ -5141,6 +5145,8 @@ wss.on('connection', (ws, upgradeReq) => {
         reviews: actions.getReviews(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
         runs: role === 'edit' ? roomRuns(msg.canvasId) : roomRuns(msg.canvasId).map(withoutCost),
+        pendingFrames: pendingFrames(msg.canvasId),
+        streams: actions.openStreams(msg.canvasId),
         decisions: actions.getDecisions(msg.canvasId),
         proposals: actions.getProposals(msg.canvasId),
         selfColor: presence.color,

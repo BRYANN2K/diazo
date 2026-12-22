@@ -88,7 +88,7 @@ export function Settings() {
           title={t('settings.sectionLabel')}
           actions={
             back !== '/' ? (
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate(back)}>
+              <Button variant="clear" size="lg" onClick={() => navigate(back)}>
                 {t('settings.backToCanvas')}
               </Button>
             ) : null

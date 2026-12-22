@@ -95,6 +95,10 @@ whole answer once at the end of the turn.
   then sends `run` (the row, on every change) and `run:event` (one event) as they happen. Guests do
   not receive them. A client that gets 20 reviews reads the others from the
   [runs list](#the-runs-list).
+- `init` also carries `pendingFrames`: each frame a run left that nobody has decided on, `created` or
+  `changed`, for the runs the server holds in memory. `run:frame` then tells one frame at a time: a
+  run changed it, or somebody decided (`change: null`). `streams` names the frames an agent is
+  streaming a design into, so a client that joins or reconnects sees them too.
 - `GET /api/canvases/:id/runs` lists a canvas's recent runs; `GET /api/runs/:runId?after=<seq>`
   reads a run and a page of its events after `seq` (`nextAfter` when there is more). Both need
   view access to the canvas, like the chat and the task list.
@@ -109,6 +113,40 @@ whole answer once at the end of the turn.
   Stop in the Ask chat and in a task card's expanded row, with the question (`RunQuestion`) and the
   frames to keep or revert (`RunFrames`). The Agents tab opens on **Waiting for you**
   (`WaitingRuns`): every run that waits on a person.
+
+### On a frame
+
+A frame says after its name what an open run is doing with it (`src/lib/frameRuns.ts`,
+`FrameRunLabel`). The first line that applies wins, and the newest run before an older one:
+
+| Label                     | While                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `drafting · 3/5`          | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
+| `waiting for your answer` | a run about it is in `needs_input`                                                                                                                |
+| `new, by Diazo`           | a run created it and nobody has decided on it                                                                                                     |
+| `changed by Diazo`        | a run changed it and nobody has decided on it                                                                                                     |
+
+A run that is done, failed or stopped puts no label. Someone who cannot edit reads "waiting for an
+answer". On a small frame only the first word is left, then a glyph. A screen reader hears the step in
+words, "drafting, 3 of 5".
+
+A frame being drawn also has a ring of one screen pixel and a soft glow in the agent's cyan
+(`DraftingEdge`), the same at every zoom, and its agent stands beside it (`Cursors.tsx`). An agent
+has no pointer: the client places it from the frame it draws. All three go when the drawing ends. The
+other labels are words only.
+
+An empty frame about to be filled shows the sketch of a page with two small jellyfish
+(`DraftSketch`) until its first design arrives. That is a frame an agent draws now, or one that a run
+created and has not finished with. An empty frame a person made keeps its own look until an agent
+starts on it. An agent that works without a run says nothing between creating a frame and streaming
+into it, so the sketch waits for the stream.
+
+An agent that has taken a card and touched no frame yet gets a placeholder where the server would
+put its first frame, right of the last one (`GhostFrames`). It has the same sketch, ring and glow,
+under the agent's name and "drafting" with the step. It goes when the agent touches a real frame.
+
+One sketch at most moves at a time, the first on screen. The others hold still, and all of them do
+under reduced motion.
 
 ## What an ask carries
 
@@ -410,6 +448,11 @@ long work does not share a process with the people on the canvas.
    `http://127.0.0.1:$PORT`. The access of a run travels on that link: use a private network, or https.
 4. Start the web process first: it applies the migrations. Then start `bun run worker`, as many as
    the work needs. In the published image the command is `node_modules/.bin/tsx server/worker.ts`.
+5. Give the worker 40 s to stop (`terminationGracePeriodSeconds`, `docker stop -t`): it waits
+   `DOOP_RUNNER_GRACE_MS` for its runs, then up to 5 s to hand them back. On an update, restart the
+   workers too: both sides run the same version.
+
+[`deploy/k3s/worker.yaml`](../deploy/k3s/worker.yaml) is a complete example, for Kubernetes.
 
 Each worker takes `DOOP_RUNNER_CONCURRENCY` runs at once. It is working if it logs `[worker] up`, then
 `[runner] claim` for each run, and if `GET /healthz` on the web process says `mode: "separate"`, with

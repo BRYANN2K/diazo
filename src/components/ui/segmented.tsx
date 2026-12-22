@@ -7,8 +7,8 @@ import { GlideIndicator } from './glide-indicator'
 /* One-of-N switches (01 Foundations · Segmented): ⌘F's scope, the theme, the
    dashboard's grid/list, the agent's model tier. Radix ToggleGroup makes the
    row a single tab stop that the arrow keys move through, and drives the
-   selected look off data-state. The surface pill glides between options on
-   the snap spring. Deselection is swallowed: these switches always have
+   selected look off data-state. The lit fill glides between options on the
+   snap spring. Deselection is swallowed: these switches always have
    exactly one answer. */
 function Segmented({
   className,
@@ -26,13 +26,13 @@ function Segmented({
       data-slot="segmented"
       value={value}
       onValueChange={(next) => next && onValueChange(next)}
-      className={cn('relative flex rounded-[8px] bg-well p-0.5', className)}
+      className={cn('relative flex rounded-[8px] bg-fill p-0.5', className)}
       {...props}
     >
       <GlideIndicator
         activeSelector="[data-slot=segmented-item][data-state=on]"
         timing="snap"
-        className="rounded-[6px] bg-surface shadow-ring"
+        className="rounded-[6px] bg-fill-3"
       />
       {children}
     </ToggleGroupPrimitive.Root>
@@ -61,7 +61,7 @@ function SegmentedIconItem({ className, ...props }: React.ComponentProps<typeof 
   return (
     <SegmentedItem
       className={cn(
-        'grid min-h-[30px] flex-none place-items-center px-2.5 text-ink-3 data-[state=on]:text-ink sm:min-h-0 sm:py-1.5',
+        'grid min-h-[30px] flex-none place-items-center px-2.5 text-ink-2 data-[state=on]:text-ink sm:min-h-0 sm:py-1.5',
         className,
       )}
       {...props}

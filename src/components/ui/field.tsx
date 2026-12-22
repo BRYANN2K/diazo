@@ -11,7 +11,7 @@ const labelVariants = cva('block truncate text-ink-2', {
   variants: {
     variant: {
       caption: 'mb-1 text-caption text-ink-3',
-      form: 'mb-1.5 text-label font-medium text-ink',
+      form: 'mb-2 text-body text-ink-2',
       plain: 'mb-1 text-body/4 font-semibold text-ink',
     },
   },

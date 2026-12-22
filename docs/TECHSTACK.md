@@ -347,7 +347,7 @@ Status: current, updated 2026-12-21
   version). Stored in `design_tokens` + `canvases.token_themes` (migration 0050); REST under
   `/api/canvases/:id/tokens`, `/token-themes` and `/styleguide.md` (tokens + guidelines as one
   markdown); MCP `get_tokens` (json / css / tailwind / markdown), `create_tokens`, `set_tokens`,
-  `set_token_themes`, mirrored on the resident agent; the Layers panel's Tokens tab
+  `set_token_themes`, mirrored on the resident agent; the Layers panel's Variables face
   (`TokensPanel.tsx`) and token menus on the Design panel's colour, radius and font-size fields.
   Tests: `designTokens.test.ts`, `designTokenWrites.test.ts`, `designTokensHttp.test.ts`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
@@ -423,7 +423,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `layerExportSection.test.tsx`. Tests: `frameRaster.test.ts`,
   `frameRasterBrowser.test.ts` (pixels in Chromium, the live runtime included),
   `frameExport.test.ts`. Scale and format (`shared/exportScale.ts`, `src/lib/exportSettings.ts`,
-  `ExportOptions.tsx`): the Inspector's Export group and the Export… dialog (frames, and elements
+  `ExportOptions.tsx`): the "Export image…" row of the Inspector's "…" menu and the Export… dialog (frames, and elements
   from their menu) pick 0.5x / 1x / 2x / 3x / 4x or a typed multiplier (0.1-4, two decimals) and
   PNG / JPG / SVG, remembered per browser under `doop:export-settings` (2x PNG by default) and
   named `Name@2x.png` as Figma does. Up to 2x a scale is honoured as before; above it,
@@ -506,6 +506,15 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
+- A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
+  out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
+  only when its own note changes. The ring, the glow and the sketch of a frame being drawn sit in
+  elements of their own over it (`FrameDraft`), and the placeholder of an agent with no frame yet
+  uses the same ones (`GhostFrames`). The sketch's jellyfish are the `sketch` variant of
+  `AsciiJellyfish`: a field of 360 px or so scaled with its frame, whose bitmap follows the zoom by
+  powers of two, and one of them moves at a time. Tests: `frameRuns.test.ts`,
+  `frameRunLabelBrowser.test.ts` (the real server), `frameRunLabelZoomBrowser.test.ts` (every width,
+  and 300 frames), `frameDraftBrowser.test.ts` (the look, zoom by zoom).
 - Asks (`shared/askContext.ts`, `server/askContext.ts`, `server/askImages.ts`,
   `server/designWork.ts`, `server/runSteps.ts`, migration 0090: `chat_messages.context` and
   `design`, `runs.thread_id` and `progress`): an ask carries what the person pointed at, and
@@ -896,7 +905,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   discrete undo step. `Frame.rotation` is degrees clockwise about the centre, stored in
   `frames.rotation` (migration `0048_frame_rotation`) normalised to (-180, 180] with 0 unset;
   `x`/`y`/`width`/`height` stay the unrotated box and the wrapper carries `rotate()`, so the
-  frame's name, grips and pins turn with it. The Inspector's Layout group has the `∠` field, the
+  frame's name, grips and pins turn with it. The Inspector has a Rotation line when the frame is turned, or after Rotate… in its "…" menu; the
   size badge sits under the turned bounds, and a press inside a turned frame
   is turned back into design px (`unrotatePoint`, `frameDesignPoint` for the element move hook and the
   path editor's `frameTurnMatrix`) before the runtime is probed; the frame's own grips pull along
@@ -1080,8 +1089,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   shape in their own runners, and the registry tools (`server/tools/`) theirs before the handler
   runs; the resident-only tools with a hand-written JSON Schema are not checked. Tests:
   `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
-  tab, beside Tokens) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
-  or a double-click on its name in that tab, or from its main's Layers row (`renameComponent`; instances are
+  face, in the menu of its title) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
+  or a double-click on its name on that face, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow); an instance's row is not renamed on its own. Stored in `components`
   (migration `0052_components`). Tests: `components.test.ts`, `componentsEdgeCases.test.ts`,
   `componentTools.test.ts`, `componentsRoutes.test.ts`, `componentsBrowser.test.ts`.
@@ -1160,7 +1169,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   blocks whole under the scope (`fidelity: 'static'`). Either is one ordinary design write.
   The gallery (`/libraries`, `/l/<id>`, `/l/<id>/i/<item>`: `src/pages/Libraries.tsx`,
   `src/pages/LibraryPage.tsx`, `src/components/library/*`, view in the URL via `src/lib/libraryQuery.ts`,
-  a windowed grid through `src/hooks/use-windowed-grid.ts`) and the Layers panel's Library tab
+  a windowed grid through `src/hooks/use-windowed-grid.ts`) and the Layers panel's Libraries face
   (`LibraryPanel.tsx`, shown once the person has a library; its pick is kept per browser under
   `doop:library-panel`).
   Rules live on the library row (`libraries.rules`, versioned, read through `parseLibraryRules`); only

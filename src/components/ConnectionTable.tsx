@@ -68,7 +68,7 @@ export function ConnectionSection({
 
 /* tile · name and line · controls, then whatever opens under the row */
 const rowClass = 'border-t border-line-soft'
-const rowLine = 'flex min-h-[60px] items-center gap-[14px] py-2.5 max-md:flex-wrap max-md:gap-y-2'
+const rowLine = 'flex min-h-[60px] items-center gap-3 py-2.5 max-md:flex-wrap max-md:gap-y-2'
 
 function RowName({ name, sub, badges }: { name: string; sub?: ReactNode; badges?: ReactNode }) {
   return (
@@ -142,7 +142,6 @@ export function ConnectionRow({
         />
         <div className="w-[220px] flex-none max-md:order-last max-md:w-full">{model}</div>
         <Switch
-          size="sm"
           aria-label={t('models.useConnection', { name })}
           checked={!off}
           disabled={busy}
@@ -212,7 +211,7 @@ export function AvailableRow({
 }) {
   return (
     <div role="listitem" className={cn(rowClass, open && panel && 'group-data-[layout=grid]/conn:col-span-full')}>
-      <div className={cn(rowLine, 'group-data-[layout=grid]/conn:gap-3')}>
+      <div className={rowLine}>
         <span aria-hidden className="flex-none">
           {mark}
         </span>
@@ -272,7 +271,7 @@ export function ModelSelect({
           className="w-full min-w-0 justify-start text-ink [&>svg:last-child]:ml-auto"
         >
           <span className="truncate font-medium">{label}</span>
-          {effortName && <span className="flex-none text-ink-faint">{effortName}</span>}
+          {effortName && <span className="flex-none text-ink-2">{effortName}</span>}
           {current?.vision === false && <NoVisionBadge />}
         </MenuButton>
       </DropdownMenuTrigger>

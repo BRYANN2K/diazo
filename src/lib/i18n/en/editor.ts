@@ -43,6 +43,7 @@ export const editor = {
   taskMore: { one: '{count} more', other: '{count} more' },
   taskMoreTitle: 'Open every task',
   taskWorking: '{name} is working',
+  taskDrafting: '{name} is drafting {frame}',
   /* a task's state in the Ask sheet's Recent tasks meta line */
   taskStateWorking: 'working',
   taskStateReview: 'needs review',
@@ -61,4 +62,12 @@ export const editor = {
 
   /* the canvas labels */
   frameDrafting: 'drafting',
+  frameDraftingStep: 'drafting, {index} of {total}',
+  frameWaiting: 'waiting',
+  frameWaitingAnswer: 'waiting for your answer',
+  frameWaitingAnyAnswer: 'waiting for an answer',
+  frameCreated: 'new',
+  frameCreatedBy: 'new, by {name}',
+  frameChanged: 'changed',
+  frameChangedBy: 'changed by {name}',
 } as const

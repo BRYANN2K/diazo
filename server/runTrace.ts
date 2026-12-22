@@ -150,6 +150,8 @@ export class RunTrace {
         type: 'step_start',
         payload: { stepId: call.id, tool: call.name, summary, ...(frame ? { frameId: frame.id } : {}) },
       })
+      /* a rewrite lands minutes later, in one write: the run is on the frame from here */
+      if (frame && call.name === 'begin_frame_rewrite') runs.addFrames(id, [frame.id])
     }
     const before = new Set(touched())
     const existed = new Set(store.getCanvas(this.canvasId)?.frames.map((f) => f.id) ?? [])
