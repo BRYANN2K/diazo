@@ -17,12 +17,13 @@ One place to ask an agent for work, follow it and review it ([DIA-2]). A run is 
 | [DIA-4]  | One menu picks the model and its effort.                                                               | now   |
 | [DIA-5]  | A Runs tab lists the work of every agent and opens each run.                                           | now   |
 | [DIA-6]  | Cards above the bar show the two runs that matter most.                                                | now   |
-| [DIA-9]  | The name of a frame says what the agent is doing with it.                                              | now   |
-| [DIA-11] | The agent runs outside the web server, so a restart no longer cuts its work.                           | now   |
+| [DIA-9]  | The name of a frame says what the agent is doing with it.                                              | done  |
+| [DIA-11] | The agent runs outside the web server, so a restart no longer cuts its work.                           | done  |
+| [DIA-30] | The test instance runs the agent beside the web server.                                                | done  |
 | [DIA-23] | The mockups of the Ask screens are settled. DIA-7 and DIA-8 wait for them.                             | next  |
 | [DIA-7]  | One field replaces the two agent fields and carries what is selected.                                  | next  |
 | [DIA-8]  | You follow, answer and review a run in its thread.                                                     | next  |
-| [DIA-10] | We know how often each model picks the right answer to an ask: words, a drawing, a plan or a question. | next  |
+| [DIA-10] | We know how often each model picks the right answer to an ask: words, a drawing, a plan or a question. | later |
 | [DIA-12] | An outside agent can ask the person a question.                                                        | later |
 | [DIA-13] | A canvas job takes far fewer model turns, with a render at least as good.                              | later |
 | [DIA-14] | Runs are the only record of agent work.                                                                | later |
@@ -33,9 +34,12 @@ Every screen follows the same rules, in dark and in light ([DIA-15]). The design
 
 | Issue    | Outcome                                                          | State |
 | -------- | ---------------------------------------------------------------- | ----- |
-| [DIA-25] | The app looks like its mockups: fills, icons, glass.             | now   |
-| [DIA-16] | The last panels are checked against the design rules.            | now   |
-| [DIA-29] | Review notes sit beside the frame and no longer hide the design. | now   |
+| [DIA-25] | The app looks like its mockups: fills, icons, glass.             | done  |
+| [DIA-29] | Review notes sit beside the frame and no longer hide the design. | done  |
+| [DIA-31] | The Inspector and the Layers panel follow their mockup.          | done  |
+| [DIA-16] | The last panels are checked against the design rules.            | done  |
+| [DIA-32] | The shared pieces and the last dialogs follow the design.        | done  |
+| [DIA-33] | Review marks show in review mode only.                           | now   |
 | [DIA-17] | The README shows what Diazo looks like.                          | next  |
 | [DIA-18] | Each colour role has one name in the code.                       | later |
 
@@ -55,7 +59,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 
 ## Not decided
 
-- **Rust.** Writing the web server in Rust is a brainstorm ([DIA-26], [DIA-27], [DIA-28]): the current server is measured first, no decision is taken yet, and server-side changes pause after DIA-11.
+- **Rust.** Writing the web server in Rust is a brainstorm ([DIA-26], [DIA-27], [DIA-28]). The current server is measured first, and a first Rust crate may join the repository to try it. No decision is taken yet. Until then, server-side changes are paused: DIA-10, DIA-12, DIA-13 and DIA-14 wait.
 - **Motion Studio and Orca.** Part of both is merged. What is left is described in the proposals ([Motion Studio](../.workflow/changes/motion-studio/proposal.md), [Orca](../.workflow/changes/orca-integration/proposal.md)), but no issue plans it.
 - **What came with doop.** Nobody has decided what happens to the iOS app, the browser and editor plugins, and the Team plan ([PRD](PRD.md), Q1 and Q2). Leave them alone for now.
 
@@ -93,3 +97,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-27]: https://linear.app/bryann2k/issue/DIA-27
 [DIA-28]: https://linear.app/bryann2k/issue/DIA-28
 [DIA-29]: https://linear.app/bryann2k/issue/DIA-29
+[DIA-30]: https://linear.app/bryann2k/issue/DIA-30
+[DIA-31]: https://linear.app/bryann2k/issue/DIA-31
+[DIA-32]: https://linear.app/bryann2k/issue/DIA-32
+[DIA-33]: https://linear.app/bryann2k/issue/DIA-33
