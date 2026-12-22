@@ -20,10 +20,17 @@ import {
   type AccountKindName,
 } from './modelMenu.ts'
 import { CLAUDE_PLAN_MODELS } from './localAgent.ts'
-import type { RunEffort } from './runs.ts'
+import { effortLevels, effortNotches, resolveEffort } from './effort.ts'
+import { toRunEffort, type RunEffort } from './runs.ts'
 import type { FavoriteView, LastPick } from './modelPreferences.ts'
 import { isCustomProviderKind, type CustomProviderKind } from './customProvider.ts'
-import { ACP_AGENT_NAMES, ACP_RUNNER_PROVIDERS, GROK_MODELS, type AcpRunnerProvider } from './acpAgent.ts'
+import {
+  ACP_AGENT_NAMES,
+  ACP_RUNNER_PROVIDERS,
+  devinModelName,
+  GROK_MODELS,
+  type AcpRunnerProvider,
+} from './acpAgent.ts'
 
 /** The connections that run on the person's own desktop: the Claude Plan,
  *  and the agents spoken to over ACP (shared/acpAgent.ts). */
@@ -94,12 +101,13 @@ export function runnerKey(pick: RunnerPick | undefined): string {
 
 /** A model id as the menus name it, without asking a catalog: the Claude
  *  rosters for the Claude connections, the one OpenAI spelling for the
- *  OpenAI ones, the id itself for anything else. For lines written after
- *  the fact, such as a duel entry's label. */
+ *  OpenAI ones, Devin's ids read out, the id itself for anything else. For
+ *  lines written after the fact, such as a duel entry's label. */
 export function knownModelName(provider: RunnerProvider, id: string): string {
   if (provider === 'claude-local' || provider === 'anthropic-key')
     return (CLAUDE_PLAN_MODELS.find((m) => m.id === id) ?? ANTHROPIC_MODELS.find((m) => m.id === id))?.name ?? id
   if (provider === 'chatgpt' || provider === 'openai-key') return openaiModelName(id)
+  if (provider === 'devin-local') return devinModelName(id)
   return id
 }
 
@@ -166,13 +174,24 @@ export interface AgentRunners {
   lastPick?: LastPick
 }
 
+/** The effort notches one model of a connection accepts, lowest first; none
+ *  for a model with no effort control. An id its menu does not list (a pinned
+ *  one) is read from the table the server sends by. */
+export function modelNotches(runner: AgentRunner, model: string): RunEffort[] {
+  return (
+    runner.models.find((option) => option.id === model)?.notches ?? effortNotches(effortLevels(runner.provider, model))
+  )
+}
+
 /** The pick resolved against what is connected now: a stored pick names a
- *  connection that is gone, or a model its menu lost, and the default takes
- *  over. Nothing when there is nothing to pick from. */
+ *  connection that is gone, and the default takes over. Its effort is the
+ *  notch the model will really run at for the one chosen (Medium when nobody
+ *  chose), absent for a model with no effort control, so what the menu shows
+ *  is what a card carries. Nothing when there is nothing to pick from. */
 export function resolveRunnerPick(
   runners: AgentRunners | null,
   stored: RunnerPick | null,
-): { runner: AgentRunner; pick: RunnerPick } | undefined {
+): { runner: AgentRunner; pick: RunnerPick; notches: RunEffort[] } | undefined {
   if (!runners || runners.runners.length === 0) return undefined
   const runner =
     (stored && runners.runners.find((r) => r.provider === stored.provider)) ??
@@ -180,9 +199,7 @@ export function resolveRunnerPick(
     runners.runners[0]
   if (!runner) return undefined
   const model = stored?.provider === runner.provider && stored.model ? stored.model : runner.model
-  const effort =
-    stored?.provider === runner.provider && stored.effort && runner.efforts?.some((e) => e.id === stored.effort)
-      ? stored.effort
-      : runner.effort
-  return { runner, pick: { provider: runner.provider, model, ...(effort ? { effort } : {}) } }
+  const notches = modelNotches(runner, model)
+  const effort = resolveEffort(notches, toRunEffort(stored?.effort))?.notch
+  return { runner, notches, pick: { provider: runner.provider, model, ...(effort ? { effort } : {}) } }
 }

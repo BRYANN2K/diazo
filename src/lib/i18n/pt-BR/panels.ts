@@ -240,16 +240,12 @@ export const panels: Catalog['panels'] = {
   runConflictDescription: '{names}: houve edições depois que o agente terminou. Reverter também as descarta.',
   runConflictConfirm: 'Reverter mesmo assim',
 
-  modelAria: 'Modelo: {label}',
   modelNoAccount: 'Nada conectado ainda — o Diazo Agent usa o modelo do servidor quando houver um configurado.',
   modelSettings: 'Configurações do modelo…',
   modelConnect: 'Conectar um modelo…',
   modelOffline: 'App de desktop fechado',
-  modelEffortDefault: 'Padrão',
-  modelEffortAria: 'Esforço de raciocínio: {label}',
   modelSearch: 'Buscar modelos',
   modelNoMatch: 'Nenhum modelo corresponde a “{query}”.',
-  modelOlder: 'Antigos ({count})',
 
   shareCategoryWebsite: 'Sites',
   shareCategoryApp: 'Apps web',

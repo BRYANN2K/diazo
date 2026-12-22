@@ -20,7 +20,7 @@ One place to ask an agent for work, follow it and review it ([DIA-2]). A run is 
 | [DIA-9]  | The name of a frame says what the agent is doing with it.                                              | done  |
 | [DIA-11] | The agent runs outside the web server, so a restart no longer cuts its work.                           | done  |
 | [DIA-30] | The test instance runs the agent beside the web server.                                                | done  |
-| [DIA-23] | The mockups of the other Ask screens are settled: the runs, their detail, the model menu.              | next  |
+| [DIA-23] | The mockups of the other Ask screens are settled: the runs, their detail, the cards.                   | next  |
 | [DIA-7]  | One field replaces the two agent fields and carries what is selected.                                  | done  |
 | [DIA-8]  | You follow, answer and review a run in its thread.                                                     | done  |
 | [DIA-10] | We know how often each model picks the right answer to an ask: words, a drawing, a plan or a question. | later |

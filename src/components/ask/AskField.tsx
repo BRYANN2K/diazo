@@ -16,21 +16,19 @@ import {
   useAskField,
 } from '../../lib/askField'
 import { isCanvasElement } from '../../lib/drawing'
-import { effortLabel } from '../../lib/effortLabels'
 import { useT } from '../../lib/i18n'
 import { isComposingEnter } from '../../lib/keys'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
-import { useModelPick } from '@/hooks/use-model-pick'
+import { useResolvedPick } from '@/hooks/use-model-pick'
 import { cn } from '@/lib/utils'
 import { DuelDialog } from '../DuelDialog'
 import { LayerKindIcon } from '../LayerKindIcon'
-import { EffortSubmenu, ModelMenu } from '../ModelMenu'
+import { ModelPicker } from '../ModelPicker'
 import { meterText, type Allowance } from '../TeamAllowance'
 import { Button } from '../ui/button'
 import { AttachmentIcon, DuelIcon, FrameIcon, PageIcon, PlugIcon, PlusIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
-import { MenuButton } from '../ui/menu-button'
 import { Note } from '../ui/note'
 import { Textarea, composerTextClass } from '../ui/textarea'
 import { Tooltip } from '../ui/tooltip'
@@ -72,9 +70,10 @@ export function AskField({
   const send = useStore((s) => (s.composerSend?.canvasId === canvasId ? s.composerSend : null))
   const busy = send?.status === 'busy'
   const { threadId, attachError } = useAskField()
-  const model = useModelPick()
+  const model = useResolvedPick()
   const selection = useFieldSelection()
   const [duel, setDuel] = useState(false)
+  const boxRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -130,7 +129,7 @@ export function AskField({
       ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer')
       : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew')
   const error = attachError ?? (send?.status === 'error' ? send.message : null)
-  const meter = canEdit ? meterText(allowance, t, model.resolved?.pick.provider, model.resolved?.runner.name) : null
+  const meter = canEdit ? meterText(allowance, t, model?.pick.provider, model?.runner.name) : null
 
   return (
     <div className="flex flex-none flex-col px-3.5 pt-3 pb-3.5">
@@ -140,6 +139,7 @@ export function AskField({
         </Note>
       )}
       <form
+        ref={boxRef}
         data-ask-field=""
         className="relative cursor-text rounded-card bg-fill shadow-field transition-shadow duration-fast focus-within:shadow-field-focus"
         onSubmit={(e) => {
@@ -207,7 +207,7 @@ export function AskField({
           )}
           <FieldChips selection={selection} busy={busy} />
           <span className="ml-auto flex min-w-0 flex-none items-center">
-            {canEdit && <AskModel pick={model} disabled={busy} />}
+            {canEdit && <ModelPicker disabled={busy} over={boxRef} onCompare={() => setDuel(true)} />}
             <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
               <Button
                 variant="action"
@@ -407,35 +407,4 @@ function useActEntries({
       : []),
     ...(onConnect ? [action('connect', t('canvas.connectAi'), <PlugIcon className="size-3.5" />, onConnect)] : []),
   ]
-}
-
-/** The model the next ask runs on, with its effort when one was picked: one
- *  quiet control for both. */
-function AskModel({ pick, disabled }: { pick: ReturnType<typeof useModelPick>; disabled: boolean }) {
-  const t = useT()
-  const { runners, resolved, chooseModel, chooseEffort } = pick
-  const effort = resolved?.pick.effort
-  return (
-    <ModelMenu
-      runners={runners?.runners ?? null}
-      value={resolved?.pick}
-      onModel={chooseModel}
-      footer={resolved && <EffortSubmenu runner={resolved.runner} effort={effort} onEffort={chooseEffort} />}
-      trigger={(picked) => {
-        const name = picked?.name || 'Diazo Agent'
-        const label = effort ? `${name} · ${effortLabel(effort, resolved?.runner.efforts, t)}` : name
-        return (
-          <MenuButton
-            variant="quiet"
-            disabled={disabled || !runners}
-            aria-label={t('panels.modelAria', { label })}
-            title={label}
-            className="max-w-[180px] flex-initial px-1.5 font-mono text-caption text-ink-3"
-          >
-            <span className="min-w-0 truncate">{label}</span>
-          </MenuButton>
-        )
-      }}
-    />
-  )
 }

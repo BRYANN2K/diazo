@@ -305,19 +305,20 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   until a review is sent or a comment for an agent arrives, then prints its id and a one-line
   summary), and `doop mcp install` for Claude Code, Codex and Devin. It authenticates with an
   agent key.
-- **Model picker** — Ask's field and Home's composer name the model the next ask runs on, and the
-  reasoning effort where the connection has one: one control in Ask, with the effort as a submenu at
-  the foot of the model menu, two side by side on Home. The model menu opens on a search field (model, id or connection
-  name; typing anywhere in the menu goes to it) over the connections, each showing its
-  recommended entries with the rest under "Older (N)". The effort is a radio list with a one-line
-  blurb per level.
-- **Model duel** — "Compare models on this brief", in the `/` list of Ask, sends one brief to 2-3
-  models, each picked from what the connection can actually run (its live provider catalog; on the Claude Plan the
-  "Latest" aliases and every pinned Claude version). The dialog is just the brief, with three
-  compact slots in its foot (Model 1, Model 2, an optional Model 3); each is a model button
-  plus an effort pill, opening the composer's own menus (a grouped, searchable model list, a
-  reasoning-effort radio starting at the connection's setting) and can be cleared. Every model of
-  a duel runs at the same effort, the first one chosen, and the same model twice is refused.
+- **Model menu** — one quiet word in the foot of Ask's field and of Home's composer, "GPT-6.3 Astra ·
+  Medium": what the next ask runs on. Its menu opens above the field, on the person's favourite models
+  (one click picks, a click on the star adds or removes), then on every connection. A connection
+  opens beside it on the newest model of each line it recommends, with what each is for ("complex
+  work", "quick edits"); the rest is under "More models (N)", and a long list has a search field that
+  takes what is typed anywhere in it. Under them, one effort slider over the levels the model has,
+  Compare two models on a canvas, and Model settings. On a phone it is a sheet. Favourites and the
+  last pick follow the person from one browser to the next.
+- **Model duel** — Compare two models, in the model menu or in the `/` list of Ask, sends one brief to
+  2-3 models, each picked from what the connection can actually run (its live provider catalog; on the
+  Claude Plan the "Latest" aliases and every pinned Claude version). The dialog is just the brief,
+  with three compact slots in its foot (Model 1, Model 2, an optional Model 3); each opens the same
+  model menu and can be cleared. One effort slider serves every model of the duel, and the same model
+  twice is refused with the reason before Start.
   Each designs into its own sibling frame. A comparison card
   shows each render with its cost, time, effort and lint score, and the one you keep is saved as
   a canvas decision while the others are archived (hidden, not deleted).
@@ -325,9 +326,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   **Grok (desktop)** when the desktop app can run them: the shell starts the CLI already installed
   and signed in on the computer (`devin acp`, `grok agent stdio`) and drives it over the Agent
   Client Protocol, with the run's Diazo MCP server, the way the Claude Plan runs Claude Code. Each
-  is a connection of its own, in the composer's model picker and the model duel, with its model
-  menu (curated plus what `devin models` / `grok models` list) and effort (Grok's
-  `--reasoning-effort`; Devin's effort picks the model variant, `swe-2` + Max → `swe-2-max`).
+  is a connection of its own, in the model menu and the model duel, with its models (curated plus
+  what `devin models` / `grok models` list) and effort (Grok's `--reasoning-effort`; Devin's effort
+  picks the model variant, `swe-2` + Max → `swe-2-max`).
   Permission requests are granted for Diazo's canvas tools only. Needs a desktop release.
 - **Self-hosting** — Docker image `ghcr.io/bryann2k/diazo:main` (also `:latest` and
   `:sha-<commit>`; amd64 + arm64) built on every push to `main`, k3s manifests in `deploy/k3s/`

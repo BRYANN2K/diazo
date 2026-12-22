@@ -26,8 +26,10 @@ import type { ModelAccount } from '../server/modelAccounts.ts'
 import {
   acpMenu,
   acpRunArgs,
+  DEVIN_FAMILIES,
   devinFamilies,
   devinModelId,
+  devinModelName,
   grokModels,
   isAcpModel,
   type AcpCatalogModel,
@@ -53,11 +55,33 @@ const DEVIN_CATALOG: AcpCatalogModel[] = [
   { id: 'swe-2-high', name: 'SWE-2 High', family: 'SWE-2' },
   { id: 'swe-2-medium', name: 'SWE-2 Medium', family: 'SWE-2' },
   { id: 'swe-2-max', name: 'SWE-2 Max', family: 'SWE-2' },
-  { id: 'swe-2-max-lightning', name: 'SWE-2 Max Lightning', family: 'SWE-2' },
+  { id: 'swe-2-max-lightning', name: 'SWE-2 Max Ultrafast', family: 'SWE-2' },
   { id: 'gpt-6-sol-low', name: 'GPT-6 Sol Low Thinking', family: 'GPT-6 Sol' },
   { id: 'gpt-6-sol-high', name: 'GPT-6 Sol High Thinking', family: 'GPT-6 Sol' },
   { id: 'gpt-6-sol-none', name: 'GPT-6 Sol No Thinking', family: 'GPT-6 Sol' },
 ]
+
+/* lines of a real list (Devin 3000.17), one model of each shape it uses */
+const DEVIN_SHAPES: AcpCatalogModel[] = [
+  ['swe-2-1', 'SWE-2.1'],
+  ['swe-2-1-low', 'SWE-2.1 Low'],
+  ['swe-2-1-max', 'SWE-2.1 Max'],
+  ['swe-2-1-lightning', 'SWE-2.1 Ultrafast'],
+  ['swe-2-1-low-lightning', 'SWE-2.1 Ultrafast Low'],
+  ['swe-2-1-max-lightning', 'SWE-2.1 Ultrafast Max'],
+  ['swe-2-high-lightning', 'SWE-2 High Ultrafast'],
+  ['gpt-6-3-astra-low', 'GPT-6.3 Astra Low Thinking'],
+  ['gpt-6-3-astra-xhigh', 'GPT-6.3 Astra XHigh Thinking'],
+  ['gpt-6-3-astra-low-priority', 'GPT-6.3 Astra Low Thinking Fast'],
+  ['gpt-6-sol-none-priority', 'GPT-6 Sol No Thinking Fast'],
+  ['glm-5-2', 'GLM-5.2 High'],
+  ['glm-5-2-max', 'GLM-5.2 Max'],
+  ['glm-5-2-1m', 'GLM-5.2 High 1M'],
+  ['glm-5-2-max-1m', 'GLM-5.2 Max 1M'],
+  ['fusion-claude-opus-5-6-medium-sidekick-swe-2-1-medium', 'Fusion (Claude Opus 5.6 Medium + SWE-2.1 Medium)'],
+  ['fusion-claude-opus-5-6-xhigh-sidekick-swe-2-1-medium', 'Fusion (Claude Opus 5.6 XHigh + SWE-2.1 Medium)'],
+  ['fusion-claude-opus-5-5-high-fast-sidekick-glm-5-2', 'Fusion (Claude Opus 5.5 High Fast + GLM-5.2 High)'],
+].map(([id, name]) => ({ id: id!, name: name! }))
 
 describe('the ACP model menus', () => {
   it('folds Devin variants into families whose effort is a suffix', () => {
@@ -65,9 +89,16 @@ describe('the ACP model menus', () => {
     const swe = families.find((f) => f.id === 'swe-2')
     expect(swe).toMatchObject({ name: 'SWE-2', efforts: ['medium', 'high', 'max'] })
     expect(families.find((f) => f.id === 'gpt-6-sol')).toMatchObject({ name: 'GPT-6 Sol', efforts: ['low', 'high'] })
+    /* the same model at another speed is a family of its own, its effort a step */
+    expect(families.find((f) => f.id === 'swe-2-lightning')).toMatchObject({
+      name: 'SWE-2 Ultrafast',
+      efforts: ['max'],
+    })
     /* a suffix that is no effort is a model of its own, with no dial */
-    expect(families.find((f) => f.id === 'swe-2-max-lightning')?.efforts).toEqual([])
-    expect(families.find((f) => f.id === 'gpt-6-sol-none')?.efforts).toEqual([])
+    expect(families.find((f) => f.id === 'gpt-6-sol-none')).toMatchObject({
+      name: 'GPT-6 Sol No Thinking',
+      efforts: [],
+    })
     expect(families.find((f) => f.id === 'adaptive')).toMatchObject({ name: 'Adaptive', efforts: [] })
     /* curated first, in their order */
     expect(families.slice(0, 2).map((f) => f.id)).toEqual(['default', 'swe-2'])
@@ -82,10 +113,51 @@ describe('the ACP model menus', () => {
     expect(devinModelId('gpt-6-sol', undefined, families)).toBe('gpt-6-sol-high')
     expect(devinModelId('claude-opus-5-5', 'max', families)).toBe('claude-opus-5-5-max')
     expect(devinModelId('adaptive', 'max', families)).toBe('adaptive')
+    /* at another speed the step sits before it */
+    expect(devinModelId('swe-2-lightning', 'low', families)).toBe('swe-2-max-lightning')
     /* a pinned variant id and the CLI's own default go through as they are */
     expect(devinModelId('swe-2-max-lightning', 'low', families)).toBe('swe-2-max-lightning')
     expect(devinModelId('default', 'high', families)).toBe('default')
     expect(acpRunArgs('devin', 'swe-2-flash', 'max')).toEqual({ model: 'swe-2-flash-max' })
+  })
+  it('gives each Devin model one entry per speed, named as the CLI names it', () => {
+    const listed = devinFamilies(DEVIN_SHAPES).filter(({ id }) => !DEVIN_FAMILIES.some((known) => known.id === id))
+    expect(listed.map(({ id, name, efforts }) => [id, name, efforts.join(' ')])).toEqual([
+      ['swe-2-1', 'SWE-2.1', 'low max'],
+      ['swe-2-1-lightning', 'SWE-2.1 Ultrafast', 'low max'],
+      ['swe-2-lightning', 'SWE-2 Ultrafast', 'high'],
+      ['gpt-6-3-astra', 'GPT-6.3 Astra', 'low xhigh'],
+      ['gpt-6-3-astra-priority', 'GPT-6.3 Astra Fast', 'low'],
+      ['gpt-6-sol-none-priority', 'GPT-6 Sol No Thinking Fast', ''],
+      /* a bare id whose name alone says its step */
+      ['glm-5-2', 'GLM-5.2', 'high max'],
+      ['glm-5-2-1m', 'GLM-5.2 1M', 'high max'],
+      /* two models on one task: the effort is the lead's */
+      ['fusion-claude-opus-5-6-sidekick-swe-2-1-medium', 'Fusion (Claude Opus 5.6 + SWE-2.1 Medium)', 'medium xhigh'],
+      ['fusion-claude-opus-5-5-fast-sidekick-glm-5-2', 'Fusion (Claude Opus 5.5 Fast + GLM-5.2 High)', 'high'],
+    ])
+  })
+  it('sends only ids the Devin CLI listed, at any effort', () => {
+    const ids = DEVIN_SHAPES.map((model) => model.id)
+    const listed = devinFamilies(DEVIN_SHAPES).filter(({ id }) => !DEVIN_FAMILIES.some((known) => known.id === id))
+    for (const { id } of listed)
+      for (const effort of [undefined, 'low', 'medium', 'high', 'xhigh', 'max'])
+        expect(ids, `${id} at ${effort}`).toContain(acpRunArgs('devin', id, effort, DEVIN_SHAPES).model)
+    expect(acpRunArgs('devin', 'glm-5-2-1m', 'high', DEVIN_SHAPES)).toEqual({ model: 'glm-5-2-1m' })
+    expect(acpRunArgs('devin', 'fusion-claude-opus-5-6-sidekick-swe-2-1-medium', 'max', DEVIN_SHAPES)).toEqual({
+      model: 'fusion-claude-opus-5-6-xhigh-sidekick-swe-2-1-medium',
+    })
+  })
+  it('names a Devin id a person can read while its CLI is away', () => {
+    expect(devinModelName('swe-2')).toBe('SWE-2')
+    expect(devinModelName('swe-2-1')).toBe('SWE-2.1')
+    expect(devinModelName('claude-opus-5-6')).toBe('Claude Opus 5.6')
+    expect(devinModelName('gpt-6-3-astra')).toBe('GPT-6.3 Astra')
+    /* a longer number is a date, not a version */
+    expect(devinModelName('claude-haiku-4-5-20251001')).toBe('Claude Haiku 4.5 20251001')
+    expect(devinModelName('fusion-claude-opus-5-6-sidekick-swe-2-1-medium')).toBe(
+      'Fusion (Claude Opus 5.6 + SWE-2.1 Medium)',
+    )
   })
   it('lists Grok models curated first, the CLI extras after, with its effort as a flag', () => {
     const models = grokModels([

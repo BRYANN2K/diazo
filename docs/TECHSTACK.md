@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-21
+Status: current, updated 2026-12-22
 
 ## 1. Language and Runtime
 
@@ -121,7 +121,9 @@ Status: current, updated 2026-12-21
   `--version`, `devin auth status` + `devin models` or `grok models` (cached 10 min, Refresh asks
   again) and the page sends the model list along with a poll every minute; the server keeps it in
   memory per desktop (`localAgentRuns.catalog`) to widen the curated menus (`acpMenu`). Devin's
-  menu is model families, its effort the variant suffix (`devinModelId`); Grok's effort is
+  CLI lists every model once per effort and per speed: `devinFamilies` folds the efforts, so the
+  menu has one entry per model and speed, and `devinModelId` sends back the id the CLI gave that
+  step. A Fusion (two models on one task) takes the effort of the first. Grok's effort is
   `--reasoning-effort`. Both follow [effort.md](effort.md). The relay
   is `localAgentRuns`, keyed by agent: jobs carry `agent` and `tools` (absent for the Plan, so old
   shells read Claude jobs unchanged), devices and the online check are per agent,
@@ -176,18 +178,18 @@ Status: current, updated 2026-12-21
   model really ran at. Tests: `effort.test.ts`.
 - Model preferences (`server/agentPreferences.ts`, `shared/modelPreferences.ts`, table
   `agent_preferences`, migration 0088): a person's starred models, in order, and their last pick,
-  read with the model menu in `GET /api/agent-runners`. Ask and Home still keep their own pick in
-  the browser (`src/hooks/use-model-pick.ts`). Tests: `agentPreferences.test.ts`.
+  read with the model menu in `GET /api/agent-runners`. Client: `src/lib/runnerPick.ts` holds them and
+  saves each change in order (`src/lib/latestSave.ts`), putting back what the server has when a save
+  fails; `doop:agent-runner` is only this browser's copy, shown until the server answers and sent up
+  once when it has none. Tests: `agentPreferences.test.ts`, `runnerPickSync.test.ts`.
 - The effort set in Settings on a user's OpenAI account (ChatGPT subscription or OpenAI key): the pick lives
   in `model_accounts.reasoning_effort` (`REASONING_EFFORTS` in `shared/modelMenu.ts`: low / medium /
   high / xhigh), set through `PATCH /api/model-account/:kind { effort }`, read by `effortFor` in
   `server/openaiAgent.ts` for every turn, with `DOOP_AGENT_OPENAI_EFFORT` as the default until a
   user picks. The status reports the resolved `effort` for the OpenAI kinds only, which is what
-  shows the `Segmented` switch in Settings and the effort's radio list beside the model. A
-  `RunnerPick` may carry its own `effort` for one run, on any connection — Ask sets it in the
-  `EffortSubmenu` at the foot of its model menu, Home in the `EffortMenu` of its `ModelPicker` (a
-  "Default" row, where the connection has none configured, runs at Medium) — and `pickModel` honours it (`accountWithPick`); the localized
-  names and blurbs for the dials live in `src/lib/effortLabels.ts`.
+  shows the effort `StepSlider` in Settings. A `RunnerPick` may carry its own `effort` for one run, on
+  any connection — the model menu's slider sets it — and `pickModel` honours it (`accountWithPick`);
+  the localized names and blurbs for the dials live in `src/lib/effortLabels.ts`.
 - Image descriptions (`.workflow/specs/image-descriptions.md`, `server/imageDescriptions.ts`,
   `shared/imageDescriptions.ts`): raster uploads emit `asset.stored` and get an asynchronous
   description. Billing resolves uploader → eligible canvas owner → server; Off on either
@@ -225,33 +227,30 @@ Status: current, updated 2026-12-21
   `agentRunners.test.ts`, `chatgptProviderSwitch.test.tsx`, `localClaudeConnection.test.tsx`.
 - Which connection runs a task (`shared/agentRunner.ts`, `server/agentRunners.ts`):
   `GET /api/agent-runners` lists every connection that is on, each with its merged model
-  catalog (above), plus `default`. The `ModelMenu` of Ask and of Home offers each one and its
-  models; the pick is this browser's (`src/lib/runnerPick.ts`, `doop:agent-runner`), rides on the card
-  as `runner` (a `RunnerPick`: provider, model, effort; `tasks.runner` JSON, migration 0045)
-  and the send button's meter names it. The model duel (`server/duels.ts`,
-  `DuelDialog.tsx`/`DuelCards.tsx`, `shared/duel.ts`) builds one `RunnerPick` per filled slot
-  into one scoped card each. The dialog is the brief alone with three slot cards in its foot
-  ("Model 1", "Model 2", "Model 3 (optional)"), each a model button with an effort pill under
-  it (the pill only where the slot's connection has a dial). Both pills open the composer's
-  menus from `src/components/ModelMenu.tsx`: `ModelMenu` leads with a search field that
-  filters as it types (↑/↓/↩ work), then the connections under their names ("· Desktop app
-  not running" when `online` is false), each listing its `recommended` entries — the "Latest …"
-  aliases and live-confirmed curated rows, or all of them when none is flagged — with the
-  rest folded under "Older (N)", the pick checked and Model settings at the foot; `EffortMenu`
-  is the radio list of the connection's levels with their `effortLabels` blurbs, a "Default"
-  row where none is configured, a Faster/Smarter caption and a quarter→full dial on the pill.
-  The search keeps the keyboard: a character or Backspace typed with focus anywhere in the menu
-  goes to the field rather than Radix's typeahead, ↑ on the first row returns to it, Enter with
-  an empty query changes nothing, and the field is not focused on a coarse pointer. A query
-  matches a model's name or id, or a connection's name (all its rows). In a narrow foot the model
-  gives way and truncates.
-  A slot adds Clear (or Delete/Backspace on its model button). A slot's effort starts at its
-  connection's own (`runner.effort`, else Default) and stays with the slot across that
-  connection's models.
+  catalog (above), plus `default`. The `ModelPicker` of Ask and of Home offers each one and its
+  models; the pick rides on the card as `runner` (a `RunnerPick`: provider, model, effort;
+  `tasks.runner` JSON, migration 0045) and the send button's meter names it.
+  Its menu is `ModelMenu` (`src/components/ModelMenu.tsx`, its lines in `ModelRows.tsx`): Favourites,
+  the model in use always among them, then the connections ("Not running" when `online` is false),
+  each opening its models beside the menu, or in its place on a phone and in a dialog. A mouse that
+  rests on a connection opens it, as does →. A list leads with the newest model of each line its
+  `recommended` entries name (`src/lib/modelLines.ts`: "GPT-6.3 Astra" for Astra, a "Latest …" alias
+  before any version), so a release takes the front without a list to edit; the pick is always there,
+  the rest is under "More models (N)", and a list that recommends nothing folds nothing. More than 12
+  models get a search field, which takes what is typed on any line; Enter takes its first match. The
+  menu is placed by the whole field (`over`, a virtual anchor), so it never covers what is written,
+  and the models keep their height while a search runs. ↑ ↓ go from line to line, ← → between a line's
+  star and its name, Esc closes one level. What the menu holds under the lists is its `footer`: the
+  picker puts the effort slider, Compare two models and Model settings there. Tests:
+  `modelPickerRunners.test.tsx`, `modelLines.test.ts`, `modelMenuBrowser.test.ts`.
+  The model duel (`server/duels.ts`, `DuelDialog.tsx`/`DuelCards.tsx`, `shared/duel.ts`) builds one
+  `RunnerPick` per filled slot into one scoped card each. The dialog is the brief alone with three slot
+  cards in its foot ("Model 1", "Model 2", "Model 3 (optional)") and one effort slider for all of
+  them. A slot opens the same menu's panel (`ModelPanel`) under the slots, and adds Clear (or
+  Delete/Backspace on the slot).
   The server runs every pick at one effort (`evenPicks` in `shared/duel.ts`: the request's, else the
-  first a pick names, else Medium) and refuses the same model twice. The dialog still shows an
-  effort per slot and only holds Start back for two slots with the same model and effort
-  (`duelRepeats`, by `runnerKey`), until the model menu of Ask v2 replaces it. Start needs two filled slots ("Start duel · 2
+  first a pick names, else Medium) and refuses the same model twice. The dialog says so under the
+  slots and holds Start back (`duelRepeats`). Start needs two filled slots ("Start duel · 2
   models"). `duelGroups` groups the choices by connection, drops a `default` meta-entry (not a
   model to compare) and keeps a configured model the menu does not list. Entry labels use
   `knownModelName` ("Claude Plan · Opus 5.5", "ChatGPT · GPT-6.1 Sol"), and the comparison card
