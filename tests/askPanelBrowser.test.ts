@@ -263,10 +263,26 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     expect(await textOf(annPage, '[data-ask-thread] [data-ask-state]')).toEqual([
       expect.stringMatching(/^stopped by Ben · \d+:\d\d$/),
     ])
+    let retries = 0
+    annPage.on('request', (request) => {
+      if (request.url().endsWith('/retry')) retries++
+    })
+    await annPage.locator('[data-ask-retry]').click()
+    await both('running')
+
+    /* a double click on Stop: Retry has come under it before its second half */
+    await annPage.locator('[data-ask-stop]').click()
+    await both('stopped')
+    const { x, y } = await (await annPage.waitForSelector('[data-ask-retry]'))!.clickablePoint()
+    const mouse = await annPage.createCDPSession()
+    for (const type of ['mousePressed', 'mouseReleased'] as const)
+      await mouse.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 2 })
+
     await annPage.locator('[data-ask-retry]').click()
     await both('running')
     go()
     await both('failed')
+    expect(retries).toBe(2)
     const reasons = await Promise.all([annPage, benPage].map((page) => textOf(page, '[data-ask-failure]')))
     expect(reasons[0]).toEqual([expect.stringMatching(/\w/)])
     expect(reasons[1]).toEqual(reasons[0])

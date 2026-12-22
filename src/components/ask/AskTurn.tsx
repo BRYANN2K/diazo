@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AskContext } from '../../../shared/askContext'
 import { isDecidable, isWorkOver, openAsk, type Run, type RunEvent, type RunState } from '../../../shared/runs'
 import type { ChatMessage } from '../../../shared/types'
-import { reportLimit } from '../../lib/agentUi'
+import { isFirstClick, reportLimit } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { currentWords, stepRows, stoppedBy } from '../../lib/askRun'
 import { askBlocks, leadRun, type AskSection } from '../../lib/askThreads'
@@ -309,7 +309,8 @@ function AgentAnswer({
           <TurnAction
             data-ask-stop=""
             title={t('panels.runStopTitle')}
-            onClick={() => {
+            onClick={(e) => {
+              if (!isFirstClick(e)) return
               for (const { id, failedAt } of asks) if (!failedAt) void api.stopChatAsk(id).catch(console.error)
             }}
           >
@@ -319,7 +320,8 @@ function AgentAnswer({
         ) : failures.length > 0 ? (
           <TurnAction
             data-ask-retry=""
-            onClick={() => {
+            onClick={(e) => {
+              if (!isFirstClick(e)) return
               for (const { id } of failures) void api.retryChatAsk(id).catch(reportLimit)
             }}
           >

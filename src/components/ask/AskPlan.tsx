@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { isWorkOver, openAsk, reviewOutcome, type Run, type RunEvent, type RunFrame } from '../../../shared/runs'
 import type { ChatMessage, ChatPlan, ChatPlanReference, ChatPlanScreen } from '../../../shared/types'
-import { reportLimit } from '../../lib/agentUi'
+import { isFirstClick, reportLimit } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { stoppedBy } from '../../lib/askRun'
 import { goToFrame } from '../../lib/goTo'
@@ -320,7 +320,9 @@ function PlanCard({
               size="sm"
               className={quiet}
               title={t('panels.activityStopTitle')}
-              onClick={() => void api.stopRun(run.id).catch(console.error)}
+              onClick={(e) => {
+                if (isFirstClick(e)) void api.stopRun(run.id).catch(console.error)
+              }}
             >
               <StopIcon size={12} />
               {t('panels.runStop')}
@@ -331,7 +333,9 @@ function PlanCard({
               variant="ghost"
               size="sm"
               className={quiet}
-              onClick={() => void api.retryCard(canvasId, run.taskId!).catch(reportLimit)}
+              onClick={(e) => {
+                if (isFirstClick(e)) void api.retryCard(canvasId, run.taskId!).catch(reportLimit)
+              }}
             >
               {t('panels.activityRetry')}
             </Button>

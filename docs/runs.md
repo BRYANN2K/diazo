@@ -135,7 +135,8 @@ Beside the agent's name stands where the run is:
 | `stopped`      | `stopped by Alex · 0:08`                      | the steps it went through, and what it left to revert                        |
 
 - **One quiet action** ends that line: Stop until the work is over, Retry once it failed or was
-  stopped. A plan has its own buttons instead.
+  stopped. Each takes the other's place, so a double click counts for one (`isFirstClick` in
+  `src/lib/agentUi.ts`). A plan has its own buttons instead.
 - **The time** is the agent's own. What it spent waiting on a person is left out (`timeSpent` in
   `src/lib/askRun.ts`).
 - **The steps** are the ones the agent [said](#steps), after the last two tool calls it made before

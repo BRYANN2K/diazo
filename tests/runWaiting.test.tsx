@@ -24,6 +24,7 @@ const calls = vi.hoisted(() => ({
   listRunPage: vi.fn(),
   stopRun: vi.fn(() => Promise.resolve({})),
   stopChatAsk: vi.fn(() => Promise.resolve({})),
+  retryChatAsk: vi.fn(() => Promise.resolve({})),
   agentRunners: vi.fn(() => Promise.resolve({ runners: [] })),
   agentModels: vi.fn(() => Promise.resolve({ models: [] })),
 }))
@@ -353,6 +354,29 @@ describe('where they are found', () => {
     await show(<AgentTaskStack onShowAll={() => {}} onOpenThread={onOpenThread} />)
     await press(button('Answer'))
     expect(onOpenThread).toHaveBeenCalledWith('asks')
+  })
+
+  it('stops one agent with a double click, not the next one too', async () => {
+    const ask = (state: RunState, chatMessageId: string, extra: Partial<Run> = {}) =>
+      run(state, { id: chatMessageId, kind: 'chat', taskId: undefined, chatMessageId, title: chatMessageId, ...extra })
+    const secondClick = (el: HTMLElement | undefined) =>
+      act(async () => el!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
+    useStore.setState({ runs: [ask('running', 'one'), ask('running', 'two')] })
+    await show(<AgentTaskStack onShowAll={() => {}} onOpenThread={() => {}} />)
+    await press(button('Stop'))
+    expect(calls.stopChatAsk).toHaveBeenCalledTimes(1)
+    /* a stopped ask has no card: the other one comes under the pointer */
+    const [[stopped]] = calls.stopChatAsk.mock.calls as unknown as [[string]]
+    const other = stopped === 'one' ? 'two' : 'one'
+    await act(async () => useStore.getState().upsertRun(ask('stopped', stopped, { endedAt: Date.now() })))
+    await secondClick(button('Stop'))
+    expect(calls.stopChatAsk).toHaveBeenCalledTimes(1)
+
+    await act(async () => useStore.getState().upsertRun(ask('failed', other, { endedAt: Date.now() })))
+    await secondClick(button('Retry'))
+    expect(calls.retryChatAsk).not.toHaveBeenCalled()
+    await press(button('Retry'))
+    expect(calls.retryChatAsk).toHaveBeenCalledWith(other)
   })
 
   it('reads the reviews a full room left out', async () => {

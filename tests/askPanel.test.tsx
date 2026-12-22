@@ -130,6 +130,9 @@ const labelled = (label: string) => buttons().find((el) => el.getAttribute('aria
 const find = <T extends HTMLElement = HTMLElement>(selector: string) => container.querySelector<T>(selector)
 const all = (selector: string) => [...container.querySelectorAll<HTMLElement>(selector)]
 const press = (el: HTMLElement | null | undefined) => act(async () => el!.click())
+/** the second click of a double click, on what has taken the place of the first */
+const pressAgain = (el: HTMLElement | null | undefined) =>
+  act(async () => el!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
 const field = () => find<HTMLTextAreaElement>('textarea[aria-label="Ask the agent"]')
 const state = () => find('[data-ask-state]')?.textContent
 
@@ -401,13 +404,14 @@ describe('the state beside the agent’s name', () => {
   it('moves on as the room tells it, without a reload', async () => {
     await open({ chat: [ASK], thread: 'q1' })
     expect(state()).toBe('queued')
+    const startedAt = Date.now()
     const tell = (to: RunState, extra: Partial<Run> = {}) =>
-      act(async () => useStore.getState().upsertRun(aRun(to, { startedAt: Date.now(), ...extra })))
+      act(async () => useStore.getState().upsertRun(aRun(to, { startedAt, ...extra })))
     await tell('running')
     expect(state()).toBe('working · 0:00')
     await tell('needs_input')
     expect(state()).toBe('needs your answer')
-    await tell('needs_review', { frameIds: ['f'], endedAt: Date.now() + 41_000 })
+    await tell('needs_review', { frameIds: ['f'], endedAt: startedAt + 41_000 })
     expect(state()).toBe('ready for review · 0:41')
   })
 
@@ -511,6 +515,18 @@ describe('an ask at work', () => {
     expect(all('[data-ask-turn="agent"]')).toHaveLength(1)
     await press(find('[data-ask-retry]'))
     expect(calls.retryChatAsk.mock.calls).toEqual([['q1'], ['r1']])
+  })
+
+  it('takes a double click on Stop for a stop, not for a stop and a retry', async () => {
+    await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+    await pressAgain(find('[data-ask-stop]'))
+    expect(calls.stopChatAsk).not.toHaveBeenCalled()
+    await act(async () => {
+      useStore.setState({ chat: [{ ...ASK, failedAt: 5 }] })
+      useStore.getState().upsertRun(aRun('stopped', { endedAt: 5 }))
+    })
+    await pressAgain(find('[data-ask-retry]'))
+    expect(calls.retryChatAsk).not.toHaveBeenCalled()
   })
 
   it('gives its reason once when it failed, with a Retry', async () => {
@@ -750,7 +766,10 @@ describe('a plan that was launched', () => {
     const runs = [card('t1', 'running', { startedAt: Date.now() }), card('t2', 'queued')]
     await open({ canvas, chat, runs, thread: 'q1' })
     expect(all('[data-ask-plan] [data-ask-state]').map((el) => el.dataset.askState)).toEqual(['running', 'queued'])
-    await press(all('[data-ask-plan] button').find((el) => el.textContent === 'Stop'))
+    const stop = all('[data-ask-plan] button').find((el) => el.textContent === 'Stop')
+    await pressAgain(stop)
+    expect(calls.stopRun).not.toHaveBeenCalled()
+    await press(stop)
     expect(calls.stopRun).toHaveBeenCalledWith('run_t1')
   })
 
@@ -787,6 +806,8 @@ describe('a plan that was launched', () => {
     calls.answerRun.mockResolvedValue({ run: card('t1', 'queued') })
     await open({ canvas, chat, runs, events, thread: 'q1' })
     expect(lines()[1]).toContain('No key')
+    await pressAgain(button('Retry'))
+    expect(calls.retryCard).not.toHaveBeenCalled()
     await press(button('Retry'))
     expect(calls.retryCard).toHaveBeenCalledWith('c', 't2')
     await press(find('[data-run-option="Sea"]'))
@@ -821,6 +842,21 @@ describe('the other views', () => {
     expect(text()).not.toContain('No tasks yet.')
     await act(async () => useStore.setState({ runs: [] }))
     expect(text()).toContain('No tasks yet.')
+  })
+
+  it('stops an agent and tries again from the list of tasks', async () => {
+    await open({ chat: [ASK], runs: [aRun('running')] })
+    await act(async () => useStore.getState().setAskView('work'))
+    await pressAgain(button('Stop'))
+    expect(calls.stopChatAsk).not.toHaveBeenCalled()
+    await press(button('Stop'))
+    expect(calls.stopChatAsk).toHaveBeenCalledWith('q1')
+
+    await act(async () => useStore.getState().upsertRun(aRun('failed', { error: 'No key', endedAt: 2 })))
+    await pressAgain(button('Retry'))
+    expect(calls.retryChatAsk).not.toHaveBeenCalled()
+    await press(button('Retry'))
+    expect(calls.retryChatAsk).toHaveBeenCalledWith('q1')
   })
 
   it('gives a reader the comments first, and the conversation beside them', async () => {

@@ -6,7 +6,7 @@ import { spentAt, timeSpent } from '../../lib/askRun'
 import { goToFrame } from '../../lib/goTo'
 import { taskFrameId } from '../../lib/taskFrame'
 import { timeAgo } from '../../lib/time'
-import { formatClock, reportLimit } from '../../lib/agentUi'
+import { formatClock, isFirstClick, reportLimit } from '../../lib/agentUi'
 import { useT } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
 import { cardsWaiting, waitsOnPerson } from '../../lib/runs'
@@ -309,7 +309,7 @@ function TaskCardView({
           className={cn(quiet, 'text-ink-2 hover:text-ink')}
           onClick={(e) => {
             e.stopPropagation()
-            stopWork(card, canvasId).catch(console.error)
+            if (isFirstClick(e)) stopWork(card, canvasId).catch(console.error)
           }}
         >
           <StopIcon size={12} />
@@ -354,7 +354,7 @@ function TaskCardView({
         className={cn(quiet, 'text-ink-2 hover:text-ink')}
         onClick={(e) => {
           e.stopPropagation()
-          retryWork(card, canvasId).catch(reportLimit)
+          if (isFirstClick(e)) retryWork(card, canvasId).catch(reportLimit)
         }}
       >
         {t('editor.taskRetry')}

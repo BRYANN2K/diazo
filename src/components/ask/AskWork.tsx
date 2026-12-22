@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { approvalCategory } from '../../../shared/frameStatuses'
 import type { AgentTask } from '../../../shared/types'
-import { formatDuration, reportLimit } from '../../lib/agentUi'
+import { formatDuration, isFirstClick, reportLimit } from '../../lib/agentUi'
 import { agentWork, retryWork, stopWork, threadOfRun, type AgentWork } from '../../lib/agentWork'
 import { openAskThread } from '../../lib/askField'
 import { spentAt, timeSpent, type TimeSpent } from '../../lib/askRun'
@@ -199,13 +199,21 @@ function TaskRow({ work, repeat }: { work: AgentWork; repeat: boolean }) {
             variant="ghost"
             size="sm"
             title={t('panels.activityStopTitle')}
-            onClick={() => void stopWork(work, owned).catch(console.error)}
+            onClick={(e) => {
+              if (isFirstClick(e)) void stopWork(work, owned).catch(console.error)
+            }}
           >
             {t('panels.activityStop')}
           </Button>
         )}
         {failed && owned && (
-          <Button variant="ghost" size="sm" onClick={() => void retryWork(work, owned).catch(reportLimit)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              if (isFirstClick(e)) void retryWork(work, owned).catch(reportLimit)
+            }}
+          >
             {t('panels.activityRetry')}
           </Button>
         )}
