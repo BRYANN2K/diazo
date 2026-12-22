@@ -292,6 +292,9 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
   group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn
   for you), and `description` on an item or radio item for the caption sub-line under its label.
+  A right-click menu is 220px wide, or up to 280px for a label its chord leaves no room for (off a
+  Mac, ⌘ is written Ctrl+). `ContextMenuContent` sets that. Its rows are `ContextMenuRow`s: the glyph,
+  the label, the chord, and `blocked`, the reason a command cannot run, told in a tooltip.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,

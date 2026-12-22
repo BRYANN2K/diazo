@@ -34,6 +34,16 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   the pages open from its foot, and "/" searches it. The Inspector sets a frame to a desktop,
   tablet or phone width in one click, shows the design's fill and padding, and keeps exports,
   History, Rotate and Delete behind "…".
+- Every right-click menu reads the same way: one width, an icon before each command, the commands
+  of a frame and of an element in the same order. A command that cannot run says why when you point
+  at it, "Unlock it first" for instance.
+- The remaining panels follow the design too: Components, the library panel, its inbox, its rules
+  and its items, the search results, Account, sign-in, agent keys and Memory. When something does
+  not load or save, the panel now says so, often with "Try again"; it used to look empty, or to say
+  nothing. Long names no longer run out of their panel.
+- Pages can be filtered and renamed on a phone: what you typed went to the canvas tools. On a
+  computer, Rename in a page's menu now opens the name ready to type.
+- The name of a hidden layer stays readable.
 - Fix the getting-started card, which could cover the pages of the Layers panel, and the bar in a
   narrow window. It now waits while Layers is open.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,

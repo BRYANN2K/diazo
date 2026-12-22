@@ -40,7 +40,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from './ui/context-menu'
+import { ContextMenuRow } from './ContextMenuRow'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import {
@@ -51,6 +52,7 @@ import {
   ChevronRightIcon,
   CodeIcon,
   DesktopIcon,
+  EditIcon,
   PaletteIcon,
   PlusIcon,
   RadiusIcon,
@@ -59,6 +61,7 @@ import {
   SquareDashedIcon,
   TextIcon,
   TextSizeIcon,
+  TrashIcon,
   VerticalPaddingIcon,
   XIcon,
 } from './ui/icons'
@@ -1050,17 +1053,16 @@ function ThemeRow({
           }
         }}
       >
-        <ContextMenuItem
+        <ContextMenuRow
+          icon={<EditIcon />}
+          label={t('panels.tokensRenameThemeItem')}
           onSelect={() => {
             renameStarting.current = true
             startRename()
           }}
-        >
-          {t('panels.tokensRenameThemeItem')}
-        </ContextMenuItem>
-        <ContextMenuItem tone="danger" onSelect={onDelete}>
-          {t('panels.tokensDeleteTheme')}
-        </ContextMenuItem>
+        />
+        <ContextMenuSeparator />
+        <ContextMenuRow icon={<TrashIcon />} label={t('panels.tokensDeleteTheme')} tone="danger" onSelect={onDelete} />
       </ContextMenuContent>
     </ContextMenu>
   )
