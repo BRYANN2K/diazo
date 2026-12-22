@@ -1142,7 +1142,7 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   trailing?: ReactNode
   /** switched off by its own eye: the crossed eye stays, hover or not */
   hidden?: boolean
-  /** faded: this row, or something above it, is hidden */
+  /** quiet, its icon faded: this row, or something above it, is hidden */
   dimmed?: boolean
   /** the eye at the row's right end; it shows on hover, and stays while hidden */
   onToggleHidden?: () => void
@@ -1227,7 +1227,15 @@ function Row({
       >
         {icon}
       </span>
-      <span className={cn('min-w-0 flex-1 overflow-hidden text-ellipsis', dimmed && 'opacity-50')}>{label}</span>
+      {/* a hidden layer's name goes quiet, never faint: it still has to be read */}
+      <span
+        className={cn(
+          'min-w-0 flex-1 overflow-hidden text-ellipsis',
+          dimmed && (selected ? 'text-ink-2' : 'text-ink-3'),
+        )}
+      >
+        {label}
+      </span>
       {/* the class or id that names the element, as a quiet right-hand tag */}
       {detail && (
         <span className="min-w-0 max-w-[45%] flex-none truncate text-caption text-ink-3 group-hover:hidden">

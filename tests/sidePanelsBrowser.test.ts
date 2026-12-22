@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
-import type { Frame } from '../shared/types'
+import type { CanvasPageInfo, Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 
@@ -9,7 +9,7 @@ import { fixtureUrl, pagePerTest } from './browser'
 
 interface Harness {
   sidePanels: {
-    seed(frames: Partial<Frame>[]): void
+    seed(frames: Partial<Frame>[], pages?: CanvasPageInfo[]): void
     select(id: string | null): void
     selectedElement(): { frameId: string; selector: string } | null
   }
@@ -41,8 +41,8 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     await page.waitForFunction(() => 'sidePanels' in window)
   })
 
-  const seed = (frames: Partial<Frame>[]) =>
-    page.evaluate((list) => (window as unknown as Harness).sidePanels.seed(list), frames)
+  const seed = (frames: Partial<Frame>[], canvasPages?: CanvasPageInfo[]) =>
+    page.evaluate((list, names) => (window as unknown as Harness).sidePanels.seed(list, names), frames, canvasPages)
   const select = (id: string) => page.evaluate((f) => (window as unknown as Harness).sidePanels.select(f), id)
   const order = () =>
     page.$$eval('[data-row-key]', (rows) =>
@@ -153,6 +153,47 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       const issue = [...document.querySelectorAll('[data-testid="frame-quality"] li')][0]
       const body = document.querySelector('[data-testid="frame-quality"]')!.closest('[data-slot="panel-body"]')!
       return !!issue && issue.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom
+    })
+  })
+
+  /* letters typed with the focus elsewhere are the canvas's shortcuts: a field
+     that looks open and is not would switch tools */
+  describe('types into the pages', () => {
+    const focused = (label: string) =>
+      page.waitForFunction((l) => document.activeElement?.getAttribute('aria-label') === l, {}, label)
+
+    it('opens the name ready to type from a page’s menu', async () => {
+      await seed(
+        [frame('a')],
+        [
+          { id: 'p1', name: 'Home' },
+          { id: 'p2', name: 'Pricing' },
+        ],
+      )
+      await page.click('[data-testid="pages-foot"]')
+      const row = await page.waitForSelector('[data-page-id="p2"]')
+      await row!.click({ button: 'right' })
+      const rename = await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][.="Rename"])')
+      await rename!.click()
+      await focused('Page name')
+      await page.keyboard.type('Plans')
+      expect(await page.$eval('input[aria-label="Page name"]', (input) => input.value)).toBe('Plans')
+    })
+
+    it('takes the filter’s letters inside a phone’s sheet', async () => {
+      await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+      await page.goto(fixtureUrl('sidePanels.html?phone'))
+      await page.waitForFunction(() => 'sidePanels' in window)
+      await seed(
+        [frame('a')],
+        Array.from({ length: 130 }, (_, i) => ({ id: `p${i}`, name: `Screen ${i + 1}` })),
+      )
+      /* a locator waits for the sheet to come to rest */
+      await page.locator('[data-testid="pages-foot"]').click()
+      await page.locator('input[aria-label="Filter pages"]').click()
+      await focused('Filter pages')
+      await page.keyboard.type('130')
+      await page.waitForFunction(() => document.querySelectorAll('[data-page-id]').length === 1)
     })
   })
 })

@@ -10,17 +10,36 @@
       import { createRoot } from 'react-dom/client'
       import { Inspector } from '/src/components/Inspector.tsx'
       import { LayersPanel } from '/src/components/LayersPanel.tsx'
+      import { Sheet, SheetContent, SheetTitle } from '/src/components/ui/sheet.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import { useStore } from '/src/lib/store.ts'
       import '/src/styles.css'
 
       window.sidePanels = {
-        seed: (frames) => {
-          useStore.getState().setCanvas({ id: 'c', name: 'Panels', frames, createdAt: 0, updatedAt: 0 })
+        seed: (frames, pages) => {
+          useStore.getState().setCanvas({ id: 'c', name: 'Panels', frames, pages, createdAt: 0, updatedAt: 0 })
           useStore.getState().select(null)
         },
         select: (id) => useStore.getState().select(id),
         selectedElement: () => useStore.getState().selectedElement,
+      }
+
+      /* on a phone the Layers panel fills a sheet, which keeps the focus */
+      function PhoneFixture() {
+        return React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(
+            Sheet,
+            { open: true },
+            React.createElement(
+              SheetContent,
+              { side: 'bottom', showCloseButton: false, className: 'gap-0 p-0 data-[side=bottom]:h-[78svh]' },
+              React.createElement(SheetTitle, { className: 'sr-only' }, 'Layers'),
+              React.createElement(LayersPanel, { onAddFrame: () => {}, surface: 'inline' }),
+            ),
+          ),
+        )
       }
 
       /* the two side panels where the canvas page puts them, under its top line
@@ -39,7 +58,8 @@
           ),
         )
       }
-      createRoot(document.getElementById('root')).render(React.createElement(Fixture))
+      const phone = new URLSearchParams(location.search).has('phone')
+      createRoot(document.getElementById('root')).render(React.createElement(phone ? PhoneFixture : Fixture))
     </script>
   </body>
 </html>

@@ -197,15 +197,15 @@ export function ComponentsPanel() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pt-2 pb-3" data-slot="components-panel">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3" data-slot="components-panel">
       <SearchField
-        className="flex-none"
+        className="flex-none max-md:h-10"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder={t('components.search')}
       />
       {shown.length === 0 && (
-        <p className="m-0 px-0.5 text-caption text-ink-2">
+        <p className="m-0 px-3 py-6 text-center text-label text-ink-3">
           {components?.length ? t('components.noMatch') : t('components.empty')}
         </p>
       )}
@@ -222,7 +222,7 @@ export function ComponentsPanel() {
             }}
           >
             <ComponentThumb def={def} canvasId={canvasId} />
-            <span className="flex min-w-0 items-center gap-1.5 text-body text-ink">
+            <span className="flex min-w-0 items-center gap-1.5 pl-1.5 text-body text-ink">
               <ComponentIcon size="rail" className="flex-none text-signal" />
               {renaming === def.id ? (
                 <ComponentNameInput def={def} onDone={() => setRenaming(null)} />
@@ -303,7 +303,7 @@ export function ComponentsPanel() {
               </DropdownMenu>
             </span>
           </div>
-          {def.description && <p className="m-0 line-clamp-2 text-caption text-ink-2">{def.description}</p>}
+          {def.description && <p className="m-0 line-clamp-2 px-1.5 text-caption text-ink-2">{def.description}</p>}
         </article>
       ))}
       <ConfirmDialog
@@ -321,12 +321,12 @@ export function ComponentsPanel() {
       />
       {canEdit && (
         <div className="flex flex-none flex-col gap-1.5 border-t border-line-soft pt-3">
-          <Button size="sm" disabled={asking === 'candidates'} onClick={() => void scan()}>
+          <Button size="sm" className="max-md:h-10" disabled={asking === 'candidates'} onClick={() => void scan()}>
             <SearchIcon size="rail" /> {t('components.findRepeated')}
           </Button>
-          {failed.candidates && <FailureLine className="px-0.5 py-1">{t('components.scanFailed')}</FailureLine>}
+          {failed.candidates && <FailureLine className="px-1.5 py-1">{t('components.scanFailed')}</FailureLine>}
           {candidates?.length === 0 && (
-            <p className="m-0 px-0.5 py-1 text-caption text-ink-2">{t('components.nothingRepeats')}</p>
+            <p className="m-0 px-1.5 py-1 text-caption text-ink-2">{t('components.nothingRepeats')}</p>
           )}
           {candidates?.map((candidate) => (
             <div
@@ -345,23 +345,23 @@ export function ComponentsPanel() {
               </Button>
             </div>
           ))}
-          <Button size="sm" disabled={asking === 'libraries'} onClick={() => void browse()}>
+          <Button size="sm" className="max-md:h-10" disabled={asking === 'libraries'} onClick={() => void browse()}>
             <PlusIcon size="rail" /> {t('components.importFromCanvas')}
           </Button>
-          {failed.libraries && <FailureLine className="px-0.5 py-1">{t('components.librariesFailed')}</FailureLine>}
+          {failed.libraries && <FailureLine className="px-1.5 py-1">{t('components.librariesFailed')}</FailureLine>}
           {libraries?.length === 0 && (
-            <p className="m-0 px-0.5 py-1 text-caption text-ink-2">{t('components.noLibraries')}</p>
+            <p className="m-0 px-1.5 py-1 text-caption text-ink-2">{t('components.noLibraries')}</p>
           )}
           {libraries?.map((library) => (
             <div key={library.id} className="flex flex-col">
-              <span className="truncate px-0.5 pt-1.5 pb-1 text-caption text-ink-3" title={library.name}>
+              <span className="truncate px-1.5 pt-1.5 pb-1 text-caption text-ink-3" title={library.name}>
                 {library.name}
               </span>
               {library.components.map((entry) => (
                 <Pressable
                   key={entry.id}
                   title={entry.name}
-                  className="-mx-1 flex h-7 w-auto items-center gap-1.5 rounded-row px-1.5 text-body text-ink transition-colors duration-fast hover:bg-fill-2 hover:duration-instant"
+                  className="flex h-[30px] items-center gap-1.5 rounded-row px-1.5 text-body max-md:h-10 text-ink transition-colors duration-fast hover:bg-fill-2 hover:duration-instant"
                   onClick={() => {
                     api
                       .importComponent(canvasId, library.id, entry.id)

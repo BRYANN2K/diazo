@@ -116,21 +116,21 @@ export function LibraryPanel() {
   const retry = () => setAttempt((n) => n + 1)
   if (failed === 'libraries') {
     return (
-      <PanelBody className="px-3 py-2" data-testid="library-panel">
+      <PanelBody className="px-3.5 py-2" data-testid="library-panel">
         <FailureLine onRetry={retry}>{t('library.listFailed')}</FailureLine>
       </PanelBody>
     )
   }
   if (libraries && !libraries.length) {
     return (
-      <PanelBody className="px-3 py-2">
-        <p className="m-0 text-caption text-ink-2">{t('library.noLibrary')}</p>
+      <PanelBody className="px-2">
+        <p className="m-0 px-3 py-6 text-center text-label text-ink-3">{t('library.noLibrary')}</p>
       </PanelBody>
     )
   }
   const narrowed = !!q.trim() || !!category
   return (
-    <PanelBody className="flex flex-col gap-2 px-3 pt-2 pb-3 [&>*]:flex-none" data-testid="library-panel">
+    <PanelBody className="flex flex-col gap-2 px-2 pb-3 [&>*]:flex-none" data-testid="library-panel">
       <Select
         value={libraryId ?? ''}
         onValueChange={(id) => {
@@ -140,7 +140,7 @@ export function LibraryPanel() {
           setResult(null)
         }}
       >
-        <SelectTrigger size="sm" className="w-full" aria-label={t('library.panelLibrary')}>
+        <SelectTrigger size="sm" className="w-full max-md:h-10" aria-label={t('library.panelLibrary')}>
           <SelectValue placeholder={t('library.panelLibrary')} />
         </SelectTrigger>
         <SelectContent>
@@ -152,6 +152,7 @@ export function LibraryPanel() {
         </SelectContent>
       </Select>
       <SearchField
+        className="max-md:h-10"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder={t('library.searchPlaceholder')}
@@ -174,9 +175,13 @@ export function LibraryPanel() {
           ))}
         </ToggleChipGroup>
       )}
-      {failed === 'items' && <FailureLine onRetry={retry}>{t('library.itemsFailed')}</FailureLine>}
+      {failed === 'items' && (
+        <FailureLine className="px-1.5 py-1" onRetry={retry}>
+          {t('library.itemsFailed')}
+        </FailureLine>
+      )}
       {result && !result.hits.length && (
-        <p className="m-0 px-0.5 text-caption text-ink-2">
+        <p className="m-0 px-3 py-6 text-center text-label text-ink-3">
           {narrowed ? t('library.panelNoMatch') : t('library.galleryEmptyTitle')}
         </p>
       )}
