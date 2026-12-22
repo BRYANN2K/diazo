@@ -1,5 +1,6 @@
 import { isWorkOver, ROOM_REVIEWS_MAX, type Run, type RunEvent } from '../../shared/runs'
-import { api } from './api'
+import { ApiError, api, errorMessage } from './api'
+import { t } from './i18n'
 import { useStore } from './store'
 import { missingAfter } from './runs'
 
@@ -80,4 +81,17 @@ export function receiveRunEvent(event: RunEvent) {
   /* an event of a run the client has no row for yet: the row follows */
   s.addRunEvents(event.runId, [event])
   if (missingAfter(useStore.getState(), event.runId) !== undefined) void syncRun(event.runId)
+}
+
+/** Sends a person's answer to what a run asks. One that comes too late (the
+ *  run went on, somebody else answered) says so and reads where it stands. */
+export async function answerRun(runId: string, answer: { option: string } | { text: string }): Promise<void> {
+  const s = useStore.getState()
+  try {
+    s.upsertRun((await api.answerRun(runId, answer)).run)
+  } catch (err) {
+    const late = err instanceof ApiError && err.status === 409
+    s.pushNotice(late ? t('panels.runAnswerLate') : errorMessage(err, t('panels.runAnswerFailed')))
+    if (late) void syncRun(runId, { tail: true })
+  }
 }

@@ -62,7 +62,6 @@ export const models: Catalog['models'] = {
   effortHighHint: 'layouts cuidadosos',
   effortXhighHint: 'mais profundo, mais lento',
   effortMaxHint: 'tudo o que tem',
-  effortDefaultHint: 'médio',
 
   /* ModelAccount */
   signInIncomplete: 'Esse login não foi concluído',

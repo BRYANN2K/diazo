@@ -40,7 +40,7 @@ export interface Viewport {
 
 export type PanelTab = 'tasks' | 'chat' | 'comments' | 'activity' | 'memory' | 'usage'
 
-/** A send from the Agents tab composer: in flight, or how the last one
+/** A send from the Runs tab composer: in flight, or how the last one
  *  ended. Lives in the store because the composer unmounts with its tab and
  *  a failure must still be there when the tab comes back. */
 export type ComposerSend =
@@ -75,6 +75,9 @@ interface State {
   runEvents: Record<string, RunEvent[]>
   /** where a run's kept events start once the cap cut the oldest off */
   runEventsFloor: Record<string, number>
+  /** the last row the room or a read brought, kept in `runs` or not: `runs` is
+   *  bounded, and an old run that settles leaves it */
+  runHeard: Run | null
   /** design decisions captured into Memory (newest first) */
   decisions: DesignDecision[]
   /** distiller rule proposals (newest first) */
@@ -181,7 +184,7 @@ interface State {
   /** a request for the frame holding this comment thread to open its pin —
    *  the Comments panel raises it; the FrameView that owns the root consumes it */
   threadRequest: { id: string; at: number } | null
-  /** when the "Design it" composer in the Agents tab was last asked to take
+  /** when the "Design it" composer in the Runs tab was last asked to take
    *  focus (⌘/) — a timestamp, so a composer that mounts long after an old
    *  request does not grab the keyboard */
   composerFocusAt: number
@@ -283,7 +286,7 @@ interface State {
   requestOpenThread(commentId: string): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
-  /** put the keyboard in the Agents tab's composer (the page opens the panel
+  /** put the keyboard in the Runs tab's composer (the page opens the panel
    *  on that tab first) */
   requestComposerFocus(): void
   setComposerDraft(canvasId: string, text: string): void
@@ -380,6 +383,7 @@ export const useStore = create<State>((set, get) => ({
   runs: [],
   runEvents: {},
   runEventsFloor: {},
+  runHeard: null,
   decisions: [],
   proposals: [],
   panelTab: 'tasks',
@@ -590,7 +594,7 @@ export const useStore = create<State>((set, get) => ({
   setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
   setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
-  upsertRun: (run) => set((s) => runSlice.upsertRun(s, run)),
+  upsertRun: (run) => set((s) => ({ ...runSlice.upsertRun(s, run), runHeard: run })),
   addRunEvents: (runId, events) => set((s) => runSlice.addRunEvents(s, runId, events)),
   upsertChat: (m) =>
     set((s) => {

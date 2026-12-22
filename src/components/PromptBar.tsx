@@ -9,10 +9,9 @@ import { Textarea } from './ui/textarea'
 import { Note } from './ui/note'
 import { Tooltip } from './ui/tooltip'
 import { DiazoMark } from './Logo'
-import { AttachmentIcon, DuelIcon, FrameIcon, XIcon } from './ui/icons'
+import { AttachmentIcon, FrameIcon, XIcon } from './ui/icons'
 import { autosize } from '../lib/agentUi'
 import { ModelPicker } from './ModelPicker'
-import { DuelDialog } from './DuelDialog'
 import { currentRunnerPick, useRunnerPick } from '../lib/runnerPick'
 import { resolveRunnerPick } from '../../shared/agentRunner'
 import { LayerKindIcon } from './LayerKindIcon'
@@ -24,7 +23,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * The canvas's front door to the resident team: the prompt composer
- * docked to the bottom of the Agents tab. It queues a board card without
+ * docked to the bottom of the Runs tab. It queues a board card without
  * anyone having to discover the board first; the tasks it starts show up in
  * the list above it.
  *
@@ -199,7 +198,6 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   const text = useStore((s) => s.composerDrafts[canvasId] ?? '')
   const setDraft = useStore((s) => s.setComposerDraft)
   const hydrateDraft = useStore((s) => s.hydrateComposerDraft)
-  const [duelOpen, setDuelOpen] = useState(false)
   /* this canvas's send only: another canvas's outcome is not ours to show */
   const send = useStore((s) => (s.composerSend?.canvasId === canvasId ? s.composerSend : null))
   const busy = send?.status === 'busy'
@@ -446,19 +444,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           >
             <AttachmentIcon className="size-3.5" />
           </Button>
-          <ModelPicker disabled={busy} />
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 flex-none rounded-pill px-2.5 text-label text-ink-2 shadow-ring hover:text-ink @max-[300px]/foot:px-[7px]"
-            title={t('duel.openTitle')}
-            disabled={busy}
-            onClick={() => setDuelOpen(true)}
-          >
-            {/* a narrow foot keeps the glyph alone, so the model pill keeps its mark */}
-            <DuelIcon aria-hidden className="hidden size-3.5 @max-[300px]/foot:block" />
-            <span className="@max-[300px]/foot:sr-only">{t('duel.open')}</span>
-          </Button>
+          <ModelPicker disabled={busy} brief={text} onDuelStarted={() => setDraft(canvasId, '')} />
           <span className="flex-1" />
           {/* the meter rides on the send button; a disabled button takes no
               pointer events, so the span under it is what the tooltip hangs on */}
@@ -496,14 +482,6 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           </Tooltip>
         </div>
       </form>
-      {duelOpen && (
-        <DuelDialog
-          canvasId={canvasId}
-          brief={text}
-          onClose={() => setDuelOpen(false)}
-          onStarted={() => setDraft(canvasId, '')}
-        />
-      )}
       {(error || sent) && (
         <div className="text-caption">
           {error ? (

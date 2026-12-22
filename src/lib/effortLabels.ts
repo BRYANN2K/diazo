@@ -1,4 +1,5 @@
 import { isLocalRunner, type RunnerOption, type RunnerProvider } from '../../shared/agentRunner'
+import type { RunEffort } from '../../shared/runs'
 import type { PlainMessageKey, Translate } from './i18n'
 
 /* the effort ids stay as sent to the server; only their names are translated */
@@ -30,6 +31,22 @@ const CLAUDE_EFFORT_BLURBS: Record<string, PlainMessageKey> = {
   high: 'models.claudeEffortHighBlurb',
   xhigh: 'models.claudeEffortXhighBlurb',
   max: 'models.claudeEffortMaxBlurb',
+}
+
+/* what a notch changes, in a line under the slider */
+const NOTCH_LINES: Record<RunEffort, PlainMessageKey> = {
+  low: 'modelMenu.effortLowLine',
+  medium: 'modelMenu.effortMediumLine',
+  high: 'modelMenu.effortHighLine',
+  max: 'modelMenu.effortMaxLine',
+}
+
+/** The notches a model takes, as the steps of its effort slider. */
+export function effortSteps(
+  notches: readonly RunEffort[],
+  t: Translate,
+): { id: RunEffort; name: string; hint: string }[] {
+  return notches.map((id) => ({ id, name: effortLabel(id, undefined, t), hint: t(NOTCH_LINES[id]) }))
 }
 
 /** One effort id in the active language — its provider-given name when the

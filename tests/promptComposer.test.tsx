@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Canvas } from '../shared/types'
 
 /**
- * The prompt composer lives at the bottom of the Agents tab: Enter
+ * The prompt composer lives at the bottom of the Runs tab: Enter
  * queues the card, ⇧Enter breaks the line, and a ⌘/ focus request from the
  * page lands the keyboard in it.
  */
@@ -116,7 +116,7 @@ afterEach(() => {
   }
 })
 
-describe('the Agents tab composer', () => {
+describe('the Runs tab composer', () => {
   it('is docked in the tasks tab with its send button', async () => {
     await render()
     const send = Array.from(container.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === 'Send')

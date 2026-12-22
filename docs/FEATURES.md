@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-21
+Status: current, updated 2026-12-22
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -211,8 +211,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   and cost, and an ordered event list: state changes, tool steps, frames touched, plans,
   questions, usage, errors and the model's text streamed in ~100 ms deltas by every transport.
   The canvas room sends `run` and `run:event`; `GET /api/runs/:id?after=` pages the events by
-  seq for a client that joins mid-run; Stop is its own state. `RunTimeline` shows it in Ask and
-  in a task card's row. See [runs.md](runs.md).
+  seq for a client that joins mid-run; Stop is its own state. `RunTimeline` shows it in the Ask
+  chat. See [runs.md](runs.md).
 - **Outside agents as runs** — an MCP agent's `set_status` lines open an `external` run (each
   status a step, each frame it touches a `frame_touched`), ended by `set_status("")`, by Stop or
   when its presence expires. With edit access it lists queued cards (`list_queued_cards`), claims
@@ -232,7 +232,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   (`needs_review`): Keep or Revert per frame or for all, with a conflict check, an undo in the version
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
-  The Agents tab opens on what waits. See [runs.md, Questions and plans](runs.md#questions-and-plans)
+  Runs opens on what waits. See [runs.md, Questions and plans](runs.md#questions-and-plans)
   and [Review](runs.md#review).
 - **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
   and attached images. The server checks them against the canvas, keeps them with the line
@@ -243,16 +243,27 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   work still gets a plan card, whose cards know their thread. Only the ask of someone who may edit
   draws. See [runs.md, An ask that draws](runs.md#an-ask-that-draws).
 - **Steps an agent says** — the design loop can name its two to six steps once and say which one it
-  is on; the run's row carries "3 of 5" to the room, REST and the runs list. See
+  is on; the run's row carries "3 of 5" to the room, REST and the runs list. The card above the bar,
+  the row in Runs and the run's detail show it, and the timeline has a line per step. See
   [runs.md, Steps](runs.md#steps).
 - **Runs list** — `GET /api/canvases/:id/run-list` pages a canvas's runs by cursor with filters
   (needs me, working, settled, agent, kind, chat thread), a count per filter, the runs and cost since a given
   time and each queued run's place in line. What a run cost now reaches editors only, over REST
-  and in the room. The screen comes with Ask v2. See [runs.md, The runs list](runs.md#the-runs-list).
+  and in the room. See [runs.md, The runs list](runs.md#the-runs-list).
+- **Runs** — the tab of Ask that replaces Agents and its "Recent tasks": every run of every agent,
+  the Diazo Agent, Claude Code or Codex alike. Filters (All, Needs me, Working, Done) with their
+  counts, an agent filter, "Needs you" and "Working" first and then a group per day, older runs on
+  scroll, a dot on the tab when something waits for a person. A run opens in place: its model, time,
+  tokens, cost (editors only) and effort, the question to answer or the frames to keep or revert, a
+  timeline in plain words with a chip that flies to each frame, and Stop, Cancel, Retry or Open. See
+  [runs.md, On screen](runs.md#on-screen).
+- **Agent cards** — the cards above the bar read the runs: queued, working, needs your answer,
+  ready for review, done, failed and stopped, two at a time and then "n more", which opens Runs. A
+  done or a stopped one leaves after 8 seconds, a failed one waits to be dismissed.
 - **Leave a card for an outside agent** — a waiting card can be for anyone (the default) or left
   for an outside agent, any or one by name: the resident never takes it, it spends no resident
   task, `list_queued_cards` shows it first to the agent it names and `claim_card` refuses it to the
-  others. The control comes with Ask v2. See [runs.md, Who takes a card](runs.md#who-takes-a-card).
+  others. A queued run's detail has the control. See [runs.md, Who takes a card](runs.md#who-takes-a-card).
 - **One effort scale** — Low, Medium, High and Max on every connection, each mapped to the
   provider's own levels per model (`shared/effort.ts`), Medium when nobody chose. A model without
   an effort control says so, and the run records what the model really ran at. See
@@ -282,19 +293,17 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   until a review is sent or a comment for an agent arrives, then prints its id and a one-line
   summary), and `doop mcp install` for Claude Code, Codex and Devin. It authenticates with an
   agent key.
-- **Model picker** — the composer's foot carries two pills: the model and, where the connection
-  has one, its reasoning effort. The model menu opens on a search field (model, id or connection
-  name; typing anywhere in the menu goes to it) over the connections, each showing its
-  recommended entries with the rest under "Older (N)". The effort pill opens a radio list with a
-  one-line blurb per level and wears a dial glyph; in a narrow foot the model name truncates and
-  the effort pill keeps only its dial.
-- **Model duel** — Duel in the agents composer sends one brief to 2-3 models, each picked from
+- **Model menu** — one chip in the composer's foot and on Home, "Sonnet 5.5 · Medium". Its menu
+  holds the person's favourite models (one click picks, a click on the star unpins), every
+  connection with its models beside it (a star per row, a search field on a long list, the rest
+  under "Older (N)"), one effort slider over the notches the model takes, and, on a canvas, Compare
+  two models. Favourites and the last pick follow the person from one browser to the next.
+- **Model duel** — Compare two models, in the model menu, sends one brief to 2-3 models, each picked from
   what the connection can actually run (its live provider catalog; on the Claude Plan the
   "Latest" aliases and every pinned Claude version). The dialog is just the brief, with three
-  compact slots in its foot (Model 1, Model 2, an optional Model 3); each is a model button
-  plus an effort pill, opening the composer's own menus (a grouped, searchable model list, a
-  reasoning-effort radio starting at the connection's setting) and can be cleared. Every model of
-  a duel runs at the same effort, the first one chosen, and the same model twice is refused.
+  compact slots in its foot (Model 1, Model 2, an optional Model 3); each opens the composer's own
+  model menu and can be cleared. One effort slider serves every model of the duel, and the same
+  model twice is refused with the reason before Start.
   Each designs into its own sibling frame. A comparison card
   shows each render with its cost, time, effort and lint score, and the one you keep is saved as
   a canvas decision while the others are archived (hidden, not deleted).

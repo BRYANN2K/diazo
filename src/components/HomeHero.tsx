@@ -408,10 +408,8 @@ export function HomeHero({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          {/* the model and effort pills, quiet here: no ring on the glass */}
-          <span className="flex min-w-0 items-center gap-1 [&_[data-slot=menu-button]]:shadow-none">
-            <ModelPicker disabled={busy} />
-          </span>
+          {/* no canvas yet, so nothing to compare models on */}
+          <ModelPicker disabled={busy} compare={false} />
           {dictation.supported ? (
             <IconButton
               data-slot="home-dictate"

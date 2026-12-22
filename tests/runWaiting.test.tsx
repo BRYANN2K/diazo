@@ -10,11 +10,11 @@ import {
   type RunFrame,
   type RunState,
 } from '../shared/runs'
-import type { AgentTask, Canvas, ChatMessage } from '../shared/types'
+import type { Canvas, ChatMessage } from '../shared/types'
 
-/* What today's editor offers a run that waits on a person (docs/runs.md): the
+/* What the editor offers a run that waits on a person (docs/runs.md): the
    answers to its question, the frames it left with Keep and Revert, and where
-   they are found, the Agents tab, the chat and the task cards. */
+   they are found: the run's detail, the Runs tab, the chat and the cards. */
 
 const calls = vi.hoisted(() => ({
   answerRun: vi.fn(),
@@ -42,9 +42,10 @@ const { ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
 const { ChatPanel } = await import('../src/components/ChatPanel')
-const { WaitingRuns } = await import('../src/components/WaitingRuns')
+const { RunDetail } = await import('../src/components/runs/RunDetail')
 const { RunTimeline } = await import('../src/components/RunTimeline')
-const { taskCards } = await import('../src/components/editor/AgentTaskStack')
+const { RunCardStack } = await import('../src/components/editor/RunCardStack')
+const { groupRuns } = await import('../src/lib/runList')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -59,6 +60,7 @@ beforeEach(() => {
   calls.getRun.mockImplementation((id: string) =>
     Promise.resolve({ run: useStore.getState().runs.find((r) => r.id === id), events: [] }),
   )
+  calls.listRunPage.mockResolvedValue({ runs: [], counts: { needs_me: 0, working: 0, settled: 0 } })
   open('edit')
 })
 
@@ -124,6 +126,9 @@ const labelled = (label: string) => buttons().find((el) => el.getAttribute('aria
 const option = (text: string) => container.querySelector<HTMLButtonElement>(`[data-run-option="${text}"]`)
 const press = (el: HTMLElement | null | undefined) => act(async () => el!.click())
 const show = (node: React.ReactNode) => act(async () => root.render(node))
+const showDetail = () => show(<RunDetail canvasId="c" runId="run_1" onBack={vi.fn()} />)
+/** what the run leaves the person, above its timeline */
+const attention = () => container.querySelector<HTMLElement>('[data-run-attention]')
 
 function type(value: string) {
   const field = container.querySelector<HTMLInputElement>('[data-run-answer]')!
@@ -141,23 +146,25 @@ describe('a question', () => {
     const waiting = run('needs_input')
     hold(waiting, asked())
     calls.answerRun.mockResolvedValue({ run: { ...waiting, state: 'queued' } })
-    await show(<WaitingRuns />)
-    expect(container.textContent!.split('Which plan leads?')).toHaveLength(2)
-    expect(container.textContent).toContain('It sets the order.')
+    await showDetail()
+    expect(attention()!.textContent!.split('Which plan leads?')).toHaveLength(2)
+    expect(attention()!.textContent).toContain('It sets the order.')
+    /* the timeline says it was asked, not the words before it a second time */
+    expect(container.querySelector('[data-run-line="say"] [data-run-words]')?.textContent).toBe('I read the brief.')
     expect(option('Yearly')?.textContent).toContain('suggested')
     expect(option('Monthly')?.textContent).toBe('Monthly')
 
     await press(option('Monthly'))
     expect(calls.answerRun).toHaveBeenCalledWith('run_1', { option: 'Monthly' })
     /* it is at work again: nothing waits */
-    expect(container.querySelector('[data-waiting-runs]')).toBeNull()
+    expect(attention()).toBeNull()
   })
 
   it('takes an answer in words when it has no options', async () => {
     const waiting = run('needs_input')
     hold(waiting, asked({ id: 'q1', text: 'What should I build?' }))
     calls.answerRun.mockResolvedValue({ run: { ...waiting, state: 'queued' } })
-    await show(<WaitingRuns />)
+    await showDetail()
     expect(container.querySelector('[data-run-option]')).toBeNull()
     expect(button('Answer')!.disabled).toBe(true)
     act(() => type('  A pricing page  '))
@@ -170,7 +177,7 @@ describe('a question', () => {
     calls.answerRun.mockRejectedValue(
       new ApiError(409, JSON.stringify({ error: 'run is not waiting', run: run('running') })),
     )
-    await show(<WaitingRuns />)
+    await showDetail()
     calls.getRun.mockClear()
     await press(option('Yearly'))
     expect(useStore.getState().notice?.text).toBe('This no longer waits for an answer.')
@@ -179,7 +186,7 @@ describe('a question', () => {
 
   it('can be stopped instead of answered', async () => {
     hold(run('needs_input'), asked())
-    await show(<WaitingRuns />)
+    await showDetail()
     await press(button('Stop'))
     expect(calls.stopRun).toHaveBeenCalledWith('run_1')
   })
@@ -187,7 +194,7 @@ describe('a question', () => {
   it('is read, not answered, by a viewer', async () => {
     open('view')
     hold(run('needs_input'), asked())
-    await show(<WaitingRuns />)
+    await showDetail()
     expect(container.textContent).toContain('Which plan leads?')
     expect(option('Yearly')?.disabled).toBe(true)
     expect(container.querySelector('[data-run-answer]')).toBeNull()
@@ -202,7 +209,7 @@ describe('a review', () => {
   it('keeps or reverts each frame, and both at once', async () => {
     hold(left)
     calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
-    await show(<WaitingRuns />)
+    await showDetail()
     expect(container.querySelectorAll('[data-run-frame="pending"]')).toHaveLength(2)
 
     const decided = [frame('Hero', { decision: 'kept', decidedBy: 'Ann' }), both[1]!]
@@ -227,11 +234,13 @@ describe('a review', () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
     const settled = run('done', { frameIds: left.frameIds, outcome: 'kept' })
     calls.decideRunFrames.mockResolvedValue({ run: settled, frames: both, restored: [], deleted: [] })
-    await show(<WaitingRuns />)
+    await showDetail()
     expect(container.querySelector('[data-run-revert-all]')).not.toBeNull()
     await press(container.querySelector<HTMLButtonElement>('[data-run-keep-all]'))
     expect(calls.decideRunFrames).toHaveBeenCalledWith('run_1', { decision: 'keep', force: false })
-    expect(container.querySelector('[data-waiting-runs]')).toBeNull()
+    /* decided: the frames say what became of them, with nothing left to press */
+    expect(container.querySelector('[data-run-keep-all]')).toBeNull()
+    expect(container.querySelector('[data-run-standing]')?.textContent).toBe('Done')
   })
 
   it('asks before it throws away edits made since', async () => {
@@ -241,7 +250,7 @@ describe('a review', () => {
       new ApiError(409, JSON.stringify({ conflicts: [{ frameId: 'Hero', name: 'Hero' }] })),
     )
     calls.decideRunFrames.mockResolvedValueOnce({ run: left, frames: both, restored: [], deleted: [] })
-    await show(<WaitingRuns />)
+    await showDetail()
     await press(labelled('Revert Hero'))
     expect(document.body.textContent).toContain('Hero changed after the agent finished.')
     await press(button('Revert anyway'))
@@ -269,17 +278,11 @@ describe('a review', () => {
 })
 
 describe('where they are found', () => {
-  it('lists questions before reviews, three at a time', async () => {
-    const reviews = [1, 2, 3].map((n) =>
-      run('needs_review', { id: `review_${n}`, title: `Review ${n}`, taskId: `t${n}`, createdAt: n }),
-    )
-    useStore.setState({ runs: [...reviews.reverse(), run('needs_input', { id: 'ask', title: 'Ask', createdAt: 0 })] })
-    await show(<WaitingRuns />)
-    const shown = () =>
-      [...container.querySelectorAll<HTMLElement>('[data-waiting-run]')].map((el) => el.dataset.waitingRun)
-    expect(shown()).toEqual(['ask', 'review_3', 'review_2'])
-    await press(button('Show all'))
-    expect(shown()).toHaveLength(4)
+  it('lists questions before reviews in the Runs tab, the oldest question and the newest review on top', () => {
+    const review = (n: number) => run('needs_review', { id: `review_${n}`, createdAt: n })
+    const ask = (n: number) => run('needs_input', { id: `ask_${n}`, createdAt: n })
+    const rows = [ask(9), review(3), review(2), review(1), ask(0)]
+    expect(groupRuns(rows).needs.map((r) => r.id)).toEqual(['ask_0', 'ask_9', 'review_3', 'review_2', 'review_1'])
   })
 
   it('keeps an answered ask in the chat until its frames are decided on', async () => {
@@ -300,23 +303,23 @@ describe('where they are found', () => {
     expect(container.querySelector('[data-chat-run] [data-run-frame="pending"]')).not.toBeNull()
   })
 
-  it('names a card that asks and one to review on the canvas, not as work in progress', () => {
-    const task = (id: string, extra: Partial<AgentTask> = {}) =>
-      ({ id, canvasId: 'c', text: id, agentName: 'Diazo', startedAt: 1, ...extra }) as unknown as AgentTask
-    const state = {
-      ...useStore.getState(),
-      tasks: [task('asks'), task('works'), task('left', { endedAt: 5 })],
+  it('names a run that asks and one to review on the canvas, before work in progress', async () => {
+    useStore.setState({
       runs: [
-        run('needs_input', { id: 'a', taskId: 'asks' }),
-        run('running', { id: 'b', taskId: 'works' }),
-        run('needs_review', { id: 'c', taskId: 'left' }),
+        run('needs_review', { id: 'left', taskId: 'c', createdAt: 3 }),
+        run('running', { id: 'works', taskId: 'b', createdAt: 2 }),
+        run('needs_input', { id: 'asks', taskId: 'a', createdAt: 1 }),
       ],
-    }
-    expect(taskCards(state, 10).map((card) => [card.task.id, card.kind])).toEqual([
-      ['asks', 'question'],
-      ['works', 'working'],
-      ['left', 'review'],
+    })
+    await show(<RunCardStack canvasId="c" hidden={false} onOpenAsk={vi.fn()} />)
+    const cards = [...container.querySelectorAll<HTMLElement>('[data-run-card]')]
+    expect(cards.map((el) => [el.dataset.runId, el.dataset.runCard])).toEqual([
+      ['asks', 'needs_input'],
+      ['left', 'needs_review'],
     ])
+    expect(button('Answer')).toBeDefined()
+    expect(button('Review')).toBeDefined()
+    expect(container.querySelector('[data-runs-more]')?.textContent).toBe('1 more')
   })
 
   it('reads the reviews a full room left out', async () => {

@@ -1,0 +1,38 @@
+/** The model menu behind the composer's chip: favourites, providers, the
+ *  effort slider and the way into a duel. Model and provider names stay as
+ *  they are. */
+export const modelMenu = {
+  title: 'Model and effort',
+  chip: 'Model: {model}',
+  chipEffort: 'Model: {model}, effort: {effort}',
+  loading: 'Loading your models',
+  loadFailed: 'Could not load your models.',
+  unread: 'Models',
+  pickFailed: 'Could not save your pick. This is the last one saved.',
+  favourites: 'Favourites',
+  favouritesEmpty: 'Open a provider and star a model to keep it here.',
+  favouritesUnread: 'Could not read your favourites.',
+  favouritesFailed: 'Could not save your favourites. This is the last list saved.',
+  favouritesFull: {
+    one: 'Up to {count} favourite. Unpin one first.',
+    other: 'Up to {count} favourites. Unpin one first.',
+  },
+  star: 'Favourite: {model}',
+  notConnected: '{provider} is not connected',
+  notOffered: '{provider} does not offer it now',
+  providers: 'Providers',
+  providerModels: { one: '{provider}, {count} model', other: '{provider}, {count} models' },
+  starHint: 'Star a model to keep it in Favourites.',
+  back: 'All providers',
+  effort: 'Effort',
+  faster: 'Faster',
+  smarter: 'Smarter',
+  effortLowLine: 'Little thinking. Quickest, and costs the least.',
+  effortMediumLine: 'Thinks when a step needs it. The everyday pace.',
+  effortHighLine: 'More thinking per step. Slower, and costs more.',
+  effortMaxLine: 'All the thinking it can do. Slowest, and costs the most.',
+  noEffort: '{model} has no effort control.',
+  oneEffort: '{model} always runs at {effort}.',
+  compare: 'Compare two models',
+  duel: 'Duel',
+} as const

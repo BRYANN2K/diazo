@@ -2,8 +2,9 @@
 
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
-the Ask chat or the task cards.
-Status: current (Ask v2, server: asks with a context, asks that draw, steps), updated 2026-12-21
+the Ask chat, Runs or the cards above the bar.
+Status: current (Ask v2: asks with a context, asks that draw, steps, questions, plans and review, the
+runs list and who takes a card, and the screens of Runs), updated 2026-12-22
 
 ## The model
 
@@ -101,9 +102,8 @@ whole answer once at the end of the turn.
 - The client (`src/lib/runs.ts`, `src/lib/runSync.ts`) merges events by `seq`. When it joins
   mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
   so nothing is shown twice or skipped. `RunTimeline` draws the steps, the streamed text and
-  Stop in the Ask chat and in a task card's expanded row, with the question (`RunQuestion`) and the
-  frames to keep or revert (`RunFrames`). The Agents tab opens on **Waiting for you**
-  (`WaitingRuns`): every run that waits on a person.
+  Stop in the Ask chat, with the question (`RunQuestion`) and the frames to keep or revert
+  (`RunFrames`). Everywhere else a run is shown on [the screens below](#on-screen).
 
 ## What an ask carries
 
@@ -163,10 +163,14 @@ can decide.
 
 The design loop may say its steps once, early, with `set_steps` (two to six short labels), then
 `start_step` with the number of the one it starts. Both only report: they change nothing on the
-canvas and are not in the timeline.
+canvas, and neither call is a timeline step (`step_start`) of its own.
 
 - Each call that changes something is a `steps` event, and the run's row carries `progress`, so a
   list or a card can read "3 of 5" without the events. The room, REST and the runs list send it.
+- In the timeline of a run's detail, each `steps` event is one line: "Step 3 of 5: Pricing table".
+  While the run works, its row, its card and the head of its detail show the number from `progress`,
+  and the head the label too. A card's place in its pipeline (`stage`) is another thing, and no screen
+  gives it these words.
 - A run that says no steps has no `progress`. Nothing is guessed from the work it does.
 - Steps are kept through a question and a restart: the next turn is told what it said and where it
   was, and saying them again is refused. Retry, and a hand-off to another agent, clear them.
@@ -253,7 +257,8 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
 
 Filters, counts and totals run in SQL. A run whose last change is not written yet is left out of
 the queries and taken from memory, so it counts once, as it is now. On 1,000 runs a page takes
-about 3 ms on an embedded database, 5 ms over HTTP.
+about 3 ms on an embedded database, 5 ms over HTTP. `tests/runList.test.ts` holds the server to all of
+this, `tests/runListView.test.ts` the client that reads it.
 
 ## Who takes a card
 
@@ -390,14 +395,32 @@ across two processes (`tests/runBridge.test.ts`). The next step, in a later phas
 runs the model loop and calls the shared registry tools on the web process through the per-run
 MCP endpoint.
 
+## On screen
+
+Three places read the runs, and none of them asks the server once per event:
+
+- **Runs** (`src/components/runs/RunsPanel.tsx`), the second tab of Ask, for editors. The rows, counts,
+  places in line and older pages come from [the runs list](#the-runs-list); the room's `run` messages
+  update a row at once. A burst of changes reads the first page again once, 1.5 s apart at least
+  (`src/lib/runList.ts`). "Needs you" holds questions and plans first, the oldest on top, then the
+  newest reviews; when the counts say there are more open runs than the ones held, they are read too.
+- **A run's detail** (`RunDetail`), in the list's place. `src/lib/runStory.ts` reads the events page by
+  page and follows the room; `src/lib/runLines.ts` turns them into a line each. `RunAttention` is the one
+  place for the question, the plan and the frames to decide on. A model, tokens or effort the server
+  does not give is left out. The cost shows here, to editors, and nowhere else.
+- **The cards above the bar** (`src/components/editor/RunCardStack.tsx`, rules in `src/lib/runCards.ts`):
+  one per open run, two shown and then "n more". A done or a stopped run keeps its card 8 seconds, a
+  failed one until it is dismissed. The clock stands still while the pointer or the keyboard is on the
+  stack, or the page is out of sight, and never for a stack that is not on screen. What ended before
+  the page opened never comes back as a card. A Stop, a Cancel or a Retry that fails says why in a
+  notice, in the detail's words.
+
 ## Not yet
 
-- The Ask v2 screens. Until they come, no composer sends a `context`, no screen shows the steps, and
-  the Agents tab, the chat and the task cards offer the answers and the decisions with today's
-  components.
+- The Ask v2 screens for the single Ask field, a plan, and the review of each frame with its before and
+  after. Until they come, no composer sends a `context`, the chat does not show the steps an agent
+  says, and a run's detail sends a plan to the chat and lists the frames with today's `RunFrames`.
 - An outside agent has no way to ask: it finishes its card, or fails it with the reason.
-- `set_status` task lines and the auto task still work as before, beside the runs. No panel
-  lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent
-  ("with Claude Code") wherever a run is shown.
-- No screen leaves a card for an outside agent yet: the routes are there for the Ask v2 screens.
+- `set_status` task lines and the auto task still work as before, beside the runs. No screen reads
+  them any more: Runs and the cards show the `external` run.
 - Separate mode (above) does not run the resident yet.

@@ -15,15 +15,14 @@ import {
   type RunStep,
 } from '../../shared/runs'
 import { canEditOpenCanvas, useStore } from '../lib/store'
-import { ApiError, api, errorMessage } from '../lib/api'
-import { syncRun } from '../lib/runSync'
+import { answerRun, syncRun } from '../lib/runSync'
 import { formatClock } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
 import { useRunReview } from '@/hooks/use-run-review'
 import { RunFrames } from './RunFrames'
 import { RunQuestion, type RunAnswer } from './RunQuestion'
-import { ConfirmDialog } from './ui/alert-dialog'
+import { RunReviewNotes } from './RunReviewNotes'
 import { Button } from './ui/button'
 import { CheckIcon } from './ui/icons'
 
@@ -288,7 +287,6 @@ export function LiveRunTimeline({
   RunTimelineProps,
   'hideError' | 'hideQuestion' | 'hideWork' | 'className'
 >) {
-  const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   const run = useStore((s) => s.runs.find((r) => r.id === runId))
   const events = useStore((s) => s.runEvents[runId] ?? NO_EVENTS)
@@ -299,17 +297,6 @@ export function LiveRunTimeline({
   const review = useRunReview(run, events)
   if (!run) return null
 
-  async function answer(given: RunAnswer) {
-    const s = useStore.getState()
-    try {
-      s.upsertRun((await api.answerRun(runId, given)).run)
-    } catch (err) {
-      const late = err instanceof ApiError && err.status === 409
-      s.pushNotice(late ? t('panels.runAnswerLate') : errorMessage(err, t('panels.runAnswerFailed')))
-      if (late) void syncRun(runId, { tail: true })
-    }
-  }
-
   return (
     <>
       <RunTimeline
@@ -319,29 +306,10 @@ export function LiveRunTimeline({
         frames={review.frames}
         deciding={review.busy}
         {...(onStop && isOpen(run.state) ? { onStop } : {})}
-        {...(canEdit ? { onAnswer: answer, onDecide: review.decide } : {})}
+        {...(canEdit ? { onAnswer: (given) => answerRun(runId, given), onDecide: review.decide } : {})}
         {...shown}
       />
-      {review.failed && (
-        <p className="m-0 flex items-center gap-2 pl-1 text-meta text-ink-2">
-          {t('panels.runFramesFailed')}
-          <Button variant="bare" size="inline" className="text-meta text-ink" onClick={review.retry}>
-            {t('panels.chatRetry')}
-          </Button>
-        </p>
-      )}
-      <ConfirmDialog
-        open={review.conflict !== null}
-        onOpenChange={(open) => !open && review.dropConflict()}
-        title={t('panels.runConflictTitle')}
-        description={t('panels.runConflictDescription', { names: (review.conflict?.names ?? []).join(', ') })}
-        confirmLabel={t('panels.runConflictConfirm')}
-        destructive
-        onConfirm={() => {
-          review.dropConflict()
-          review.conflict?.force()
-        }}
-      />
+      <RunReviewNotes review={review} />
     </>
   )
 }

@@ -1,7 +1,7 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: current, updated 2026-12-21 (lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
+Status: current, updated 2026-12-22 (lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
 
 Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome is thin glass that shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
 
@@ -55,13 +55,13 @@ Put white text only on an `--action` fill. On `--signal` (`#4C82FF`) in dark, wh
 
 The UI uses five sizes. The role classes resolve onto them, so one class sets the size, the line height and the tracking together.
 
-| Size | Weight     | Role classes                           | Use                                                                        |
-| ---- | ---------- | -------------------------------------- | -------------------------------------------------------------------------- |
-| 36   | 500, -3.5% | `text-display`, `text-title`           | Page titles and the display line.                                          |
-| 15   | 500, -1.2% | `text-heading`, `text-lead`            | Card, panel and dialog titles and ledes, outside the editor chrome.        |
-| 13   | 400        | `text-body`, `text-label`, `text-copy` | The chrome's voice: rows, buttons, fields, prose, the bar's Talk and Ask.  |
-| 12   | 400        | `text-meta`                            | The editor chrome's meta: task cards, Recent tasks, frame names, the zoom. |
-| 11   | 400        | `text-caption`, `text-micro`           | Captions and group headings. Key caps are `font-mono`; timings stay sans.  |
+| Size | Weight     | Role classes                           | Use                                                                       |
+| ---- | ---------- | -------------------------------------- | ------------------------------------------------------------------------- |
+| 36   | 500, -3.5% | `text-display`, `text-title`           | Page titles and the display line.                                         |
+| 15   | 500, -1.2% | `text-heading`, `text-lead`            | Card, panel and dialog titles and ledes, outside the editor chrome.       |
+| 13   | 400        | `text-body`, `text-label`, `text-copy` | The chrome's voice: rows, buttons, fields, prose, the bar's Talk and Ask. |
+| 12   | 400        | `text-meta`                            | The editor chrome's meta: agent cards, the runs, frame names, the zoom.   |
+| 11   | 400        | `text-caption`, `text-micro`           | Captions and group headings. Key caps are `font-mono`; timings stay sans. |
 
 Weights are 400 for text and 500 for labels, buttons, titles and the display line. Use 600 only for badges and the Talk button.
 
@@ -112,7 +112,7 @@ The mockups drew the chrome at 15px with a 60px bar; at 1440px in the real produ
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Top line   | Two `glass` islands, 40px tall, `rounded-control`, 12px from the top and the sides. Left: the Diazo mark menu, the canvas name (click to rename), "/", the page switcher, the Layers toggle. Right: presence, Play, Share (the one primary). The gap between them is canvas.                                                          |
 | Bar        | 44px of `glass` (4px in), 16px from the bottom. 36px icon buttons with 18px glyphs; Talk and Ask 36px tall with 13px labels; one thin rule between Talk and Ask, the tools and "…". 495px wide at 1440 (32px buttons and a 2px gap below 640px, so it fits a 390px phone). Review mode's bar and its hint pill use the same measures. |
-| Task cards | 340px wide, 48px tall, 8px above the bar: a 13px title, a 12px meta line in `text-ink-2`, a 20px `JellyGlyph` or a state dot, one quiet action (Review on a well fill). Two at most, then "n more".                                                                                                                                   |
+| Task cards | 340px wide, 48px tall, 8px above the bar: a 13px title, a 12px meta line in `text-ink-2`, a 20px `JellyGlyph` or the state's mark, one quiet action (blue for Answer and Review). Two at most, then "n more".                                                                                                                         |
 | Menus      | 30px rows of 13px text, one 16px glyph column, quiet 11px group headings, shortcuts as key caps at the row's end, checks and submenu chevrons in one 14px end slot. A command that cannot run says why in a tooltip, never as a bare grey row.                                                                                        |
 | Text       | 13px for labels, rows and names; 12px `text-meta` (Geist sans, tabular numbers) for meta, frame names and the zoom; 11px key caps. Nothing in the editor chrome is above 13px. Text on `glass` is `text-ink` or `text-ink-2`: the glass may sit over a white or black frame, where `text-ink-3` drops under 4.5:1.                    |
 | Phone      | Below 640px Talk and Ask keep their glyphs, the islands keep the mark, the name and Share, Layers and Present move into "…", and the task cards keep to the left so the zoom pill keeps its corner above the bar.                                                                                                                     |
@@ -163,7 +163,7 @@ The component owns its canvas:
 <JellyGlyph size={32} label="Diazo is working" />
 ```
 
-Sizes are 18 or 24 in a row or chip, 20 on the agent's cursor, 32 in a task card and 48 alone. Give it a `label` when nothing beside it says the agent is working.
+Sizes are 18 or 24 in a row or chip, 20 on the agent's cursor, on a run's row and in an agent card, and 48 alone. Give it a `label` when nothing beside it says the agent is working.
 
 The maths is in `jellyField.ts`, which has no DOM: the glyph ramp, the palettes, the field and the clock. `tests/jellyField.test.ts` covers it, and `tests/jellyfishBrowser.test.ts` checks the real canvas in Chromium.
 

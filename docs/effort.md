@@ -2,7 +2,7 @@
 
 How hard a model thinks: one slider with four notches, and what each notch sends to each provider.
 Read by contributors adding a model or a connection, and by instance admins setting a default.
-Status: current (Ask v2, phase 5), updated 2026-12-21
+Status: current (Ask v2, phase 5), updated 2026-12-22
 
 ## The rule
 
@@ -57,6 +57,12 @@ roster model is missing.
 `PUT /api/agent-preferences/favorites` replaces the list (`{ favorites: [{ provider, model }] }`, 30
 at most) and `PUT /api/agent-preferences/last-pick` keeps the pick (`{ pick }`). Both are stored in
 `agent_preferences` (migration 0088) and deleted with the account.
+
+On screen it is one chip in the composer's foot, "Sonnet 5.5 · Medium" (`ModelPicker`, `ModelMenu`).
+The slider shows the notches of the model picked, and the notch shown is the one sent. The notch a
+person chose is kept when they pick a model that lacks it: the chip then shows the one it runs at. A
+pick an older version kept in the browser is sent up once, when the server has none. A save that
+fails puts back what the server holds (`src/lib/latestSave.ts`).
 
 ## Duels
 

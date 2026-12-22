@@ -59,7 +59,6 @@ export const models = {
   effortHighHint: 'careful layouts',
   effortXhighHint: 'deepest, slowest',
   effortMaxHint: 'everything it has',
-  effortDefaultHint: 'medium',
 
   /* ModelAccount */
   signInIncomplete: 'That sign-in did not complete',

@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in Diazo, newest first. Read by users, instance admins and contributors.
-Status: current through the fork's first changes, updated 2026-12-21
+Status: current through the fork's first changes, updated 2026-12-22
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), 0.x, so a breaking change bumps the minor.
 
@@ -22,7 +22,23 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   removes a new one, asks first if someone edited it since, and can be undone from the version
   history. It works for cards finished by the agents you connect yourself too, and for what a
   stopped or failed request left behind.
-- Ask, Agents opens on "Waiting for you": every question and review in one place.
+- Ask has a Runs tab where Agents was: the work of every agent on the canvas, Diazo, Claude Code
+  or Codex, with what needs you on top, then what is being worked on, then the rest by day. Filter
+  by state or by agent, scroll back as far as you like, and see a dot on the tab when something
+  waits for you.
+- Open a run to see what it did, step by step and live: the model, the time, the tokens, the cost
+  (for people who can edit) and the effort, and a chip that takes you to each frame. Answer it,
+  keep or revert its frames, stop it, cancel it or retry it from there. A card still in the queue
+  can be left for an agent you connect yourself, any or one by name.
+- The cards above the bar now follow each run through all its states, queued to done, and say who
+  it is for and why it failed. A finished or a stopped one leaves on its own, a failed one stays
+  until you close it, and "n more" opens Runs. A Stop or a Retry that fails now says why.
+- An agent that names its steps shows where it is, "3 of 5", on its card, in the list and in the
+  run, whose timeline has a line for each step it starts.
+- One chip now picks the model and the effort, on a canvas and on Home. Star the models you use and
+  they come first, in every browser you sign in from, as does your last choice. The effort is a
+  slider with only the levels the model has. Compare two models is in the same menu, and a duel
+  has one effort for every model.
 - Fix an Ask request that was still in the queue when the server restarted: it was never picked
   up again.
 - Effort now does what it says on every model you connect: Low, Medium, High and Max

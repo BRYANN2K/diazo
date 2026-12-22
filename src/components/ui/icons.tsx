@@ -49,6 +49,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Box,
+  CircleAlert,
+  Columns2,
   Columns3,
   Rows3,
   Crosshair,
@@ -119,7 +122,7 @@ import {
   SquareDashed,
   Shield,
   Sparkles,
-  Swords,
+  Star,
   Square,
   Sun,
   Trash2,
@@ -332,8 +335,14 @@ export const PulseIcon = icon(Activity)
 export const ReplyIcon = icon(MessageCircle)
 export const BellIcon = icon(Bell)
 export const SparkIcon = icon(Sparkles)
-/** the model duel: two models compared on one brief */
-export const DuelIcon = icon(Swords)
+/** Something failed, always beside the words that say what. */
+export const AlertIcon = icon(CircleAlert)
+/** Two models side by side: a duel. */
+export const DuelIcon = icon(Columns2)
+/** A model, whoever makes it: the composer's chip. */
+export const ModelIcon = icon(Box)
+/** A favourite: outlined, filled (`fill-current`) once it is one. */
+export const StarIcon = icon(Star)
 export const SearchIcon = icon(Search)
 export const PlusIcon = icon(Plus)
 export const CollapseAllIcon = icon(ChevronsDownUp)

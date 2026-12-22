@@ -1,15 +1,9 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import type { AgentTask } from '../../shared/types'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { canEditOpenCanvas, useStore } from '../lib/store'
-import { api } from '../lib/api'
 import { timeAgo } from '../lib/time'
-import { formatDuration, reportLimit } from '../lib/agentUi'
-import { approvalCategory } from '../../shared/frameStatuses'
 import { cn } from '@/lib/utils'
-import { AgentIcon } from './AgentIcon'
 import { MemoryPanel } from './MemoryPanel'
 import { UsagePanel } from './UsagePanel'
-import { DuelCards } from './DuelCards'
 import {
   Panel,
   type PanelResize,
@@ -24,7 +18,6 @@ import {
 import { Button } from './ui/button'
 import {
   BookOpenIcon,
-  ChevronDownIcon,
   CommentIcon,
   CreditCardIcon,
   MessageSquareIcon,
@@ -45,11 +38,8 @@ import {
 import { Dot } from './ui/dot'
 import { CommentsPanel } from './CommentsPanel'
 import { ChatPanel } from './ChatPanel'
-import { PromptBar } from './PromptBar'
-import { LiveRunTimeline } from './RunTimeline'
-import { WaitingRuns } from './WaitingRuns'
-import { cardsWaiting } from '../lib/runs'
-import { taskFrameId } from '../lib/taskFrame'
+import { RunsDot } from './runs/RunsDot'
+import { RunsPanel } from './runs/RunsPanel'
 import { useOpenThreadCount } from '../lib/comments'
 import { useT } from '@/lib/i18n'
 import { useFitLevel } from '@/hooks/use-fit-level'
@@ -90,17 +80,13 @@ export function ActivityPanel({
   const tab = useStore((s) => (canEdit || s.panelTab === 'chat' ? s.panelTab : 'comments'))
   const [, tick] = useState(0)
   const openThreads = useOpenThreadCount()
-  const working = useStore((s) => {
-    const waiting = cardsWaiting(s.runs)
-    return s.tasks.filter((t) => t.agentName && !t.endedAt && !t.failedAt && !waiting.has(t.id)).length
-  })
   const t = useT()
   /* the head folds to fit the panel's width: first the tabs not in view drop
      their labels, then Connect AI, then the open tab itself */
   const extraTab = tab === 'comments' || (canEdit && (tab === 'memory' || tab === 'usage')) ? tab : ''
   const { measure: measureHead, level: headLevel } = useFitLevel<HTMLElement>(
     3,
-    [canEdit, extraTab, tab, working > 0, Boolean(onConnect), t('panels.activityChat')].join('|'),
+    [canEdit, extraTab, tab, Boolean(onConnect), t('panels.activityChat')].join('|'),
   )
   const fold = (value: string) => (value === tab ? headLevel >= 3 : headLevel >= 1)
 
@@ -122,7 +108,7 @@ export function ActivityPanel({
       style={style}
     >
       <PanelTabsRoot value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
-        {/* AgentPanelHead: Chat, Agents and Activity as icon + label tabs on a
+        {/* AgentPanelHead: Chat, Runs and Activity as icon + label tabs on a
             gliding surface, the rest (Comments, Memory, Usage) behind More,
             and Connect AI moved here from the top bar */}
         <PanelHeader
@@ -148,12 +134,10 @@ export function ActivityPanel({
                 value="tasks"
                 compact={fold('tasks')}
                 icon={<SparkIcon />}
-                title={t('panels.activityAgents')}
+                title={t('runs.tab')}
+                badge={<RunsDot canvasId={canvasId} />}
               >
-                {t('panels.activityAgents')}
-                {working > 0 && (
-                  <em className="ml-1.5 text-caption font-normal not-italic text-agent-ink">{working}</em>
-                )}
+                {t('runs.tab')}
               </PanelIconTab>
             )}
             {canEdit && (
@@ -252,16 +236,8 @@ export function ActivityPanel({
             </IconButton>
           )}
         </PanelHeader>
-        {/* the Agents tab is a column: what the agents are doing scrolls above,
-            the prompt composer is docked underneath */}
         <PanelTabPanel value="tasks" className={tabEnter}>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-            {canEdit && <DuelCards canvasId={canvasId} />}
-            <WaitingRuns />
-            <RecentTasks />
-          </div>
-          {/* the composer briefs agents to change frames: editors only */}
-          {canEdit && <PromptBar canvasId={canvasId} />}
+          <RunsPanel canvasId={canvasId} />
         </PanelTabPanel>
         <PanelTabPanel value="chat" className={tabEnter}>
           <ChatPanel canvasId={canvasId} />
@@ -280,234 +256,6 @@ export function ActivityPanel({
         </PanelTabPanel>
       </PanelTabsRoot>
     </Panel>
-  )
-}
-
-/** How many tasks the strip shows before "Show all". */
-const RECENT_SHOWN = 3
-
-/* The "Recent tasks" strip at the top of the Agents tab: what each agent is
-   working on or just finished, and for whom, one calm row per task. "Show
-   all" opens the whole history in the same rows, split into what is running
-   and what is done. A run of rows by the same agent names it once. */
-function RecentTasks() {
-  const tasks = useStore((s) => s.tasks)
-  const [all, setAll] = useState(false)
-  const runs = useStore((s) => s.runs)
-  /* unclaimed board cards have no agent yet, so they are not activity; one
-     that waits on the person has its place above (WaitingRuns) */
-  const claimed = useMemo(() => {
-    const waiting = cardsWaiting(runs)
-    return tasks.filter((t) => t.agentName && !waiting.has(t.id))
-  }, [tasks, runs])
-  const working = useMemo(() => claimed.filter((t) => !t.endedAt && !t.failedAt), [claimed])
-  const finished = useMemo(() => claimed.filter((t) => t.endedAt || t.failedAt), [claimed])
-  const t = useT()
-  /* a row's hover outlines its frame on the canvas; leaving the tab lets go */
-  useEffect(() => () => useStore.getState().setHoveredLayer(null), [])
-
-  return (
-    <section aria-label={t('panels.activityRecentTasks')} className="flex flex-none flex-col pt-1.5 pb-1">
-      <h3 className="flex h-7 flex-none items-center px-3.5 text-caption font-medium text-ink-3">
-        {t('panels.activityRecentTasks')}
-      </h3>
-      {claimed.length === 0 ? (
-        <p className="px-3.5 pb-2 text-body text-ink-3">{t('panels.activityNoTasks')}</p>
-      ) : all ? (
-        <>
-          {working.length > 0 && <TaskGroup label={t('panels.activityWorkingOn')} tasks={working} />}
-          {finished.length > 0 && <TaskGroup label={t('panels.activityWorkedOn')} tasks={finished} />}
-        </>
-      ) : (
-        <TaskRows tasks={claimed.slice(0, RECENT_SHOWN)} />
-      )}
-      {claimed.length > RECENT_SHOWN && (
-        <Button
-          variant="bare"
-          className="mx-1.5 mt-0.5 h-7 flex-none justify-start gap-1.5 self-start rounded-row px-2 text-meta font-normal text-ink-2 hover:text-ink"
-          aria-expanded={all}
-          onClick={() => setAll((v) => !v)}
-        >
-          {all ? t('panels.activityShowLess') : t('panels.activityShowAll')}
-          <ChevronDownIcon className={cn('size-3 text-ink-3 transition-transform', all && 'rotate-180')} />
-        </Button>
-      )}
-    </section>
-  )
-}
-
-/** A labelled run of rows in the expanded list. */
-function TaskGroup({ label, tasks }: { label: string; tasks: AgentTask[] }) {
-  return (
-    <>
-      <h4 className="flex h-6 flex-none items-center px-3.5 pt-1 text-caption font-normal text-ink-3">{label}</h4>
-      <TaskRows tasks={tasks} />
-    </>
-  )
-}
-
-/** Rows in order; one that follows a row by the same agent leaves its name out. */
-function TaskRows({ tasks }: { tasks: AgentTask[] }) {
-  return tasks.map((task, i) => (
-    <RecentTaskRow key={task.id} task={task} repeat={i > 0 && tasks[i - 1]?.agentName === task.agentName} />
-  ))
-}
-
-type TaskState = 'working' | 'review' | 'done' | 'failed'
-
-const STATE_DOT: Record<TaskState, string> = {
-  working: 'bg-life shadow-[0_0_6px_var(--life)]',
-  review: 'bg-signal',
-  done: 'bg-ok',
-  failed: 'bg-danger',
-}
-
-const STATE_LABEL = {
-  working: 'editor.taskStateWorking',
-  review: 'editor.taskStateReview',
-  done: 'editor.taskStateDone',
-  failed: 'editor.taskStateFailed',
-} as const
-
-/** The one figure a row ends its meta with: how long a running task has
- *  been at it, or how long ago a finished one ended. */
-function taskTime(task: AgentTask): string {
-  if (task.failedAt) return timeAgo(task.failedAt)
-  if (task.endedAt) return timeAgo(task.endedAt)
-  return formatDuration(Date.now() - task.startedAt)
-}
-
-/** One task on one calm row: the agent's glyph, what it is doing (whole in
- *  its tooltip, cut with an ellipsis, never italic), then "agent · for whom ·
- *  state · time" with the state's dot. Clicking it selects the frame where the
- *  agent is (or was) working and flies the camera there; hovering it outlines
- *  that frame on the canvas. */
-function RecentTaskRow({ task, repeat }: { task: AgentTask; repeat: boolean }) {
-  const canvasId = useStore((s) => s.canvas?.id)
-  const canEdit = useStore(canEditOpenCanvas)
-  const frameId = useStore((s) => taskFrameId(task, s))
-  const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === frameId))
-  /* a card is a run (shared/runs.ts): its steps unfold under the row, open
-     while it works, behind a chevron once it is over */
-  const runId = useStore((s) => (task.queuedBy ? s.runs.find((r) => r.taskId === task.id)?.id : undefined))
-  const [unfolded, setUnfolded] = useState<boolean | undefined>(undefined)
-  const goToFrame = () => {
-    if (!frameId) return
-    const s = useStore.getState()
-    s.select(frameId)
-    s.requestFlyTo(frameId)
-  }
-  const hover = (on: boolean) => {
-    if (!frameId) return
-    useStore.getState().setHoveredLayer(on ? { frameId, selector: 'body' } : null)
-  }
-  const t = useT()
-  const running = !task.endedAt && !task.failedAt
-  const failed = !!task.failedAt
-  const state: TaskState = running
-    ? 'working'
-    : failed
-      ? 'failed'
-      : frame && approvalCategory(frame.approval) === 'review'
-        ? 'review'
-        : 'done'
-  const expanded = !!runId && (unfolded ?? running)
-  const reason = task.failureReason ?? t('panels.activityTaskUnfinished')
-  /* a job's status already is its reason; a card's status is its brief */
-  const separateReason = failed && reason !== task.status
-  const meta = [
-    repeat ? '' : task.agentName,
-    task.owner ? t('panels.activityFor', { name: task.owner }) : '',
-    t(STATE_LABEL[state]),
-    taskTime(task),
-  ].filter(Boolean)
-  return (
-    <>
-      <div
-        role={frameId ? 'button' : undefined}
-        tabIndex={frameId ? 0 : undefined}
-        data-recent-task={state}
-        title={frame ? t('panels.activityGoTo', { name: frame.name }) : undefined}
-        onClick={goToFrame}
-        onPointerEnter={() => hover(true)}
-        onPointerLeave={() => hover(false)}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            goToFrame()
-          }
-        }}
-        className={cn(
-          'mx-1.5 flex animate-[chip-in_0.25s_ease] items-start gap-2.5 rounded-control px-2 py-1.5',
-          frameId && 'cursor-pointer hover:bg-well focus-visible:bg-well focus-visible:outline-none',
-        )}
-      >
-        <span className="grid h-5 w-4 flex-none place-items-center">
-          {!repeat && <AgentIcon name={task.agentName} size={16} />}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span
-            data-recent-task-title=""
-            title={task.status}
-            className={cn('truncate text-body text-ink', failed && !separateReason && 'text-danger')}
-          >
-            {task.status}
-          </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 tabular-nums">
-            <span aria-hidden className={cn('size-1.5 flex-none rounded-full', STATE_DOT[state])} />
-            <span className="min-w-0 truncate">{meta.join(' · ')}</span>
-          </span>
-          {separateReason && (
-            <span title={reason} className="mt-0.5 line-clamp-2 min-w-0 break-words text-meta text-danger">
-              {reason}
-            </span>
-          )}
-        </span>
-        {running && task.queuedBy && canvasId && canEdit && (
-          <Button
-            variant="bare"
-            className="h-6 flex-none rounded-control px-2 text-meta text-ink-2 hover:bg-surface hover:text-ink"
-            title={t('panels.activityStopTitle')}
-            onClick={(e) => {
-              e.stopPropagation()
-              api.stopCard(canvasId, task.id).catch(console.error)
-            }}
-          >
-            {t('panels.activityStop')}
-          </Button>
-        )}
-        {failed && task.queuedBy && canvasId && canEdit && (
-          <Button
-            variant="bare"
-            className="h-6 flex-none rounded-control px-2 text-meta text-ink hover:bg-surface"
-            onClick={(e) => {
-              e.stopPropagation()
-              api.retryCard(canvasId, task.id).catch(reportLimit)
-            }}
-          >
-            {t('panels.activityRetry')}
-          </Button>
-        )}
-        {runId && !running && (
-          <IconButton
-            size="sm"
-            shape="round"
-            data-run-toggle=""
-            aria-expanded={expanded}
-            aria-label={expanded ? t('panels.runHideSteps') : t('panels.runShowSteps')}
-            className="size-6 flex-none"
-            onClick={(e) => {
-              e.stopPropagation()
-              setUnfolded(!expanded)
-            }}
-          >
-            <ChevronDownIcon className={cn('size-3 text-ink-3 transition-transform', expanded && 'rotate-180')} />
-          </IconButton>
-        )}
-      </div>
-      {runId && expanded && <LiveRunTimeline runId={runId} hideError className="mx-1.5 mb-1.5 pr-2 pl-8" />}
-    </>
   )
 }
 

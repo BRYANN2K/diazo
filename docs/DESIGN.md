@@ -222,6 +222,9 @@ Each has a story.
   for a `Kbd`; `Kbd` - a 20px key cap in mono micro type with an inset hairline.
   `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a
   pill track filled to a round thumb, a dot per step, a native range input underneath.
+  `variant="rail"` is a section of a menu: the label and the level on one line, a 4px rail, a word
+  at each end (`ends`), a line on what the level changes (`hint`) or why there is none (`note`), 98px
+  tall whatever the level, and ↑ ↓ left to the menu.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 15px
   title and a line of description, its rows on hairlines, separated from the next section by
@@ -313,6 +316,13 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   exact pixel sizes until its pass. `Panel` has three surfaces: `floating` (a `glass-strong`
   island over the board), `docked` (a flush column with a hairline on its canvas side, the Appearance setting's
   docked layout) and `inline` (filling a phone sheet).
+- Agent work (`src/components/runs`, `src/components/editor/RunCardStack.tsx`, `ModelMenu.tsx`):
+  `RunRow` is one run on two lines, 48px, `AgentTile` its agent (a brand, Diazo's mark, or initials;
+  the jellyfish only while Diazo works) and `RunStateMark` its state (always beside the word);
+  `RunDetail` the run in the list's place; `RunCardView` its card above the bar. Lists longer than a
+  screen use `content-visibility` on fixed-height rows, not a virtual list. `ModelMenu` is the one
+  menu that picks a model: favourites, connections and whatever its `footer` adds, a glass popover on
+  a desk and a sheet on a phone. Amber text is `text-caution-ink`; `--warn` is for dots and fills.
 - Sizing a primitive: a named step (`text-body`) where the box height is fixed or a `leading-*` sits
   beside it; a step with a leading modifier (`text-body/4`) where the box came from padding plus the
   browser's default leading, so putting it on the scale did not grow it.

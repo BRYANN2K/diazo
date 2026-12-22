@@ -22,7 +22,8 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { EditorBar } from '../components/editor/EditorBar'
-import { AgentTaskStack } from '../components/editor/AgentTaskStack'
+import { RunCardStack } from '../components/editor/RunCardStack'
+import { closeRun } from '../lib/runsView'
 import { AskSheet } from '../components/editor/AskSheet'
 import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
@@ -601,7 +602,7 @@ export function CanvasPage({
   }
 
   /* the agent's composer: ⌘/ (and / outside a field) opens Ask on the
-     Agents tab and puts the keyboard there. Asking for the composer ends
+     Runs tab and puts the keyboard there. Asking for the composer ends
      ⌘. hide-UI — a field under `hidden` cannot take focus. */
   function openAgent() {
     const state = useStore.getState()
@@ -610,10 +611,11 @@ export function CanvasPage({
     setAskOpen(true)
     if (state.uiHidden) state.toggleUiHidden()
     state.setPanelTab('tasks')
+    closeRun(canvasId)
     state.requestComposerFocus()
   }
 
-  /* Ask on one of its tabs: the task list, activity, memory, comments */
+  /* Ask on one of its tabs: the runs, activity, memory, comments */
   function openAskTab(tab: PanelTab) {
     if (guest) return
     const state = useStore.getState()
@@ -901,10 +903,10 @@ export function CanvasPage({
     )
   }
 
-  /* the Ask sheet and the task cards share the room above the bar; review
+  /* the Ask sheet and the run cards share the room above the bar; review
      mode keeps it for its own line */
   const askShown = askOpen && !guest && !isMobile
-  const tasksShown = !askShown && !guest && tool !== 'mark'
+  const cardsShown = !askShown && tool !== 'mark'
 
   return (
     /* --app-inset is 0 normally; the impersonation shell raises it so this
@@ -1057,7 +1059,7 @@ export function CanvasPage({
               }
             />
           )}
-          {/* the bar, and what rises from it: the agent's task cards, a review
+          {/* the bar, and what rises from it: the cards of the runs, a review
               draft's chip, or the Ask sheet */}
           <div
             data-bar-dock=""
@@ -1071,7 +1073,7 @@ export function CanvasPage({
                 onConnect={readOnly ? undefined : openConnect}
               />
             )}
-            {tasksShown && <AgentTaskStack onShowAll={() => openAskTab('tasks')} />}
+            {!guest && <RunCardStack key={canvasId} canvasId={canvasId} hidden={!cardsShown} onOpenAsk={openAskTab} />}
             {!askShown && <ReviewDraftChip />}
             <EditorBar
               canvasId={canvasId}

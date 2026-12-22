@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-21
+Status: current, updated 2026-12-22
 
 ## 1. Language and Runtime
 
@@ -183,10 +183,9 @@ Status: current, updated 2026-12-21
   high / xhigh), set through `PATCH /api/model-account/:kind { effort }`, read by `effortFor` in
   `server/openaiAgent.ts` for every turn, with `DOOP_AGENT_OPENAI_EFFORT` as the default until a
   user picks. The status reports the resolved `effort` for the OpenAI kinds only, which is what
-  shows the `Segmented` switch in Settings and the effort pill's radio list in the composer's
-  `ModelPicker`. A `RunnerPick` may carry its own `effort` for one run, on any connection — the
-  composer's picker sets it in the `EffortMenu` popover (a "Default" row, where the connection has
-  none configured, runs at Medium) — and `pickModel` honours it (`accountWithPick`); the localized
+  shows the effort `StepSlider` in Settings. A `RunnerPick` may carry its own `effort` for one run, on
+  any connection — the composer's model menu sets it — and `pickModel` honours it
+  (`accountWithPick`); the localized
   names and blurbs for the dials live in `src/lib/effortLabels.ts`.
 - Image descriptions (`.workflow/specs/image-descriptions.md`, `server/imageDescriptions.ts`,
   `shared/imageDescriptions.ts`): raster uploads emit `asset.stored` and get an asynchronous
@@ -226,33 +225,26 @@ Status: current, updated 2026-12-21
 - Which connection runs a task (`shared/agentRunner.ts`, `server/agentRunners.ts`):
   `GET /api/agent-runners` lists every connection that is on, each with its merged model
   catalog (above), plus `default`. The composer's `ModelPicker` offers each one and its models;
-  the pick is this browser's (`src/lib/runnerPick.ts`, `doop:agent-runner`), rides on the card
+  the pick and the favourites follow the person (`src/lib/runnerPick.ts`, saved in order by
+  `src/lib/latestSave.ts`; `doop:agent-runner` is only this browser's copy, shown until the server
+  answers and sent up once when it has none). The pick rides on the card
   as `runner` (a `RunnerPick`: provider, model, effort; `tasks.runner` JSON, migration 0045)
   and the send button's meter names it. The model duel (`server/duels.ts`,
   `DuelDialog.tsx`/`DuelCards.tsx`, `shared/duel.ts`) builds one `RunnerPick` per filled slot
   into one scoped card each. The dialog is the brief alone with three slot cards in its foot
-  ("Model 1", "Model 2", "Model 3 (optional)"), each a model button with an effort pill under
-  it (the pill only where the slot's connection has a dial). Both pills open the composer's
-  menus from `src/components/ModelMenu.tsx`: `ModelMenu` leads with a search field that
-  filters as it types (↑/↓/↩ work), then the connections under their names ("· Desktop app
-  not running" when `online` is false), each listing its `recommended` entries — the "Latest …"
-  aliases and live-confirmed curated rows, or all of them when none is flagged — with the
-  rest folded under "Older (N)", the pick checked and Model settings at the foot; `EffortMenu`
-  is the radio list of the connection's levels with their `effortLabels` blurbs, a "Default"
-  row where none is configured, a Faster/Smarter caption and a quarter→full dial on the pill.
-  The search keeps the keyboard: a character or Backspace typed with focus anywhere in the menu
-  goes to the field rather than Radix's typeahead, ↑ on the first row returns to it, Enter with
-  an empty query changes nothing, and the field is not focused on a coarse pointer. A query
-  matches a model's name or id, or a connection's name (all its rows). In a narrow composer
-  foot (`@container/foot` in `PromptBar` and `ChatPanel`) the model pill shrinks and truncates
-  while the effort pill drops to its dial below 330px.
-  A slot adds Clear (or Delete/Backspace on its model button). A slot's effort starts at its
-  connection's own (`runner.effort`, else Default) and stays with the slot across that
-  connection's models.
+  ("Model 1", "Model 2", "Model 3 (optional)") and one effort slider for all of them. A slot's model
+  button opens the composer's own menu, `ModelMenu` (`src/components/ModelMenu.tsx`): Favourites,
+  then the connections ("Desktop app not running" when `online` is false), each opening its models
+  beside the menu, or in its place on a phone. A connection lists its `recommended` entries — the
+  "Latest …" aliases and live-confirmed curated rows, or all of them when none is flagged — with the
+  rest folded under "Older (N)", and more than 12 get a search field, not focused on a coarse
+  pointer. ↑ ↓ move from row to row, ← → between a row's star and its name, → opens a connection and
+  Esc closes it. What the menu adds under the lists is its `footer`: the composer's `ModelPicker`
+  puts the effort slider and Compare two models there.
+  A slot adds Clear (or Delete/Backspace on its model button).
   The server runs every pick at one effort (`evenPicks` in `shared/duel.ts`: the request's, else the
-  first a pick names, else Medium) and refuses the same model twice. The dialog still shows an
-  effort per slot and only holds Start back for two slots with the same model and effort
-  (`duelRepeats`, by `runnerKey`), until the Ask v2 screens replace it. Start needs two filled slots ("Start duel · 2
+  first a pick names, else Medium) and refuses the same model twice. The dialog
+  says so under the slots and holds Start back (`duelRepeats`). Start needs two filled slots ("Start duel · 2
   models"). `duelGroups` groups the choices by connection, drops a `default` meta-entry (not a
   model to compare) and keeps a configured model the menu does not list. Entry labels use
   `knownModelName` ("Claude Plan · Opus 5.5", "ChatGPT · GPT-6.1 Sol"), and the comparison card
@@ -518,14 +510,19 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
   (`actor.runId`), and the first one to a frame files the state a revert puts back. Client:
-  `src/hooks/use-run-review.ts`, `RunQuestion`, `RunFrames`, `WaitingRuns`. Tests:
+  `src/hooks/use-run-review.ts`, `RunQuestion`, `RunFrames`, `RunAttention`. Tests:
   `runPipeline.test.ts` (the whole path on a real server and a stub model, a SIGKILL included),
   `runAnswersHttp.test.ts`, `runCardQuestionHttp.test.ts`, `runReview.test.ts`,
   `runReviewHttp.test.ts`, `runReviewMigration.test.ts`, `runWaiting.test.tsx`,
   `runReviewBrowser.test.ts`.
 - The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
-  key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Tests: `runList.test.ts`,
-  `runListHttp.test.ts`.
+  key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Client: `src/lib/runList.ts`
+  (one list per canvas, shared by the tab, its dot and the queued cards), `src/lib/runsView.ts` (the
+  filter, the scroll and the open run, kept while Ask is closed), `src/lib/runStory.ts` and
+  `src/lib/runLines.ts` (a run's events, then its lines), `src/lib/runCards.ts` (which runs have a
+  card, and for how long). Tests: `runListHttp.test.ts` and
+  `runList.test.ts` (the server's), `runListView.test.ts` (the client's), `runsPanel.test.tsx`,
+  `runLines.test.ts`, `runCards.test.tsx`.
 - Who takes a card (`shared/cardRoute.ts`, `server/cardRouting.ts`, `tasks.route` and `runs.route`,
   migration 0088): anyone, or an outside agent the resident leaves it to. Tests:
   `cardRoute.test.ts`, `runListHttp.test.ts`.

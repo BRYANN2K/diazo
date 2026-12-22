@@ -800,6 +800,13 @@ body[data-panel-resizing] * {
   }
 }
 
+/* a run's card rising above the bar */
+@keyframes card-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
 @keyframes stream-pulse {
   0%,
   100% {

@@ -29,26 +29,6 @@ export const editor = {
   memory: 'Memory',
   versionHistoryReason: 'Select one frame to see its versions',
 
-  /* agent tasks above the bar */
-  tasksLabel: 'Agent tasks',
-  taskStep: 'step {step} of {total}',
-  taskReady: '{frame} · ready for review',
-  taskAnswer: 'Answer',
-  taskReview: 'Review',
-  taskDone: 'Done',
-  taskFailed: 'Failed',
-  taskRetry: 'Retry',
-  taskStop: 'Stop',
-  taskDismiss: 'Dismiss',
-  taskMore: { one: '{count} more', other: '{count} more' },
-  taskMoreTitle: 'Open every task',
-  taskWorking: '{name} is working',
-  /* a task's state in the Ask sheet's Recent tasks meta line */
-  taskStateWorking: 'working',
-  taskStateReview: 'needs review',
-  taskStateDone: 'done',
-  taskStateFailed: 'failed',
-
   /* Review Ink's bar */
   reviewBar: 'Review tools',
   reviewHint: 'Review mode · draw on any frame',
