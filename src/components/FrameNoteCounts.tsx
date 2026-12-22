@@ -38,9 +38,8 @@ export function NoteCountList({ counts }: { counts: NoteCounts }) {
       title={words.join(' ')}
       /* it never shrinks, so the name is what an ellipsis cuts. On a frame too
          narrow even for the digits, a whole one wraps out of the line rather
-         than lose its edge: the 12px are the status dot and its gap. At the end
-         of the title's line, the smaller type keeps the name's baseline. */
-      className="flex h-[1.45em] max-w-[calc(100%-12px)] shrink-0 self-end overflow-hidden font-mono text-caption"
+         than lose its edge: the 12px are the status dot and its gap */
+      className="flex h-[1.45em] max-w-[calc(100%-12px)] shrink-0 overflow-hidden font-mono text-caption"
     >
       <span className="sr-only">{words.join(', ')}</span>
       <span data-note-count-words="" aria-hidden className={cn('ml-1.5 flex gap-x-[1ch]', fold.words)}>

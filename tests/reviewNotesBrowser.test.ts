@@ -330,12 +330,17 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
 
     it('go with review mode, where a pointer brings the tags and a selection takes them away', async () => {
       await review(marks)
+      expect(await page.$('[data-frame-badges]')).toBeNull()
       await page.evaluate(() => window.canvasPageHarness.set({ tool: 'select' }))
+      await page.waitForSelector('[data-frame-badges]')
+      expect(await shown()).toEqual({ counts: [], nameCut: false, tags: false })
+      /* a machine with no mouse, like the ones of CI, turns hover styles off */
+      const mouse = await page.evaluate(() => matchMedia('(hover: hover)').matches)
       await page.hover('[data-frame-surface]')
-      expect(await shown()).toEqual({ counts: [], nameCut: false, tags: true })
+      await expect.poll(shown).toEqual({ counts: [], nameCut: false, tags: mouse })
       await page.click('[data-frame-title]')
       await page.waitForSelector('[data-frame-id][data-selected], [data-selected] [data-frame-title]')
-      expect(await shown()).toEqual({ counts: [], nameCut: false, tags: false })
+      expect(await page.$('[data-frame-badges]')).toBeNull()
     })
 
     it('keep their digits alone on a narrow frame, and still say the words', async () => {
