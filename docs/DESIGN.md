@@ -299,8 +299,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   ink for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same glass on its
   side's two corners; a plain width or height from its caller wins over its own. On a phone the
   actions share the foot, but one placed before a `ModalSpacer` keeps its size at the left. A
-  `Toast` shows over an open sheet or dialog, and pressing it does not close them. The command palette is a `Modal` around `Command`: a 56px search line at
-  15px, ink-3 group captions, 32px rows and each chord as a `Kbd` (`CommandShortcut`).
+  `Toast` shows over an open sheet or dialog, and pressing it does not close them. What a phone's
+  sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`): a
+  `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around
+  `Command`: a 56px search line at 15px, ink-3 group captions, 32px rows and each chord as a `Kbd`
+  (`CommandShortcut`).
   A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px;
   unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
   group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn

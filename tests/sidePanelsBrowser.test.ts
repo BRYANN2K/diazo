@@ -158,9 +158,14 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
 
   /* letters typed with the focus elsewhere are the canvas's shortcuts: a field
      that looks open and is not would switch tools */
-  describe('types into the pages', () => {
+  describe('types into its fields', () => {
     const focused = (label: string) =>
       page.waitForFunction((l) => document.activeElement?.getAttribute('aria-label') === l, {}, label)
+    async function onPhone() {
+      await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+      await page.goto(fixtureUrl('sidePanels.html?phone'))
+      await page.waitForFunction(() => 'sidePanels' in window)
+    }
 
     it('opens the name ready to type from a page’s menu', async () => {
       await seed(
@@ -180,10 +185,8 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       expect(await page.$eval('input[aria-label="Page name"]', (input) => input.value)).toBe('Plans')
     })
 
-    it('takes the filter’s letters inside a phone’s sheet', async () => {
-      await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
-      await page.goto(fixtureUrl('sidePanels.html?phone'))
-      await page.waitForFunction(() => 'sidePanels' in window)
+    it('takes the letters of the pages’ filter inside a phone’s sheet', async () => {
+      await onPhone()
       await seed(
         [frame('a')],
         Array.from({ length: 130 }, (_, i) => ({ id: `p${i}`, name: `Screen ${i + 1}` })),
@@ -194,6 +197,20 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       await focused('Filter pages')
       await page.keyboard.type('130')
       await page.waitForFunction(() => document.querySelectorAll('[data-page-id]').length === 1)
+    })
+
+    it('takes the file a frame lives in inside a phone’s sheet', async () => {
+      await onPhone()
+      await seed([frame('a')])
+      await select('a')
+      await page.locator('[data-testid="code-link"] button').click()
+      await page.locator('input[aria-label="File in the repo"]').click()
+      await focused('File in the repo')
+      await page.keyboard.type('src/Home.tsx')
+      expect(await page.$eval('input[aria-label="File in the repo"]', (input) => input.value)).toBe('src/Home.tsx')
+      /* the choices opened under the fold of the sheet, and came into view */
+      const save = await page.waitForSelector('::-p-xpath(//*[@data-testid="code-link-choices"]//button[.="Save"])')
+      expect(await save!.isIntersectingViewport({ threshold: 1 })).toBe(true)
     })
   })
 })

@@ -24,8 +24,9 @@
         selectedElement: () => useStore.getState().selectedElement,
       }
 
-      /* on a phone the Layers panel fills a sheet, which keeps the focus */
+      /* on a phone the Layers panel, or the Inspector of the selected frame, fills a sheet, which keeps the focus */
       function PhoneFixture() {
+        const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === s.selectedId))
         return React.createElement(
           TooltipProvider,
           null,
@@ -35,8 +36,10 @@
             React.createElement(
               SheetContent,
               { side: 'bottom', showCloseButton: false, className: 'gap-0 p-0 data-[side=bottom]:h-[78svh]' },
-              React.createElement(SheetTitle, { className: 'sr-only' }, 'Layers'),
-              React.createElement(LayersPanel, { onAddFrame: () => {}, surface: 'inline' }),
+              React.createElement(SheetTitle, { className: 'sr-only' }, frame ? 'Inspector' : 'Layers'),
+              frame
+                ? React.createElement(Inspector, { key: frame.id, frame, surface: 'inline' })
+                : React.createElement(LayersPanel, { onAddFrame: () => {}, surface: 'inline' }),
             ),
           ),
         )

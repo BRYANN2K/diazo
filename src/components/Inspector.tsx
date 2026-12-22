@@ -459,6 +459,7 @@ export function Inspector({
             key={mainOf ? `component:${mainOf.id}` : `frame:${frame.id}`}
             canvasId={frame.canvasId}
             canEdit={canEdit}
+            inSheet={surface === 'inline'}
             target={mainOf ? { kind: 'component', id: mainOf.id, name: mainOf.name } : { kind: 'frame', id: frame.id }}
           />
         </InspectorGroup>
