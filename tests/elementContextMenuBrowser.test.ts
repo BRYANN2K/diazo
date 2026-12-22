@@ -54,22 +54,22 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       )
   }
 
+  /* a row's words: after its icon in the element menu, first in the frame's */
   async function items() {
-    return page.$$eval('[role="menuitem"]', (nodes) => nodes.map((node) => node.firstChild?.textContent))
+    return page.$$eval('[role="menuitem"]', (rows) =>
+      rows.map(
+        (row) => [...row.childNodes].find((node) => (node as Element).ariaHidden !== 'true')?.textContent ?? undefined,
+      ),
+    )
+  }
+
+  async function rowNamed(label: string) {
+    await expect.poll(items).toContain(label)
+    return (await page.$$('[role="menuitem"]'))[(await items()).indexOf(label)]!
   }
 
   async function choose(label: string) {
-    const handle = await page.waitForFunction(
-      (text) =>
-        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-          (el) => el.firstChild?.textContent === text,
-        ),
-      {},
-      label,
-    )
-    const item = await handle.asElement()?.toElement('div')
-    if (!item) throw new Error(`Missing menu item: ${label}`)
-    await item.click()
+    await (await rowNamed(label)).click()
     await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
   }
 
@@ -224,8 +224,8 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       'Copy HTML',
       'Copy selector',
       'Copy link to element',
-      'Export…',
       'Copy as PNG',
+      'Export…',
       'Move up',
       'Move down',
       'Lock',
@@ -247,11 +247,8 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
 
   it('shares hide, unlock, and link actions with the layer panel', async () => {
     await rightClick('#locked')
-    expect(
-      await page.$$eval('[role="menuitem"]', (items) =>
-        items.find((el) => el.firstChild?.textContent === 'Delete element')?.getAttribute('aria-disabled'),
-      ),
-    ).toBe('true')
+    const remove = await rowNamed('Delete element')
+    expect(await remove.evaluate((row) => row.getAttribute('aria-disabled'))).toBe('true')
     await choose('Unlock')
     await expect.poll(() => saved.html).not.toContain('data-doop-locked')
     await rightClick('#text')

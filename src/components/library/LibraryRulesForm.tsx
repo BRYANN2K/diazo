@@ -3,8 +3,10 @@ import type { LibraryPreview } from '../../../shared/library'
 import { parseLibraryRules, type LibraryRules } from '../../../shared/libraryRules'
 import { api } from '../../lib/api'
 import { useT } from '../../lib/i18n'
+import { FailureLine } from '../FailureLine'
 import { Button } from '../ui/button'
 import { CardHeader, CardRow, CardTitle, SettingsCard } from '../ui/card'
+import { InfoIcon } from '../ui/icons'
 import { Input } from '../ui/input'
 import { Segmented, SegmentedItem } from '../ui/segmented'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
@@ -13,6 +15,9 @@ import { Textarea } from '../ui/textarea'
 
 /** How long an edit settles before its effect is previewed. */
 export const PREVIEW_DEBOUNCE_MS = 400
+
+/** Where the parser reports a wrong entry of "Read from". */
+const CATEGORISE_PATHS = ['categorise.by.0', 'categorise.by.1', 'categorise.by.2', 'categorise.by.3']
 
 const list = (text: string) =>
   text
@@ -54,8 +59,9 @@ export function LibraryRulesForm({
   const [synonyms, setSynonyms] = useState(() => synonymsText(initial.search.synonyms))
   const [baseline, setBaseline] = useState<LibraryPreview | null>(null)
   const [preview, setPreview] = useState<LibraryPreview | null>(null)
+  const [previewFailed, setPreviewFailed] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const [outcome, setOutcome] = useState<'saved' | 'failed' | null>(null)
   const first = useRef(true)
 
   const candidate = useMemo(() => ({ ...rules, search: { synonyms: parseSynonyms(synonyms) } }), [rules, synonyms])
@@ -67,7 +73,7 @@ export function LibraryRulesForm({
     api
       .previewLibrary(libraryId)
       .then((r) => setBaseline(r.preview))
-      .catch(() => {})
+      .catch(() => setPreviewFailed(true))
   }, [libraryId])
 
   useEffect(() => {
@@ -81,9 +87,13 @@ export function LibraryRulesForm({
       api
         .previewLibrary(libraryId, { rules: candidate })
         .then((r) => {
-          if (!stale) setPreview(r.preview)
+          if (stale) return
+          setPreview(r.preview)
+          setPreviewFailed(false)
         })
-        .catch(() => {})
+        .catch(() => {
+          if (!stale) setPreviewFailed(true)
+        })
     }, PREVIEW_DEBOUNCE_MS)
     return () => {
       stale = true
@@ -92,17 +102,20 @@ export function LibraryRulesForm({
   }, [libraryId, candidate, parsed.ok])
 
   const set = (patch: (r: LibraryRules) => LibraryRules) => {
-    setSaved(false)
+    setOutcome(null)
     setRules((r) => patch(structuredClone(r)))
   }
 
   async function save() {
     if (!parsed.ok) return
     setSaving(true)
+    setOutcome(null)
     try {
       await api.updateLibrary(libraryId, { rules: parsed.rules })
-      setSaved(true)
+      setOutcome('saved')
       onSaved?.(parsed.rules)
+    } catch {
+      setOutcome('failed')
     } finally {
       setSaving(false)
     }
@@ -110,15 +123,18 @@ export function LibraryRulesForm({
 
   const error = (path: string): ReactNode =>
     errors.has(path) ? (
-      <span data-error-for={path} role="alert" className="text-caption text-accent-ink">
-        {errors.get(path)}
+      <span data-error-for={path} role="alert" className="flex min-w-0 items-start gap-1.5 text-caption text-danger">
+        <InfoIcon size="rail" className="mt-px flex-none" />
+        <span className="min-w-0 break-words">{errors.get(path)}</span>
       </span>
     ) : null
+  /** the red line a field takes while its rule is wrong */
+  const invalid = (...paths: string[]) => paths.some((path) => errors.has(path)) || undefined
 
   const v = rules.detect.variants
   return (
-    <div className="flex gap-6">
-      <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+      <div className="min-w-0">
         <SettingsCard>
           <CardHeader>
             <CardTitle>{t('library.rulesIds')}</CardTitle>
@@ -149,6 +165,7 @@ export function LibraryRulesForm({
               <Input
                 variant="well"
                 aria-label={t('library.rulesDefaultKind')}
+                aria-invalid={invalid('ids.defaultKind')}
                 value={rules.ids.defaultKind}
                 onChange={(e) => set((r) => ({ ...r, ids: { ...r.ids, defaultKind: e.target.value } }))}
               />
@@ -234,6 +251,7 @@ export function LibraryRulesForm({
                   <Input
                     variant="well"
                     aria-label={t(`library.rulesSelector_${key}`)}
+                    aria-invalid={invalid(`detect.variants.${key}`)}
                     value={v[key] ?? ''}
                     onChange={(e) =>
                       set((r) => ({
@@ -262,6 +280,7 @@ export function LibraryRulesForm({
               <Input
                 variant="well"
                 aria-label={t('library.rulesCategoriseBy')}
+                aria-invalid={invalid(...CATEGORISE_PATHS)}
                 value={rules.categorise.by.join(', ')}
                 onChange={(e) =>
                   set((r) => ({
@@ -272,10 +291,7 @@ export function LibraryRulesForm({
               />
             }
           >
-            {error('categorise.by.0') ??
-              error('categorise.by.1') ??
-              error('categorise.by.2') ??
-              error('categorise.by.3')}
+            {CATEGORISE_PATHS.map(error).find(Boolean)}
           </CardRow>
           <CardRow
             label={t('library.rulesFallback')}
@@ -283,6 +299,7 @@ export function LibraryRulesForm({
               <Input
                 variant="well"
                 aria-label={t('library.rulesFallback')}
+                aria-invalid={invalid('categorise.fallback')}
                 value={rules.categorise.fallback}
                 onChange={(e) => set((r) => ({ ...r, categorise: { ...r.categorise, fallback: e.target.value } }))}
               />
@@ -344,6 +361,7 @@ export function LibraryRulesForm({
                 variant="well"
                 inputMode="numeric"
                 aria-label={t('library.rulesMinScore')}
+                aria-invalid={invalid('lint.minScore')}
                 value={String(rules.lint.minScore)}
                 onChange={(e) => set((r) => ({ ...r, lint: { ...r.lint, minScore: Number(e.target.value) } }))}
               />
@@ -384,23 +402,25 @@ export function LibraryRulesForm({
                 variant="well"
                 aria-label={t('library.rulesSynonyms')}
                 value={synonyms}
-                onChange={(e) => setSynonyms(e.target.value)}
+                onChange={(e) => {
+                  setOutcome(null)
+                  setSynonyms(e.target.value)
+                }}
               />
             }
           />
         </SettingsCard>
-
-        <div className="mt-4 flex items-center gap-3">
-          <Button variant="primary" disabled={!parsed.ok || saving} onClick={() => void save()}>
-            {t('library.save')}
-          </Button>
-          {saved && <span className="text-caption text-ink-faint">{t('library.rulesSaved')}</span>}
-        </div>
       </div>
-      <aside className="w-60 flex-none pt-4 text-copy text-ink-soft" data-testid="rules-preview" aria-live="polite">
-        <p className="font-medium text-ink">{t('library.rulesWhatChanges')}</p>
-        {preview && baseline ? (
-          <ul className="mt-2 flex flex-col gap-1">
+      <aside
+        className="mt-6 self-start rounded-card bg-fill p-4 text-body text-ink-2 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-8"
+        data-testid="rules-preview"
+        aria-live="polite"
+      >
+        <p className="m-0 font-medium text-ink">{t('library.rulesWhatChanges')}</p>
+        {previewFailed ? (
+          <FailureLine className="mt-2">{t('library.rulesPreviewFailed')}</FailureLine>
+        ) : preview && baseline ? (
+          <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
             <li>{t('library.rulesFamiliesDelta', { before: baseline.families, after: preview.families })}</li>
             <li>{t('library.rulesVariantsDelta', { before: baseline.variants, after: preview.variants })}</li>
             <li>
@@ -408,9 +428,20 @@ export function LibraryRulesForm({
             </li>
           </ul>
         ) : (
-          <p className="mt-2 text-caption text-ink-faint">{t('library.rulesEditToPreview')}</p>
+          <p className="m-0 mt-1 text-caption text-ink-2">{t('library.rulesEditToPreview')}</p>
         )}
       </aside>
+      <div className="mt-6 flex flex-wrap items-center gap-3 pb-1">
+        <Button variant="primary" disabled={!parsed.ok || saving} onClick={() => void save()}>
+          {t('library.save')}
+        </Button>
+        {outcome === 'saved' && (
+          <span role="status" className="text-caption text-ok">
+            {t('library.rulesSaved')}
+          </span>
+        )}
+        {outcome === 'failed' && <FailureLine>{t('library.rulesSaveFailed')}</FailureLine>}
+      </div>
     </div>
   )
 }

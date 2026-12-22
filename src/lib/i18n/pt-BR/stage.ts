@@ -90,6 +90,11 @@ export const stage: Catalog['stage'] = {
   moveUp: 'Mover para cima',
   moveDown: 'Mover para baixo',
   deleteElement: 'Excluir elemento',
+  /* why a row of the element menu cannot run */
+  menuFrameLocked: 'Este frame está bloqueado. Desbloqueie-o primeiro.',
+  menuElementLocked: 'Este elemento está bloqueado. Desbloqueie-o primeiro.',
+  menuNoElement: 'Não há nenhum elemento aqui.',
+  menuNothingToPaste: 'Nada copiado ainda.',
   deleteFrame: 'Excluir frame',
   copyFrames: 'Copiar {count} frames',
   cutFrames: 'Recortar {count} frames',

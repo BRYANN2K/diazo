@@ -65,3 +65,14 @@ it('narrows the list with the filter', async () => {
   })
   expect([...rows()].map((r) => r.textContent)).toEqual(['Inputs & forms'])
 })
+
+it('says when no page matches the filter', async () => {
+  const field = container.querySelector<HTMLInputElement>('input[aria-label="Filter pages"]')!
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    setter.call(field, 'zzz')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(rows()).toHaveLength(0)
+  expect(container.textContent).toContain('No page matches.')
+})

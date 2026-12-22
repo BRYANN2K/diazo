@@ -89,6 +89,11 @@ export const stage = {
   moveUp: 'Move up',
   moveDown: 'Move down',
   deleteElement: 'Delete element',
+  /* why a row of the element menu cannot run */
+  menuFrameLocked: 'This frame is locked. Unlock it first.',
+  menuElementLocked: 'This element is locked. Unlock it first.',
+  menuNoElement: 'There is no element here.',
+  menuNothingToPaste: 'Nothing copied yet.',
   deleteFrame: 'Delete frame',
   copyFrames: 'Copy {count} frames',
   cutFrames: 'Cut {count} frames',

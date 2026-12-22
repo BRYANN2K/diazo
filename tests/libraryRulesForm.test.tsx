@@ -123,4 +123,13 @@ describe('the rules editor', () => {
     })
     expect(host.querySelector('[data-testid="rules-preview"]')!.textContent).toContain('Variants: 2, now 0')
   })
+
+  it('says so when the rules are not saved', async () => {
+    updateLibrary.mockRejectedValueOnce(new Error('offline'))
+    await mount()
+    await type('Default kind', 'cp')
+    await act(async () => saveButton().click())
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not save these rules.')
+    expect(saveButton().disabled).toBe(false)
+  })
 })

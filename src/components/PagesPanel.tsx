@@ -6,10 +6,11 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { savePages, duplicatePage, moveFramesToPage } from '../lib/pageEdits'
 import { ApiError } from '../lib/api'
 import { Button } from './ui/button'
-import { ChevronDownIcon, PageIcon, PlusIcon } from './ui/icons'
+import { ChevronDownIcon, CopyIcon, EditIcon, PageIcon, PlusIcon, TrashIcon } from './ui/icons'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { cn } from '../lib/utils'
-import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from './ui/context-menu'
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuSeparator } from './ui/context-menu'
+import { ContextMenuRow } from './ContextMenuRow'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { useT } from '@/lib/i18n'
 import { useWindowedGrid } from '../hooks/use-windowed-grid'
@@ -22,8 +23,8 @@ const PAGE_ROW_PX = 30
 
 /** The small grey sub-heading over a section of the Layers panel: the pages in
  *  their list, the themes and the tokens under Variables. */
-export const sectionHeading = 'text-[11px] font-normal text-ink-faint'
-const sectionBtn = 'size-5 rounded-[5px] text-ink-faint hover:bg-paper-deep hover:text-ink'
+export const sectionHeading = 'text-caption font-normal text-ink-3'
+const sectionBtn = 'size-5 rounded-tag text-ink-3 hover:bg-fill-2 hover:text-ink'
 
 export function PagesPanel({ fill = false }: { fill?: boolean }) {
   const canvas = useStore((s) => s.canvas)
@@ -224,6 +225,9 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
     </Button>
   )
 
+  /* a page edit is on its way: the menu's rows wait for it, and say so */
+  const saving = busy && t('panels.pagesSaving')
+
   const list = (
     <>
       {slice.before > 0 && <div aria-hidden style={{ height: slice.before }} />}
@@ -234,19 +238,19 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
               data-page-id={page.id}
               onContextMenu={() => useStore.getState().setActivePage(page.id)}
               className={cn(
-                'group relative flex h-[30px] items-center gap-1 rounded-row pr-2.5 text-body text-ink-2 hover:bg-fill-2',
+                'group relative flex h-[30px] items-center gap-1 rounded-row pr-2.5 text-body text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:duration-instant',
                 page.id === activePageId && 'bg-fill-2 text-ink',
                 drag?.id === page.id && 'opacity-40',
               )}
             >
               {drag?.targetId === page.id && (
                 <div
-                  className={`pointer-events-none absolute inset-x-0 h-0.5 bg-brand ${drag.after ? 'bottom-0' : 'top-0'}`}
+                  className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-signal ${drag.after ? 'bottom-0' : 'top-0'}`}
                 />
               )}
               <span
                 className={cn(
-                  'grid size-4 flex-none place-items-center pl-2.5 pr-0 box-content text-ink-faint',
+                  'grid size-4 flex-none place-items-center pl-2.5 pr-0 box-content text-ink-3',
                   page.id === activePageId && 'text-ink',
                 )}
               >
@@ -266,7 +270,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
                     maxLength={100}
                     disabled={busy}
                     onFocus={(e) => e.target.select()}
-                    className="w-full rounded-[6px] bg-fill px-2 py-0.5 text-body text-ink shadow-field-focus outline-none"
+                    className="h-[22px] w-full rounded-tag bg-fill px-1 text-body text-ink shadow-field-focus outline-none"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     onBlur={() => void commitRename(page)}
@@ -307,25 +311,35 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
               if (renaming === page.id) e.preventDefault()
             }}
           >
-            <ContextMenuItem disabled={busy} onSelect={() => startRename(page)}>
-              {t('panels.pagesRename')}
-            </ContextMenuItem>
-            <ContextMenuItem disabled={busy || pages.length >= pageLimit} onSelect={() => void duplicate(page.id)}>
-              {t('panels.pagesDuplicate')}
-            </ContextMenuItem>
-            <ContextMenuItem
+            <ContextMenuRow
+              icon={<EditIcon />}
+              label={t('panels.pagesRename')}
+              blocked={saving}
+              onSelect={() => startRename(page)}
+            />
+            <ContextMenuRow
+              icon={<CopyIcon />}
+              label={t('panels.pagesDuplicate')}
+              blocked={saving || (pages.length >= pageLimit && t('panels.pagesFull', { count: pageLimit }))}
+              onSelect={() => void duplicate(page.id)}
+            />
+            <ContextMenuSeparator />
+            <ContextMenuRow
+              icon={<TrashIcon />}
               tone="danger"
-              disabled={busy || pages.length === 1}
+              label={t('panels.pagesDelete')}
+              blocked={saving || (pages.length === 1 && t('panels.pagesLast'))}
               onSelect={() =>
                 void save((current) => (current.length > 1 ? current.filter((p) => p.id !== page.id) : null))
               }
-            >
-              {t('panels.pagesDelete')}
-            </ContextMenuItem>
+            />
           </ContextMenuContent>
         </ContextMenu>
       ))}
       {slice.after > 0 && <div aria-hidden style={{ height: slice.after }} />}
+      {long && needle && !shownPages.length && (
+        <p className="m-0 px-2.5 py-1.5 text-caption text-ink-2">{t('panels.pagesNoMatch')}</p>
+      )}
     </>
   )
 
