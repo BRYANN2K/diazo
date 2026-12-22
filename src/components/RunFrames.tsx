@@ -9,9 +9,9 @@ import { Button } from './ui/button'
 /* The frames a run created or changed, one row each: its name, which goes to
    it, and Keep / Revert while nobody has decided. Under them, both for all of
    them at once. A run that was stopped or failed asks nothing: its frames can
-   only be put back. Presentational: LiveRunTimeline reads and decides. */
+   only be put back. Presentational: useRunReview reads and decides. */
 
-const QUIET = 'press h-6 flex-none rounded-control px-2 text-meta hover:bg-well'
+const QUIET = 'press h-6 flex-none rounded-control px-2 text-meta hover:bg-fill-2'
 
 export interface RunFramesProps {
   /** the ones shown here */

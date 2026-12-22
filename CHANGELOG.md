@@ -20,8 +20,16 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The agent remembers a long conversation. Past 200 lines on a canvas, or 100 after a restart, it
   answered without knowing what was said before, and a reply to its question started another request.
 - The canvas stays in view behind Ask, and new frames land beside it. New thread starts another
-  conversation, with the recent ones listed under it. The agents' tasks, their activity, Memory,
-  the usage and the comments open in the same sheet, from "…".
+  conversation, with the recent ones listed under it. The runs, the agents' activity, Memory, the
+  usage and the comments open in the same sheet, from "…".
+- Runs, a word at the head of Ask, lists the work of every agent on the canvas, the Diazo Agent,
+  Claude Code or Codex: what needs you on top, then what is being worked on, then the rest by day.
+  Filter it by state or by agent, and scroll back as far as you like. A dot beside the word says that
+  one waits for you. People who can only view the canvas can read it too, without the costs.
+- Open a run to see what it did, line by line and live: the model, the time, the tokens, the cost (for
+  people who can edit) and the effort, and a way to each frame. Answer it, keep or revert its frames,
+  stop it, cancel it or retry it there. A card still in the queue can be left for an agent you connect
+  yourself, any or one by name.
 - One control now picks the model and its effort, in Ask and on Home. Its menu opens on the models you
   starred, then on each connection you have. A connection leads with its newest models and says what
   each is for; the older ones are under "More models", or a search away. Your favourites and your last
@@ -99,7 +107,6 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   removes a new one, asks first if someone edited it since, and can be undone from the version
   history. It works for cards finished by the agents you connect yourself too, and for what a
   stopped or failed request left behind.
-- Agent tasks, in the "…" menu, opens on "Waiting for you": every question and review in one place.
 - Fix an Ask request that was still in the queue when the server restarted: it was never picked
   up again.
 - Effort now does what it says on every model you connect: Low, Medium, High and Max

@@ -4,18 +4,21 @@ import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from
 import { askThreads, threadToOpen, waitingAsk } from '../../lib/askThreads'
 import { authClient } from '../../lib/auth'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { waitsOnPerson } from '../../lib/runs'
+import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
 import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
 import { useAllowance } from '../TeamAllowance'
+import { PlusIcon } from '../ui/icons'
 import { UsagePanel } from '../UsagePanel'
 import { AskActivity } from './AskActivity'
 import { AskField } from './AskField'
 import { AskHeader, HeaderAction } from './AskParts'
+import { AskRuns } from './AskRuns'
 import { AskStart } from './AskStart'
 import { AskThread } from './AskThread'
-import { AskWork } from './AskWork'
 
 export interface AskPanelProps {
   canvasId: string
@@ -24,28 +27,35 @@ export interface AskPanelProps {
   onConnect?: () => void
 }
 
-/** What the panel shows: people who cannot edit read the conversation and the
- *  comments, nothing else. */
+/** What people who cannot edit may read; anything else is the comments. */
+const READ: readonly AskView[] = ['ask', 'runs', 'comments']
+
 export function useAskView(): AskView {
-  return useStore((s) => (canEditOpenCanvas(s) || s.askView === 'ask' ? s.askView : 'comments'))
+  return useStore((s) => (canEditOpenCanvas(s) || READ.includes(s.askView) ? s.askView : 'comments'))
 }
 
 /**
  * Ask (mockup 06): one conversation with the agent and the one field under
- * it. The agents' tasks, the comments, the activity, Memory and the usage are
- * views of the same panel, opened from the bar's "…" menu, each with its way
- * back. Its host gives it a surface: the sheet above the bar, or a phone's.
+ * it. The runs, the comments, the activity, Memory and the usage are views of
+ * the same panel, opened from the bar's "…" menu, each with its way back. Its
+ * host gives it a surface: the sheet above the bar, or a phone's.
  */
 export function AskPanel({ canvasId, onClose, onConnect }: AskPanelProps) {
   const view = useAskView()
   if (view === 'ask')
     return <Conversation canvasId={canvasId} onClose={onClose} {...(onConnect ? { onConnect } : {})} />
+  if (view === 'runs') return <AskRuns canvasId={canvasId} onClose={onClose} onAsk={backToAsk} />
   return <OtherView view={view} canvasId={canvasId} onClose={onClose} />
 }
 
 /* ---- the conversation ---- */
 
 const focusField = () => useStore.getState().requestComposerFocus()
+
+function backToAsk() {
+  useStore.getState().setAskView('ask')
+  focusField()
+}
 
 function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   const t = useT()
@@ -82,9 +92,11 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-auto flex-col" {...drop.handlers}>
       <AskHeader title={t('editor.askHeading')} onClose={onClose}>
+        <RunsAction canvasId={canvasId} waits={runs.some(waitsOnPerson)} canEdit={canEdit} />
         {thread && (
           <HeaderAction
             data-ask-new=""
+            icon={<PlusIcon className="size-[15px]" />}
             onClick={() => {
               showAskThread(null)
               focusField()
@@ -115,6 +127,24 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
         </div>
       )}
     </div>
+  )
+}
+
+/** The way to every run of the canvas, whoever asked for it; its dot says that
+ *  one of them waits for a person. */
+function RunsAction({ canvasId, waits, canEdit }: { canvasId: string; waits: boolean; canEdit: boolean }) {
+  const t = useT()
+  return (
+    <HeaderAction data-ask-runs={waits ? 'waits' : ''} onClick={() => showRuns(canvasId)}>
+      {t('runs.title')}
+      {waits && (
+        <span
+          role="img"
+          aria-label={t(canEdit ? 'runs.needsYou' : 'runs.needsAny')}
+          className="size-1.5 flex-none animate-enter rounded-pill bg-warn"
+        />
+      )}
+    </HeaderAction>
   )
 }
 
@@ -150,40 +180,26 @@ function useImageDrop(on: boolean) {
 
 /* ---- the other views ---- */
 
-const TITLE: Record<Exclude<AskView, 'ask'>, PlainMessageKey> = {
-  work: 'ask.tasks',
+type Other = Exclude<AskView, 'ask' | 'runs'>
+
+const TITLE: Record<Other, PlainMessageKey> = {
   comments: 'panels.activityComments',
   activity: 'editor.agentActivity',
   memory: 'editor.memory',
   usage: 'usage.tab',
 }
 
-function OtherView({
-  view,
-  canvasId,
-  onClose,
-}: {
-  view: Exclude<AskView, 'ask'>
-  canvasId: string
-  onClose: () => void
-}) {
+function OtherView({ view, canvasId, onClose }: { view: Other; canvasId: string; onClose: () => void }) {
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   return (
     <>
       <AskHeader title={t(TITLE[view])} onClose={onClose}>
-        <HeaderAction
-          data-ask-back=""
-          onClick={() => {
-            useStore.getState().setAskView('ask')
-            focusField()
-          }}
-        >
+        <HeaderAction data-ask-back="" onClick={backToAsk}>
           {t(canEdit ? 'ask.back' : 'ask.log')}
         </HeaderAction>
       </AskHeader>
       <div data-ask-view={view} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-sheet">
-        {view === 'work' && <AskWork canvasId={canvasId} />}
         {view === 'comments' && <CommentsPanel />}
         {view === 'activity' && <AskActivity />}
         {view === 'memory' && <MemoryPanel />}

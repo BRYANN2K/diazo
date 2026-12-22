@@ -28,7 +28,10 @@ const calls = vi.hoisted(() => ({
   /* the field's model picker lists the connections an ask can run on */
   agentRunners: vi.fn(() => Promise.resolve({ runners: [] })),
   agentModels: vi.fn(() => Promise.resolve({ models: [] })),
-  /* the agent tasks open on the duels still to settle */
+  /* the runs, which open on the duels still to settle */
+  listRunPage: vi.fn(() =>
+    Promise.resolve({ runs: [], counts: { needs_me: 0, working: 0, settled: 0 }, totals: { runs: 0 } }),
+  ),
   listDuels: vi.fn(() => Promise.resolve([])),
 }))
 
@@ -330,13 +333,6 @@ describe('a conversation nobody has started', () => {
   it('gives way to the conversation', async () => {
     await open({ chat: [ASK], thread: 'q1' })
     expect(find('[data-ask-start]')).toBeNull()
-  })
-
-  it('leads to the tasks no conversation holds', async () => {
-    const card = { ...aRun('running', { kind: 'task', taskId: 't' }), chatMessageId: undefined } as unknown as Run
-    await open({ runs: [card] })
-    await press(button('1 agent task is open'))
-    expect(useStore.getState().askView).toBe('work')
   })
 })
 
@@ -821,7 +817,7 @@ describe('the other views', () => {
   const heading = () => find('[data-ask-heading]')?.textContent
 
   it.each([
-    ['work', 'Agent tasks'],
+    ['runs', 'Runs'],
     ['comments', 'Comments'],
     ['activity', 'Agent activity'],
   ] as const)('%s has its own head and its way back', async (view, title) => {
@@ -834,37 +830,28 @@ describe('the other views', () => {
     expect(find('[data-ask-thread="q1"]')).not.toBeNull()
   })
 
-  it('says there are no tasks only when none waits either', async () => {
-    const card = { ...aRun('needs_input', { kind: 'task', taskId: 't' }), chatMessageId: undefined } as unknown as Run
-    await open({ runs: [card] })
-    await act(async () => useStore.getState().setAskView('work'))
-    expect(text()).toContain('Waiting for you')
-    expect(text()).not.toContain('No tasks yet.')
-    await act(async () => useStore.setState({ runs: [] }))
-    expect(text()).toContain('No tasks yet.')
+  it('leads to the runs from its head, which says when one waits on a person', async () => {
+    const runs = () => find('[data-ask-runs]')
+    await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+    expect(runs()!.querySelector('[role="img"]')).toBeNull()
+    await act(async () => useStore.getState().upsertRun(aRun('needs_review')))
+    expect(runs()!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('A run needs you')
+    await press(runs())
+    expect(heading()).toBe('Runs')
+    expect(document.activeElement).toBe(button('Back to Ask'))
   })
 
-  it('stops an agent and tries again from the list of tasks', async () => {
-    await open({ chat: [ASK], runs: [aRun('running')] })
-    await act(async () => useStore.getState().setAskView('work'))
-    await pressAgain(button('Stop'))
-    expect(calls.stopChatAsk).not.toHaveBeenCalled()
-    await press(button('Stop'))
-    expect(calls.stopChatAsk).toHaveBeenCalledWith('q1')
-
-    await act(async () => useStore.getState().upsertRun(aRun('failed', { error: 'No key', endedAt: 2 })))
-    await pressAgain(button('Retry'))
-    expect(calls.retryChatAsk).not.toHaveBeenCalled()
-    await press(button('Retry'))
-    expect(calls.retryChatAsk).toHaveBeenCalledWith('q1')
-  })
-
-  it('gives a reader the comments first, and the conversation beside them', async () => {
-    await open({ canvas: aCanvas('view'), chat: [ASK], thread: 'q1' })
+  it('gives a reader the runs, the comments and the conversation, nothing else', async () => {
+    await open({ canvas: aCanvas('view'), chat: [ASK], runs: [aRun('needs_input')], thread: 'q1' })
     /* the agents' own views are an editor's */
-    await act(async () => useStore.getState().setAskView('work'))
+    await act(async () => useStore.getState().setAskView('memory'))
     expect(heading()).toBe('Comments')
     await press(button('Conversation'))
     expect(find('[data-ask-thread="q1"]')).not.toBeNull()
+    expect(find('[data-ask-runs] [role="img"]')!.getAttribute('aria-label')).toBe('A run needs someone')
+    await press(find('[data-ask-runs]'))
+    expect(heading()).toBe('Runs')
+    await press(button('Conversation'))
+    expect(heading()).toBe('Ask')
   })
 })

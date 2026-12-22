@@ -321,6 +321,12 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   the label, the chord, and `blocked`, the reason a command cannot run, told in a tooltip.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
+- `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way
+  everywhere. A run in a list is a 48px row on two lines: the agent on a 28px tile, the title over
+  who asked and where, then the state over the time. The state is a mark and its word, never a mark
+  alone: cyan only while an agent works, amber only for a run that waits for an answer, red for a
+  failure. A run opens in the list's place, not in a dialog over it, and its commands stay at the
+  foot. A long list uses pages and `content-visibility`, not a virtual list.
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
   `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
   (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 15px title

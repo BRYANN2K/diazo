@@ -472,9 +472,9 @@ function MoreMenu({
             {menu.onConnectAi && (
               <MoreRow icon={<PlugIcon />} label={t('canvas.connectAi')} onSelect={menu.onConnectAi} />
             )}
+            <MoreRow icon={<BulletListIcon />} label={t('runs.title')} onSelect={() => menu.onOpenView('runs')} />
             {canEdit && (
               <>
-                <MoreRow icon={<BulletListIcon />} label={t('ask.tasks')} onSelect={() => menu.onOpenView('work')} />
                 <MoreRow
                   icon={<PulseIcon />}
                   label={t('editor.agentActivity')}

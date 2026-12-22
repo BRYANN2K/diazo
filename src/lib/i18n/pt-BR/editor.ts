@@ -42,10 +42,6 @@ export const editor: Catalog['editor'] = {
   taskMoreTitle: 'Abrir todas as tarefas',
   taskWorking: '{name} está trabalhando',
   taskDrafting: '{name} está rascunhando {frame}',
-  taskStateWorking: 'trabalhando',
-  taskStateReview: 'aguardando revisão',
-  taskStateDone: 'concluído',
-  taskStateFailed: 'falhou',
 
   reviewBar: 'Ferramentas de revisão',
   reviewHint: 'Modo revisão · desenhe em qualquer frame',

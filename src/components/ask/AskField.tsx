@@ -18,6 +18,7 @@ import {
 import { isCanvasElement } from '../../lib/drawing'
 import { useT } from '../../lib/i18n'
 import { isComposingEnter } from '../../lib/keys'
+import { showRuns } from '../../lib/runsView'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { useResolvedPick } from '@/hooks/use-model-pick'
 import { cn } from '@/lib/utils'
@@ -229,7 +230,7 @@ export function AskField({
           onClose={() => setDuel(false)}
           onStarted={() => {
             setDraft(canvasId, '')
-            useStore.getState().setAskView('work')
+            showRuns(canvasId)
           }}
         />
       )}
