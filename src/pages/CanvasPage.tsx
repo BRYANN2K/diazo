@@ -1011,7 +1011,6 @@ export function CanvasPage({
             />
           )}
           {!readOnly && <Onboarding canvasId={canvasId} />}
-          <AccessBanner guest={guest} onSignUp={onSignUp} onSignIn={onSignIn} />
           {!isMobile && layersOpen && (
             <LayersPanel
               onAddFrame={addFrame}
@@ -1067,7 +1066,8 @@ export function CanvasPage({
             />
           )}
           {/* the bar, and what rises from it: the agent's task cards, a review
-              draft's chip, or the Ask sheet */}
+              draft's chip, the note of a canvas one can only look at, or the
+              Ask sheet */}
           <div
             data-bar-dock=""
             className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
@@ -1084,6 +1084,13 @@ export function CanvasPage({
             {tasksShown && (
               <AgentTaskStack folded={!isMobile && propertiesShown} onShowAll={() => openAskTab('tasks')} />
             )}
+            {/* put away for the sheet, not unmounted: once dismissed it stays so */}
+            <AccessBanner
+              guest={guest}
+              onSignUp={onSignUp}
+              onSignIn={onSignIn}
+              className={askShown ? 'hidden' : undefined}
+            />
             <EditorBar
               canvasId={canvasId}
               guest={guest}
