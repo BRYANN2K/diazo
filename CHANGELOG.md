@@ -14,7 +14,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   on it. Icons are a little bolder, with the design's own drawings. Buttons are round-ended, and
   fields, menus, switches, tags, key caps, faces and review marks follow the design too.
 - In the editor, the agent's task cards show its jellyfish, and fold into one line while the
-  properties are open. The page switcher's menu ends with "Add page".
+  properties are open: "Diazo is drafting Pricing", and how many more. The page switcher's menu
+  ends with "Add page".
 - On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and
   your drafts are in the "+" menu. The jellyfish no longer leave the water empty after a while.
 - A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
