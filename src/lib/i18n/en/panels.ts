@@ -242,16 +242,12 @@ export const panels = {
   runConflictDescription: '{names} changed after the agent finished. Reverting throws those edits away too.',
   runConflictConfirm: 'Revert anyway',
 
-  modelAria: 'Model: {label}',
   modelNoAccount: 'Nothing connected yet — the Diazo Agent runs on the server’s model when one is set up.',
   modelSettings: 'Model settings…',
   modelConnect: 'Connect a model…',
   modelOffline: 'Desktop app not running',
-  modelEffortDefault: 'Default',
-  modelEffortAria: 'Reasoning effort: {label}',
   modelSearch: 'Search models',
   modelNoMatch: 'No model matches “{query}”.',
-  modelOlder: 'Older ({count})',
 
   shareCategoryWebsite: 'Websites',
   shareCategoryApp: 'Web apps',

@@ -98,7 +98,6 @@ import {
   GapVertical,
   SquareDashed,
   Shield,
-  Swords,
   Trash2,
   Unlink,
   Unplug,
@@ -364,8 +363,19 @@ export const SparkIcon = drawn(
     <path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   </>,
 )
-/** the model duel: two models compared on one brief */
-export const DuelIcon = icon(Swords)
+/** the model duel: two models side by side on one brief */
+export const DuelIcon = drawn(
+  'duel',
+  <>
+    <rect x="3.5" y="5" width="7.3" height="14" rx="2" />
+    <rect x="13.2" y="5" width="7.3" height="14" rx="2" />
+  </>,
+)
+/** a favourite: outlined, filled (`fill-current`) once it is one */
+export const StarIcon = drawn(
+  'star',
+  <path d="M12 4l2.45 5.05 5.55.78-4.03 3.9.97 5.52L12 16.62l-4.94 2.63.97-5.52-4.03-3.9 5.55-.78z" />,
+)
 export const SearchIcon = drawn(
   'search',
   <>

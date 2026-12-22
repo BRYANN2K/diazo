@@ -39,11 +39,8 @@ const runners: AgentRunners = { runners: [grok, devin], default: 'grok-local' }
 let root: Root
 let container: HTMLDivElement
 const buttons = () => [...container.querySelectorAll('button')]
-/* two pills: the model, then the effort */
-const trigger = () => buttons()[0]!
-const effortButton = () => buttons()[1]
-const radio = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((el) => el.textContent?.startsWith(label))
+const chip = () => buttons()[0]!
+const settle = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -65,30 +62,27 @@ describe('the desktop agents in the composer and the duel', () => {
   it('offers both agents with their models, and asks no provider catalog for them', async () => {
     await act(async () => root.render(<ModelPicker />))
     await act(async () => {})
-    expect(trigger().textContent).toBe('Grok 4.7')
-    expect(effortButton()?.textContent).toBe('High')
-    expect(currentRunnerPick()).toEqual({ provider: 'grok-local', model: 'grok-4.7', effort: 'high' })
-    act(() => {
-      trigger().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
-    })
+    /* nobody chose an effort: Medium, whatever the connection is set to */
+    expect(chip().textContent).toBe('Grok 4.7 · Medium')
+    expect(currentRunnerPick()).toEqual({ provider: 'grok-local', model: 'grok-4.7', effort: 'medium' })
+    act(() => chip().click())
+    await settle()
     const text = document.body.textContent ?? ''
     expect(text).toContain('Grok (desktop)')
     expect(text).toContain('Devin (desktop)')
-    expect(radio('SWE-2 Flash')).toBeTruthy()
+    act(() => document.querySelector<HTMLElement>('[data-provider="devin-local"] button')!.click())
+    await settle()
+    expect(document.querySelector('[data-model-list]')!.textContent).toContain('SWE-2 Flash')
     expect(mocks.models).not.toHaveBeenCalled()
   })
   it('makes every model a duel contestant, leaving out each CLI’s own default', () => {
     const choices = duelChoices(runners)
-    const keys = choices.map((c) => c.key)
+    const keys = choices.map((c) => `${c.pick.provider}|${c.pick.model}`)
     expect(keys).toContain('grok-local|grok-4.7')
     expect(keys).toContain('devin-local|swe-2')
     expect(keys).not.toContain('grok-local|default')
     expect(keys).not.toContain('devin-local|default')
-    expect(choices.find((c) => c.key === 'grok-local|grok-4.7')).toMatchObject({
-      pick: { provider: 'grok-local', model: 'grok-4.7', effort: 'high' },
-      label: 'Grok (desktop) · Grok 4.7',
-    })
-    expect(choices.find((c) => c.key === 'devin-local|swe-2')?.efforts?.map((e) => e.id)).toContain('max')
+    expect(choices.map((c) => c.label)).toContain('Grok (desktop) · Grok 4.7')
   })
 })
 

@@ -237,6 +237,9 @@ Each has a story.
   for a `Kbd`; `Kbd` - a 16px key cap, 10px mono on a quiet fill, no edge.
   `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a
   pill track filled to a round thumb, a dot per step, a native range input underneath.
+  `variant="rail"` is a section of a menu: the label and the level on one line, a 4px rail, a word
+  at each end (`ends`), a line on what the level changes (`hint`) or why there is none (`note`), as
+  tall at every level, and ↑ ↓ left to the menu.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 15px
   title and a line of description, its rows on hairlines, separated from the next section by
@@ -309,6 +312,10 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
   group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn
   for you), and `description` on an item or radio item for the caption sub-line under its label.
+  The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
+  the same 30px rows, each a star then a name, with a second panel beside it for a connection's
+  models, a sheet on a phone. Its lists hold still while a search runs, and fade where they go on
+  (`MenuScroll`). A popover that must not cover its own field takes a `PopoverAnchor` over that field.
   A right-click menu is 220px wide, or up to 280px for a label its chord leaves no room for (off a
   Mac, ⌘ is written Ctrl+). `ContextMenuContent` sets that. Its rows are `ContextMenuRow`s: the glyph,
   the label, the chord, and `blocked`, the reason a command cannot run, told in a tooltip.
