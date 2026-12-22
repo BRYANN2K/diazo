@@ -11,7 +11,6 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { cn } from '../lib/utils'
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuSeparator } from './ui/context-menu'
 import { ContextMenuRow } from './ContextMenuRow'
-import { FailureLine } from './FailureLine'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { useT } from '@/lib/i18n'
 import { useIsMobile } from '../hooks/use-mobile'
@@ -30,14 +29,13 @@ const PAGE_ROW_TOUCH_PX = 40
 export const sectionHeading = 'text-caption font-normal text-ink-3'
 const sectionBtn = 'size-5 rounded-tag text-ink-3 hover:bg-fill-2 hover:text-ink max-md:-mr-2 max-md:size-10'
 
-export function PagesPanel({ fill = false, inSheet = false }: { fill?: boolean; inSheet?: boolean }) {
+export function PagesPanel({ fill = false }: { fill?: boolean }) {
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
   const selectedIds = useStore((s) => s.selectedIds)
   /* view and comment links switch pages; they add, rename and move none */
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
   const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
   /* set once Enter, Esc or a blur has settled the rename, so the blur that
@@ -66,13 +64,7 @@ export function PagesPanel({ fill = false, inSheet = false }: { fill?: boolean; 
   if (!canvas) return null
   const pages = allPages
   const pageLimit = canvas.library ? 1000 : 100
-  /* a phone's sheet covers the canvas's messages, so a failure is said in the list */
-  function sayFailure(message: string) {
-    if (inSheet) setFailure(message)
-    else useStore.getState().pushNotice(message)
-  }
   function startEdit() {
-    setFailure(null)
     setBusy(true)
   }
 
@@ -84,7 +76,7 @@ export function PagesPanel({ fill = false, inSheet = false }: { fill?: boolean; 
     try {
       await moveFramesToPage(canvas, movableIds, pageId)
     } catch {
-      if (useStore.getState().canvas?.id === canvas.id) sayFailure(t('panels.pagesMoveFailed'))
+      if (useStore.getState().canvas?.id === canvas.id) useStore.getState().pushNotice(t('panels.pagesMoveFailed'))
     } finally {
       setBusy(false)
     }
@@ -107,11 +99,13 @@ export function PagesPanel({ fill = false, inSheet = false }: { fill?: boolean; 
         return true
       } catch (error) {
         if (useStore.getState().canvas?.id === canvasId) {
-          sayFailure(
-            error instanceof ApiError && typeof error.body.error === 'string'
-              ? error.body.error
-              : t('panels.pagesSaveFailed'),
-          )
+          useStore
+            .getState()
+            .pushNotice(
+              error instanceof ApiError && typeof error.body.error === 'string'
+                ? error.body.error
+                : t('panels.pagesSaveFailed'),
+            )
         }
         return false
       } finally {
@@ -201,11 +195,13 @@ export function PagesPanel({ fill = false, inSheet = false }: { fill?: boolean; 
         await duplicatePage(current, pageId)
       } catch (error) {
         if (useStore.getState().canvas?.id !== canvasId) return
-        sayFailure(
-          error instanceof ApiError && typeof error.body.error === 'string'
-            ? error.body.error
-            : t('panels.pagesDuplicateFailed'),
-        )
+        useStore
+          .getState()
+          .pushNotice(
+            error instanceof ApiError && typeof error.body.error === 'string'
+              ? error.body.error
+              : t('panels.pagesDuplicateFailed'),
+          )
       } finally {
         setBusy(false)
       }
@@ -379,7 +375,6 @@ export function PagesPanel({ fill = false, inSheet = false }: { fill?: boolean; 
         </span>
         {!readOnly && addPage}
       </div>
-      {failure && <FailureLine className="px-3.5 pb-1.5">{failure}</FailureLine>}
       {long && (
         <div className="px-2 pb-1">
           <SearchField
@@ -474,7 +469,7 @@ export function PagesFoot({ inSheet = false }: { inSheet?: boolean }) {
             className="flex-none border-t border-line-soft"
             onKeyDown={keepKeys}
           >
-            <PagesPanel inSheet />
+            <PagesPanel />
           </div>
         )}
         <button

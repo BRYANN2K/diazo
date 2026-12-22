@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import {
   hasLocalRepo,
@@ -34,43 +34,8 @@ const MAX_TITLE_CHARS = 80
 /* Timestamp/author line under a modal heading. */
 const meta = 'mt-1 text-caption text-ink-2'
 
-/* A dialog foot whose actions sit at both ends keeps them there on a phone,
-   where the shared foot stretches every button to the same width. */
-const SPREAD_ACTIONS = '[&>*]:max-xs:flex-none [&>[data-slot=modal-spacer]]:max-xs:flex-1'
-
 /* An action on a section line: its label ends where the rows' text does. */
 const SECTION_ACTION = '-my-1 -mr-[9px] flex-none'
-
-/* The panel's own cut of the shared list pieces: rows with the rail's corners
-   and hover fill instead of ruled bands, names at the medium weight. */
-function Row({ className, ...props }: ComponentProps<typeof ListRow>) {
-  return (
-    <ListRow
-      className={cn(
-        'mx-1.5 w-auto flex-none gap-0.5 rounded-row border-b-0 px-2.5 py-2 duration-fast hover:bg-fill-2 hover:duration-instant',
-        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
-function RowTitle({ className, ...props }: ComponentProps<typeof ListTitle>) {
-  return <ListTitle className={cn('truncate font-medium', className)} {...props} />
-}
-
-function RowSummary({ className, ...props }: ComponentProps<typeof ListSummary>) {
-  return <ListSummary className={cn('text-caption text-ink-2', className)} {...props} />
-}
-
-function RowMeta({ className, ...props }: ComponentProps<typeof ListMeta>) {
-  return <ListMeta className={cn('truncate text-ink-3', className)} {...props} />
-}
-
-function Hint({ className, ...props }: ComponentProps<typeof ListHint>) {
-  return <ListHint className={cn('border-b-0 pb-2 text-ink-2', className)} {...props} />
-}
 
 /** Pretty display name: explicit title, else the prettified slug. */
 function guideTitle(doc: Pick<GuidelineDoc, 'name' | 'title'>): string {
@@ -148,18 +113,18 @@ export function MemoryPanel() {
         <span>{t('panels.memoryReferences')}</span>
       </ListSection>
       {references.length === 0 ? (
-        <Hint>{t('panels.memoryNoReferences')}</Hint>
+        <ListHint>{t('panels.memoryNoReferences')}</ListHint>
       ) : (
         references.map((r) => (
-          <Row key={r.id} onClick={() => setOpenRef(r.id)}>
+          <ListRow key={r.id} onClick={() => setOpenRef(r.id)}>
             <RefPreview reference={r} maxHeight={150} className="overflow-hidden rounded-control" />
-            <RowTitle className="mt-1.5" title={r.title}>
+            <ListTitle className="mt-1.5" title={r.title}>
               {r.title}
-            </RowTitle>
-            <RowMeta>
+            </ListTitle>
+            <ListMeta>
               {r.pinnedBy} · {timeAgo(r.pinnedAt)}
-            </RowMeta>
-          </Row>
+            </ListMeta>
+          </ListRow>
         ))
       )}
 
@@ -171,15 +136,15 @@ export function MemoryPanel() {
           </Button>
         )}
       </ListSection>
-      {docs.length === 0 && <Hint>{t('panels.memoryRulesHint')}</Hint>}
+      {docs.length === 0 && <ListHint>{t('panels.memoryRulesHint')}</ListHint>}
       {docs.map((d) => (
-        <Row key={d.name} onClick={() => setOpenGuide(d.name)}>
-          <RowTitle>{guideTitle(d)}</RowTitle>
-          <RowSummary>{summarize(d.markdown)}</RowSummary>
-          <RowMeta>
+        <ListRow key={d.name} onClick={() => setOpenGuide(d.name)}>
+          <ListTitle>{guideTitle(d)}</ListTitle>
+          <ListSummary>{summarize(d.markdown)}</ListSummary>
+          <ListMeta>
             {d.updatedBy} · {timeAgo(d.updatedAt)}
-          </RowMeta>
-        </Row>
+          </ListMeta>
+        </ListRow>
       ))}
 
       <ListSection>
@@ -190,15 +155,15 @@ export function MemoryPanel() {
           </Button>
         )}
       </ListSection>
-      {skills.length === 0 && <Hint>{t('panels.skillsHint')}</Hint>}
+      {skills.length === 0 && <ListHint>{t('panels.skillsHint')}</ListHint>}
       {skills.map((skill) => (
-        <Row key={skill.name} onClick={() => setOpenSkill(skill.name)}>
-          <RowTitle>/{skill.name}</RowTitle>
-          <RowSummary>{skill.description}</RowSummary>
-          <RowMeta>
+        <ListRow key={skill.name} onClick={() => setOpenSkill(skill.name)}>
+          <ListTitle>/{skill.name}</ListTitle>
+          <ListSummary>{skill.description}</ListSummary>
+          <ListMeta>
             {skill.updatedBy} · {timeAgo(skill.updatedAt)}
-          </RowMeta>
-        </Row>
+          </ListMeta>
+        </ListRow>
       ))}
 
       {decisions.length > 0 && (
@@ -213,11 +178,11 @@ export function MemoryPanel() {
               title={d.summary ? `${d.from}: “${d.text}”` : undefined}
             >
               <span className="text-body break-words text-ink">{d.summary ?? `“${d.text}”`}</span>
-              <RowMeta>
+              <ListMeta>
                 {d.from}
                 {d.agentName ? ` ${t('panels.memoryToAgent', { agent: d.agentName })}` : ''} · {timeAgo(d.at)}
                 {d.distilledAt ? ` · ${t('panels.memoryDistilled')}` : ''}
-              </RowMeta>
+              </ListMeta>
             </ListItem>
           ))}
         </>
@@ -378,7 +343,7 @@ function RefModal({
           className="mt-3.5 overflow-x-hidden overflow-y-auto rounded-card"
         />
         {failed && <FailureLine className="mt-3">{t('panels.memoryUnpinFailed')}</FailureLine>}
-        <ModalActions className={SPREAD_ACTIONS}>
+        <ModalActions>
           {!readOnly && (
             <Button
               variant="ghost"
@@ -480,7 +445,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
               </Field>
             </div>
             {error && <FailureLine className="mt-3">{error}</FailureLine>}
-            <ModalActions className={SPREAD_ACTIONS}>
+            <ModalActions>
               <span className="text-caption whitespace-nowrap text-ink-2 tabular-nums">
                 {draft.length.toLocaleString(getLocale())} / {MAX_GUIDELINE_CHARS.toLocaleString(getLocale())}
               </span>
@@ -541,7 +506,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
             </div>
             <MarkdownBlock>{doc.markdown}</MarkdownBlock>
             {error && <FailureLine className="mt-3">{error}</FailureLine>}
-            <ModalActions className={SPREAD_ACTIONS}>
+            <ModalActions>
               {!readOnly && (
                 <Button variant="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}>
                   {t('common.delete')}
@@ -636,7 +601,7 @@ function GuideHistory({
           ) : (
             <ModalLede>{t('panels.memoryDeletionVersion')}</ModalLede>
           )}
-          <ModalActions className={SPREAD_ACTIONS}>
+          <ModalActions>
             <Button variant="ghost" disabled={busy} onClick={() => setPreviewIdx(null)}>
               {t('common.back')}
             </Button>
@@ -663,22 +628,22 @@ function GuideHistory({
               !error &&
               [0, 1, 2].map((i) => <Skeleton key={i} index={i} shape="row" className="mx-4 mb-1.5 flex-none" />)}
             {(versions ?? []).map((v, i) => (
-              <Row key={v.savedAt + v.savedBy} onClick={() => setPreviewIdx(i)}>
-                <RowTitle>
+              <ListRow key={v.savedAt + v.savedBy} onClick={() => setPreviewIdx(i)}>
+                <ListTitle>
                   {v.markdown === ''
                     ? t('panels.memoryVersionDeleted')
                     : v.markdown === doc.markdown
                       ? t('panels.memoryVersionCurrent')
                       : `v${(versions?.length ?? 0) - i}`}
-                </RowTitle>
-                {v.markdown && <RowSummary>{summarize(v.markdown)}</RowSummary>}
-                <RowMeta>
+                </ListTitle>
+                {v.markdown && <ListSummary>{summarize(v.markdown)}</ListSummary>}
+                <ListMeta>
                   {v.savedBy} · {new Date(v.savedAt).toLocaleString(getLocale())}
-                </RowMeta>
-              </Row>
+                </ListMeta>
+              </ListRow>
             ))}
           </div>
-          <ModalActions className={SPREAD_ACTIONS}>
+          <ModalActions>
             <Button variant="ghost" disabled={busy} onClick={onBack}>
               {t('common.back')}
             </Button>
@@ -735,7 +700,7 @@ function LocalProjectRow({ canvasId }: { canvasId: string }) {
         <span>{t('panels.localProjectTitle')}</span>
       </ListSection>
       {!link && !desktop ? (
-        <Hint>{t('panels.localProjectDesktopOnly')}</Hint>
+        <ListHint>{t('panels.localProjectDesktopOnly')}</ListHint>
       ) : !link ? (
         <div className="px-4 pt-0.5 pb-1.5">
           <Button size="sm" disabled={busy} onClick={() => void pick()}>

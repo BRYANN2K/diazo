@@ -26,7 +26,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { FrameIcon, LockIcon, MoreHorizontalIcon, XIcon } from './ui/icons'
+import {
+  BookOpenIcon,
+  ClockIcon,
+  CodeIcon,
+  CopyIcon,
+  EditIcon,
+  FrameIcon,
+  ImageIcon,
+  LockIcon,
+  MoreHorizontalIcon,
+  ReloadIcon,
+  SaveIcon,
+  TrashIcon,
+  WebIcon,
+  XIcon,
+} from './ui/icons'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
@@ -261,14 +276,19 @@ export function Inspector({
             >
               {canEdit && (
                 <DropdownMenuItem title={t('inspector.frameCodeActionTitle')} onSelect={() => setCodeOpen(true)}>
+                  <CodeIcon />
                   {t('inspector.frameCodeAction')}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onSelect={() => setExportOpen(true)}>{t('inspector.exportImage')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setExportOpen(true)}>
+                <SaveIcon />
+                {t('inspector.exportImage')}
+              </DropdownMenuItem>
               <DropdownMenuItem
                 title={t('inspector.copyPngTitle', { scale: formatExportScale(exportScale) })}
                 onSelect={() => void copyFramePng(frame, exportSettings.scale)}
               >
+                <ImageIcon />
                 {t('inspector.copyPng')}
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -281,18 +301,22 @@ export function Inspector({
                   )
                 }
               >
+                <WebIcon />
                 {t('inspector.copyImageUrl')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuCheckboxItem indicator="end" checked={showHtml} onCheckedChange={toggleHtml}>
+                <EditIcon />
                 <span className="flex-1">{t('inspector.editHtml')}</span>
               </DropdownMenuCheckboxItem>
               <DropdownMenuItem
                 onSelect={() => void copyText(draft, t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))}
               >
+                <CopyIcon />
                 {t('inspector.copyHtml')}
               </DropdownMenuItem>
               <DropdownMenuItem title={t('inspector.exportHtmlTitle')} onSelect={() => downloadFrameHtml(frame, draft)}>
+                <SaveIcon />
                 {t('inspector.exportHtml')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -302,15 +326,20 @@ export function Inspector({
                   focusNext.current = 'rotation'
                 }}
               >
+                <ReloadIcon />
                 {t('inspector.rotate')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 title={t('inspector.pinReferenceTitle')}
                 onSelect={() => api.pinReference(frame.canvasId, frame.id).catch(console.error)}
               >
+                <BookOpenIcon />
                 {t('inspector.pinReference')}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>{t('inspector.history')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
+                <ClockIcon />
+                {t('inspector.history')}
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 tone="danger"
@@ -318,6 +347,7 @@ export function Inspector({
                 title={frame.locked ? t('inspector.unlockToDelete') : undefined}
                 onSelect={() => deleteFrameTracked(frame)}
               >
+                <TrashIcon />
                 {t('common.delete')}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -429,6 +459,7 @@ export function Inspector({
             key={mainOf ? `component:${mainOf.id}` : `frame:${frame.id}`}
             canvasId={frame.canvasId}
             canEdit={canEdit}
+            inSheet={surface === 'inline'}
             target={mainOf ? { kind: 'component', id: mainOf.id, name: mainOf.name } : { kind: 'frame', id: frame.id }}
           />
         </InspectorGroup>

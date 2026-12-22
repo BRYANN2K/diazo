@@ -80,21 +80,11 @@ it('says when no page matches the filter', async () => {
   expect(container.textContent).toContain('No page matches.')
 })
 
-/* a phone's sheet covers the canvas's messages: a failure there is said in the list */
-it.each([
-  { where: 'the list, in a phone’s sheet', inSheet: true, inList: 1 },
-  { where: 'a message on the canvas, elsewhere', inSheet: false, inList: 0 },
-])('says a failed save in $where', async ({ inSheet, inList }) => {
+it('says a failed save in a message, which shows over a phone’s sheet too', async () => {
   savePages.mockRejectedValueOnce(new Error('offline'))
-  await act(async () => root.render(<PagesPanel inSheet={inSheet} />))
   await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Add page"]')!.click())
-  expect(container.querySelectorAll('[data-slot="failure-line"]')).toHaveLength(inList)
-  expect(useStore.getState().notice === null).toBe(inSheet)
-
-  /* the next edit takes the failure away */
-  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Add page"]')!.click())
-  expect(savePages).toHaveBeenCalledTimes(2)
-  expect(container.querySelector('[data-slot="failure-line"]')).toBeNull()
+  expect(savePages).toHaveBeenCalledTimes(1)
+  expect(useStore.getState().notice).not.toBeNull()
 })
 
 it('unfolds the pages inside a phone’s sheet, and folds them from the foot', async () => {

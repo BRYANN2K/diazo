@@ -62,6 +62,7 @@ export const panels: Catalog['panels'] = {
   skillSaveFailed: 'Não foi possível salvar a skill',
   skillDeleteTitle: 'Excluir /{name}?',
   skillDeleteDescription: 'Os agentes deixam de carregá-la. Um pedido que a cita não recebe nada.',
+  skillDeleteConfirm: 'Excluir habilidade',
   memoryRules: 'Regras',
   memoryDecisions: 'Decisões',
   memoryIntroReferences:
@@ -91,7 +92,7 @@ export const panels: Catalog['panels'] = {
   tokensNew: 'Novo token',
   tokensRenameThemeItem: 'Renomear',
   tokensDeleteTheme: 'Excluir tema',
-  tokensThemeInvalidShort: 'um slug em minúsculas, não default',
+  tokensThemeInvalid: 'Use letras minúsculas, dígitos e hífens, e não “default”.',
   tokensThemesTitle: 'Temas',
   tokensTitle: 'Tokens',
   tokensTheme: 'Tema',

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { adminApi, ApiError, type AdminInstanceSettings } from '../lib/api'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import type { InstanceSettingsPatch, InstanceSettingsRefusal } from '../../shared/instanceSettings'
+import { Callout } from './ui/callout'
 import { CardDescription, CardHeader, CardRow, CardTitle, SettingsCard } from './ui/card'
 import { Switch } from './ui/switch'
 import { InfoIcon } from './ui/icons'
@@ -93,7 +94,9 @@ export function SignInSettings() {
   return (
     <div className="flex flex-col">
       {error && (
-        <FailureLine className="mt-6 max-w-[880px] rounded-row bg-danger-wash px-3 py-2.5">{error}</FailureLine>
+        <Callout tone="error" className="mt-6 max-w-[880px]">
+          {error}
+        </Callout>
       )}
       <SettingsCard>
         <CardHeader>
