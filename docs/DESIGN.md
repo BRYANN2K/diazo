@@ -126,9 +126,10 @@ step.
   curve, is the same), `ease-in-out` (between two states), `ease-exit` (leave), and three
   springs as CSS `linear()`: `ease-spring-soft` (400ms: dialogs, toasts, shared expand),
   `ease-spring-snap` (320ms: segmented pill, chips), `ease-spring-pop` (450ms: something landing).
-- Enter: opacity 0→1, 6px up, .98→1 (`animate-enter`, keyframes `enter`). Exit at 70% of the time on
-  `ease-exit`, no overshoot. Stagger 30ms over the first eight items (`stagger-children`). Hover is
-  colour only, 80ms in / 140ms out. Press scales to .97 over 160ms (`press`).
+- Enter: opacity 0→1, 6px up, .98→1 (`animate-enter`). Exit at 70% of the time on `ease-exit`, 4px
+  down, no overshoot (`animate-exit`). Stagger 30ms over the first eight items
+  (`stagger-children`). Hover is colour only, 80ms in / 140ms out. Press scales to .97 over 160ms
+  (`press`).
 - AI states are agent cyan (life): the status label rolls through steps under a 2s shimmer
   (`shimmer-text`) and folds to "Thought for 12s"; streamed words fade in from a 4px blur
   (`word-in`); a 1px conic beam travels round a frame being written (`agent-beam`).

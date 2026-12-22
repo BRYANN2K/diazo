@@ -30,6 +30,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   people who can edit) and the effort, and a way to each frame. Answer it, keep or revert its frames,
   stop it, cancel it or retry it there. A card still in the queue can be left for an agent you connect
   yourself, any or one by name.
+- Ask, Layers, the cards and the other panels that open over the canvas now ease into place, as their
+  design had it. They used to appear at once.
 - One control now picks the model and its effort, in Ask and on Home. Its menu opens on the models you
   starred, then on each connection you have. A connection leads with its newest models and says what
   each is for; the older ones are under "More models", or a search away. Your favourites and your last
