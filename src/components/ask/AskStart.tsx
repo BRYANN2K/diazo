@@ -127,33 +127,29 @@ function LocalProject({ canvasId }: { canvasId: string }) {
   )
 }
 
-/** The conversations of this canvas, and the way to the work that belongs to
- *  none of them (a card from Home, an automation, an outside agent). */
+/** The conversations of this canvas. */
 function Recent({ threads, runs }: { threads: readonly AskThread[]; runs: readonly Run[] }) {
   const t = useT()
   const [all, setAll] = useState(false)
-  const canEdit = useStore(canEditOpenCanvas)
-  const loose = runs.filter((run) => isOpen(run.state) && !run.threadId && !run.chatMessageId).length
-  if (!threads.length && !(canEdit && loose)) return null
+  if (!threads.length) return null
   return (
     <section aria-label={t('ask.recent')} className="-mx-2 flex flex-col">
-      {threads.length > 0 && <h3 className="m-0 px-2 pb-1 text-meta font-normal text-ink-3">{t('ask.recent')}</h3>}
+      <h3 className="m-0 px-2 pb-1 text-meta font-normal text-ink-3">{t('ask.recent')}</h3>
       {(all ? threads : threads.slice(0, RECENT_SHOWN)).map((thread) => (
         <RecentThread key={thread.id} thread={thread} runs={runs} />
       ))}
-      <span className="flex items-center gap-1">
-        {threads.length > RECENT_SHOWN && (
-          <Button variant="ghost" size="sm" className="px-2" aria-expanded={all} onClick={() => setAll((v) => !v)}>
-            {all ? t('panels.activityShowLess') : t('panels.activityShowAll')}
-            <ChevronDownIcon className={cn('size-3 transition-transform', all && 'rotate-180')} />
-          </Button>
-        )}
-        {canEdit && loose > 0 && (
-          <Button variant="ghost" size="sm" className="px-2" onClick={() => useStore.getState().setAskView('work')}>
-            {t('ask.tasksOpen', { count: loose })}
-          </Button>
-        )}
-      </span>
+      {threads.length > RECENT_SHOWN && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start px-2"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+        >
+          {all ? t('panels.activityShowLess') : t('panels.activityShowAll')}
+          <ChevronDownIcon className={cn('size-3 transition-transform', all && 'rotate-180')} />
+        </Button>
+      )}
     </section>
   )
 }

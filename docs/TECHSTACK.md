@@ -533,14 +533,19 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
   (`actor.runId`), and the first one to a frame files the state a revert puts back. Client:
-  `src/hooks/use-run-review.ts`, `RunQuestion`, `RunFrames`, `WaitingRuns`. Tests:
+  `src/hooks/use-run-review.ts`, `RunQuestion`, `RunFrames`. Tests:
   `runPipeline.test.ts` (the whole path on a real server and a stub model, a SIGKILL included),
   `runAnswersHttp.test.ts`, `runCardQuestionHttp.test.ts`, `runReview.test.ts`,
   `runReviewHttp.test.ts`, `runReviewMigration.test.ts`, `runWaiting.test.tsx`,
   `runReviewBrowser.test.ts`.
 - The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
-  key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Tests: `runList.test.ts`,
-  `runListHttp.test.ts`.
+  key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Client:
+  `src/lib/runList.ts` (one list per canvas), `runsView.ts` (the filters, the scroll and the open run,
+  kept while Ask is closed), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
+  `runWords.ts` (what a row and a run's page both say). Rows have a fixed height and use
+  `content-visibility`, so a thousand scroll without a virtual list. Tests: `runList.test.ts` and
+  `runListHttp.test.ts` (the server's), `runListView.test.ts`, `runLines.test.ts`,
+  `askRuns.test.tsx`, `runWaiting.test.tsx`.
 - Who takes a card (`shared/cardRoute.ts`, `server/cardRouting.ts`, `tasks.route` and `runs.route`,
   migration 0088): anyone, or an outside agent the resident leaves it to. Tests:
   `cardRoute.test.ts`, `runListHttp.test.ts`.

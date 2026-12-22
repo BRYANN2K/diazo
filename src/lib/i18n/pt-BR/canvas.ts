@@ -126,7 +126,7 @@ export const canvas: Catalog['canvas'] = {
   copyStarterPrompt: 'copiar um prompt inicial',
   stepTaskHint: 'Cole no chat do seu agente e veja o frame surgir em tempo real.',
   loopDone:
-    'Esse é o ciclo. Mais um truque: passe o mouse sobre uma tarefa no painel e responda a ela — sua nota vira um pedido aberto que qualquer agente pega no meio do caminho.',
+    'Esse é o ciclo. Para ler o que seus agentes fizeram aqui, passo a passo, abra Perguntar e depois Execuções.',
   gotIt: 'Entendi',
   dismiss: 'Dispensar',
   dismissChecklist: 'Dispensar checklist',

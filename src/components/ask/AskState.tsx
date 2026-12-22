@@ -8,7 +8,7 @@ import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 
 /* cyan while the agent is at work, the caution and the action ink for what
-   waits on the person: the colours the task cards and the frame labels use */
+   waits on the person: the colours the run cards and the frame labels use */
 const TONE: Record<RunState, string> = {
   queued: 'text-ink-3',
   running: 'text-life-ink',

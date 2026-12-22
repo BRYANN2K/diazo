@@ -9,17 +9,32 @@ import { ChevronDownIcon, XIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 
-/** The head of every view of Ask: its name, the canvas it is about, then what
- *  the view offers and the chevron that puts the panel away. */
-export function AskHeader({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
+/** The head of every view of Ask: its name, what it is about (the canvas,
+ *  unless the view says otherwise), then what the view offers and the chevron
+ *  that puts the panel away. Without room for all of it, what the view is about
+ *  goes first. */
+export function AskHeader({
+  title,
+  about,
+  onClose,
+  children,
+}: {
+  title: string
+  about?: ReactNode
+  onClose: () => void
+  children?: ReactNode
+}) {
   const t = useT()
   const canvas = useStore((s) => s.canvas?.name)
   return (
-    <header className="flex flex-none items-center gap-2.5 border-b border-line-soft px-4.5 py-3.5">
-      <h2 data-ask-heading="" className="m-0 flex-none text-heading font-medium text-ink">
+    <header className="@container/head flex flex-none items-center gap-2.5 border-b border-line-soft px-4.5 py-3.5">
+      <h2
+        data-ask-heading=""
+        className="m-0 flex-none text-heading font-medium text-ink @max-[300px]/head:min-w-0 @max-[300px]/head:flex-initial @max-[300px]/head:truncate"
+      >
         {title}
       </h2>
-      <span className="min-w-0 truncate text-body text-ink-3">{canvas}</span>
+      <span className="min-w-0 truncate text-body text-ink-3 @max-[300px]/head:hidden">{about ?? canvas}</span>
       <span className="ml-auto flex flex-none items-center gap-1">
         {children}
         <IconButton aria-label={t('editor.askClose')} className="size-7" onClick={onClose}>
@@ -30,14 +45,45 @@ export function AskHeader({ title, onClose, children }: { title: string; onClose
   )
 }
 
-/** A quiet word in the head: New thread, Back to Ask. */
-export function HeaderAction(props: Omit<React.ComponentProps<typeof Button>, 'variant' | 'size'>) {
-  return <Button variant="ghost" size="sm" {...props} />
+/** A quiet word in the head: New thread, Back to Ask. One with an `icon` is
+ *  only that on a small phone, where two words do not fit. */
+export function HeaderAction({
+  icon,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, 'variant' | 'size' | 'className'> & { icon?: ReactNode }) {
+  if (!icon)
+    return (
+      <Button variant="ghost" size="sm" {...props}>
+        {children}
+      </Button>
+    )
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="@max-[380px]/head:w-7 @max-[380px]/head:flex-none @max-[380px]/head:px-0"
+      {...props}
+    >
+      <span aria-hidden className="hidden @max-[380px]/head:grid">
+        {icon}
+      </span>
+      <span className="@max-[380px]/head:sr-only">{children}</span>
+    </Button>
+  )
 }
 
 /** Who speaks, on a 28px tile: the jellyfish while the agent works, its still
- *  mark otherwise. */
-export function AgentTile({ name, working = false }: { name: string; working?: boolean }) {
+ *  mark otherwise, or the given sign of an agent that has none. */
+export function AgentTile({
+  name,
+  working = false,
+  children,
+}: {
+  name: string
+  working?: boolean
+  children?: ReactNode
+}) {
   if (working && isDiazoAgent(name)) return <JellyGlyph size={28} className="bg-fill shadow-none" />
   return (
     <span
@@ -46,7 +92,7 @@ export function AgentTile({ name, working = false }: { name: string; working?: b
       /* the jellyfish's corner, so the tile holds still when it settles */
       style={{ borderRadius: 9 }}
     >
-      <AgentIcon name={name} size={16} working={working} />
+      {children ?? <AgentIcon name={name} size={16} working={working} />}
     </span>
   )
 }

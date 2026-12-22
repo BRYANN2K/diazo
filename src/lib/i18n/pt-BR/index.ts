@@ -17,6 +17,7 @@ import { stage } from './stage'
 import { inspector } from './inspector'
 import { panels } from './panels'
 import { ask } from './ask'
+import { runs } from './runs'
 import { automations } from './automations'
 import { workspace } from './workspace'
 import { community } from './community'
@@ -55,6 +56,7 @@ export const ptBR: Catalog = {
   inspector,
   panels,
   ask,
+  runs,
   automations,
   workspace,
   community,

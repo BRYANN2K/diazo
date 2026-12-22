@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import type { ModelPreferences } from '../shared/modelPreferences.ts'
+import { entered } from './browser.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { until } from './harness.ts'
 import { RunBoard } from './runRig.ts'
@@ -23,9 +24,9 @@ interface Box {
   bottom: number
 }
 
-/** Where an element is, once it has stopped moving. */
+/** Where an element is, once it has come in and stopped moving. */
 async function still(page: Page, selector: string): Promise<Box> {
-  await page.waitForSelector(selector)
+  await entered(page, selector)
   return page.evaluate(async (wanted) => {
     const box = () => {
       const { top, left, right, bottom } = document.querySelector(wanted)!.getBoundingClientRect()

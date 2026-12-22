@@ -128,8 +128,7 @@ export const canvas = {
   copiedLower: 'copied',
   copyStarterPrompt: 'copy a starter prompt',
   stepTaskHint: "Paste it into your agent's chat and watch the frame stream in.",
-  loopDone:
-    "That's the loop. One more trick: hover a task in the panel and reply to it — your note becomes an open request any agent picks up mid-flight.",
+  loopDone: "That's the loop. To read what your agents did here, step by step, open Ask, then Runs.",
   gotIt: 'Got it',
   dismiss: 'Dismiss',
   dismissChecklist: 'Dismiss checklist',
