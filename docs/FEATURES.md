@@ -49,6 +49,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   goes back beside its mark, once the camera rests. The frame's name is followed by its open marks
   (1 fix, 1 keep, 1 idea; the digits alone on a narrow frame) and nothing else.
   `src/lib/noteColumns.ts` picks the side, `NoteColumns.tsx` lets the browser stack the notes.
+  Outside review mode the canvas shows the designs alone. A mark opened from the Comments panel, or
+  from a link, shows with its note until the note closes.
 - **Abyss dialogs** — every dialog, sheet and confirm shares one glass language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace

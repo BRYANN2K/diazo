@@ -414,16 +414,18 @@ function InkLayer({
   const reviewing = useStore((s) => s.tool === 'mark')
   const { data: session } = authClient.useSession()
   const numbers = markNumbers(comments)
+  /* outside review the canvas shows the designs alone, but for the mark whose note is open: the
+     Comments panel or a link asked for it */
   const marks = useMemo(
-    () => comments.filter((c): c is MarkComment => isMark(c) && c.pageId === pageId && !c.resolvedAt),
-    [comments, pageId],
+    () =>
+      comments.filter(
+        (c): c is MarkComment => isMark(c) && c.pageId === pageId && !c.resolvedAt && (reviewing || c.id === noteFor),
+      ),
+    [comments, pageId, reviewing, noteFor],
   )
   const open = noteFor ? marks.find((m) => m.id === noteFor) : undefined
   /* in review mode every note shows, so the draft reads without opening one */
-  const noted = useMemo(
-    () => marks.filter((m) => m.id === noteFor || (reviewing && m.text.trim())),
-    [marks, noteFor, reviewing],
-  )
+  const noted = useMemo(() => marks.filter((m) => m.id === noteFor || m.text.trim()), [marks, noteFor])
   const editable =
     !!open && open.fromUserId === session?.user.id && reviews.find((r) => r.id === open.reviewId)?.status === 'draft'
   return (
