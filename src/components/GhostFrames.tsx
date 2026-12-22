@@ -1,70 +1,72 @@
 import { canvasPages } from '../../shared/pages'
-import { useStore } from '../lib/store'
+import type { AgentTask, Presence } from '../../shared/types'
+import { drafting } from '../lib/frameRuns'
+import { usePageCanvas } from '../lib/pages'
 import { cardsWaiting } from '../lib/runs'
-import { useT } from '../lib/i18n'
-import { AgentIcon } from './AgentIcon'
+import { useStore } from '../lib/store'
+import { DraftingEdge, DraftSketch, LABELLED_NAME, RunLabel } from './FrameRunLabel'
+import { Dot } from './ui/dot'
+
+/* the size and the gap a frame gets when its agent gives none (store.createFrame) */
+const WIDTH = 640
+const HEIGHT = 480
+const GAP = 80
+
+/** The card an agent took and has not touched a frame for yet. */
+function cardInHand(agent: Presence, tasks: readonly AgentTask[], waiting: ReadonlyMap<string, unknown>) {
+  if (agent.kind !== 'agent' || !agent.status || agent.activeFrameId) return undefined
+  return tasks.find(
+    (task) =>
+      task.queuedBy && task.agentName === agent.name && !task.endedAt && !task.failedAt && !waiting.has(task.id),
+  )
+}
 
 /**
  * Placeholder artboards for agents that claimed a card but have not touched a
- * frame yet. The research/thinking phase of a run used to look like nothing
- * happening on the canvas even though the task panel showed a claim — a ghost
- * frame at the server's auto-placement spot shows where the work will land and
- * carries the agent's live status. Purely presentational: nothing persists,
- * and the ghost yields the moment the agent touches a real frame.
+ * frame yet, so the reading and thinking before the first design shows on the
+ * canvas too. One sits at the server's auto-placement spot, where the work
+ * will land, and looks like the empty frame its agent is about to fill, under
+ * the agent's name. Purely presentational: nothing persists, and it yields the
+ * moment the agent touches a real frame.
  */
 export function GhostFrames() {
-  const canvas = useStore((s) => s.canvas)
+  const canvas = usePageCanvas()
   const activePageId = useStore((s) => s.activePageId)
   const presences = useStore((s) => s.presences)
   const tasks = useStore((s) => s.tasks)
-  const waiting = cardsWaiting(useStore((s) => s.runs))
-  const t = useT()
+  const runs = useStore((s) => s.runs)
   if (!canvas || activePageId !== canvasPages(canvas)[0]!.id) return null
-  const working = Object.values(presences).filter(
-    (p) =>
-      p.kind === 'agent' &&
-      p.status &&
-      !p.activeFrameId &&
-      tasks.some(
-        (task) =>
-          task.queuedBy && task.agentName === p.name && !task.endedAt && !task.failedAt && !waiting.has(task.id),
-      ),
-  )
-  if (working.length === 0) return null
+  const waiting = cardsWaiting(runs)
+  const working = Object.values(presences).flatMap((agent) => {
+    const card = cardInHand(agent, tasks, waiting)
+    return card ? [{ agent, run: runs.find((run) => run.taskId === card.id) }] : []
+  })
   /* mirror store.createFrame's auto-placement: right of the right-most frame */
   const rightmost = canvas.frames.reduce((mx, f) => Math.max(mx, f.x + f.width), 0)
-  const baseX = canvas.frames.length ? rightmost + 80 : 120
+  const baseX = canvas.frames.length ? rightmost + GAP : 120
   return (
     <>
-      {working.map((p, i) => (
+      {working.map(({ agent, run }, i) => (
         <div
-          key={p.clientId}
-          className="pointer-events-none absolute bg-[color-mix(in_srgb,var(--ghost-color,var(--ink-faint))_4%,transparent)] outline-offset-[-1.5px] [outline:1.5px_dashed_color-mix(in_srgb,var(--ghost-color,var(--ink-faint))_55%,transparent)]"
-          style={
-            {
-              left: baseX + i * 720,
-              top: 120,
-              width: 640,
-              height: 480,
-              '--ghost-color': p.color,
-            } as React.CSSProperties
-          }
+          key={agent.clientId}
+          data-ghost-frame=""
+          className="pointer-events-none absolute"
+          style={{ left: baseX + i * (WIDTH + GAP), top: 120, width: WIDTH, height: HEIGHT }}
         >
-          {/* the label counter-scales against the viewport zoom, like .frame-label */}
-          <div className="absolute inset-x-0 -top-[26px] flex cursor-default select-none items-center gap-2 origin-bottom-left whitespace-nowrap text-[12px] font-semibold [color:color-mix(in_srgb,var(--ghost-color,var(--ink-soft))_80%,var(--ink-soft))] [transform:scale(min(calc(1/var(--zoom,1)),2.4))]">
-            <AgentIcon name={p.name} size={13} color={p.color} />
-            <span className="overflow-hidden text-ellipsis">{t('stage.isOnIt', { name: p.name })}</span>
+          {/* the title row of a frame (FrameView): in screen px, as wide as the frame on screen */}
+          <div
+            className="@container/title absolute bottom-full left-0 flex origin-bottom-left select-none items-center gap-1.5 overflow-clip whitespace-nowrap text-body text-ink-3 [overflow-clip-margin:8px]"
+            style={{
+              width: 'calc(100% * var(--zoom, 1))',
+              transform: 'scale(calc(1 / var(--zoom, 1))) translateY(-6px)',
+            }}
+          >
+            <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" />
+            <span className={LABELLED_NAME}>{agent.name}</span>
+            <RunLabel note={drafting(agent.name, run)} />
           </div>
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-[18px] p-8">
-            <div className="flex w-[min(60%,280px)] flex-col gap-2.5">
-              <span className="h-2.5 w-[55%] animate-[ghost-pulse_1.6s_ease-in-out_infinite] rounded-[5px] bg-[color-mix(in_srgb,var(--ghost-color,var(--ink-faint))_18%,transparent)]" />
-              <span className="h-2.5 w-full animate-[ghost-pulse_1.6s_ease-in-out_infinite] rounded-[5px] bg-[color-mix(in_srgb,var(--ghost-color,var(--ink-faint))_18%,transparent)] [animation-delay:0.2s]" />
-              <span className="h-2.5 w-[78%] animate-[ghost-pulse_1.6s_ease-in-out_infinite] rounded-[5px] bg-[color-mix(in_srgb,var(--ghost-color,var(--ink-faint))_18%,transparent)] [animation-delay:0.4s]" />
-            </div>
-            <div className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[14px] text-ink-soft">
-              {p.status}
-            </div>
-          </div>
+          <DraftSketch width={WIDTH} height={HEIGHT} moving />
+          <DraftingEdge />
         </div>
       ))}
     </>

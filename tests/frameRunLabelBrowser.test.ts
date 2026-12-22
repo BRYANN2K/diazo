@@ -40,6 +40,14 @@ const labels = (page: Page): Promise<Record<string, Label>> =>
     ),
   )
 
+/** The names of the frames that wear the ring of a frame being drawn. */
+const ringed = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-drafting-edge]')].map(
+      (edge) => edge.parentElement?.querySelector('[data-frame-name]')?.textContent ?? '',
+    ),
+  )
+
 /** Wait for the page to say exactly these words, frame by frame. */
 async function saysOnly(page: Page, wanted: Record<string, string>) {
   const read = async () => Object.fromEntries(Object.entries(await labels(page)).map(([name, l]) => [name, l.words]))
@@ -137,11 +145,13 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
     const ask = await board.ask('Add yearly pricing', undefined, { frames: [pricing.id] })
     const run = await board.runOf(ask, 'needs_input')
     await saysOnly(page, { Pricing: 'waiting for your answer' })
+    expect(await ringed(page)).toEqual([])
     await shot('waiting')
 
     /* the frame is being drawn from the moment its rewrite starts, long before it lands */
     await board.say('Yearly', ask.id)
     await saysOnly(page, { Pricing: 'drafting, 1 of 3' })
+    expect(await ringed(page)).toEqual(['Pricing'])
     const cyan = (await labels(page)).Pricing?.color
     await shot('drafting')
 
@@ -150,6 +160,7 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
     const drawn = await labels(page)
     expect(drawn['Pricing toggle']?.color).toBe(cyan)
     expect(drawn.Pricing?.color).not.toBe(cyan)
+    expect(await ringed(page)).toEqual(['Pricing toggle'])
     await shot('drafting-next')
 
     /* somebody who opens the canvas now reads the same */
@@ -163,6 +174,7 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
     const left = { Pricing: 'changed by Diazo', 'Pricing toggle': 'new, by Diazo' }
     for (const open of [page, late]) await saysOnly(open, left)
     expect(Object.values(await labels(page)).map((label) => label.color)).not.toContain(cyan)
+    expect(await ringed(page)).toEqual([])
     await shot('review')
 
     const toggle = (await board.frames()).find((frame) => frame.name === 'Pricing toggle')!
@@ -171,5 +183,38 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
     expect((await board.decide(run.id, 'revert')).status).toBe(200)
     for (const open of [page, late]) await saysOnly(open, {})
     expect(await page.evaluate(() => 'neverReloaded' in window)).toBe(true)
+  })
+
+  it('holds a place for a card’s first frame, then gives it up to the frame', async () => {
+    const read = gate()
+    const finished = gate()
+    let turn = 0
+    stub.says(async () => {
+      switch (turn++) {
+        case 0:
+          return { calls: [{ name: 'set_steps', args: { steps: ['Layout', 'Copy'] } }] }
+        case 1:
+          await read.passed
+          return { calls: [createFrame('Checkout')] }
+        default:
+          await finished.passed
+          return { text: 'The checkout is in.' }
+      }
+    })
+    await page.goto(`${web.origin}/c/${board.canvasId}`)
+    await page.waitForSelector('[data-frame-title]')
+    const card = await board.queueCard('Design a checkout')
+    const placeholder = () =>
+      page.evaluate(() => document.querySelector('[data-ghost-frame] .sr-only')?.textContent ?? null)
+    await expect.poll(placeholder, { timeout: 15_000 }).toBe('drafting, 1 of 2')
+    await shot('placeholder')
+
+    read.open()
+    await expect.poll(() => ringed(page), { timeout: 15_000 }).toEqual(['Checkout'])
+    expect(await placeholder()).toBeNull()
+
+    finished.open()
+    await board.runOf(card, 'needs_review', 'done')
+    await expect.poll(() => ringed(page), { timeout: 15_000 }).toEqual([])
   })
 })

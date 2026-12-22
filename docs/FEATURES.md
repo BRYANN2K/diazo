@@ -238,9 +238,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
   The Agents tab opens on what waits, and each frame says after its name what a run is doing with it:
-  drafting (with the step), waiting for an answer, new or changed until somebody decides
-  ([runs.md, On a frame](runs.md#on-a-frame)). See [runs.md, Questions and plans](runs.md#questions-and-plans)
-  and [Review](runs.md#review).
+  drafting (with the step), waiting for an answer, new or changed until somebody decides. The frame
+  being drawn has a cyan ring and glow with its agent beside it, and while it is empty the sketch of
+  a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
+  same ([runs.md, On a frame](runs.md#on-a-frame)). See
+  [runs.md, Questions and plans](runs.md#questions-and-plans) and [Review](runs.md#review).
 - **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
   and attached images. The server checks them against the canvas, keeps them with the line
   (migration 0090) and gives the agent their names, sizes, page, HTML and images. The composer

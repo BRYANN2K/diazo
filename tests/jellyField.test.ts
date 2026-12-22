@@ -6,6 +6,7 @@ import {
   JellyField,
   colourLevel,
   createJellyClock,
+  createJellyTurns,
   glyphFor,
   glyphIndex,
   jellyOptions,
@@ -140,6 +141,64 @@ describe('the options', () => {
     const fine = jellyOptions({ variant: 'hero', palette: 'dark', width: 800, density: 2, count: 8 })
     expect(fine.cell).toEqual([3.5, 5.5])
     expect(fine.count).toBe(8)
+  })
+})
+
+describe('the sketch of a frame to come', () => {
+  const sketch = () => new JellyField(jellyOptions({ variant: 'sketch', palette: 'dark', width: 360 }))
+
+  it('has two small jellies and no grid or snow', () => {
+    const options = jellyOptions({ variant: 'sketch', palette: 'light', width: 360 })
+    expect(options).toMatchObject({ palette: 'light', cell: [5, 8], count: 2, size: 34, speed: 1.6, snow: 0 })
+    expect(options.grid).toBe(false)
+  })
+
+  it('is drawn sharper on a closer zoom, the same scene, up to four pixels each way', () => {
+    const field = sketch()
+    field.resize(360, 225, 1)
+    const words = (log: string[]) => log.filter((line) => line.startsWith('fillText('))
+    const far = words(frame(field))
+    field.resize(360, 225, 2)
+    expect(field.bitmap).toEqual({ width: 720, height: 450 })
+    expect(words(frame(field))).toEqual(far)
+    field.resize(360, 225, 16)
+    expect(field.bitmap).toEqual({ width: 1440, height: 900 })
+  })
+
+  it('leaves the large field at two pixels each way', () => {
+    const field = hero()
+    field.resize(480, 320, 16)
+    expect(field.bitmap).toEqual({ width: 960, height: 640 })
+  })
+})
+
+describe('the turns of several sketches', () => {
+  it('go to one at a time, in the order they asked', () => {
+    const turns = createJellyTurns()
+    const moving = new Set<string>()
+    const field = (name: string) => {
+      const sync = () => {
+        if (turns.ask(sync)) moving.add(name)
+      }
+      const leave = () => {
+        moving.delete(name)
+        turns.leave(sync)
+      }
+      return { sync, leave }
+    }
+    const a = field('a')
+    const b = field('b')
+    const c = field('c')
+    for (const one of [a, b, c]) one.sync()
+    expect([...moving]).toEqual(['a'])
+    b.leave()
+    expect([...moving]).toEqual(['a'])
+    a.leave()
+    expect([...moving]).toEqual(['c'])
+    b.sync()
+    expect([...moving]).toEqual(['c'])
+    c.leave()
+    expect([...moving]).toEqual(['b'])
   })
 })
 

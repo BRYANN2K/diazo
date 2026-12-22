@@ -121,13 +121,32 @@ A frame says after its name what an open run is doing with it (`src/lib/frameRun
 
 | Label                     | While                                                                                                                                             |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `drafting, 3 of 5`        | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
+| `drafting · 3/5`          | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
 | `waiting for your answer` | a run about it is in `needs_input`                                                                                                                |
 | `new, by Diazo`           | a run created it and nobody has decided on it                                                                                                     |
 | `changed by Diazo`        | a run changed it and nobody has decided on it                                                                                                     |
 
 A run that is done, failed or stopped puts no label. Someone who cannot edit reads "waiting for an
-answer". On a small frame only the first word is left, then a glyph.
+answer". On a small frame only the first word is left, then a glyph. A screen reader hears the step in
+words, "drafting, 3 of 5".
+
+A frame being drawn also has a ring of one screen pixel and a soft glow in the agent's cyan
+(`DraftingEdge`), the same at every zoom, and its agent stands beside it (`Cursors.tsx`). An agent
+has no pointer: the client places it from the frame it draws. All three go when the drawing ends. The
+other labels are words only.
+
+An empty frame about to be filled shows the sketch of a page with two small jellyfish
+(`DraftSketch`) until its first design arrives. That is a frame an agent draws now, or one that a run
+created and has not finished with. An empty frame a person made keeps its own look until an agent
+starts on it. An agent that works without a run says nothing between creating a frame and streaming
+into it, so the sketch waits for the stream.
+
+An agent that has taken a card and touched no frame yet gets a placeholder where the server would
+put its first frame, right of the last one (`GhostFrames`). It has the same sketch, ring and glow,
+under the agent's name and "drafting" with the step. It goes when the agent touches a real frame.
+
+One sketch at most moves at a time, the first on screen. The others hold still, and all of them do
+under reduced motion.
 
 ## What an ask carries
 

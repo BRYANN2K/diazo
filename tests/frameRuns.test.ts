@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { frameNote, markPending, type FrameNoteSource } from '../src/lib/frameRuns'
+import { awaitsDesign, draftedFrames, frameNote, markPending, type FrameNoteSource } from '../src/lib/frameRuns'
 import type { Run } from '../shared/runs'
 import type { Presence } from '../shared/types'
 
@@ -105,6 +105,44 @@ describe('what a frame says of the runs', () => {
     expect(frameNote({ ...source, runs: [asked, newer, older] }, 'a')?.kind).toBe('waiting')
     const all = { ...source, runs: [drawn, asked, newer, older], presences: agentOn('a') }
     expect(frameNote(all, 'a')?.kind).toBe('drafting')
+  })
+})
+
+describe('an empty frame', () => {
+  it('awaits a design while the run that made it is at work, whatever the run is on', () => {
+    const made = run({ frameIds: ['a', 'b'] })
+    const pendingFrames = { [made.id]: { a: 'created', b: 'created', old: 'changed' } } as const
+    const source = canvas({ runs: [made], pendingFrames, presences: agentOn('a') })
+    expect(['a', 'b', 'old', 'by-hand'].map((id) => awaitsDesign(source, id))).toEqual([true, true, false, false])
+    const asks = { ...source, runs: [{ ...made, state: 'needs_input' as const }] }
+    expect(awaitsDesign(asks, 'b')).toBe(true)
+  })
+
+  it('awaits nothing once the run left it, stopped or was done', () => {
+    for (const state of ['needs_review', 'stopped', 'failed', 'done'] as const) {
+      const over = run({ state, frameIds: ['a'] })
+      const source = canvas({ runs: [over], pendingFrames: { [over.id]: { a: 'created' } }, presences: agentOn('a') })
+      expect(awaitsDesign(source, 'a'), state).toBe(false)
+    }
+  })
+
+  it('awaits a design when an agent starts on it, though a person made it', () => {
+    expect(awaitsDesign(canvas({ streams: { mine: { name: 'Codex' } } }), 'mine')).toBe(true)
+  })
+})
+
+describe('the frames being drawn', () => {
+  it('names each with its agent, and stays the same list until one starts or ends', () => {
+    const at = run({ frameIds: ['a'], progress: { index: 1, total: 2, label: 'Layout' } })
+    const source = canvas({ runs: [at], presences: agentOn('a'), streams: { b: { name: 'Codex' } } })
+    const drawn = draftedFrames(source)
+    expect(drawn).toEqual([
+      { frameId: 'a', agent: 'Diazo' },
+      { frameId: 'b', agent: 'Codex' },
+    ])
+    const further = { ...source, runs: [{ ...at, progress: { index: 2, total: 2, label: 'Copy' } }] }
+    expect(draftedFrames(further)).toBe(drawn)
+    expect(draftedFrames({ ...further, streams: {} })).toEqual([{ frameId: 'a', agent: 'Diazo' }])
   })
 })
 

@@ -114,8 +114,7 @@ describe.skipIf(!findBrowserPath())('the run label on a zoomed-out or large canv
     )
 
   it('says it all, then its first word, then a glyph, and is never cut', async () => {
-    const all = ['· drafting, 3 of 5', '· waiting for your answer', '· changed by Diazo', '· new, by Diazo']
-    const short = ['· drafting', '· waiting', '· changed', '· new']
+    const all = ['drafting · 3/5', 'waiting for your answer', 'changed by Diazo', 'new, by Diazo']
     const words = ['drafting', 'waiting', 'changed', 'new']
     const row = (width: number) => NOTED.map((id, i) => frame(id, 20 + i * (width + 40), 60, width))
     await seed(row(360))
@@ -125,11 +124,12 @@ describe.skipIf(!findBrowserPath())('the run label on a zoomed-out or large canv
       await page.evaluate((zoom) => (window as unknown as HarnessWindow).elementPanelHarness.setZoom(zoom), zoom)
       return shown()
     }
-    expect(await at(0.56)).toEqual(all) // 202px on screen
-    expect(await at(0.5)).toEqual(short) // 180px
-    expect(await at(0.32)).toEqual(short) // 115px
-    expect(await at(0.3)).toEqual(words) // 108px
-    expect(await at(0.18)).toEqual(words) // 65px
+    expect(await at(0.65)).toEqual(all) // 234px on screen
+    expect(await at(0.6)).toEqual(words) // 216px
+    expect(await at(0.32)).toEqual(words) // 115px, with the name
+    expect(await at(0.3)).toEqual(words) // 108px, without it
+    expect(await at(0.25)).toEqual(words) // 90px
+    expect(await at(0.2)).toEqual(NOTED.map(() => '(glyph)')) // 72px
     expect(await at(0.08)).toEqual(NOTED.map(() => '(glyph)')) // 29px, the lowest zoom
   })
 

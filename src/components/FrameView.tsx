@@ -50,7 +50,7 @@ import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
 import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
 import { FrameLintBadge } from './FrameLintBadge'
-import { DRAFTING_EDGE, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
+import { DRAFTING_TITLE, FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
 import { scheduleFrameLint } from '../lib/frameLint'
 import { FrameChecksBadge } from './FrameChecksBadge'
 import { scheduleFrameChecks } from '../lib/frameChecks'
@@ -1983,7 +1983,7 @@ export const FrameView = memo(function FrameView({
           /* the Stage reads this: a press on a locked frame is a press on the canvas */
           data-frame-locked={frame.locked ? '' : undefined}
           data-selected={selected ? '' : undefined}
-          className={cn('group absolute', drafting && DRAFTING_EDGE)}
+          className="group absolute"
           style={
             {
               left: frame.x,
@@ -2072,7 +2072,10 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
+              className={cn(
+                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
+                drafting && DRAFTING_TITLE,
+              )}
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2361,6 +2364,8 @@ export const FrameView = memo(function FrameView({
             but not under a file drag, whose drop belongs to the canvas */}
             {(!editing || panMode || fileDragging || !editsText) && <div className="absolute inset-0" />}
           </div>
+          {/* over the surface, at its place in the stack */}
+          <FrameDraft frame={frame} style={{ zIndex: selected ? stack : undefined }} />
           {/* everything drawn over the frame rather than in it: selection ring,
               element outlines, grips, comments and the element toolbar. While
               the frame is selected the layer stacks above every frame, so a

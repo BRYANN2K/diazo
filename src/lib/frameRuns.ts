@@ -1,12 +1,22 @@
-import { isOpen, type PendingFrames, type Run, type RunFrame } from '../../shared/runs'
+import { isOpen, isWorkOver, type PendingFrames, type Run, type RunFrame } from '../../shared/runs'
 import type { Presence } from '../../shared/types'
 
-/* What the agents' runs say of each frame, for the label after its name: the
+/* What the agents' runs say of each frame, for its label and its look: the
    agent draws it, waits for an answer about it, or left it to be reviewed. */
 
-export type FrameNote =
-  | { kind: 'drafting'; agent: string; step?: { index: number; total: number } }
-  | { kind: 'waiting' | 'created' | 'changed'; agent: string }
+export interface DraftingNote {
+  kind: 'drafting'
+  agent: string
+  step?: { index: number; total: number }
+}
+
+export type FrameNote = DraftingNote | { kind: 'waiting' | 'created' | 'changed'; agent: string }
+
+/** A frame being drawn, and by whom. */
+export interface DraftedFrame {
+  frameId: string
+  agent: string
+}
 
 /** The part of the store the notes are read from. */
 export interface FrameNoteSource {
@@ -29,7 +39,8 @@ export function markPending(pending: PendingFrames, { runId, frameId, change }: 
   return { ...pending, [runId]: change ? { ...others, [frameId]: change } : others }
 }
 
-function drafting(agent: string, run: Run | undefined): FrameNote {
+/** What a frame says while `agent` draws it, with the step its run is at. */
+export function drafting(agent: string, run: Run | undefined): DraftingNote {
   const { index, total } = run?.progress ?? {}
   return { kind: 'drafting', agent, ...(index && total ? { step: { index, total } } : {}) }
 }
@@ -64,27 +75,63 @@ function sameNote(a: FrameNote, b: FrameNote): boolean {
   return a.step?.index === b.step?.index && a.step?.total === b.step?.total
 }
 
+/** The frames a run made and has not finished with: an empty one is about to
+ *  be filled, where an empty frame a person made stays as it is. */
+function unfinishedOf({ runs, pendingFrames }: FrameNoteSource): Set<string> {
+  const atWork = runs.filter((run) => !isWorkOver(run.state))
+  const made = atWork.flatMap((run) => Object.entries(pendingFrames[run.id] ?? {}))
+  return new Set(made.flatMap(([frameId, change]) => (change === 'created' ? [frameId] : [])))
+}
+
+function draftedOf(notes: ReadonlyMap<string, FrameNote>): DraftedFrame[] {
+  return [...notes].flatMap(([frameId, { kind, agent }]) => (kind === 'drafting' ? [{ frameId, agent }] : []))
+}
+
+function sameDrafted(a: readonly DraftedFrame[], b: readonly DraftedFrame[]): boolean {
+  return a.length === b.length && a.every((at, i) => at.frameId === b[i]!.frameId && at.agent === b[i]!.agent)
+}
+
 /* every frame on the stage asks for its note at every store change: the notes
    are worked out once per change of what they are read from, and a note that
    says the same stays the same object, so its frame does not render again */
 let read: FrameNoteSource | undefined
 let notes: ReadonlyMap<string, FrameNote> = new Map()
+let unfinished: ReadonlySet<string> = new Set()
+let drafted: readonly DraftedFrame[] = []
 
-export function frameNote(source: FrameNoteSource, frameId: string): FrameNote | undefined {
+function readNotes(source: FrameNoteSource): void {
   const { runs, pendingFrames, presences, streams } = source
   const fresh =
     read?.runs === runs &&
     read.pendingFrames === pendingFrames &&
     read.presences === presences &&
     read.streams === streams
-  if (!fresh) {
-    const next = notesOf(source)
-    for (const [id, note] of next) {
-      const before = notes.get(id)
-      if (before && sameNote(before, note)) next.set(id, before)
-    }
-    notes = next
-    read = { runs, pendingFrames, presences, streams }
+  if (fresh) return
+  const next = notesOf(source)
+  for (const [id, note] of next) {
+    const before = notes.get(id)
+    if (before && sameNote(before, note)) next.set(id, before)
   }
+  notes = next
+  unfinished = unfinishedOf(source)
+  const drawn = draftedOf(next)
+  if (!sameDrafted(drafted, drawn)) drafted = drawn
+  read = { runs, pendingFrames, presences, streams }
+}
+
+export function frameNote(source: FrameNoteSource, frameId: string): FrameNote | undefined {
+  readNotes(source)
   return notes.get(frameId)
+}
+
+/** Whether an agent is about to put a design in the frame, or does so now. */
+export function awaitsDesign(source: FrameNoteSource, frameId: string): boolean {
+  readNotes(source)
+  return unfinished.has(frameId) || notes.get(frameId)?.kind === 'drafting'
+}
+
+/** The frames being drawn now; the same array until one starts or ends. */
+export function draftedFrames(source: FrameNoteSource): readonly DraftedFrame[] {
+  readNotes(source)
+  return drafted
 }

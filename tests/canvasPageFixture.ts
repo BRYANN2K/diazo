@@ -7,6 +7,8 @@ declare global {
     canvasPageHarness: {
       seed: (frames: Frame[]) => void
       frames: () => Frame[]
+      /** state the room or the camera would have set */
+      hear: (state: object) => void
       /** resolves once the stage has done what the last camera move asked:
        *  level of detail applied, pictures asked for and landed */
       settled: () => Promise<void>
