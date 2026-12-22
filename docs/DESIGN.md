@@ -178,7 +178,7 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
 - **Colours**: the print is `--diazo-signal` (the signal blue), the agent `--diazo-agent` (life).
 - **The jellyfish** (`src/components/abyss/`): `AsciiJellyfish` is the agent's living signature, an
   ASCII field for the Sign in and Home heroes (`variant="hero"`) or one pulsing jelly of dots
-  (`variant="mini"`); `JellyGlyph` is the agent's working indicator (18 / 20 / 24 / 32 / 44px).
+  (`variant="mini"`); `JellyGlyph` is the agent's working indicator (18 / 20 / 24 / 28 / 32 / 44px).
   Usage and rules: [abyss.md, The jellyfish](design/abyss.md#the-jellyfish). The app icon (`desktop/app-icon.png`, from `app-icon-1024.svg`) is the colour mark on a
   pale gridded tile; favicons are `public/favicon.svg` (follows the OS theme) plus PNG/ICO
   fallbacks in the light colours.
@@ -192,7 +192,8 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
 - Foundations (colours, the type scale, radii, shadows, every icon) render from the live tokens;
   Primitives cover `src/components/ui`; Marks is the one page every logo and avatar comes from
   (Diazo, its reveal, the Diazo Agent at rest and at work, the brands);
-  Shell shows the rail and the search palette with sample data. A new primitive is not done until it
+  Shell shows the rail and the search palette with sample data; Agent shows a run, in Ask (the seven
+  states, the steps, the words, the chips) and step by step in the tasks view. A new primitive is not done until it
   has a story, and a new screen starts from this catalogue rather than from a blank file.
 
 ## Component index (`src/components/ui`)

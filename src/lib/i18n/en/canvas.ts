@@ -69,7 +69,6 @@ export const canvas = {
 
   /* panels */
   resizeLayers: 'Resize Layers panel',
-  resizeAgents: 'Resize Agents panel',
   canvasActionsDescription: 'Layers, import, export, share, Prototype mode, or your account settings.',
   layers: 'Layers',
   importWebsite: 'Import website',
@@ -77,7 +76,6 @@ export const canvas = {
   prototypeMode: 'Prototype mode',
   leavePrototypeMode: 'Leave Prototype mode',
   frameInspector: 'Frame inspector',
-  canvasActivity: 'Canvas activity',
 
   /* side rail */
   canvasPanels: 'Canvas panels',

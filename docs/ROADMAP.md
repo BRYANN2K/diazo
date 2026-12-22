@@ -20,9 +20,9 @@ One place to ask an agent for work, follow it and review it ([DIA-2]). A run is 
 | [DIA-9]  | The name of a frame says what the agent is doing with it.                                              | done  |
 | [DIA-11] | The agent runs outside the web server, so a restart no longer cuts its work.                           | done  |
 | [DIA-30] | The test instance runs the agent beside the web server.                                                | done  |
-| [DIA-23] | The mockups of the Ask screens are settled. DIA-7 and DIA-8 wait for them.                             | next  |
-| [DIA-7]  | One field replaces the two agent fields and carries what is selected.                                  | next  |
-| [DIA-8]  | You follow, answer and review a run in its thread.                                                     | next  |
+| [DIA-23] | The mockups of the other Ask screens are settled: the runs, their detail, the model menu.              | next  |
+| [DIA-7]  | One field replaces the two agent fields and carries what is selected.                                  | done  |
+| [DIA-8]  | You follow, answer and review a run in its thread.                                                     | done  |
 | [DIA-10] | We know how often each model picks the right answer to an ask: words, a drawing, a plan or a question. | later |
 | [DIA-12] | An outside agent can ask the person a question.                                                        | later |
 | [DIA-13] | A canvas job takes far fewer model turns, with a render at least as good.                              | later |
@@ -30,7 +30,7 @@ One place to ask an agent for work, follow it and review it ([DIA-2]). A run is 
 
 ## The new design
 
-Every screen follows the same rules, in dark and in light ([DIA-15]). The design is called Abyss and its rules are in [design/abyss.md](design/abyss.md). Home, sign-in, the editor, the dialogs and the secondary pages are done.
+Every screen follows the same rules, in dark and in light ([DIA-15]). The design is called Abyss and its rules are in [design/abyss.md](design/abyss.md). Home, sign-in, the editor, Ask, the dialogs and the secondary pages are done.
 
 | Issue    | Outcome                                                          | State |
 | -------- | ---------------------------------------------------------------- | ----- |
@@ -39,8 +39,9 @@ Every screen follows the same rules, in dark and in light ([DIA-15]). The design
 | [DIA-31] | The Inspector and the Layers panel follow their mockup.          | done  |
 | [DIA-16] | The last panels are checked against the design rules.            | done  |
 | [DIA-32] | The shared pieces and the last dialogs follow the design.        | done  |
-| [DIA-33] | Review marks show in review mode only.                           | now   |
+| [DIA-33] | Review marks show in review mode only.                           | done  |
 | [DIA-17] | The README shows what Diazo looks like.                          | next  |
+| [DIA-34] | The small gaps left after the redesign are fixed.                | next  |
 | [DIA-18] | Each colour role has one name in the code.                       | later |
 
 ## The release
@@ -101,3 +102,4 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-31]: https://linear.app/bryann2k/issue/DIA-31
 [DIA-32]: https://linear.app/bryann2k/issue/DIA-32
 [DIA-33]: https://linear.app/bryann2k/issue/DIA-33
+[DIA-34]: https://linear.app/bryann2k/issue/DIA-34

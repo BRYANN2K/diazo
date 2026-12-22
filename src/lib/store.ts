@@ -39,15 +39,15 @@ export interface Viewport {
   zoom: number
 }
 
-export type PanelTab = 'tasks' | 'chat' | 'comments' | 'activity' | 'memory' | 'usage'
+/** What the Ask panel shows: the conversation, or one of its other views (the
+ *  agents' tasks, the comments, the activity, Memory, the usage). */
+export type AskView = 'ask' | 'work' | 'comments' | 'activity' | 'memory' | 'usage'
 
-/** A send from the Agents tab composer: in flight, or how the last one
- *  ended. Lives in the store because the composer unmounts with its tab and
- *  a failure must still be there when the tab comes back. */
-export type ComposerSend =
-  | { canvasId: string; status: 'busy' }
-  | { canvasId: string; status: 'sent'; at: number }
-  | { canvasId: string; status: 'error'; message: string; at: number }
+/** A send from the Ask field: in flight, or why the last one failed. Lives in
+ *  the store because the field unmounts with its panel and a failure must
+ *  still be there when the panel comes back. */
+type ComposerSend =
+  { canvasId: string; status: 'busy' } | { canvasId: string; status: 'error'; message: string; at: number }
 
 interface State {
   canvas: Canvas | null
@@ -82,9 +82,9 @@ interface State {
   decisions: DesignDecision[]
   /** distiller rule proposals (newest first) */
   proposals: MemoryProposal[]
-  /** which tab the side panel shows — in the store so a Memory-suggestion
-   *  toast anywhere in the app can jump straight to the Memory tab */
-  panelTab: PanelTab
+  /** what the Ask panel shows — in the store so a Memory-suggestion toast
+   *  anywhere in the app can jump straight to Memory */
+  askView: AskView
   /** every selected frame, in selection order — marquee and ⇧-click build
    *  this up; a plain click collapses it to one */
   selectedIds: string[]
@@ -184,9 +184,9 @@ interface State {
   /** a request for the frame holding this comment thread to open its pin —
    *  the Comments panel raises it; the FrameView that owns the root consumes it */
   threadRequest: { id: string; at: number } | null
-  /** when the "Design it" composer in the Agents tab was last asked to take
-   *  focus (⌘/) — a timestamp, so a composer that mounts long after an old
-   *  request does not grab the keyboard */
+  /** when the Ask field was last asked to take the keyboard (⌘/) — a
+   *  timestamp, so a field that mounts long after an old request does not
+   *  grab it */
   composerFocusAt: number
   /** the composer's unsent text per canvas — collapsing the panel or
    *  switching tabs unmounts the field and must not eat the draft. The
@@ -275,7 +275,7 @@ interface State {
   pushDecision(decision: DesignDecision): void
   setProposals(proposals: MemoryProposal[]): void
   upsertProposal(proposal: MemoryProposal): void
-  setPanelTab(tab: PanelTab): void
+  setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it */
   pushNotice(text: string, options?: { busy?: boolean }): void
@@ -288,8 +288,7 @@ interface State {
   requestOpenThread(commentId: string): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
-  /** put the keyboard in the Agents tab's composer (the page opens the panel
-   *  on that tab first) */
+  /** put the keyboard in the Ask field (the page opens the panel on it first) */
   requestComposerFocus(): void
   setComposerDraft(canvasId: string, text: string): void
   /** pull the canvas's parked draft out of storage into memory — the
@@ -390,7 +389,7 @@ export const useStore = create<State>((set, get) => ({
   pendingFrames: {},
   decisions: [],
   proposals: [],
-  panelTab: 'tasks',
+  askView: 'ask',
   limitWall: false,
   allowanceVersion: 0,
   flyTo: null,
@@ -735,7 +734,7 @@ export const useStore = create<State>((set, get) => ({
         : [proposal, ...s.proposals].slice(0, 100)
       return { proposals }
     }),
-  setPanelTab: (panelTab) => set({ panelTab }),
+  setAskView: (askView) => set({ askView }),
   pushNotice: (text, options) => {
     const busy = options?.busy === true
     const at = Date.now()
@@ -768,14 +767,14 @@ export const useStore = create<State>((set, get) => ({
   requestComposerFocus: () => set({ composerFocusAt: Date.now() }),
   setComposerDraft: (canvasId, text) => {
     /* the parked copy follows the live one — debounced while typing,
-       dropped at once when the field empties (the card queued) */
+       dropped at once when the field empties (the line is in) */
     if (text) writeComposerDraft(canvasId, text)
     else clearComposerDraft(canvasId)
     set((s) => ({
       composerDrafts: { ...s.composerDrafts, [canvasId]: text },
       /* a failure stays up until the draft is touched again: it is not on a
-         timer, so a send that failed while another tab was open is still
-         there when this one comes back */
+         timer, so a send that failed while the panel was closed is still
+         there when it comes back */
       composerSend: s.composerSend?.status === 'error' ? null : s.composerSend,
     }))
   },

@@ -1,8 +1,6 @@
 /** Model duel: one brief to 2-3 models into sibling frames, the comparison
  *  card, and the pick kept as a canvas decision. */
 export const duel = {
-  open: 'Duel',
-  openTitle: 'Send this brief to 2-3 models at once and compare',
   title: 'Model duel',
   lede: 'Pick {min} to {max} models. Each designs the same brief in its own frame, side by side.',
   briefPlaceholder: 'What should each model design?',

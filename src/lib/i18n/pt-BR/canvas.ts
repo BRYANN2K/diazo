@@ -69,7 +69,6 @@ export const canvas: Catalog['canvas'] = {
   noAccessBody: 'Peça ao dono para compartilhá-lo com você.',
 
   resizeLayers: 'Redimensionar painel Camadas',
-  resizeAgents: 'Redimensionar painel Agentes',
   canvasActionsDescription:
     'Camadas, importar, exportar, compartilhar, modo Protótipo ou as configurações da sua conta.',
   layers: 'Camadas',
@@ -78,7 +77,6 @@ export const canvas: Catalog['canvas'] = {
   prototypeMode: 'Modo Protótipo',
   leavePrototypeMode: 'Sair do modo Protótipo',
   frameInspector: 'Inspetor do frame',
-  canvasActivity: 'Atividade do canvas',
 
   canvasPanels: 'Painéis do canvas',
   inspectFrame: 'Inspecionar frame',

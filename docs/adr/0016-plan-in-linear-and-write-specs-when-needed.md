@@ -4,7 +4,7 @@ One architecture decision for Diazo. Read by anyone, human or agent, about to st
 
 ## Status
 
-Proposed, 2026-12-22. Replaces the process part of [ADR 0013](0013-plan-work-with-stip.md).
+Accepted, 2026-12-22. Replaces the process part of [ADR 0013](0013-plan-work-with-stip.md).
 
 ## Context
 

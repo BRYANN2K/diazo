@@ -43,7 +43,7 @@ Before a commit: `bun run typecheck && bun run lint` and the tests you touched, 
 
 - Work on `feat/*`, `fix/*`, `docs/*` or `chore/*`, with the issue number in the name (`fix/dia-12-short-topic`). Open a pull request into `dev`; `dev` goes to `staging` (deployed to the VPS for testing), then to `main` (public: the curl installers and the `:main` / `:latest` image). See [ADR 0006](docs/adr/0006-merge-through-dev-staging-and-main.md).
 - One pull request per issue. Its description says `Fixes DIA-n`; then check that the issue shows the pull request.
-- Never push to `dev`, `staging` or `main` directly. Every pull request is first written as a local draft for Bryan to read.
+- Never push to `dev`, `staging` or `main` directly. An agent that works for Bryan writes each pull request as a local draft for him to read first. For anyone else, a draft pull request is enough.
 - `origin` is `BRYANN2K/diazo`. Never push to `upstream` (`kgoedecke/doop`); take its work with [docs/runbooks/upstream-resync.md](docs/runbooks/upstream-resync.md).
 - Commits and pull request titles: Conventional Commits with a lowercase subject, one idea per commit (`feat(canvas): add snap guides`). Commitlint enforces it.
 - No mention of an AI tool or model in commits, pull requests or docs: no co-author trailer for one, no "generated with" line.

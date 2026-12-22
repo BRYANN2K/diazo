@@ -1,14 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { AgentTask } from '../../../shared/types'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { approvalCategory } from '../../../shared/frameStatuses'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
-import { api } from '../../lib/api'
+import { agentWork, retryWork, stopWork, threadOfRun, waitsOnPlan, type AgentWork } from '../../lib/agentWork'
+import { spentAt, timeSpent } from '../../lib/askRun'
+import { goToFrame } from '../../lib/goTo'
 import { taskFrameId } from '../../lib/taskFrame'
 import { timeAgo } from '../../lib/time'
-import { formatClock, reportLimit } from '../../lib/agentUi'
+import { formatClock, isFirstClick, reportLimit } from '../../lib/agentUi'
 import { useT } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
-import { cardsWaiting } from '../../lib/runs'
+import { cardsWaiting, waitsOnPerson } from '../../lib/runs'
 import { frameNote } from '../../lib/frameRuns'
 import { JellyGlyph } from '../abyss/JellyGlyph'
 import { Button } from '../ui/button'
@@ -17,14 +18,15 @@ import { IconButton } from '../ui/icon-button'
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 
 /* The agent's work, stacked 12px above the bar (Abyss rule 3): a 48px glass
-   card per task that needs a look, two at most, then "n more", which opens
-   the whole list in Ask. A card is one line of title and one of meta, its
-   state on a small tile, and one quiet action: working (the jelly, step x of
-   y, the time, Stop), waiting on an answer (Answer), ready for review
-   (Review), done (dismiss), or failed (Retry). Done cards leave on their own
-   after a while; a failed one stays until it is dismissed. While the
-   properties are open the selection has the floor: the stack folds into one
-   28px line, the most pressing task and how many more. */
+   card per task or ask that needs a look, two at most, then "n more", which
+   opens the whole list in Ask. A card is one line of title and one of meta,
+   its state on a small tile, and one quiet action: working (the jelly, step x
+   of y, the time, Stop), waiting on an answer (Answer) or on a plan (Review),
+   ready for review (Review), done (dismiss), or failed (Retry). What belongs
+   to a conversation opens there. Done cards leave on their own after a while;
+   a failed one stays until it is dismissed. While the properties are open the
+   selection has the floor: the stack folds into one 28px line, the most
+   pressing task and how many more. */
 
 /** cards shown before "n more" */
 const SHOWN = 2
@@ -37,13 +39,16 @@ const FAILED_FOR_MS = 60 * 60_000
 
 export type TaskCardKind = 'working' | 'question' | 'review' | 'done' | 'failed'
 
-export interface TaskCard {
-  task: AgentTask
+export interface TaskCard extends AgentWork {
   kind: TaskCardKind
   frameId?: string
   frameName?: string
   /** its run waits on the person: Ask holds what to answer or decide */
   waits?: boolean
+  /** what it waits on is a plan */
+  plan?: boolean
+  /** the conversation it belongs to, when it has one */
+  threadId?: string
 }
 
 type State = ReturnType<typeof useStore.getState>
@@ -56,15 +61,21 @@ export function taskCards(s: State, now: number, dismissed: ReadonlySet<string> 
   const cards: TaskCard[] = []
   const seenFrames = new Set<string>()
   const waiting = cardsWaiting(s.runs)
-  /* the store keeps the newest task first */
-  for (const task of s.tasks) {
-    if (!task.agentName || dismissed.has(task.id)) continue
+  for (const { task, ask } of agentWork(s.tasks, s.runs)) {
+    if (dismissed.has(task.id)) continue
     const frameId = taskFrameId(task, s)
     const frame = frameId ? frames.find((f) => f.id === frameId) : undefined
-    const base = { task, frameId, frameName: frame?.name }
-    const run = waiting.get(task.id)
+    const threadId = threadOfRun(ask ?? s.runs.find((r) => r.taskId === task.id))
+    const base = {
+      task,
+      ...(ask ? { ask } : {}),
+      ...(threadId ? { threadId } : {}),
+      ...(frameId ? { frameId } : {}),
+      ...(frame ? { frameName: frame.name } : {}),
+    }
+    const run = ask ? (waitsOnPerson(ask) ? ask : undefined) : waiting.get(task.id)
     if (run?.state === 'needs_input') {
-      cards.push({ ...base, kind: 'question', waits: true })
+      cards.push({ ...base, kind: 'question', waits: true, plan: !!ask && waitsOnPlan(s.chat, ask) })
       continue
     }
     if (!task.endedAt && !task.failedAt) {
@@ -95,13 +106,6 @@ function useNow(fast: boolean): number {
     return () => window.clearInterval(timer)
   }, [fast])
   return now
-}
-
-function goToFrame(frameId: string | undefined) {
-  if (!frameId) return
-  const s = useStore.getState()
-  s.select(frameId)
-  s.requestFlyTo(frameId)
 }
 
 /** What a card's state looks like when no agent is at work: its colour's tint
@@ -168,10 +172,14 @@ function foldedTitle(s: State, card: TaskCard, t: ReturnType<typeof useT>): stri
 
 export function AgentTaskStack({
   onShowAll,
+  onOpenThread,
   folded = false,
   className,
 }: {
+  /** opens Ask on the list of agent tasks */
   onShowAll: () => void
+  /** opens Ask on a conversation */
+  onOpenThread: (threadId: string) => void
   /** one line instead of the cards, while the properties are open */
   folded?: boolean
   className?: string
@@ -184,10 +192,13 @@ export function AgentTaskStack({
   const presences = useStore((s) => s.presences)
   const streams = useStore((s) => s.streams)
   const runs = useStore((s) => s.runs)
+  const chat = useStore((s) => s.chat)
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
-  const running = tasks.some((task) => task.agentName && !task.endedAt && !task.failedAt)
+  const running =
+    tasks.some((task) => task.agentName && !task.endedAt && !task.failedAt) ||
+    runs.some((run) => !!run.chatMessageId && run.state === 'running')
   const now = useNow(running)
-  const state = { ...useStore.getState(), tasks, canvas, presences, streams, runs }
+  const state = { ...useStore.getState(), tasks, canvas, presences, streams, runs, chat }
   const cards = taskCards(state, now, dismissed)
   if (!cards.length) return null
   const first = cards[0]!
@@ -244,7 +255,7 @@ export function AgentTaskStack({
           card={card}
           now={now}
           onDismiss={() => dismiss(card.task.id)}
-          onOpen={onShowAll}
+          onOpen={() => (card.threadId ? onOpenThread(card.threadId) : onShowAll())}
         />
       ))}
     </section>
@@ -260,23 +271,26 @@ function TaskCardView({
   card: TaskCard
   now: number
   onDismiss: () => void
-  /** opens Ask, where what the card waits on is answered or decided */
+  /** opens Ask where this work is told: its conversation, else the list */
   onOpen: () => void
 }) {
   const t = useT()
   const canvasId = useStore((s) => s.canvas?.id)
   const canEdit = useStore(canEditOpenCanvas)
-  const { task, kind, frameId } = card
-  const owned = !!task.queuedBy && !!canvasId && canEdit
-  const steps = task.pipeline && task.pipeline.length > 1 ? task.pipeline.length : 0
-  const step = Math.min(steps, (task.stage ?? 0) + 1)
-  const start = task.runStartedAt ?? task.startedAt
+  const { task, ask, kind, frameId } = card
+  const owned = !!(task.queuedBy || ask) && !!canvasId && canEdit
+  /* an ask says its own steps; a card walks through its roles */
+  const steps = ask?.progress?.total ?? (task.pipeline && task.pipeline.length > 1 ? task.pipeline.length : 0)
+  const step = ask?.progress?.index ?? Math.min(steps, (task.stage ?? 0) + 1)
+  const events = useStore((s) => (ask ? s.runEvents[ask.id] : undefined))
+  const spent = useMemo(() => ask && timeSpent(ask, events ?? []), [ask, events])
+  const time = spent ? spentAt(spent, now) : now - (task.runStartedAt ?? task.startedAt)
 
   const title = cardTitle(card, t)
   const meta: string[] = [task.agentName]
   if (kind === 'working') {
     if (steps) meta.push(t('editor.taskStep', { step, total: steps }))
-    meta.push(formatClock(now - start))
+    meta.push(formatClock(time))
   } else {
     const at = task.failedAt ?? task.endedAt
     if (at) meta.push(timeAgo(at))
@@ -295,7 +309,7 @@ function TaskCardView({
           className={cn(quiet, 'text-ink-2 hover:text-ink')}
           onClick={(e) => {
             e.stopPropagation()
-            api.stopCard(canvasId, task.id).catch(console.error)
+            if (isFirstClick(e)) stopWork(card, canvasId).catch(console.error)
           }}
         >
           <StopIcon size={12} />
@@ -314,7 +328,7 @@ function TaskCardView({
             onOpen()
           }}
         >
-          {t('editor.taskAnswer')}
+          {t(card.plan ? 'editor.taskReview' : 'editor.taskAnswer')}
         </Button>
       )
   } else if (kind === 'review') {
@@ -340,7 +354,7 @@ function TaskCardView({
         className={cn(quiet, 'text-ink-2 hover:text-ink')}
         onClick={(e) => {
           e.stopPropagation()
-          api.retryCard(canvasId, task.id).catch(reportLimit)
+          if (isFirstClick(e)) retryWork(card, canvasId).catch(reportLimit)
         }}
       >
         {t('editor.taskRetry')}
@@ -357,8 +371,9 @@ function TaskCardView({
       <Pressable
         layout="inline"
         focus="ring"
-        disabled={!frameId}
-        onClick={() => goToFrame(frameId)}
+        /* it flies to its frame; an ask with none opens its conversation */
+        disabled={!frameId && !ask}
+        onClick={() => (frameId ? goToFrame(frameId) : onOpen())}
         className="h-9 min-w-0 flex-1 cursor-pointer gap-3 rounded-control pr-1 pl-0.5 text-left disabled:cursor-default"
       >
         <CardTile card={card} />
@@ -372,7 +387,7 @@ function TaskCardView({
               : kind === 'failed'
                 ? `${t('editor.taskFailed')} · `
                 : kind === 'question'
-                  ? `${t('panels.runNeedsInput')} · `
+                  ? `${t(card.plan ? 'editor.taskApproval' : 'panels.runNeedsInput')} · `
                   : ''}
             {meta.join(' · ')}
           </span>

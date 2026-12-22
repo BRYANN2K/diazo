@@ -49,8 +49,8 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   WebSocket room.
 - **Design memory** — pin exemplar frames, capture decisions, and let the distiller propose durable
   style rules that every agent follows.
-- **A plan-first Chat tab** — talk the next design over with the room and `@Doop` before anything
-  touches the canvas: the agent answers in chat and posts a design plan, and only an editor pressing
+- **Ask, one conversation with the agent** — a question gets words, a clear change is drawn for you
+  to keep or revert, and larger work gets a design plan first: only an editor pressing
   **Go design** turns it into one board card per screen. In the desktop app you can link the canvas
   to a local project folder and the agent reads it — list, read, search only — while it plans; the
   path never leaves your machine ([details](../desktop/README.md#local-project)).
@@ -163,8 +163,9 @@ layers of that frame, so agents read and edit them like any other markup.
   undo like any edit, and everything snaps to them within 8 screen pixels.
 - **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
   300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — the right side panel has **Agents**, **Comments**, **Activity** and **Memory** tabs;
-  Layers and the side panel can be resized, and ⌘. hides all UI.
+- **Panels** — **Ask** rises from the bar; the agent tasks, the comments, the agent activity,
+  Memory and the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides
+  all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom
   sheets for canvas actions, Layers and the Inspector.
@@ -181,7 +182,8 @@ layers of that frame, so agents read and edit them like any other markup.
 | ⇧R               | Toggle rulers                                          |
 | ⌘.               | Hide or show all UI                                    |
 | ⌘⌥↩              | Present from the selected frame (Ctrl+Alt+↩ elsewhere) |
-| ⌘K               | Open the Agents composer (on Home: the search palette) |
+| ⌘/ (or /)        | Open Ask                                               |
+| ⌘K               | Open the command palette (on Home: the search)         |
 | Esc              | Deselect, stop following                               |
 
 Click a collaborator's avatar to follow their viewport; an agent's avatar flies you to what it is
@@ -669,7 +671,7 @@ above. Apple's "Hide My Email" addresses are on `privaterelay.appleid.com`, whic
 The `/mcp` endpoint requires OAuth. Adding the server in Claude Code / Codex triggers
 the standard MCP OAuth flow: a browser window opens, you sign in to Doop and approve,
 and the client stores a bearer token. Every tool call then carries your identity —
-agent tasks show "for ⟨you⟩" in the Agents panel, and presence tooltips name the owner.
+agent tasks show "for ⟨you⟩" in their list, and presence tooltips name the owner.
 Unauthenticated calls get a 401 whose `WWW-Authenticate` header points at
 `/.well-known/oauth-protected-resource/mcp` and asks for `openid profile email offline_access`
 (so clients get refresh tokens); that is what kicks off the flow. The approval screen lives at
@@ -954,11 +956,10 @@ Every status also becomes a **task**: posting a new status completes the previou
 going silent) ends the open task. Agents that never call `set_status` still show up: the server
 infers a task from what they visibly do (_"Designing 'Hero'"_, italicized in the panel), closes it
 when the stream finishes, and nudges them in tool results to start announcing — so the panel works
-even for sessions that connected before the tool existed or skipped the guide. The **Agents** tab of
-the side panel shows the history per agent (active task pulsing with a running duration, finished
-ones checked off with how long they took, failed cards with **Retry**), Cursor-agent-panel style,
-above the composer that queues new cards (with a model and effort picker and image attachments);
-**Activity** is the raw event feed. Task history survives agents leaving and is sent to late joiners.
+even for sessions that connected before the tool existed or skipped the guide. **Agent tasks**, in the
+bar's "…" menu, shows the history per agent (the active task with a running duration, finished ones
+with when they ended, failed cards with **Retry**); **Agent activity**, beside it, is the raw event
+feed. Task history survives agents leaving and is sent to late joiners.
 
 ### Steering agents: feedback on tasks
 

@@ -4238,7 +4238,7 @@ app.post('/api/chat/:messageId/launch', async (req, res) => {
     text:
       `Go design — queued ${cards.length} card${cards.length === 1 ? '' : 's'} on the board: ` +
       plan.screens.map((s) => `“${s.name}”`).join(', ') +
-      '. Watch them in the Agents tab.',
+      '. The plan above says where each one stands.',
   })
   res.json({ message, cards })
 })

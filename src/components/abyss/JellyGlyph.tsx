@@ -2,11 +2,14 @@ import { cn } from '@/lib/utils'
 import { AsciiJellyfish } from './AsciiJellyfish'
 import type { JellyPaletteName } from './jellyField'
 
-export type JellyGlyphSize = 18 | 20 | 24 | 32 | 44
+export type JellyGlyphSize = 18 | 20 | 24 | 28 | 32 | 44
+
+/** the tile's corner at each size */
+const CORNER: Record<JellyGlyphSize, number> = { 18: 6, 20: 6, 24: 7, 28: 9, 32: 10, 44: 13 }
 
 export interface JellyGlyphProps {
   /** the tile's side in px: 18 / 24 in a row or a chip, 20 on the agent's
-   *  cursor, 32 in a task card, 44 alone (24) */
+   *  cursor, 28 beside its words in Ask, 32 in a task card, 44 alone (24) */
   size?: JellyGlyphSize
   /** what assistive tech reads, e.g. "Diazo is working"; without it the
    *  glyph is decorative and the text beside it carries the state */
@@ -33,7 +36,7 @@ export function JellyGlyph({ size = 24, label, palette, className }: JellyGlyphP
         'relative inline-flex flex-none overflow-hidden bg-life-tile shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_30%,transparent)]',
         className,
       )}
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}
+      style={{ width: size, height: size, borderRadius: CORNER[size] }}
     >
       <AsciiJellyfish variant="mini" palette={palette} />
     </span>
