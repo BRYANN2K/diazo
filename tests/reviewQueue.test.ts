@@ -1,0 +1,84 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { Client, until } from './harness.ts'
+import { RunBoard } from './runRig.ts'
+import { StubModel } from './stubModel.ts'
+import { SeparateRig } from './workerRig.ts'
+
+/**
+ * Comments that wait for a worker (docs/runs.md, Modes): what is in the queue
+ * for them while no worker runs, and what becomes of it when the web process
+ * goes back to working inline.
+ */
+
+let rig: SeparateRig
+let stub: StubModel
+let ann: Client
+let board: RunBoard
+
+beforeAll(async () => {
+  ;[rig, stub] = await Promise.all([SeparateRig.start(), StubModel.start()])
+  ann = await new Client(rig.web).signUp('ann@test.dev', 'Ann')
+  await stub.connect(ann)
+  stub.says(() => ({ text: 'It is short enough.' }))
+}, 120_000)
+
+afterAll(async () => {
+  await stub?.stop()
+  await rig?.stop()
+})
+
+beforeEach(async () => {
+  board = await RunBoard.open(ann)
+})
+
+/** The runs opened for comments: a drift card's is a review too. */
+const commentRuns = async () => (await board.runs()).filter((run) => run.kind === 'review' && !run.taskId)
+
+describe('back to inline', () => {
+  it('resumes the comments a worker left, in the run they had, and forgets every access', async () => {
+    const comment = await board.comment('@diazo shorten the title')
+    const waiting = await board.runWhere((run) => run.kind === 'review', 'the comment to have its run')
+    expect(waiting.state).toBe('queued')
+    await rig.pg.query(
+      `insert into agent_jobs (id, run_id, owner, token_hash, created_at) values ('left', $1, 'runner:gone', '', $2)`,
+      [waiting.id, Date.now()],
+    )
+    await rig.web.crash()
+    await rig.startWeb({ DOOP_AGENT_RUNNER: 'inline' })
+    try {
+      /* nobody opened the canvas: the boot is what picks it up, five seconds in */
+      await until(async () => {
+        const rows = await rig.pg.query<{ state: string }>('select state from runs where id = $1', [waiting.id])
+        return rows[0]?.state === 'done'
+      }, 'the run to be worked')
+      expect((await commentRuns()).map((run) => run.id)).toEqual([waiting.id])
+      expect((await board.commentNow(comment.id))?.resolvedAt).toBeTruthy()
+      expect(await rig.pg.query('select 1 from agent_jobs')).toEqual([])
+    } finally {
+      await rig.web.crash()
+      await rig.startWeb()
+    }
+  }, 60_000)
+})
+
+describe('comments waiting for a worker', { timeout: 30_000 }, () => {
+  it('have their run while a drift card waits on the same canvas', async () => {
+    const bob = await new Client(rig.web).signUp('bob@test.dev', 'Bob')
+    await stub.connect(bob)
+    await ann.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const frame = await board.addFrame('Hero')
+    await rig.pg.query(
+      `insert into drift_comparisons (id, canvas_id, frame_id, url, via, source, requested_by, created_at)
+       values ('drift-1', $1, $2, 'https://example.com', 'browser', 'manual', 'Bob', $3)`,
+      [board.canvasId, frame.id, Date.now()],
+    )
+    expect((await bob.post(`/api/frames/${frame.id}/drift/drift-1/analyze`)).status).toBe(201)
+    await board.runWhere((run) => run.kind === 'review' && Boolean(run.taskId), 'the drift card to wait')
+    await board.comment('@diazo shorten the title')
+    const [run] = await until(async () => {
+      const found = await commentRuns()
+      return found.length > 0 && found
+    }, 'the comment to have its run')
+    expect(run).toMatchObject({ state: 'queued', owner: { name: 'Ann' } })
+  })
+})

@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { db } from './db/index.ts'
 import { runs as runsTable } from './db/schema.ts'
 
@@ -82,14 +83,32 @@ export const queueDeps = {
   /** The oldest queued run of these kinds whose lease is free, taken: one
    *  run per call. The row is locked while it is read (SKIP LOCKED), and the
    *  update checks the lease again, so a second runner gets the next run,
-   *  never the same one. */
+   *  never the same one. With `onePerCanvas`, a canvas a runner already works
+   *  on is passed over. */
   claimNext: async (
     owner: string,
     until: number,
     now: number,
     kinds: readonly string[],
+    options: { onePerCanvas?: boolean } = {},
   ): Promise<LeaseRow | undefined> => {
     if (!hasDb() || kinds.length === 0) return undefined
+    const other = alias(runsTable, 'other')
+    const canvasFree = options.onePerCanvas
+      ? notExists(
+          db
+            .select({ id: other.id })
+            .from(other)
+            .where(
+              and(
+                eq(other.canvasId, runsTable.canvasId),
+                isNotNull(other.leaseOwner),
+                isNull(other.claimedBy),
+                gt(other.leaseUntil, now),
+              ),
+            ),
+        )
+      : undefined
     const next = db
       .select({ id: runsTable.id })
       .from(runsTable)
@@ -101,6 +120,7 @@ export const queueDeps = {
           isNull(runsTable.route),
           lte(runsTable.leaseUntil, now),
           inArray(runsTable.kind, [...kinds]),
+          canvasFree,
         ),
       )
       .orderBy(asc(runsTable.createdAt), asc(runsTable.id))
@@ -124,14 +144,22 @@ export const queueDeps = {
     return row
   },
 
-  /** Push the leases this owner still holds on; returns the ids it still holds. */
+  /** Push the leases this owner still holds on; returns the ids it still
+   *  holds. A run that settled is nobody's to hold: a worker that missed the
+   *  Stop of its run hears of it here. */
   renew: async (owner: string, runIds: readonly string[], until: number): Promise<string[]> => {
     if (!hasDb()) return [...runIds]
     if (runIds.length === 0) return []
     const rows = await db
       .update(runsTable)
       .set({ leaseUntil: until })
-      .where(and(inArray(runsTable.id, [...runIds]), eq(runsTable.leaseOwner, owner)))
+      .where(
+        and(
+          inArray(runsTable.id, [...runIds]),
+          eq(runsTable.leaseOwner, owner),
+          inArray(runsTable.state, ['queued', 'running']),
+        ),
+      )
       .returning({ id: runsTable.id })
     return rows.map((row) => row.id)
   },
@@ -153,6 +181,49 @@ export const queueDeps = {
       .update(runsTable)
       .set({ leaseUntil: 0 })
       .where(and(eq(runsTable.id, runId), eq(runsTable.leaseOwner, owner)))
+  },
+
+  /** A worker is done with a run it holds (docs/runs.md, Modes). One that left
+   *  `running` is free from `notBefore` on; one still `running` keeps its owner
+   *  with a lease that is over, so the web process's sweep resumes it. */
+  handBack: async (runId: string, owner: string, notBefore = 0): Promise<void> => {
+    if (!hasDb()) return
+    const running = sql`${runsTable.state} = 'running'`
+    await db
+      .update(runsTable)
+      .set({
+        leaseOwner: sql`case when ${running} then ${runsTable.leaseOwner} end`,
+        leaseUntil: sql`case when ${running} then 0 else ${notBefore}::bigint end`,
+      })
+      .where(and(eq(runsTable.id, runId), eq(runsTable.leaseOwner, owner)))
+  },
+
+  /** The runs of a canvas handed back for later may be taken now. */
+  offerAgain: async (canvasId: string): Promise<void> => {
+    if (!hasDb()) return
+    await db
+      .update(runsTable)
+      .set({ leaseUntil: 0 })
+      .where(
+        and(
+          eq(runsTable.canvasId, canvasId),
+          eq(runsTable.state, 'queued'),
+          isNull(runsTable.leaseOwner),
+          isNull(runsTable.claimedBy),
+          gt(runsTable.leaseUntil, 0),
+        ),
+      )
+  },
+
+  /** A live lease goes from one runner to another. False when `from` lost it. */
+  handOver: async (runId: string, from: string, to: string, until: number, now: number): Promise<boolean> => {
+    if (!hasDb()) return true
+    const moved = await db
+      .update(runsTable)
+      .set({ leaseOwner: to, leaseUntil: until })
+      .where(and(eq(runsTable.id, runId), eq(runsTable.leaseOwner, from), gt(runsTable.leaseUntil, now)))
+      .returning({ id: runsTable.id })
+    return moved.length > 0
   },
 
   /**

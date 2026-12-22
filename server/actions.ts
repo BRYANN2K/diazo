@@ -10,9 +10,11 @@ import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
 import * as runFrames from './runFrames.ts'
 import {
+  allOpenRuns,
   emit as emitRunEvent,
   getRun,
   isResumable,
+  isReviewRun,
   moveRun,
   runForChat,
   runForTask,
@@ -365,18 +367,23 @@ export function pendingWorkAgents(canvasId: string): string[] {
   return names
 }
 
-/** A card or a chat ask of this canvas waits for the resident. An ask from before runs
- *  existed is left alone: nobody is waiting on it any more. */
+/** The review runs separate mode opened, waiting for a worker. */
+const queuedReviews = () => allOpenRuns().filter((run) => isReviewRun(run) && run.state === 'queued')
+
+/** A card, a chat ask or a review run of this canvas waits for the resident. An
+ *  ask from before runs existed is left alone: nobody is waiting on it any more. */
 export function hasQueuedWork(canvasId: string): boolean {
   return (
     (taskLog.get(canvasId) ?? []).some(waitsForResident) ||
+    queuedReviews().some((run) => run.canvasId === canvasId) ||
     (chatLog.get(canvasId) ?? []).some((m) => m.forAgent && !m.claimedBy && runForChat(m.id)?.state === 'queued')
   )
 }
 
 /** The canvases to pick work up on after a restart. */
 export function canvasesWithQueuedWork(): string[] {
-  return [...new Set([...taskLog.keys(), ...chatLog.keys()])].filter(hasQueuedWork)
+  const reviewed = queuedReviews().map((run) => run.canvasId)
+  return [...new Set([...taskLog.keys(), ...chatLog.keys(), ...reviewed])].filter(hasQueuedWork)
 }
 
 /** The oldest claimable item's requester and the connection it asked for. */
@@ -472,6 +479,37 @@ function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWo
     }
   }
   return oldest?.work
+}
+
+/** Who has comments or feedback waiting for this agent: '' for what predates
+ *  per-user attribution. */
+export function reviewers(canvasId: string, agentName: string): string[] {
+  const waiting = [...openCommentsFor(canvasId, agentName), ...openFeedbackFor(canvasId, agentName)]
+  return [...new Set(waiting.map(({ fromUserId }) => fromUserId ?? ''))]
+}
+
+/** A person's oldest comment or feedback waiting for this agent, with what a
+ *  run for them on its connection would take: separate mode opens their review
+ *  run before a worker picks it up. */
+export function nextReview(
+  canvasId: string,
+  agentName: string,
+  userId: string,
+): (Pick<NextWork, 'payer' | 'runner'> & { comments: ElementComment[]; feedback: TaskFeedback[] }) | undefined {
+  const comments = openCommentsFor(canvasId, agentName, userId)
+  const feedback = openFeedbackFor(canvasId, agentName, userId)
+  /* newest first, both of them */
+  const comment = comments.at(-1)
+  const reply = feedback.at(-1)
+  const first = reply && (!comment || reply.at < comment.at) ? reply : comment
+  if (!first) return undefined
+  const runner = first === reply ? feedbackRunner(reply) : undefined
+  return {
+    payer: userId,
+    ...(runner ? { runner } : {}),
+    comments: openCommentsFor(canvasId, agentName, userId, runnerKey(runner)),
+    feedback: openFeedbackFor(canvasId, agentName, userId, runnerKey(runner)),
+  }
 }
 
 /** The requester behind the oldest work, for callers that bill but do not
@@ -1226,17 +1264,12 @@ export function commentThread(comment: ElementComment): ElementComment[] {
     .sort((a, b) => a.at - b.at)
 }
 
-/** Open comments @mentioning this agent, claimed by it. */
-/** A comment carries no pick, so it is claimed only by a run on the
- *  Settings default (`runner` '' or unset). */
-export function takeAgentCommentsFor(
-  canvasId: string,
-  agentName: string,
-  payer?: string,
-  runner?: string,
-): ElementComment[] {
+/** Open comments @mentioning this agent, newest first. A comment carries no
+ *  pick, so it is claimed only by a run on the Settings default (`runner` ''
+ *  or unset). */
+function openCommentsFor(canvasId: string, agentName: string, payer?: string, runner?: string): ElementComment[] {
   if (runner) return []
-  const pending = (commentLog.get(canvasId) ?? []).filter(
+  return (commentLog.get(canvasId) ?? []).filter(
     (c) =>
       c.forAgent &&
       !c.claimedBy &&
@@ -1245,6 +1278,16 @@ export function takeAgentCommentsFor(
       (c.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName &&
       (payer === undefined || (c.fromUserId ?? '') === payer),
   )
+}
+
+/** The open comments (openCommentsFor), claimed by the agent. */
+export function takeAgentCommentsFor(
+  canvasId: string,
+  agentName: string,
+  payer?: string,
+  runner?: string,
+): ElementComment[] {
+  const pending = openCommentsFor(canvasId, agentName, payer, runner)
   for (const c of pending) {
     c.claimedBy = agentName
     c.claimedAt = Date.now()
@@ -2820,6 +2863,20 @@ export function resumeLostRun(runId: string, reason: string): boolean {
   } else return false
   wakeAgent(run.canvasId)
   return true
+}
+
+/** The card or the ask of a run ended, and the process died before the run was
+ *  told: it ends the way they did. */
+export function endLikeItsWork(runId: string) {
+  const run = getRun(runId)
+  if (run?.state !== 'running') return
+  const card = cardOfRun(run.canvasId, run)
+  if (card?.failedAt) runLifecycle.cardFailed(run.canvasId, card, card.failureReason ?? 'The run did not finish.')
+  else if (card?.endedAt) runLifecycle.cardDone(run.canvasId, card)
+  const ask = run.chatMessageId ? chatById.get(run.chatMessageId) : undefined
+  if (ask?.failedAt) runLifecycle.chatFailed(ask, ask.failureReason ?? 'The run did not finish.')
+  else if (ask?.answeredAt && runLifecycle.openAskOf(run.id)) runLifecycle.chatWaits(ask)
+  else if (ask?.answeredAt) runLifecycle.chatAnswered(ask)
 }
 
 /** A run the runner gives up on (lost too often, or past its time): it fails

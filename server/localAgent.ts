@@ -1,8 +1,5 @@
 import { CLAUDE_EFFORTS, isClaudeModel } from '../shared/localAgent.ts'
 import { Router, type Request, type Response } from 'express'
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, type ContentBlock } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { localAgentRuns } from './localAgentRuns.ts'
 import { tokenUsageListSchema } from '../shared/usage.ts'
@@ -11,6 +8,7 @@ import { store } from './store.ts'
 import { canEditCanvas } from './access.ts'
 import { isBanned } from './auth.ts'
 import { onFeedback } from './resident.ts'
+import { serveRunTools } from './runMcp.ts'
 import { getAcpPreference, saveAcpPreference } from './acpAgentPreferences.ts'
 import { ACP_CATALOG_MAX, isAcpAgent, isAcpEffort, isAcpModel, type AcpAgent } from '../shared/acpAgent.ts'
 
@@ -192,36 +190,7 @@ export async function handleLocalAgentMcp(req: Request, res: Response) {
     res.status(403).json({ error: 'Local run unavailable' })
     return
   }
-  if (req.method !== 'POST') {
-    res.status(405).end()
-    return
-  }
-  const server = new Server({ name: 'doop', version: '1.0.0' }, { capabilities: { tools: {} } })
-  server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: run.request.tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: tool.input_schema,
-    })),
+  await serveRunTools(req, res, run.request.tools, async ({ name, input }) => ({
+    result: await localAgentRuns.execute(id, token, name, input),
   }))
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    const result = await localAgentRuns.execute(id, token, params.name, params.arguments ?? {})
-    const content: ContentBlock[] = []
-    if (typeof result.content === 'string') content.push({ type: 'text', text: result.content })
-    else
-      for (const block of result.content ?? []) {
-        if (block.type === 'text') content.push({ type: 'text', text: block.text })
-        else if (block.type === 'image' && block.source.type === 'base64') {
-          content.push({ type: 'image', data: block.source.data, mimeType: block.source.media_type })
-        }
-      }
-    return { content, isError: !!result.is_error }
-  })
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
-  res.on('close', () => {
-    void transport.close()
-    void server.close()
-  })
-  await server.connect(transport)
-  await transport.handleRequest(req, res, req.body)
 }

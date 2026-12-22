@@ -540,11 +540,26 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   the previous attempt's events, up to `DOOP_RUN_MAX_RESUMES` (default 2), then `failed`; this
   replaced failing running runs at boot. Outside-agent card claims live on `claimed_by` and
   survive a restart. `DOOP_AGENT_RUNNER=inline` (default) runs the resident in the web process;
-  `separate` with `bun run worker` (`server/worker.ts`, Postgres `LISTEN`/`NOTIFY` in
-  `server/runBridge.ts`) is not ready to switch on: the worker refuses resident work. `/healthz`
-  reports the runner. Tests: `runQueue.test.ts`, `runQueueMigration.test.ts`,
-  `runBridge.test.ts`, `residentResume.test.ts`, `externalClaims.test.ts`,
-  `externalClaimsHttp.test.ts`.
+  `separate` runs the model loop in `bun run worker` processes (next line). `/healthz` reports the
+  runner. Tests: `runQueue.test.ts`, `runQueueMigration.test.ts`, `runBridge.test.ts`,
+  `residentResume.test.ts`, `externalClaims.test.ts`, `externalClaimsHttp.test.ts`.
+- Agent workers (`server/worker.ts`, `server/agentWorker.ts`, `server/jobClient.ts`): with
+  `DOOP_AGENT_RUNNER=separate`, a worker claims runs with SQL and works them with the loop inline
+  mode uses (`server/agentLoop.ts`). It reaches the web process at `DOOP_WEB_URL` on
+  `/agent-jobs/<id>/…` (`server/jobHost.ts`; bodies in `server/jobContract.ts`, tools over MCP in
+  `server/runMcp.ts`). `agent_jobs` (migration 0091) keeps the hash of each run's access, the
+  state of its session and its last answer, so a restarted web process goes on with the run and a
+  tool call sent again is not made twice. A worker hears 200 once everything is stored:
+  `server/db/writeLog.ts` keeps what the database refused for a run, in order, and writes it again
+  (`server/db/failure.ts` tells a refusal that may pass from one that never will, `server/storable.ts`
+  makes text and JSON safe for Postgres). `server/runBridge.ts` and `server/workerLink.ts` tell the
+  workers of new work and of a Stop over Postgres `LISTEN`/`NOTIFY`. The contract is in
+  [runs.md, Modes](runs.md#modes). Tests, on real processes and one shared database
+  (`workerRig.ts`, `handWorker.ts`, `pgliteServer.ts`): `worker.test.ts`, `workerRestarts.test.ts`,
+  `workerRefused.test.ts`, `reviewQueue.test.ts`, `agentJobs.test.ts`, `agentJobWrites.test.ts`.
+  In one process: `agentLoop.test.ts`, `jobHost.test.ts`, `jobClient.test.ts`, `writeLog.test.ts`,
+  `storable.test.ts`. `DOOP_TEST_RUNNER=separate` runs the other HTTP tests on
+  that mode, but for those that write the embedded database or batch several cards in one run.
 - Automations (`shared/automations.ts`, `server/automations.ts`) support schedules and
   approval triggers scoped to one canvas. An approval trigger fires on the approved status
   category only (`approvalCategory` in `shared/frameStatuses.ts`), so a move to done does not

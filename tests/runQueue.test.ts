@@ -25,6 +25,7 @@ const { drizzle } = await import('drizzle-orm/pglite')
 const { migrate } = await import('drizzle-orm/pglite/migrator')
 const runs = await import('../server/runs.ts')
 const { queueDeps } = await import('../server/runQueue.ts')
+const { callWorkers, linkWorkers } = await import('../server/workerLink.ts')
 const { Runner, LEASE_MS, GAVE_UP_REASON, timeoutReason } = await import('../server/runner.ts')
 
 const pg = () => shared.pg!
@@ -377,5 +378,134 @@ describe('the cap and the clock (AC-4)', () => {
     expect(await row(id!)).toMatchObject({ state: 'failed', lease_owner: null })
     const errors = await runs.readEventsOfTypes(id!, ['error'])
     expect(errors.map((e) => e.type === 'error' && e.payload.reason)).toEqual([timeoutReason(80)])
+  })
+})
+
+describe('a claimed run nothing works', () => {
+  /** A worker's registry: it knows no run but through the database. */
+  const asWorker = async (count: number) => {
+    const ids = await queued(count)
+    runs._resetRuns()
+    return ids
+  }
+
+  it('goes back for later when its history cannot be read, and its canvas is free', async () => {
+    const [broken, next] = await asWorker(2)
+    const read = vi.spyOn(runs.runDeps, 'loadEventsOfTypes').mockRejectedValueOnce(new Error('Connection terminated'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const executed: string[] = []
+    const r = runner(
+      stub(async (job, self) => {
+        executed.push(job.run!.id)
+        await self.handBack(job.run!.id, clock + 3_600_000)
+      }),
+      { cap: 1 },
+    ).start()
+    await vi.waitFor(() => expect(executed).toEqual([next]))
+    await r.idle()
+    expect(r.stats()).toMatchObject({ held: 0, executing: 0 })
+    expect(await row(broken!)).toMatchObject({ state: 'queued', lease_owner: null, lease_until: clock + LEASE_MS })
+    /* a lease later, it is worked like any other */
+    clock += LEASE_MS + 1
+    await r.poke()
+    await vi.waitFor(() => expect(executed).toEqual([next, broken]))
+    await r.idle()
+    read.mockRestore()
+    error.mockRestore()
+  })
+
+  it('makes the runner leave the queue alone when what it needs does not answer', async () => {
+    const [first, second] = await asWorker(2)
+    const executed: string[] = []
+    const r = runner(
+      stub(async (job, self) => {
+        executed.push(job.run!.id)
+        if (executed.length === 1) self.rest(5_000)
+        await self.handBack(job.run!.id, clock + 3_600_000)
+      }),
+      { cap: 1 },
+    ).start()
+    await vi.waitFor(() => expect(executed).toEqual([first]))
+    await r.idle()
+    await r.poke()
+    expect(executed).toEqual([first])
+    clock += 5_000
+    await r.poke()
+    await vi.waitFor(() => expect(executed).toEqual([first, second]))
+    await r.idle()
+  })
+})
+
+describe('what workers add to the queue (docs/runs.md, Modes)', () => {
+  const claim = (owner: string, at = clock) =>
+    queueDeps.claimNext(owner, at + LEASE_MS, at, ['task'], { onePerCanvas: true })
+
+  it('gives workers racing for the queue one run each, never the same', async () => {
+    const ids = [...(await queued(1, 'a')), ...(await queued(1, 'b')), ...(await queued(1, 'c'))]
+    const taken = await Promise.all(Array.from({ length: 8 }, (_, i) => claim(`runner:${i}`)))
+    expect(taken.flatMap((run) => (run ? [run.id] : [])).sort()).toEqual([...ids].sort())
+  })
+
+  it('passes over a canvas another run of is leased, until it is let go', async () => {
+    const [first, second] = await queued(2, 'busy')
+    const [elsewhere] = await queued(1, 'free')
+    expect((await claim('runner:a'))?.id).toBe(first)
+    expect((await claim('runner:b'))?.id).toBe(elsewhere)
+    expect(await claim('runner:c')).toBeUndefined()
+    runs.moveRun(first!, 'stopped', { by: 'Ann' })
+    await runs.flushRuns()
+    await queueDeps.handBack(first!, 'runner:a')
+    expect((await claim('runner:c'))?.id).toBe(second)
+  })
+
+  it('takes a run back: free at once, for later, or left to be resumed', async () => {
+    const [id] = await queued(1)
+    await claim('runner:a')
+    await queueDeps.handBack(id!, 'runner:b') /* not its own to give */
+    expect((await row(id!)).lease_owner).toBe('runner:a')
+    await queueDeps.handBack(id!, 'runner:a', clock + 30_000)
+    expect(await claim('runner:b')).toBeUndefined()
+    expect((await claim('runner:b', clock + 30_000))?.id).toBe(id)
+
+    /* handed back for later, then something changed on the canvas */
+    await queueDeps.handBack(id!, 'runner:b', clock + 60_000)
+    await queueDeps.offerAgain('c1')
+    expect((await claim('runner:c'))?.id).toBe(id)
+
+    /* still at work: it keeps its owner with a lease that is over */
+    runs.moveRun(id!, 'running')
+    await runs.flushRuns()
+    await queueDeps.handBack(id!, 'runner:c', clock + 60_000)
+    expect(await row(id!)).toMatchObject({ lease_owner: 'runner:c', lease_until: 0 })
+    expect((await queueDeps.expired(clock, ['task'], false)).map((run) => run.id)).toEqual([id])
+  })
+
+  it('hands a live lease over, and renews none of a run that settled', async () => {
+    const [id] = await queued(1)
+    await claim('runner:worker')
+    const until = clock + LEASE_MS
+    expect(await queueDeps.handOver(id!, 'runner:other', 'runner:web', until, clock)).toBe(false)
+    expect(await queueDeps.handOver(id!, 'runner:worker', 'runner:web', until, clock)).toBe(true)
+    expect(await queueDeps.renew('runner:worker', [id!], until)).toEqual([])
+    expect(await queueDeps.renew('runner:web', [id!], until)).toEqual([id])
+    runs.moveRun(id!, 'stopped', { by: 'Ann' })
+    await runs.flushRuns()
+    expect(await queueDeps.renew('runner:web', [id!], until)).toEqual([])
+  })
+
+  it('calls them for a canvas with a run that waits, and for no other', async () => {
+    const [id] = await queued(1, 'waiting')
+    await claim('runner:a')
+    await queueDeps.handBack(id!, 'runner:a', clock + 60_000)
+    const notify = vi.fn(async () => {})
+    linkWorkers({ notify, listen: async () => {}, close: async () => {} })
+    const offered = vi.spyOn(queueDeps, 'offerAgain')
+    /* a desktop app comes online: every canvas its person can edit is asked for */
+    await Promise.all(['one', 'two', 'three', 'waiting'].map(callWorkers))
+    linkWorkers(undefined)
+    expect(offered.mock.calls).toEqual([['waiting']])
+    expect(notify).toHaveBeenCalledTimes(1)
+    offered.mockRestore()
+    expect((await claim('runner:b'))?.id).toBe(id)
   })
 })

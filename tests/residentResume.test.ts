@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentModel, AgentTurnRequest, AgentTurnResult } from '../server/agentModel.ts'
-import type { ServerMessage } from '../shared/types.ts'
-import type { RunEvent } from '../shared/runs.ts'
+import type { Actor, ServerMessage } from '../shared/types.ts'
+import type { Run, RunEvent } from '../shared/runs.ts'
 
 /**
  * The resident under the runner (docs/runs.md, The queue and Resume), with a
  * scripted model standing in for the provider: a card whose last attempt died
  * with its process goes back to the queue and the next attempt's first turn
- * is told what the dead one did; a run past its wall-clock budget ends failed
- * with the reason, its model call dropped.
+ * is told what the dead one did, and has its frames to show for the work; a
+ * run past its wall-clock budget ends failed with the reason, its model call
+ * dropped.
  */
 
 /* a short budget, read when the runner is built (server/residentRunner.ts) */
@@ -35,6 +36,8 @@ vi.mock('../server/agentModel.ts', async (importOriginal) => ({
 
 const actions = await import('../server/actions.ts')
 const runs = await import('../server/runs.ts')
+const runFrames = await import('../server/runFrames.ts')
+const runLifecycle = await import('../server/runLifecycle.ts')
 const { agentRunDeps } = await import('../server/agentRuns.ts')
 const { store } = await import('../server/store.ts')
 await import('../server/resident.ts')
@@ -70,6 +73,7 @@ const firstPrompt = (model: { run: ReturnType<typeof vi.fn> }) => {
 beforeEach(() => {
   broadcasts = []
   runs._resetRuns()
+  runFrames._resetRunFrames()
   const capture = (_canvasId: string, msg: ServerMessage) => void broadcasts.push(msg)
   actions.wire(capture, () => {})
   runs.wireRuns(capture)
@@ -151,6 +155,183 @@ describe('a card cut off by a restart', () => {
   })
 })
 
+describe('a card cut off once its work was drawn', () => {
+  const Ann = { name: 'Ann', userId: 'ann' }
+  const words =
+    (text: string): Turn =>
+    () => ({ content: text ? [{ type: 'text', text }] : [], stop_reason: 'end_turn', usage: USAGE })
+  /** The run of a card nobody can take yet. */
+  const waiting = async (title: string) => {
+    mocks.pickModel.mockResolvedValue(undefined)
+    const run = runs.runForTask(actions.addQueuedCard(canvasId, title, 'Ann', undefined, [], 'ann')!.id)!
+    await agentRunner.idle()
+    return run
+  }
+  let processes = 0
+  /** What a process did on the canvas's card before it died. */
+  const diedAfter = async (run: Run, work: (actor: Actor) => void = () => {}) => {
+    const runId = `dead-${++processes}`
+    expect(actions.takeQueuedCardsFor(canvasId, 'Diazo')).toHaveLength(1)
+    await runFrames.loadRunFrames([run.id])
+    runFrames.openExecution(runId, [run.id])
+    /* the model took a moment */
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    work({ name: 'Diazo', kind: 'agent', color: '#000', runId })
+    runFrames.closeExecution(runId)
+  }
+  const drawHero = (run: Run) => (actor: Actor) => {
+    actions.updateFrame(frameId, { html: page('Bonjour') }, actor)
+    runs.touchFrame(run.id, frameId, { name: 'Hero' })
+  }
+  const page = (title: string, head = '') =>
+    `<!doctype html><html><head>${head}</head><body><h1>${title}</h1></body></html>`
+  const resume = (run: Run) => expect(residentExecutor.resume(run.id, RESUME_REASON)).toBe(true)
+  const endOf = (run: Run) =>
+    vi.waitFor(
+      () => {
+        const { state } = runs.getRun(run.id)!
+        expect(['queued', 'running']).not.toContain(state)
+        return state
+      },
+      { timeout: 5_000 },
+    )
+
+  it('goes to its review on the next attempt’s words, which nobody asks to draw it again', async () => {
+    const run = await waiting('Say Bonjour on the hero')
+    await diedAfter(run, drawHero(run))
+    /* the second one died before it did anything */
+    resume(run)
+    await diedAfter(run)
+    const model = scripted([words('The hero says Bonjour.')])
+    mocks.pickModel.mockResolvedValue(model)
+    resume(run)
+    expect(await endOf(run)).toBe('needs_review')
+    expect(runs.getRun(run.id)?.attempt).toBe(3)
+    expect(model.run).toHaveBeenCalledTimes(1)
+    expect(eventsOf(run.id).some((e) => e.type === 'question')).toBe(false)
+  })
+
+  it('has its frame to show also when the process died before it said that it touched it', async () => {
+    const run = await waiting('Say Bonjour on the hero')
+    await diedAfter(run, (actor) => void actions.updateFrame(frameId, { html: page('Bonjour') }, actor))
+    mocks.pickModel.mockResolvedValue(scripted([words('The hero says Bonjour.')]))
+    resume(run)
+    expect(await endOf(run)).toBe('needs_review')
+  })
+
+  /** Runs that have nothing to show: how each one gets to its next attempt,
+   *  `ready` being when a model can take it. */
+  const undrawn: [string, (ready: () => void) => Promise<Run>][] = [
+    [
+      'a first attempt',
+      async (ready) => {
+        ready()
+        return runs.runForTask(actions.addQueuedCard(canvasId, 'Say Bonjour', 'Ann', undefined, [], 'ann')!.id)!
+      },
+    ],
+    [
+      'one after an attempt that drew nothing',
+      async (ready) => {
+        const run = await waiting('Say Bonjour')
+        await diedAfter(run)
+        ready()
+        resume(run)
+        return run
+      },
+    ],
+    [
+      'one after an attempt that only imported a page',
+      async (ready) => {
+        const run = await waiting('Redesign https://example.com')
+        await diedAfter(run, (actor) => {
+          const source = `<meta name="doop-import-source" content="${encodeURIComponent('https://example.com/')}">`
+          const frame = actions.createFrame(canvasId, { name: 'Example', html: page('Example', source) }, actor)!
+          runs.touchFrame(run.id, frame.id, { created: true })
+        })
+        ready()
+        resume(run)
+        return run
+      },
+    ],
+    [
+      'one after an attempt whose frame was deleted since',
+      async (ready) => {
+        const run = await waiting('Say Bonjour')
+        await diedAfter(run, drawHero(run))
+        /* its record is still there: the process died before it could drop it */
+        store.deleteFrame(frameId)
+        ready()
+        resume(run)
+        return run
+      },
+    ],
+    [
+      'one that carries on after an answer',
+      async (ready) => {
+        const run = await waiting('Say Bonjour')
+        await diedAfter(run, drawHero(run))
+        askAnn(run)
+        ready()
+        expect(actions.answerRun(run.id, { text: 'In blue' }, Ann)).toBeDefined()
+        return run
+      },
+    ],
+    [
+      'one cut off after that answer',
+      async (ready) => {
+        const run = await waiting('Say Bonjour')
+        await diedAfter(run, drawHero(run))
+        askAnn(run)
+        actions.answerRun(run.id, { text: 'In blue' }, Ann)
+        await agentRunner.idle()
+        await diedAfter(run)
+        ready()
+        resume(run)
+        return run
+      },
+    ],
+    [
+      'a retry',
+      async (ready) => {
+        const run = await waiting('Say Bonjour')
+        await diedAfter(run, drawHero(run))
+        actions.failCard(canvasId, run.taskId!, 'It broke.')
+        ready()
+        actions.retryCard(canvasId, run.taskId!, 'Ann')
+        return run
+      },
+    ],
+  ]
+  const askAnn = (run: Run) => {
+    runLifecycle.agentAsked([run.id], { type: 'question', payload: { text: 'Which colour?' } })
+    actions.awaitCardAnswer(canvasId, run.taskId!, 'Diazo')
+    expect(runs.getRun(run.id)?.state).toBe('needs_input')
+  }
+
+  it.each(undrawn)('is not %s: that one is still asked for the change', async (_what, start) => {
+    const model = scripted([words('It is all there.'), words('Nothing to add.')])
+    const run = await start(() => mocks.pickModel.mockResolvedValue(model))
+    expect(await endOf(run)).toBe('needs_input')
+    expect(model.run).toHaveBeenCalledTimes(2)
+    const [second] = model.run.mock.calls[1] as [AgentTurnRequest]
+    expect(JSON.stringify(second.messages)).toContain('Make the requested change now')
+  })
+
+  it.each([
+    ['Which page?', 'needs_input'],
+    ['', 'failed'],
+  ])('keeps its end beside a card that has nothing to show (said: “%s”)', async (said, end) => {
+    const drawn = await waiting('Say Bonjour on the hero')
+    await diedAfter(drawn, drawHero(drawn))
+    const other = await waiting('Draw something')
+    mocks.pickModel.mockResolvedValue(scripted([words(said), words(said)]))
+    resume(drawn)
+    expect(await endOf(other)).toBe(end)
+    expect(await endOf(drawn)).toBe('needs_review')
+    expect(eventsOf(drawn.id).some((e) => e.type === 'question' || e.type === 'error')).toBe(false)
+  })
+})
+
 describe('a run past its wall-clock budget', () => {
   it('ends failed with the reason, and its model call is dropped', async () => {
     let started!: () => void
@@ -178,5 +359,23 @@ describe('a run past its wall-clock budget', () => {
     expect(actions.getTasks(canvasId).find((t) => t.id === card.id)?.failureReason).toBe(reason)
     await agentRunner.idle()
     expect(agentRunner.heldRuns()).not.toContain(run.id)
+  })
+
+  it('fails the comment it was on with it, and Retry works', async () => {
+    const model = scripted([
+      (req) =>
+        new Promise((_, reject) => {
+          req.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }),
+      () => ({ content: [{ type: 'text', text: 'It is short enough.' }], stop_reason: 'end_turn', usage: USAGE }),
+    ])
+    mocks.pickModel.mockResolvedValue(model)
+    const spot = { selector: 'h1', snippet: '<h1>Hello</h1>', text: '@diazo shorten the title' }
+    const comment = (await actions.addElementComment(frameId, spot, 'Ann', 'ann'))!
+    await vi.waitFor(() => expect(actions.findComment(comment.id)?.failedAt).toBeTruthy(), { timeout: 5_000 })
+    expect(actions.findComment(comment.id)?.failureReason).toBe(timeoutReason(1500))
+    expect(actions.findComment(comment.id)?.resolvedAt).toBeUndefined()
+    actions.retryComment(comment.id, 'Ann')
+    await vi.waitFor(() => expect(actions.findComment(comment.id)?.resolvedAt).toBeTruthy(), { timeout: 5_000 })
   })
 })

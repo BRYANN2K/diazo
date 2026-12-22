@@ -3,10 +3,11 @@ import type { Actor, AgentTask, ChatMessage } from '../shared/types.ts'
 import { framePageId } from '../shared/pages.ts'
 import { canEditCanvas } from './access.ts'
 import * as actions from './actions.ts'
-import { postAgentChat } from './agentChat.ts'
+import { postAgentChat, postLastLine } from './agentChat.ts'
 import { contextPage } from './askContext.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as runs from './runs.ts'
+import { cutText } from './storable.ts'
 import { store } from './store.ts'
 import type { FramePlacement } from './tools/placement.ts'
 
@@ -15,6 +16,9 @@ import type { FramePlacement } from './tools/placement.ts'
  * ask the agent took on as design work. The loop is the same for both; they
  * differ in where a question and the closing words go, and in what settles.
  */
+
+/** How much of its words a card or an ask is called by. */
+const LABEL_CHARS = 80
 
 export type QuestionAsk = Extract<RunAsk, { type: 'question' }>
 
@@ -42,7 +46,7 @@ export function cardJob(canvasId: string, card: AgentTask, actor: Actor): Design
   return {
     id: card.id,
     runId,
-    label: `the card “${card.status.slice(0, 80)}”`,
+    label: `the card “${cutText(card.status, LABEL_CHARS)}”`,
     text: card.status,
     over: () => Boolean(card.failedAt || card.endedAt),
     ask: (question) => runLifecycle.agentAsked([runId], question),
@@ -54,14 +58,14 @@ export function cardJob(canvasId: string, card: AgentTask, actor: Actor): Design
 }
 
 /** An ask is answered in its thread: the question, the closing words and the
- *  reason it failed are all lines of the agent there. */
-export function askJob(ask: ChatMessage, actor: Actor): DesignJob {
+ *  reason it failed are all lines of the agent there (`revived`: postLastLine). */
+export function askJob(ask: ChatMessage, actor: Actor, revived = false): DesignJob {
   const { canvasId } = ask
   const runId = runLifecycle.chatRun(ask).id
   return {
     id: ask.id,
     runId,
-    label: `the ask “${ask.text.slice(0, 80)}”`,
+    label: `the ask “${cutText(ask.text, LABEL_CHARS)}”`,
     text: [ask.text, ask.design?.brief ?? ''].join('\n'),
     over: () => Boolean(ask.failedAt || ask.answeredAt),
     ask: (question) => {
@@ -73,11 +77,11 @@ export function askJob(ask: ChatMessage, actor: Actor): DesignJob {
     },
     wait: () => void actions.awaitChatAnswer(ask.id),
     done: (summary) => {
-      if (summary) postAgentChat(canvasId, actor, ask, summary)
+      if (summary) postLastLine(canvasId, actor, ask, summary, revived)
       actions.answerChatAsk(ask.id)
     },
     fail: (reason) => {
-      postAgentChat(canvasId, actor, ask, reason)
+      postLastLine(canvasId, actor, ask, reason, revived)
       actions.failChatAsk(ask.id, reason)
     },
   }

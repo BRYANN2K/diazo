@@ -1,26 +1,17 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { pglite } from './db/index.ts'
 import { env } from './env.ts'
-import * as runs from './runs.ts'
 import type { Runner } from './runner.ts'
 
 /**
- * Separate mode's link between the worker and the web process, over Postgres
- * LISTEN/NOTIFY (docs/runs.md, Modes). Inline mode needs none of it.
+ * Separate mode's link between the web process and its workers, over Postgres
+ * LISTEN/NOTIFY (docs/runs.md, Modes): stop a run that is over, or look at the
+ * queue because work is waiting. Inline mode needs none of it.
  *
- * - `doop_run_events`, worker to web: a run's row or one of its events has
- *   landed in the database; the payload is the run id. The web process reads
- *   the row and every event after the last one it holds, and hands them to
- *   the canvas room (runs.mirrorRun). A burst of notifications, a lost one or
- *   a late one never leaves a gap or a duplicate: the read always starts
- *   after what the room was last sent.
- * - `doop_run_control`, web to worker: stop a run a person stopped, or wake
- *   the worker because work is waiting.
- *
- * NOTIFY carries at most 8000 bytes, so it carries ids, never events.
+ * It only saves time: a message that is lost costs a worker the wait until its
+ * next look at the queue, or its next request, which is refused.
  */
 
-export const RUN_EVENTS = 'doop_run_events'
 export const RUN_CONTROL = 'doop_run_control'
 
 /** One LISTEN/NOTIFY connection. */
@@ -48,11 +39,6 @@ const report = (what: string) => (err: unknown) => console.error(`[run-bridge] c
 
 /* ---- the worker's side ---- */
 
-/** Tell the web process of every run write that lands here, in order. */
-export function publishRunWrites(channel: Channel): () => void {
-  return runs.onRunWritten((runId) => void channel.notify(RUN_EVENTS, runId).catch(report('notify a run write')))
-}
-
 /** Hear the web process: a Stop reaches the runner holding the run, a wake
  *  makes a claiming runner look at the queue now. */
 export async function followControl(channel: Channel, runner: Runner): Promise<void> {
@@ -76,36 +62,6 @@ export function requestWake(channel: Channel): Promise<void> {
   return channel.notify(RUN_CONTROL, JSON.stringify({ type: 'wake' } satisfies ControlMessage))
 }
 
-/**
- * Follow the runs the worker writes: each notification pulls the run's row
- * and the events after the last one held, one pull per run at a time.
- * Returns `pull`, to catch up on a run by hand (after a reconnect).
- */
-export async function followRemoteRuns(channel: Channel): Promise<(runId: string) => Promise<void>> {
-  const pulls = new Map<string, Promise<void>>()
-  const pull = (runId: string): Promise<void> => {
-    const next = (pulls.get(runId) ?? Promise.resolve()).then(async () => {
-      const run = await runs.runDeps.loadRun(runId)
-      if (!run) return
-      let after = runs.heldSeq(runId)
-      for (;;) {
-        const events = await runs.runDeps.loadEvents(runId, after, runs.SEQ_MAX, runs.RUN_PAGE_MAX)
-        runs.mirrorRun(run, events)
-        if (events.length < runs.RUN_PAGE_MAX) break
-        after = events.at(-1)!.seq
-      }
-    })
-    const settled = next.catch(report(`follow run ${runId}`))
-    pulls.set(runId, settled)
-    void settled.then(() => {
-      if (pulls.get(runId) === settled) pulls.delete(runId)
-    })
-    return settled
-  }
-  await channel.listen(RUN_EVENTS, (runId) => void pull(runId))
-  return pull
-}
-
 /* ---- connections ---- */
 
 /** A channel on a node-postgres connection of its own (LISTEN holds it). A
@@ -122,14 +78,21 @@ export async function pgChannel(url: string, onReconnect: () => void = () => {})
     })
     client.on('error', (err) => {
       console.error('[run-bridge] the LISTEN connection failed; opening it again', err)
-      if (closed) return
-      client = new Client({ connectionString: url })
-      setTimeout(() => {
-        connect().then(onReconnect).catch(report('reopen the LISTEN connection'))
-      }, 1_000).unref()
+      if (!closed) reopen()
     })
     await client.connect()
     for (const channel of handlers.keys()) await client.query(`LISTEN ${channel}`)
+  }
+  /** Until it is open again: Postgres may be down for longer than one try. */
+  const reopen = () => {
+    setTimeout(() => {
+      if (closed) return
+      client = new Client({ connectionString: url })
+      connect().then(onReconnect, (err: unknown) => {
+        report('reopen the LISTEN connection')(err)
+        reopen()
+      })
+    }, 1_000).unref()
   }
   await connect()
   return {
