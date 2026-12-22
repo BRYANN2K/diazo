@@ -17,6 +17,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - In that conversation, everyone on the canvas follows the agent live: where it stands and for how
   long, its steps, its words as they come. You answer its question, approve or change its plan, and
   keep or revert its frames in the same place. Stop and Retry are on its line.
+- The agent remembers a long conversation. Past 200 lines on a canvas, or 100 after a restart, it
+  answered without knowing what was said before, and a reply to its question started another request.
 - The canvas stays in view behind Ask, and new frames land beside it. New thread starts another
   conversation, with the recent ones listed under it. The agents' tasks, their activity, Memory,
   the usage and the comments open in the same sheet, from "…".
