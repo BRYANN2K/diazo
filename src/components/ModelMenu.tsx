@@ -38,6 +38,7 @@ import {
   META,
   ModelRow,
   moveFocus,
+  QUIET,
   ROW,
   rowsOf,
 } from './ModelRows'
@@ -469,19 +470,14 @@ function Providers({
             <span title={name} className="min-w-0 flex-1 truncate">
               {name}
             </span>
-            <span className={cn(META, 'flex-none', offline && 'text-caution-ink')}>
+            <span className={cn(META, 'flex-none', offline ? 'text-caution-ink' : QUIET)}>
               {offline ? t('modelMenu.offline') : count}
             </span>
             <ChevronRightIcon size={14} className="flex-none text-ink-3" />
           </Pressable>
         )
         return (
-          <div
-            key={provider}
-            data-row=""
-            data-provider={provider}
-            className={cn(ROW, isOpen && 'bg-fill-2 hover:bg-fill-2')}
-          >
+          <div key={provider} data-row="" data-provider={provider} data-on={isOpen || undefined} className={ROW}>
             {models ? (
               <Popover open={isOpen} onOpenChange={(next) => onOpen(next ? provider : undefined)}>
                 <PopoverTrigger asChild>{row}</PopoverTrigger>

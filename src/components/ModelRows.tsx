@@ -50,9 +50,9 @@ export function moveFocus(event: KeyboardEvent<HTMLElement>): boolean {
 
 /* ---- the lines ---- */
 
-/** A line: 30px, and it fills under the pointer or the keyboard. */
+/** A line: 30px. It fills under the pointer or the keyboard, and stays filled while it has `data-on`. */
 export const ROW =
-  'relative flex w-full items-stretch rounded-row transition-colors duration-fast hover:bg-fill hover:duration-instant has-focus-visible:bg-fill'
+  'group/row relative flex w-full items-stretch rounded-row transition-colors duration-fast hover:bg-fill hover:duration-instant has-focus-visible:bg-fill data-on:bg-fill-2'
 /* the line fills, its control wears the ring */
 const CELL =
   'rounded-row focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal'
@@ -61,7 +61,10 @@ export const MAIN = `${CELL} flex min-h-7.5 min-w-0 flex-1 items-center gap-2 py
 /** The star's column, which every name in the menu starts after. */
 export const GLYPH = 'grid w-8.25 flex-none place-items-center text-ink-3 pointer-coarse:w-10'
 /** What a line says at its end, clear of the column of its check or chevron. */
-export const META = 'mr-2 text-meta text-ink-3'
+export const META = 'mr-2 text-meta'
+/** The grey of a line's small text. One step up once the line fills, or it would drop under 4.5:1. */
+export const QUIET =
+  'text-ink-3 group-hover/row:text-ink-2 group-has-focus-visible/row:text-ink-2 group-data-on/row:text-ink-2'
 
 export function MenuCaption({ id, children }: { id?: string; children: ReactNode }) {
   return (
@@ -156,7 +159,7 @@ export function ModelRow({
   const t = useT()
   const problemId = useId()
   return (
-    <div data-row="" data-picked={picked} className={cn(ROW, picked && 'bg-fill-2 hover:bg-fill-2')}>
+    <div data-row="" data-picked={picked} data-on={picked || undefined} className={ROW}>
       {onStar ? (
         <Pressable
           focus="none"
@@ -192,13 +195,13 @@ export function ModelRow({
             {name}
           </span>
           {problem && (
-            <span id={problemId} className="text-meta text-ink-3">
+            <span id={problemId} className={cn('text-meta', QUIET)}>
               {problem}
             </span>
           )}
         </span>
         {meta && (
-          <span title={meta} className={cn(META, 'ml-auto min-w-0 truncate')}>
+          <span title={meta} className={cn(META, QUIET, 'ml-auto min-w-0 truncate')}>
             {meta}
           </span>
         )}
@@ -230,7 +233,7 @@ export function MenuButtonRow({
         )}
         <span className="min-w-0 flex-1 truncate">{children}</span>
         {/* no check nor chevron here: it ends where theirs would start */}
-        {meta && <span className={cn(META, 'mr-7.5 flex-none')}>{meta}</span>}
+        {meta && <span className={cn(META, QUIET, 'mr-7.5 flex-none')}>{meta}</span>}
       </Pressable>
     </div>
   )
