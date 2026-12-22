@@ -33,6 +33,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   the pages open from its foot, and "/" searches it. The Inspector sets a frame to a desktop,
   tablet or phone width in one click, shows the design's fill and padding, and keeps exports,
   History, Rotate and Delete behind "…".
+- Fix the getting-started card, which could cover the pages of the Layers panel, and the bar in a
+  narrow window. It now waits while Layers is open.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with
