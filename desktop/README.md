@@ -245,11 +245,14 @@ an API key. Claude's own login and usage limits determine account access.
   as `outdated` in the status, refused by sign-in and runs, and the row says to update or remove it
   instead of offering a sign-in. Raise the floor together with the flags `run_cli` passes.
 - The local-provider preference, model choice and reasoning effort are account-wide. The model
-  menu is the CLI's aliases (`fable`, `opus`, `sonnet`, `haiku`, or Claude Code's own default),
-  which `claude --model` resolves to the newest model the installed CLI knows, so a new release
-  needs no desktop update; a full `claude-*` id can be pinned instead, and ids saved before the
-  aliases keep running as pinned ids. The shell checks the same shape rule (`valid_model` in
-  `claude.rs`) before the value becomes an argument, and passes `--effort` only when one is set.
+  menu is what the installed Claude Code lists, by name and version, so a new release needs no
+  desktop update: `claude_status` asks it with an `initialize` request on its stream-json input
+  (`ask_models` in `claude.rs`: no prompt, so nothing is spent), at most every 10 minutes, or when
+  **Refresh** is pressed. The answer also names the account; the shell passes on the models only. A
+  model it does not list can be typed by its full `claude-*` id. The short names of earlier versions
+  (`fable`, `opus`, `sonnet`, `haiku`, `default`) keep running. The shell checks the same shape rule
+  (`valid_model` in `claude.rs`) before the value becomes an argument, and passes `--effort` only
+  when one is set.
   Shells from before the aliases refuse them with "Invalid model", which the server turns into an
   update prompt.
   Device consent remains local. A connected ChatGPT/OpenAI account
