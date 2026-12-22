@@ -1,4 +1,3 @@
-import { cn } from '@/lib/utils'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LibraryDetail, LibrarySearchHit, LibrarySearchResult, ThumbProgress } from '../../shared/library'
 import { api } from '../lib/api'
@@ -18,7 +17,6 @@ import { LibraryFacets } from '../components/library/LibraryFacets'
 import { LibraryGrid } from '../components/library/LibraryGrid'
 import { LibraryItemTile } from '../components/library/LibraryItemTile'
 import { LibraryItemView } from '../components/library/LibraryItemView'
-import { LIBRARY_SHEET } from '../components/library/sheet'
 import { UseItemButton, type GalleryOrigin } from '../components/library/UseItemButton'
 import { Button } from '../components/ui/button'
 import { MenuButton } from '../components/ui/menu-button'
@@ -317,7 +315,10 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
           </div>
           {panel && detail && (
             <Sheet open onOpenChange={(open) => !open && setPanel(null)}>
-              <SheetContent side="right" className={cn(LIBRARY_SHEET, 'data-[side=right]:w-[min(1100px,100vw)]')}>
+              <SheetContent
+                side="right"
+                className="w-[min(1100px,100vw)] overflow-y-auto p-4 max-sm:rounded-none sm:max-w-none sm:p-5"
+              >
                 <SheetTitle className="pr-10">
                   {panel === 'settings' ? t('library.settings') : t('library.inbox')}
                 </SheetTitle>

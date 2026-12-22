@@ -15,7 +15,6 @@ import { Skeleton } from '../ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { FlowingMeta } from '../FlowingMeta'
 import { ItemDetails, ItemFindings } from './ItemDetails'
-import { LIBRARY_SHEET } from './sheet'
 import { copyItemId, MAX_LIVE_VARIANTS, VariantCard } from './VariantCard'
 
 const VARIANT_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-3'
@@ -218,7 +217,10 @@ export function LibraryItemView({
   if (!onClose) return <div data-testid="library-item-view">{body}</div>
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className={cn(LIBRARY_SHEET, 'data-[side=right]:w-[min(960px,100vw)]')}>
+      <SheetContent
+        side="right"
+        className="w-[min(960px,100vw)] overflow-y-auto p-4 max-sm:rounded-none sm:max-w-none sm:p-5"
+      >
         <div data-testid="library-item-view">{body}</div>
       </SheetContent>
     </Sheet>

@@ -62,6 +62,7 @@ export const panels = {
   skillSaveFailed: 'Could not save the skill',
   skillDeleteTitle: 'Delete /{name}?',
   skillDeleteDescription: 'Agents stop loading it. An ask that names it gets nothing.',
+  skillDeleteConfirm: 'Delete skill',
   memoryRules: 'Rules',
   memoryDecisions: 'Decisions',
   memoryIntroReferences:
@@ -91,7 +92,7 @@ export const panels = {
   tokensNew: 'New token',
   tokensRenameThemeItem: 'Rename',
   tokensDeleteTheme: 'Delete theme',
-  tokensThemeInvalidShort: 'a lowercase slug, not default',
+  tokensThemeInvalid: 'Use lowercase letters, digits and dashes, and not “default”.',
   tokensThemesTitle: 'Themes',
   tokensTitle: 'Tokens',
   tokensTheme: 'Theme',

@@ -130,9 +130,9 @@ export function AgentKeys() {
             <Note tone="success" className="block py-px">
               {t('agentKeys.copyNow')}
             </Note>
-            <CodeBlock className="mt-2 shadow-ring" text={minted.secret} />
+            <CodeBlock className="mt-2" text={minted.secret} />
             <p className="mt-3 mb-1.5 text-caption text-ink-2">{t('agentKeys.headlessConfigLabel')}</p>
-            <CodeBlock className="shadow-ring" text={headlessConfig(minted.secret)} />
+            <CodeBlock text={headlessConfig(minted.secret)} />
           </div>
         </CardRow>
       )}

@@ -41,6 +41,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   and its items, the search results, Account, sign-in, agent keys and Memory. When something does
   not load or save, the panel now says so, often with "Try again"; it used to look empty, or to say
   nothing. Long names no longer run out of their panel.
+- So do the dialogs: tokens, skills, connected agents, deleting your account, and the four of a
+  library (add to it, turn a canvas into one, organise it with AI, start a new one). Every error has
+  the same look, and says what happened or what is expected instead of a raw answer or "Invalid".
+- On a phone: a message shows over an open panel instead of under it, the open tab of Settings is
+  in view, token fields have room, and the categories of a library no longer run off the screen.
+- Fix "Organise with AI", whose Unclassified tab could open empty.
 - Pages can be filtered and renamed on a phone: what you typed went to the canvas tools. On a
   computer, Rename in a page's menu now opens the name ready to type.
 - The name of a hidden layer stays readable.

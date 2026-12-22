@@ -37,7 +37,7 @@ import {
   NewWindowIcon,
   PlusIcon,
   ReloadIcon,
-  SquareDashedIcon,
+  ScissorsIcon,
   TrashIcon,
   WebIcon,
 } from './ui/icons'
@@ -182,7 +182,7 @@ export function FrameContextMenu({
         {!readOnly && (
           <>
             <ContextMenuRow
-              icon={<SquareDashedIcon />}
+              icon={<ScissorsIcon />}
               label={many ? t('stage.cutFrames', { count: groupSize }) : t('common.cut')}
               keys={`${MOD_KEY}X`}
               blocked={locked}

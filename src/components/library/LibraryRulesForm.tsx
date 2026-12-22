@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { LibraryPreview } from '../../../shared/library'
 import { parseLibraryRules, type LibraryRules } from '../../../shared/libraryRules'
 import { api } from '../../lib/api'
-import { useT } from '../../lib/i18n'
+import { type PlainMessageKey, useT } from '../../lib/i18n'
 import { FailureLine } from '../FailureLine'
 import { Button } from '../ui/button'
 import { CardHeader, CardRow, CardTitle, SettingsCard } from '../ui/card'
-import { InfoIcon } from '../ui/icons'
 import { Input } from '../ui/input'
+import { Note } from '../ui/note'
 import { Segmented, SegmentedItem } from '../ui/segmented'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { Switch } from '../ui/switch'
@@ -16,8 +16,18 @@ import { Textarea } from '../ui/textarea'
 /** How long an edit settles before its effect is previewed. */
 export const PREVIEW_DEBOUNCE_MS = 400
 
-/** Where the parser reports a wrong entry of "Read from". */
-const CATEGORISE_PATHS = ['categorise.by.0', 'categorise.by.1', 'categorise.by.2', 'categorise.by.3']
+/** What a rule takes, said under its field when the parser refuses it: the
+ *  parser's own words ("Invalid") do not tell a person what to type. */
+const EXPECTED: Record<string, PlainMessageKey> = {
+  'ids.defaultKind': 'library.rulesExpectKind',
+  'detect.ignore': 'library.rulesExpectPatterns',
+  'detect.section': 'library.rulesExpectShort',
+  'detect.variants': 'library.rulesExpectShort',
+  'categorise.by': 'library.rulesExpectBy',
+  'categorise.fallback': 'library.rulesExpectName',
+  'lint.minScore': 'library.rulesExpectScore',
+  'search.synonyms': 'library.rulesExpectSynonyms',
+}
 
 const list = (text: string) =>
   text
@@ -66,7 +76,9 @@ export function LibraryRulesForm({
 
   const candidate = useMemo(() => ({ ...rules, search: { synonyms: parseSynonyms(synonyms) } }), [rules, synonyms])
   const parsed = parseLibraryRules(candidate)
-  const errors = parsed.ok ? new Map<string, string>() : new Map(parsed.errors.map((e) => [e.path, e.message]))
+  /** whether the parser refuses this rule, or an entry of it */
+  const refused = (path: string) =>
+    !parsed.ok && parsed.errors.some((e) => e.path === path || e.path.startsWith(`${path}.`))
 
   /* the rules as saved, once: what an edit is compared against */
   useEffect(() => {
@@ -121,15 +133,14 @@ export function LibraryRulesForm({
     }
   }
 
-  const error = (path: string): ReactNode =>
-    errors.has(path) ? (
-      <span data-error-for={path} role="alert" className="flex min-w-0 items-start gap-1.5 text-caption text-danger">
-        <InfoIcon size="rail" className="mt-px flex-none" />
-        <span className="min-w-0 break-words">{errors.get(path)}</span>
-      </span>
+  const error = (path: string, expected = EXPECTED[path]): ReactNode =>
+    expected && refused(path) ? (
+      <Note tone="error" data-error-for={path}>
+        {t(expected)}
+      </Note>
     ) : null
   /** the red line a field takes while its rule is wrong */
-  const invalid = (...paths: string[]) => paths.some((path) => errors.has(path)) || undefined
+  const invalid = (path: string) => refused(path) || undefined
 
   const v = rules.detect.variants
   return (
@@ -199,17 +210,21 @@ export function LibraryRulesForm({
               <Input
                 variant="well"
                 aria-label={t('library.rulesIgnore')}
+                aria-invalid={invalid('detect.ignore')}
                 value={rules.detect.ignore.join(', ')}
                 onChange={(e) => set((r) => ({ ...r, detect: { ...r.detect, ignore: list(e.target.value) } }))}
               />
             }
-          />
+          >
+            {error('detect.ignore')}
+          </CardRow>
           <CardRow
             label={t('library.rulesSection')}
             control={
               <Input
                 variant="well"
                 aria-label={t('library.rulesSection')}
+                aria-invalid={invalid('detect.section')}
                 value={rules.detect.section ?? ''}
                 onChange={(e) =>
                   set((r) => ({
@@ -219,7 +234,9 @@ export function LibraryRulesForm({
                 }
               />
             }
-          />
+          >
+            {error('detect.section')}
+          </CardRow>
           <CardRow
             label={t('library.rulesVariants')}
             control={
@@ -265,7 +282,7 @@ export function LibraryRulesForm({
                   />
                 }
               >
-                {error(`detect.variants.${key}`)}
+                {error(`detect.variants.${key}`, EXPECTED['detect.variants'])}
               </CardRow>
             ))}
         </SettingsCard>
@@ -280,7 +297,7 @@ export function LibraryRulesForm({
               <Input
                 variant="well"
                 aria-label={t('library.rulesCategoriseBy')}
-                aria-invalid={invalid(...CATEGORISE_PATHS)}
+                aria-invalid={invalid('categorise.by')}
                 value={rules.categorise.by.join(', ')}
                 onChange={(e) =>
                   set((r) => ({
@@ -291,7 +308,7 @@ export function LibraryRulesForm({
               />
             }
           >
-            {CATEGORISE_PATHS.map(error).find(Boolean)}
+            {error('categorise.by')}
           </CardRow>
           <CardRow
             label={t('library.rulesFallback')}
@@ -401,6 +418,7 @@ export function LibraryRulesForm({
               <Textarea
                 variant="well"
                 aria-label={t('library.rulesSynonyms')}
+                aria-invalid={invalid('search.synonyms')}
                 value={synonyms}
                 onChange={(e) => {
                   setOutcome(null)
@@ -408,7 +426,9 @@ export function LibraryRulesForm({
                 }}
               />
             }
-          />
+          >
+            {error('search.synonyms')}
+          </CardRow>
         </SettingsCard>
       </div>
       <aside
@@ -436,9 +456,9 @@ export function LibraryRulesForm({
           {t('library.save')}
         </Button>
         {outcome === 'saved' && (
-          <span role="status" className="text-caption text-ok">
+          <Note tone="success" role="status">
             {t('library.rulesSaved')}
-          </span>
+          </Note>
         )}
         {outcome === 'failed' && <FailureLine>{t('library.rulesSaveFailed')}</FailureLine>}
       </div>

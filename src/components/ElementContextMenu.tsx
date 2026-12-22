@@ -30,7 +30,7 @@ import {
   LockIcon,
   LockOpenIcon,
   PlusIcon,
-  SquareDashedIcon,
+  ScissorsIcon,
   TargetIcon,
   TrashIcon,
   UndoStepIcon,
@@ -126,7 +126,7 @@ function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementI
         }}
       />
       <ContextMenuRow
-        icon={<SquareDashedIcon />}
+        icon={<ScissorsIcon />}
         label={t('common.cut')}
         keys={`${MOD_KEY}X`}
         blocked={(!canEdit && t('canvas.readOnlyViewBanner')) || missing || elementLocked}
