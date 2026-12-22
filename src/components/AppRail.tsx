@@ -22,16 +22,17 @@ import { DropdownMenuCaption, DropdownMenuItem, DropdownMenuSeparator } from './
 import {
   BlocksIcon,
   CirclePlusIcon,
+  CompassIcon,
   CreditCardIcon,
   GearIcon,
   GridIcon,
   HomeIcon,
   LibraryIcon,
+  RailSettingsIcon,
   SearchIcon,
   TextIcon,
   UsersIcon,
-  WebIcon,
-  WorkflowIcon,
+  ZapIcon,
 } from './ui/icons'
 
 /**
@@ -230,48 +231,48 @@ export function AppRail({
     onWorkspacePane && active?.startsWith('ws:') ? spaces.find((w) => `ws:${w.id}` === active) : undefined
 
   const paneRows = {
-    members: { label: t('rail.workspacePeople'), icon: <UsersIcon size={18} /> },
-    fonts: { label: t('rail.workspaceFonts'), icon: <TextIcon size={18} /> },
-    billing: { label: t('rail.workspaceBilling'), icon: <CreditCardIcon size={18} /> },
-    general: { label: t('rail.workspaceSettings'), icon: <GearIcon size={18} /> },
+    members: { label: t('rail.workspacePeople'), icon: <UsersIcon size={20} /> },
+    fonts: { label: t('rail.workspaceFonts'), icon: <TextIcon size={20} /> },
+    billing: { label: t('rail.workspaceBilling'), icon: <CreditCardIcon size={20} /> },
+    general: { label: t('rail.workspaceSettings'), icon: <GearIcon size={20} /> },
   } satisfies Record<WorkspacePane, { label: string; icon: ReactNode }>
 
   /* the destinations, in the order both the rail and the phone menu list them */
   const home = active === 'all' || active === 'mine' || (!!active?.startsWith('ws:') && !paneSpace)
   const destinations: { key: string; label: string; icon: ReactNode; on: boolean; run: () => void }[] = [
-    { key: 'home', label: t('rail.home'), icon: <HomeIcon size={18} />, on: home, run: () => scope('all') },
+    { key: 'home', label: t('rail.home'), icon: <HomeIcon size={20} />, on: home, run: () => scope('all') },
     {
       key: 'search',
       label: t('rail.searchCanvasesShortcut'),
-      icon: <SearchIcon size={18} />,
+      icon: <SearchIcon size={20} />,
       on: false,
       run: openSearch,
     },
     {
       key: 'shared',
       label: t('rail.sharedWithMe'),
-      icon: <UsersIcon size={18} />,
+      icon: <UsersIcon size={20} />,
       on: active === 'shared',
       run: () => scope('shared'),
     },
     {
       key: 'libraries',
       label: t('rail.libraries'),
-      icon: <LibraryIcon size={18} />,
+      icon: <LibraryIcon size={20} />,
       on: active === 'libraries',
       run: () => go('/libraries'),
     },
     {
       key: 'automations',
       label: t('rail.automations'),
-      icon: <WorkflowIcon size={18} />,
+      icon: <ZapIcon size={20} />,
       on: active === 'automations',
       run: () => go('/automations'),
     },
     {
       key: 'community',
       label: t('rail.community'),
-      icon: <WebIcon size={18} />,
+      icon: <CompassIcon size={20} />,
       on: active === 'community',
       run: () => go('/community'),
     },
@@ -357,7 +358,7 @@ export function AppRail({
               on={false}
               onClick={() => (onScope ? onScope('all') : navigate(`/?scope=ws:${paneSpace.id}`))}
             >
-              <GridIcon size={18} />
+              <GridIcon size={20} />
             </RailButton>
             {workspacePanesFor(paneSpace.role).map((p) => (
               <RailButton
@@ -382,7 +383,7 @@ export function AppRail({
         ) : null}
         <div className="mt-auto flex flex-col items-center gap-1.5 pt-4">
           <RailButton label={t('shell.settings')} on={active === 'settings'} onClick={() => go('/settings')}>
-            <GearIcon size={18} />
+            <RailSettingsIcon size={20} />
           </RailButton>
           <div className="mt-1.5">
             <AccountMenu face side="right" align="end">
@@ -409,7 +410,7 @@ export function AppRail({
               ))}
               <DashNavItem
                 density="rail"
-                icon={<BlocksIcon size={18} />}
+                icon={<BlocksIcon size={20} />}
                 active={active === 'integrations'}
                 onClick={() => go('/integrations')}
               >
@@ -417,7 +418,7 @@ export function AppRail({
               </DashNavItem>
               <DashNavItem
                 density="rail"
-                icon={<GearIcon size={18} />}
+                icon={<RailSettingsIcon size={20} />}
                 active={active === 'settings'}
                 onClick={() => go('/settings')}
               >

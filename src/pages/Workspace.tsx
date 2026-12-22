@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { WorkspaceDetail, WorkspaceRole, WorkspaceSummary } from '../../shared/types'
+import { colorFor, type WorkspaceDetail, type WorkspaceRole, type WorkspaceSummary } from '../../shared/types'
 import { formatUsd, TEAM_SEAT_PRICE, type WorkspaceStatus } from '../../shared/billing'
 import { navigate } from '../App'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
@@ -410,7 +410,9 @@ function MembersPane({
             >
               <PersonRow
                 className="flex-1"
-                avatar={<Avatar name={m.name} image={m.image} size={32} />}
+                avatar={
+                  <Avatar name={m.name} image={m.image} color={colorFor(m.userId)} size={32} className="shadow-none" />
+                }
                 name={self ? t('workspace.you', { name: m.name }) : m.name}
                 detail={t('workspace.emailJoined', { email: m.email, time: timeAgo(m.addedAt) })}
               />

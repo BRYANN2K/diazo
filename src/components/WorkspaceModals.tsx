@@ -199,7 +199,7 @@ export function UpgradeModal({
                 : [0, 1, 2].map((i) => <Skeleton key={i} index={i} shape="card" />)}
             </div>
 
-            <div className="mt-5 flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-3.5 sm:flex-row sm:items-center">
+            <div className="mt-5 flex flex-col gap-3 rounded-card bg-fill px-4 py-3.5 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1 text-body text-ink-soft">
                 {workspace ? (
                   <>
@@ -259,7 +259,7 @@ function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingIn
     <div
       className={cn(
         'flex flex-col rounded-card border px-4 py-4',
-        team ? 'border-brand bg-surface shadow-pop' : 'border-line bg-surface',
+        team ? 'border-action bg-fill-2' : 'border-line-soft bg-fill',
       )}
     >
       <div className="flex items-center justify-between gap-2">

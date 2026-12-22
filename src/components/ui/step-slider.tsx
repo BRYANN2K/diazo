@@ -69,7 +69,7 @@ function StepSlider({
       <span className="text-body font-medium text-brand" aria-hidden title={current?.title}>
         {current?.name}
       </span>
-      <div className="relative w-full rounded-full bg-paper-deep" style={{ height: TRACK }}>
+      <div className="relative w-full rounded-full bg-fill-3" style={{ height: TRACK }}>
         {/* to the thumb's centre, the thumb covering its end; the first step
             has nothing to fill, and a fill there peeked round the thumb */}
         {index > 0 && (

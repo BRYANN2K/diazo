@@ -7,6 +7,7 @@ import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
 import { ActionRow, MenuEndSlot, MenuGlyph, MenuKeys } from '../MainMenu'
 import { Button } from '../ui/button'
+import { Kbd } from '../ui/kbd'
 import { Toolbar, ToolbarButton, ToolbarHighlight } from '../ui/toolbar'
 import { Tooltip } from '../ui/tooltip'
 import {
@@ -77,7 +78,7 @@ export function ShortcutLabel({ label, keys }: { label: string; keys?: string })
   return (
     <span className="flex items-center gap-2">
       {label}
-      {keys && <kbd className="font-mono text-micro text-on-ink/70">{keys}</kbd>}
+      {keys && <Kbd className="-mr-1 bg-fill-2">{keys}</Kbd>}
     </span>
   )
 }
@@ -141,7 +142,7 @@ export function EditorBar({
           aria-pressed={askOpen}
           className={cn(
             askPill,
-            'bg-well font-medium text-ink hover:bg-well aria-pressed:shadow-ring max-sm:w-auto max-sm:px-3',
+            'bg-fill-2 font-medium text-ink hover:bg-fill-3 aria-pressed:bg-fill-3 max-sm:w-auto max-sm:px-3',
           )}
           onClick={onToggleAsk}
         >
@@ -152,7 +153,7 @@ export function EditorBar({
       {!guest && <BarSeparator />}
       {/* one fill slides between the tools; the buttons stay transparent */}
       <div className="relative flex flex-none items-center">
-        <ToolbarHighlight activeKey={tool} className="rounded-pill bg-well" />
+        <ToolbarHighlight activeKey={tool} className="rounded-pill" />
         {tools.map((entry) => {
           const meta = toolMeta(entry.id)
           const label = t(meta.label)
@@ -219,13 +220,13 @@ function AskButtons({
       {dictation.supported && (
         <Tooltip label={listening ? t('editor.talkStop') : t('editor.talkTitle')} side="top">
           <Button
-            variant="bare"
+            variant="action"
             data-talk=""
             aria-pressed={listening}
             aria-label={listening ? t('editor.talkStop') : t('editor.talk')}
             className={cn(
               askPill,
-              'bg-action font-semibold text-on-action shadow-[inset_0_1px_0_rgb(255_255_255/0.22)] hover:bg-action hover:text-on-action',
+              'font-semibold',
               listening && 'shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)]',
             )}
             onClick={() => {
@@ -248,7 +249,7 @@ function AskButtons({
           aria-expanded={askOpen}
           className={cn(
             askPill,
-            'bg-well font-medium text-ink hover:bg-well hover:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--line),0_0_24px_-6px_color-mix(in_srgb,var(--life)_35%,transparent)]',
+            'bg-fill-2 font-medium text-ink hover:bg-fill-3 hover:text-ink aria-pressed:bg-fill-3 aria-pressed:shadow-[inset_0_0_0_1px_var(--line),0_0_24px_-6px_color-mix(in_srgb,var(--life)_35%,transparent)]',
           )}
           onClick={onToggleAsk}
         >
@@ -353,7 +354,7 @@ function MoreMenu({
             aria-label={t('editor.more')}
             data-editor-more=""
             data-lit={lit ? '' : undefined}
-            className={cn(barButton, 'flex-none data-[lit]:bg-well data-[lit]:text-ink data-[state=open]:bg-well')}
+            className={cn(barButton, 'flex-none data-[lit]:bg-fill-3 data-[lit]:text-ink data-[state=open]:bg-fill-3')}
           >
             <MoreHorizontalIcon />
           </ToolbarButton>

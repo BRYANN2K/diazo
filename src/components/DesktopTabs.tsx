@@ -45,7 +45,7 @@ export function DesktopTabs({ path }: { path: string }) {
   return (
     <div
       data-tauri-drag-region
-      className="fixed inset-x-0 top-0 z-[800] flex h-10 items-end gap-[3px] border-b border-line bg-paper-deep px-2"
+      className="fixed inset-x-0 top-0 z-[800] flex h-10 items-end gap-[3px] border-b border-line bg-paper over-fill-2 px-2"
     >
       {hasInsetTrafficLights() && <div data-tauri-drag-region className="w-[70px] flex-none" />}
       <button

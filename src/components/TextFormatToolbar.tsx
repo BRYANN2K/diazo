@@ -25,12 +25,12 @@ export function TextFormatToolbar({
       {formats.map(({ command, label, Icon }) => (
         <Button
           key={command}
-          variant="inverse"
+          variant="ghost"
           size="icon-sm"
           aria-label={t(`stage.${label}`)}
           title={t(`stage.${label}`)}
           aria-pressed={!!state[command]}
-          className="aria-pressed:bg-paper/25"
+          className="aria-pressed:bg-fill-3 aria-pressed:text-ink"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onFormat(command)}
         >

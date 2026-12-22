@@ -54,7 +54,7 @@ const CORNER_CLASS =
   'pointer-events-auto absolute touch-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_rgb(60,130,246)]'
 /* the size badge under the element: centred, counter-scaled, never in the way */
 const BADGE_CLASS =
-  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-[rgb(60,130,246)] px-2 py-1 text-label font-medium text-white tabular-nums'
+  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-action px-2 py-1 text-label font-medium text-on-action tabular-nums'
 /* a press that travels less than this is a click, not a resize */
 const MOVE_THRESHOLD_PX = 2
 

@@ -128,7 +128,7 @@ const dashNavItemVariants = cva(
       },
     },
     compoundVariants: [
-      { density: 'default', interactive: true, className: 'hover:bg-paper data-[active]:font-semibold' },
+      { density: 'default', interactive: true, className: 'hover:bg-fill data-[active]:font-semibold' },
       { density: 'rail', interactive: true, className: 'hover:bg-paper-deep' },
     ],
     defaultVariants: { density: 'default', interactive: true },

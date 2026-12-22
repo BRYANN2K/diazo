@@ -21,11 +21,15 @@ import { BarSeparator, barButton, barSurface } from './barParts'
    With another tool, a draft left on the page shows as a chip over the bar. */
 
 const INTENT_LABEL = { fix: 'ink.intentFix', keep: 'ink.intentKeep', idea: 'ink.intentIdea' } as const
-const INTENT_DOT: Record<MarkIntent, string> = { fix: 'bg-fix', keep: 'bg-keep', idea: 'bg-idea' }
+const INTENT_DOT: Record<MarkIntent, string> = {
+  fix: 'bg-fix shadow-[0_0_10px_var(--fix)]',
+  keep: 'bg-keep shadow-[0_0_10px_var(--keep)]',
+  idea: 'bg-idea shadow-[0_0_10px_var(--idea)]',
+}
 const INTENT_RING: Record<MarkIntent, string> = {
-  fix: 'aria-checked:bg-fix-wash aria-checked:shadow-[inset_0_0_0_1.5px_var(--fix)]',
-  keep: 'aria-checked:bg-keep-wash aria-checked:shadow-[inset_0_0_0_1.5px_var(--keep)]',
-  idea: 'aria-checked:bg-idea-wash aria-checked:shadow-[inset_0_0_0_1.5px_var(--idea)]',
+  fix: 'aria-checked:shadow-[inset_0_0_0_1.5px_var(--fix)]',
+  keep: 'aria-checked:shadow-[inset_0_0_0_1.5px_var(--keep)]',
+  idea: 'aria-checked:shadow-[inset_0_0_0_1.5px_var(--idea)]',
 }
 
 /** The author's draft on the open page and its marks, oldest first. */
@@ -87,7 +91,7 @@ export function ReviewBar({ className }: { className?: string }) {
                   data-intent={intent}
                   onClick={() => useStore.getState().setMarkColor(COLOR_OF_INTENT[intent])}
                   className={cn(
-                    'press h-9 flex-none gap-2 rounded-pill px-3 text-body font-medium text-ink-2 transition-colors duration-fast hover:text-ink aria-checked:text-ink',
+                    'press h-9 flex-none gap-2 rounded-pill px-3 text-body font-medium text-ink-2 transition-colors duration-fast hover:text-ink aria-checked:bg-fill-3 aria-checked:text-ink',
                     INTENT_RING[intent],
                   )}
                 >
@@ -105,7 +109,7 @@ export function ReviewBar({ className }: { className?: string }) {
             <ToolbarButton
               aria-label={t('editor.reviewErase')}
               disabled={!last}
-              className={cn(barButton, 'hover:bg-well disabled:opacity-45')}
+              className={cn(barButton, 'hover:bg-fill-2 disabled:opacity-45')}
               onClick={() => {
                 if (last) api.deleteMark(last.id).catch(() => setState('failed'))
               }}
@@ -116,10 +120,10 @@ export function ReviewBar({ className }: { className?: string }) {
         </Tooltip>
         <BarSeparator />
         <Button
-          variant="bare"
+          variant="action"
           data-send-review=""
           disabled={!draft || !canSend || marks.length === 0 || state === 'sending'}
-          className="press h-9 flex-none gap-2 rounded-pill bg-action px-3.5 text-body font-medium text-on-action hover:bg-action hover:text-on-action"
+          className="press h-9 flex-none gap-2 rounded-pill px-3.5 text-body font-medium"
           onClick={send}
         >
           {state === 'sending' ? t('ink.sending') : t('ink.sendReview')}
@@ -129,7 +133,7 @@ export function ReviewBar({ className }: { className?: string }) {
           <span className="inline-flex">
             <ToolbarButton
               aria-label={t('editor.reviewClose')}
-              className={cn(barButton, 'hover:bg-well')}
+              className={cn(barButton, 'hover:bg-fill-2')}
               onClick={() => useStore.getState().setTool('select')}
             >
               <XIcon />
@@ -149,7 +153,7 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
       data-review-hint=""
       className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-pill px-3 text-meta text-ink-2 max-sm:hidden"
     >
-      <span aria-hidden className="size-1.5 flex-none rounded-pill bg-fix" />
+      <span aria-hidden className="size-1.5 flex-none rounded-pill bg-fix shadow-[0_0_8px_var(--fix)]" />
       {failed ? (
         <span className="text-danger">{t('ink.sendFailed')}</span>
       ) : needsEdit ? (
@@ -182,9 +186,9 @@ export function ReviewDraftChip() {
       focus="ring"
       data-review-chip=""
       onClick={() => useStore.getState().setTool('mark')}
-      className="glass press pointer-events-auto h-8 gap-2 whitespace-nowrap rounded-pill px-3.5 text-label font-medium text-ink"
+      className="glass press pointer-events-auto h-8 gap-2 whitespace-nowrap rounded-pill px-3.5 text-label font-medium text-ink hover:over-fill-2"
     >
-      <span aria-hidden className="size-2 rounded-pill bg-fix" />
+      <span aria-hidden className="size-2 rounded-pill bg-fix shadow-[0_0_8px_var(--fix)]" />
       {t('ink.draftChip', { count: marks.length })}
     </Pressable>
   )

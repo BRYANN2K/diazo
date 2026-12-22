@@ -708,7 +708,7 @@ function ValueInput({
   const numberField = (inputProps: ComponentProps<'input'>) => (
     <span
       className={cn(
-        'flex h-9 min-w-0 flex-1 items-center gap-2 rounded-control border border-line bg-well pr-2 pl-2.5 focus-within:border-ink focus-within:bg-surface',
+        'flex h-9 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-soft bg-fill pr-2 pl-2.5 focus-within:border-action focus-within:ring-4 focus-within:ring-action/22',
         disabled && 'opacity-50',
       )}
     >
@@ -999,7 +999,7 @@ function ThemeRow({
             inputSize="auto"
             autoFocus
             aria-label={t('panels.tokensRenameTheme', { theme })}
-            className="h-6 w-full rounded-tag bg-surface px-1.5 text-body text-ink shadow-elevation-1-focus"
+            className="h-6 w-full rounded-tag bg-fill px-1.5 text-body text-ink shadow-field-focus"
             value={name}
             onFocus={(e) => e.target.select()}
             onChange={(e) => setName(e.target.value)}

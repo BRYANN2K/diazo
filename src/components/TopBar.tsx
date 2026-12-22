@@ -94,9 +94,9 @@ export function TopBarTitle({
   const shownPlaceholder = placeholder ?? t('canvas.untitled')
   const [draft, setDraft] = useState<string | null>(null)
   const pillCls =
-    'h-7 rounded-[6px] px-1.5 font-sans text-[12.5px] font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-[12.5px]'
+    'h-7 rounded-[6px] px-1.5 font-sans text-[12.5px] font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-[12.5px]'
   const editorCls =
-    'h-8 rounded-control px-1.5 font-sans text-body font-medium text-ink hover:border-transparent hover:bg-well focus:border-transparent focus:bg-surface focus:shadow-elevation-1-focus md:text-body sm:max-w-[280px]'
+    'h-8 rounded-control px-1.5 font-sans text-body font-medium text-ink hover:border-transparent hover:bg-fill-2 focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body sm:max-w-[280px]'
   const staticCls = editor
     ? 'px-1.5 text-body font-medium text-ink sm:max-w-[280px]'
     : pill
@@ -167,8 +167,8 @@ export const barPillIconBtn =
   'size-[30px] rounded-[8px] p-0 text-ink-soft hover:bg-paper-deep hover:text-ink disabled:opacity-40'
 
 /* the bar's button sizes, so every screen's actions line up */
-export const barGhostBtn = 'h-9 rounded-[10px] bg-surface px-3.5 text-[12.5px] font-medium hover:bg-paper-deep'
-export const barIconBtn = 'size-9 rounded-[10px] bg-surface hover:bg-paper-deep disabled:opacity-40'
+export const barGhostBtn = 'h-9 rounded-[10px] bg-fill-2 px-3.5 text-[12.5px] font-medium hover:bg-fill-3'
+export const barIconBtn = 'size-9 rounded-[10px] bg-fill-2 hover:bg-fill-3 disabled:opacity-40'
 export const barPrimaryBtn = 'h-9 rounded-[10px] px-3.5 text-[12.5px] font-medium'
 /** The primary action in the docked bar, where the pills are flat: the
  *  same 30px as the actions beside it. */

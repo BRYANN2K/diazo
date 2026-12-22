@@ -85,11 +85,7 @@ export function LibraryInbox({ libraryId, onChanged }: { libraryId: string; onCh
           const duplicateOf = item.findings.find((f) => f.kind === 'duplicate')?.itemId
           const other = duplicateOf ? byId.get(duplicateOf) : undefined
           return (
-            <li
-              key={item.id}
-              data-inbox-item={item.id}
-              className="flex gap-3 rounded-card bg-surface p-2.5 shadow-ring"
-            >
+            <li key={item.id} data-inbox-item={item.id} className="flex gap-3 rounded-card bg-fill p-2.5">
               <Checkbox
                 aria-label={item.id}
                 checked={picked.has(item.id)}

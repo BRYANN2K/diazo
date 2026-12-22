@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { colorFor, type ElementComment } from '../../shared/types'
-import { INK_HEX, markNumbers } from '../../shared/reviewInk'
+import { markNumbers } from '../../shared/reviewInk'
+import { MARK_FILL } from '../lib/inkColors'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
@@ -242,7 +243,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
               ref={fieldRef}
               variant="bare"
               inputSize="auto"
-              className="h-7 w-full min-w-0 rounded-row bg-surface px-2.5 shadow-ring focus:shadow-elevation-1-focus md:text-label"
+              className="h-7 w-full min-w-0 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus md:text-label"
               placeholder={t('stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
               value={draft}
@@ -284,7 +285,7 @@ function MarkTitle({ root }: { root: ElementComment }) {
     <>
       <span
         className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-white"
-        style={{ backgroundColor: root.ink ? INK_HEX[root.ink.color] : undefined }}
+        style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
       >
         {n}
       </span>

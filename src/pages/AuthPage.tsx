@@ -432,7 +432,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
     (oidc.enabled || oidc.google || oidc.microsoft || oidc.apple) && (mode === 'signin' || mode === 'signup')
   const providerLabel = (provider: string) => t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider })
   /* the providers sit under the form as the quiet alternative */
-  const providerButton = 'h-[42px] gap-2.5 bg-well text-copy shadow-none hover:bg-line'
+  const providerButton = 'h-[42px] gap-2.5 text-copy'
 
   return (
     <AuthScreen

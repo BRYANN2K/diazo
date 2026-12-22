@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { Frame } from '../../shared/types'
 import {
   DEFAULT_FRAME_STATUSES,
@@ -14,6 +14,7 @@ import { setFramesApproval, setFramesStatus, useFrameStatuses } from '../lib/fra
 import { useStore } from '../lib/store'
 import { getLocale, useT, type PlainMessageKey, type Translate } from '../lib/i18n'
 import { useFrameSaves } from '../lib/frameSaves'
+import { cn } from '@/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dot } from './ui/dot'
@@ -70,9 +71,36 @@ function statusLine(t: Translate, approval: NonNullable<Frame['approval']>): str
   return isApproved(approval) ? t('stage.approvedByOn', vars) : t('stage.statusSetByOn', vars)
 }
 
+/* The default statuses speak in the theme's own marks, so "Changes requested"
+   is the red of a fix and "Approved" the green of a keep, in both themes. */
+const DEFAULT_MARK = new Map<string, { color: string; ink: string }>([
+  ['draft', { color: 'var(--ink-3)', ink: 'var(--ink-2)' }],
+  ['changes', { color: 'var(--fix)', ink: 'var(--danger)' }],
+  ['review', { color: 'var(--warn)', ink: 'var(--caution-ink)' }],
+  ['approved', { color: 'var(--keep)', ink: 'var(--ok)' }],
+  ['done', { color: 'var(--signal)', ink: 'var(--action-ink)' }],
+])
+
+/** The colour a status is drawn in, and the one its name is written in on a
+ *  tint of it. A colour a workspace picked is drawn as it is, its name in ink:
+ *  nothing says that colour can carry text. */
+function statusMark(status: FrameStatus): { color: string; ink: string } {
+  const isDefault = DEFAULT_FRAME_STATUSES.some((d) => d.id === status.id && d.color === status.color)
+  return (isDefault && DEFAULT_MARK.get(status.id)) || { color: status.color, ink: 'var(--ink)' }
+}
+
+/* the tint both the name's tag and the Inspector's picker sit on */
+const statusTint =
+  'bg-[color-mix(in_srgb,var(--status)_13%,transparent)] text-(--status-ink) shadow-none [--status-ink:var(--ink)]'
+
+function statusVars(status: FrameStatus): CSSProperties {
+  const mark = statusMark(status)
+  return { '--status': mark.color, '--status-ink': mark.ink } as CSSProperties
+}
+
 /** A status's colour, the one place a workspace's own colour is drawn. */
 function StatusDot({ status }: { status: FrameStatus }) {
-  return <Dot size="md" style={{ color: status.color }} data-status-dot={status.id} />
+  return <Dot size="md" style={{ color: statusMark(status).color }} data-status-dot={status.id} />
 }
 
 /** The frame's status as the dot before its name on the canvas: the status's
@@ -82,36 +110,63 @@ export function FrameStatusDot({ frame, drafting = false }: { frame: Frame; draf
   const status = frameStatusOf(frame.approval, statuses)
   if (drafting)
     return <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" data-status-dot="drafting" aria-hidden />
-  return <Dot size="sm" style={{ color: status.color }} data-status-dot={status.id} aria-hidden />
+  return <Dot size="sm" style={{ color: statusMark(status).color }} data-status-dot={status.id} aria-hidden />
 }
 
-/** The frame's status as a tag, shown once it has left the first draft status. */
-export function FrameApprovalBadge({ frame, compact = false }: { frame: Frame; compact?: boolean }) {
+/** The frame's status as a tag after its name, shown once it has left the
+ *  first draft status: the name on a tint of its colour. The dot is already
+ *  before the frame's name (FrameStatusDot), so the tag does not repeat it. */
+export function FrameApprovalBadge({ frame }: { frame: Frame }) {
   const t = useT()
   const statuses = useFrameStatuses()
   const approval = frame.approval
   if (!approval) return null
   const status = frameStatusOf(approval, statuses)
   const reopened = isReopened(approval)
-  const signedOff = isSignOff(status.category)
   const label = reopened ? t('stage.needsReview') : statusName(t, status)
   return (
     <Badge
-      tone={reopened ? 'banned' : signedOff ? 'success' : 'outline'}
-      className="shrink-0"
+      tone={reopened ? 'accent' : 'default'}
+      className={cn('shrink-0', !reopened && statusTint)}
+      style={reopened ? undefined : statusVars(status)}
       title={`${label} · ${statusLine(t, approval)}`}
       aria-label={label}
       data-status={status.id}
     >
       {reopened ? (
         <ClockIcon className="size-3" aria-hidden />
-      ) : signedOff ? (
+      ) : isSignOff(status.category) ? (
         <CheckIcon className="size-3" aria-hidden />
-      ) : (
-        <StatusDot status={status} />
-      )}
-      {!compact && label}
+      ) : null}
+      {label}
     </Badge>
+  )
+}
+
+/** The frame's status at the end of its layer row: a dot, or a clock once an
+ *  edit reopened a sign-off. */
+export function FrameStatusMark({ frame }: { frame: Frame }) {
+  const t = useT()
+  const statuses = useFrameStatuses()
+  const approval = frame.approval
+  if (!approval) return null
+  const status = frameStatusOf(approval, statuses)
+  const reopened = isReopened(approval)
+  const label = reopened ? t('stage.needsReview') : statusName(t, status)
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={`${label} · ${statusLine(t, approval)}`}
+      data-status={status.id}
+      className="grid size-3 flex-none place-items-center"
+    >
+      {reopened ? (
+        <ClockIcon className="size-3 text-danger" aria-hidden />
+      ) : (
+        <Dot size="sm" style={{ color: statusMark(status).color }} />
+      )}
+    </span>
   )
 }
 
@@ -139,7 +194,16 @@ function FrameStatusPicker({ frame, awaitingChanges }: { frame: Frame; awaitingC
     <div className="flex items-center justify-between gap-2">
       <span className="text-label text-ink-faint">{t('stage.status')}</span>
       <Select value={current.id} onValueChange={(id) => void pick(id)} disabled={saving}>
-        <SelectTrigger size="sm" className="min-w-0 max-w-48" aria-label={t('stage.status')} aria-busy={saving}>
+        <SelectTrigger
+          size="sm"
+          className={cn(
+            'min-w-0 max-w-48 hover:bg-[color-mix(in_srgb,var(--status)_20%,transparent)] [&>svg]:text-current',
+            statusTint,
+          )}
+          style={statusVars(current)}
+          aria-label={t('stage.status')}
+          aria-busy={saving}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="end">

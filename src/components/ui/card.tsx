@@ -5,14 +5,14 @@ import { cn } from '@/lib/utils'
 
 /* Cards draw at the 12px card corner, the same as the home and gallery tiles
    (01 Foundations: radius-card). */
-const cardVariants = cva('min-w-0 bg-surface', {
+const cardVariants = cva('min-w-0 bg-fill', {
   variants: {
     tone: {
       /* a resting surface: squircle corners, no drawn border — the edge is
          the half-pixel ring inside the elevation shadow */
       default: 'rounded-card corner-squircle shadow-elevation-1',
       /* settings/admin sections: a flat panel that groups rows */
-      flat: 'rounded-card border border-line',
+      flat: 'rounded-card',
       /* clickable tiles (canvas cards): the shadow deepens on hover — the
          lift is under the card, nothing is redrawn */
       raised:

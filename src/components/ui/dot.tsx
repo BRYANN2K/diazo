@@ -16,7 +16,7 @@ const dotVariants = cva('inline-block shrink-0', {
       running: 'bg-brand animate-[status-pulse_1.6s_ease-in-out_infinite]',
       done: 'bg-success',
       failed: 'bg-accent-ink',
-      muted: 'bg-line',
+      muted: 'bg-ink-3',
     },
     size: { sm: 'size-1.5', md: 'size-2', lg: 'size-2.5' },
   },

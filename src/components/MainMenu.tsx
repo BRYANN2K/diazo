@@ -56,9 +56,10 @@ export function MenuEndSlot() {
   return <span aria-hidden className="w-3.5 flex-none" />
 }
 
-/** A shortcut at a row's end, as a key cap. */
+/** A shortcut at a row's end: the key cap's type with no cap, so a long menu
+ *  stays a column of words. */
 export function MenuKeys({ children }: { children: ReactNode }) {
-  return <Kbd className="ml-auto">{children}</Kbd>
+  return <Kbd className="ml-auto bg-transparent px-0">{children}</Kbd>
 }
 
 /** One registry command as a menu row: the glyph column (when the menu has

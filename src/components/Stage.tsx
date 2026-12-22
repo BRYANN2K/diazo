@@ -308,7 +308,11 @@ export function Stage({
       /* the camera's offset, for chrome drawn in screen px (FrameLabelLayer) */
       labels.style.setProperty('--vx', `${vp.x}px`)
       labels.style.setProperty('--vy', `${vp.y}px`)
-      const period = 26 * vp.zoom
+      /* the dots keep their density: the step doubles as the board shrinks
+         and halves as it grows, so it stays between 18 and 36 screen px */
+      let period = 26 * vp.zoom
+      while (period < 18) period *= 2
+      while (period > 36) period /= 2
       grid.style.backgroundSize = `${period}px ${period}px`
       /* one period of overhang: the layer slides back by up to a period */
       grid.style.width = grid.style.height = `calc(100% + ${period}px)`

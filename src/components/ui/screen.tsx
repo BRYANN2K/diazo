@@ -70,7 +70,7 @@ function AuthCard({
     <Element
       data-slot="auth-card"
       className={cn(
-        'glass-strong flex w-[min(400px,100%)] flex-col gap-3.5 rounded-sheet px-6 pb-6 pt-7 animate-enter sm:px-8 sm:pb-7 sm:pt-[34px]',
+        'glass flex w-[min(400px,100%)] flex-col gap-3.5 rounded-sheet px-6 pb-6 pt-7 animate-enter sm:px-8 sm:pb-7 sm:pt-[34px]',
         align === 'center' && 'text-center',
         className,
       )}

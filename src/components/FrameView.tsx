@@ -172,7 +172,7 @@ const EDITOR_CHIP =
    neighbouring frames' chips never run into each other */
 const EDITOR_CHIP_TEXT = '@max-[180px]/title:hidden'
 /* the element toolbar's buttons sit on ink and stay compact */
-const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-xs'
+const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-meta text-ink'
 
 /** A hidden frame's place on the stage: nothing, unless it is selected —
  *  then a dashed box with its name, so a pick from the Layers panel still
@@ -2051,7 +2051,7 @@ export const FrameView = memo(function FrameView({
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-[rgb(60,130,246)] px-2 py-1 text-label font-medium text-white tabular-nums"
+                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-action px-2 py-1 text-label font-medium text-on-action tabular-nums"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2599,7 +2599,7 @@ export const FrameView = memo(function FrameView({
                       {!composing ? (
                         <>
                           {editing && (
-                            <div className="mb-1 flex w-fit rounded-control bg-ink p-1 shadow-pop">
+                            <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
                               <TextFormatToolbar
                                 state={textFormat}
                                 onFormat={(command) =>
@@ -2611,12 +2611,12 @@ export const FrameView = memo(function FrameView({
                               />
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-ink px-[7px] py-[5px] shadow-pop">
-                            <span className="rounded-[5px] bg-paper/[0.14] px-[5px] py-px font-mono text-caption font-semibold text-paper">
+                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-[12px] px-[7px] py-[5px]">
+                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px font-mono text-caption font-medium text-ink-2">
                               {anchor.tag}
                             </span>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               onClick={() => {
                                 setComposePrefill('')
@@ -2626,7 +2626,7 @@ export const FrameView = memo(function FrameView({
                               <CommentIcon size="rail" /> {t('stage.elementComment')}
                             </Button>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               onClick={() => {
                                 /* pre-mentioned → the comment dispatches as an agent
@@ -2638,14 +2638,14 @@ export const FrameView = memo(function FrameView({
                               <SparkIcon size="rail" /> {t('stage.askAi')}
                             </Button>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
                             >
                               <CodeIcon size="button" /> {t('stage.code')}
                             </Button>
                             <Button
-                              variant="inverse"
+                              variant="ghost"
                               className={EL_TOOLBAR_BTN}
                               aria-label={t('stage.copyLinkToElement')}
                               onClick={() => void copyElementLink(frame, anchor)}
@@ -2654,7 +2654,7 @@ export const FrameView = memo(function FrameView({
                             </Button>
                             {!editing && canEdit && anchor.text !== '' && (
                               <Button
-                                variant="inverse"
+                                variant="ghost"
                                 className={EL_TOOLBAR_BTN}
                                 onClick={() => {
                                   enterEdit()

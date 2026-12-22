@@ -12,7 +12,7 @@ import { ChevronDownIcon, UnlinkIcon } from './icons'
    commits on blur or Enter; a new value from outside replaces the draft. */
 
 const fieldCls =
-  'group relative flex h-[26px] min-h-[26px] min-w-0 flex-1 shrink-0 items-center gap-1 rounded-[7px] bg-sub px-2 font-mono text-[11px] text-ink focus-within:bg-surface focus-within:shadow-elevation-1-focus'
+  'group relative flex h-[26px] min-h-[26px] min-w-0 flex-1 shrink-0 items-center gap-1 rounded-[7px] bg-fill px-2 font-mono text-[11px] text-ink focus-within:shadow-field-focus'
 const unitCls = 'ml-auto flex-none font-sans text-[10.5px] text-ink-ghost'
 const scrubUnitCls =
   'self-stretch content-center -mr-2 pr-2 pl-1 cursor-ew-resize touch-none select-none hover:text-ink'
@@ -79,7 +79,7 @@ function TokenChip({ token }: { token: FieldToken }) {
   return (
     <>
       <span
-        className="min-w-0 flex-1 truncate rounded-[4px] bg-paper-deep px-1 font-mono text-[10.5px] text-ink"
+        className="min-w-0 flex-1 truncate rounded-[4px] bg-fill-2 px-1 font-mono text-[10.5px] text-ink"
         title={t('inspector.tokenBound', { name: token.name })}
       >
         {token.name}
@@ -88,7 +88,7 @@ function TokenChip({ token }: { token: FieldToken }) {
         type="button"
         aria-label={t('inspector.tokenDetach', { name: token.name })}
         title={t('inspector.tokenDetach', { name: token.name })}
-        className="ml-auto grid size-5 flex-none place-items-center rounded-[5px] text-ink-faint hover:bg-paper-deep hover:text-ink"
+        className="ml-auto grid size-5 flex-none place-items-center rounded-[5px] text-ink-faint hover:bg-fill-2 hover:text-ink"
         onClick={token.onDetach}
       >
         <UnlinkIcon size={11} />

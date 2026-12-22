@@ -145,7 +145,7 @@ export function EditorTopBar({
             </Button>
           )}
           {others.length > 0 && (
-            <span className={cn('flex items-center', !guest && '-ml-[7px]')}>
+            <span className={cn('flex items-center', !guest && '-ml-[3px]')}>
               <PeerAvatars others={others} />
             </span>
           )}

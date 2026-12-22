@@ -55,7 +55,7 @@ import { ComponentsPanel } from './ComponentsPanel'
 import { LibraryPanel } from './library/LibraryPanel'
 import { useHasLibraries } from '../lib/findLibrary'
 import { FrameContextMenu } from './FrameContextMenu'
-import { FrameApprovalBadge } from './FrameApproval'
+import { FrameStatusMark } from './FrameApproval'
 import {
   Panel,
   PanelBody,
@@ -748,7 +748,7 @@ function ItemNameInput({
       aria-label={t('panels.layersName')}
       variant="bare"
       inputSize="auto"
-      className="h-5 w-full bg-surface px-1 text-ink shadow-elevation-1-focus md:text-body"
+      className="h-5 w-full rounded-[5px] bg-fill px-1 text-ink shadow-field-focus md:text-body"
       defaultValue={name}
       onFocus={(e) => e.target.select()}
       onPointerDown={(e) => e.stopPropagation()}
@@ -867,7 +867,7 @@ function FrameRow({
             onPointerDown={onPointerDown}
             trailing={
               <>
-                <FrameApprovalBadge frame={frame} compact />
+                <FrameStatusMark frame={frame} />
                 {stream && (
                   <span className={editorChip} style={{ background: 'var(--agent)' }}>
                     <AgentIcon name={stream.name} size={8} color="#fff" />
@@ -1098,10 +1098,9 @@ function Row({
       aria-selected={selected}
       className={cn(
         'group relative flex h-7 cursor-default select-none items-center gap-[5px] whitespace-nowrap rounded-[7px] pr-1.5 text-[12px] text-ink-soft hover:bg-sub',
-        selected && 'bg-paper-deep font-medium text-ink hover:bg-paper-deep [&_[data-icon]]:text-ink',
+        selected && 'bg-signal-wash font-medium text-ink hover:bg-signal-wash [&_[data-icon]]:text-ink',
         /* room under the floating eye and lock, the strip's whole width, so
-           neither the name nor a trailing badge runs beneath them: the strip
-           paints the row's own background over whatever it covers */
+           neither the name nor a trailing badge runs beneath them */
         (onToggleHidden || onToggleLocked) &&
           (hidden || locked ? 'pr-[56px]' : 'focus-within:pr-[56px] hover:pr-[56px]'),
         drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--brand)]',
@@ -1152,7 +1151,7 @@ function Row({
         <span
           className={cn(
             /* 56px: 8 + 20 + 2 + 20 + 6, the row's reserved padding above */
-            'absolute top-0 right-0 flex h-full flex-none items-center gap-0.5 rounded-r-[7px] bg-inherit pr-1.5 pl-2',
+            'absolute top-0 right-0 flex h-full flex-none items-center gap-0.5 rounded-r-[7px] pr-1.5 pl-2',
             !hidden && !locked && 'invisible group-focus-within:visible group-hover:visible',
           )}
         >

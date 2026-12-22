@@ -6,12 +6,21 @@ import { extendTailwindMerge } from 'tailwind-merge'
    drops the real colour class that sits beside it. */
 const TEXT_SCALE = ['micro', 'caption', 'meta', 'label', 'body', 'copy', 'lead', 'heading', 'title', 'display']
 const RADIUS_SHAPES = ['tag', 'row', 'control', 'pill', 'card', 'panel', 'sheet']
+/* The materials (src/styles.css) bring their own fill and shadow, but a `bg-*`
+   or a `shadow-*` always comes after them in the stylesheet. Without this, a
+   glass pill made from a `Pressable` (`bg-transparent`) loses its glass and
+   leaves its text on whatever frame is behind it. */
+const MATERIALS = ['glass', 'glass-strong', 'glass-panel', 'action-fill']
 
-const twMerge = extendTailwindMerge({
+const twMerge = extendTailwindMerge<'material'>({
   extend: {
     classGroups: {
       'font-size': [{ text: TEXT_SCALE }],
       rounded: [{ rounded: RADIUS_SHAPES }],
+      material: MATERIALS,
+    },
+    conflictingClassGroups: {
+      material: ['bg-color', 'shadow', 'shadow-color'],
     },
   },
 })

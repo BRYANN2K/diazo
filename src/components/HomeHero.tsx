@@ -27,14 +27,14 @@ import {
   AttachmentIcon,
   BlocksIcon,
   CirclePlusIcon,
+  CompassIcon,
   CopyIcon,
   FolderIcon,
   MicIcon,
   PlusIcon,
   SparkIcon,
-  WebIcon,
-  WorkflowIcon,
   XIcon,
+  ZapIcon,
 } from './ui/icons'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
@@ -85,7 +85,7 @@ const COMMANDS: readonly Command[] = [
     id: 'automation',
     name: 'automation',
     label: 'home.chipAutomation',
-    icon: <WorkflowIcon {...menuIcon} />,
+    icon: <ZapIcon {...menuIcon} />,
     action: 'onAutomations',
   },
   {
@@ -106,7 +106,7 @@ const COMMANDS: readonly Command[] = [
     id: 'templates',
     name: 'templates',
     label: 'home.chipTemplates',
-    icon: <WebIcon {...menuIcon} />,
+    icon: <CompassIcon {...menuIcon} />,
     action: 'onCommunity',
   },
 ]
@@ -356,10 +356,10 @@ export function HomeHero({
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={actions.onAutomations}>
-                <WorkflowIcon {...menuIcon} /> {t('home.chipAutomation')}
+                <ZapIcon {...menuIcon} /> {t('home.chipAutomation')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={actions.onCommunity}>
-                <WebIcon {...menuIcon} /> {t('home.chipTemplates')}
+                <CompassIcon {...menuIcon} /> {t('home.chipTemplates')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -408,8 +408,7 @@ export function HomeHero({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          {/* the model and effort pills, quiet here: no ring on the glass */}
-          <span className="flex min-w-0 items-center gap-1 [&_[data-slot=menu-button]]:shadow-none">
+          <span className="flex min-w-0 items-center gap-1">
             <ModelPicker disabled={busy} />
           </span>
           {dictation.supported ? (
@@ -433,7 +432,7 @@ export function HomeHero({
           ) : null}
           <Button
             variant="action"
-            className="ml-1.5 h-[34px] rounded-pill px-4 text-body disabled:bg-well disabled:text-ink-2 disabled:opacity-100 disabled:shadow-none"
+            className="ml-1.5 h-[34px] rounded-pill px-4 text-body"
             disabled={busy || !text.trim() || text.trim().startsWith('/')}
             onClick={submit}
           >

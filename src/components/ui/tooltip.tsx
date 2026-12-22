@@ -51,7 +51,7 @@ function Tooltip({
           sideOffset={7}
           collisionPadding={8}
           className={cn(
-            'z-[90] max-w-[260px] rounded-[6px] bg-ink px-2 py-[5px] text-caption font-medium leading-snug text-on-ink',
+            'z-[90] max-w-[260px] rounded-control glass-strong px-2.5 py-1.5 text-caption font-medium leading-snug text-ink',
             'animate-[fade-in_120ms_var(--ease-out)] data-[state=closed]:animate-none',
             className,
           )}

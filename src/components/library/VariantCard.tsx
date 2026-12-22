@@ -43,7 +43,7 @@ export function VariantCard({
     <div
       tabIndex={0}
       data-variant-id={item.id}
-      className="flex flex-col overflow-hidden rounded-card bg-surface shadow-ring outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      className="flex flex-col overflow-hidden rounded-card bg-fill outline-none focus-visible:ring-2 focus-visible:ring-brand"
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && e.currentTarget === e.target) {
           e.preventDefault()

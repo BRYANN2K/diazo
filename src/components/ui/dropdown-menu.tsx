@@ -23,7 +23,7 @@ const dropdownMenuContentVariants = cva(
   /* never taller than the room Radix measured beside the trigger: a long menu
      (the model list, with its wrapping blurbs) scrolls instead of running off a
      short window */
-  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-card bg-surface p-1.5 text-body text-ink shadow-pop animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
+  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-card glass-strong p-1.5 text-body text-ink animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
   {
     variants: {
       width: {
@@ -60,7 +60,7 @@ function DropdownMenuContent({
 
 /* what every row in the menu shares, whichever primitive renders it */
 const itemClass =
-  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-well data-[state=checked]:bg-signal-wash data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
+  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-signal-wash data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
 
 /** The line under a row's label ("2 takes, side by side"). Children become the label. */
 type ItemDescription = {
@@ -129,7 +129,7 @@ function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typ
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn('-mx-1.5 my-1.5 h-px bg-line', className)}
+      className={cn('mx-1.5 my-1.5 h-px bg-line-soft', className)}
       {...props}
     />
   )
@@ -193,7 +193,7 @@ function DropdownMenuSubTrigger({
   return (
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
-      className={cn(menuItemVariants(), itemClass, 'data-[state=open]:bg-well', className)}
+      className={cn(menuItemVariants(), itemClass, 'data-[state=open]:bg-fill-2', className)}
       {...props}
     >
       {children}

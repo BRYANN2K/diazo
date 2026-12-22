@@ -13,7 +13,7 @@ import { JellyGlyph } from '../abyss/JellyGlyph'
 import { Button } from '../ui/button'
 import { Pressable } from '../ui/pressable'
 import { IconButton } from '../ui/icon-button'
-import { CheckIcon, ClockIcon, XIcon } from '../ui/icons'
+import { CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 
 /* The agent's work, stacked 8px above the bar (Abyss rule 3): a 48px glass
    card per task that needs a look, two at most, then "n more", which opens
@@ -136,7 +136,7 @@ export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void
           data-tasks-more=""
           title={t('editor.taskMoreTitle')}
           onClick={onShowAll}
-          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 text-meta text-ink-2 hover:text-ink"
+          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 text-meta text-ink-2 hover:over-fill-2 hover:text-ink"
         >
           <ClockIcon className="size-3" />
           {t('editor.taskMore', { count: more })}
@@ -195,7 +195,7 @@ function TaskCardView({
      has none can be dismissed, a failed one too while the pointer is on it */
   let tile: ReactNode
   let action: ReactNode = null
-  const quiet = 'press h-7 flex-none gap-1.5 rounded-control px-2 text-body hover:bg-well'
+  const quiet = 'press h-7 flex-none gap-1.5 rounded-pill px-2.5 text-body hover:bg-fill-2'
   if (kind === 'working') {
     tile = <JellyGlyph size={20} label={t('editor.taskWorking', { name: task.agentName })} />
     if (owned)
@@ -209,7 +209,7 @@ function TaskCardView({
             api.stopCard(canvasId, task.id).catch(console.error)
           }}
         >
-          <span aria-hidden className="size-2 bg-current" />
+          <StopIcon size={12} />
           {t('editor.taskStop')}
         </Button>
       )
@@ -220,7 +220,7 @@ function TaskCardView({
         <Button
           variant="bare"
           size="sm"
-          className={cn(quiet, 'bg-well text-action-ink hover:bg-well hover:text-action-ink')}
+          className={cn(quiet, 'bg-fill-2 text-action-ink hover:bg-fill-3 hover:text-action-ink')}
           onClick={(e) => {
             e.stopPropagation()
             onOpen()
@@ -235,7 +235,7 @@ function TaskCardView({
       <Button
         variant="bare"
         size="sm"
-        className={cn(quiet, 'bg-well text-action-ink hover:bg-well hover:text-action-ink')}
+        className={cn(quiet, 'bg-fill-2 text-action-ink hover:bg-fill-3 hover:text-action-ink')}
         onClick={(e) => {
           e.stopPropagation()
           goToFrame(frameId)
@@ -269,7 +269,7 @@ function TaskCardView({
   return (
     <div
       data-task-card={kind}
-      className="group/card glass pointer-events-auto relative flex h-12 animate-enter items-center gap-1 overflow-hidden rounded-control py-1.5 pr-1.5 pl-1"
+      className="group/card glass pointer-events-auto relative flex h-12 animate-enter items-center gap-1 overflow-hidden rounded-card py-1.5 pr-2 pl-1.5"
     >
       <Pressable
         layout="inline"

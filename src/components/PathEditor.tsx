@@ -454,7 +454,7 @@ export function PathEditor({
       {createPortal(
         <div
           data-path-editor
-          className="absolute bottom-24 left-1/2 z-40 flex max-w-[90%] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink shadow-pop"
+          className="absolute bottom-24 left-1/2 z-40 flex max-w-[90%] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-card glass px-3 py-2 text-label text-ink"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <span>{saving ? t('stage.savingPath') : t('stage.pathHint')}</span>

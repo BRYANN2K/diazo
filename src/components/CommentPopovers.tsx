@@ -190,7 +190,7 @@ export function CommentComposer({
   const canAskAgents = useStore(canEditOpenCanvas)
   const mentioned = useAgentMention(text, mentions.picked(text))
   return (
-    <div className="w-[240px] rounded-[10px] border border-line bg-surface p-2 shadow-pop animate-[chip-in_0.18s_ease]">
+    <div className="glass-strong w-[240px] rounded-card p-2 animate-[chip-in_0.18s_ease]">
       <div className="relative">
         <Textarea
           ref={taRef}
@@ -313,7 +313,7 @@ export function CommentThread({
   return (
     <div
       data-comment-popover
-      className="absolute top-[calc(100%_+_8px)] left-1/2 w-[250px] -translate-x-1/2 cursor-default rounded-[10px] border border-line bg-surface p-2.5 text-left shadow-pop animate-[chip-in_0.18s_ease]"
+      className="absolute top-[calc(100%_+_8px)] left-1/2 w-[250px] -translate-x-1/2 cursor-default rounded-card glass-strong p-2.5 text-left animate-[chip-in_0.18s_ease]"
       onClick={(e) => e.stopPropagation()}
       /* inside the thread the browser's own menu (copy, paste) stays */
       onContextMenu={(e) => e.stopPropagation()}

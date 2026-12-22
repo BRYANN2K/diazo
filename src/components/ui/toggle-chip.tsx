@@ -4,8 +4,8 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
 
-/* The plan/model pickers: a row of soft pills where the chosen one snaps to
-   the ink hairline instead of the soft one. `idle` is the read-only form used on rows that
+/* The plan/model pickers: a row of soft pills where the chosen one is lit, one
+   step more fill and ink text. `idle` is the read-only form used on rows that
    only list what a connection can do. `sm` is the compact row: the gallery's
    shelf filter, the publish shelf picker. */
 const toggleChipVariants = cva(
@@ -13,9 +13,9 @@ const toggleChipVariants = cva(
   {
     variants: {
       state: {
-        off: 'cursor-pointer border-transparent bg-paper-deep text-ink-soft hover:text-ink',
-        on: 'border-ink bg-surface font-semibold text-ink',
-        idle: 'cursor-default border-transparent bg-paper-deep text-ink-soft opacity-75',
+        off: 'cursor-pointer border-transparent bg-fill text-ink-2 hover:bg-fill-2 hover:text-ink',
+        on: 'border-transparent bg-fill-3 text-ink',
+        idle: 'cursor-default border-transparent bg-fill text-ink-2 opacity-75',
       },
       size: {
         md: 'px-3 py-2 text-body/4',
@@ -59,7 +59,7 @@ function ToggleChipItem({
       data-slot="toggle-chip"
       className={cn(
         toggleChipVariants({ state: 'off', size }),
-        'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=on]:border-ink data-[state=on]:bg-surface data-[state=on]:font-semibold data-[state=on]:text-ink',
+        'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=on]:bg-fill-3 data-[state=on]:text-ink',
         className,
       )}
       {...props}

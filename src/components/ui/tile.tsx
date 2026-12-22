@@ -36,7 +36,7 @@ function TileCover({ className, aspect = '5/3', ...props }: React.ComponentProps
     <div
       data-slot="tile-cover"
       className={cn(
-        'relative grid place-items-center overflow-hidden rounded-card bg-well transition-shadow duration-fast',
+        'relative grid place-items-center overflow-hidden rounded-card bg-fill transition-shadow duration-fast',
         'shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)]',
         'dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]',
         TILE_ASPECTS[aspect],

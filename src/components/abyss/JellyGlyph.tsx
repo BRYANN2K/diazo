@@ -27,7 +27,7 @@ export function JellyGlyph({ size = 24, label, className }: JellyGlyphProps) {
       aria-hidden={label ? undefined : true}
       data-slot="jelly-glyph"
       className={cn(
-        'relative inline-flex flex-none overflow-hidden bg-well shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_30%,transparent)]',
+        'relative inline-flex flex-none overflow-hidden bg-life-tile shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_30%,transparent)]',
         className,
       )}
       style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}

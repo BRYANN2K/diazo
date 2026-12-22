@@ -38,7 +38,7 @@ export function AccountMenu({
   align,
   children,
 }: {
-  /** the round presence face the editor's rail wears, instead of the ink square */
+  /** the smaller face the slim rail wears, inside a round icon button */
   face?: boolean
   side?: React.ComponentProps<typeof DropdownMenuContent>['side']
   align?: React.ComponentProps<typeof DropdownMenuContent>['align']
@@ -78,7 +78,13 @@ export function AccountMenu({
             focus="ring"
             className="flex-none rounded-full"
           >
-            <Avatar tone="ink" name={name} image={image} size={34} />
+            <Avatar
+              name={name}
+              image={image}
+              color={colorFor(session?.user.id ?? name)}
+              size={34}
+              className="shadow-none"
+            />
           </Pressable>
         )}
       </DropdownMenuTrigger>

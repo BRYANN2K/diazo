@@ -3,6 +3,7 @@ import { useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { gesture } from '../lib/gesture'
+import { INK_COLOR, MARK_FILL } from '../lib/inkColors'
 import { isTypingTarget } from '../lib/keys'
 import { requestFrame } from '../lib/frameBridge'
 import { resolvePointerAction } from '../lib/tools'
@@ -11,7 +12,6 @@ import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import {
   GROUP_WINDOW_MS,
-  INK_HEX,
   MARK_COLORS,
   MARK_INTENTS,
   arrowHeadPathData,
@@ -68,8 +68,12 @@ interface Pending {
   endedAt: number
 }
 
-/* ink keeps a readable width at every zoom: 3 world px, never under 2 screen px */
-const INK_WIDTH = 'max(3px, calc(2px / var(--zoom, 1)))'
+/* ink keeps a readable width at every zoom: 3 world px, never under 3 screen px */
+const INK_WIDTH = 'max(3px, calc(3px / var(--zoom, 1)))'
+/* the ink wears its intent's colour and glows a little, so it reads on a pale
+   frame as well as on the ground */
+const inkGlow = (color: MarkColor) =>
+  `drop-shadow(0 0 calc(5px / var(--zoom, 1)) color-mix(in srgb, ${INK_COLOR[color]} 50%, transparent))`
 const HEAD_SIZE = 14
 const MARK_KEYS: Record<string, MarkColor> = { '1': 'red', '2': 'green', '3': 'blue' }
 
@@ -331,13 +335,12 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
 }
 
 function StrokePaths({ color, strokes }: { color: MarkColor; strokes: readonly InkStroke[] }) {
-  const hex = INK_HEX[color]
   return (
     <>
       {strokes.map((stroke, i) => (
         <g
           key={i}
-          stroke={hex}
+          stroke={INK_COLOR[color]}
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -359,7 +362,13 @@ function InkSvg({ color, strokes }: { color: MarkColor; strokes: readonly InkStr
       data-ink=""
       aria-hidden
       className="pointer-events-none absolute overflow-visible"
-      style={{ left: box.x, top: box.y, width: Math.max(1, box.width), height: Math.max(1, box.height) }}
+      style={{
+        left: box.x,
+        top: box.y,
+        width: Math.max(1, box.width),
+        height: Math.max(1, box.height),
+        filter: inkGlow(color),
+      }}
       viewBox={`${box.x} ${box.y} ${Math.max(1, box.width)} ${Math.max(1, box.height)}`}
     >
       <StrokePaths color={color} strokes={strokes} />
@@ -413,8 +422,14 @@ function InkLayer({
               focus="ring"
               aria-label={t('ink.markBadge', { n, intent: t(INTENT_LABEL[m.intent]) })}
               onClick={() => onOpenNote(m.id)}
-              className="pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-semibold text-white shadow-pop ring-2 ring-surface"
-              style={{ backgroundColor: INK_HEX[m.ink.color], minWidth: 22, height: 22, padding: '0 6px' }}
+              className="pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-semibold text-white"
+              style={{
+                backgroundColor: MARK_FILL[m.ink.color],
+                boxShadow: `0 0 0 3px color-mix(in srgb, var(--ground) 80%, transparent), 0 0 18px ${MARK_FILL[m.ink.color]}`,
+                minWidth: 22,
+                height: 22,
+                padding: '0 6px',
+              }}
             >
               {n}
             </Pressable>
@@ -453,7 +468,7 @@ function MarkNotePreview({ mark, onOpen }: { mark: MarkComment; onOpen: () => vo
       layout="inline"
       focus="ring"
       onClick={onOpen}
-      className="pointer-events-auto mt-3 ml-4 flex w-[236px] flex-col items-stretch gap-1 rounded-card bg-surface px-3 py-2.5 text-left shadow-pop"
+      className="pointer-events-auto mt-3 ml-4 flex w-[236px] glass flex-col items-stretch gap-1 rounded-card px-3 py-2.5 text-left"
     >
       <span className="flex items-center gap-[7px] text-label">
         <span className={cn('size-1.5 shrink-0 rounded-full', INTENT_DOT[mark.intent])} aria-hidden />
@@ -532,12 +547,12 @@ function MarkNote({
     <div
       ref={root}
       data-ink-ui=""
-      className="pointer-events-auto ml-4 mt-3 flex w-64 flex-col gap-2 rounded-card bg-surface p-2.5 shadow-pop"
+      className="pointer-events-auto ml-4 mt-3 glass flex w-64 flex-col gap-2 rounded-card p-2.5"
     >
       <div className="flex items-center gap-2 text-label font-medium text-ink">
         <span
           className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-semibold text-white"
-          style={{ backgroundColor: INK_HEX[mark.ink.color] }}
+          style={{ backgroundColor: MARK_FILL[mark.ink.color] }}
         >
           {n}
         </span>

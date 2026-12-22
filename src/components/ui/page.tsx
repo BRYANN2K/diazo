@@ -89,7 +89,7 @@ function PageBody({
 }
 
 /** A page's panes as a row of quiet text tabs (Settings, Workspace, Admin):
- *  the lit one sits on the well, as a lit glyph does in the rail. It scrolls
+ *  the lit one sits on the lifted fill, as a lit glyph does in the rail. It scrolls
  *  sideways on a phone rather than wrap. */
 function PageTabs({ className, ...props }: React.ComponentProps<'nav'>) {
   return (
@@ -123,7 +123,7 @@ function PageTab({
       data-active={active || undefined}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'h-8 flex-none gap-2 whitespace-nowrap rounded-row px-2.5 text-body text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant data-[active]:bg-well data-[active]:text-ink',
+        'h-8 flex-none gap-2 whitespace-nowrap rounded-row px-2.5 text-body text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant data-[active]:bg-fill-2 data-[active]:text-ink',
         className,
       )}
       {...props}
@@ -144,7 +144,7 @@ function StillJelly({ size = 40, className }: { size?: number; className?: strin
       aria-hidden
       data-slot="still-jelly"
       className={cn(
-        'relative inline-flex flex-none overflow-hidden bg-well shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_24%,transparent)]',
+        'relative inline-flex flex-none overflow-hidden bg-life-tile shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_24%,transparent)]',
         className,
       )}
       style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}

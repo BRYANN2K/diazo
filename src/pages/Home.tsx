@@ -569,7 +569,7 @@ export function Home() {
                   ))}
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-card bg-surface shadow-ring">
+                <div className="overflow-hidden rounded-card bg-fill">
                   {visible.map((c) => (
                     <div
                       key={c.id}

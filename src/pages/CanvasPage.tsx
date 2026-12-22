@@ -87,6 +87,7 @@ import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTi
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
+import { Pressable } from '../components/ui/pressable'
 import { Textarea } from '../components/ui/textarea'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
@@ -973,22 +974,21 @@ export function CanvasPage({
               </div>
             )}
             {decisionToast && (
-              <Button
-                variant="bare"
-                size="auto"
-                className="glass max-w-full gap-2.5 rounded-card px-3.5 py-2.5 font-normal hover:bg-transparent sm:max-w-[320px] [&_svg]:text-ink-soft"
+              <Pressable
+                focus="ring"
+                className="glass press flex w-auto max-w-full items-start gap-2.5 rounded-card px-3.5 py-2.5 hover:over-fill-2 sm:max-w-[320px]"
                 title={t('canvas.openMemory')}
                 onClick={() => {
                   openAskTab('memory')
                   setDecisionToast(null)
                 }}
               >
-                <BrainIcon className="mt-0.5 size-4" />
+                <BrainIcon className="mt-0.5 size-4 flex-none text-ink-2" />
                 <span className="min-w-0">
                   <b className="block text-body font-medium text-ink">{t('canvas.savedToMemory')}</b>
-                  <span className="mt-px line-clamp-2 text-label text-ink-soft">{decisionToast}</span>
+                  <span className="mt-px line-clamp-2 text-label text-ink-2">{decisionToast}</span>
                 </span>
-              </Button>
+              </Pressable>
             )}
           </div>
           {timelineShown && activePageId && (
@@ -1538,7 +1538,7 @@ function ImportModal({
             />
             <div
               className={cn(
-                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-[11px] border border-line bg-paper transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
+                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-card bg-fill transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
                 busy && 'opacity-[0.58]',
               )}
               role="group"
@@ -1546,7 +1546,7 @@ function ImportModal({
             >
               {visibleScreens.map((screen, index) => (
                 <label
-                  className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-line bg-surface px-3 py-[9px] first:rounded-t-[10px] last:rounded-t-none last:rounded-b-[10px] last:border-b-0 hover:bg-paper"
+                  className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-line-soft px-3 py-[9px] last:border-b-0 hover:bg-fill-2"
                   key={screenKey(screen)}
                 >
                   <Checkbox
@@ -1722,7 +1722,7 @@ function ImportModal({
             />
             <div
               className={cn(
-                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-[11px] border border-line bg-paper transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
+                'max-h-[calc(100dvh-390px)] overflow-y-auto rounded-card bg-fill transition-opacity sm:max-h-[min(350px,calc(100vh-390px))]',
                 busy && 'opacity-[0.58]',
               )}
               role="group"
@@ -1739,7 +1739,7 @@ function ImportModal({
                 const path = pathname + pageUrl.search
                 return (
                   <label
-                    className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)] items-center gap-2.5 border-b border-line bg-surface px-3 py-[9px] first:rounded-t-[10px] last:rounded-t-none last:rounded-b-[10px] last:border-b-0 hover:bg-paper"
+                    className="relative grid min-h-[58px] cursor-pointer grid-cols-[20px_24px_minmax(0,1fr)] items-center gap-2.5 border-b border-line-soft px-3 py-[9px] last:border-b-0 hover:bg-fill-2"
                     key={page.url}
                   >
                     <Checkbox
@@ -1947,7 +1947,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             />
             <Button
               size="sm"
-              className="absolute top-3 right-3.5 gap-1.5 bg-surface px-2.5 text-xs"
+              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-xs"
               onClick={() => copySnippet(k)}
             >
               {copiedId === k.id ? (
@@ -2182,7 +2182,7 @@ function GithubSection({
           </div>
         ))}
         {unconnectedRepos && (
-          <div className="flex flex-col gap-1.5 rounded-[11px] border border-line bg-paper p-2.5">
+          <div className="flex flex-col gap-1.5 rounded-card bg-fill p-2.5">
             <b className="text-[12px] text-ink-soft">{t('canvas.pickRepo')}</b>
             {unconnectedRepos.map((r) => (
               <div key={r.fullName} className="flex items-center gap-2 text-[13px]">

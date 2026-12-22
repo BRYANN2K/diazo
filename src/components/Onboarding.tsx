@@ -147,8 +147,8 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
         <Sheet>
           <SheetTrigger asChild>
             <Button
-              variant="ghost"
-              className="glass pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2 rounded-full px-3.5 text-body font-medium text-ink"
+              variant="glass"
+              className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2 rounded-full px-3.5 text-body font-medium text-ink"
             >
               <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
               <span className="font-mono text-micro text-ink-3">{done}/2</span>

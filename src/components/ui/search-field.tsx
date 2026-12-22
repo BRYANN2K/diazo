@@ -15,7 +15,7 @@ import { SearchIcon } from './icons'
 const searchFieldVariants = cva('flex items-center text-ink-3', {
   variants: {
     variant: {
-      ring: 'h-[30px] gap-[7px] rounded-control bg-surface px-[9px] shadow-ring transition-shadow duration-fast focus-within:shadow-[0_0_0_1px_var(--signal),0_0_0_3px_var(--signal-wash)]',
+      ring: 'h-[30px] gap-[7px] rounded-control bg-fill px-[9px] shadow-field transition-shadow duration-fast focus-within:shadow-field-focus',
       bar: 'h-12 gap-2.5 border-b border-line px-4',
     },
     size: {

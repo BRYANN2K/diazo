@@ -23,10 +23,9 @@ const iconButtonVariants = cva(
   {
     variants: {
       variant: {
-        /* 01 Foundations · IconButton: transparent, the well under the pointer;
-           `on` keeps the well and adds the line ring (an open panel's toggle) */
-        quiet:
-          'text-ink-2 hover:bg-well hover:text-ink data-[on]:bg-well data-[on]:text-ink data-[on]:shadow-[inset_0_0_0_1px_var(--line)]',
+        /* 01 Foundations · IconButton: transparent, the lifted fill under the
+           pointer; `on` keeps it (an open panel's toggle) */
+        quiet: 'text-ink-2 hover:bg-fill-2 hover:text-ink data-[on]:bg-fill-2 data-[on]:text-ink',
         /* a row's remove control: the failure red only under the pointer */
         danger: 'text-ink-2 hover:bg-danger-wash hover:text-danger',
         /* the one ink action of a composer (send) */

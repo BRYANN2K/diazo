@@ -227,7 +227,7 @@ export function Inspector({
           </span>
           <Button
             variant="bare"
-            className="h-6 rounded-[6px] bg-surface px-2 text-label font-normal text-ink shadow-ring"
+            className="h-6 rounded-[6px] bg-fill-2 px-2 text-label font-normal text-ink hover:bg-fill-3"
             onClick={() => setFramesLocked([frame], false)}
           >
             {t('inspector.unlock')}
@@ -606,7 +606,7 @@ function NameInput({ value, onCommit }: { value: string; onCommit: (v: string) =
       variant="bare"
       inputSize="auto"
       aria-label={t('inspector.frameName')}
-      className="h-7 min-w-0 flex-1 truncate rounded-[6px] px-1 text-body font-medium hover:bg-sub focus:bg-surface focus:shadow-elevation-1-focus md:text-body max-md:min-h-10"
+      className="h-7 min-w-0 flex-1 truncate rounded-[6px] px-1 text-body font-medium hover:bg-fill focus:bg-fill focus:shadow-field-focus md:text-body max-md:min-h-10"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== value && onCommit(draft)}

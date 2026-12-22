@@ -30,12 +30,9 @@ export interface AvatarProps extends Omit<React.ComponentProps<'span'>, 'color' 
   /** the person's profile photo, filling the disc in place of the initials;
    *  one that fails to load falls back to them */
   image?: string
-  /** the person's presence colour; their disc is a 22% tint of it */
+  /** the person's presence colour; their disc is a pastel of it */
   color?: string
   kind?: 'user' | 'agent'
-  /** `ink`: the account's own face on the dashboard, initials on an ink disc
-   *  with no collar, instead of the tint of a presence colour */
-  tone?: 'tint' | 'ink'
   /** the disc's diameter in px: 24 in the presence pill, 18 on a canvas card, 28–32 in menus and rows */
   size?: number
   /** an agent at work: the silver ring and the sweeping glaze (the Diazo
@@ -50,7 +47,8 @@ export interface AvatarProps extends Omit<React.ComponentProps<'span'>, 'color' 
 }
 
 /** Who is here, as one face: a disc on a 2px surface collar. A person is
- *  their initials on a tint of their colour, or the photo they uploaded; an
+ *  their dark initials on a pastel of their colour, the same in both themes,
+ *  or the photo they uploaded; an
  *  agent is its brand mark on the surface, and the built-in Diazo Agent its
  *  ringed two-D face filling the disc. The same face everywhere — the
  *  canvas's presence pill, the account menu, a card's people row, the share
@@ -60,7 +58,6 @@ function Avatar({
   image,
   color = 'var(--ink)',
   kind = 'user',
-  tone = 'tint',
   size = 24,
   glaze = false,
   glazeDelay = 0,
@@ -85,7 +82,7 @@ function Avatar({
         'shadow-[0_0_0_2px_var(--surface)]',
         glaze && 'z-[2] shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
         sweep && 'glaze-sweep',
-        tone === 'ink' && 'bg-ink text-on-ink shadow-none',
+        kind === 'user' && 'text-on-face',
         /* a gentle overlap: the collar still reads as a row, both initials stay legible */
         stacked && (size <= 20 ? '-ml-[3px] first:ml-0' : '-ml-1 first:ml-0'),
         className,
@@ -96,9 +93,7 @@ function Avatar({
         /* inline, so a text-size class (labelClass, a caller's) cannot merge it away;
            a line box no taller than the type keeps the letter centred in the disc */
         lineHeight: 1,
-        ...(kind === 'user' && tone === 'tint' && !photo
-          ? { background: `color-mix(in srgb, ${color} 22%, var(--surface))` }
-          : {}),
+        ...(kind === 'user' && !photo ? { background: `color-mix(in oklab, ${color} 45%, white)` } : {}),
         ...(sweep ? ({ '--glaze-delay': `${glazeDelay}s` } as CSSProperties) : {}),
         ...style,
       }}

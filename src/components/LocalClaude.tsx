@@ -94,7 +94,7 @@ function DesktopOnlyClaudeRow({ active }: { active: boolean }) {
           target="_blank"
           rel="noreferrer"
         >
-          <DesktopIcon width={14} height={14} strokeWidth={1.8} aria-hidden />
+          <DesktopIcon width={14} height={14} aria-hidden />
           {t('models.downloadShort')}
         </a>
       }

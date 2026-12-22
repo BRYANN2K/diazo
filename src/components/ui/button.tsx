@@ -4,11 +4,11 @@ import { Slot } from '@radix-ui/react-slot'
 
 import { cn } from '@/lib/utils'
 
-/* Diazo's button (01 Foundations · Button): a surface drawn by a 1px ring
-   rather than a border, one ink primary per screen, and the agent tone for an
-   action an agent will carry out. Hover changes colour only (80ms in, 140ms
-   out); a press scales to .97 over 140ms. The border stays in the base
-   (transparent) so callers that set a border colour keep working. */
+/* Diazo's button (01 Foundations · Button): a see-through fill with no edge,
+   one ink primary per screen, and the agent tone for an action an agent will
+   carry out. Hover changes colour only (80ms in, 140ms out); a press scales to
+   .97 over 140ms. The border stays in the base (transparent) so callers that
+   set a border colour keep working. */
 const buttonVariants = cva(
   [
     'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control',
@@ -21,31 +21,30 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        /* secondary, the workhorse: surface, line ring, the well under the pointer */
-        default: 'border-transparent bg-surface text-ink shadow-ring hover:bg-well',
+        /* secondary, the workhorse: the lifted fill, one step more under the pointer */
+        default: 'border-transparent bg-fill-2 text-ink hover:bg-fill-3',
         primary: 'border-transparent bg-ink text-on-ink hover:bg-ink-2',
         /* the one blue action of a screen (Sign in, Invite, Send review): white
-           on the action fill, never on signal, with a soft blue lift */
+           on the action fill, never on signal, with a soft blue lift. While it
+           cannot run it is grey, not a washed-out blue */
         action:
-          'border-transparent bg-action text-on-action shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_16px_-6px_color-mix(in_srgb,var(--action)_70%,transparent)] hover:bg-[color-mix(in_srgb,var(--action)_88%,var(--ink))]',
-        /* chrome floating over the canvas or a hero: the glass material */
-        glass: 'glass border-transparent text-ink hover:text-ink',
-        /* toolbars, menus, a dialog's Cancel: no ring until the pointer is on it */
-        ghost: 'border-transparent bg-transparent text-ink-2 hover:bg-well hover:text-ink',
+          'action-fill border-transparent disabled:bg-fill-3 disabled:bg-none disabled:text-ink-2 disabled:opacity-100 disabled:shadow-none',
+        /* chrome floating over the canvas or a hero: the button's fill on glass */
+        glass: 'glass over-fill-2 border-transparent text-ink hover:over-fill-3 hover:text-ink',
+        /* toolbars, menus, a dialog's Cancel: nothing until the pointer is on it */
+        ghost: 'border-transparent bg-transparent text-ink-2 hover:bg-fill-2 hover:text-ink',
         /* an action an agent carries out (Ask Diazo): orange wash and the agent dot */
         agent:
           "border-transparent bg-agent-wash text-agent-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--agent)_35%,transparent)] before:size-[7px] before:flex-none before:rounded-full before:bg-agent before:content-[''] hover:bg-[color-mix(in_srgb,var(--agent)_16%,transparent)]",
         danger: 'border-transparent bg-transparent text-danger shadow-ring hover:bg-danger-wash',
         /* bare text action — menu rows, inline destructive links */
-        bare: 'border-transparent bg-transparent text-ink-2 hover:bg-well hover:text-ink',
+        bare: 'border-transparent bg-transparent text-ink-2 hover:bg-fill-2 hover:text-ink',
         'bare-danger': 'border-transparent bg-transparent text-danger hover:bg-danger-wash',
         link: 'border-transparent bg-transparent text-ink underline-offset-4 hover:underline active:scale-100',
         /* filled destructive — the retry affordance on failed tasks */
         'danger-solid': 'border-danger bg-danger text-white hover:border-ink hover:bg-ink hover:text-on-ink',
         /* flat ink fill: compact affordances inside cards */
         solid: 'border-transparent bg-ink text-on-ink hover:bg-ink-2 disabled:opacity-40',
-        /* sits on an ink surface — foreground and hover invert with the theme */
-        inverse: 'border-transparent bg-transparent text-on-ink hover:bg-on-ink/15',
       },
       size: {
         pill: 'h-[22px] rounded-full px-2 text-caption font-medium',

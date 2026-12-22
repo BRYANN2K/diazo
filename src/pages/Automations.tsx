@@ -173,7 +173,7 @@ export function Automations() {
                     <span className="h-px w-[22px] bg-line" aria-hidden />
                     <MetaTile size={36} className="shadow-ring" />
                     <span className="h-px w-[22px] bg-line" aria-hidden />
-                    <span className="grid size-9 place-items-center rounded-control bg-surface text-ink shadow-ring">
+                    <span className="grid size-9 place-items-center rounded-control bg-fill-2 text-ink">
                       <GridIcon />
                     </span>
                   </>
@@ -223,7 +223,7 @@ export function Automations() {
                       ) : first?.type === 'slack' || first?.type === 'linear' ? (
                         <PullMark provider={first.type} size={24} />
                       ) : first?.type === 'agent' ? (
-                        <span className="grid size-6 flex-none place-items-center rounded-tag bg-surface shadow-ring">
+                        <span className="grid size-6 flex-none place-items-center rounded-tag bg-fill-2">
                           <RoleMark role={roleById(first.roles[0])} size={14} />
                         </span>
                       ) : (

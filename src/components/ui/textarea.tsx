@@ -9,9 +9,9 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default:
-          'rounded-control border border-line bg-well px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash',
-        /* the Input well */
-        well: 'rounded-control border border-line bg-well px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-signal focus:bg-surface focus:ring-[3px] focus:ring-signal-wash',
+          'rounded-control border border-line-soft bg-fill px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-action focus:ring-4 focus:ring-action/22',
+        /* the Input's field */
+        well: 'rounded-control border border-line-soft bg-fill px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-action focus:ring-4 focus:ring-action/22',
         /* an HTML editor: the dark code well at the caption step, tabs two wide */
         code: 'border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
         /* composers: the surrounding card is the field, this is just the text */

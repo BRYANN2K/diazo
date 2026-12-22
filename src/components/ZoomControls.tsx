@@ -72,7 +72,7 @@ export function ZoomControls({
            set by the page. A phone has no room beside the bar, so there it
            sits 8px above the bar's right end, and the task cards leave it
            room (AgentTaskStack). */
-        'absolute z-[35] transition-[right,bottom] duration-slow ease-abyss',
+        'glass absolute z-[35] rounded-pill transition-[right,bottom] duration-slow ease-abyss',
         isMobile
           ? 'right-3 bottom-[calc(60px+env(safe-area-inset-bottom))]'
           : 'right-[calc(var(--chrome-right,12px)+12px)] bottom-[calc(var(--chrome-bottom,0px)+24px)]',
@@ -83,7 +83,7 @@ export function ZoomControls({
         <DropdownMenuTrigger asChild>
           <ToolbarButton
             aria-label={t('canvas.zoomLevel')}
-            className="glass h-7 min-h-0 w-auto rounded-pill px-2.5 text-meta text-ink-2 tabular-nums hover:bg-well hover:text-ink sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:bg-well data-[state=open]:text-ink"
+            className="h-7 min-h-0 w-auto rounded-pill px-2.5 text-meta text-ink-2 tabular-nums hover:bg-fill-2 hover:text-ink sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:bg-fill-2 data-[state=open]:text-ink"
           >
             <span ref={labelRef}>100%</span>
           </ToolbarButton>

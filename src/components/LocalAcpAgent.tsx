@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 
 /* a command inside the panel's prose */
 const codeChip =
-  'inline-block rounded-tag bg-surface px-[7px] py-px font-mono text-label text-ink shadow-ring [overflow-wrap:anywhere]'
+  'inline-block rounded-tag bg-fill-2 px-[7px] py-px font-mono text-label text-ink [overflow-wrap:anywhere]'
 
 const RUNNER = { devin: 'devin-local', grok: 'grok-local' } as const
 

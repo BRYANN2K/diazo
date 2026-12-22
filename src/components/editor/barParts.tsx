@@ -17,5 +17,5 @@ export const barSurface =
 
 /** The thin rule between the bar's groups: Talk and Ask | the tools | "…". */
 export function BarSeparator() {
-  return <span aria-hidden className="h-5 w-px flex-none bg-line" />
+  return <span aria-hidden className="mx-1.5 h-5 w-px flex-none bg-line" />
 }

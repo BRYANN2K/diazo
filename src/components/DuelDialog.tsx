@@ -155,7 +155,7 @@ function DuelSlot({
         className="h-auto w-full min-w-0 max-w-none items-start gap-2 px-1.5 py-1 text-left [&>svg:last-child]:mt-0.5"
         icon={
           <span className="mt-0.5 grid size-3 flex-none place-items-center">
-            {picked ? mark && <BrandMark brand={mark} size={12} /> : <PlusIcon className="size-3" strokeWidth={1.6} />}
+            {picked ? mark && <BrandMark brand={mark} size={12} /> : <PlusIcon className="size-3" />}
           </span>
         }
       >
@@ -181,7 +181,7 @@ function DuelSlot({
       variant="quiet"
       data-effort-index={n}
       aria-label={t('duel.slotEffortAria', { n, label: picked.text })}
-      className="mx-1.5 mb-1 mt-0.5 h-6 gap-1.5 self-start rounded-pill bg-well px-2 text-caption text-ink-2 hover:bg-line-soft hover:text-ink"
+      className="mx-1.5 mb-1 mt-0.5 h-6 gap-1.5 self-start rounded-pill bg-fill-2 px-2 text-caption text-ink-2 hover:bg-fill-3 hover:text-ink"
       icon={<EffortGlyph fraction={picked.fraction} size={10} />}
     >
       {picked.text}
@@ -192,7 +192,7 @@ function DuelSlot({
     /* each slot is a card: the model button on top, its effort pill beneath */
     <div
       className={cn(
-        'flex min-w-0 flex-col rounded-card bg-surface p-1.5 text-label shadow-ring',
+        'flex min-w-0 flex-col rounded-card bg-fill p-1.5 text-label',
         !pick && 'text-ink-3',
         repeated && 'text-danger shadow-[0_0_0_1px_var(--danger)]',
       )}

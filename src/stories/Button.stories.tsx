@@ -20,7 +20,6 @@ const meta = {
         'link',
         'danger-solid',
         'solid',
-        'inverse',
       ],
     },
     size: { control: 'select', options: ['pill', 'sm', 'md', 'lg', 'bar', 'icon', 'icon-sm', 'inline', 'auto'] },
@@ -53,11 +52,6 @@ export const Variants: Story = {
       <Button variant="solid" size="sm">
         Copy
       </Button>
-      <span className="rounded-control bg-ink p-2">
-        <Button variant="inverse" size="sm">
-          Inverse
-        </Button>
-      </span>
     </div>
   ),
 }

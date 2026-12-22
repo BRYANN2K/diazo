@@ -8,6 +8,7 @@ import {
   nameMatches,
   resolvePersonMentions,
 } from '../../shared/personMentions'
+import { colorFor } from '../../shared/types'
 import type { CanvasPerson } from '../lib/api'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useT } from '../lib/i18n'
@@ -170,7 +171,7 @@ export function useMentionPicker({
       id={`${id}-list`}
       role="listbox"
       aria-label={t('stage.mentionList')}
-      className="absolute top-full left-0 z-20 mt-1 w-full min-w-[200px] overflow-hidden rounded-control bg-surface p-1 shadow-pop"
+      className="absolute top-full left-0 z-20 mt-1 w-full min-w-[200px] overflow-hidden rounded-control glass-strong p-1"
       /* a press on the list must not blur the field */
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -196,7 +197,12 @@ export function useMentionPicker({
               onClick={() => pick(option)}
             >
               {option.kind === 'person' ? (
-                <Avatar name={option.person.name} image={option.person.image} size={18} />
+                <Avatar
+                  name={option.person.name}
+                  image={option.person.image}
+                  color={colorFor(option.person.id)}
+                  size={18}
+                />
               ) : (
                 <RoleMark role={option.role} size={16} />
               )}

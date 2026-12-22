@@ -125,7 +125,7 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
       ) : (
         <>
           <ModalLede>{t('panels.historyLede')}</ModalLede>
-          <div className="mt-3.5 overflow-hidden rounded-card bg-well">
+          <div className="mt-3.5 overflow-hidden rounded-card bg-fill">
             <ListRow className="border-b-0" onClick={() => setSelected('current')}>
               <ListTitle>{t('panels.historyCurrent')}</ListTitle>
               <ListSummary>
@@ -179,7 +179,7 @@ function VersionPreview({ title, version }: { title: string; version: Shown }) {
   const scale = Math.min(1, w / version.width)
   return (
     <div
-      className="mt-3.5 overflow-auto rounded-card bg-well"
+      className="mt-3.5 overflow-auto rounded-card bg-fill"
       style={{ height: Math.min(version.height * scale, window.innerHeight * 0.55) }}
     >
       <iframe

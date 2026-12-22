@@ -7,10 +7,10 @@ import { TILE_ASPECTS, type TileAspect } from './tile'
 /* The shapes a screen waits on (01 Foundations · Skeleton). `tile` is a
    Tile's footprint (the cover at its aspect over a one-line body), `row` a
    56px list row, `card` a 150px settings or integration card. With no shape
-   the caller sizes it. A band of light crosses the well every 1.6s; under
+   the caller sizes it. A quieter band crosses the fill every 1.6s; under
    reduced motion it holds a still tint. Spinners belong inside buttons only. */
 const skeletonVariants = cva(
-  'animate-shimmer bg-[linear-gradient(90deg,var(--well)_25%,color-mix(in_srgb,var(--well)_40%,var(--surface))_50%,var(--well)_75%)] bg-size-[200%_100%]',
+  'animate-shimmer bg-[linear-gradient(90deg,var(--fill-2)_25%,var(--fill)_50%,var(--fill-2)_75%)] bg-size-[200%_100%]',
   {
     variants: {
       shape: {
