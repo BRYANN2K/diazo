@@ -51,6 +51,7 @@ import { FrameContextMenu } from './FrameContextMenu'
 import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
 import { FrameLintBadge } from './FrameLintBadge'
 import { DRAFTING_TITLE, FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
+import { FrameNoteCounts } from './FrameNoteCounts'
 import { scheduleFrameLint } from '../lib/frameLint'
 import { FrameChecksBadge } from './FrameChecksBadge'
 import { scheduleFrameChecks } from '../lib/frameChecks'
@@ -2129,20 +2130,21 @@ export const FrameView = memo(function FrameView({
                 {frame.name}
               </span>
               <FrameRunLabel frameId={frame.id} />
-              {/* the status tag, lint and checks wait for a pointer, a
-                  selection or review mode, so the canvas reads as names */}
-              <span
-                data-frame-badges=""
-                className={cn(
+              <FrameNoteCounts frameId={frame.id} />
+              {/* the status tag, lint and checks wait for a pointer, so the
+                  canvas reads as names. A selected frame shows its name alone
+                  (they are in the Inspector), one under review its counts */}
+              {!selected && tool !== 'mark' && (
+                <span
+                  data-frame-badges=""
                   /* on a narrow frame the tags give way before the name */
-                  'min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex group-data-[selected]:flex',
-                  tool === 'mark' ? 'flex' : 'hidden',
-                )}
-              >
-                <FrameApprovalBadge frame={frame} />
-                <FrameLintBadge frame={frame} />
-                <FrameChecksBadge frame={frame} />
-              </span>
+                  className="hidden min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex"
+                >
+                  <FrameApprovalBadge frame={frame} />
+                  <FrameLintBadge frame={frame} />
+                  <FrameChecksBadge frame={frame} />
+                </span>
+              )}
               {editors.length > 0 && (
                 <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
                   {editors.map((p) => (

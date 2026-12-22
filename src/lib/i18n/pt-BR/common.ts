@@ -16,4 +16,8 @@ export const common: Catalog['common'] = {
   minutesAgo: 'há {count} min',
   hoursAgo: 'há {count} h',
   daysAgo: 'há {count} d',
+  now: 'agora',
+  minutesShort: '{count} min',
+  hoursShort: '{count} h',
+  daysShort: '{count} d',
 }
