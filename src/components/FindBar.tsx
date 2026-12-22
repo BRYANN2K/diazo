@@ -555,7 +555,7 @@ export function FindBar({
          that opens on the soft spring; it widens into list + live preview
          once there is something to show */
         className={cn(
-          'absolute left-1/2 z-40 flex max-h-[calc(100vh-var(--chrome-top,0px)-64px)] -translate-x-1/2 flex-col overflow-hidden rounded-sheet bg-paper shadow-modal',
+          'absolute left-1/2 z-40 flex max-h-[calc(100vh-var(--chrome-top,0px)-64px)] -translate-x-1/2 flex-col overflow-hidden rounded-sheet glass-strong',
           'animate-[modal-in_400ms_var(--spring-soft)] transition-[width] duration-slow ease-in-out',
           wide ? 'w-[min(900px,calc(100vw-24px))]' : 'w-[min(600px,calc(100vw-24px))]',
         )}

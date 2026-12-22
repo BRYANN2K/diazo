@@ -171,7 +171,7 @@ export function CodeLinkSection({
               </span>
               <Button
                 variant="bare"
-                className="h-6 rounded-row bg-surface px-2 text-caption font-normal text-ink shadow-ring"
+                className="h-6 rounded-row bg-fill-2 px-2 text-caption font-normal text-ink hover:bg-fill-3"
                 disabled={busy}
                 onClick={() => void save({ path: s.path, exportName: s.exportName, source: 'suggested' })}
               >

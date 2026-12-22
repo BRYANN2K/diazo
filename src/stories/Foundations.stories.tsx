@@ -18,8 +18,10 @@ const ROLES: Swatch[] = [
   { token: '--ground', cls: 'bg-ground', role: 'the canvas and the app backdrop (the water)' },
   { token: '--paper', cls: 'bg-paper', role: 'a page' },
   { token: '--surface', cls: 'bg-surface', role: 'islands, cards, menus (solid glass)' },
-  { token: '--well', cls: 'bg-well', role: 'filled fields, a hovered or pressed row' },
-  { token: '--line', cls: 'bg-line', role: 'the 1px ring on controls and islands' },
+  { token: '--fill', cls: 'bg-fill', role: 'at rest: a field, a track, a box, a key cap' },
+  { token: '--fill-2', cls: 'bg-fill-2', role: 'a button, a chip, a row under the pointer or chosen' },
+  { token: '--fill-3', cls: 'bg-fill-3', role: 'what is on: the active tool or tab' },
+  { token: '--line', cls: 'bg-line', role: 'a 1px ring or rule' },
   { token: '--ink', cls: 'bg-ink', role: 'text, the inverse button' },
   { token: '--ink-2', cls: 'bg-ink-2', role: 'secondary text, icons' },
   { token: '--ink-3', cls: 'bg-ink-3', role: 'meta: captions, timestamps, counts' },
@@ -198,17 +200,24 @@ export const TypeScale: Story = {
 }
 
 const RADII = [
-  ['--r-xs', '6', 'rounded-tag', 'badges, checkbox squares, key caps'],
-  ['--r-sm', '10', 'rounded-control, rounded-row', 'fields, rows, menu items'],
-  ['--r-md', '16', 'rounded-card, rounded-panel', 'cards, task cards, menus, islands'],
-  ['--r-lg', '22', 'rounded-sheet', 'dialogs'],
-  ['--r-full', '999', 'rounded-pill', 'buttons, the bar, chips'],
+  ['--radius-tag', '6', 'rounded-tag', 'badges, checkbox squares, key caps'],
+  ['--radius-row', '8', 'rounded-row', 'rows, menu items'],
+  ['--radius-control', '10', 'rounded-control', 'compact fields, a button of several lines'],
+  ['--radius-field', '12', 'rounded-field', '40px fields, the rail’s tiles'],
+  ['--radius-menu', '14', 'rounded-menu', 'menus, notes, popovers'],
+  ['--radius-cover', '14', 'rounded-cover', 'a canvas’s picture'],
+  ['--radius-card', '16', 'rounded-card', 'cards, task cards'],
+  ['--radius-panel', '18', 'rounded-panel', 'the side panels'],
+  ['--radius-sheet', '22', 'rounded-sheet', 'dialogs'],
+  ['--radius-hero', '26', 'rounded-hero', 'Home’s composer'],
+  ['--radius-frame', '3', 'rounded-frame', 'a frame on the canvas, at every zoom'],
+  ['--radius-pill', '999', 'rounded-pill', 'buttons, the bar, the islands'],
 ] as const
 
 const SPACE = [4, 8, 12, 16, 24, 32, 48] as const
 
 const SHADOWS = [
-  ['shadow-ring', 'a resting control'],
+  ['shadow-ring', 'a picture or a preview that needs an edge'],
   ['shadow-panel', 'an island, a menu (glass)'],
   ['shadow-modal', 'a dialog (strong glass)'],
 ] as const
@@ -220,7 +229,7 @@ export const ShapeAndDepth: Story = {
       <div className="flex flex-wrap gap-6">
         {RADII.map(([token, px, cls, role]) => (
           <div key={token} className="flex w-[140px] flex-col items-center gap-2 text-center">
-            <span className="size-16 bg-surface shadow-ring" style={{ borderRadius: `var(${token})` }} />
+            <span className={cn('size-16 bg-surface shadow-ring', cls)} />
             <span className="font-mono text-micro text-ink">
               {token} · {px}
             </span>
@@ -302,9 +311,9 @@ export const Motion: Story = {
       </div>
       <div className="flex flex-col gap-2">
         {CURVES.map(([curve, role]) => (
-          <div key={curve} className="group flex items-center gap-4 rounded-row px-2 py-1.5 hover:bg-well">
+          <div key={curve} className="group flex items-center gap-4 rounded-row px-2 py-1.5 hover:bg-fill-2">
             <span className="w-[140px] flex-none font-mono text-micro text-ink">{curve}</span>
-            <span className="relative h-2 flex-1 rounded-pill bg-well">
+            <span className="relative h-2 flex-1 rounded-pill bg-fill">
               <span
                 className={cn(
                   'absolute top-0 left-0 size-2 rounded-pill bg-signal transition-[left] duration-slower group-hover:left-[calc(100%-8px)]',

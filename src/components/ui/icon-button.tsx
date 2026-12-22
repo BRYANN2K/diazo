@@ -6,13 +6,14 @@ import { cn } from '@/lib/utils'
 /** The frosted chip over a preview: the surface at 72%, blurred, edged by the
  *  elevation ring rather than a border. The tile's actions button wears it,
  *  and so do the static agent marks beside it. */
-const frostedSurface = 'bg-surface/72 corner-squircle shadow-elevation-1 backdrop-blur-[6px]'
+const frostedSurface = 'bg-surface/72 shadow-elevation-1 backdrop-blur-[6px]'
 
-/* A glyph in a square: the rail's search and collapse controls, a row's
-   "more" button, a modal's close. Quiet by default — no ring, the well fill
-   appears on hover and stays while it is `on` (a toggled control, an open
-   menu). The label is what the button says to a screen reader and the tooltip,
-   so it is not optional. */
+/* A glyph on a disc: a row's "more" button, a modal's close, the grid and list
+   toggles. Quiet by default — no ring, the fill appears on hover and stays
+   while it is `on` (a toggled control, an open menu). `shape="square"` is for
+   a glyph that sits in a field or a tiled row; the rail's 40px tiles are the
+   one other exception. The label is what the button says to a screen reader
+   and the tooltip, so it is not optional. */
 const iconButtonVariants = cva(
   [
     'inline-grid flex-none cursor-pointer place-items-center',
@@ -23,10 +24,9 @@ const iconButtonVariants = cva(
   {
     variants: {
       variant: {
-        /* 01 Foundations · IconButton: transparent, the well under the pointer;
-           `on` keeps the well and adds the line ring (an open panel's toggle) */
-        quiet:
-          'text-ink-2 hover:bg-well hover:text-ink data-[on]:bg-well data-[on]:text-ink data-[on]:shadow-[inset_0_0_0_1px_var(--line)]',
+        /* 01 Foundations · IconButton: transparent, the lifted fill under the
+           pointer; `on` keeps it (an open panel's toggle) */
+        quiet: 'text-ink-2 hover:bg-fill-2 hover:text-ink data-[on]:bg-fill-2 data-[on]:text-ink',
         /* a row's remove control: the failure red only under the pointer */
         danger: 'text-ink-2 hover:bg-danger-wash hover:text-danger',
         /* the one ink action of a composer (send) */
@@ -34,12 +34,11 @@ const iconButtonVariants = cva(
         /* over a preview image: the frosted chip, lifted on hover */
         frosted: cn(frostedSurface, 'text-ink hover:shadow-elevation-1-hover focus-visible:shadow-elevation-1-focus'),
       },
-      /* sm sits in a 30px header row, md is the 30px toolbar square, lg is a
-         composer's send */
-      size: { sm: 'size-6 rounded-row', md: 'size-[30px] rounded-control', lg: 'size-[34px] rounded-control' },
-      shape: { square: '', round: 'rounded-full' },
+      /* sm sits in a panel's row, md in a page's header, lg in a composer */
+      size: { sm: 'size-6', md: 'size-[30px]', lg: 'size-8' },
+      shape: { square: 'rounded-row', round: 'rounded-full' },
     },
-    defaultVariants: { variant: 'quiet', size: 'md', shape: 'square' },
+    defaultVariants: { variant: 'quiet', size: 'md', shape: 'round' },
   },
 )
 

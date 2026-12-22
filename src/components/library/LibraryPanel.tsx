@@ -155,7 +155,7 @@ export function LibraryPanel() {
           <Pressable
             key={hit.item.id}
             data-item-id={hit.item.id}
-            className="flex flex-col overflow-hidden rounded-row bg-surface text-left shadow-ring"
+            className="flex flex-col overflow-hidden rounded-row bg-fill text-left hover:bg-fill-2"
             onPointerDown={(e) => {
               if (!canEdit || !isInsertable(hit.item)) return
               drag.start(e, hit.item.id, hit.item.frameId, (target) => void insert(hit, target))

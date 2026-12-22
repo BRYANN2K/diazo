@@ -40,7 +40,7 @@ export function PrototypePage({ canvasId }: { canvasId: string }) {
         title={t('canvas.noAccessTitle')}
         description={t('canvas.noAccessBody')}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+          <Button variant="clear" size="lg" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
         }
@@ -52,7 +52,7 @@ export function PrototypePage({ canvasId }: { canvasId: string }) {
         title={t('panels.protoNotFound')}
         description={t('panels.protoNotFoundText')}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+          <Button variant="clear" size="lg" onClick={() => navigate('/')}>
             {t('panels.protoBackToCanvases')}
           </Button>
         }
@@ -69,7 +69,7 @@ export function PrototypePage({ canvasId }: { canvasId: string }) {
         title={t('panels.protoNothing')}
         description={t('panels.protoNothingText')}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate(`/c/${canvasId}`)}>
+          <Button variant="clear" size="lg" onClick={() => navigate(`/c/${canvasId}`)}>
             {t('panels.protoOpenCanvas')}
           </Button>
         }

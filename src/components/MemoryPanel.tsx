@@ -102,7 +102,7 @@ export function MemoryPanel() {
         <section
           key={p.id}
           aria-label={t('panels.memorySuggestion')}
-          className="mx-3 mt-2 mb-1 flex flex-col gap-2 rounded-card bg-surface p-3 shadow-ring"
+          className="mx-3 mt-2 mb-1 flex flex-col gap-2 rounded-card bg-fill p-3"
         >
           <Badge tone="agent" className="self-start">
             {t('panels.memorySuggestion')}
@@ -230,7 +230,7 @@ function RefThumb({ reference }: { reference: MemoryReference }) {
   const scale = w / reference.width
   return (
     <span
-      className="block w-full overflow-hidden rounded-control border border-line bg-surface"
+      className="block w-full overflow-hidden rounded-control border border-line-soft bg-fill"
       style={{ height: Math.min(reference.height * scale, 150) }}
     >
       <iframe
@@ -288,7 +288,7 @@ function RefModal({
           })}
         </div>
         <div
-          className="mt-3.5 overflow-auto rounded-card border border-line bg-surface"
+          className="mt-3.5 overflow-auto rounded-card border border-line-soft bg-fill"
           style={{ height: Math.min(reference.height * scale, window.innerHeight * 0.55) }}
         >
           <iframe
@@ -378,7 +378,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
               {t('panels.memoryId')} {creating ? slugify(titleDraft) || '…' : doc?.name}
             </div>
             <Textarea
-              className="mt-3 min-h-[38dvh] resize-y rounded-card bg-surface px-4 py-3.5 font-mono leading-[1.65] focus:ring-0 sm:min-h-[46vh] md:text-body"
+              className="mt-3 min-h-[38dvh] resize-y rounded-card px-4 py-3.5 font-mono leading-[1.65] focus:ring-0 sm:min-h-[46vh] md:text-body"
               autoFocus={!creating}
               placeholder={t('panels.memoryRulePlaceholder')}
               value={draft}
@@ -560,7 +560,7 @@ function GuideHistory({
         </>
       ) : (
         <>
-          <div className="mt-3.5 overflow-hidden rounded-card border border-line bg-surface">
+          <div className="mt-3.5 overflow-hidden rounded-card bg-fill">
             {versions?.length === 0 && <ModalLede>{t('panels.memoryNoVersions')}</ModalLede>}
             {(versions ?? []).map((v, i) => (
               <ListRow

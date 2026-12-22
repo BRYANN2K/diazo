@@ -1,5 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { DRAFT_OPTIONS, DRAFTS_STORAGE_KEY, isDraftCount, readStoredDrafts, type DraftCount } from '../lib/homePrompt'
+import {
+  DEFAULT_DRAFTS,
+  DRAFT_OPTIONS,
+  DRAFTS_STORAGE_KEY,
+  isDraftCount,
+  readStoredDrafts,
+  type DraftCount,
+} from '../lib/homePrompt'
 import { setPromptBoxHidden, usePromptBoxHidden } from '../lib/homePreferences'
 import { ghostRuns, useGhostSuggestion } from '../lib/ghostSuggestion'
 import { useDictation } from '../hooks/useDictation'
@@ -21,20 +28,23 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 import {
   AttachmentIcon,
   BlocksIcon,
   CirclePlusIcon,
+  CompassIcon,
   CopyIcon,
   FolderIcon,
   MicIcon,
   PlusIcon,
   SparkIcon,
-  WebIcon,
-  WorkflowIcon,
   XIcon,
+  ZapIcon,
 } from './ui/icons'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
@@ -42,10 +52,11 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
  * Home's hero is its composer (Abyss 03): one large field, centred over the
  * jellyfish, with the agent's mini jelly beside it. Empty, it types a
  * suggestion as ghost text with a Tab hint (Tab takes it, typing replaces it,
- * Esc clears the field). In focus and empty, or after a "/", a menu under it
- * offers the suggestions and the commands the home page used to show as a
- * chip row: import, automations, agents, integrations, templates. The "+"
- * menu holds the same actions and "Connect your existing designs".
+ * Esc clears the field). After a "/", or on the down arrow in an empty field,
+ * a menu under it offers the commands (import, automations, agents,
+ * integrations, templates) and, on the arrow, the suggestions: focus alone
+ * leaves the water clear. The "+" menu holds the same actions, "Connect your
+ * existing designs" and the number of drafts.
  *
  * The mic before Create dictates into the field, after anything already typed,
  * and is pressed while it listens; typing takes over from it. A browser with no
@@ -53,7 +64,8 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
  *
  * The composer does not design on this page. A send makes a new canvas, queues
  * the brief as its first board card and opens it, where the agent's work
- * streams in. The draft count asks for that many takes on the same brief.
+ * streams in. The draft count asks for that many takes on the same brief; it
+ * shows in the composer only when someone changed it.
  */
 
 export interface HeroActions {
@@ -67,7 +79,7 @@ export interface HeroActions {
 
 type ActionKey = keyof Omit<HeroActions, 'onPrompt'>
 
-/** a command the menu offers after a "/", and in focus with an empty field */
+/** a command the menu offers after a "/", or on the down arrow in an empty field */
 interface Command {
   id: string
   /** what the person types after the slash */
@@ -85,7 +97,7 @@ const COMMANDS: readonly Command[] = [
     id: 'automation',
     name: 'automation',
     label: 'home.chipAutomation',
-    icon: <WorkflowIcon {...menuIcon} />,
+    icon: <ZapIcon {...menuIcon} />,
     action: 'onAutomations',
   },
   {
@@ -106,7 +118,7 @@ const COMMANDS: readonly Command[] = [
     id: 'templates',
     name: 'templates',
     label: 'home.chipTemplates',
-    icon: <WebIcon {...menuIcon} />,
+    icon: <CompassIcon {...menuIcon} />,
     action: 'onCommunity',
   },
 ]
@@ -150,6 +162,8 @@ export function HomeHero({
   const [focused, setFocused] = useState(false)
   /* Esc puts the menu away until the field changes or is entered again */
   const [dismissed, setDismissed] = useState(false)
+  /* an empty field opens its menu only when the down arrow asks for it */
+  const [summoned, setSummoned] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [drafts, setDrafts] = useState<DraftCount>(() =>
     readStoredDrafts(typeof localStorage === 'undefined' ? undefined : localStorage),
@@ -170,7 +184,7 @@ export function HomeHero({
     ...menu.suggestions.map((s, i) => ({ id: `${id}-s${i}`, kind: 'suggestion' as const, text: s })),
     ...menu.commands.map((c) => ({ id: `${id}-${c.id}`, kind: 'command' as const, command: c })),
   ]
-  const menuOpen = focused && !dismissed && !busy && options.length > 0
+  const menuOpen = focused && !dismissed && !busy && options.length > 0 && (text !== '' || summoned)
   /* after a "/" the first match is ready for Enter; on an empty field
      nothing is, so Enter never sends a suggestion by surprise */
   const active = menuOpen ? (activeIndex >= 0 ? activeIndex : text.startsWith('/') ? 0 : -1) : -1
@@ -196,6 +210,7 @@ export function HomeHero({
   function edit(next: string) {
     setText(next)
     setDismissed(false)
+    setSummoned(false)
     setActiveIndex(-1)
   }
 
@@ -249,6 +264,13 @@ export function HomeHero({
       setDismissed(true)
       return
     }
+    if (!menuOpen && text === '' && e.key === 'ArrowDown') {
+      e.preventDefault()
+      setDismissed(false)
+      setSummoned(true)
+      setActiveIndex(0)
+      return
+    }
     if (menuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
@@ -272,11 +294,31 @@ export function HomeHero({
 
   const showGhost = text === '' && !!ghost.full
 
+  /* the draft count, in the "+" menu and in the composer once it was changed */
+  const draftOptions = (
+    <>
+      <DropdownMenuCaption>{t('home.draftsCaption')}</DropdownMenuCaption>
+      <DropdownMenuRadioGroup
+        value={String(drafts)}
+        onValueChange={(next) => {
+          const n = Number(next)
+          if (isDraftCount(n)) pickDrafts(n)
+        }}
+      >
+        {DRAFT_OPTIONS.map((n) => (
+          <DropdownMenuRadioItem key={n} value={String(n)} description={t('home.draftsDescription', { count: n })}>
+            {t('home.drafts', { count: n })}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  )
+
   return (
     <div data-slot="home-hero" className="group/composer relative w-full">
       <div
         className={cn(
-          'glass-strong relative rounded-sheet px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
+          'glass-strong relative rounded-hero px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
           'focus-within:shadow-[var(--shadow-glass-strong),inset_0_0_0_1px_color-mix(in_srgb,var(--signal)_55%,transparent),0_0_0_4px_color-mix(in_srgb,var(--action)_14%,transparent)]',
         )}
       >
@@ -290,18 +332,18 @@ export function HomeHero({
           <XIcon className="size-3.5" />
         </IconButton>
         <div className="flex items-start gap-[18px]">
-          <JellyGlyph size={48} className="max-md:hidden" />
-          <div className="relative min-w-0 flex-1 pr-7 md:py-1">
+          <JellyGlyph size={44} className="mt-0.5 max-md:hidden" />
+          <div className="relative min-w-0 flex-1 pr-7 md:py-[3px]">
             {showGhost ? (
               <div
                 aria-hidden
                 className={cn(
-                  'pointer-events-none absolute inset-x-0 top-0 flex items-center gap-4 whitespace-nowrap text-ink-3 md:top-1',
+                  'pointer-events-none absolute inset-x-0 top-0 flex items-center gap-4 whitespace-nowrap text-ink-3 md:top-[3px]',
                   heroTextClass,
                 )}
               >
                 <span className="min-w-0 truncate">{ghost.shown}</span>
-                <Kbd className="h-[26px] bg-well px-2 font-sans text-micro shadow-none max-md:hidden">
+                <Kbd className="h-[23px] rounded-tag bg-fill-2 px-2 font-sans text-micro max-md:hidden">
                   {t('home.tabKey')}
                 </Kbd>
               </div>
@@ -327,6 +369,7 @@ export function HomeHero({
               }}
               onBlur={() => {
                 setFocused(false)
+                setSummoned(false)
                 setActiveIndex(-1)
               }}
               className="relative block min-h-[28px] caret-signal md:min-h-[42px]"
@@ -337,11 +380,11 @@ export function HomeHero({
           </div>
         </div>
 
-        <div className="mt-3 flex items-center gap-1 md:mt-4">
+        <div className="mt-3 flex items-center gap-1.5 md:mt-4">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton aria-label={t('home.addAria')} shape="round" size="lg" disabled={busy}>
-                <PlusIcon size={18} />
+              <IconButton aria-label={t('home.addAria')} size="lg" disabled={busy}>
+                <PlusIcon size={17} />
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="bottom" align="start" width="lg">
@@ -356,61 +399,50 @@ export function HomeHero({
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={actions.onAutomations}>
-                <WorkflowIcon {...menuIcon} /> {t('home.chipAutomation')}
+                <ZapIcon {...menuIcon} /> {t('home.chipAutomation')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={actions.onCommunity}>
-                <WebIcon {...menuIcon} /> {t('home.chipTemplates')}
+                <CompassIcon {...menuIcon} /> {t('home.chipTemplates')}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <CopyIcon {...menuIcon} /> {t('home.drafts', { count: drafts })}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent width="md">{draftOptions}</DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
           {/* on a phone the "+" menu's Import a design does the same, and the drafts need the room */}
           <IconButton
             aria-label={t('home.attachTitle')}
-            shape="round"
             size="lg"
             className="max-xs:hidden"
             disabled={busy}
             onClick={actions.onImport}
           >
-            <AttachmentIcon size={17} />
+            <AttachmentIcon size={16} />
           </IconButton>
           <span className="flex-1" />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <MenuButton
-                variant="quiet"
-                aria-label={t('home.draftsAria', { count: drafts })}
-                className="whitespace-nowrap text-ink-2"
-                icon={<CopyIcon width={14} height={14} />}
-              >
-                <span className="max-xs:hidden">{t('home.drafts', { count: drafts })}</span>
-                <span className="xs:hidden">{drafts}</span>
-              </MenuButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="end" width="md">
-              <DropdownMenuCaption>{t('home.draftsCaption')}</DropdownMenuCaption>
-              <DropdownMenuRadioGroup
-                value={String(drafts)}
-                onValueChange={(next) => {
-                  const n = Number(next)
-                  if (isDraftCount(n)) pickDrafts(n)
-                }}
-              >
-                {DRAFT_OPTIONS.map((n) => (
-                  <DropdownMenuRadioItem
-                    key={n}
-                    value={String(n)}
-                    description={t('home.draftsDescription', { count: n })}
-                  >
-                    {t('home.drafts', { count: n })}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {/* the model and effort pills, quiet here: no ring on the glass */}
-          <span className="flex min-w-0 items-center gap-1 [&_[data-slot=menu-button]]:shadow-none">
-            <ModelPicker disabled={busy} />
+          {drafts !== DEFAULT_DRAFTS ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <MenuButton
+                  variant="quiet"
+                  aria-label={t('home.draftsAria', { count: drafts })}
+                  className="whitespace-nowrap font-mono text-caption text-ink-3"
+                >
+                  <span className="max-xs:hidden">{t('home.drafts', { count: drafts })}</span>
+                  <span className="xs:hidden">{drafts}</span>
+                </MenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" width="md">
+                {draftOptions}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          <span className="flex min-w-0 items-center">
+            <ModelPicker plain disabled={busy} />
           </span>
           {dictation.supported ? (
             <IconButton
@@ -419,7 +451,6 @@ export function HomeHero({
               aria-label={dictation.listening ? t('home.dictateStop') : t('home.dictate')}
               aria-pressed={dictation.listening}
               on={dictation.listening}
-              shape="round"
               size="lg"
               className={cn('ml-1', dictation.listening && 'text-signal data-[on]:text-signal')}
               disabled={busy}
@@ -433,7 +464,7 @@ export function HomeHero({
           ) : null}
           <Button
             variant="action"
-            className="ml-1.5 h-[34px] rounded-pill px-4 text-body disabled:bg-well disabled:text-ink-2 disabled:opacity-100 disabled:shadow-none"
+            className="ml-1 h-[34px] px-4"
             disabled={busy || !text.trim() || text.trim().startsWith('/')}
             onClick={submit}
           >
@@ -453,7 +484,7 @@ export function HomeHero({
           id={`${id}-menu`}
           role="listbox"
           aria-label={t('home.composerAria')}
-          className="glass absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-panel p-1.5 animate-enter md:grid-cols-2"
+          className="glass absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-menu p-1.5 animate-enter md:grid-cols-2"
         >
           {menu.suggestions.length ? (
             <div role="group" aria-labelledby={`${id}-suggestions`} className="min-w-0">

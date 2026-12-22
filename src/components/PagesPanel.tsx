@@ -256,7 +256,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
                     maxLength={100}
                     disabled={busy}
                     onFocus={(e) => e.target.select()}
-                    className="w-full rounded-[6px] bg-surface px-2 py-1 text-[12px] text-ink shadow-elevation-1-focus outline-none"
+                    className="w-full rounded-[6px] bg-fill px-2 py-1 text-[12px] text-ink shadow-field-focus outline-none"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     onBlur={() => void commitRename(page)}

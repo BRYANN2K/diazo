@@ -3,6 +3,7 @@ import { useState, type CSSProperties } from 'react'
 
 import { cn } from '@/lib/utils'
 import { AgentIcon, isDiazoAgent } from '../AgentIcon'
+import { AsciiJellyfish } from '../abyss/AsciiJellyfish'
 import { DiazoAgentMark } from '../Logo'
 
 /** The one or two letters a person is shown as: first and last initial, the
@@ -15,6 +16,10 @@ export function initials(name?: string): string {
   const letters = last ? first.slice(0, 1) + last.slice(0, 1) : first.slice(0, 2)
   return letters.toUpperCase()
 }
+
+/** The pastel a person's colour becomes under their initials, the same in both
+ *  themes: on their face, and on the pins of their comments. */
+export const faceTint = (color: string) => `color-mix(in oklab, ${color} 45%, white)`
 
 /* the initials' size follows the disc: 9px on the 24px presence face */
 function labelClass(size: number) {
@@ -30,16 +35,13 @@ export interface AvatarProps extends Omit<React.ComponentProps<'span'>, 'color' 
   /** the person's profile photo, filling the disc in place of the initials;
    *  one that fails to load falls back to them */
   image?: string
-  /** the person's presence colour; their disc is a 22% tint of it */
+  /** the person's presence colour; their disc is a pastel of it */
   color?: string
   kind?: 'user' | 'agent'
-  /** `ink`: the account's own face on the dashboard, initials on an ink disc
-   *  with no collar, instead of the tint of a presence colour */
-  tone?: 'tint' | 'ink'
   /** the disc's diameter in px: 24 in the presence pill, 18 on a canvas card, 28–32 in menus and rows */
   size?: number
   /** an agent at work: the silver ring and the sweeping glaze (the Diazo
-   *  Agent animates its own face instead) */
+   *  Agent shows its jellyfish instead) */
   glaze?: boolean
   /** seconds — a second glazed face alternates with the first */
   glazeDelay?: number
@@ -50,9 +52,11 @@ export interface AvatarProps extends Omit<React.ComponentProps<'span'>, 'color' 
 }
 
 /** Who is here, as one face: a disc on a 2px surface collar. A person is
- *  their initials on a tint of their colour, or the photo they uploaded; an
+ *  their dark initials on a pastel of their colour, the same in both themes,
+ *  or the photo they uploaded; an
  *  agent is its brand mark on the surface, and the built-in Diazo Agent its
- *  ringed two-D face filling the disc. The same face everywhere — the
+ *  ringed two-D face filling the disc, or its jellyfish in deep water while it
+ *  works. The same face everywhere — the
  *  canvas's presence pill, the account menu, a card's people row, the share
  *  list. */
 function Avatar({
@@ -60,7 +64,6 @@ function Avatar({
   image,
   color = 'var(--ink)',
   kind = 'user',
-  tone = 'tint',
   size = 24,
   glaze = false,
   glazeDelay = 0,
@@ -83,9 +86,9 @@ function Avatar({
         'relative z-[1] grid flex-none place-items-center overflow-hidden rounded-full bg-surface font-semibold tracking-normal text-ink',
         labelClass(size),
         'shadow-[0_0_0_2px_var(--surface)]',
-        glaze && 'z-[2] shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
-        sweep && 'glaze-sweep',
-        tone === 'ink' && 'bg-ink text-on-ink shadow-none',
+        glaze && 'z-[2]',
+        sweep && 'glaze-sweep shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
+        kind === 'user' && 'text-on-face',
         /* a gentle overlap: the collar still reads as a row, both initials stay legible */
         stacked && (size <= 20 ? '-ml-[3px] first:ml-0' : '-ml-1 first:ml-0'),
         className,
@@ -96,9 +99,7 @@ function Avatar({
         /* inline, so a text-size class (labelClass, a caller's) cannot merge it away;
            a line box no taller than the type keeps the letter centred in the disc */
         lineHeight: 1,
-        ...(kind === 'user' && tone === 'tint' && !photo
-          ? { background: `color-mix(in srgb, ${color} 22%, var(--surface))` }
-          : {}),
+        ...(kind === 'user' && !photo ? { background: faceTint(color) } : {}),
         ...(sweep ? ({ '--glaze-delay': `${glazeDelay}s` } as CSSProperties) : {}),
         ...style,
       }}
@@ -107,7 +108,16 @@ function Avatar({
       {photo ? (
         <img src={photo} alt="" draggable={false} className="size-full object-cover" onError={() => setFailed(photo)} />
       ) : diazoAgent ? (
-        <DiazoAgentMark size="fill" working={glaze} className="block" />
+        glaze ? (
+          <span
+            data-agent-face="working"
+            className="relative block size-full bg-life-deep after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_40%,transparent)] after:content-['']"
+          >
+            <AsciiJellyfish variant="mini" palette="dark" />
+          </span>
+        ) : (
+          <DiazoAgentMark size="fill" className="block" />
+        )
       ) : (
         (children ?? (kind === 'agent' ? <AgentIcon name={name} size={Math.round(size * 0.58)} /> : initials(name)))
       )}

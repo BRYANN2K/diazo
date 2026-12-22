@@ -190,7 +190,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
             title={t('library.notFound')}
             description={t('library.notFoundBody')}
             action={
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/libraries')}>
+              <Button variant="clear" size="lg" onClick={() => navigate('/libraries')}>
                 {t('library.backToLibraries')}
               </Button>
             }
@@ -218,7 +218,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
                   <SelectItem value="newest">{t('library.sortNewest')}</SelectItem>
                 </SelectContent>
               </Select>
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate(`/c/${libraryId}`)}>
+              <Button variant="clear" size="lg" onClick={() => navigate(`/c/${libraryId}`)}>
                 {t('library.openCanvas')}
               </Button>
               {curator && (

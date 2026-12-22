@@ -18,7 +18,14 @@ import { MenuButton } from './ui/menu-button'
  * between, so the model pill says so and links to Settings. The menus
  * themselves are `ModelMenu` and `EffortMenu`, shared with the duel.
  */
-export function ModelPicker({ disabled = false }: { disabled?: boolean }) {
+export function ModelPicker({
+  disabled = false,
+  plain = false,
+}: {
+  disabled?: boolean
+  /** Home's composer: the names alone in quiet text, no brand mark and no dial */
+  plain?: boolean
+}) {
   const t = useT()
   const runners = useAgentRunners()
   const stored = useRunnerPick((s) => s.stored)
@@ -44,7 +51,9 @@ export function ModelPicker({ disabled = false }: { disabled?: boolean }) {
   }
 
   /* 28px chips on the composer's foot, 13px labels (Abyss, compact) */
-  const pill = 'h-7 min-w-0 gap-1.5 rounded-pill px-2.5 text-ink shadow-ring hover:bg-well'
+  const pill = plain
+    ? 'h-7 min-w-0 gap-1 rounded-pill px-2 font-mono text-caption text-ink-3 hover:bg-fill-2 hover:text-ink'
+    : 'h-7 min-w-0 gap-1.5 rounded-pill px-2.5 text-ink-2 hover:bg-fill-2 hover:text-ink'
   /* the model pill is the one that gives way in a narrow foot: MenuButton is
      flex-none, so it opts back into shrinking and its label truncates down
      to its mark; the effort pill and the send button keep their size */
@@ -67,14 +76,16 @@ export function ModelPicker({ disabled = false }: { disabled?: boolean }) {
               title={label}
               className={modelPill}
               icon={
-                <span className="grid size-3 flex-none place-items-center">
-                  {mark ? (
-                    <BrandMark brand={mark} size={12} />
-                  ) : (
-                    /* no connection behind it: the Diazo Agent's own face */
-                    <DiazoAgentMark size={12} className="block" />
-                  )}
-                </span>
+                plain ? undefined : (
+                  <span className="grid size-3 flex-none place-items-center">
+                    {mark ? (
+                      <BrandMark brand={mark} size={12} />
+                    ) : (
+                      /* no connection behind it: the Diazo Agent's own face */
+                      <DiazoAgentMark size={12} className="block" />
+                    )}
+                  </span>
+                )
               }
             >
               <span className="truncate">{label}</span>
@@ -95,9 +106,11 @@ export function ModelPicker({ disabled = false }: { disabled?: boolean }) {
             title={picked.text}
             className={pill}
             icon={
-              <span className="grid size-3 flex-none place-items-center text-ink-2">
-                <EffortGlyph fraction={picked.fraction} />
-              </span>
+              plain ? undefined : (
+                <span className="grid size-3 flex-none place-items-center text-ink-2">
+                  <EffortGlyph fraction={picked.fraction} />
+                </span>
+              )
             }
           >
             {/* in a narrow composer foot (a `@container/foot`) the dial alone

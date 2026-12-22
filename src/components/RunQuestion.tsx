@@ -66,7 +66,7 @@ export function RunQuestion({
             variant="bare"
             inputSize="auto"
             data-run-answer=""
-            className="h-7 min-w-0 flex-1 rounded-row bg-paper px-2.5 shadow-ring focus:shadow-elevation-1-focus"
+            className="h-7 min-w-0 flex-1 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus"
             aria-label={t('panels.runAnswerLabel')}
             placeholder={t('panels.runAnswerPlaceholder')}
             value={draft}

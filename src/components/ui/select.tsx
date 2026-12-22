@@ -30,7 +30,7 @@ const selectTriggerVariants = cva(
          secondary text with its chevron ("Can comment ⌄" under a row's title,
          Share 09), no box until focus */
       variant: {
-        ring: 'bg-surface pl-2.5 pr-2 text-ink shadow-ring hover:bg-well',
+        ring: 'bg-fill pl-2.5 pr-2 text-ink shadow-field hover:bg-fill-2',
         quiet: 'justify-start gap-1 rounded-tag bg-transparent px-0 text-ink-2 hover:text-ink',
       },
       size: {
@@ -67,7 +67,7 @@ function SelectTrigger({
 
 /* Radix hides the list's scrollbar; these arrows are the affordance a long
    list (every half hour of the day) shows instead. */
-const scrollButtonClass = 'flex h-6 flex-none cursor-default items-center justify-center bg-surface text-ink-faint'
+const scrollButtonClass = 'flex h-6 flex-none cursor-default items-center justify-center text-ink-3'
 
 function SelectContent({
   className,
@@ -84,7 +84,7 @@ function SelectContent({
         sideOffset={position === 'popper' ? sideOffset : undefined}
         collisionPadding={12}
         className={cn(
-          'relative z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-card bg-surface shadow-pop',
+          'relative z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-menu glass-strong',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}
@@ -107,7 +107,7 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex min-h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-row py-1 pl-2.5 pr-8 text-body text-ink outline-none select-none data-[disabled]:pointer-events-none data-[highlighted]:bg-well data-[state=checked]:bg-signal-wash data-[disabled]:text-ink-3',
+        'relative flex min-h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-row py-1 pl-2.5 pr-8 text-body text-ink outline-none select-none data-[disabled]:pointer-events-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-signal-wash data-[disabled]:text-ink-3',
         className,
       )}
       {...props}

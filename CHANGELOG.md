@@ -9,6 +9,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The app now looks like its approved design, in dark and in light. What is active or raised is
+  lighter than its panel, not darker. A white frame behind a panel no longer leaves a grey stain
+  on it. Icons are a little bolder, with the design's own drawings. Buttons are round-ended, and
+  fields, menus, switches, tags, key caps, faces and review marks follow the design too.
+- In the editor, the agent's task cards show its jellyfish, and fold into one line while the
+  properties are open. The page switcher's menu ends with "Add page".
+- On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and
+  your drafts are in the "+" menu. The jellyfish no longer leave the water empty after a while.
+- A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
+- The Diazo Agent shows its jellyfish among the people on the canvas while it works.
+- Small texts that were too pale in light are darker: units, status tags, counts, error messages.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with

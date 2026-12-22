@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CanvasMeta, WorkspaceSummary } from '../../shared/types'
-import { colorFor } from '../../shared/types'
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { navigate } from '../lib/navigate'
@@ -22,16 +21,17 @@ import { DropdownMenuCaption, DropdownMenuItem, DropdownMenuSeparator } from './
 import {
   BlocksIcon,
   CirclePlusIcon,
+  CompassIcon,
   CreditCardIcon,
   GearIcon,
   GridIcon,
   HomeIcon,
   LibraryIcon,
+  SettingsIcon,
   SearchIcon,
   TextIcon,
   UsersIcon,
-  WebIcon,
-  WorkflowIcon,
+  ZapIcon,
 } from './ui/icons'
 
 /**
@@ -230,48 +230,48 @@ export function AppRail({
     onWorkspacePane && active?.startsWith('ws:') ? spaces.find((w) => `ws:${w.id}` === active) : undefined
 
   const paneRows = {
-    members: { label: t('rail.workspacePeople'), icon: <UsersIcon size={18} /> },
-    fonts: { label: t('rail.workspaceFonts'), icon: <TextIcon size={18} /> },
-    billing: { label: t('rail.workspaceBilling'), icon: <CreditCardIcon size={18} /> },
-    general: { label: t('rail.workspaceSettings'), icon: <GearIcon size={18} /> },
+    members: { label: t('rail.workspacePeople'), icon: <UsersIcon size={19} /> },
+    fonts: { label: t('rail.workspaceFonts'), icon: <TextIcon size={19} /> },
+    billing: { label: t('rail.workspaceBilling'), icon: <CreditCardIcon size={19} /> },
+    general: { label: t('rail.workspaceSettings'), icon: <GearIcon size={19} /> },
   } satisfies Record<WorkspacePane, { label: string; icon: ReactNode }>
 
   /* the destinations, in the order both the rail and the phone menu list them */
   const home = active === 'all' || active === 'mine' || (!!active?.startsWith('ws:') && !paneSpace)
   const destinations: { key: string; label: string; icon: ReactNode; on: boolean; run: () => void }[] = [
-    { key: 'home', label: t('rail.home'), icon: <HomeIcon size={18} />, on: home, run: () => scope('all') },
+    { key: 'home', label: t('rail.home'), icon: <HomeIcon size={19} />, on: home, run: () => scope('all') },
     {
       key: 'search',
       label: t('rail.searchCanvasesShortcut'),
-      icon: <SearchIcon size={18} />,
+      icon: <SearchIcon size={19} />,
       on: false,
       run: openSearch,
     },
     {
       key: 'shared',
       label: t('rail.sharedWithMe'),
-      icon: <UsersIcon size={18} />,
+      icon: <UsersIcon size={19} />,
       on: active === 'shared',
       run: () => scope('shared'),
     },
     {
       key: 'libraries',
       label: t('rail.libraries'),
-      icon: <LibraryIcon size={18} />,
+      icon: <LibraryIcon size={19} />,
       on: active === 'libraries',
       run: () => go('/libraries'),
     },
     {
       key: 'automations',
       label: t('rail.automations'),
-      icon: <WorkflowIcon size={18} />,
+      icon: <ZapIcon size={19} />,
       on: active === 'automations',
       run: () => go('/automations'),
     },
     {
       key: 'community',
       label: t('rail.community'),
-      icon: <WebIcon size={18} />,
+      icon: <CompassIcon size={19} />,
       on: active === 'community',
       run: () => go('/community'),
     },
@@ -292,7 +292,7 @@ export function AppRail({
           density="rail"
           className="h-[30px] px-2.5"
           title={t('rail.agentCanvases', { count: a.canvases })}
-          icon={<AgentIcon name={a.name} size={14} color={colorFor(a.name)} />}
+          icon={<AgentIcon name={a.name} size={14} />}
           trailing={
             a.lastAt > 0 && now - a.lastAt < LIVE_WINDOW ? (
               <span title={t('rail.workingNow')} className="flex items-center">
@@ -336,7 +336,7 @@ export function AppRail({
           <IconButton
             aria-label={t('ui.doopHome')}
             title=""
-            className="mb-3.5 size-10 rounded-control hover:bg-transparent"
+            className="mb-3 size-10 rounded-field hover:bg-transparent"
             onClick={() => go('/')}
           >
             <Logo size={24} />
@@ -357,7 +357,7 @@ export function AppRail({
               on={false}
               onClick={() => (onScope ? onScope('all') : navigate(`/?scope=ws:${paneSpace.id}`))}
             >
-              <GridIcon size={18} />
+              <GridIcon size={19} />
             </RailButton>
             {workspacePanesFor(paneSpace.role).map((p) => (
               <RailButton
@@ -382,7 +382,7 @@ export function AppRail({
         ) : null}
         <div className="mt-auto flex flex-col items-center gap-1.5 pt-4">
           <RailButton label={t('shell.settings')} on={active === 'settings'} onClick={() => go('/settings')}>
-            <GearIcon size={18} />
+            <SettingsIcon size={19} />
           </RailButton>
           <div className="mt-1.5">
             <AccountMenu face side="right" align="end">
@@ -409,7 +409,7 @@ export function AppRail({
               ))}
               <DashNavItem
                 density="rail"
-                icon={<BlocksIcon size={18} />}
+                icon={<BlocksIcon size={19} />}
                 active={active === 'integrations'}
                 onClick={() => go('/integrations')}
               >
@@ -417,7 +417,7 @@ export function AppRail({
               </DashNavItem>
               <DashNavItem
                 density="rail"
-                icon={<GearIcon size={18} />}
+                icon={<SettingsIcon size={19} />}
                 active={active === 'settings'}
                 onClick={() => go('/settings')}
               >
@@ -468,7 +468,7 @@ export function AppRail({
 /** the DashLayout column spec that lets the rail set its own width */
 export const railLayout = 'md:grid-cols-[auto_1fr]'
 
-/** One glyph of the rail: a 40px quiet square, its label in a tooltip to the right. */
+/** One glyph of the rail: a quiet 40px tile, its label in a tooltip to the right. */
 function RailButton({
   label,
   on,
@@ -487,7 +487,7 @@ function RailButton({
         title=""
         on={on}
         aria-current={on ? 'page' : undefined}
-        className="size-10 rounded-control data-[on]:shadow-none"
+        className="size-10 rounded-field data-[on]:shadow-none"
         onClick={onClick}
       >
         {children}

@@ -176,8 +176,9 @@ export function ChatPanel({ canvasId }: { canvasId: string }) {
         </PanelBody>
         {away && (
           <Button
+            variant="glass"
             size="pill"
-            className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 shadow-float hover:shadow-float"
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5"
             onClick={jumpToLatest}
           >
             {latestId !== seenId ? t('panels.chatNewMessages') : t('panels.chatJumpLatest')}
@@ -679,7 +680,7 @@ function PlanReference({
 }) {
   const t = useT()
   return (
-    <div className="group relative w-24 flex-none overflow-hidden rounded-control bg-paper shadow-ring">
+    <div className="group relative w-24 flex-none overflow-hidden rounded-control bg-fill-2 shadow-ring">
       <a
         href={`/c/${reference.canvasId}?frame=${reference.frameId}`}
         target="_blank"
@@ -753,7 +754,7 @@ function ReviseField({ canvasId, message }: { canvasId: string; message: ChatMes
       <Input
         variant="bare"
         inputSize="auto"
-        className="h-7 w-full rounded-row bg-paper px-2.5 shadow-ring focus:shadow-elevation-1-focus"
+        className="h-7 w-full rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus"
         placeholder={t('panels.chatPlanRevisePlaceholder')}
         value={draft}
         disabled={sending}
@@ -811,7 +812,7 @@ function PlanEditor({
         onChange={(e) => setSummary(e.target.value)}
       />
       {screens.map((screen, i) => (
-        <div key={i} className="rounded-control bg-paper px-2 py-1 shadow-ring">
+        <div key={i} className="rounded-control bg-fill px-2 py-1 shadow-field focus-within:shadow-field-focus">
           <Input
             variant="bare"
             inputSize="auto"
@@ -940,8 +941,8 @@ function ChatComposer({
       <div
         className={cn(
           COLUMN,
-          'flex cursor-text flex-col gap-1.5 rounded-panel bg-surface px-3 pt-2.5 pb-2 shadow-ring',
-          'transition-shadow duration-normal ease-out-quad focus-within:shadow-elevation-1-focus',
+          'flex cursor-text flex-col gap-1.5 rounded-panel bg-fill px-3 pt-2.5 pb-2 shadow-field',
+          'transition-shadow duration-normal ease-out-quad focus-within:shadow-field-focus',
         )}
         onClick={(e) => {
           /* the whole box is the field's target, not only its text lines */
@@ -949,7 +950,7 @@ function ChatComposer({
         }}
       >
         {replyTo && (
-          <span className="flex min-w-0 items-center gap-1 self-start rounded-pill bg-sub py-0.5 pr-0.5 pl-2 text-caption text-ink-soft">
+          <span className="flex min-w-0 items-center gap-1 self-start rounded-pill bg-fill-2 py-0.5 pr-0.5 pl-2 text-caption text-ink-2">
             <ReplyIcon size={12} className="flex-none text-ink-faint" />
             <span className="min-w-0 truncate">
               {t('panels.chatReplyingTo', { name: replyTo.from, text: replyTo.text.slice(0, 60) })}
@@ -996,10 +997,7 @@ function ChatComposer({
             aria-label={sending ? t('panels.chatSending') : t('panels.chatSend')}
             title={t('panels.chatSendTitle')}
             disabled={!ready}
-            className={cn(
-              'h-7 rounded-pill px-3 disabled:bg-well disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
-              sending && 'animate-pulse',
-            )}
+            className={cn('h-7 rounded-pill px-3', sending && 'animate-pulse')}
           >
             {sending ? t('panels.chatSending') : t('panels.chatSend')}
           </Button>

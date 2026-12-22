@@ -36,10 +36,10 @@ export function LibraryTile({
   const items = covers ?? fetched ?? []
   return (
     <Tile data-library-id={library.id}>
-      <Pressable focus="ring" className="rounded-card" onClick={onOpen} aria-label={library.name}>
+      <Pressable focus="ring" className="rounded-cover" onClick={onOpen} aria-label={library.name}>
         <TileCover aspect="16/10" className="grid-cols-2 grid-rows-2 gap-px p-px">
           {items.slice(0, 4).map((item) => (
-            <span key={item.id} className="h-full w-full overflow-hidden bg-surface">
+            <span key={item.id} className="h-full w-full overflow-hidden bg-white">
               <ItemThumb item={item} />
             </span>
           ))}

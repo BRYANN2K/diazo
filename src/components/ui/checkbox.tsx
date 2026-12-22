@@ -20,7 +20,7 @@ function Checkbox({ className, boxClassName, ...props }: React.ComponentProps<'i
       <span
         aria-hidden="true"
         className={cn(
-          'grid size-5 flex-none place-items-center rounded-tag border border-ink-faint bg-surface text-paper transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-50',
+          'grid size-5 flex-none place-items-center rounded-tag border border-ink-faint bg-fill text-paper transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-50',
           boxClassName,
         )}
       >
@@ -49,9 +49,9 @@ function CheckboxCard({
   return (
     <label
       className={cn(
-        'relative mt-3.5 grid cursor-pointer grid-cols-[22px_1fr] items-start gap-3 rounded-card border border-line bg-surface p-3.75 transition-[border-color,background] hover:border-ink-faint',
+        'relative mt-3.5 grid cursor-pointer grid-cols-[22px_1fr] items-start gap-3 rounded-card border border-line bg-fill p-3.75 transition-[border-color,background] hover:border-ink-faint',
         checked &&
-          'border-ink hover:border-ink [background:linear-gradient(110deg,color-mix(in_srgb,var(--brand)_5%,transparent),transparent_72%),var(--surface)]',
+          'border-ink hover:border-ink [background:linear-gradient(110deg,color-mix(in_srgb,var(--brand)_8%,transparent),transparent_72%),var(--fill)]',
         className,
       )}
     >

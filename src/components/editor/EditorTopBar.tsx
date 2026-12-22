@@ -1,8 +1,11 @@
 import type { CSSProperties } from 'react'
+import { nanoid } from 'nanoid'
 import type { Presence } from '../../../shared/types'
-import { useStore } from '../../lib/store'
+import { canvasPages } from '../../../shared/pages'
+import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { api } from '../../lib/api'
 import { PRESENT_SHORTCUT_HINT } from '../../lib/keys'
+import { savePages } from '../../lib/pageEdits'
 import { useT } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
 import { MainMenu } from '../MainMenu'
@@ -15,20 +18,22 @@ import { Tooltip } from '../ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { ChevronDownIcon, LayersIcon, PlayIcon } from '../ui/icons'
+import { ChevronDownIcon, LayersIcon, PlayIcon, PlusIcon } from '../ui/icons'
 import { ShortcutLabel } from './EditorBar'
 
 /** A 32px round icon button inside a top island: the glyph at 16px. */
 const lineButton =
   'press size-8 rounded-pill p-0 text-ink-2 hover:bg-well hover:text-ink aria-pressed:bg-well aria-pressed:text-ink [&_svg]:size-4'
 
-/** A top island: 40px of glass, 4px round its 32px controls. Docked, the
- *  islands are flat inside the solid strip. */
-const island = 'pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-control p-1'
+/** A top island: 40px of glass with the bar's round ends, 4px round its 32px
+ *  controls. Docked, the islands are flat inside the solid strip. */
+const island = 'pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-pill p-1'
 
 /**
  * The editor's top line (Abyss): two glass islands over the canvas, 12px in
@@ -91,7 +96,7 @@ export function EditorTopBar({
           trigger={
             <Button
               variant="bare"
-              className="press size-8 flex-none rounded-control p-0 hover:bg-well data-[state=open]:bg-well"
+              className="press size-8 flex-none p-0 text-ink hover:bg-well data-[state=open]:bg-well"
               aria-label={t('actions.mainMenu')}
               title={t('actions.mainMenu')}
             >
@@ -145,7 +150,7 @@ export function EditorTopBar({
             </Button>
           )}
           {others.length > 0 && (
-            <span className={cn('flex items-center', !guest && '-ml-[7px]')}>
+            <span className={cn('flex items-center', !guest && '-ml-[3px]')}>
               <PeerAvatars others={others} />
             </span>
           )}
@@ -172,7 +177,7 @@ export function EditorTopBar({
           </span>
         </Tooltip>
         {!guest && (
-          <Button variant="primary" className="press h-8 rounded-control px-3 text-body" onClick={onShare}>
+          <Button variant="primary" className="press px-3.5" onClick={onShare}>
             {t('canvas.share')}
           </Button>
         )}
@@ -199,16 +204,28 @@ function CanvasName({ readOnly }: { readOnly: boolean }) {
   )
 }
 
-/** "/ Website ˅": the open page, and a menu of the canvas's pages. A long
- *  name ends in an ellipsis and shows whole in a tooltip. */
+/** "/ Website ˅": the open page, and a menu of the canvas's pages with "Add
+ *  page" at its foot. A long name ends in an ellipsis and shows whole in a
+ *  tooltip. Someone who cannot edit a canvas of one page has nothing to pick:
+ *  they read the name alone. */
 function PagePicker() {
   const pages = useStore((s) => s.canvas?.pages ?? [])
   const activePageId = useStore((s) => s.activePageId)
   const setActivePage = useStore((s) => s.setActivePage)
+  const canEdit = useStore(canEditOpenCanvas)
   const t = useT()
   const active = pages.find((page) => page.id === activePageId)
   const name = active?.name ?? ''
-  if (pages.length < 2)
+  function addPage() {
+    const { canvas, pushNotice } = useStore.getState()
+    if (!canvas) return
+    const id = nanoid(10)
+    const current = canvasPages(canvas)
+    savePages(canvas, [...current, { id, name: `Page ${current.length + 1}` }], id).catch(() =>
+      pushNotice(t('panels.pagesSaveFailed')),
+    )
+  }
+  if (pages.length < 2 && !canEdit)
     return (
       <span title={name} className="min-w-0 max-w-[200px] truncate px-1.5 text-body text-ink-2 max-sm:hidden">
         {name}
@@ -221,11 +238,11 @@ function PagePicker() {
           <Button
             variant="bare"
             data-page-picker=""
-            className="h-8 min-w-0 max-w-[200px] gap-1 rounded-control px-1.5 text-body font-normal text-ink-2 hover:bg-well hover:text-ink max-sm:hidden"
+            className="min-w-0 max-w-[200px] gap-1 px-1.5 font-normal text-ink-2 hover:bg-well hover:text-ink max-sm:hidden"
             aria-label={t('canvas.pagePickerAria', { page: name })}
           >
             <span className="min-w-0 truncate">{name}</span>
-            <ChevronDownIcon className="size-3.5 flex-none text-ink-3" />
+            <ChevronDownIcon className="size-3 flex-none" />
           </Button>
         </DropdownMenuTrigger>
       </Tooltip>
@@ -237,6 +254,14 @@ function PagePicker() {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {canEdit && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={addPage}>
+              <PlusIcon size="rail" /> {t('panels.pagesAdd')}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

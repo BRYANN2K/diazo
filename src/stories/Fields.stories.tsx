@@ -33,7 +33,7 @@ export const Inputs: Story = {
   ),
 }
 
-/** `variant="well"`: the filled field of a modal or form, paper inside a hairline, no focus glow. */
+/** `variant="well"`: the field of a modal or form, on the resting fill like every other one. */
 export const Wells: Story = {
   render: () => (
     <div className="flex max-w-[420px] flex-col gap-5">

@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { colorFor, COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
 import { toLinkAccess, type LinkAccess } from '../../shared/canvasRole'
 import { navigate } from '../App'
 import type { WorkspaceSummary } from '../../shared/types'
@@ -79,6 +79,7 @@ export function ShareModal({
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
   const [upgrade, setUpgrade] = useState<string | null>(null)
   const [email, setEmail] = useState('')
+  const emailField = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const t = useT()
@@ -125,7 +126,8 @@ export function ShareModal({
 
   async function invite() {
     const clean = email.trim()
-    if (!clean || busy || people === null) return
+    if (!clean) return emailField.current?.focus()
+    if (busy || people === null) return
     setBusy(true)
     setError(null)
     try {
@@ -225,6 +227,7 @@ export function ShareModal({
         <div className="mt-[18px] flex flex-col items-stretch gap-2 sm:flex-row">
           <span className="relative flex-1">
             <Input
+              ref={emailField}
               variant="well"
               inputSize="lg"
               className="pr-[84px]"
@@ -243,9 +246,9 @@ export function ShareModal({
           </span>
           <Button
             variant="action"
-            className="h-10 justify-center px-4"
-            disabled={busy || people === null || !email.trim()}
-            onClick={invite}
+            className="h-10 rounded-field px-3.5"
+            disabled={busy || people === null}
+            onClick={() => void invite()}
           >
             {t('panels.shareInvite')}
           </Button>
@@ -257,7 +260,15 @@ export function ShareModal({
           <PersonRow
             key={person.userId}
             className="h-[52px] gap-3"
-            avatar={<Avatar name={person.name} image={person.image} size={32} />}
+            avatar={
+              <Avatar
+                name={person.name}
+                image={person.image}
+                color={colorFor(person.userId)}
+                size={32}
+                className="shadow-none"
+              />
+            }
             name={
               person.userId === meId ? (
                 <>
@@ -323,7 +334,7 @@ export function ShareModal({
           isOwner ? linkSelect : <span className="text-body text-ink-2">{t(LINK_ACCESS_LABELS[linkAccess])}</span>
         }
         trailing={
-          <Button className="h-9 gap-2 px-3.5" onClick={copy}>
+          <Button size="lg" className="gap-2 rounded-field" onClick={copy}>
             <LinkIcon className="size-[15px]" />
             {t('panels.shareCopyLink')}
           </Button>
@@ -433,7 +444,7 @@ function CommunityListing({
   }
 
   return (
-    <div className="mt-4 rounded-card bg-well px-3.5 py-3">
+    <div className="mt-4 rounded-card bg-fill px-3.5 py-3">
       <div className="flex items-center gap-3">
         <label htmlFor="share-gallery" className="min-w-0 flex-1 cursor-pointer" title={t('panels.shareGalleryTitle')}>
           <span className="block text-body text-ink">{t('panels.shareGallery')}</span>

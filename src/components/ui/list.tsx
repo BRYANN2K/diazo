@@ -35,7 +35,7 @@ function ListRow({ className, ...props }: React.ComponentProps<'button'>) {
       type="button"
       data-slot="list-row"
       className={cn(
-        'flex w-full flex-col gap-[3px] border-b border-line-soft px-4 py-[11px] text-left text-ink transition-colors hover:bg-paper',
+        'flex w-full flex-col gap-[3px] border-b border-line-soft px-4 py-[11px] text-left text-ink transition-colors hover:bg-fill',
         className,
       )}
       {...props}

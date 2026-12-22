@@ -610,7 +610,7 @@ function TokenMenu({
                   <span className="px-0.5 text-caption text-ink-faint">
                     {t('inspector.tokenNewTitle', { type: t(TOKEN_TYPE_LABEL[type]).toLowerCase() })}
                   </span>
-                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-sub px-2 focus-within:bg-surface focus-within:shadow-elevation-1-focus">
+                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-fill px-2 focus-within:shadow-field-focus">
                     <span className="w-10 flex-none text-micro text-ink-faint">{t('inspector.tokenName')}</span>
                     <input
                       aria-label={t('inspector.tokenNewName')}
@@ -621,7 +621,7 @@ function TokenMenu({
                       onChange={(e) => setName(e.target.value)}
                     />
                   </label>
-                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-sub px-2 focus-within:bg-surface focus-within:shadow-elevation-1-focus">
+                  <label className="flex h-7 items-center gap-1.5 rounded-row bg-fill px-2 focus-within:shadow-field-focus">
                     <span className="w-10 flex-none text-micro text-ink-faint">{t('inspector.tokenValue')}</span>
                     {swatch && (
                       <span
@@ -933,7 +933,7 @@ function DesignTab({
                 size="icon-sm"
                 className={cn(
                   'size-5 rounded-tag',
-                  ratio !== null ? 'bg-ink text-paper hover:bg-ink/85 hover:text-paper' : 'text-ink-faint',
+                  ratio !== null ? 'bg-fill-3 text-ink hover:bg-fill-3' : 'text-ink-faint',
                 )}
                 aria-label={t('inspector.linkSize')}
                 aria-pressed={ratio !== null}
@@ -1048,7 +1048,6 @@ function DesignTab({
           <Switch
             size="sm"
             aria-label={t('inspector.clipContent')}
-            className="data-[state=checked]:bg-ink"
             checked={info.clipsContent}
             onCheckedChange={(on) => apply({ overflow: on ? 'hidden' : 'visible' })}
           />

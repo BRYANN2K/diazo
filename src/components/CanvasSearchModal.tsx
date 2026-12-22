@@ -85,7 +85,7 @@ export function CanvasSearchModal({
               onClick={() => onOpen(c)}
               className={cn(
                 'flex items-center gap-3 rounded-row px-2.5 py-2 transition-colors',
-                i === active ? 'bg-paper-deep' : 'hover:bg-paper',
+                i === active ? 'bg-fill-2' : 'hover:bg-fill',
               )}
             >
               <FrameThumb frameId={c.previewFrameId} />

@@ -21,7 +21,7 @@ export const MARK_INTENTS: readonly MarkIntent[] = ['fix', 'keep', 'idea']
 export const INTENT_OF_COLOR: Readonly<Record<MarkColor, MarkIntent>> = { red: 'fix', green: 'keep', blue: 'idea' }
 export const COLOR_OF_INTENT: Readonly<Record<MarkIntent, MarkColor>> = { fix: 'red', keep: 'green', idea: 'blue' }
 
-/** The pen's ink, the same on the canvas and in `get_review`'s images. */
+/** The pen's ink in `get_review`'s images. On the canvas it wears the theme's `--fix`, `--keep` and `--idea`. */
 export const INK_HEX: Readonly<Record<MarkColor, string>> = { red: '#e5322d', green: '#15924a', blue: '#2563eb' }
 
 export function isMarkColor(value: unknown): value is MarkColor {

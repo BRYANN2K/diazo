@@ -112,7 +112,7 @@ export function InsertedBlockBox() {
       <div
         role="dialog"
         aria-label={t('actions.findAdaptLabel', { ref: item.ref })}
-        className="flex w-72 flex-col gap-2 rounded-card bg-surface p-2.5 shadow-pop"
+        className="glass-strong flex w-72 flex-col gap-2 rounded-menu p-2.5"
       >
         <div className="flex items-center gap-1">
           <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink-soft">{item.ref}</span>

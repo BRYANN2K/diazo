@@ -23,6 +23,10 @@ export interface AsciiJellyfishProps {
   count?: number
   /** hero: glyph grid density, 1 = a 7x11px cell, 2 halves it (1) */
   density?: number
+  /** hero: a jelly's base radius in px (90) */
+  size?: number
+  /** hero: the share of violet jellies (0.2) */
+  violet?: number
   /** the same seed draws the same field on every load (7) */
   seed?: number
   /** hero: horizontal bands kept clear, as fractions of the width, e.g. the
@@ -71,6 +75,8 @@ export function AsciiJellyfish({
   variant = 'hero',
   count,
   density,
+  size,
+  violet,
   seed,
   avoid,
   jellies,
@@ -110,6 +116,8 @@ export function AsciiJellyfish({
           width: box.width,
           count,
           density,
+          size,
+          violet,
           seed,
           avoid: bands,
           jellies: placed,
@@ -161,7 +169,7 @@ export function AsciiJellyfish({
       visible?.disconnect()
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [variant, count, density, seed, avoidKey, jelliesKey, paletteName, reducedMotion, still])
+  }, [variant, count, density, size, violet, seed, avoidKey, jelliesKey, paletteName, reducedMotion, still])
 
   return (
     <canvas

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { WorkspaceDetail, WorkspaceRole, WorkspaceSummary } from '../../shared/types'
+import { colorFor, type WorkspaceDetail, type WorkspaceRole, type WorkspaceSummary } from '../../shared/types'
 import { formatUsd, TEAM_SEAT_PRICE, type WorkspaceStatus } from '../../shared/billing'
 import { navigate } from '../App'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
@@ -166,7 +166,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
             title={t('workspace.notFound')}
             description={t('workspace.notFoundBody')}
             action={
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+              <Button variant="clear" size="lg" onClick={() => navigate('/')}>
                 {t('workspace.backToCanvases')}
               </Button>
             }
@@ -280,10 +280,12 @@ function MembersPane({
   const [role, setRole] = useState<WorkspaceRole>('member')
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null)
+  const emailField = useRef<HTMLInputElement>(null)
 
   async function invite() {
     const clean = email.trim()
-    if (!clean || busy) return
+    if (!clean) return emailField.current?.focus()
+    if (busy) return
     setBusy(true)
     try {
       const result = await api.inviteToWorkspace(ws.id, clean, role)
@@ -343,6 +345,7 @@ function MembersPane({
         {admin && (
           <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row">
             <Input
+              ref={emailField}
               variant="well"
               className="flex-1"
               placeholder={t('workspace.inviteByEmail')}
@@ -359,7 +362,7 @@ function MembersPane({
               </SelectTrigger>
               <RoleOptions />
             </Select>
-            <Button variant="action" className="justify-center" disabled={busy || !email.trim()} onClick={invite}>
+            <Button variant="action" className="justify-center" disabled={busy} onClick={() => void invite()}>
               {busy ? t('workspace.inviting') : t('workspace.invite')}
             </Button>
           </div>
@@ -410,7 +413,9 @@ function MembersPane({
             >
               <PersonRow
                 className="flex-1"
-                avatar={<Avatar name={m.name} image={m.image} size={32} />}
+                avatar={
+                  <Avatar name={m.name} image={m.image} color={colorFor(m.userId)} size={32} className="shadow-none" />
+                }
                 name={self ? t('workspace.you', { name: m.name }) : m.name}
                 detail={t('workspace.emailJoined', { email: m.email, time: timeAgo(m.addedAt) })}
               />

@@ -81,7 +81,7 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
               <ListTitle className="truncate" title={m.model}>
                 {modelNameForId(m.model)}
               </ListTitle>
-              <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-well">
+              <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-fill-3">
                 <span className="block h-full rounded-full bg-agent" style={{ width: `${share * 100}%` }} />
               </span>
               <span className="font-mono text-label tabular-nums text-ink">

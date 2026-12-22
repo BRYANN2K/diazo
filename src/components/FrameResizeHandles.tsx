@@ -8,17 +8,18 @@ import { handleLabelKey } from './ElementResizeHandles'
 /* on-screen pixels, divided by the Stage's `--zoom` so a grip stays the
    same size at every zoom, like the selection outline's hairline — the same
    furniture a selected element wears (ElementResizeHandles) */
-const GRIP_PX = 6
+const GRIP_PX = 8
 const EDGE_PX = 8
 /* a corner's hit box is wider than the square it draws: a frame's corner is
    the thing people grab most, and a six-pixel target is a hard catch */
 const CORNER_HIT_PX = 14
 const GRIP_SIZE = `calc(${GRIP_PX}px / var(--zoom, 1))`
+const GRIP_RADIUS = 'calc(2px / var(--zoom, 1))'
 const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const CORNER_HIT_SIZE = `calc(${CORNER_HIT_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
-const GRIP_CLASS = 'pointer-events-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_rgb(60,130,246)]'
+const GRIP_CLASS = 'pointer-events-none bg-white shadow-[0_0_0_calc(1.5px/var(--zoom,1))_var(--signal)]'
 
 /* ⌃-pressing a grip squishes an image on a Mac, where ⌃-click is also a
    right-click: the grip keeps the press rather than opening the frame's menu */
@@ -108,7 +109,7 @@ export function FrameResizeHandles({
             onPointerDown={(e) => onStart(e, handle)}
             onContextMenu={keepGrip}
           >
-            <div className={GRIP_CLASS} style={{ width: GRIP_SIZE, height: GRIP_SIZE }} />
+            <div className={GRIP_CLASS} style={{ width: GRIP_SIZE, height: GRIP_SIZE, borderRadius: GRIP_RADIUS }} />
           </div>
         )
       })}

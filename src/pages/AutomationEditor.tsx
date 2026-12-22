@@ -391,7 +391,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           <Tooltip label={t('rail.automations')} side="bottom" align="start">
             <Button
               variant="bare"
-              className="press size-9 flex-none rounded-control p-0 hover:bg-well"
+              className="press size-9 flex-none p-0 hover:bg-well"
               onClick={() => navigate('/automations')}
               aria-label={t('rail.automations')}
             >
@@ -460,7 +460,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           <PageState
             title={t('automations.missing')}
             action={
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/automations')}>
+              <Button variant="clear" size="lg" onClick={() => navigate('/automations')}>
                 {t('automations.backToAutomations')}
               </Button>
             }
@@ -776,7 +776,7 @@ function CanvasPicker({
           <Pressable
             focus="ring"
             className={cn(
-              'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface px-2.5 text-body font-medium text-ink shadow-ring transition-colors duration-fast hover:bg-well hover:duration-instant data-[state=open]:bg-well',
+              'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control bg-fill px-2.5 text-body font-medium text-ink shadow-field transition-colors duration-fast hover:bg-fill-2 hover:duration-instant data-[state=open]:bg-fill-2',
               !current && 'text-ink-3',
             )}
           >
@@ -1097,7 +1097,7 @@ function AgentNode({
 function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCancel?: () => void }) {
   const t = useT()
   const tile =
-    'flex flex-col items-start gap-2 rounded-row bg-surface px-3 pb-[11px] pt-3 shadow-ring transition-colors duration-fast hover:bg-well hover:duration-instant'
+    'flex flex-col items-start gap-2 rounded-row bg-fill px-3 pb-[11px] pt-3 transition-colors duration-fast hover:bg-fill-2 hover:duration-instant'
   return (
     <div
       data-pan-node
@@ -1236,7 +1236,7 @@ function RunsPanel({
         </PanelHeader>
         <PanelTabPanel value="runs">
           <PanelBody className="py-2">
-            <ListItem className="bg-well/50">
+            <ListItem className="bg-fill">
               <span className="flex items-center gap-2">
                 {automation.trigger.type === 'approval' ? (
                   <ApprovalTile size={14} />

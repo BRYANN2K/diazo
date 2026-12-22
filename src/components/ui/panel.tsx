@@ -20,8 +20,8 @@ const ACTIVE_PANEL_TAB = '[data-slot=panel-tab][data-state=active], [data-slot=p
 const panelVariants = cva('group/panel flex min-w-0 flex-col overflow-hidden text-body text-ink', {
   variants: {
     surface: {
-      /* Abyss: an island is strong glass over the board (abyss.md, Glass) */
-      floating: 'glass-strong pointer-events-auto absolute z-[35] rounded-panel',
+      /* Abyss: an island is the panels' dense glass over the board (abyss.md, Glass) */
+      floating: 'glass-panel pointer-events-auto absolute z-[35] rounded-panel',
       /* a column flush with the window's edge and the bar above it, the
          canvas beside it (Settings → Appearance → Canvas panels); the
          caller says which side takes the hairline */
@@ -198,10 +198,10 @@ const PanelTabs = React.forwardRef<
     <TabsPrimitive.List
       ref={ref}
       data-slot="panel-tabs"
-      className={cn('relative flex min-w-0 gap-0.5 rounded-[9px] bg-well p-0.75', className)}
+      className={cn('relative flex min-w-0 gap-0.5 rounded-[9px] bg-fill p-0.75', className)}
       {...props}
     >
-      <GlideIndicator activeSelector={ACTIVE_PANEL_TAB} className="rounded-[7px] bg-surface shadow-ring" />
+      <GlideIndicator activeSelector={ACTIVE_PANEL_TAB} className="rounded-[7px] bg-fill-3" />
       {props.children}
     </TabsPrimitive.List>
   )
@@ -312,7 +312,7 @@ function PanelClose({
         variant="bare"
         size="icon-sm"
         aria-label={text}
-        className={cn('size-7 shrink-0 rounded-control text-ink-2 hover:bg-well hover:text-ink', className)}
+        className={cn('size-7 shrink-0 text-ink-2 hover:bg-fill-2 hover:text-ink', className)}
         {...props}
       >
         <XIcon className="size-3.5" />

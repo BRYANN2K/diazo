@@ -4,6 +4,7 @@ import { useStore } from '../lib/store'
 import { Avatar } from './ui/avatar'
 import { cn } from '@/lib/utils'
 import { useT, type Translate } from '../lib/i18n'
+import { presenceColor } from '../lib/presence'
 
 /** True for an agent that is working right now — it posted a status. */
 export function isActiveAgent(p: Presence): boolean {
@@ -49,7 +50,7 @@ export function PeerAvatars({ others }: { others: Presence[] }) {
    transform makes its own stacking layer: without the fixed level the face
    would drop behind its neighbours while the lift animates in or out. The
    hovered or focused face is raised above them all. */
-const stacked = 'relative z-[1] -ml-[7px] rounded-full first:ml-0'
+const stacked = 'relative z-[1] -ml-[3px] rounded-full first:ml-0'
 const clickable =
   'transition-transform hover:z-10 hover:-translate-y-px focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-faint'
 
@@ -85,7 +86,7 @@ function FollowAvatar({ presence: p, glazeDelay }: { presence: Presence; glazeDe
         glaze={active}
         glazeDelay={glazeDelay}
         /* a halo in their colour marks who we are following */
-        style={followed ? { boxShadow: `0 0 0 2px var(--surface), 0 0 0 3.5px ${p.color}` } : undefined}
+        style={followed ? { boxShadow: `0 0 0 2px var(--surface), 0 0 0 3.5px ${presenceColor(p)}` } : undefined}
       />
     </button>
   )

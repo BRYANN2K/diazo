@@ -38,10 +38,6 @@ export const home = {
   choosePlan: 'Choose a plan',
 
   /* list header */
-  people: { one: '{count} person', other: '{count} people' },
-  teamPlan: 'Team plan',
-  sharedWorkspace: 'Shared workspace',
-  noPlanYet: 'No plan yet',
   sortAria: 'Sort: {label}',
   sortUpdated: 'Last edited',
   sortName: 'Name',
@@ -103,7 +99,7 @@ export const home = {
   suggest3: 'Landing page for a coffee roaster',
   suggest4: 'Analytics dashboard on a phone',
   tabKey: 'Tab',
-  ghostDescription: 'Suggestion: {text}. Press Tab to use it.',
+  ghostDescription: 'Suggestion: {text}. Press Tab to use it, or the down arrow for more.',
   suggestionsCaption: 'Suggestions',
   commandsCaption: 'Commands',
 

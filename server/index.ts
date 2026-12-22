@@ -5106,7 +5106,8 @@ wss.on('connection', (ws, upgradeReq) => {
         userId: session.user.id,
         name: session.user.name, // session identity, not whatever the client claims
         image: avatarUrl(session.user.image),
-        color: colorFor(msg.clientId),
+        /* the account's colour, as on every page: one person, one colour */
+        color: colorFor(session.user.id),
         kind: 'user',
         activeFrameId: null,
       }

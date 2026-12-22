@@ -86,6 +86,12 @@
   --color-ground: var(--ground);
   --color-paper: var(--paper);
   --color-surface: var(--surface);
+  /* the three see-through fills a control is drawn with (:root, below) */
+  --color-fill: var(--fill);
+  --color-fill-2: var(--fill-2);
+  --color-fill-3: var(--fill-3);
+  --color-thumb: var(--thumb);
+  --color-on-face: var(--on-face);
   --color-well: var(--well);
   --color-line: var(--line);
   --color-line-soft: var(--line-soft);
@@ -110,6 +116,8 @@
   --color-life: var(--life);
   --color-life-ink: var(--life-ink);
   --color-life-wash: var(--life-wash);
+  --color-life-tile: var(--life-tile);
+  --color-life-deep: var(--life-deep);
   --color-action: var(--action);
   --color-action-ink: var(--action-ink);
   --color-on-action: var(--on-action);
@@ -136,7 +144,6 @@
   --color-dot: var(--dot);
   --color-success: var(--success);
   --color-success-ink: var(--success-ink);
-  --color-success-on-ink: var(--success-on-ink);
   --color-warning: var(--warning);
   --color-warning-ink: var(--warning-ink);
   --font-ui: var(--font-ui);
@@ -147,6 +154,9 @@
      4 modal (dialogs) */
   --shadow-ring: var(--shadow-ring);
   --shadow-ring-hover: var(--shadow-ring-hover);
+  /* a field's inset hairline, and its blue ring and halo while it is focused */
+  --shadow-field: var(--shadow-field);
+  --shadow-field-focus: var(--shadow-field-focus);
   --shadow-panel: var(--shadow-panel);
   --shadow-float: var(--shadow-float);
   --shadow-card: var(--shadow-card);
@@ -226,18 +236,22 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /* Named corners, by what they sit on: a tag (badge, checkbox square), a
-     control (button, field), a row in a list, menu or rail, a pill (chips,
-     fully round), a card or tile, a floating island, a sheet (dialogs).
-     Each resolves onto the Abyss scale (6 / 10 / 16 / 22 / 999).
+  /* Named corners, by what they sit on. A button is a pill. The steps of the
+     Abyss scale (6 / 10 / 16 / 22 / 999) carry the common cases; the values
+     between them are the mockups' own, for one kind of thing each.
      `rounded-[Npx]` is for a one-off. */
-  --radius-tag: var(--r-xs);
-  --radius-control: var(--r-sm);
-  --radius-row: var(--r-sm);
+  --radius-tag: var(--r-xs); /* a badge, a checkbox square, a key cap */
+  --radius-row: 8px; /* a row of a list, menu or panel, a chip */
+  --radius-control: var(--r-sm); /* a compact field, a 32px tile */
+  --radius-field: 12px; /* a 40px field, the wide button beside or under it, a rail tile */
+  --radius-menu: 14px; /* a menu, a popover, a note */
+  --radius-cover: 14px; /* the picture of a canvas or a library */
+  --radius-card: var(--r-md); /* a card, a box in a page */
+  --radius-panel: 18px; /* a side panel of the editor */
+  --radius-sheet: var(--r-lg); /* a dialog */
+  --radius-hero: 26px; /* the composer on Home */
+  --radius-frame: calc(3px / var(--zoom, 1)); /* a frame on the canvas, 3 screen pixels at every zoom */
   --radius-pill: var(--r-full);
-  --radius-card: var(--r-md);
-  --radius-panel: var(--r-md);
-  --radius-sheet: var(--r-lg);
   /* The type scale, by role, on Abyss's sizes: 11 (captions), 12 (the
      editor's meta), 13 (the chrome's voice), 15 (titles, ledes) and 36
      (display). The role names
@@ -278,12 +292,26 @@
   color-scheme: light;
   /* Abyss, light ("clear water"): the same structure as the dark theme with
      its contrasts recomputed. --ground is the canvas and the app backdrop,
-     --paper a page, --surface an island or card, --well a filled field or a
-     hovered row. Every text role holds 4.5:1 on paper, surface and ground. */
+     --paper a page, --surface an island or card. Every text role holds 4.5:1
+     on paper, surface and ground. */
   --ground: #edf0f3;
   --paper: #f6f8fa;
   --surface: #ffffff;
-  --well: #ebeef1;
+  /* The three fills. They are see-through, so a control is lifted by the same
+     step on a page, on glass and in a dialog; an opaque fill is right on one
+     of them and a dark hole on the others.
+       --fill    at rest: a field, a track, a box, a key cap
+       --fill-2  a button, a chip, a row under the pointer or chosen
+       --fill-3  what is on: the active tool or tab, a switch's track, a
+                 button under the pointer, a primary that cannot run yet
+     Text on --fill-3 is ink or ink-2: ink-3 drops under 4.5:1 there. */
+  --fill: rgba(12, 24, 40, 0.045);
+  --fill-2: rgba(12, 24, 40, 0.075);
+  --fill-3: rgba(12, 24, 40, 0.11);
+  /* a switch's thumb while it is off */
+  --thumb: #ffffff;
+  /* a person's initials: dark on the pastel of their colour, in both themes */
+  --on-face: #0a0d13;
   --line: rgba(12, 24, 40, 0.12);
   --line-soft: rgba(12, 24, 40, 0.08);
   --ink: #0c1420;
@@ -298,8 +326,16 @@
   --signal: #2563eb;
   --signal-wash: rgba(37, 99, 235, 0.12);
   --life: #087268;
-  --life-ink: #087268;
+  /* darker than life itself: a count on the active tab still holds 4.5:1 */
+  --life-ink: #07665d;
   --life-wash: rgba(8, 114, 104, 0.1);
+  /* the still water behind the jellyfish, opaque on any fill */
+  --life-tile: #ebf4f3;
+  /* the agent's face while it works: deep water in both themes */
+  --life-deep: #0c1a1d;
+  /* a frame at rest on the canvas: its hairline, and the shade it casts */
+  --frame-line: rgba(12, 24, 40, 0.08);
+  --frame-shade: rgba(16, 32, 60, 0.28);
   --agent: var(--life);
   --agent-ink: var(--life-ink);
   --agent-wash: var(--life-wash);
@@ -308,6 +344,11 @@
   --action: #1f5af0;
   --action-ink: #1a4fd6;
   --on-action: #ffffff;
+  /* the action button's face (`action-fill`): a slight fall of light, an
+     inner highlight and a soft blue lift */
+  --action-top: #2360f2;
+  --action-bottom: #1c54e4;
+  --shadow-action: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 16px -6px rgba(31, 90, 240, 0.45);
   /* Review Ink: what to fix, what to keep, an idea */
   --fix: #d93a3f;
   --fix-wash: rgba(217, 58, 63, 0.1);
@@ -315,21 +356,27 @@
   --keep-wash: rgba(19, 134, 90, 0.1);
   --idea: #2563eb;
   --idea-wash: rgba(37, 99, 235, 0.1);
+  /* a mark's numbered badge, the same in both themes: white text holds 4.5:1 */
+  --fix-solid: #d9363c;
+  --keep-solid: #0b7d52;
+  --idea-solid: #2b63e0;
   --warn: #a86206;
   /* Danger only for failure, always with an icon and text; ok for done.
      Both darker than fix and keep so their text holds 4.5:1 on paper, and
      on a translucent wash over the canvas grid. Caution (warn) only on
      hover or a selected frame. */
-  --danger: #c42f35;
-  --danger-wash: rgba(196, 47, 53, 0.08);
+  --danger: #b3262d;
+  --danger-wash: rgba(179, 38, 45, 0.08);
   --ok: #0b6646;
   --ok-wash: rgba(11, 102, 70, 0.08);
   --caution: var(--warn);
-  --caution-ink: #93560a;
-  /* aliases */
+  --caution-ink: #874e08;
+  /* aliases. The older fills were one opaque grey; they are now the step each
+     was used for: `sub` a box at rest, `well` and `paper-deep` a lifted one. */
   --canvas: var(--ground);
-  --paper-deep: var(--well);
-  --sub: var(--well);
+  --well: var(--fill-2);
+  --paper-deep: var(--fill-2);
+  --sub: var(--fill);
   --ink-soft: var(--ink-2);
   --ink-faint: var(--ink-3);
   /* the quietest text: placeholders, unit letters inside fields */
@@ -342,13 +389,13 @@
   --dot: rgba(20, 40, 70, 0.1);
   --success: var(--ok);
   --success-ink: var(--ok);
-  --success-on-ink: #6fd8a8;
   --warning: var(--caution);
   --warning-ink: var(--caution-ink);
   /* the ring an agent at work wears in the presence pill */
   --glaze-ring: var(--agent);
-  /* Diazo's marks (Logo.tsx): the print's signal blue, the agent's cyan */
-  --diazo-signal: var(--signal);
+  /* Diazo's marks (Logo.tsx): the print's own blue, the same in both themes,
+     and the agent's cyan */
+  --diazo-signal: #3d74ff;
   --diazo-agent: var(--agent);
   /* Type: Geist for everything the chrome says and its headings, Geist
      Mono for meta, shortcuts and the ASCII. 'Doop Keys' draws the key
@@ -379,6 +426,12 @@
   --glass-strong: rgba(255, 255, 255, 0.95);
   --glass-solid: #fbfcfd;
   --glass-strong-solid: #ffffff;
+  /* the side panels' own glass: denser, for rows of small text */
+  --glass-panel: rgba(255, 255, 255, 0.96);
+  /* what the glass does to the colours behind it, after the blur: a dark
+     frame under a white pill would leave a grey stain, so the far tones are
+     pulled together first (18 levels of stain instead of 46) */
+  --glass-dim: contrast(0.25) brightness(1.6);
   --shadow-glass:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(12, 24, 40, 0.06),
     0 16px 40px -14px rgba(16, 32, 60, 0.22), 0 3px 10px -4px rgba(16, 32, 60, 0.12);
@@ -389,6 +442,8 @@
      menus and dialogs wear the glass shadows. */
   --shadow-ring: 0 0 0 1px var(--line);
   --shadow-ring-hover: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
+  --shadow-field: inset 0 0 0 1px var(--line-soft);
+  --shadow-field-focus: inset 0 0 0 1px var(--action), 0 0 0 4px color-mix(in srgb, var(--action) 22%, transparent);
   --shadow-panel: var(--shadow-glass);
   --shadow-pop: var(--shadow-glass);
   --shadow-modal: var(--shadow-glass-strong);
@@ -397,7 +452,7 @@
   --shadow-card: var(--shadow-ring);
   --shadow-elevation-1: var(--shadow-ring);
   --shadow-elevation-1-hover: var(--shadow-ring-hover);
-  --shadow-elevation-1-focus: inset 0 0 0 1px var(--signal), 0 0 0 3px var(--signal-wash);
+  --shadow-elevation-1-focus: var(--shadow-field-focus);
   --shadow-elevation-2: var(--shadow-panel);
   /* Motion tokens (redoop-build-notes). Durations: instant (hover in), fast
      (hover out, press), base (most enters), slow (panels), slower (number
@@ -511,11 +566,11 @@
   /* one ink primary: the strongest action on a screen is an ink fill */
   --primary: var(--ink);
   --primary-foreground: var(--on-ink);
-  --secondary: var(--well);
+  --secondary: var(--fill-2);
   --secondary-foreground: var(--ink);
-  --muted: var(--well);
+  --muted: var(--fill);
   --muted-foreground: var(--ink-2);
-  --accent: var(--well);
+  --accent: var(--fill-2);
   --accent-foreground: var(--ink);
   --destructive: var(--danger);
   --border: var(--line);
@@ -531,7 +586,7 @@
   --sidebar-foreground: var(--ink);
   --sidebar-primary: var(--ink);
   --sidebar-primary-foreground: var(--on-ink);
-  --sidebar-accent: var(--well);
+  --sidebar-accent: var(--fill-2);
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--signal);
@@ -712,14 +767,16 @@
   --ground: #07090e;
   --paper: #0c1017;
   --surface: #11151d;
-  /* a well (filled field, hovered row), then the rules, each a step above
-     --surface, so bubbles, hovered rows and dividers still show */
-  --well: #1a1f28;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-soft: rgba(255, 255, 255, 0.06);
+  /* the three fills, then the rules: light laid over whatever is below */
+  --fill: rgba(255, 255, 255, 0.05);
+  --fill-2: rgba(255, 255, 255, 0.09);
+  --fill-3: rgba(255, 255, 255, 0.14);
+  --thumb: #c9d1dd;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-soft: rgba(255, 255, 255, 0.07);
   --ink: #edf1f7;
   --ink-2: #a8b2c1;
-  /* tertiary text at 4.5:1 on --well, as in light */
+  /* tertiary text at 4.5:1 up to --fill-2 on a page, a panel or a dialog */
   --ink-3: #8a95a8;
   --on-ink: #0a0d13;
   --signal: #4c82ff;
@@ -727,9 +784,15 @@
   --life: #5ee6d6;
   --life-ink: #5ee6d6;
   --life-wash: rgba(94, 230, 214, 0.12);
+  --life-tile: #0c1a1d;
+  --frame-line: rgba(255, 255, 255, 0.06);
+  --frame-shade: rgba(0, 0, 0, 0.55);
   --action: #2e64f5;
   --action-ink: #8cb0ff;
   --on-action: #ffffff;
+  --action-top: #3069f7;
+  --action-bottom: #2a5eec;
+  --shadow-action: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -6px rgba(46, 100, 245, 0.7);
   --fix: #ff6b6e;
   --fix-wash: rgba(255, 107, 110, 0.14);
   --keep: #3ddc97;
@@ -747,13 +810,16 @@
   --code: #05070b;
   --code-ink: #edf1f7;
   --dot: rgba(170, 195, 235, 0.07);
-  --success-on-ink: #0f6a45;
   /* glass, dark: blur 24 and saturate 165% over rgba(16,20,29,.80), a 7%
      inner highlight, a soft deep shadow; strong (dialogs) is denser */
   --glass: rgba(16, 20, 29, 0.8);
   --glass-strong: rgba(19, 24, 34, 0.92);
   --glass-solid: #10141d;
   --glass-strong-solid: #131822;
+  --glass-panel: rgba(13, 17, 25, 0.96);
+  /* smoked glass: half of a white frame behind it comes through, so the page
+     is felt under the bar and ink-3 on it still holds 4.5:1 */
+  --glass-dim: brightness(0.5);
   --shadow-glass:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.045),
     0 16px 44px -12px rgba(0, 0, 0, 0.7), 0 3px 10px -3px rgba(0, 0, 0, 0.45);
@@ -768,6 +834,16 @@
   --agent: var(--life);
   --agent-ink: var(--life-ink);
   --agent-wash: var(--life-wash);
+  --well: var(--fill-2);
+  --paper-deep: var(--fill-2);
+  --sub: var(--fill);
+  --secondary: var(--fill-2);
+  --muted: var(--fill);
+  --accent: var(--fill-2);
+  --sidebar-accent: var(--fill-2);
+  --shadow-field: inset 0 0 0 1px var(--line-soft);
+  --shadow-field-focus: inset 0 0 0 1px var(--action), 0 0 0 4px color-mix(in srgb, var(--action) 22%, transparent);
+  --shadow-elevation-1-focus: var(--shadow-field-focus);
   --shadow-panel: var(--shadow-glass);
   --shadow-pop: var(--shadow-glass);
   --shadow-modal: var(--shadow-glass-strong);
@@ -1346,18 +1422,44 @@ body[data-panel-resizing] * {
   }
 }
 
+/* The blue action button's face: Talk, Invite, Create, Send review. White text
+   holds 4.5:1 on it at rest and under the pointer. */
+@utility action-fill {
+  background-color: var(--action);
+  background-image: linear-gradient(180deg, var(--action-top), var(--action-bottom));
+  color: var(--on-action);
+  box-shadow: var(--shadow-action);
+  &:hover {
+    background-color: var(--action);
+    background-image: linear-gradient(180deg, var(--action-top), var(--action-top));
+    color: var(--on-action);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 8px 20px -6px color-mix(in srgb, var(--action) 85%, transparent);
+  }
+}
+
+/* A fill laid over the material an element already has: a button that is
+   itself glass, or a glass pill under the pointer. `bg-fill-2` would replace
+   the glass there and leave text on whatever is behind it. */
+@utility over-* {
+  background-image: linear-gradient(--value(--color-*), --value(--color-*));
+}
+
 /* Glass, the chrome's one material (Abyss): blur 24 and saturate 165% over
    the translucent --glass fill, a 7% inner highlight and a soft deep shadow.
-   `glass-strong` is the denser one for dialogs (blur 30). A browser without
-   backdrop-filter, or a person who asks for less transparency, gets the
-   solid fill instead, so text on glass never depends on what is behind it. */
+   `glass-strong` is the denser one for dialogs and menus (blur 30),
+   `glass-panel` the densest, for the editor's side panels. --glass-dim holds
+   back a frame that would stain them. A browser without backdrop-filter, or a
+   person who asks for less transparency, gets the solid fill instead, so text
+   on glass never depends on what is behind it. */
 @utility glass {
   background-color: var(--glass-solid);
   box-shadow: var(--shadow-glass);
   @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     background-color: var(--glass);
-    -webkit-backdrop-filter: blur(24px) saturate(165%);
-    backdrop-filter: blur(24px) saturate(165%);
+    -webkit-backdrop-filter: blur(24px) saturate(165%) var(--glass-dim);
+    backdrop-filter: blur(24px) saturate(165%) var(--glass-dim);
   }
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--glass-solid);
@@ -1370,11 +1472,25 @@ body[data-panel-resizing] * {
   box-shadow: var(--shadow-glass-strong);
   @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     background-color: var(--glass-strong);
-    -webkit-backdrop-filter: blur(30px) saturate(170%);
-    backdrop-filter: blur(30px) saturate(170%);
+    -webkit-backdrop-filter: blur(30px) saturate(170%) var(--glass-dim);
+    backdrop-filter: blur(30px) saturate(170%) var(--glass-dim);
   }
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--glass-strong-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@utility glass-panel {
+  background-color: var(--glass-solid);
+  box-shadow: var(--shadow-glass);
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background-color: var(--glass-panel);
+    -webkit-backdrop-filter: blur(24px) saturate(165%) var(--glass-dim);
+    backdrop-filter: blur(24px) saturate(165%) var(--glass-dim);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--glass-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -1529,38 +1645,39 @@ body[data-panel-resizing] * {
 }
 
 /* Rail icons move once when their row is hovered or focused, each glyph in
-   its own small way (drawn here in CSS over the Lucide markup). AppRail marks its two layouts with `data-icon-motion`; the
-   selectors key on Lucide's per-glyph class and child order, so swapping a
-   glyph in icons.tsx means revisiting its rule here. */
-[data-icon-motion] svg.lucide * {
+   its own small way (in CSS over the glyph's markup). AppRail marks its two
+   layouts with `data-icon-motion`; the selectors key on the glyph's class
+   (Lucide's, or `drawn-<name>`) and child order, so swapping a glyph in
+   icons.tsx means revisiting its rule here. */
+[data-icon-motion] svg:is(.lucide, .drawn) * {
   transform-box: fill-box;
   transform-origin: center;
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > svg.lucide {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > svg:is(.lucide, .drawn) {
   --icon-motion: 0.5s var(--ease-out-cubic);
 }
 
 /* all canvases: the four tiles dip in turn */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-layout-grid rect {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-grid rect {
   animation: icon-dip var(--icon-motion);
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-layout-grid rect:nth-child(2) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-grid rect:nth-child(2) {
   animation-delay: 0.06s;
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-layout-grid rect:nth-child(3) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-grid rect:nth-child(3) {
   animation-delay: 0.12s;
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-layout-grid rect:nth-child(4) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-grid rect:nth-child(4) {
   animation-delay: 0.18s;
 }
 
 /* owned by me: the head nods */
 [data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-user circle,
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-users circle {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-users circle {
   animation: icon-nod var(--icon-motion);
 }
 /* shared with me: the second person steps in behind */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-users path:is(:nth-child(2), :nth-child(3)) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-users path:nth-child(3) {
   animation: icon-step-in var(--icon-motion);
 }
 
@@ -1598,19 +1715,18 @@ body[data-panel-resizing] * {
   animation: icon-quarter-turn var(--icon-motion);
 }
 
-/* community: the meridian swings round the globe */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-globe path:nth-child(2) {
-  animation: icon-spin-y 0.6s var(--ease-in-out-cubic);
-}
-
-/* automations: the link draws from one step to the next, which answers */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-workflow path {
-  /* the connector is ~11 units long: one dash covers it */
-  stroke-dasharray: 12;
+/* automations: the bolt strikes, tip to tip */
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-zap path {
+  /* the outline is ~46 units long: one dash covers it */
+  stroke-dasharray: 48;
   animation: icon-draw var(--icon-motion);
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-workflow rect:nth-child(3) {
-  animation: icon-dip var(--icon-motion) 0.22s;
+
+/* community: the needle swings and finds its north again */
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-compass path {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: icon-turn-tooth 0.6s var(--ease-in-out-cubic);
 }
 
 /* integrations: the loose block lifts off and settles back in */
@@ -1619,14 +1735,14 @@ body[data-panel-resizing] * {
 }
 
 /* fonts: the letter is set, cap bar first, then the stem drops and the foot lands */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-type path:nth-child(2) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-text path:nth-child(2) {
   animation: icon-widen var(--icon-motion);
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-type path:nth-child(1) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-text path:nth-child(1) {
   transform-origin: top;
   animation: icon-rise var(--icon-motion) 0.08s backwards;
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-type path:nth-child(3) {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-text path:nth-child(3) {
   animation: icon-widen var(--icon-motion) 0.2s backwards;
 }
 
@@ -1638,13 +1754,21 @@ body[data-panel-resizing] * {
   animation: icon-step-in var(--icon-motion) 0.12s backwards;
 }
 
-/* settings: the gear turns one tooth round its hub */
+/* settings: the two knobs slide past each other */
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-sliders circle:nth-of-type(1) {
+  animation: icon-nudge-left var(--icon-motion);
+}
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-sliders circle:nth-of-type(2) {
+  animation: icon-nudge-right var(--icon-motion);
+}
+
+/* a workspace's settings: the gear turns one tooth round its hub */
 [data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-settings path {
   animation: icon-turn-tooth 0.6s var(--ease-in-out-cubic);
 }
 
 /* search: the lens takes a look around */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > svg.lucide-search {
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > svg.drawn-search {
   animation: icon-look var(--icon-motion);
 }
 
@@ -1691,14 +1815,9 @@ body[data-panel-resizing] * {
     transform: rotate(-90deg);
   }
 }
-@keyframes icon-spin-y {
-  50% {
-    transform: scaleX(-1);
-  }
-}
 @keyframes icon-draw {
   from {
-    stroke-dashoffset: 12;
+    stroke-dashoffset: 48;
   }
 }
 @keyframes icon-lift {
@@ -1743,8 +1862,8 @@ body[data-panel-resizing] * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-icon-motion] svg.lucide,
-  [data-icon-motion] svg.lucide * {
+  [data-icon-motion] svg:is(.lucide, .drawn),
+  [data-icon-motion] svg:is(.lucide, .drawn) * {
     animation: none !important;
   }
 }

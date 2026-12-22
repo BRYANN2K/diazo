@@ -95,7 +95,7 @@ export function ImageModelCard() {
               aria-checked={chosen}
               disabled={busy || !available}
               onClick={() => void pick(option.id)}
-              className="-mx-2 flex w-[calc(100%+16px)] items-center gap-[14px] rounded-row border-t border-line-soft px-2 py-2.5 text-left transition-colors duration-fast enabled:hover:bg-well enabled:hover:duration-instant disabled:cursor-default"
+              className="relative -mx-2 flex w-[calc(100%+16px)] items-center gap-[14px] rounded-row px-2 py-2.5 text-left transition-colors duration-fast before:pointer-events-none before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line-soft before:content-[''] enabled:hover:bg-fill-2 enabled:hover:duration-instant disabled:cursor-default"
             >
               <span aria-hidden className={cn('flex-none', !available && 'opacity-55')}>
                 {TILES[option.provider]}

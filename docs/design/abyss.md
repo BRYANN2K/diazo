@@ -1,7 +1,7 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: current, updated 2026-12-21 (lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
+Status: current, updated 2026-12-22 (DIA-25: the fills, glass, icons and details of the mockups; lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
 
 Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome is thin glass that shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
 
@@ -27,63 +27,79 @@ These eight rules are Bryan's. They are not open to debate in a pull request; ch
 
 Colours are role tokens, and each role has a dark value ("deep water", the default) and a light value ("clear water"). Write the Tailwind class of a role (`bg-surface`, `text-ink-3`), never a hex value. ESLint rejects hex colours in screens.
 
-| Role            | Token                         | Dark                            | Light                           | Use                                                                                                                        |
-| --------------- | ----------------------------- | ------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Ground          | `--ground`                    | `#07090E`                       | `#EDF0F3`                       | The canvas and the app backdrop.                                                                                           |
-| Paper           | `--paper`                     | `#0C1017`                       | `#F6F8FA`                       | A page.                                                                                                                    |
-| Surface         | `--surface`                   | `#11151D`                       | `#FFFFFF`                       | Cards, menus and islands; the solid form of glass.                                                                         |
-| Well            | `--well`                      | `#1A1F28`                       | `#EBEEF1`                       | A filled field, a hovered or pressed row.                                                                                  |
-| Line            | `--line`                      | white 10%                       | ink 12%                         | A 1px ring or rule.                                                                                                        |
-| Ink             | `--ink`, `--ink-2`, `--ink-3` | `#EDF1F7`, `#A8B2C1`, `#8A95A8` | `#0C1420`, `#465264`, `#5A6576` | Text: primary, secondary, meta.                                                                                            |
-| Action          | `--action`                    | `#2E64F5`                       | `#1F5AF0`                       | The blue action fill: Talk, Invite, Send review. Text on it is `--on-action`.                                              |
-| Action ink      | `--action-ink`                | `#8CB0FF`                       | `#1A4FD6`                       | A blue link or action written as text.                                                                                     |
-| Signal          | `--signal`                    | `#4C82FF`                       | `#2563EB`                       | People, selection and focus: outlines and rings.                                                                           |
-| Life            | `--life`                      | `#5EE6D6`                       | `#087268`                       | The agent, and only the agent. `--agent` resolves to it.                                                                   |
-| Fix, keep, idea | `--fix`, `--keep`, `--idea`   | `#FF6B6E`, `#3DDC97`, `#6EA8FF` | `#D93A3F`, `#13865A`, `#2563EB` | The three Review Ink marks. Each has a `-wash`.                                                                            |
-| Warn            | `--warn`                      | `#F5B65B`                       | `#A86206`                       | A pending or risky state, a hovered frame. `--caution` resolves to it.                                                     |
-| Danger, ok      | `--danger`, `--ok`            | fix, keep                       | `#C42F35`, `#0B6646`            | Failure and done, always with an icon and text. In light they are darker than fix and keep so their text passes on a wash. |
+| Role            | Token                           | Dark                            | Light                           | Use                                                                                                                                              |
+| --------------- | ------------------------------- | ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ground          | `--ground`                      | `#07090E`                       | `#EDF0F3`                       | The canvas and the app backdrop.                                                                                                                 |
+| Paper           | `--paper`                       | `#0C1017`                       | `#F6F8FA`                       | A page.                                                                                                                                          |
+| Surface         | `--surface`                     | `#11151D`                       | `#FFFFFF`                       | Cards, menus and islands; the solid form of glass.                                                                                               |
+| Fill            | `--fill`                        | white 5%                        | ink 4.5%                        | At rest: a field, a track, a box, a key cap.                                                                                                     |
+| Fill 2          | `--fill-2`                      | white 9%                        | ink 7.5%                        | A button, a chip, a tag, a row under the pointer or chosen.                                                                                      |
+| Fill 3          | `--fill-3`                      | white 14%                       | ink 11%                         | What is on: the active tool or tab, a switch's track, a button under the pointer.                                                                |
+| Line            | `--line`                        | white 12%                       | ink 12%                         | A 1px ring or rule.                                                                                                                              |
+| Frame edge      | `--frame-line`, `--frame-shade` | white 6%, black 55%             | ink 8%, `#10203C` 28%           | The hairline and the soft shade of a frame at rest on the canvas.                                                                                |
+| Ink             | `--ink`, `--ink-2`, `--ink-3`   | `#EDF1F7`, `#A8B2C1`, `#8A95A8` | `#0C1420`, `#465264`, `#5A6576` | Text: primary, secondary, meta.                                                                                                                  |
+| Action          | `--action`                      | `#2E64F5`                       | `#1F5AF0`                       | The blue action fill: Talk, Invite, Send review. Text on it is `--on-action`.                                                                    |
+| Action ink      | `--action-ink`                  | `#8CB0FF`                       | `#1A4FD6`                       | A blue link or action written as text.                                                                                                           |
+| Signal          | `--signal`                      | `#4C82FF`                       | `#2563EB`                       | People, selection and focus: outlines and rings.                                                                                                 |
+| Life            | `--life`                        | `#5EE6D6`                       | `#087268`                       | The agent, and only the agent. `--agent` resolves to it. Written as text it is `--life-ink`, darker in light (`#07665D`).                        |
+| Fix, keep, idea | `--fix`, `--keep`, `--idea`     | `#FF6B6E`, `#3DDC97`, `#6EA8FF` | `#D93A3F`, `#13865A`, `#2563EB` | The three Review Ink marks. Each has a `-wash`, and a `-solid` for the numbered badge: white text on it holds 4.5:1 in both themes.              |
+| Warn            | `--warn`                        | `#F5B65B`                       | `#A86206`                       | A pending or risky state, a hovered frame. `--caution` resolves to it.                                                                           |
+| Danger, ok      | `--danger`, `--ok`              | fix, keep                       | `#B3262D`, `#0B6646`            | Failure and done, always with an icon and text. In light they are darker than fix and keep so their text passes on a wash, even over the canvas. |
 
-The names from before Abyss (`paper-deep`, `sub`, `ink-soft`, `ink-faint`, `brand`, `success`, `warning`, `agent`, `caution`) are still aliases of these roles. A screen that uses them takes on Abyss without changes. New code uses the role names.
+The three fills are light laid over whatever is below, not greys. The same class lifts a control by the same step on a page, on glass and in a dialog, and a panel never shows a hole darker than itself. An active state is `bg-fill-3`, never `bg-ink`. Text on `--fill-3` is ink or ink-2: ink-3 drops under 4.5:1 there.
+
+The names from before Abyss (`paper-deep`, `sub`, `well`, `ink-soft`, `ink-faint`, `brand`, `success`, `warning`, `agent`, `caution`) are still aliases of these roles. A screen that uses them takes on Abyss without changes. New code uses the role names.
 
 Put white text only on an `--action` fill. On `--signal` (`#4C82FF`) in dark, white text reaches 3.5:1, which fails.
 
 ## Type
 
 - **Geist** (400, 500, 600) carries all of the chrome and its headings.
-- **Geist Mono** (400, 500) is for ids, sizes, key caps, code and the jellyfish's ASCII. Step counts and timings in the editor chrome are Geist with tabular numbers.
+- **Geist Mono** (400, 500) is for ids, sizes, key caps, code and the jellyfish's ASCII, and for the 11px meta written on the canvas: the zoom, counts, a task card's meta line.
 - Both faces are self-hosted woff2 files in `src/assets/fonts`, under the OFL licence ([ADR 0012](../adr/0012-self-host-the-ui-fonts.md)). The `'Doop Keys'` subset follows each face in its stack to draw ⌘ ⌥ ⇧.
 
 The UI uses five sizes. The role classes resolve onto them, so one class sets the size, the line height and the tracking together.
 
-| Size | Weight     | Role classes                           | Use                                                                        |
-| ---- | ---------- | -------------------------------------- | -------------------------------------------------------------------------- |
-| 36   | 500, -3.5% | `text-display`, `text-title`           | Page titles and the display line.                                          |
-| 15   | 500, -1.2% | `text-heading`, `text-lead`            | Card, panel and dialog titles and ledes, outside the editor chrome.        |
-| 13   | 400        | `text-body`, `text-label`, `text-copy` | The chrome's voice: rows, buttons, fields, prose, the bar's Talk and Ask.  |
-| 12   | 400        | `text-meta`                            | The editor chrome's meta: task cards, Recent tasks, frame names, the zoom. |
-| 11   | 400        | `text-caption`, `text-micro`           | Captions and group headings. Key caps are `font-mono`; timings stay sans.  |
+| Size | Weight     | Role classes                           | Use                                                                                                              |
+| ---- | ---------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 36   | 500, -3.5% | `text-display`, `text-title`           | Page titles and the display line.                                                                                |
+| 15   | 500, -1.2% | `text-heading`, `text-lead`            | Card, panel and dialog titles and ledes, outside the editor chrome.                                              |
+| 13   | 400        | `text-body`, `text-label`, `text-copy` | The chrome's voice: rows, buttons, fields, prose, the bar's Talk and Ask.                                        |
+| 12   | 400        | `text-meta`                            | Meta lines: Recent tasks, a model, a count, a panel's values.                                                    |
+| 11   | 400        | `text-caption`, `text-micro`           | Captions and group headings. `font-mono` in key caps, for the zoom, a size, a count and a task card's meta line. |
 
-Weights are 400 for text and 500 for labels, buttons, titles and the display line. Use 600 only for badges and the Talk button.
+Weights are 400 for text, for a field's label (in ink-2) and for a panel's section heading, and 500 for buttons, titles and the display line. Use 600 only for badges and the Talk button.
 
 ## Shape and space
 
-- **Radius** comes in five steps: 6, 10, 16, 22 and 999. The tokens are `--r-xs`, `--r-sm`, `--r-md`, `--r-lg` and `--r-full`. The named corners resolve onto them:
-  - 6: `rounded-tag`.
-  - 10: `rounded-control` and `rounded-row`.
-  - 16: `rounded-card` and `rounded-panel`.
-  - 22: `rounded-sheet`.
-  - 999: `rounded-pill`, for buttons, the bar and chips.
+- **Radius**: each kind of thing has its named corner, and a box is a little rounder than what it holds.
+  - 999: `rounded-pill`, for every button, the bar, the islands and chips.
+  - 6: `rounded-tag`, for a badge, a checkbox square, a key cap.
+  - 8: `rounded-row`, for a row of a list, a menu or a panel.
+  - 10: `rounded-control`, for a compact field and a 32px tile.
+  - 12: `rounded-field`, for a 40px field, the wide button that goes with it, a tile of the rail.
+  - 14: `rounded-menu` for a menu, a popover or a note, `rounded-cover` for a canvas's picture.
+  - 16: `rounded-card`.
+  - 18: `rounded-panel`, for the editor's side panels.
+  - 22: `rounded-sheet`, for a dialog.
+  - 26: `rounded-hero`, for Home's composer.
+  - 3: `rounded-frame`, for a frame on the canvas and what follows its edge: 3 screen pixels at every zoom.
 - **Space** follows 4, 8, 12, 16, 24, 32 and 48. Tailwind's `p-1`, `p-2`, `p-3`, `p-4`, `p-6`, `p-8` and `p-12` are those same steps. Use `--space-N` only in plain CSS.
-- **Depth**: a resting control has `shadow-ring`. An island or a menu has `shadow-panel`, which is the glass shadow. A dialog has `shadow-modal`, the strong glass shadow.
+- **Depth**: a resting control has a fill and no ring. A field adds a thin inner line (`shadow-field`), blue once focused. `shadow-ring` is for a picture or a preview that needs an edge. Islands, menus and dialogs get their shadow from their glass.
 
 ## Glass
 
-Glass is the chrome's one material: the bar, menus, task cards, Review Ink notes and dialogs. Two utilities carry it:
+Glass is the chrome's one material. Three utilities carry it:
 
-| Utility        | Fill (dark)        | Fill (light) | Blur                | Shadow                                            |
-| -------------- | ------------------ | ------------ | ------------------- | ------------------------------------------------- |
-| `glass`        | rgba(16,20,29,.80) | white 80%    | 24px, saturate 165% | 7% inner highlight, hairline, `0 16px 44px -12px` |
-| `glass-strong` | rgba(19,24,34,.92) | white 95%    | 30px, saturate 170% | the deeper modal shadow                           |
+| Utility        | Use                                            | Fill (dark)        | Fill (light) | Blur                | Shadow                                            |
+| -------------- | ---------------------------------------------- | ------------------ | ------------ | ------------------- | ------------------------------------------------- |
+| `glass`        | the bar, the islands, task cards, review notes | rgba(16,20,29,.80) | white 80%    | 24px, saturate 165% | 7% inner highlight, hairline, `0 16px 44px -12px` |
+| `glass-panel`  | the side panels, for rows of small text        | rgba(13,17,25,.96) | white 96%    | 24px, saturate 165% | the same                                          |
+| `glass-strong` | menus, tooltips, the element toolbar, dialogs  | rgba(19,24,34,.92) | white 95%    | 30px, saturate 170% | the deeper modal shadow                           |
+
+The glass is smoked. After the blur it dims what is behind it (`--glass-dim`: brightness .5 in dark, low contrast in light), so a white frame under the bar does not leave a grey stain on it.
+
+A material sets its own fill and shadow. `cn()` drops any `bg-*` or `shadow-*` written before it, and one written after it erases the glass, so a control on glass takes `over-fill-2`, not `bg-fill-2`.
 
 Some browsers have no `backdrop-filter`, and some people turn on `prefers-reduced-transparency`. They get the solid fill (`--glass-solid`, `--glass-strong-solid`), so text on glass never depends on what is behind it. Glass has no border; the inner highlight draws its edge.
 
@@ -91,6 +107,12 @@ Some browsers have no `backdrop-filter`, and some people turn on `prefers-reduce
 <div className="glass h-11 rounded-pill p-1">…the bar…</div>
 <div className="glass-strong rounded-sheet p-5">…a dialog…</div>
 ```
+
+## Icons
+
+- One stroke, 1.6 on a 24 grid with round caps (`ICON_STROKE`), so a glyph reads as clearly as the 13px label beside it. Never thin it for one place.
+- The glyphs the mockups draw have their own paths, in `src/components/ui/icons.tsx` through `drawn()`: the rail, the editor bar, the composer, copy, link, more, zoom. The others come from Lucide through `icon()`. A screen imports both from that file only.
+- 16px in a button, 14px in a row or a menu, 18px on the bar, 20px on the rail.
 
 ## Dialogs
 
@@ -108,14 +130,16 @@ Every modal, sheet and confirm is one dialog, built on `Modal` (`src/components/
 
 The mockups drew the chrome at 15px with a 60px bar; at 1440px in the real product that read oversized. Bryan's word on size wins over the mockups: the editor keeps the approved layout and order at this compact scale.
 
-| Part       | Measure                                                                                                                                                                                                                                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Top line   | Two `glass` islands, 40px tall, `rounded-control`, 12px from the top and the sides. Left: the Diazo mark menu, the canvas name (click to rename), "/", the page switcher, the Layers toggle. Right: presence, Play, Share (the one primary). The gap between them is canvas.                                                          |
-| Bar        | 44px of `glass` (4px in), 16px from the bottom. 36px icon buttons with 18px glyphs; Talk and Ask 36px tall with 13px labels; one thin rule between Talk and Ask, the tools and "…". 495px wide at 1440 (32px buttons and a 2px gap below 640px, so it fits a 390px phone). Review mode's bar and its hint pill use the same measures. |
-| Task cards | 340px wide, 48px tall, 8px above the bar: a 13px title, a 12px meta line in `text-ink-2`, a 20px `JellyGlyph` or a state dot, one quiet action (Review on a well fill). Two at most, then "n more".                                                                                                                                   |
-| Menus      | 30px rows of 13px text, one 16px glyph column, quiet 11px group headings, shortcuts as key caps at the row's end, checks and submenu chevrons in one 14px end slot. A command that cannot run says why in a tooltip, never as a bare grey row.                                                                                        |
-| Text       | 13px for labels, rows and names; 12px `text-meta` (Geist sans, tabular numbers) for meta, frame names and the zoom; 11px key caps. Nothing in the editor chrome is above 13px. Text on `glass` is `text-ink` or `text-ink-2`: the glass may sit over a white or black frame, where `text-ink-3` drops under 4.5:1.                    |
-| Phone      | Below 640px Talk and Ask keep their glyphs, the islands keep the mark, the name and Share, Layers and Present move into "…", and the task cards keep to the left so the zoom pill keeps its corner above the bar.                                                                                                                     |
+| Part       | Measure                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top line   | Two `glass` islands, 40px tall, round-ended like the bar, 12px from the top and the sides. Left: the Diazo mark menu, the canvas name (click to rename), "/", the page switcher (its menu ends with "Add page"), the Layers toggle. Right: presence, Play, Share (the one primary). The gap between them is canvas.                                                                                                       |
+| Bar        | 44px of `glass` (4px in), 16px from the bottom. 36px icon buttons with 18px glyphs; Talk and Ask 36px tall with 13px labels; one thin rule between Talk and Ask, the tools and "…". 495px wide at 1440 (32px buttons and a 2px gap below 640px, so it fits a 390px phone). Review mode's bar and its hint pill use the same measures.                                                                                     |
+| Task cards | 340px wide, 48px tall, 12px above the bar: the state on a 32px tile (the jelly on `bg-fill` while it works, else a dot or a glyph on its colour's tint), a 13px title, an 11px mono meta line, one quiet action (Review on `bg-fill-2`). Two at most, then "n more". While the properties are open the stack folds into one 28px line: the most pressing task, then how many more.                                        |
+| Menus      | 30px rows of 13px text in `text-ink`, one 16px glyph column, quiet 11px group headings. The shortcut ends the row, as plain mono text with no cap, so all of them share one right edge; a check sits before it. A command that cannot run says why in a tooltip, never as a bare grey row.                                                                                                                                |
+| Text       | 13px for labels, rows and names; 12px `text-meta` (tabular numbers) for meta; 11px mono for the zoom, the sizes and the counts, the zoom on a small pill of the ground's own colour, so it reads over a frame too; key caps 16px tall with 10px mono. Nothing in the editor chrome is above 13px. `text-ink-3` on `glass` is for a meta line, never for the one thing to read: over a white frame it has little to spare. |
+| Frames     | At rest a hairline of one screen pixel, corners of 3 and a soft shade, the same at every zoom. The corners round only the view: an export keeps the design's own. The hairline turns blue under the pointer, and a selected frame has a 1.5px `--signal` ring and 8px white grips instead.                                                                                                                                |
+| Review Ink | Strokes in `--fix`, `--keep` or `--idea`, never under 3 screen pixels, with a soft glow; a numbered badge on the `-solid` colour.                                                                                                                                                                                                                                                                                         |
+| Phone      | Below 640px Talk and Ask keep their glyphs, the islands keep the mark, the name and Share, Layers and Present move into "…", and the task cards keep to the left so the zoom pill keeps its corner above the bar.                                                                                                                                                                                                         |
 
 ## Motion
 
@@ -142,8 +166,11 @@ The jellyfish is the agent's living signature: a procedural ASCII renderer, our 
 | `variant` | `hero`    | `hero` is a background field of jellies rising slowly, for Sign in and Home. `mini` is one jelly of dots pulsing in place. |
 | `count`   | 5         | The number of jellies in a hero field.                                                                                     |
 | `density` | 1         | The density of the glyph grid. At 1 a cell is 7x11px; 2 halves it.                                                         |
+| `size`    | 90        | A hero jelly's base radius in px. Sign in uses 118.                                                                        |
+| `violet`  | 0.2       | The share of violet jellies in a hero field.                                                                               |
 | `seed`    | 7         | The same seed draws the same field on every load.                                                                          |
 | `avoid`   | none      | Bands of the width kept clear, as fractions: the composer's column, for example.                                           |
+| `jellies` | none      | Where the first jellies of a hero field start, by hand, in place of the seeded ones: Home's approved picture.              |
 | `palette` | the theme | Forces `dark` or `light`. By default it follows `.dark` on `<html>`.                                                       |
 | `still`   | false     | Holds one still frame, as reduced motion does.                                                                             |
 
@@ -157,13 +184,13 @@ The component owns its canvas:
 - It is hidden from assistive tech.
 - `data-jelly-state` reads `running`, `paused` or `still`, for tests and debugging.
 
-`<JellyGlyph />` is the agent's working indicator: a mini jelly in a small tile with a faint life ring.
+`<JellyGlyph />` is the agent's working indicator: a mini jelly in a small tile with a faint life ring. In a task card, where the card already says who works, the tile is a plain `bg-fill`.
 
 ```tsx
 <JellyGlyph size={32} label="Diazo is working" />
 ```
 
-Sizes are 18 or 24 in a row or chip, 20 on the agent's cursor, 32 in a task card and 48 alone. Give it a `label` when nothing beside it says the agent is working.
+Sizes are 18 or 24 in a row or chip, 20 on the agent's cursor and in the folded task line, 32 in a task card or beside a title and 44 alone, as in Home's composer. In the presence pill the agent's face is the same jelly, filling a dark disc (`--life-deep`, in both themes) while it works. Give it a `label` when nothing beside it says the agent is working.
 
 The maths is in `jellyField.ts`, which has no DOM: the glyph ramp, the palettes, the field and the clock. `tests/jellyField.test.ts` covers it, and `tests/jellyfishBrowser.test.ts` checks the real canvas in Chromium.
 
@@ -175,7 +202,8 @@ The maths is in `jellyField.ts`, which has no DOM: the glyph ramp, the palettes,
 | `text-life` and a `JellyGlyph` for the agent at work.                               | Cyan for a person, a link, a success or decoration.         |
 | A plain heading: `<h1 className="text-display font-medium">Three-step signup</h1>`. | A pill above the heading, or a coloured word inside it.     |
 | A button that says what it does: "Send", "Create", "Invite".                        | A button with an arrow icon ("Send →", ↗).                  |
-| `glass` on the bar and on menus over the canvas.                                    | A bordered, opaque panel docked to the side of the canvas.  |
+| `bg-fill-2` on a button, `bg-fill-3` on what is on.                                 | An opaque grey, or `bg-ink` for an active state.            |
+| `glass` on the bar, `glass-strong` on menus over the canvas.                        | A bordered, opaque panel docked to the side of the canvas.  |
 | Meta in `text-meta text-ink-2 tabular-nums` on glass: `step 3 of 5 · 0:42`.         | Mono for sentences, or a tagline in a mono pill.            |
 | `press` on buttons, `ease-abyss` on what moves.                                     | Bouncy springs on chrome, or motion on zoom, pan or typing. |
 | A hero jellyfish on Sign in and Home, at most one field per screen.                 | A jellyfish as filler in cards, menus or empty states.      |
