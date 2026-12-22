@@ -34,7 +34,11 @@ export async function initDb(options: { migrate?: boolean } = {}): Promise<void>
   const url = env.DATABASE_URL
   if (url) {
     const { drizzle } = await import('drizzle-orm/node-postgres')
-    db = drizzle(url, { schema })
+    const pool = drizzle(url, { schema })
+    /* a connection Postgres closes while nothing uses it (it restarted): the
+       pool opens another, but without a listener the error ends the process */
+    pool.$client.on('error', (err) => console.error('[db] an idle connection was lost:', err.message))
+    db = pool
     if (options.migrate === false) return
     const { migrate } = await import('drizzle-orm/node-postgres/migrator')
     await migrate(db, { migrationsFolder: MIGRATIONS })

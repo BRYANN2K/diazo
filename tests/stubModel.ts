@@ -37,6 +37,14 @@ export interface StubTurn {
   effort?: string
 }
 
+/** Thrown by a script: the model answers with this HTTP status (500 for any
+ *  other error). */
+export class StubRefusal extends Error {
+  constructor(readonly status: number) {
+    super(`refused with ${status}`)
+  }
+}
+
 export type StubScript = (turn: StubTurn) => StubReply | Promise<StubReply>
 
 interface WireMessage {
@@ -244,7 +252,7 @@ export class StubModel {
       const calls = (reply.calls ?? []).map((call) => ({ ...call, id: `stub_${++this.calls}_${process.pid}` }))
       wire.write(res, reply, calls)
     } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'application/json' })
+      res.writeHead(err instanceof StubRefusal ? err.status : 500, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: { message: err instanceof Error ? err.message : 'stub failed' } }))
     }
   }

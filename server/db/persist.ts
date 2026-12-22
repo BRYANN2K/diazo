@@ -3,8 +3,10 @@ import { isResumable } from '../../shared/runs.ts'
 import path from 'node:path'
 import { nanoid } from 'nanoid'
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { refusal } from './failure.ts'
 import { db } from './index.ts'
 import * as t from './schema.ts'
+import { landed as writesLanded, swallow } from './writeLog.ts'
 import { extractAssetIds } from '../assets.ts'
 import { canonicalAgentName, roleByAgentName } from '../../shared/agents.ts'
 import { isCommunityCategory } from '../../shared/types.ts'
@@ -54,10 +56,6 @@ import type {
  * the hot path; every committed mutation is mirrored here asynchronously.
  * Nothing on the live path (presence, cursors, reveal ticks) awaits the DB.
  */
-
-function swallow(p: Promise<unknown>) {
-  p.catch((err) => console.error('[db] write failed', err))
-}
 
 /** every mutable canvas column, so insert and upsert can't drift apart */
 function canvasColumns(c: Canvas) {
@@ -448,9 +446,10 @@ export function saveCompositionVersion(v: {
   savedByKind?: string
   runId?: string
 }) {
-  swallow(
-    (async () => {
-      await db.insert(t.compositionVersions).values({
+  const write = async () => {
+    await db
+      .insert(t.compositionVersions)
+      .values({
         id: v.id,
         compositionId: v.compositionId,
         canvasId: v.canvasId,
@@ -460,22 +459,23 @@ export function saveCompositionVersion(v: {
         savedByKind: v.savedByKind ?? null,
         runId: v.runId ?? null,
       })
-      const excess = await db
-        .select({ id: t.compositionVersions.id })
-        .from(t.compositionVersions)
-        .where(eq(t.compositionVersions.compositionId, v.compositionId))
-        .orderBy(desc(t.compositionVersions.savedAt))
-        .offset(MAX_COMPOSITION_VERSIONS)
-      if (excess.length) {
-        await db.delete(t.compositionVersions).where(
-          inArray(
-            t.compositionVersions.id,
-            excess.map((e) => e.id),
-          ),
-        )
-      }
-    })(),
-  )
+      .onConflictDoNothing()
+    const excess = await db
+      .select({ id: t.compositionVersions.id })
+      .from(t.compositionVersions)
+      .where(eq(t.compositionVersions.compositionId, v.compositionId))
+      .orderBy(desc(t.compositionVersions.savedAt))
+      .offset(MAX_COMPOSITION_VERSIONS)
+    if (excess.length) {
+      await db.delete(t.compositionVersions).where(
+        inArray(
+          t.compositionVersions.id,
+          excess.map((e) => e.id),
+        ),
+      )
+    }
+  }
+  swallow(write(), write)
 }
 
 /** The stored states of a composition, newest first (the undo history the
@@ -580,7 +580,10 @@ function queueTokenWrite(canvasId: string, name: string, write: () => Promise<un
   const prior = tokenWrites.get(key) ?? Promise.resolve()
   const next = prior.then(write, write)
   tokenWrites.set(key, next)
-  swallow(next.finally(() => tokenWrites.get(key) === next && tokenWrites.delete(key)))
+  swallow(
+    next.finally(() => tokenWrites.get(key) === next && tokenWrites.delete(key)),
+    write,
+  )
 }
 
 /** Every queued token write of a canvas, settled: what a canvas delete waits
@@ -621,11 +624,14 @@ export function deleteToken(canvasId: string, name: string) {
 const MAX_GUIDELINE_VERSIONS = 50
 
 export function saveGuidelineVersion(canvasId: string, name: string, markdown: string, by: string, at: number) {
-  swallow(appendGuidelineVersion(canvasId, name, markdown, by, at))
+  const row = { id: nanoid(10), canvasId, name, markdown, savedAt: at, savedBy: by }
+  const write = () => appendGuidelineVersion(row)
+  swallow(write(), write)
 }
 
-async function appendGuidelineVersion(canvasId: string, name: string, markdown: string, by: string, at: number) {
-  await db.insert(t.guidelineVersions).values({ id: nanoid(10), canvasId, name, markdown, savedAt: at, savedBy: by })
+async function appendGuidelineVersion(row: typeof t.guidelineVersions.$inferInsert) {
+  const { canvasId, name } = row
+  await db.insert(t.guidelineVersions).values(row).onConflictDoNothing()
   const excess = await db
     .select({ id: t.guidelineVersions.id })
     .from(t.guidelineVersions)
@@ -795,14 +801,15 @@ export function saveFrame(f: Frame, immediate = false) {
   if (existing) clearTimeout(existing)
   if (immediate) {
     frameTimers.delete(f.id)
-    swallow(writeFrame(f))
+    swallow(writeFrame(f), () => writeFrame(f))
     return
   }
   frameTimers.set(
     f.id,
     setTimeout(() => {
       frameTimers.delete(f.id)
-      swallow(writeFrame(f)) // f is mutated in place by the store, so the ref holds the latest state
+      /* f is mutated in place by the store, so the ref holds the latest state */
+      swallow(writeFrame(f), () => writeFrame(f))
     }, FRAME_DEBOUNCE_MS),
   )
 }
@@ -921,7 +928,10 @@ function queueVersionWrite(frameId: string, canvasId: string, work: () => Promis
   const previous = versionWrites.get(frameId)?.queued ?? Promise.resolve()
   const queued = previous.then(work, work)
   versionWrites.set(frameId, { canvasId, queued })
-  swallow(queued.finally(() => versionWrites.get(frameId)?.queued === queued && versionWrites.delete(frameId)))
+  swallow(
+    queued.finally(() => versionWrites.get(frameId)?.queued === queued && versionWrites.delete(frameId)),
+    work,
+  )
 }
 
 /** `always` files it even when the newest version holds the same state: its id
@@ -961,18 +971,21 @@ async function appendFrameVersion(version: FrameVersion, always: boolean) {
     (latest.runId ?? undefined) === version.runId
   )
     return
-  await db.insert(t.frameVersions).values({
-    id: version.id,
-    frameId: version.frameId,
-    canvasId: version.canvasId,
-    html: version.html,
-    width: version.width,
-    height: version.height,
-    savedAt: version.savedAt,
-    savedBy: version.savedBy,
-    savedByKind: version.savedByKind ?? null,
-    runId: version.runId ?? null,
-  })
+  await db
+    .insert(t.frameVersions)
+    .values({
+      id: version.id,
+      frameId: version.frameId,
+      canvasId: version.canvasId,
+      html: version.html,
+      width: version.width,
+      height: version.height,
+      savedAt: version.savedAt,
+      savedBy: version.savedBy,
+      savedByKind: version.savedByKind ?? null,
+      runId: version.runId ?? null,
+    })
+    .onConflictDoNothing()
   const excess = await db
     .select({ id: t.frameVersions.id })
     .from(t.frameVersions)
@@ -1276,7 +1289,10 @@ export function saveTask(canvasId: string, task: AgentTask) {
       })
   const queued = (taskWrites.get(task.id) ?? Promise.resolve()).then(write, write)
   taskWrites.set(task.id, queued)
-  swallow(queued.finally(() => taskWrites.get(task.id) === queued && taskWrites.delete(task.id)))
+  swallow(
+    queued.finally(() => taskWrites.get(task.id) === queued && taskWrites.delete(task.id)),
+    async () => write(),
+  )
 }
 
 export function saveFeedback(fb: TaskFeedback) {
@@ -1315,7 +1331,7 @@ export function saveFeedback(fb: TaskFeedback) {
 }
 
 export function saveComment(c: ElementComment) {
-  swallow(writeComment(c))
+  swallow(writeComment(c), () => writeComment(c))
 }
 
 /** The comment's write, for a caller that must know it landed. */
@@ -1468,17 +1484,20 @@ export function saveChatMessage(m: ChatMessage) {
 
 export function saveActivity(canvasId: string, item: ActivityItem) {
   swallow(
-    db.insert(t.activity).values({
-      id: item.id,
-      canvasId,
-      actorName: item.actorName,
-      actorKind: item.actorKind,
-      actorColor: item.actorColor,
-      message: item.message,
-      frameId: item.frameId ?? null,
-      at: item.at,
-      runId: item.runId ?? null,
-    }),
+    db
+      .insert(t.activity)
+      .values({
+        id: item.id,
+        canvasId,
+        actorName: item.actorName,
+        actorKind: item.actorKind,
+        actorColor: item.actorColor,
+        message: item.message,
+        frameId: item.frameId ?? null,
+        at: item.at,
+        runId: item.runId ?? null,
+      })
+      .onConflictDoNothing(),
   )
 }
 
@@ -1496,6 +1515,23 @@ export async function flush(getFrame: (id: string) => Frame | undefined): Promis
     }),
   )
   await pendingVersionWrites(() => true)
+}
+
+/** What a job's requests wrote is in the database: the frames of its canvas as
+ *  they are now, and every row. It fails as `landed` in server/db/writeLog.ts
+ *  does. */
+export async function landed(
+  job: string,
+  canvasId: string,
+  getFrame: (id: string) => Frame | undefined,
+): Promise<void> {
+  const frames = [...dirtyFrames.keys()].flatMap((id) => getFrame(id) ?? []).filter((f) => f.canvasId === canvasId)
+  try {
+    await Promise.all(frames.map(saveFrameNow))
+  } catch (err) {
+    throw refusal(err)
+  }
+  await writesLanded(job)
 }
 
 /* ------------------------------------------------------------------ */

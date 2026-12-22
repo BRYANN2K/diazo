@@ -224,8 +224,13 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   compare-and-set lease renewed every 15 s), capped at two executions and 20 minutes each by
   default. A run whose runner stopped is queued again with `attempt + 1` and a note of what the
   cut-off attempt did, twice at most, then fails; outside-agent claims survive a restart.
-  `/healthz` reports the runner. A separate worker process exists but is not ready to switch on.
-  See [runs.md, The queue](runs.md#the-queue).
+  `/healthz` reports the runner. See [runs.md, The queue](runs.md#the-queue).
+- **Agent workers** — `DOOP_AGENT_RUNNER=separate` moves the agent's model loop out of the web server,
+  into one or more `bun run worker` processes on the same Postgres. A restart of the web server no
+  longer cuts a card or an ask in progress, a worker that dies has its run started again with every
+  frame kept (comments fail with a Retry in both cases), and two workers never take the same run. Inline stays the default. The contract between the two is
+  JSON over HTTP, tools over MCP, with an access that opens one run and ends with it (`agent_jobs`,
+  migration 0091). See [runs.md, Modes](runs.md#modes).
 - **A run that waits for you** — a card or an ask can put a question (two to four options, one
   suggested, a line of why) or a plan to the person, and the same run carries on after the answer
   (`needs_input`, `POST /api/runs/:id/answer`). A run that changed frames ends on a review

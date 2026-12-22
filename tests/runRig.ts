@@ -1,7 +1,7 @@
 import { until, type Client } from './harness.ts'
 import type { StubTurn } from './stubModel.ts'
 import type { AskContextInput } from '../shared/askContext.ts'
-import type { FrameVersionInfo, AgentTask, Canvas, ChatMessage, Frame } from '../shared/types.ts'
+import type { FrameVersionInfo, AgentTask, Canvas, ChatMessage, ElementComment, Frame } from '../shared/types.ts'
 import type { Run, RunEvent, RunFrames, RunPage, RunState } from '../shared/runs.ts'
 
 /**
@@ -83,6 +83,23 @@ export class RunBoard {
 
   async ask(text: string, threadId?: string, context?: AskContextInput): Promise<ChatMessage> {
     return (await (await this.say(text, threadId, context)).json()) as ChatMessage
+  }
+
+  /** Pin a comment on the canvas's first page. */
+  async comment(text: string): Promise<ElementComment> {
+    const { pages } = await this.read<Canvas>(`/api/canvases/${this.canvasId}`)
+    const at = { pageId: pages?.[0]?.id ?? 'page-1', x: 10, y: 10 }
+    return (await (
+      await this.client.post(`/api/canvases/${this.canvasId}/comments`, { ...at, text })
+    ).json()) as ElementComment
+  }
+
+  /** A comment as the canvas shows it now. */
+  async commentNow(id: string): Promise<ElementComment | undefined> {
+    const room = await this.client.room(this.canvasId)
+    room.close()
+    const canvas = room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }
+    return canvas.comments.find((comment) => comment.id === id)
   }
 
   async addFrame(name: string): Promise<Frame> {

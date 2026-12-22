@@ -6,6 +6,7 @@ import * as runs from './runs.ts'
  * Resume). The new attempt starts fresh, from the canvas as it is now, but
  * its first turn is told what the attempt before it did: the frames it
  * touched, its last steps and its last words, read from the run's events.
+ * What the cut attempts drew also counts as the work of the one that ends it.
  */
 
 /** At most this many of a long attempt's events feed the note: its tail. */
@@ -91,6 +92,22 @@ export function previousAttemptNote(events: readonly RunEvent[]): string | undef
   if (steps.length > 0) lines.push(`- Its last steps: ${steps.join('; ')}`)
   if (words) lines.push(`- Its last words: “${words.length > MAX_WORDS ? `…${words.slice(-MAX_WORDS)}` : words}”`)
   return lines.join('\n')
+}
+
+/**
+ * The frames a run touched since it last went to the queue another way than a
+ * resume: opened, retried, handed off or answered. Whatever another execution
+ * did since then was cut off, and the one at work now carries it on. What came
+ * before does not count: the answer to a question asks for more than what was
+ * drawn when it was asked.
+ */
+export async function touchedSinceAsked(runId: string): Promise<{ since: number; frameIds: ReadonlySet<string> }> {
+  const events = await runs.readEventsOfTypes(runId, ['state', 'frame_touched'])
+  const asked = events.filter((e) => isState(e) && e.payload.to === 'queued' && !e.payload.resumed).at(-1)
+  const touched = events.flatMap((e) =>
+    e.type === 'frame_touched' && e.seq > (asked?.seq ?? 0) ? [e.payload.frameId] : [],
+  )
+  return { since: asked?.at ?? 0, frameIds: new Set(touched) }
 }
 
 /** A run's resume count and, for a resumed attempt, its note. */

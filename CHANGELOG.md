@@ -9,6 +9,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- For people who host Diazo: the agent can run outside the web server. With Postgres,
+  `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
+  update no longer cuts a card or an ask in progress, and long work no longer shares a process with
+  the people on the canvas. A comment it was working on still fails, with a Retry. Without them nothing
+  changes. How to run it: [docs/runs.md](docs/runs.md#modes).
+- A card or an ask cut off by a restart just after its last frame was drawn now goes to your review.
+  The agent used to be told to draw it again, or the card came back with a question.
+- A comment to the agent whose work runs past its time limit now says so and offers Retry. It used to
+  stay "at work" until the server restarted.
 - Ask can draw. A clear change, or one or two frames, starts at once from the chat, in the same
   request, and waits for your Keep or Revert. A question still gets words only, and larger work
   still gets a plan to approve first. Only people who can edit the canvas can have something drawn.

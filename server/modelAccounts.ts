@@ -498,18 +498,28 @@ interface RefreshedTokens {
  * the row re-created, and changing the model mid-refresh would see it reverted
  * to whatever this refresh started with.
  */
-async function saveRefreshedTokens(userId: string, tokens: RefreshedTokens): Promise<void> {
-  await db
-    .update(modelAccounts)
-    .set({
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      expiresAt: tokens.expiresAt,
-      ...(tokens.accountId ? { accountId: tokens.accountId } : {}),
-      ...(tokens.plan ? { plan: tokens.plan } : {}),
-      updatedAt: Date.now(),
-    })
-    .where(and(eq(modelAccounts.userId, userId), eq(modelAccounts.kind, 'chatgpt')))
+async function saveRefreshedTokens(
+  userId: string,
+  tokens: RefreshedTokens,
+  on: Pick<typeof db, 'update'> = db,
+): Promise<void> {
+  try {
+    await on
+      .update(modelAccounts)
+      .set({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresAt: tokens.expiresAt,
+        ...(tokens.accountId ? { accountId: tokens.accountId } : {}),
+        ...(tokens.plan ? { plan: tokens.plan } : {}),
+        updatedAt: Date.now(),
+      })
+      .where(and(eq(modelAccounts.userId, userId), eq(modelAccounts.kind, 'chatgpt')))
+  } catch {
+    /* a failed query is reported with its values, the tokens here: said
+       without them, since this ends in a log and in the run's error */
+    throw new Error('The refreshed ChatGPT connection could not be saved. Try again.')
+  }
 }
 
 /* ---------------------------------------------------------------- */
@@ -590,7 +600,7 @@ interface TokenResponse {
   error_description?: string
 }
 
-async function tokenRequest(form: Record<string, string>): Promise<TokenResponse> {
+async function tokenRequest(form: Record<string, string>, signal?: AbortSignal): Promise<TokenResponse> {
   const res = await fetch(new URL('/oauth/token', ISSUER), {
     method: 'POST',
     headers: {
@@ -599,6 +609,7 @@ async function tokenRequest(form: Record<string, string>): Promise<TokenResponse
       'User-Agent': AUTH_USER_AGENT,
     },
     body: new URLSearchParams(form).toString(),
+    ...(signal ? { signal } : {}),
   })
   const text = await res.text()
   let body: TokenResponse
@@ -1149,27 +1160,67 @@ export async function withFreshToken(account: ModelAccount): Promise<ModelAccoun
 function refreshedTokens(account: ModelAccount): Promise<RefreshedTokens> {
   const inFlight = refreshing.get(account.userId)
   if (inFlight) return inFlight
-  const task = (async () => {
-    const tokens = await tokenRequest({
+  const { userId } = account
+  const refresh =
+    env.DOOP_AGENT_RUNNER === 'separate' && env.DATABASE_URL
+      ? refreshLocked(userId)
+      : spendRefreshToken(userId, account.refreshToken!)
+  const task = refresh.finally(() => refreshing.delete(userId))
+  refreshing.set(userId, task)
+  return task
+}
+
+/** How long a refresh may keep an account's row locked. */
+const LOCKED_REFRESH_MS = 30_000
+
+/** The same with a worker beside this process: the account's row is locked for
+ *  the time of the refresh, and whoever comes second finds it done. */
+export async function refreshLocked(userId: string): Promise<RefreshedTokens> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(modelAccounts)
+      .where(and(eq(modelAccounts.userId, userId), eq(modelAccounts.kind, 'chatgpt')))
+      .for('update')
+    if (!row?.refreshToken) throw new Error('ChatGPT connection is missing its refresh token — reconnect it')
+    const { accessToken, refreshToken, expiresAt } = row
+    if (accessToken && expiresAt && expiresAt - REFRESH_MARGIN_MS > Date.now())
+      return {
+        accessToken,
+        refreshToken,
+        expiresAt,
+        ...(row.accountId ? { accountId: row.accountId } : {}),
+        ...(row.plan ? { plan: row.plan } : {}),
+      }
+    return spendRefreshToken(userId, refreshToken, { on: tx, signal: AbortSignal.timeout(LOCKED_REFRESH_MS) })
+  })
+}
+
+async function spendRefreshToken(
+  userId: string,
+  refreshToken: string,
+  { on = db, signal }: { on?: Pick<typeof db, 'update'>; signal?: AbortSignal } = {},
+): Promise<RefreshedTokens> {
+  const tokens = await tokenRequest(
+    {
       grant_type: 'refresh_token',
       client_id: CLIENT_ID,
-      refresh_token: account.refreshToken!,
+      refresh_token: refreshToken,
       scope: 'openid profile email',
-    })
-    if (!tokens.access_token) throw new Error('OpenAI did not return a refreshed access token')
-    const claims = readIdToken(tokens.id_token)
-    const auth = claims['https://api.openai.com/auth'] ?? {}
-    const fresh: RefreshedTokens = {
-      accessToken: tokens.access_token,
-      /* rotation is optional — keep the current token when none comes back */
-      refreshToken: tokens.refresh_token || account.refreshToken!,
-      expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
-      ...(auth.chatgpt_account_id ? { accountId: auth.chatgpt_account_id } : {}),
-      ...(auth.chatgpt_plan_type ? { plan: auth.chatgpt_plan_type } : {}),
-    }
-    await saveRefreshedTokens(account.userId, fresh)
-    return fresh
-  })().finally(() => refreshing.delete(account.userId))
-  refreshing.set(account.userId, task)
-  return task
+    },
+    signal,
+  )
+  if (!tokens.access_token) throw new Error('OpenAI did not return a refreshed access token')
+  const claims = readIdToken(tokens.id_token)
+  const auth = claims['https://api.openai.com/auth'] ?? {}
+  const fresh: RefreshedTokens = {
+    accessToken: tokens.access_token,
+    /* rotation is optional — keep the current token when none comes back */
+    refreshToken: tokens.refresh_token || refreshToken,
+    expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
+    ...(auth.chatgpt_account_id ? { accountId: auth.chatgpt_account_id } : {}),
+    ...(auth.chatgpt_plan_type ? { plan: auth.chatgpt_plan_type } : {}),
+  }
+  await saveRefreshedTokens(userId, fresh, on)
+  return fresh
 }

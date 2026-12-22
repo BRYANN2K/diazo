@@ -1,4 +1,4 @@
-import { CHAT_HISTORY_LINES } from '../shared/chat.ts'
+import { CHAT_HISTORY_LINES, chatThreadId } from '../shared/chat.ts'
 import type { Actor, ChatMessage, ChatPlan } from '../shared/types.ts'
 import * as actions from './actions.ts'
 import { contextNote } from './askContext.ts'
@@ -31,6 +31,14 @@ export function postAgentChat(
        runs the screens on the model the person picked */
     ...(ref?.runner ? { runner: ref.runner } : {}),
   })
+}
+
+/** The agent's last line on an ask. `revived`: a restart cut its session off,
+ *  maybe while this very line was being posted, so one already there stands. */
+export function postLastLine(canvasId: string, actor: Actor, ask: ChatMessage, text: string, revived: boolean) {
+  const last = revived ? actions.chatThread(chatThreadId(ask)).at(-1) : undefined
+  if (last?.agent && last.from === actor.name && last.text === text.trim()) return
+  postAgentChat(canvasId, actor, ask, text)
 }
 
 /** An ask as the agent reads it: who, their words, what they pointed at. */

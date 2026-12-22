@@ -37,6 +37,7 @@ vi.mock('../server/agentModel.ts', async (importOriginal) => ({
 const actions = await import('../server/actions.ts')
 const runs = await import('../server/runs.ts')
 const { agentRunDeps } = await import('../server/agentRuns.ts')
+const { ModelAuthError } = await import('../server/agentModel.ts')
 const { store } = await import('../server/store.ts')
 /* loaded for its wiring: it picks up the queued cards and asks */
 await import('../server/resident.ts')
@@ -68,6 +69,8 @@ function say(req: AgentTurnRequest, ...parts: string[]) {
 let broadcasts: ServerMessage[] = []
 let savedRuns: Run[] = []
 let savedEvents: RunEvent[] = []
+/** the ledger rows of the executions (agent_runs), as the usage panel reads them */
+let ledger: { outcome: string }[] = []
 let canvasId = ''
 let frameId = ''
 
@@ -80,13 +83,14 @@ beforeEach(() => {
   broadcasts = []
   savedRuns = []
   savedEvents = []
+  ledger = []
   runs._resetRuns()
   const capture = (_canvasId: string, msg: ServerMessage) => void broadcasts.push(msg)
   actions.wire(capture, () => {})
   runs.wireRuns(capture)
   runs.runDeps.saveRun = async (run) => void savedRuns.push(run)
   runs.runDeps.saveEvent = async (event) => void savedEvents.push(event)
-  agentRunDeps.insert = async () => {}
+  agentRunDeps.insert = async (row) => void ledger.push(row)
   mocks.pickModel.mockReset()
   canvasId = store.createCanvas('runs', 'ann').id
   const frame = actions.createFrame(
@@ -241,6 +245,62 @@ describe('a board card is a run', () => {
     expect(events.at(-2)?.payload).toMatchObject({ retryable: true })
     expect(runs.getRun(run.id)?.error).toMatch(/hit a snag/)
     expect(savedEvents.filter((e) => e.runId === run.id)).toEqual(events)
+  })
+})
+
+describe('how a card’s execution ended, in the ledger', () => {
+  const outcomes = async () => {
+    await vi.waitFor(() => expect(ledger).toHaveLength(1))
+    return ledger.map((record) => record.outcome)
+  }
+  const look = (turn: number) => ({ type: 'tool_use' as const, id: `tu_${turn}`, name: 'get_canvas', input: {} })
+  const lookAgain: Turn[] = Array.from({ length: 24 }, (_, i) => () => ({
+    content: [look(i)],
+    stop_reason: 'tool_use' as const,
+  }))
+  const throws = (err: Error): Turn[] => [
+    () => {
+      throw err
+    },
+  ]
+
+  it.each<[string, Turn[], RegExp]>([
+    ['the model broke', throws(new Error('upstream 500')), /hit a snag/],
+    ['the account was refused', throws(new ModelAuthError('401')), /Reconnect it/],
+    ['it ran out of turns', lookAgain, /ran out of turns/],
+  ])('is failed when %s', async (_why, turns, reason) => {
+    mocks.pickModel.mockResolvedValue(scripted(turns))
+    const card = actions.addQueuedCard(canvasId, 'Add a footer', 'Ann', undefined, [], 'ann')!
+    const run = runs.runForTask(card.id)!
+    await settled(run.id, 'failed')
+    expect(runs.getRun(run.id)?.error).toMatch(reason)
+    expect(await outcomes()).toEqual(['failed'])
+  })
+
+  it('is stopped only when a person stopped it, in the middle of its calls: none of the others is made', async () => {
+    const model = scripted([
+      () => ({
+        content: ['one', 'two', 'three'].map((word) => ({
+          type: 'tool_use',
+          id: `tu_${word}`,
+          name: 'edit_frame_html',
+          input: { frame_id: frameId, find: 'Hello', replace: `Hello ${word}` },
+        })),
+        stop_reason: 'tool_use',
+      }),
+    ])
+    mocks.pickModel.mockResolvedValue(model)
+    const card = actions.addQueuedCard(canvasId, 'Greet them all', 'Ann', undefined, [], 'ann')!
+    const run = runs.runForTask(card.id)!
+    /* the person stops it while its first change is being made */
+    runs.wireRuns((_canvasId, msg) => {
+      broadcasts.push(msg)
+      if (msg.type === 'run:event' && msg.event.type === 'step_start') actions.stopCard(canvasId, card.id, 'Bob')
+    })
+    await settled(run.id, 'stopped')
+    expect(await outcomes()).toEqual(['stopped'])
+    expect(store.getFrame(frameId)?.html).toContain('<h1>Hello one</h1>')
+    expect(model.run).toHaveBeenCalledTimes(1)
   })
 })
 

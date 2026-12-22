@@ -1340,6 +1340,30 @@ export const runs = pgTable(
   ],
 )
 
+/** A worker's access to the one run it leased (docs/runs.md, Modes). The
+ *  worker inserts the row, the web process fills it as the run goes on. */
+export const agentJobs = pgTable(
+  'agent_jobs',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id').notNull(),
+    /** the lease owner it was opened under (runs.lease_owner) */
+    owner: text('owner').notNull(),
+    /** sha256 of the bearer token, hex: the token itself is stored nowhere */
+    tokenHash: text('token_hash').notNull(),
+    /** the session as it stood after the last answer (server/resident.ts SavedSession) */
+    state: jsonb('state'),
+    /** the last request with an id: that id, and the answer once there is one */
+    lastCall: jsonb('last_call'),
+    /** the number of the last progress batch taken */
+    progress: integer('progress').notNull().default(0),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    /** the access is closed */
+    endedAt: bigint('ended_at', { mode: 'number' }),
+  },
+  (t) => [index('agent_jobs_run_idx').on(t.runId)],
+)
+
 /** A run's events, numbered by `seq` per run (shared/runs.ts RunEventBody). */
 export const runEvents = pgTable(
   'run_events',
