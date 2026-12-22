@@ -139,7 +139,7 @@ function Modal({
           {showClose && (
             <DialogPrimitive.Close
               aria-label={t('common.close')}
-              className="absolute top-4 right-[18px] z-[1] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+              className="absolute top-[22px] right-6 z-[1] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
               <XIcon className="size-4" />
             </DialogPrimitive.Close>
@@ -175,12 +175,12 @@ function ModalTitle({
   return (
     <DialogPrimitive.Title
       data-slot="modal-title"
-      className={cn('min-h-[26px] pr-10 text-heading font-medium text-ink', className)}
+      className={cn('min-h-[30px] py-[5px] pr-10 text-heading font-medium text-ink', className)}
       {...props}
     >
       {children}
       {context ? (
-        <span data-slot="modal-title-context" className="ml-2.5 font-normal text-ink-3">
+        <span data-slot="modal-title-context" className="ml-2.5 text-body font-normal text-ink-3">
           {context}
         </span>
       ) : null}

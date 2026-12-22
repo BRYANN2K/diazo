@@ -13,15 +13,17 @@ import { JellyGlyph } from '../abyss/JellyGlyph'
 import { Button } from '../ui/button'
 import { Pressable } from '../ui/pressable'
 import { IconButton } from '../ui/icon-button'
-import { CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
+import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 
-/* The agent's work, stacked 8px above the bar (Abyss rule 3): a 48px glass
+/* The agent's work, stacked 12px above the bar (Abyss rule 3): a 48px glass
    card per task that needs a look, two at most, then "n more", which opens
    the whole list in Ask. A card is one line of title and one of meta, its
-   state as a small glyph, and one quiet action: working (the jelly, step x of
+   state on a small tile, and one quiet action: working (the jelly, step x of
    y, the time, Stop), waiting on an answer (Answer), ready for review
-   (Review), done (dismiss), or failed (Retry). Done cards leave on their own after a while; a failed one stays
-   until it is dismissed. */
+   (Review), done (dismiss), or failed (Retry). Done cards leave on their own
+   after a while; a failed one stays until it is dismissed. While the
+   properties are open the selection has the floor: the stack folds into one
+   28px line, the most pressing task and how many more. */
 
 /** cards shown before "n more" */
 const SHOWN = 2
@@ -101,7 +103,68 @@ function goToFrame(frameId: string | undefined) {
   s.requestFlyTo(frameId)
 }
 
-export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void; className?: string }) {
+/** What a card's state looks like when no agent is at work: its colour's tint
+ *  under a dot (something waits on you) or a glyph (it is over). */
+const TILES: Record<Exclude<TaskCardKind, 'working'>, { tint: string; mark: ReactNode }> = {
+  question: {
+    tint: 'bg-warn/14',
+    mark: (
+      <span className="size-[9px] rounded-pill bg-warn shadow-[0_0_0_4px_color-mix(in_srgb,var(--warn)_18%,transparent)]" />
+    ),
+  },
+  review: {
+    tint: 'bg-signal/14',
+    mark: (
+      <span className="size-[9px] rounded-pill bg-signal shadow-[0_0_0_4px_color-mix(in_srgb,var(--signal)_18%,transparent),0_0_14px_var(--signal)]" />
+    ),
+  },
+  done: { tint: 'bg-ok/12 text-ok', mark: <CheckIcon className="size-4" /> },
+  failed: { tint: 'bg-danger/12 text-danger', mark: <AlertIcon className="size-4" /> },
+}
+
+/** A card's state on its 32px tile; the folded line draws it small, without the tint. */
+function CardTile({ card, small = false }: { card: TaskCard; small?: boolean }) {
+  const t = useT()
+  if (card.kind === 'working')
+    return (
+      <JellyGlyph
+        size={small ? 20 : 32}
+        label={t('editor.taskWorking', { name: card.task.agentName })}
+        className={cn('shadow-none', small ? 'bg-transparent' : 'bg-fill')}
+      />
+    )
+  const { tint, mark } = TILES[card.kind]
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'grid flex-none place-items-center',
+        tint,
+        small ? 'size-5 bg-transparent' : 'size-8 rounded-control',
+      )}
+    >
+      {mark}
+    </span>
+  )
+}
+
+/** A card's first line: what the agent is on, or what came out of it. */
+function cardTitle({ task, kind, frameName }: TaskCard, t: ReturnType<typeof useT>): string {
+  if (kind === 'review') return t('editor.taskReady', { frame: frameName ?? task.status })
+  if (kind === 'failed') return task.failureReason ?? task.status
+  return task.status
+}
+
+export function AgentTaskStack({
+  onShowAll,
+  folded = false,
+  className,
+}: {
+  onShowAll: () => void
+  /** one line instead of the cards, while the properties are open */
+  folded?: boolean
+  className?: string
+}) {
   const t = useT()
   /* the store slices the cards read (tasks, frames, where agents are)
      re-render the stack; the cards are cheap to derive on each one */
@@ -115,6 +178,27 @@ export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void
   const now = useNow(running)
   const cards = taskCards({ ...useStore.getState(), tasks, canvas, presences, streams, runs }, now, dismissed)
   if (!cards.length) return null
+  const first = cards[0]!
+  if (folded)
+    return (
+      <Pressable
+        layout="inline"
+        focus="ring"
+        data-tasks-folded={first.kind}
+        title={t('editor.taskMoreTitle')}
+        onClick={onShowAll}
+        className={cn(
+          'glass press pointer-events-auto mb-1 h-7 max-w-[340px] animate-enter gap-2 rounded-pill pr-3 pl-1.5 text-body text-ink-2 hover:over-fill-2',
+          className,
+        )}
+      >
+        <CardTile card={first} small />
+        <span className="min-w-0 truncate text-ink">{cardTitle(first, t)}</span>
+        {cards.length > 1 && (
+          <span className="flex-none tabular-nums">{t('editor.taskMore', { count: cards.length - 1 })}</span>
+        )}
+      </Pressable>
+    )
   const shown = cards.slice(0, SHOWN)
   const more = cards.length - shown.length
   const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id))
@@ -125,7 +209,7 @@ export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void
       className={cn(
         /* on a phone the stack keeps to the left and leaves the zoom pill
            its corner above the bar's right end */
-        'pointer-events-none flex w-[min(340px,calc(100vw-16px))] flex-col gap-1.5 max-sm:w-[min(340px,calc(100vw-88px))] max-sm:self-start',
+        'pointer-events-none mb-1 flex w-[min(340px,calc(100vw-16px))] flex-col gap-2 max-sm:w-[min(340px,calc(100vw-88px))] max-sm:self-start',
         className,
       )}
     >
@@ -136,7 +220,7 @@ export function AgentTaskStack({ onShowAll, className }: { onShowAll: () => void
           data-tasks-more=""
           title={t('editor.taskMoreTitle')}
           onClick={onShowAll}
-          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 text-meta text-ink-2 hover:over-fill-2 hover:text-ink"
+          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 font-mono text-caption text-ink-2 hover:over-fill-2 hover:text-ink"
         >
           <ClockIcon className="size-3" />
           {t('editor.taskMore', { count: more })}
@@ -176,12 +260,7 @@ function TaskCardView({
   const step = Math.min(steps, (task.stage ?? 0) + 1)
   const start = task.runStartedAt ?? task.startedAt
 
-  const title =
-    kind === 'review'
-      ? t('editor.taskReady', { frame: card.frameName ?? task.status })
-      : kind === 'failed'
-        ? (task.failureReason ?? task.status)
-        : task.status
+  const title = cardTitle(card, t)
   const meta: string[] = [task.agentName]
   if (kind === 'working') {
     if (steps) meta.push(t('editor.taskStep', { step, total: steps }))
@@ -193,11 +272,9 @@ function TaskCardView({
 
   /* one quiet action per card: Stop, Review or Retry; a finished card that
      has none can be dismissed, a failed one too while the pointer is on it */
-  let tile: ReactNode
   let action: ReactNode = null
   const quiet = 'press h-7 flex-none gap-1.5 rounded-pill px-2.5 text-body hover:bg-fill-2'
   if (kind === 'working') {
-    tile = <JellyGlyph size={20} label={t('editor.taskWorking', { name: task.agentName })} />
     if (owned)
       action = (
         <Button
@@ -214,7 +291,6 @@ function TaskCardView({
         </Button>
       )
   } else if (kind === 'question') {
-    tile = <span aria-hidden className="size-2 rounded-pill bg-warn" />
     if (owned)
       action = (
         <Button
@@ -230,7 +306,6 @@ function TaskCardView({
         </Button>
       )
   } else if (kind === 'review') {
-    tile = <span aria-hidden className="size-2 rounded-pill bg-signal shadow-[0_0_0_3px_var(--signal-wash)]" />
     action = (
       <Button
         variant="bare"
@@ -245,45 +320,41 @@ function TaskCardView({
         {t('editor.taskReview')}
       </Button>
     )
-  } else if (kind === 'done') {
-    tile = <CheckIcon aria-hidden className="size-3.5 text-ok" />
-  } else {
-    tile = <span aria-hidden className="size-2 rounded-pill bg-danger shadow-[0_0_0_3px_var(--danger-wash)]" />
-    if (owned)
-      action = (
-        <Button
-          variant="bare"
-          size="sm"
-          className={cn(quiet, 'text-ink hover:text-ink')}
-          onClick={(e) => {
-            e.stopPropagation()
-            api.retryCard(canvasId, task.id).catch(reportLimit)
-          }}
-        >
-          {t('editor.taskRetry')}
-        </Button>
-      )
+  } else if (kind === 'failed' && owned) {
+    action = (
+      <Button
+        variant="bare"
+        size="sm"
+        className={cn(quiet, 'text-ink-2 hover:text-ink')}
+        onClick={(e) => {
+          e.stopPropagation()
+          api.retryCard(canvasId, task.id).catch(reportLimit)
+        }}
+      >
+        {t('editor.taskRetry')}
+      </Button>
+    )
   }
   const dismissable = kind === 'done' || kind === 'failed'
 
   return (
     <div
       data-task-card={kind}
-      className="group/card glass pointer-events-auto relative flex h-12 animate-enter items-center gap-1 overflow-hidden rounded-card py-1.5 pr-2 pl-1.5"
+      className="group/card glass pointer-events-auto relative flex h-12 animate-enter items-center gap-1 overflow-hidden rounded-card pr-2.5 pl-1.5"
     >
       <Pressable
         layout="inline"
         focus="ring"
         disabled={!frameId}
         onClick={() => goToFrame(frameId)}
-        className="h-9 min-w-0 flex-1 cursor-pointer gap-2.5 rounded-row pr-1 pl-1.5 text-left disabled:cursor-default"
+        className="h-9 min-w-0 flex-1 cursor-pointer gap-3 rounded-control pr-1 pl-0.5 text-left disabled:cursor-default"
       >
-        <span className="grid size-5 flex-none place-items-center">{tile}</span>
+        <CardTile card={card} />
         <span className="flex min-w-0 flex-1 flex-col">
           <b data-task-title="" className="truncate text-body font-medium text-ink" title={title}>
             {title}
           </b>
-          <span data-task-meta="" className="truncate text-meta text-ink-2 tabular-nums">
+          <span data-task-meta="" className="truncate font-mono text-caption text-ink-3 tabular-nums">
             {kind === 'done'
               ? `${t('editor.taskDone')} · `
               : kind === 'failed'

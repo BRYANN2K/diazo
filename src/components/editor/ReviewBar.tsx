@@ -97,7 +97,7 @@ export function ReviewBar({ className }: { className?: string }) {
                 >
                   <span aria-hidden className={cn('size-2 rounded-pill', INTENT_DOT[intent])} />
                   {t(INTENT_LABEL[intent])}
-                  <span className="text-meta text-ink-2 tabular-nums">{count(intent)}</span>
+                  <span className="font-mono text-caption">{count(intent)}</span>
                 </Pressable>
               </Tooltip>
             )
@@ -123,11 +123,11 @@ export function ReviewBar({ className }: { className?: string }) {
           variant="action"
           data-send-review=""
           disabled={!draft || !canSend || marks.length === 0 || state === 'sending'}
-          className="press h-9 flex-none gap-2 rounded-pill px-3.5 text-body font-medium"
+          className="press h-9 flex-none gap-2 px-3.5 font-semibold"
           onClick={send}
         >
           {state === 'sending' ? t('ink.sending') : t('ink.sendReview')}
-          <span className="text-meta tabular-nums">{marks.length}</span>
+          <span className="font-mono text-meta">{marks.length}</span>
         </Button>
         <Tooltip label={<span className="flex items-center gap-2">{t('editor.reviewClose')}</span>} side="top">
           <span className="inline-flex">

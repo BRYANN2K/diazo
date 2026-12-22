@@ -438,7 +438,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           <Button
             variant="bare"
             size="icon-sm"
-            className="size-7 rounded-control text-ink-2 hover:bg-well hover:text-ink"
+            className="size-7 text-ink-2 hover:bg-well hover:text-ink"
             aria-label={t('panels.promptAttach')}
             title={t('panels.promptAttachTitle')}
             disabled={busy}

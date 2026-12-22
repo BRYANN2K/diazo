@@ -46,15 +46,10 @@ export function Libraries() {
           title={t('rail.libraries')}
           actions={
             <>
-              <Button
-                variant="glass"
-                className="h-9 rounded-pill px-3.5"
-                onClick={() => setCurating(true)}
-                title={t('library.curateHint')}
-              >
+              <Button variant="clear" size="lg" onClick={() => setCurating(true)} title={t('library.curateHint')}>
                 {t('library.curateOpen')}
               </Button>
-              <Button variant="action" className="h-9 gap-2 rounded-pill pl-3 pr-3.5" onClick={() => setStarting(true)}>
+              <Button variant="action" size="lg" className="gap-2" onClick={() => setStarting(true)}>
                 <PlusIcon size={16} /> {t('library.newLibrary')}
               </Button>
             </>

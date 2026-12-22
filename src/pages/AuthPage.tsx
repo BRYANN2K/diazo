@@ -432,13 +432,13 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
     (oidc.enabled || oidc.google || oidc.microsoft || oidc.apple) && (mode === 'signin' || mode === 'signup')
   const providerLabel = (provider: string) => t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider })
   /* the providers sit under the form as the quiet alternative */
-  const providerButton = 'h-[42px] gap-2.5 text-copy'
+  const providerButton = 'h-[42px] gap-2 rounded-field'
 
   return (
     <AuthScreen
       aside={
         switchTo && (
-          <Button variant="glass" className="h-[34px] rounded-pill px-3.5" onClick={() => switchMode(switchTo)}>
+          <Button variant="clear" className="h-[34px] px-3.5" onClick={() => switchMode(switchTo)}>
             {t(switchTo === 'signup' ? 'auth.createAccount' : 'auth.signIn')}
           </Button>
         )
@@ -541,7 +541,14 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
             )}
           </Callout>
         )}
-        <Button variant="action" size="lg" block className="mt-2 h-11 text-lead" type="submit" disabled={busy}>
+        <Button
+          variant="action"
+          size="lg"
+          block
+          className="mt-2 h-11 rounded-field text-lead"
+          type="submit"
+          disabled={busy}
+        >
           {busy
             ? '…'
             : mode === 'signin'

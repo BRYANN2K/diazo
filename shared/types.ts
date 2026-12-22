@@ -889,7 +889,7 @@ export const CURSOR_PALETTE = [
   '#D0341F', // vermillion
   '#C77800', // amber
   '#D62A7E', // magenta
-  '#0E8A8A', // teal
+  '#6B7A0C', // olive (no teal: cyan belongs to an agent at work)
   '#8E2E5C', // plum
 ]
 

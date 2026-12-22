@@ -16,6 +16,7 @@ import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { getIdentity } from '../lib/identity'
+import { presenceColor } from '../lib/presence'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
 
 /** `<script>`, inline event handlers or `javascript:` URLs: anything that runs inside the frame. */
@@ -2002,7 +2003,7 @@ export const FrameView = memo(function FrameView({
               /* selected, the frame's parts take its place in the stack one by
                  one, so its selection chrome can rise above the whole page */
               zIndex: selected ? undefined : stack,
-              '--editing-color': stream?.color ?? remoteEditor?.color ?? flash?.color,
+              '--editing-color': stream ? 'var(--life)' : remoteEditor ? presenceColor(remoteEditor) : flash?.color,
             } as React.CSSProperties
           }
           /* stop the event here so the Stage's background menu — whose trigger
@@ -2051,7 +2052,7 @@ export const FrameView = memo(function FrameView({
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-action px-2 py-1 text-label font-medium text-on-action tabular-nums"
+                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-action px-2.5 py-1 font-mono text-caption text-on-action tabular-nums"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2079,7 +2080,7 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta text-ink-3 group-data-[selected]:text-signal"
+              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2157,8 +2158,18 @@ export const FrameView = memo(function FrameView({
                 {editors
                   .filter((p) => p.name !== stream?.name)
                   .map((p) => (
-                    <span key={p.clientId} className={EDITOR_CHIP} style={{ background: p.color }} title={p.name}>
-                      {p.kind === 'agent' ? <AgentIcon name={p.name} size={9} color="#fff" /> : <EditIcon size={9} />}
+                    <span
+                      key={p.clientId}
+                      /* an agent wears life, whatever colour its presence was given, as its cursor does */
+                      className={cn(EDITOR_CHIP, p.kind === 'agent' && 'bg-life text-ground')}
+                      style={p.kind === 'agent' ? undefined : { background: p.color }}
+                      title={p.name}
+                    >
+                      {p.kind === 'agent' ? (
+                        <AgentIcon name={p.name} size={9} color="currentColor" />
+                      ) : (
+                        <EditIcon size={9} />
+                      )}
                       <span className={EDITOR_CHIP_TEXT}>{p.name}</span>
                     </span>
                   ))}
@@ -2197,22 +2208,28 @@ export const FrameView = memo(function FrameView({
                  tool's bubble come from the Stage, which overrides every
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
-              /* no edge at rest, as in Figma: the artwork meets the canvas
-                 directly. A hovered frame wears a soft one-screen-pixel brand ring
-                 (the selected one has its own), a dragged one lifts */
+              /* a hairline of one screen pixel, barely rounded corners and a
+                 soft shade under the frame, the same at every zoom. The hairline
+                 turns brand under the pointer; a selected frame has its own ring
+                 instead, and a dragged one lifts */
+              !isCanvasElement(frame.html) && 'rounded-frame',
               !isCanvasElement(frame.html) &&
                 (dragging
                   ? 'shadow-pop'
-                  : !selected &&
-                    'hover:shadow-[0_0_0_calc(1px/var(--zoom,1))_color-mix(in_srgb,var(--brand)_55%,transparent)]'),
+                  : cn(
+                      'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(18px/var(--zoom,1))_calc(40px/var(--zoom,1))_calc(-22px/var(--zoom,1))_var(--frame-shade)]',
+                      selected
+                        ? '[--frame-edge:transparent]'
+                        : '[--frame-edge:var(--frame-line)] hover:[--frame-edge:color-mix(in_srgb,var(--brand)_55%,transparent)]',
+                    )),
               editing && 'cursor-text',
               !stream &&
                 remoteEditor &&
                 'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color,var(--brand))]',
               stream && 'outline-none',
             )}
-            /* a remote editor's ring has the selection ring's geometry: two
-               screen pixels straddling the frame's edge at every zoom */
+            /* a remote editor's ring: two screen pixels straddling the
+               frame's edge at every zoom, so it still shows round your own */
             style={{
               outlineWidth: 'calc(2px / var(--zoom, 1))',
               outlineOffset: 'calc(-1px / var(--zoom, 1))',
@@ -2368,15 +2385,17 @@ export const FrameView = memo(function FrameView({
             style={{ zIndex: selected ? SELECTION_CHROME_Z : undefined }}
           >
             {/* the frame's selection ring (not over an agent's stream, which has
-              its own): two screen pixels straddling its edge, so on the pixel
-              grid it runs down the middle of the edge's line */}
+              its own): a line and a half on its edge, at every zoom */}
             {/* a picked element inside the frame is the selection: the frame
               keeps no ring of its own then, as its grips go too */}
             {selected && (!wantedSel || shellPicked) && !pathEdit && !stream && !shapeMoving && (
               <div
                 data-frame-selection=""
-                className="pointer-events-none absolute inset-0 outline-solid outline-brand"
-                style={{ outlineWidth: 'calc(2px / var(--zoom, 1))', outlineOffset: 'calc(-1px / var(--zoom, 1))' }}
+                className={cn(
+                  'pointer-events-none absolute inset-0 outline-solid outline-signal',
+                  !isCanvasElement(frame.html) && 'rounded-frame',
+                )}
+                style={{ outlineWidth: 'calc(1.5px / var(--zoom, 1))', outlineOffset: 'calc(-0.5px / var(--zoom, 1))' }}
               />
             )}
             {/* the element's hover and selection furniture: outlines, grips and
@@ -2389,7 +2408,7 @@ export const FrameView = memo(function FrameView({
               {frameCommentHover && (
                 <div
                   data-frame-comment-hover=""
-                  className="pointer-events-none absolute inset-0 z-[4] bg-[rgba(60,130,246,0.06)] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                  className="pointer-events-none absolute inset-0 z-[4] bg-signal/6 shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                 />
               )}
               {/* above the selection outline (z-[3]), or that outline covers the
@@ -2404,7 +2423,7 @@ export const FrameView = memo(function FrameView({
                   <div className="pointer-events-none absolute inset-0 z-[4] overflow-hidden">
                     <div
                       data-hover-wash=""
-                      className="absolute bg-[rgba(60,130,246,0.06)]"
+                      className="absolute bg-signal/6"
                       style={{
                         left: hover.rect.x,
                         top: hover.rect.y,
@@ -2415,7 +2434,7 @@ export const FrameView = memo(function FrameView({
                   </div>
                   <div
                     data-hover-outline=""
-                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                     style={{
                       left: hover.rect.x,
                       top: hover.rect.y,
@@ -2425,7 +2444,7 @@ export const FrameView = memo(function FrameView({
                   >
                     <span
                       className={cn(
-                        'absolute top-0 left-0 whitespace-nowrap bg-[#3c82f6] px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-white',
+                        'absolute top-0 left-0 whitespace-nowrap bg-action px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-on-action',
                         hover.rect.y < 18
                           ? 'origin-top-left rounded-[0_0_4px_0] [transform:translateY(0)_scale(min(calc(1/var(--zoom,1)),2.4))]'
                           : 'origin-bottom-left rounded-[4px_4px_4px_0] [transform:translateY(-100%)_scale(min(calc(1/var(--zoom,1)),2.4))]',
@@ -2447,7 +2466,7 @@ export const FrameView = memo(function FrameView({
                   <div
                     data-element-outline=""
                     /* a one-pixel hairline, the way Paper outlines a selection */
-                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                     /* on the element's own box, turned with it */
                     style={selectionBox(probe.rect, probe.rotation, probe.box)}
                   />
@@ -2457,7 +2476,7 @@ export const FrameView = memo(function FrameView({
               {editing && activeHit && (
                 <div
                   data-editing-outline=""
-                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                   style={{
                     left: activeHit.rect.x,
                     top: activeHit.rect.y,
@@ -2480,7 +2499,7 @@ export const FrameView = memo(function FrameView({
                         <div
                           key={selector}
                           data-picked-element=""
-                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
+                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
                           style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
                         />
                       )
@@ -2509,7 +2528,7 @@ export const FrameView = memo(function FrameView({
               whose overflow would clip an outline. */}
             {flash && (
               <div
-                /* the selection ring's own geometry, in the editor's colour */
+                /* the remote editor's ring, in their colour */
                 className="pointer-events-none absolute inset-0 outline-solid outline-[var(--editing-color)] animate-[fade-out_1.2s_ease-out_forwards]"
                 style={
                   {

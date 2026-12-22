@@ -113,7 +113,7 @@ export function Admin() {
             title={t('admin.notFound')}
             description={t('admin.notFoundBody')}
             action={
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+              <Button variant="clear" size="lg" onClick={() => navigate('/')}>
                 {t('admin.back')}
               </Button>
             }

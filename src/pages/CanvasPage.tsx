@@ -41,7 +41,7 @@ import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
 import { pageFrames } from '../../shared/pages'
-import type { Frame } from '../../shared/types'
+import { colorFor, type Frame } from '../../shared/types'
 import type { DriftComparison } from '../../shared/drift'
 import { DriftModal } from '../components/DriftModal'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from '../components/ImportSources'
@@ -826,6 +826,9 @@ export function CanvasPage({
     '--chrome-top': `${topH + rulerInset}px`,
     '--chrome-left': `${chrome.left}px`,
     '--chrome-right': `${chrome.right}px`,
+    /* the zoom keeps its corner under a floating Inspector, and steps aside
+       for a docked one, which goes down to the window's edge */
+    '--zoom-right': docked ? `${chrome.right}px` : '0px',
   } as CSSProperties
   /* what the top line, the bar and the summoned panels cover of the stage,
      which spans the whole window; phones open their panels as sheets */
@@ -862,7 +865,8 @@ export function CanvasPage({
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
-    color: presences[me.clientId]?.color ?? 'var(--brand)',
+    /* the account's colour, as on every other page and as the others see it */
+    color: session ? colorFor(session.user.id) : 'var(--brand)',
   }
 
   function openConnect() {
@@ -878,7 +882,7 @@ export function CanvasPage({
         title={t('canvas.noAccessTitle')}
         description={t('canvas.noAccessBody')}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+          <Button variant="clear" size="lg" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
         }
@@ -894,7 +898,7 @@ export function CanvasPage({
         title={t('canvas.notFoundTitle')}
         description={t('canvas.notFoundBody', { id: canvasId })}
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+          <Button variant="clear" size="lg" onClick={() => navigate('/')}>
             {t('canvas.backToCanvases')}
           </Button>
         }
@@ -1071,8 +1075,10 @@ export function CanvasPage({
                 onConnect={readOnly ? undefined : openConnect}
               />
             )}
-            {tasksShown && <AgentTaskStack onShowAll={() => openAskTab('tasks')} />}
             {!askShown && <ReviewDraftChip />}
+            {tasksShown && (
+              <AgentTaskStack folded={!isMobile && propertiesShown} onShowAll={() => openAskTab('tasks')} />
+            )}
             <EditorBar
               canvasId={canvasId}
               guest={guest}
@@ -1566,9 +1572,7 @@ function ImportModal({
                   <span
                     className={cn(
                       'rounded-full px-2 py-[3px] text-micro font-medium',
-                      screen.source === 'placeholder'
-                        ? 'bg-paper-deep text-ink-faint'
-                        : 'bg-accent-ink/10 text-accent-ink',
+                      screen.source === 'placeholder' ? 'bg-paper-deep text-ink-2' : 'bg-accent-ink/10 text-accent-ink',
                     )}
                   >
                     {kindLabel(screen)}
@@ -1977,7 +1981,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </Field>
         <Button
           variant="action"
-          className="justify-center self-end sm:h-12"
+          className="justify-center rounded-field self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
         >

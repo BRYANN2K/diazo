@@ -47,7 +47,7 @@ import {
   BuildingIcon,
   CopyIcon,
   GridIcon,
-  ListIcon,
+  ListViewIcon,
   MoreHorizontalIcon,
   PlusIcon,
   ShareIcon,
@@ -413,40 +413,29 @@ export function Home() {
             onSpace={setSpace}
             onCreateWorkspace={() => setCreatingWorkspace(true)}
           />
-          {currentWorkspace && (
-            <span className="hidden truncate text-caption text-ink-3 md:inline">
-              {t('home.people', { count: currentWorkspace.memberCount })} ·{' '}
-              {currentWorkspace.plan === 'team' && currentWorkspace.active
-                ? t('home.teamPlan')
-                : currentWorkspace.active
-                  ? t('home.sharedWorkspace')
-                  : t('home.noPlanYet')}
-            </span>
-          )}
           <span className="flex-1" />
-          {/* on a phone, Import lives in the composer's "+" menu while the composer shows */}
-          <Button
-            variant="glass"
-            className={cn('h-9 rounded-pill px-3.5', !promptHidden && 'max-md:hidden')}
-            disabled={starting}
-            onClick={() => setImporting(true)}
-          >
-            {t('home.import')}
-          </Button>
-          <Button
-            variant="primary"
-            className="h-9 flex-none gap-2 rounded-pill pl-3 pr-2 max-md:pr-3.5"
-            onClick={createCanvas}
-          >
-            <PlusIcon size={16} />
-            <span className="max-md:hidden">{t('home.newCanvas')}</span>
-            <span className="hidden max-md:inline">{t('home.newShort')}</span>
-            <Kbd className="bg-on-ink/10 text-on-ink/70 shadow-none max-md:hidden">N</Kbd>
-          </Button>
+          <div className="flex flex-none items-center gap-2">
+            {/* on a phone, Import lives in the composer's "+" menu while the composer shows */}
+            <Button
+              variant="clear"
+              size="lg"
+              className={cn(!promptHidden && 'max-md:hidden')}
+              disabled={starting}
+              onClick={() => setImporting(true)}
+            >
+              {t('home.import')}
+            </Button>
+            <Button variant="primary" size="lg" className="gap-2" onClick={createCanvas}>
+              <PlusIcon size={16} />
+              <span className="max-md:hidden">{t('home.newCanvas')}</span>
+              <span className="hidden max-md:inline">{t('home.newShort')}</span>
+              <Kbd className="bg-on-ink/10 text-on-ink/70 shadow-none max-md:hidden">N</Kbd>
+            </Button>
+          </div>
         </DashHeader>
 
         {!promptHidden && (
-          <section className="relative z-[1] mx-auto w-full max-w-[840px] flex-none px-4 pb-10 pt-12 md:px-6 md:pb-[200px] md:pt-[174px] lg:px-0">
+          <section className="relative z-[1] mx-auto w-full max-w-[840px] flex-none px-4 pb-10 pt-12 md:px-6 md:pb-[210px] md:pt-[174px] lg:px-0">
             <HomeHero
               busy={starting}
               focusAt={composerFocusAt}
@@ -481,7 +470,7 @@ export function Home() {
             <div data-slot="home-empty" className="mx-auto flex max-w-[440px] flex-col items-center py-8 text-center">
               <h2 className="text-heading font-medium text-ink">{t('home.emptyTitle')}</h2>
               <p className="mt-2 text-copy text-ink-2">{t('home.emptyDescription')}</p>
-              <Button variant="glass" className="mt-5 h-9 gap-2 rounded-pill px-3.5" onClick={createCanvas}>
+              <Button variant="clear" size="lg" className="mt-5 gap-2" onClick={createCanvas}>
                 <PlusIcon size={16} /> {t('home.newCanvas')}
               </Button>
             </div>
@@ -499,7 +488,7 @@ export function Home() {
                       aria-pressed={scope === key}
                       className={cn(
                         'h-7 whitespace-nowrap rounded-row text-body transition-colors duration-fast',
-                        scope === key ? 'text-ink' : 'text-ink-2 hover:text-ink',
+                        scope === key ? 'text-ink' : 'text-ink-3 hover:text-ink',
                       )}
                       onClick={() => setScope(key)}
                     >
@@ -513,7 +502,7 @@ export function Home() {
                     <DropdownMenuTrigger asChild>
                       <MenuButton
                         variant="quiet"
-                        className="text-body text-ink-2"
+                        className="text-body text-ink-3"
                         aria-label={t('home.sortAria', { label: t(SORT_LABELS[sort]) })}
                       >
                         {t(SORT_LABELS[sort])}
@@ -533,7 +522,7 @@ export function Home() {
                     <IconButton
                       aria-label={t('home.gridView')}
                       on={view === 'grid'}
-                      className="size-7 rounded-row data-[on]:shadow-none"
+                      className="size-7"
                       onClick={() => setView('grid')}
                     >
                       <GridIcon size={15} />
@@ -541,10 +530,10 @@ export function Home() {
                     <IconButton
                       aria-label={t('home.listView')}
                       on={view === 'list'}
-                      className="size-7 rounded-row data-[on]:shadow-none"
+                      className="size-7"
                       onClick={() => setView('list')}
                     >
-                      <ListIcon size={15} />
+                      <ListViewIcon size={15} />
                     </IconButton>
                   </div>
                 </div>
@@ -561,7 +550,7 @@ export function Home() {
                       key={c.id}
                       canvas={c}
                       now={now}
-                      workspace={scopedWorkspace ? undefined : workspaceName(c.workspaceId)}
+                      workspace={workspaceName(c.workspaceId)}
                       onOpen={() => open(c.id, c.name)}
                       onClaim={reload}
                       actions={actionsFor(c)}
@@ -589,7 +578,7 @@ export function Home() {
                         </span>
                         <span className="hidden w-[62px] flex-none gap-[3px] xs:flex">
                           {(c.agents ?? []).slice(0, 3).map((a) => (
-                            <AgentIcon key={a.name} name={a.name} size={11} color={colorFor(a.name)} />
+                            <AgentIcon key={a.name} name={a.name} size={11} />
                           ))}
                         </span>
                         <span className="w-auto flex-none text-right text-caption text-ink-3 md:w-[66px]">
@@ -730,11 +719,11 @@ function CanvasCard({
 }) {
   return (
     <div data-slot="canvas-card" className="group relative min-w-0">
-      <Pressable focus="ring" className="rounded-card" onClick={onOpen}>
-        <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-well shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] transition-shadow duration-fast group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)] dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]">
+      <Pressable focus="ring" className="rounded-cover" onClick={onOpen}>
+        <div className="relative aspect-[16/10] overflow-hidden rounded-cover bg-well shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] transition-shadow duration-fast group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)] dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]">
           <FramePreview frameId={c.previewFrameId} />
         </div>
-        <div className="mt-3 flex items-start gap-2 px-0.5">
+        <div className="mt-3 flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <div className="truncate text-body font-medium text-ink">{c.name}</div>
             <Meta canvas={c} onClaim={onClaim} workspace={workspace} />
@@ -781,7 +770,7 @@ function Meta({ canvas: c, onClaim, workspace }: { canvas: CanvasMeta; onClaim: 
   const t = useT()
   return (
     <MetaLine
-      className="mt-0.5 text-body text-ink-3 [&>[aria-hidden]]:opacity-100"
+      className="mt-0.5 text-body text-ink-3"
       trailing={
         !c.ownerId && (
           <Badge
@@ -805,8 +794,8 @@ function Meta({ canvas: c, onClaim, workspace }: { canvas: CanvasMeta; onClaim: 
         <span>{t('home.edited', { time: timeAgo(c.updatedAt) })}</span>
       )}
       {workspace && (
-        <span className="inline-flex min-w-0 items-center gap-1 truncate" title={t('home.inWorkspace', { workspace })}>
-          <BuildingIcon width={11} height={11} aria-hidden /> {workspace}
+        <span className="min-w-0 truncate" title={t('home.inWorkspace', { workspace })}>
+          {workspace}
         </span>
       )}
     </MetaLine>
@@ -837,7 +826,6 @@ function CanvasActions({
         <IconButton
           aria-label={t('home.actionsFor', { name: canvas.name })}
           variant={compact ? 'quiet' : 'frosted'}
-          shape={compact ? 'round' : 'square'}
           className={
             compact
               ? 'text-ink-faint focus-visible:ring-brand'

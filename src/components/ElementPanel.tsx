@@ -1048,7 +1048,6 @@ function DesignTab({
           <Switch
             size="sm"
             aria-label={t('inspector.clipContent')}
-            className="data-[state=checked]:bg-ink"
             checked={info.clipsContent}
             onCheckedChange={(on) => apply({ overflow: on ? 'hidden' : 'visible' })}
           />

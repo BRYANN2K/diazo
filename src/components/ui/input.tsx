@@ -28,7 +28,8 @@ export const fieldVariants = cva(
       inputSize: {
         sm: 'h-[30px] py-1',
         md: 'h-8 py-1.5',
-        lg: 'h-10 py-2',
+        /* 01's own field: 40px, a 12px corner, 12px in */
+        lg: 'h-10 rounded-field px-3 py-2',
         auto: '',
       },
     },

@@ -263,7 +263,6 @@ export function FrameApprovalControl({
           {t('stage.markAsApproved')}
           <Switch
             size="sm"
-            className="data-[state=checked]:bg-success"
             aria-label={t('stage.markAsApproved')}
             aria-busy={saving}
             checked={ready}

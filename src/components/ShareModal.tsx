@@ -246,7 +246,7 @@ export function ShareModal({
           </span>
           <Button
             variant="action"
-            className="h-10 justify-center px-4"
+            className="h-10 rounded-field px-3.5"
             disabled={busy || people === null}
             onClick={() => void invite()}
           >
@@ -334,7 +334,7 @@ export function ShareModal({
           isOwner ? linkSelect : <span className="text-body text-ink-2">{t(LINK_ACCESS_LABELS[linkAccess])}</span>
         }
         trailing={
-          <Button className="h-9 gap-2 px-3.5" onClick={copy}>
+          <Button size="lg" className="gap-2 rounded-field" onClick={copy}>
             <LinkIcon className="size-[15px]" />
             {t('panels.shareCopyLink')}
           </Button>

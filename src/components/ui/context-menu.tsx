@@ -24,7 +24,7 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
         data-slot="context-menu-content"
         collisionPadding={8}
         className={cn(
-          'z-[70] min-w-[190px] rounded-card glass-strong p-1.5',
+          'z-[70] min-w-[190px] rounded-menu glass-strong p-1.5',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}

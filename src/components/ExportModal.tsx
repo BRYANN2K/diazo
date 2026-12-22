@@ -98,7 +98,7 @@ export function ExportModal({
         }
       />
       <div
-        className="max-h-[calc(100dvh-390px)] overflow-y-auto rounded-panel bg-fill sm:max-h-[min(350px,calc(100vh-390px))]"
+        className="max-h-[calc(100dvh-390px)] overflow-y-auto rounded-card bg-fill sm:max-h-[min(350px,calc(100vh-390px))]"
         role="group"
         aria-label={t('panels.exportFramesAria')}
       >

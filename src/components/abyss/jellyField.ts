@@ -178,6 +178,10 @@ export interface JellyOptionsInput {
   count?: number
   /** hero: glyph grid density, 1 = a 7x11px cell; 2 halves the cell */
   density?: number
+  /** hero: a jelly's base radius in px (90) */
+  size?: number
+  /** hero: the share of violet jellies (0.2) */
+  violet?: number
   seed?: number
   avoid?: readonly (readonly [number, number])[]
   /** hero: where the first jellies start, by hand (an approved composition) */
@@ -235,6 +239,8 @@ export function jellyOptions(input: JellyOptionsInput): JellyOptions {
     seed,
     cell: [HERO.cell[0] / density, HERO.cell[1] / density],
     count: Math.max(0, Math.round(input.count ?? HERO.count)),
+    size: input.size ?? HERO.size,
+    violet: input.violet ?? HERO.violet,
     avoid: input.avoid ?? [],
     jellies: input.jellies?.length ? input.jellies : null,
   }
@@ -268,6 +274,8 @@ interface Jelly {
   tint: 0 | 1
   tents: Tentacle[]
   arms: Arm[]
+  /** its bell has left the field and the next jelly is on its way up */
+  followed: boolean
 }
 
 interface Snow {
@@ -429,6 +437,7 @@ export class JellyField {
       tint: spec?.tint ?? (R() < o.violet ? 1 : 0),
       tents: [],
       arms: [],
+      followed: false,
     }
     const n = mini ? 5 : 6 + Math.floor(R() * 4)
     for (let i = 0; i < n; i++)
@@ -492,16 +501,20 @@ export class JellyField {
 
   private step(dt: number): void {
     if (!this.options.drift || !this.jellies) return
-    for (let i = 0; i < this.jellies.length; i++) {
-      const j = this.jellies[i]!
+    /* the next jelly sets off as soon as a bell has left, while the tentacles
+       still trail behind it: waiting for those left the water empty for a
+       good while, the first big ones leaving together */
+    for (const j of [...this.jellies]) {
       const p = this.pulse(j, this.t)
       j.y -= j.vy * (0.45 + 1.35 * p) * dt
-      if (j.y < -j.R * 4.2) {
+      if (!j.followed && j.y < -j.R * 0.3) {
+        j.followed = true
         const next = this.make(false)
         next.ph = j.ph
-        this.jellies[i] = next
+        this.jellies.push(next)
       }
     }
+    this.jellies = this.jellies.filter((j) => j.y >= -j.R * 4.2)
     for (const s of this.snow) {
       s.y -= s.v * dt
       if (s.y < -4) {

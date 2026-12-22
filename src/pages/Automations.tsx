@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CanvasMeta } from '../../shared/types'
-import { roleById } from '../../shared/agents'
+import { roleById, roleHandle } from '../../shared/agents'
 import {
   AUTOMATION_EXAMPLES,
   incompleteReason,
@@ -145,12 +145,7 @@ export function Automations() {
         <PageHeader
           title={t('rail.automations')}
           actions={
-            <Button
-              variant="action"
-              className="h-9 gap-2 rounded-pill pl-3 pr-3.5"
-              disabled={busy}
-              onClick={() => create()}
-            >
+            <Button variant="action" size="lg" className="gap-2 pl-3" disabled={busy} onClick={() => create()}>
               <PlusIcon size={16} /> {t('automations.newAutomation')}
             </Button>
           }
@@ -181,7 +176,7 @@ export function Automations() {
                 title={t('automations.emptyTitle')}
                 description={t('automations.emptyDescription')}
                 action={
-                  <Button variant="glass" className="h-9 rounded-pill px-3.5" disabled={busy} onClick={() => create()}>
+                  <Button variant="clear" size="lg" disabled={busy} onClick={() => create()}>
                     {t('automations.newAutomationPlus')}
                   </Button>
                 }
@@ -200,118 +195,123 @@ export function Automations() {
               </div>
               {items.map((a) => {
                 const first = a.steps[0]
+                const agent = first?.type === 'agent' && first.roles.length === 1 ? roleById(first.roles[0]) : undefined
                 const canvasIds = [...new Set(a.steps.map((s) => s.canvasId).filter(Boolean))]
                 const canvas = canvasIds[0] ? canvasById(canvasIds[0]) : undefined
                 return (
-                  <div
-                    key={a.id}
-                    className="-mx-2.5 grid min-h-[56px] cursor-pointer grid-cols-[52px_minmax(0,1fr)_36px] items-center gap-3 rounded-row border-t border-line-soft px-2.5 py-2.5 transition-colors duration-fast hover:bg-well hover:duration-instant md:grid-cols-[52px_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_36px]"
-                    onClick={() => navigate(`/automations/${a.id}`)}
-                  >
-                    {/* a click anywhere on the row opens the automation, and its name is
+                  /* the rule is on the outer box, so it stays straight under the
+                     rounded fill of the row */
+                  <div key={a.id} className="border-t border-line-soft py-0.5">
+                    <div
+                      className="-mx-2.5 grid min-h-[52px] cursor-pointer grid-cols-[52px_minmax(0,1fr)_36px] items-center gap-3 rounded-row px-2.5 py-2 transition-colors duration-fast hover:bg-well hover:duration-instant md:grid-cols-[52px_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_36px]"
+                      onClick={() => navigate(`/automations/${a.id}`)}
+                    >
+                      {/* a click anywhere on the row opens the automation, and its name is
                         the keyboard's way in; flipping the switch must not open it */}
-                    <Switch
-                      checked={a.enabled}
-                      onCheckedChange={(on) => toggle(a, on)}
-                      aria-label={t('automations.toggleNamed', { name: a.name })}
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => e.stopPropagation()}
-                    />
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      {first?.type === 'pull' ? (
-                        <MetaTile size={24} className="shadow-ring" />
-                      ) : first?.type === 'slack' || first?.type === 'linear' ? (
-                        <PullMark provider={first.type} size={24} />
-                      ) : first?.type === 'agent' ? (
-                        <span className="grid size-6 flex-none place-items-center rounded-tag bg-fill-2">
-                          <RoleMark role={roleById(first.roles[0])} size={14} />
+                      <Switch
+                        checked={a.enabled}
+                        onCheckedChange={(on) => toggle(a, on)}
+                        aria-label={t('automations.toggleNamed', { name: a.name })}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      />
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {first?.type === 'pull' ? (
+                          <MetaTile size={24} className="shadow-ring" />
+                        ) : first?.type === 'slack' || first?.type === 'linear' ? (
+                          <PullMark provider={first.type} size={24} />
+                        ) : first?.type === 'agent' ? (
+                          <span className="grid size-6 flex-none place-items-center rounded-tag bg-fill-2">
+                            <RoleMark role={roleById(first.roles[0])} size={14} />
+                          </span>
+                        ) : (
+                          <ClockTile size={24} />
+                        )}
+                        <span className="min-w-0 truncate text-body text-ink-3">
+                          <Pressable
+                            layout="inline"
+                            focus="ring"
+                            className="inline font-medium text-ink"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              navigate(`/automations/${a.id}`)
+                            }}
+                          >
+                            {a.name}
+                          </Pressable>
+                          {agent && <> · @{roleHandle(agent)}</>} · {everyLine(t, a)}
                         </span>
-                      ) : (
-                        <ClockTile size={24} />
-                      )}
-                      <span className="min-w-0 truncate text-body text-ink-3">
-                        <Pressable
-                          layout="inline"
-                          focus="ring"
-                          className="inline font-medium text-ink"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            navigate(`/automations/${a.id}`)
-                          }}
-                        >
-                          {a.name}
-                        </Pressable>
-                        {first?.type === 'agent' && first.roles.length === 1 && <> · @{first.roles[0]}</>} ·{' '}
-                        {everyLine(t, a)}
+                      </div>
+                      <span className="hidden min-w-0 items-center gap-2.5 text-body text-ink-2 md:flex">
+                        {canvasIds.length ? (
+                          <>
+                            <FrameThumb size="xs" frameId={canvas?.previewFrameId} />
+                            <span className="truncate">
+                              {canvas?.name ?? t('automations.canvasFallback')}
+                              {canvasIds.length > 1 ? ` +${canvasIds.length - 1}` : ''}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-ink-3">{t('automations.pickCanvas')}</span>
+                        )}
                       </span>
+                      <span className="hidden min-w-0 items-center gap-2 text-body text-ink-2 md:flex">
+                        {a.lastRun ? (
+                          <>
+                            <RunDot status={a.lastRun.status} />
+                            <span className="truncate">
+                              {a.lastRun.status === 'running'
+                                ? t('automations.running')
+                                : a.lastRun.status === 'failed'
+                                  ? t('automations.failed')
+                                  : formatRunTime(a.lastRun.startedAt)}
+                              {a.lastRun.status === 'ok' && a.lastRun.summary ? ` · ${a.lastRun.summary}` : ''}
+                            </span>
+                            {a.lastRun.status === 'failed' && (
+                              <b
+                                className="font-medium text-danger"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  navigate(
+                                    a.lastRun?.failure === 'reconnect' ? '/integrations' : `/automations/${a.id}`,
+                                  )
+                                }}
+                              >
+                                {a.lastRun.failure === 'reconnect' ? t('automations.reconnect') : t('automations.fix')}
+                              </b>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-ink-3">{t('automations.never')}</span>
+                        )}
+                      </span>
+                      <span className={cn('hidden text-body md:block', a.nextRunAt ? 'text-ink-2' : 'text-ink-3')}>
+                        {a.nextRunAt
+                          ? formatRunTime(a.nextRunAt)
+                          : !a.enabled
+                            ? t('automations.paused')
+                            : a.trigger.type === 'approval' && !incompleteReason(a.steps, a.trigger)
+                              ? t('automations.onApproval')
+                              : t('automations.finishSetup')}
+                      </span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton
+                            aria-label={t('automations.actionsFor', { name: a.name })}
+                            shape="round"
+                            className="text-ink-3"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MoreHorizontalIcon className="size-4" />
+                          </IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent width="sm" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenuItem tone="danger" onSelect={() => setRemove(a)}>
+                            <TrashIcon className="size-4" /> {t('common.delete')}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                    <span className="hidden min-w-0 items-center gap-2.5 text-body text-ink-2 md:flex">
-                      {canvasIds.length ? (
-                        <>
-                          <FrameThumb size="xs" frameId={canvas?.previewFrameId} />
-                          <span className="truncate">
-                            {canvas?.name ?? t('automations.canvasFallback')}
-                            {canvasIds.length > 1 ? ` +${canvasIds.length - 1}` : ''}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-ink-3">{t('automations.pickCanvas')}</span>
-                      )}
-                    </span>
-                    <span className="hidden min-w-0 items-center gap-2 text-body text-ink-2 md:flex">
-                      {a.lastRun ? (
-                        <>
-                          <RunDot status={a.lastRun.status} />
-                          <span className="truncate">
-                            {a.lastRun.status === 'running'
-                              ? t('automations.running')
-                              : a.lastRun.status === 'failed'
-                                ? t('automations.failed')
-                                : formatRunTime(a.lastRun.startedAt)}
-                            {a.lastRun.status === 'ok' && a.lastRun.summary ? ` · ${a.lastRun.summary}` : ''}
-                          </span>
-                          {a.lastRun.status === 'failed' && (
-                            <b
-                              className="font-medium text-danger"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                navigate(a.lastRun?.failure === 'reconnect' ? '/integrations' : `/automations/${a.id}`)
-                              }}
-                            >
-                              {a.lastRun.failure === 'reconnect' ? t('automations.reconnect') : t('automations.fix')}
-                            </b>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-ink-3">{t('automations.never')}</span>
-                      )}
-                    </span>
-                    <span className={cn('hidden text-body md:block', a.nextRunAt ? 'text-ink-2' : 'text-ink-3')}>
-                      {a.nextRunAt
-                        ? formatRunTime(a.nextRunAt)
-                        : !a.enabled
-                          ? t('automations.paused')
-                          : a.trigger.type === 'approval' && !incompleteReason(a.steps, a.trigger)
-                            ? t('automations.onApproval')
-                            : t('automations.finishSetup')}
-                    </span>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <IconButton
-                          aria-label={t('automations.actionsFor', { name: a.name })}
-                          shape="round"
-                          className="text-ink-3"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <MoreHorizontalIcon className="size-4" />
-                        </IconButton>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent width="sm" onClick={(e) => e.stopPropagation()}>
-                        <DropdownMenuItem tone="danger" onSelect={() => setRemove(a)}>
-                          <TrashIcon className="size-4" /> {t('common.delete')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
                   </div>
                 )
               })}
@@ -345,24 +345,25 @@ export function Examples({ onUse, busy }: { onUse: (example: AutomationExample) 
       <h2 className="text-heading font-medium text-ink">{t('automations.startFromExample')}</h2>
       <div className="mt-3 grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         {AUTOMATION_EXAMPLES.map((e) => (
-          <Pressable
-            key={e.id}
-            focus="ring"
-            className="group -mx-2.5 flex items-start gap-3.5 rounded-row border-t border-line-soft px-2.5 py-3.5 transition-colors duration-fast hover:bg-well hover:duration-instant"
-            onClick={() => !busy && onUse(e)}
-          >
-            <StepChain steps={e.steps} size={24} approval={e.trigger === 'approval'} />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-body font-medium text-ink">{exampleName(t, e)}</span>
-              <span className="text-body text-ink-2">{exampleBlurb(t, e)}</span>
-              <span className="mt-1 text-caption text-ink-3">
-                {e.trigger === 'approval' ? t('automations.whenApproved') : scheduleText(t, e.schedule)}
+          <div key={e.id} className="border-t border-line-soft py-0.5">
+            <Pressable
+              focus="ring"
+              className="group -mx-2.5 flex w-[calc(100%+20px)] items-start gap-3.5 rounded-row px-2.5 py-3 transition-colors duration-fast hover:bg-well hover:duration-instant"
+              onClick={() => !busy && onUse(e)}
+            >
+              <StepChain steps={e.steps} size={24} approval={e.trigger === 'approval'} />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-body font-medium text-ink">{exampleName(t, e)}</span>
+                <span className="text-body text-ink-2">{exampleBlurb(t, e)}</span>
+                <span className="mt-1 text-caption text-ink-3">
+                  {e.trigger === 'approval' ? t('automations.whenApproved') : scheduleText(t, e.schedule)}
+                </span>
               </span>
-            </span>
-            <span className="flex-none self-center text-body font-medium text-ink-2 group-hover:text-ink">
-              {t('automations.use')}
-            </span>
-          </Pressable>
+              <span className="flex-none self-center text-body font-medium text-ink-2 group-hover:text-ink">
+                {t('automations.use')}
+              </span>
+            </Pressable>
+          </div>
         ))}
       </div>
     </section>

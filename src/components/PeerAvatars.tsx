@@ -4,6 +4,7 @@ import { useStore } from '../lib/store'
 import { Avatar } from './ui/avatar'
 import { cn } from '@/lib/utils'
 import { useT, type Translate } from '../lib/i18n'
+import { presenceColor } from '../lib/presence'
 
 /** True for an agent that is working right now — it posted a status. */
 export function isActiveAgent(p: Presence): boolean {
@@ -85,7 +86,7 @@ function FollowAvatar({ presence: p, glazeDelay }: { presence: Presence; glazeDe
         glaze={active}
         glazeDelay={glazeDelay}
         /* a halo in their colour marks who we are following */
-        style={followed ? { boxShadow: `0 0 0 2px var(--surface), 0 0 0 3.5px ${p.color}` } : undefined}
+        style={followed ? { boxShadow: `0 0 0 2px var(--surface), 0 0 0 3.5px ${presenceColor(p)}` } : undefined}
       />
     </button>
   )

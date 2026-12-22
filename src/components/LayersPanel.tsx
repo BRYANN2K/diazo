@@ -16,6 +16,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
 import { PagesPanel, sectionHeading } from './PagesPanel'
 import { getIdentity } from '../lib/identity'
+import { presenceColor } from '../lib/presence'
 import { deleteFramesTracked } from '../lib/history'
 import { api } from '../lib/api'
 import { renameComponent } from '../lib/components'
@@ -98,7 +99,7 @@ const INDENT = 16
 
 const sectionBtn = 'size-5 rounded-[5px] text-ink-faint hover:bg-paper-deep hover:text-ink'
 const editorChip =
-  'inline-flex h-4 flex-none items-center gap-[3px] rounded-full px-1.5 text-[10px] font-medium leading-none text-white'
+  'inline-flex h-4 flex-none items-center gap-[3px] rounded-full px-1.5 text-[10px] font-medium leading-none text-ground'
 
 function rowKey(frameId: string, selector: string) {
   return `${frameId}|${selector}`
@@ -869,8 +870,8 @@ function FrameRow({
               <>
                 <FrameStatusMark frame={frame} />
                 {stream && (
-                  <span className={editorChip} style={{ background: 'var(--agent)' }}>
-                    <AgentIcon name={stream.name} size={8} color="#fff" />
+                  <span className={cn(editorChip, 'bg-life')}>
+                    <AgentIcon name={stream.name} size={8} color="currentColor" />
                     {t('panels.layersDesigning')}
                   </span>
                 )}
@@ -881,7 +882,7 @@ function FrameRow({
                     key={p.clientId}
                     title={p.name}
                     className="size-2 flex-none rounded-full"
-                    style={{ background: p.color }}
+                    style={{ background: presenceColor(p) }}
                   />
                 ))}
               </>

@@ -1,5 +1,7 @@
 import { useStore } from '../lib/store'
 import { agentFollowFrame, followedAgent, followedLeader } from '../lib/follow'
+import { presenceColor } from '../lib/presence'
+import { cn } from '@/lib/utils'
 import { AgentIcon } from './AgentIcon'
 import { XIcon } from './ui/icons'
 import { useT } from '../lib/i18n'
@@ -20,20 +22,24 @@ export function FollowFrame() {
   })
   const stop = useStore((s) => s.setFollowing)
   if (!leader) return null
+  const agent = leader.kind === 'agent'
   return (
     <div
       className="pointer-events-none absolute inset-0 z-[34] animate-[chip-in_0.2s_ease] rounded-[3px] border-[3px]"
-      style={{ borderColor: leader.color }}
+      style={{ borderColor: presenceColor(leader) }}
     >
       <div
-        className="pointer-events-auto absolute left-1/2 top-[calc(var(--chrome-top,0px)+7px)] flex -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-2 pl-3.5 text-[12.5px] font-medium text-white shadow-pop"
-        style={{ background: leader.color }}
+        className={cn(
+          'pointer-events-auto absolute left-1/2 top-[calc(var(--chrome-top,0px)+7px)] flex -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-2 pl-3.5 text-[12.5px] font-medium shadow-pop',
+          agent ? 'text-ground' : 'text-white',
+        )}
+        style={{ background: presenceColor(leader) }}
       >
         <span>
           {t('canvas.following')}{' '}
-          {leader.kind === 'agent' && (
+          {agent && (
             <>
-              <AgentIcon name={leader.name} size={11} color="#fff" />{' '}
+              <AgentIcon name={leader.name} size={11} color="currentColor" />{' '}
             </>
           )}
           {leader.name}
@@ -41,7 +47,7 @@ export function FollowFrame() {
         </span>
         <button
           type="button"
-          className="grid size-[18px] place-items-center rounded-full bg-white/25 hover:bg-white/40"
+          className="grid size-[18px] place-items-center rounded-full bg-current/20 hover:bg-current/30"
           aria-label={t('canvas.stopFollowing', { name: leader.name })}
           title={t('canvas.stopFollowingEsc')}
           onClick={() => stop(null)}

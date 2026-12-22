@@ -66,16 +66,16 @@ export function ZoomControls({
     <div
       data-zoom-controls=""
       className={cn(
-        /* a small glass pill in the bottom right corner, level with the
-           bar's middle: above the Motion timeline while it is open
-           (--chrome-bottom) and clear of the Inspector (--chrome-right), both
-           set by the page. A phone has no room beside the bar, so there it
-           sits 8px above the bar's right end, and the task cards leave it
-           room (AgentTaskStack). */
-        'glass absolute z-[35] rounded-pill transition-[right,bottom] duration-slow ease-abyss',
+        /* quiet text in the bottom right corner, level with the bar's middle:
+           above the Motion timeline while it is open (--chrome-bottom), under
+           the floating Inspector, which stops above the bar, and beside the
+           docked one (--zoom-right), all set by the page. A phone has no room
+           beside the bar, so there it sits 8px above the bar's right end, and
+           the task cards leave it room (AgentTaskStack). */
+        'absolute z-[35] transition-[right,bottom] duration-slow ease-abyss',
         isMobile
           ? 'right-3 bottom-[calc(60px+env(safe-area-inset-bottom))]'
-          : 'right-[calc(var(--chrome-right,12px)+12px)] bottom-[calc(var(--chrome-bottom,0px)+24px)]',
+          : 'right-[calc(var(--zoom-right,0px)+14px)] bottom-[calc(var(--chrome-bottom,0px)+24px)]',
         hidden && 'hidden',
       )}
     >
@@ -83,7 +83,10 @@ export function ZoomControls({
         <DropdownMenuTrigger asChild>
           <ToolbarButton
             aria-label={t('canvas.zoomLevel')}
-            className="h-7 min-h-0 w-auto rounded-pill px-2.5 text-meta text-ink-2 tabular-nums hover:bg-fill-2 hover:text-ink sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:bg-fill-2 data-[state=open]:text-ink"
+            /* the figure alone on the ground's own colour: the pill cannot be seen
+               over the canvas and keeps the figure readable where a frame passes
+               under it; the glass comes with the pointer */
+            className="h-7 min-h-0 w-auto rounded-pill bg-ground/95 px-2.5 font-mono text-caption text-ink-3 tabular-nums hover:glass hover:text-ink focus-visible:glass sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:glass data-[state=open]:text-ink"
           >
             <span ref={labelRef}>100%</span>
           </ToolbarButton>

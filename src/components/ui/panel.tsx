@@ -312,7 +312,7 @@ function PanelClose({
         variant="bare"
         size="icon-sm"
         aria-label={text}
-        className={cn('size-7 shrink-0 rounded-control text-ink-2 hover:bg-fill-2 hover:text-ink', className)}
+        className={cn('size-7 shrink-0 text-ink-2 hover:bg-fill-2 hover:text-ink', className)}
         {...props}
       >
         <XIcon className="size-3.5" />

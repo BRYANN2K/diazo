@@ -13,7 +13,7 @@ import { ChevronDownIcon, UnlinkIcon } from './icons'
 
 const fieldCls =
   'group relative flex h-[26px] min-h-[26px] min-w-0 flex-1 shrink-0 items-center gap-1 rounded-[7px] bg-fill px-2 font-mono text-[11px] text-ink focus-within:shadow-field-focus'
-const unitCls = 'ml-auto flex-none font-sans text-[10.5px] text-ink-ghost'
+const unitCls = 'ml-auto flex-none font-sans text-[10.5px] text-ink-3'
 const scrubUnitCls =
   'self-stretch content-center -mr-2 pr-2 pl-1 cursor-ew-resize touch-none select-none hover:text-ink'
 /* a field's icon is its scrub handle, widened to the field's edge so it is easy to catch */

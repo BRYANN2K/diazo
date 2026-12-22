@@ -96,7 +96,7 @@ export function TopBarTitle({
   const pillCls =
     'h-7 rounded-[6px] px-1.5 font-sans text-[12.5px] font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-[12.5px]'
   const editorCls =
-    'h-8 rounded-control px-1.5 font-sans text-body font-medium text-ink hover:border-transparent hover:bg-fill-2 focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body sm:max-w-[280px]'
+    'h-8 rounded-control px-1.5 pb-[5px] font-sans text-body font-medium text-ink hover:border-transparent hover:bg-fill-2 focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body sm:max-w-[280px]'
   const staticCls = editor
     ? 'px-1.5 text-body font-medium text-ink sm:max-w-[280px]'
     : pill
@@ -113,17 +113,21 @@ export function TopBarTitle({
   /* the field is as wide as its text and no wider: an invisible mirror of the
      text in the same font sits in the same grid cell and sets the width, so a
      short name gets a snug pill instead of the padding a character count
-     (`size`) would leave after proportional type */
+     (`size`) would leave after proportional type. The field itself asks for no
+     width (`w-0`), or its own 20 characters would set it */
   const fieldCls = cn(titleCls, 'max-xs:max-w-[calc(100vw-72px)]', pill && pillCls, editor && editorCls)
   return (
     <span className="grid min-w-0">
-      <span aria-hidden className={cn(fieldCls, 'invisible col-start-1 row-start-1 whitespace-pre')}>
+      <span
+        aria-hidden
+        className={cn(fieldCls, 'invisible col-start-1 row-start-1 border border-transparent whitespace-pre')}
+      >
         {shown || shownPlaceholder}
       </span>
       <Input
         variant="title"
         inputSize="sm"
-        className={cn(fieldCls, 'col-start-1 row-start-1 truncate')}
+        className={cn(fieldCls, 'col-start-1 row-start-1 w-0 min-w-full truncate sm:min-w-full')}
         title={editor && draft === null ? value : undefined}
         value={shown}
         placeholder={shownPlaceholder}

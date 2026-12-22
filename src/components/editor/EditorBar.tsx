@@ -5,7 +5,7 @@ import { ACTIONS } from '../../lib/actions/registry'
 import { useDictation } from '../../hooks/useDictation'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
-import { ActionRow, MenuEndSlot, MenuGlyph, MenuKeys } from '../MainMenu'
+import { ActionRow, MenuGlyph, MenuKeys } from '../MainMenu'
 import { Button } from '../ui/button'
 import { Kbd } from '../ui/kbd'
 import { Toolbar, ToolbarButton, ToolbarHighlight } from '../ui/toolbar'
@@ -227,7 +227,9 @@ function AskButtons({
             className={cn(
               askPill,
               'font-semibold',
-              listening && 'shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)]',
+              /* under the pointer too: action-fill has a hover shadow of its own */
+              listening &&
+                'shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)] hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)]',
             )}
             onClick={() => {
               if (!listening) fresh.current = true
@@ -263,7 +265,7 @@ function AskButtons({
 
 const action = (id: string) => ACTIONS.find((a) => a.id === id)!
 
-/** A row of "…": its glyph, its label, its key cap, then the end slot. */
+/** A row of "…": its glyph, its label, its shortcut. */
 function MoreRow({
   icon,
   label,
@@ -280,12 +282,11 @@ function MoreRow({
       <MenuGlyph>{icon}</MenuGlyph>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {keys && <MenuKeys>{keys}</MenuKeys>}
-      <MenuEndSlot />
     </DropdownMenuItem>
   )
 }
 
-/** A toggle of "…": the same row, its check in the end slot. */
+/** A toggle of "…": the same row, its check before the shortcut. */
 function MoreToggle({
   icon,
   label,
@@ -304,10 +305,15 @@ function MoreToggle({
   'data-tool'?: string
 }) {
   return (
-    <DropdownMenuCheckboxItem indicator="end" checked={checked} onSelect={onSelect} {...props}>
+    <DropdownMenuCheckboxItem
+      indicator="end"
+      checked={checked}
+      keys={keys && <MenuKeys>{keys}</MenuKeys>}
+      onSelect={onSelect}
+      {...props}
+    >
       <MenuGlyph>{icon}</MenuGlyph>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {keys && <MenuKeys>{keys}</MenuKeys>}
     </DropdownMenuCheckboxItem>
   )
 }

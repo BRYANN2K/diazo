@@ -48,13 +48,13 @@ const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
 /* a corner grip: a white square on a one-pixel ring of the selection blue,
-   the outline's own rgb(60,130,246) (FrameView). Tailwind only emits classes
-   it finds spelled out, so these stay literal strings. */
+   the outline's own (FrameView). Tailwind only emits classes it finds spelled
+   out, so these stay literal strings. */
 const CORNER_CLASS =
-  'pointer-events-auto absolute touch-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_rgb(60,130,246)]'
+  'pointer-events-auto absolute touch-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--signal)]'
 /* the size badge under the element: centred, counter-scaled, never in the way */
 const BADGE_CLASS =
-  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-action px-2 py-1 text-label font-medium text-on-action tabular-nums'
+  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-action px-2.5 py-1 font-mono text-caption text-on-action tabular-nums'
 /* a press that travels less than this is a click, not a resize */
 const MOVE_THRESHOLD_PX = 2
 

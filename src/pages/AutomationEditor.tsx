@@ -391,7 +391,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           <Tooltip label={t('rail.automations')} side="bottom" align="start">
             <Button
               variant="bare"
-              className="press size-9 flex-none rounded-control p-0 hover:bg-well"
+              className="press size-9 flex-none p-0 hover:bg-well"
               onClick={() => navigate('/automations')}
               aria-label={t('rail.automations')}
             >
@@ -460,7 +460,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           <PageState
             title={t('automations.missing')}
             action={
-              <Button variant="glass" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/automations')}>
+              <Button variant="clear" size="lg" onClick={() => navigate('/automations')}>
                 {t('automations.backToAutomations')}
               </Button>
             }

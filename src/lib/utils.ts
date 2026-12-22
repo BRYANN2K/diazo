@@ -5,7 +5,20 @@ import { extendTailwindMerge } from 'tailwind-merge'
    shapes (src/styles.css @theme), or it files `text-body` under colours and
    drops the real colour class that sits beside it. */
 const TEXT_SCALE = ['micro', 'caption', 'meta', 'label', 'body', 'copy', 'lead', 'heading', 'title', 'display']
-const RADIUS_SHAPES = ['tag', 'row', 'control', 'pill', 'card', 'panel', 'sheet']
+const RADIUS_SHAPES = [
+  'tag',
+  'row',
+  'control',
+  'field',
+  'menu',
+  'cover',
+  'pill',
+  'card',
+  'panel',
+  'sheet',
+  'hero',
+  'frame',
+]
 /* The materials (src/styles.css) bring their own fill and shadow, but a `bg-*`
    or a `shadow-*` always comes after them in the stylesheet. Without this, a
    glass pill made from a `Pressable` (`bg-transparent`) loses its glass and

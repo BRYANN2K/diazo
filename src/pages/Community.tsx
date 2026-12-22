@@ -165,7 +165,7 @@ export function Community() {
                     aria-pressed={shelf === c}
                     className={cn(
                       'h-7 whitespace-nowrap rounded-row text-body transition-colors duration-fast',
-                      shelf === c ? 'text-ink' : 'text-ink-2 hover:text-ink',
+                      shelf === c ? 'text-ink' : 'text-ink-3 hover:text-ink',
                     )}
                     onClick={() => setShelf(c)}
                   >
@@ -193,7 +193,7 @@ export function Community() {
               title={t('community.emptyTitle')}
               description={t('community.emptyDescription')}
               action={
-                <Button variant="action" className="h-9 rounded-pill px-3.5" onClick={() => navigate('/')}>
+                <Button variant="action" size="lg" onClick={() => navigate('/')}>
                   {t('community.pickCanvas')}
                 </Button>
               }
@@ -256,11 +256,11 @@ function GalleryCard({
   const cover = item.frames[0]
   return (
     <Tile>
-      <Pressable focus="ring" className="rounded-card" onClick={onOpen}>
+      <Pressable focus="ring" className="rounded-cover" onClick={onOpen}>
         <TileCover aspect="16/10">
           <FramePreview frameId={cover?.id} empty={t('community.noPreview')} />
           {item.frames.length > 1 && (
-            <Badge className="absolute left-2 top-2 bg-surface/90">
+            <Badge className="absolute left-2 top-2 bg-surface text-ink-2 shadow-ring">
               {t('community.frames', { count: item.frames.length })}
             </Badge>
           )}

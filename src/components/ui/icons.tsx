@@ -246,6 +246,14 @@ export const CopyIcon = drawn(
 export const ClipboardIcon = icon(Clipboard)
 export const TrashIcon = icon(Trash2)
 export const CheckIcon = icon(Check)
+/** something failed: the ring and its mark */
+export const AlertIcon = drawn(
+  'alert',
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 8v5M12 16.3v.2" />
+  </>,
+)
 export const ChevronRightIcon = icon(ChevronRight)
 export const ChevronDownIcon = icon(ChevronDown)
 export const AlignStartVerticalIcon = icon(AlignStartVertical)
@@ -458,6 +466,14 @@ export const HomeIcon = drawn(
   <path d="M4.5 10.5L12 4.5l7.5 6V19a1 1 0 0 1-1 1H15v-5.5H9V20H5.5a1 1 0 0 1-1-1z" />,
 )
 export const ListIcon = icon(Menu)
+/** the list view of a page of covers: a picture's column, then its words */
+export const ListViewIcon = drawn(
+  'list-view',
+  <>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+    <path d="M9.5 4.5v15" />
+  </>,
+)
 export const UserIcon = icon(User)
 export const UsersIcon = drawn(
   'users',
@@ -569,8 +585,9 @@ export const CompassIcon = drawn(
     <path d="M15.3 8.7l-1.9 4.7-4.7 1.9 1.9-4.7z" />
   </>,
 )
-/** the app's Settings, at the foot of the rail */
-export const RailSettingsIcon = drawn(
+/** the app's Settings, wherever it is offered: the rail's foot, the account
+ *  menu, the editor's main menu. A workspace's own settings keep the gear. */
+export const SettingsIcon = drawn(
   'sliders',
   <>
     <path d="M4 7.5h9.5M18 7.5h2M4 16.5h3.5M12 16.5h8" />

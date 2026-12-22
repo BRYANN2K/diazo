@@ -34,7 +34,7 @@ const dashSidebarVariants = cva('hidden flex-col overflow-y-auto md:flex', {
       /* a labelled rail of rows (Settings, Admin): a hairline edge, 236px wide */
       rail: 'overflow-x-hidden border-r border-line bg-paper px-3 pb-3 pt-3.5 md:w-[236px]',
       /* the app rail (Abyss 03): a 64px column of glyphs on the ground, no edge */
-      slim: 'w-16 items-center gap-1.5 overflow-x-hidden bg-transparent px-0 pb-4 pt-[18px]',
+      slim: 'w-16 items-center gap-1.5 overflow-x-hidden bg-transparent px-0 pb-4 pt-2.5',
     },
   },
   defaultVariants: { variant: 'default' },

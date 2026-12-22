@@ -15,7 +15,8 @@ export const askPill =
 export const barSurface =
   'glass pointer-events-auto h-11 max-w-[calc(100vw-16px)] gap-1 overflow-x-auto max-sm:gap-0.5 overscroll-x-contain rounded-pill p-1 [scrollbar-width:none]'
 
-/** The thin rule between the bar's groups: Talk and Ask | the tools | "…". */
+/** The thin rule between the bar's groups: Talk and Ask | the tools | "…". A
+ *  phone gives its margins to the buttons, so "…" is never cut off. */
 export function BarSeparator() {
-  return <span aria-hidden className="mx-1.5 h-5 w-px flex-none bg-line" />
+  return <span aria-hidden className="mx-0 h-5 w-px flex-none bg-line sm:mx-1.5" />
 }

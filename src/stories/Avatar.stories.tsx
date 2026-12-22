@@ -79,13 +79,16 @@ export const Photo: Story = {
   ),
 }
 
-/** Agents: the brand mark on the surface; a glazed face is one that is working right now. */
+/** Agents: the brand mark on the surface; a glazed face is one that is working right now. The
+ *  Diazo Agent shows its jellyfish while it works, its two Ds at rest. */
 export const Agents: Story = {
   render: () => (
     <div className="flex items-center gap-5">
       <Avatar name="Claude Code" kind="agent" glaze />
       <Avatar name="Codex" kind="agent" glaze glazeDelay={1.3} />
       <Avatar name="Cursor" kind="agent" />
+      <Avatar name="Diazo" kind="agent" />
+      <Avatar name="Diazo" kind="agent" glaze />
       <Avatar name="Diazo Reviewer" kind="agent" />
     </div>
   ),

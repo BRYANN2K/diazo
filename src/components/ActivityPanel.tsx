@@ -467,7 +467,7 @@ function RecentTaskRow({ task, repeat }: { task: AgentTask; repeat: boolean }) {
         {running && task.queuedBy && canvasId && canEdit && (
           <Button
             variant="bare"
-            className="h-6 flex-none rounded-control px-2 text-meta text-ink-2 hover:bg-fill-2 hover:text-ink"
+            className="h-6 flex-none px-2 text-meta text-ink-2 hover:bg-fill-2 hover:text-ink"
             title={t('panels.activityStopTitle')}
             onClick={(e) => {
               e.stopPropagation()
@@ -480,7 +480,7 @@ function RecentTaskRow({ task, repeat }: { task: AgentTask; repeat: boolean }) {
         {failed && task.queuedBy && canvasId && canEdit && (
           <Button
             variant="bare"
-            className="h-6 flex-none rounded-control px-2 text-meta text-ink hover:bg-fill-2"
+            className="h-6 flex-none px-2 text-meta text-ink hover:bg-fill-2"
             onClick={(e) => {
               e.stopPropagation()
               api.retryCard(canvasId, task.id).catch(reportLimit)

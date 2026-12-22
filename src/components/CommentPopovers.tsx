@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ElementComment } from '../../shared/types'
-import { colorFor } from '../../shared/types'
 import { AGENT_ROLES, DEFAULT_ROLE_ID, roleHandle, roleName } from '../../shared/agents'
 import { cn } from '@/lib/utils'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { clientToWorld, dropComment, DRAG_THRESHOLD_PX } from '../lib/commentMove'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
-import { CheckIcon, CommentIcon, LinkIcon, ReloadIcon, SparkIcon } from './ui/icons'
+import { CheckIcon, LinkIcon, ReloadIcon, SparkIcon } from './ui/icons'
 import { IconButton } from './ui/icon-button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
+import { authorColor } from '../lib/comments'
+import { faceTint, initials } from './ui/avatar'
 import { RoleMark } from './RoleMark'
 import { useT, type Translate } from '../lib/i18n'
 
@@ -22,8 +23,12 @@ import { useT, type Translate } from '../lib/i18n'
    at every zoom, the way Figma's comment pins do. */
 export const PIN_SCALE = '[transform:translate(-50%,-50%)_scale(calc(1/var(--zoom,1)))]'
 
-/** A thread's pin, coloured by its author and reflecting the newest agent
- *  request in the thread (a speech bubble for a note, a spark while an agent is on it, ! when it failed). The
+/** A pin is its author's face with one square corner, on the point it is about */
+export const PIN_FACE =
+  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] text-micro leading-none font-semibold text-on-face shadow-[0_4px_12px_rgba(0,0,0,0.3)]'
+
+/** A thread's pin: its author's initials on their pastel, and the newest agent
+ *  request in the thread (a cyan ring while an agent is on it, ! when it failed). The
  *  open thread popover renders as its child, so it inherits the pin's
  *  counter-scale. `left`/`top` are in the parent's coordinate space.
  *
@@ -130,16 +135,15 @@ export function CommentPin({
       <ContextMenuTrigger asChild>
         <div
           className={cn(
-            'pointer-events-auto absolute z-[4] grid h-[26px] w-[26px] cursor-pointer place-items-center rounded-[50%_50%_50%_4px] border-2 border-white text-[13px] text-white animate-[pin-pop_450ms_var(--spring-pop)_both]',
+            PIN_FACE,
+            'pointer-events-auto absolute z-[4] cursor-pointer animate-[pin-pop_450ms_var(--spring-pop)_both]',
             PIN_SCALE,
             dragged && 'opacity-0',
-            agentItem?.failedAt
-              ? 'bg-accent-ink! font-extrabold shadow-[0_0_0_3px_rgba(208,52,31,0.2),var(--shadow-card)]'
-              : 'shadow-card',
+            agentItem?.failedAt && 'text-body font-bold text-white',
             working &&
-              "after:absolute after:-inset-1.5 after:rounded-[inherit] after:border-2 after:border-current after:opacity-50 after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
+              "after:absolute after:-inset-1 after:rounded-[17px_17px_17px_5px] after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
           )}
-          style={{ left, top, background: colorFor(root.from) }}
+          style={{ left, top, background: agentItem?.failedAt ? 'var(--danger)' : faceTint(authorColor(root)) }}
           onPointerDown={onPointerDown}
           /* the pin's own menu: stopped here so the frame's or the canvas's
              menu, whose triggers wrap this one, does not open behind it */
@@ -153,7 +157,7 @@ export function CommentPin({
           }}
           title={`${root.from}: ${root.text}${thread.length > 1 ? t('stage.pinReplies', { count: thread.length - 1 }) : ''}`}
         >
-          {agentItem?.failedAt ? '!' : working ? <SparkIcon size={14} /> : <CommentIcon size={14} />}
+          {agentItem?.failedAt ? '!' : initials(root.from)}
           {open && !dragged && children}
         </div>
       </ContextMenuTrigger>
@@ -190,7 +194,7 @@ export function CommentComposer({
   const canAskAgents = useStore(canEditOpenCanvas)
   const mentioned = useAgentMention(text, mentions.picked(text))
   return (
-    <div className="glass-strong w-[240px] rounded-card p-2 animate-[chip-in_0.18s_ease]">
+    <div className="glass-strong w-[240px] rounded-menu p-2 animate-[chip-in_0.18s_ease]">
       <div className="relative">
         <Textarea
           ref={taRef}
@@ -220,7 +224,7 @@ export function CommentComposer({
               key={role.id}
               variant="ghost"
               size="pill"
-              className="border-dashed px-2 text-[11px] font-semibold text-ink-soft hover:border-brand hover:bg-transparent hover:text-brand"
+              className="px-2 text-[11px] text-ink-2 hover:text-ink"
               title={`${role.name} — ${role.blurb}`}
               onClick={() =>
                 setText((current) => (current ? current.replace(/\s*$/, ' ') : '') + `@${roleHandle(role)} `)
@@ -313,7 +317,7 @@ export function CommentThread({
   return (
     <div
       data-comment-popover
-      className="absolute top-[calc(100%_+_8px)] left-1/2 w-[250px] -translate-x-1/2 cursor-default rounded-card glass-strong p-2.5 text-left animate-[chip-in_0.18s_ease]"
+      className="absolute top-[calc(100%_+_8px)] left-1/2 w-[250px] -translate-x-1/2 cursor-default rounded-menu glass-strong p-2.5 text-left animate-[chip-in_0.18s_ease]"
       onClick={(e) => e.stopPropagation()}
       /* inside the thread the browser's own menu (copy, paste) stays */
       onContextMenu={(e) => e.stopPropagation()}
@@ -327,7 +331,7 @@ export function CommentThread({
           return (
             <div key={c.id} className={cn(i > 0 && 'mt-2 border-t border-line-soft pt-2')}>
               <div className="flex items-center justify-between gap-2 text-[12px]">
-                <b style={{ color: colorFor(c.from) }}>{c.from}</b>
+                <b className="truncate font-medium text-ink">{c.from}</b>
                 <span className="flex min-w-0 items-center gap-1">
                   {status && (
                     <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-brand">
@@ -431,12 +435,7 @@ function ThreadReply({
       </div>
       {failed && <div className="mt-1 text-[11px] leading-[1.4] text-accent-ink">{t('stage.replyFailed')}</div>}
       <div className="mt-1.5 flex items-center gap-1.5">
-        <Button
-          variant="ghost"
-          size="pill"
-          className="px-2.5 text-ink-soft hover:border-ink-soft hover:bg-transparent hover:text-ink"
-          onClick={onResolve}
-        >
+        <Button variant="ghost" size="pill" className="px-2.5 text-ink-2 hover:text-ink" onClick={onResolve}>
           <CheckIcon size={12} />
           {t('stage.resolve')}
         </Button>

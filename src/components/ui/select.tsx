@@ -84,7 +84,7 @@ function SelectContent({
         sideOffset={position === 'popper' ? sideOffset : undefined}
         collisionPadding={12}
         className={cn(
-          'relative z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-card glass-strong',
+          'relative z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-menu glass-strong',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}

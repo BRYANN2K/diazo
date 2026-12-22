@@ -39,10 +39,6 @@ export const home: Catalog['home'] = {
   choosePlan: 'Escolher um plano',
 
   /* list header */
-  people: { one: '{count} pessoa', other: '{count} pessoas' },
-  teamPlan: 'Plano Team',
-  sharedWorkspace: 'Workspace compartilhado',
-  noPlanYet: 'Ainda sem plano',
   sortAria: 'Ordenar: {label}',
   sortUpdated: 'Última edição',
   sortName: 'Nome',
@@ -103,7 +99,7 @@ export const home: Catalog['home'] = {
   suggest3: 'Landing page para uma torrefação de café',
   suggest4: 'Painel de métricas no celular',
   tabKey: 'Tab',
-  ghostDescription: 'Sugestão: {text}. Pressione Tab para usar.',
+  ghostDescription: 'Sugestão: {text}. Pressione Tab para usar ou a seta para baixo para ver mais.',
   suggestionsCaption: 'Sugestões',
   commandsCaption: 'Comandos',
 

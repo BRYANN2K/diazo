@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { useStore } from '../lib/store'
 import { getIdentity } from '../lib/identity'
+import { presenceColor } from '../lib/presence'
 import { AgentIcon } from './AgentIcon'
 import { cn } from '../lib/utils'
 
@@ -20,10 +21,8 @@ export const Cursors = memo(function Cursors() {
         const p = presences[clientId]
         const pageId = peerViewports[clientId]?.pageId
         if (!p || (pageId && pageId !== activePageId)) return null
-        /* an agent wears the agent's life cyan, whatever colour its
-           presence was given; people keep their own */
         const agent = p.kind === 'agent'
-        const fill = agent ? 'var(--life)' : p.color
+        const fill = presenceColor(p)
         return (
           <div
             key={clientId}

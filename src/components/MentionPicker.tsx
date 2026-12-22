@@ -171,7 +171,7 @@ export function useMentionPicker({
       id={`${id}-list`}
       role="listbox"
       aria-label={t('stage.mentionList')}
-      className="absolute top-full left-0 z-20 mt-1 w-full min-w-[200px] overflow-hidden rounded-control glass-strong p-1"
+      className="absolute top-full left-0 z-20 mt-1 w-full min-w-[200px] overflow-hidden rounded-menu glass-strong p-1.5"
       /* a press on the list must not blur the field */
       onMouseDown={(e) => e.preventDefault()}
     >

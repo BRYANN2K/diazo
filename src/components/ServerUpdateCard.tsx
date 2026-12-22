@@ -50,7 +50,7 @@ export function ServerUpdateCardView({ status, onDismiss, className }: ServerUpd
       aria-labelledby="server-update-title"
       aria-describedby="server-update-body"
       className={cn(
-        'flex w-[320px] flex-col gap-2.5 rounded-panel bg-surface p-3.5 shadow-pop animate-[toast-in_400ms_var(--spring-soft)_both]',
+        'flex w-[320px] flex-col gap-2.5 rounded-card bg-surface p-3.5 shadow-pop animate-[toast-in_400ms_var(--spring-soft)_both]',
         className,
       )}
     >

@@ -75,7 +75,7 @@ export function FrameThumb({
   return (
     <span
       className={cn(
-        'grid flex-none place-items-center overflow-hidden rounded-row bg-paper-deep shadow-ring',
+        'grid flex-none place-items-center overflow-hidden rounded-tag bg-paper-deep shadow-ring',
         THUMB_SIZE[size],
         className,
       )}

@@ -1,11 +1,11 @@
 import { cn } from '@/lib/utils'
 import { AsciiJellyfish } from './AsciiJellyfish'
 
-export type JellyGlyphSize = 18 | 20 | 24 | 32 | 48
+export type JellyGlyphSize = 18 | 20 | 24 | 32 | 44
 
 export interface JellyGlyphProps {
   /** the tile's side in px: 18 / 24 in a row or a chip, 20 on the agent's
-   *  cursor, 32 in a task card, 48 alone (24) */
+   *  cursor, 32 in a task card, 44 alone (24) */
   size?: JellyGlyphSize
   /** what assistive tech reads, e.g. "Diazo is working"; without it the
    *  glyph is decorative and the text beside it carries the state */

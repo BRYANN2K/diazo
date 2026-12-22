@@ -176,8 +176,9 @@ export function ChatPanel({ canvasId }: { canvasId: string }) {
         </PanelBody>
         {away && (
           <Button
+            variant="glass"
             size="pill"
-            className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 shadow-float hover:shadow-float"
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5"
             onClick={jumpToLatest}
           >
             {latestId !== seenId ? t('panels.chatNewMessages') : t('panels.chatJumpLatest')}

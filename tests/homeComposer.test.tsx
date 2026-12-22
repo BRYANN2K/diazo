@@ -154,12 +154,17 @@ describe('the home composer', () => {
     expect(ghost()).toBe('Pricing page with a yearly toggle')
   })
 
-  it('opens the menu only in focus on an empty field, and runs a slash command', async () => {
+  it('opens the menu on the down arrow in an empty field, and runs a slash command', async () => {
     await render()
     expect(menu()).toBeNull()
+    /* focus alone leaves the field clear */
     await focus()
-    expect(menu()).not.toBeNull()
+    expect(menu()).toBeNull()
+    await key('ArrowDown')
     expect(menu()!.textContent).toContain('Pricing page with a yearly toggle')
+    expect(menu()!.querySelector('[aria-selected="true"]')?.textContent).toContain('Pricing page with a yearly toggle')
+    await key('Escape')
+    expect(menu()).toBeNull()
     await type('A booking flow')
     expect(menu()).toBeNull()
     await type('/imp')

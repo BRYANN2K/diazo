@@ -117,6 +117,7 @@
   --color-life-ink: var(--life-ink);
   --color-life-wash: var(--life-wash);
   --color-life-tile: var(--life-tile);
+  --color-life-deep: var(--life-deep);
   --color-action: var(--action);
   --color-action-ink: var(--action-ink);
   --color-on-action: var(--on-action);
@@ -235,18 +236,22 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /* Named corners, by what they sit on: a tag (badge, checkbox square), a
-     control (button, field), a row in a list, menu or rail, a pill (chips,
-     fully round), a card or tile, a floating island, a sheet (dialogs).
-     Each resolves onto the Abyss scale (6 / 10 / 16 / 22 / 999).
+  /* Named corners, by what they sit on. A button is a pill. The steps of the
+     Abyss scale (6 / 10 / 16 / 22 / 999) carry the common cases; the values
+     between them are the mockups' own, for one kind of thing each.
      `rounded-[Npx]` is for a one-off. */
-  --radius-tag: var(--r-xs);
-  --radius-control: var(--r-sm);
-  --radius-row: var(--r-sm);
+  --radius-tag: var(--r-xs); /* a badge, a checkbox square, a key cap */
+  --radius-row: 8px; /* a row of a list, menu or panel, a chip */
+  --radius-control: var(--r-sm); /* a compact field, a 32px tile */
+  --radius-field: 12px; /* a 40px field, the wide button beside or under it, a rail tile */
+  --radius-menu: 14px; /* a menu, a popover, a note */
+  --radius-cover: 14px; /* the picture of a canvas or a library */
+  --radius-card: var(--r-md); /* a card, a box in a page */
+  --radius-panel: 18px; /* a side panel of the editor */
+  --radius-sheet: var(--r-lg); /* a dialog */
+  --radius-hero: 26px; /* the composer on Home */
+  --radius-frame: calc(3px / var(--zoom, 1)); /* a frame on the canvas, 3 screen pixels at every zoom */
   --radius-pill: var(--r-full);
-  --radius-card: var(--r-md);
-  --radius-panel: var(--r-md);
-  --radius-sheet: var(--r-lg);
   /* The type scale, by role, on Abyss's sizes: 11 (captions), 12 (the
      editor's meta), 13 (the chrome's voice), 15 (titles, ledes) and 36
      (display). The role names
@@ -321,10 +326,16 @@
   --signal: #2563eb;
   --signal-wash: rgba(37, 99, 235, 0.12);
   --life: #087268;
-  --life-ink: #087268;
+  /* darker than life itself: a count on the active tab still holds 4.5:1 */
+  --life-ink: #07665d;
   --life-wash: rgba(8, 114, 104, 0.1);
   /* the still water behind the jellyfish, opaque on any fill */
   --life-tile: #ebf4f3;
+  /* the agent's face while it works: deep water in both themes */
+  --life-deep: #0c1a1d;
+  /* a frame at rest on the canvas: its hairline, and the shade it casts */
+  --frame-line: rgba(12, 24, 40, 0.08);
+  --frame-shade: rgba(16, 32, 60, 0.28);
   --agent: var(--life);
   --agent-ink: var(--life-ink);
   --agent-wash: var(--life-wash);
@@ -354,12 +365,12 @@
      Both darker than fix and keep so their text holds 4.5:1 on paper, and
      on a translucent wash over the canvas grid. Caution (warn) only on
      hover or a selected frame. */
-  --danger: #c42f35;
-  --danger-wash: rgba(196, 47, 53, 0.08);
+  --danger: #b3262d;
+  --danger-wash: rgba(179, 38, 45, 0.08);
   --ok: #0b6646;
   --ok-wash: rgba(11, 102, 70, 0.08);
   --caution: var(--warn);
-  --caution-ink: #93560a;
+  --caution-ink: #874e08;
   /* aliases. The older fills were one opaque grey; they are now the step each
      was used for: `sub` a box at rest, `well` and `paper-deep` a lifted one. */
   --canvas: var(--ground);
@@ -382,8 +393,9 @@
   --warning-ink: var(--caution-ink);
   /* the ring an agent at work wears in the presence pill */
   --glaze-ring: var(--agent);
-  /* Diazo's marks (Logo.tsx): the print's signal blue, the agent's cyan */
-  --diazo-signal: var(--signal);
+  /* Diazo's marks (Logo.tsx): the print's own blue, the same in both themes,
+     and the agent's cyan */
+  --diazo-signal: #3d74ff;
   --diazo-agent: var(--agent);
   /* Type: Geist for everything the chrome says and its headings, Geist
      Mono for meta, shortcuts and the ASCII. 'Doop Keys' draws the key
@@ -773,6 +785,8 @@
   --life-ink: #5ee6d6;
   --life-wash: rgba(94, 230, 214, 0.12);
   --life-tile: #0c1a1d;
+  --frame-line: rgba(255, 255, 255, 0.06);
+  --frame-shade: rgba(0, 0, 0, 0.55);
   --action: #2e64f5;
   --action-ink: #8cb0ff;
   --on-action: #ffffff;
@@ -803,8 +817,9 @@
   --glass-solid: #10141d;
   --glass-strong-solid: #131822;
   --glass-panel: rgba(13, 17, 25, 0.96);
-  /* smoked glass: a white frame behind it lifts it by 17 levels, not 50 */
-  --glass-dim: brightness(0.35);
+  /* smoked glass: half of a white frame behind it comes through, so the page
+     is felt under the bar and ink-3 on it still holds 4.5:1 */
+  --glass-dim: brightness(0.5);
   --shadow-glass:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.045),
     0 16px 44px -12px rgba(0, 0, 0, 0.7), 0 3px 10px -3px rgba(0, 0, 0, 0.45);
@@ -1700,14 +1715,18 @@ body[data-panel-resizing] * {
   animation: icon-quarter-turn var(--icon-motion);
 }
 
-/* automations: the link draws from one step to the next, which answers */
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-workflow path {
-  /* the connector is ~11 units long: one dash covers it */
-  stroke-dasharray: 12;
+/* automations: the bolt strikes, tip to tip */
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-zap path {
+  /* the outline is ~46 units long: one dash covers it */
+  stroke-dasharray: 48;
   animation: icon-draw var(--icon-motion);
 }
-[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-workflow rect:nth-child(3) {
-  animation: icon-dip var(--icon-motion) 0.22s;
+
+/* community: the needle swings and finds its north again */
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-compass path {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: icon-turn-tooth 0.6s var(--ease-in-out-cubic);
 }
 
 /* integrations: the loose block lifts off and settles back in */
@@ -1735,7 +1754,15 @@ body[data-panel-resizing] * {
   animation: icon-step-in var(--icon-motion) 0.12s backwards;
 }
 
-/* settings: the gear turns one tooth round its hub */
+/* settings: the two knobs slide past each other */
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-sliders circle:nth-of-type(1) {
+  animation: icon-nudge-left var(--icon-motion);
+}
+[data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .drawn-sliders circle:nth-of-type(2) {
+  animation: icon-nudge-right var(--icon-motion);
+}
+
+/* a workspace's settings: the gear turns one tooth round its hub */
 [data-icon-motion] :is(button, a):is(:hover, :focus-visible) > .lucide-settings path {
   animation: icon-turn-tooth 0.6s var(--ease-in-out-cubic);
 }
@@ -1790,7 +1817,7 @@ body[data-panel-resizing] * {
 }
 @keyframes icon-draw {
   from {
-    stroke-dashoffset: 12;
+    stroke-dashoffset: 48;
   }
 }
 @keyframes icon-lift {

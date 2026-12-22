@@ -14,7 +14,7 @@ function ChoiceList({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       role="list"
       data-slot="choice-list"
-      className={cn('overflow-hidden rounded-panel bg-fill', className)}
+      className={cn('overflow-hidden rounded-card bg-fill', className)}
       {...props}
     />
   )

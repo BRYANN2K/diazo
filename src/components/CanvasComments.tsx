@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
-import { colorFor } from '../../shared/types'
 import { canvasPages } from '../../shared/pages'
 import { isCanvasComment, type CanvasComment } from '../../shared/comments'
 import { useStore } from '../lib/store'
@@ -10,9 +9,11 @@ import type { ComposerPlacement } from '../lib/composerPlacement'
 import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
 import { reportLimit } from '../lib/agentUi'
-import { CommentComposer, CommentPin, CommentThread, PIN_SCALE } from './CommentPopovers'
+import { CommentComposer, CommentPin, CommentThread, PIN_FACE, PIN_SCALE } from './CommentPopovers'
+import { authorColor } from '../lib/comments'
+import { authClient } from '../lib/auth'
+import { faceTint, initials } from './ui/avatar'
 import { cn } from '@/lib/utils'
-import { CommentIcon } from './ui/icons'
 import { useT } from '../lib/i18n'
 
 /** Where the Comment tool was clicked on empty canvas: a world point on the
@@ -85,6 +86,9 @@ export function CanvasComments({
     setOpenThread(null)
     onComposeDone()
   }, [onComposeDone])
+
+  const { data: session } = authClient.useSession()
+  const author = session?.user.name || getIdentity().name
 
   /* Esc, or a press anywhere outside the popovers, closes them. The press
      is watched in the capture phase: a frame stops it before it would reach
@@ -168,13 +172,10 @@ export function CanvasComments({
       {drag && dragRoot && (
         <div
           data-comment-drag
-          className={cn(
-            'pointer-events-none absolute z-[8] grid h-[26px] w-[26px] place-items-center rounded-[50%_50%_50%_4px] border-2 border-white text-[13px] text-white shadow-pop',
-            PIN_SCALE,
-          )}
-          style={{ left: drag.x, top: drag.y, background: colorFor(dragRoot.from) }}
+          className={cn(PIN_FACE, 'pointer-events-none absolute z-[8] shadow-pop', PIN_SCALE)}
+          style={{ left: drag.x, top: drag.y, background: faceTint(authorColor(dragRoot)) }}
         >
-          <CommentIcon size={14} />
+          {initials(dragRoot.from)}
         </div>
       )}
 
@@ -186,10 +187,10 @@ export function CanvasComments({
         >
           {/* the pin this comment will get, so the point reads before it is posted */}
           <div
-            className="absolute grid h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-[50%_50%_50%_4px] border-2 border-white text-[13px] text-white shadow-card animate-[chip-in_0.25s_ease]"
-            style={{ background: colorFor(getIdentity().name) }}
+            className={cn(PIN_FACE, 'absolute -translate-x-1/2 -translate-y-1/2 animate-[chip-in_0.25s_ease]')}
+            style={{ background: faceTint(authorColor({ from: author, fromUserId: session?.user.id })) }}
           >
-            <CommentIcon size={14} />
+            {initials(author)}
           </div>
           <div
             className={cn('absolute -top-[13px]', composeAt.placement.side === 'left' ? 'right-[20px]' : 'left-[20px]')}

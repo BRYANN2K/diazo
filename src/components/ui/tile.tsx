@@ -36,7 +36,7 @@ function TileCover({ className, aspect = '5/3', ...props }: React.ComponentProps
     <div
       data-slot="tile-cover"
       className={cn(
-        'relative grid place-items-center overflow-hidden rounded-card bg-fill transition-shadow duration-fast',
+        'relative grid place-items-center overflow-hidden rounded-cover bg-fill transition-shadow duration-fast',
         'shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)]',
         'dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]',
         TILE_ASPECTS[aspect],
@@ -48,7 +48,7 @@ function TileCover({ className, aspect = '5/3', ...props }: React.ComponentProps
 }
 
 function TileBody({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="tile-body" className={cn('px-0.5 pb-1 pt-3', className)} {...props} />
+  return <div data-slot="tile-body" className={cn('pb-1 pt-3', className)} {...props} />
 }
 
 /** The caption line under a title: its parts joined by a quiet `·`. Empty
@@ -64,16 +64,12 @@ function MetaLine({
   return (
     <div
       data-slot="meta-line"
-      className={cn('flex min-w-0 items-center gap-1.5 text-caption text-ink-3', className)}
+      className={cn('flex min-w-0 items-center gap-1 text-caption text-ink-3', className)}
       {...props}
     >
       {parts.map((part, i) => (
         <React.Fragment key={React.isValidElement(part) && part.key !== null ? part.key : i}>
-          {i > 0 && (
-            <span aria-hidden className="opacity-60">
-              ·
-            </span>
-          )}
+          {i > 0 && <span aria-hidden>·</span>}
           {part}
         </React.Fragment>
       ))}
