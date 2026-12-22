@@ -32,6 +32,7 @@ export const editor: Catalog['editor'] = {
   taskReady: '{frame} · pronto para revisão',
   taskAnswer: 'Responder',
   taskReview: 'Revisar',
+  taskApproval: 'Precisa da sua aprovação',
   taskDone: 'Concluído',
   taskFailed: 'Falhou',
   taskRetry: 'Tentar de novo',

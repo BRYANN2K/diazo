@@ -12,9 +12,9 @@ import {
 } from '../shared/runs'
 import type { AgentTask, Canvas, ChatMessage } from '../shared/types'
 
-/* What today's editor offers a run that waits on a person (docs/runs.md): the
+/* What the editor offers a run that waits on a person (docs/runs.md): the
    answers to its question, the frames it left with Keep and Revert, and where
-   they are found, the Agents tab, the chat and the task cards. */
+   they are found, the agent tasks, the conversation and the task cards. */
 
 const calls = vi.hoisted(() => ({
   answerRun: vi.fn(),
@@ -28,7 +28,12 @@ const calls = vi.hoisted(() => ({
   agentModels: vi.fn(() => Promise.resolve({ models: [] })),
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
-vi.mock('../src/components/TeamAllowance', () => ({ isResidentLimit: () => false }))
+vi.mock('../src/components/TeamAllowance', () => ({
+  isResidentLimit: () => false,
+  useAllowance: () => ({ allowance: null, refresh: () => {} }),
+  meterText: () => null,
+}))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: { user: { id: 'ann' } } }) } }))
 vi.mock('../src/lib/localRepo', () => ({
   useLocalRepo: (select: (s: { status: Record<string, never> }) => unknown) => select({ status: {} }),
   refreshLocalRepo: vi.fn(() => Promise.resolve({ link: null, online: false, sameDevice: false })),
@@ -41,10 +46,11 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 const { ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
-const { ChatPanel } = await import('../src/components/ChatPanel')
+const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { WaitingRuns } = await import('../src/components/WaitingRuns')
 const { RunTimeline } = await import('../src/components/RunTimeline')
-const { taskCards } = await import('../src/components/editor/AgentTaskStack')
+const { AgentTaskStack, taskCards } = await import('../src/components/editor/AgentTaskStack')
+const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -282,7 +288,7 @@ describe('where they are found', () => {
     expect(shown()).toHaveLength(4)
   })
 
-  it('keeps an answered ask in the chat until its frames are decided on', async () => {
+  it('keeps an answered ask in its conversation until its frames are decided on', async () => {
     const ask: ChatMessage = {
       id: 'm1',
       canvasId: 'c',
@@ -296,8 +302,13 @@ describe('where they are found', () => {
     hold(left)
     useStore.setState({ chat: [ask] })
     calls.getRunFrames.mockResolvedValue({ run: left, frames: [frame('Hero')] })
-    await show(<ChatPanel canvasId="c" />)
-    expect(container.querySelector('[data-chat-run] [data-run-frame="pending"]')).not.toBeNull()
+    await show(
+      <TooltipProvider>
+        <AskPanel canvasId="c" onClose={() => {}} />
+      </TooltipProvider>,
+    )
+    /* and Ask opens on it, however long ago it was asked */
+    expect(container.querySelector('[data-ask-thread="m1"] [data-run-frame="pending"]')).not.toBeNull()
   })
 
   it('names a card that asks and one to review on the canvas, not as work in progress', () => {
@@ -317,6 +328,31 @@ describe('where they are found', () => {
       ['works', 'working'],
       ['left', 'review'],
     ])
+  })
+
+  it('gives an ask a card too, which opens its conversation', async () => {
+    const ask = (state: RunState, chatMessageId: string, extra: Partial<Run> = {}) =>
+      run(state, { id: chatMessageId, kind: 'chat', taskId: undefined, chatMessageId, title: chatMessageId, ...extra })
+    const now = Date.now()
+    useStore.setState({
+      runs: [
+        ask('running', 'works'),
+        ask('needs_input', 'asks'),
+        ask('needs_review', 'left', { endedAt: now }),
+        /* nobody took it yet, somebody let it go: the conversation says so */
+        ask('queued', 'waits'),
+        ask('stopped', 'gone', { endedAt: now }),
+      ],
+    })
+    expect(taskCards(useStore.getState(), now).map((card) => [card.threadId, card.kind])).toEqual([
+      ['asks', 'question'],
+      ['works', 'working'],
+      ['left', 'review'],
+    ])
+    const onOpenThread = vi.fn()
+    await show(<AgentTaskStack onShowAll={() => {}} onOpenThread={onOpenThread} />)
+    await press(button('Answer'))
+    expect(onOpenThread).toHaveBeenCalledWith('asks')
   })
 
   it('reads the reviews a full room left out', async () => {

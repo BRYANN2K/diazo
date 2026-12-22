@@ -19,6 +19,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 import { ChevronRightIcon } from './ui/icons'
@@ -399,29 +402,85 @@ export function EffortMenu({
     fraction: efforts ? effortFraction(effort, efforts) : 0,
   }
   if (!runner || !efforts) return null
-  const withDefault = effortDefault && !runner.effort
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger(picked)}</DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} width="lg">
         <DropdownMenuCaption>{t('models.reasoningEffort')}</DropdownMenuCaption>
-        <DropdownMenuRadioGroup
-          value={effort ?? (withDefault ? DEFAULT_EFFORT : '')}
-          onValueChange={(id) => onEffort(id === DEFAULT_EFFORT ? undefined : id)}
-        >
-          {withDefault && (
-            <DropdownMenuRadioItem value={DEFAULT_EFFORT}>
-              <EffortRowText name={t('panels.modelEffortDefault')} hint={t('models.effortDefaultHint')} />
-            </DropdownMenuRadioItem>
-          )}
-          {effortOptions(runner.provider, efforts, t).map((o) => (
-            <DropdownMenuRadioItem key={o.id} value={o.id}>
-              <EffortRowText name={o.name} hint={o.hint} />
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <EffortLevels
+          runner={runner}
+          efforts={efforts}
+          effort={effort}
+          onEffort={onEffort}
+          withDefault={effortDefault}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** The same levels one row deep in a model menu, for a composer that has one
+ *  control for both (Ask). Nothing where the connection has no dial. */
+export function EffortSubmenu({
+  runner,
+  effort,
+  onEffort,
+}: {
+  runner: AgentRunner
+  effort: string | undefined
+  onEffort: (effort: string | undefined) => void
+}) {
+  const t = useT()
+  if (!runner.efforts?.length) return null
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <span className="min-w-0 truncate">{t('models.reasoningEffort')}</span>
+        <span className="ml-auto flex-none text-ink-3">
+          {effort ? effortLabel(effort, runner.efforts, t) : t('panels.modelEffortDefault')}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent width="lg">
+        <EffortLevels runner={runner} efforts={runner.efforts} effort={effort} onEffort={onEffort} withDefault />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
+/** A connection's levels from the fastest to the most thorough, the picked one
+ *  checked. `withDefault`: also the row that sends none, where the connection
+ *  has no effort of its own. */
+function EffortLevels({
+  runner,
+  efforts,
+  effort,
+  onEffort,
+  withDefault,
+}: {
+  runner: AgentRunner
+  efforts: RunnerOption[]
+  effort: string | undefined
+  onEffort: (effort: string | undefined) => void
+  withDefault: boolean
+}) {
+  const t = useT()
+  const none = withDefault && !runner.effort
+  return (
+    <DropdownMenuRadioGroup
+      value={effort ?? (none ? DEFAULT_EFFORT : '')}
+      onValueChange={(id) => onEffort(id === DEFAULT_EFFORT ? undefined : id)}
+    >
+      {none && (
+        <DropdownMenuRadioItem value={DEFAULT_EFFORT}>
+          <EffortRowText name={t('panels.modelEffortDefault')} hint={t('models.effortDefaultHint')} />
+        </DropdownMenuRadioItem>
+      )}
+      {effortOptions(runner.provider, efforts, t).map((o) => (
+        <DropdownMenuRadioItem key={o.id} value={o.id}>
+          <EffortRowText name={o.name} hint={o.hint} />
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
   )
 }
 

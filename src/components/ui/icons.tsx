@@ -70,7 +70,6 @@ import {
   LockOpen,
   Menu,
   Minus,
-  MessageSquare,
   Monitor,
   Moon,
   PanelLeft,
@@ -555,8 +554,6 @@ export const CursorIcon = drawn('select', <path d="M5 3.8l13.6 6.3-6 1.9-2 6z" /
 export const PointerIcon = CursorIcon
 /** comments: the round bubble, as on the side panel's Comments tab in the design */
 export const CommentIcon = drawn('comment', <path d="M4.5 19.5l1-3.8A8.5 8.5 0 1 1 8.3 18.5z" />)
-/** Reply to a message: a speech bubble, not the curved arrow (Abyss rule 4). */
-export const ReplyIcon = CommentIcon
 export const CodeIcon = icon(CodeXml)
 export const EditIcon = icon(Pencil)
 export const EyeIcon = icon(Eye)
@@ -616,7 +613,6 @@ export const PrototypeModeIcon = icon(Route)
 export const FlowStartIcon = icon(Flag)
 export const HotspotIcon = icon(SquareMousePointer)
 /** review comments: the square bubble */
-export const MessageSquareIcon = icon(MessageSquare)
 /** draft a page: a page skeleton */
 export const LayoutTemplateIcon = icon(LayoutTemplate)
 /** the ⌘ key, in shortcut hints */
