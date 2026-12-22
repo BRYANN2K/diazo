@@ -75,7 +75,7 @@ Code: `data-doop-variant`.
 
 ## Agents
 
-**Diazo Agent.** The built-in agent that works on the canvas when asked in the Chat tab or by `@diazo`. It answers a question in words, draws a clear change at once, and proposes a plan for larger work.
+**Diazo Agent.** The built-in agent that works on the canvas when asked in Ask or by `@diazo`. It answers a question in words, draws a clear change at once, and proposes a plan for larger work.
 Code: `server/resident.ts` (the "resident agent"). Avoid: Doop Agent, assistant, bot.
 
 **Agent.** Any MCP client acting on the canvas as the person who connected it: Claude Code, Codex, Cursor, Devin, the Diazo Agent.
@@ -94,8 +94,11 @@ Code: `shared/cardRoute.ts`. Avoid: assignee.
 **Agent key.** A token from Settings → Agent keys that lets a headless agent or the CLI act as its owner.
 Code: `dpk_…`.
 
-**Ask.** One line sent to the Diazo Agent in the chat. It ends in words, a drawing to review, a plan card or a question.
-Code: `chat_messages`, kind `chat`. Avoid: prompt, query.
+**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. The panel above the bar where it is written has the same name.
+Code: `chat_messages`, kind `chat`; the panel is `src/components/ask/`. Avoid: prompt, query, chat (for the panel).
+
+**Thread.** One conversation in Ask: a first line, the replies, the agent's answers and what its runs left to settle. The panel shows one at a time.
+Code: `chatThreadId`, `src/lib/askThreads.ts`. Avoid: chat, session.
 
 **Context.** What a person points at in an ask: frames, one element, pages, and attached images, which land on the canvas as reference frames.
 Code: `shared/askContext.ts`. Avoid: mention, selection (for what is sent).

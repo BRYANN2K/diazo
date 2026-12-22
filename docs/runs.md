@@ -2,8 +2,8 @@
 
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
-the Ask chat or the task cards.
-Status: current (Ask v2, server; separate mode runs the agent), updated 2026-12-22
+the Ask panel or the task cards.
+Status: current (the Ask panel; separate mode runs the agent), updated 2026-12-22
 
 ## The model
 
@@ -109,10 +109,49 @@ whole answer once at the end of the turn.
   access, like a card's Stop.
 - The client (`src/lib/runs.ts`, `src/lib/runSync.ts`) merges events by `seq`. When it joins
   mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
-  so nothing is shown twice or skipped. `RunTimeline` draws the steps, the streamed text and
-  Stop in the Ask chat and in a task card's expanded row, with the question (`RunQuestion`) and the
-  frames to keep or revert (`RunFrames`). The Agents tab opens on **Waiting for you**
-  (`WaitingRuns`): every run that waits on a person.
+  so nothing is shown twice or skipped.
+- Ask shows a run as a turn of its [thread](#the-thread). Its tasks view (`AskWork`, "Agent tasks" in
+  the bar's "…" menu) lists every agent's work and opens on **Waiting for you** (`WaitingRuns`), each
+  run that waits on a person. A row unfolds on `RunTimeline`: every tool call and the text as it streams.
+- `RunQuestion` and `RunFrames` draw the question and the frames to keep or revert, in both places.
+
+### The thread
+
+Ask shows one conversation at a time (`src/components/ask/`), what people said on the right and the
+agent on the left. `src/lib/askThreads.ts` cuts the canvas's chat log into threads, then a thread into
+what each ask led to: its lines, and its run told once. Asks that waited while the agent worked are
+taken on together and share one answer.
+
+Beside the agent's name stands where the run is:
+
+| State          | It says                                       | Below it                                                                     |
+| -------------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `queued`       | `queued`                                      | nothing yet                                                                  |
+| `running`      | `working · 0:14`                              | the steps, then the words as they stream                                     |
+| `needs_input`  | `needs your answer`, or `needs your approval` | the question with its answers to pick from, or the plan                      |
+| `needs_review` | `ready for review · 0:42`                     | the closing words, then Keep and Revert for each frame, and for all from two |
+| `done`         | `done · 0:42`, and how the review ended       | the closing words                                                            |
+| `failed`       | `failed · 0:08`                               | the reason, and what it left to revert                                       |
+| `stopped`      | `stopped by Alex · 0:08`                      | the steps it went through, and what it left to revert                        |
+
+- **One quiet action** ends that line: Stop until the work is over, Retry once it failed or was
+  stopped. A plan has its own buttons instead.
+- **The time** is the agent's own. What it spent waiting on a person is left out (`timeSpent` in
+  `src/lib/askRun.ts`).
+- **The steps** are the ones the agent [said](#steps), after the last two tool calls it made before
+  saying them. An agent that says none shows its last six calls. The step under way names the frame in
+  hand, a finished one the time it took. They stay out for whoever saw them happen; in a turn that was
+  over before, a chevron unfolds them.
+- **One field** sits under the thread. It answers a question that is open, asks for a change to a plan
+  that waits, and replies otherwise.
+- **A launched plan** follows its screens: the state of each card, its Stop or Retry, then Keep and
+  Revert once it is drawn.
+- **The panel opens** on the last conversation with work in it or a line from the last hour. Without
+  one it starts a new one, with the recent ones listed under it.
+- **Its end** stays in view while it grows, until the reader scrolls up. A button then leads back down,
+  and says when something new was said.
+- **Someone who cannot edit** reads the same thread without its buttons. Who may comment writes to the
+  room with the field.
 
 ### On a frame
 
@@ -168,6 +207,10 @@ under reduced motion.
   client uploads it and places it as a frame first, so it lands on the canvas as a reference.
 - Every id must be on this canvas now. One that is not answers 400 with `error` and `missing`, the
   ids to drop; nothing is posted and no task is spent.
+- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askContext.ts`). What is
+  selected on the canvas attaches itself and can be taken off before sending. `@` lists the frames of
+  the page, then the pages. Images come from the paperclip, a paste or a drop. A send that fails
+  leaves the words and the chips in the field.
 - The line keeps it by name (`context` on the chat message, over REST and in the room), so a chip
   still reads once its frame is gone. The element also gets a `label`, the name the Layers panel
   gives it. An element a script made is not in the saved HTML: it goes by the end of its path.
@@ -626,11 +669,15 @@ No row of `agent_jobs` stays for good:
 
 ## Not yet
 
-- The Ask v2 screens. Until they come, no composer sends a `context`, no screen shows the steps, and
-  the Agents tab, the chat and the task cards offer the answers and the decisions with today's
-  components.
+- The [runs list](#the-runs-list) and the detail of a run have their routes and no screen. The model
+  menu does not read the starred models of the account yet.
+- A finished step shows the time it took, not what it found ("14 layers", "6 colours · 1 font"): no
+  event says it.
+- A canvas keeps the last 200 lines of its chat, 100 after a restart. Once the first line of a
+  conversation is out of them, a reply still goes in it, but the agent reads nothing of what was said
+  before (`chatThread` in `server/actions.ts` starts from that first line).
 - An outside agent has no way to ask: it finishes its card, or fails it with the reason.
 - `set_status` task lines and the auto task still work as before, beside the runs. No panel
-  lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent
-  ("with Claude Code") wherever a run is shown.
-- No screen leaves a card for an outside agent yet: the routes are there for the Ask v2 screens.
+  lists `external` runs yet; `RunTimeline` names the outside agent ("with Claude Code") wherever a
+  run is shown.
+- No screen leaves a card for an outside agent yet: only the routes are there.

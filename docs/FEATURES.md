@@ -36,11 +36,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   presence, Play, Share) and one 44px glass bar at the bottom centre: Talk and Ask, Select, Hand,
   Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
   tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
-  info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk is dictation through the browser's speech recognition (`useDictation`, hidden
-  where there is none) into Ask, the agent composer rising from the bar in place of the right
-  chat panel. Agent tasks are glass cards above the bar (two, then "n more"); Layers is summoned
-  (toggle or L) and the Inspector follows the selection, both as glass islands. Frame names carry
-  a status dot, with their tags on hover; the zoom level is a small glass
+  info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
+  is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
+  into Ask, the sheet that rises from the bar. Agent tasks are glass cards above the bar (two, then
+  "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as glass
+  islands. Frame names carry a status dot, with their tags on hover; the zoom level is a small glass
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
@@ -139,19 +139,23 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   20 canvases; the workspace's design libraries come along without being picked. On a design
   library `find_references` answers from its index (families, with `item_id`), and a plan may name
   the item, which is checked and shown with its own image.
-- **Plan-first Chat tab** — thread list, one composer, plan card and repo chip. An editor's line
-  in the Chat tab asks the Diazo Agent without an `@mention`, with a model picker per ask. A thread's Reply
-  action points the composer at that thread. The composer and the message bubbles follow the
-  design library's chat sections. Until someone asks the Diazo Agent, the tab shows a welcome with suggestion
-  chips tied to the canvas (a pricing page, a landing page, an accessibility review of the selected
-  frame, the canvas's first skill as `/name` in the composer). The agent's turn sits in its own
-  place: a thinking row while it works, the reason and a Retry when an ask fails. The list follows
-  new lines while you read at the bottom; scrolled up, a "Jump to latest" pill (or "New messages")
-  brings you back.
+- **Ask** — one conversation with the agent and one field, on a sheet above the bar (on a phone, a
+  sheet from the bottom). The canvas stays live behind it: what you select attaches itself to the
+  next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
+  images, compare models, connect AI), and images come by the paperclip, a paste or a drop. Everyone
+  on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
+  as they come, then what it leaves you to settle. That is a question with answers to pick from, a
+  plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
+  revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
+  few asks tied to the canvas to start from and the recent conversations to go back to. New frames
+  land beside the sheet, not under it. The thread follows new lines while you read at its end;
+  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks, their
+  activity, Memory, the usage and the comments are views of the same sheet, in the bar's "…" menu.
+  See [runs.md, The thread](runs.md#the-thread).
 - **Canvas skills** (upstream issue #380) — named know-how per canvas: a saved brief, or "how we
   do a pricing page here". Agents see each skill's "when to use it" line and load the matching
   one on their own (`list_skills`, `get_skill`, `set_skill` over MCP, and the same tools for the
-  resident agent). Typing `/name` in an ask, or picking it from the composer's `/` menu, loads it
+  resident agent). Typing `/name` in an ask, or picking it from the field's `/` list, loads it
   for sure. You manage skills in the Memory panel.
 - **Link a local project** (desktop app) — link a canvas to a folder on your Mac. The agent can
   only list, read and search it (`repo_list`, `repo_read`, `repo_search`); the path stays on the
@@ -220,8 +224,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   and cost, and an ordered event list: state changes, tool steps, frames touched, plans,
   questions, usage, errors and the model's text streamed in ~100 ms deltas by every transport.
   The canvas room sends `run` and `run:event`; `GET /api/runs/:id?after=` pages the events by
-  seq for a client that joins mid-run; Stop is its own state. `RunTimeline` shows it in Ask and
-  in a task card's row. See [runs.md](runs.md).
+  seq for a client that joins mid-run; Stop is its own state. Ask shows it as the agent's turn, the
+  tasks view call by call (`RunTimeline`). See [runs.md](runs.md).
 - **Outside agents as runs** — an MCP agent's `set_status` lines open an `external` run (each
   status a step, each frame it touches a `frame_touched`), ended by `set_status("")`, by Stop or
   when its presence expires. With edit access it lists queued cards (`list_queued_cards`), claims
@@ -246,16 +250,17 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   (`needs_review`): Keep or Revert per frame or for all, with a conflict check, an undo in the version
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
-  The Agents tab opens on what waits, and each frame says after its name what a run is doing with it:
-  drafting (with the step), waiting for an answer, new or changed until somebody decides. The frame
-  being drawn has a cyan ring and glow with its agent beside it, and while it is empty the sketch of
+  Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
+  says after its name what a run is doing with it: drafting (with the step), waiting for an answer,
+  new or changed until somebody decides. The frame being drawn has a cyan ring and glow with its agent beside it, and while it is empty the sketch of
   a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
   same ([runs.md, On a frame](runs.md#on-a-frame)). See
   [runs.md, Questions and plans](runs.md#questions-and-plans) and [Review](runs.md#review).
 - **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
   and attached images. The server checks them against the canvas, keeps them with the line
-  (migration 0090) and gives the agent their names, sizes, page, HTML and images. The composer
-  comes with the Ask v2 screens. See [runs.md, What an ask carries](runs.md#what-an-ask-carries).
+  (migration 0090) and gives the agent their names, sizes, page, HTML and images. In Ask's field
+  each is a chip, and on a line already sent a way back to it. See
+  [runs.md, What an ask carries](runs.md#what-an-ask-carries).
 - **An ask that draws** — the chat agent answers a question in words and starts a clear change at
   once (`start_design`): the same run goes on in the design loop, then waits for its review. Larger
   work still gets a plan card, whose cards know their thread. Only the ask of someone who may edit
@@ -300,14 +305,14 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   until a review is sent or a comment for an agent arrives, then prints its id and a one-line
   summary), and `doop mcp install` for Claude Code, Codex and Devin. It authenticates with an
   agent key.
-- **Model picker** — the composer's foot carries two pills: the model and, where the connection
-  has one, its reasoning effort. The model menu opens on a search field (model, id or connection
+- **Model picker** — Ask's field and Home's composer name the model the next ask runs on, and the
+  reasoning effort where the connection has one: one control in Ask, with the effort as a submenu at
+  the foot of the model menu, two side by side on Home. The model menu opens on a search field (model, id or connection
   name; typing anywhere in the menu goes to it) over the connections, each showing its
-  recommended entries with the rest under "Older (N)". The effort pill opens a radio list with a
-  one-line blurb per level and wears a dial glyph; in a narrow foot the model name truncates and
-  the effort pill keeps only its dial.
-- **Model duel** — Duel in the agents composer sends one brief to 2-3 models, each picked from
-  what the connection can actually run (its live provider catalog; on the Claude Plan the
+  recommended entries with the rest under "Older (N)". The effort is a radio list with a one-line
+  blurb per level.
+- **Model duel** — "Compare models on this brief", in the `/` list of Ask, sends one brief to 2-3
+  models, each picked from what the connection can actually run (its live provider catalog; on the Claude Plan the
   "Latest" aliases and every pinned Claude version). The dialog is just the brief, with three
   compact slots in its foot (Model 1, Model 2, an optional Model 3); each is a model button
   plus an effort pill, opening the composer's own menus (a grouped, searchable model list, a
