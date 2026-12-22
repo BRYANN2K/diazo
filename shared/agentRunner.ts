@@ -23,7 +23,13 @@ import { CLAUDE_PLAN_MODELS } from './localAgent.ts'
 import type { RunEffort } from './runs.ts'
 import type { FavoriteView, LastPick } from './modelPreferences.ts'
 import { isCustomProviderKind, type CustomProviderKind } from './customProvider.ts'
-import { ACP_AGENT_NAMES, ACP_RUNNER_PROVIDERS, GROK_MODELS, type AcpRunnerProvider } from './acpAgent.ts'
+import {
+  ACP_AGENT_NAMES,
+  ACP_RUNNER_PROVIDERS,
+  devinModelName,
+  GROK_MODELS,
+  type AcpRunnerProvider,
+} from './acpAgent.ts'
 
 /** The connections that run on the person's own desktop: the Claude Plan,
  *  and the agents spoken to over ACP (shared/acpAgent.ts). */
@@ -94,12 +100,13 @@ export function runnerKey(pick: RunnerPick | undefined): string {
 
 /** A model id as the menus name it, without asking a catalog: the Claude
  *  rosters for the Claude connections, the one OpenAI spelling for the
- *  OpenAI ones, the id itself for anything else. For lines written after
- *  the fact, such as a duel entry's label. */
+ *  OpenAI ones, Devin's ids read out, the id itself for anything else. For
+ *  lines written after the fact, such as a duel entry's label. */
 export function knownModelName(provider: RunnerProvider, id: string): string {
   if (provider === 'claude-local' || provider === 'anthropic-key')
     return (CLAUDE_PLAN_MODELS.find((m) => m.id === id) ?? ANTHROPIC_MODELS.find((m) => m.id === id))?.name ?? id
   if (provider === 'chatgpt' || provider === 'openai-key') return openaiModelName(id)
+  if (provider === 'devin-local') return devinModelName(id)
   return id
 }
 

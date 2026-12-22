@@ -117,13 +117,15 @@ export const ACP_CATALOG_MAX = 400
 /* Devin: a family per menu entry, its effort a suffix               */
 /* ---------------------------------------------------------------- */
 
-/** A Devin model family: the menu entry. `efforts` are the variants that
- *  exist as `<id>-<effort>`; none means the id runs as is. */
+/** A Devin model family: the menu entry. `efforts` are the steps it has, each
+ *  a variant of its own in the CLI; none means the id runs as is. */
 export interface DevinFamily {
   id: string
   name: string
   blurb: string
   efforts: readonly AcpEffort[]
+  /** the CLI's own id at each step, once it has listed them; `<id>-<effort>` until then */
+  variants?: Partial<Record<AcpEffort, string>>
 }
 
 /** The families worth a designer's pick, as `devin models` listed them
@@ -162,36 +164,74 @@ export const DEVIN_FAMILIES: readonly DevinFamily[] = [
   },
 ]
 
-const EFFORT_SUFFIX = new RegExp(`^(.+)-(${ACP_EFFORT_ORDER.join('|')})$`)
+/* a variant's id: the model, its effort, then the speed or the context it is
+   sold at where it has one (`claude-opus-5-5-high-fast`, `glm-5-2-max-1m`) */
+const VARIANT_ID = new RegExp(`^(.+)-(${ACP_EFFORT_ORDER.join('|')})(-(?:fast|priority|lightning|1m))?$`)
+/* the same step in its name, wherever the CLI put it: "SWE-2.1 Ultrafast Low",
+   "GPT-6 Sol Low Thinking Fast" */
+const VARIANT_NAME = /^(.*)\b(Low|Medium|High|XHigh|Max)\b(?: Thinking\b)?(.*)$/
+/* a Fusion is two models on one task, `fusion-<lead>-sidekick-<helper>`. The
+   effort to turn is the lead's; the helper keeps its own, in its name */
+const FUSION_ID = /^(.+?)(-sidekick-.+)$/
+const FUSION_NAME = /^(.+?)( \+ .+)$/
+
+interface DevinVariant {
+  /** the family's id: the variant's without its effort */
+  family: string
+  /** the family's name, read from the variant's */
+  name: string
+  effort?: AcpEffort
+}
+
+function devinVariant({ id, name, family }: AcpCatalogModel): DevinVariant {
+  const [, leadId = id, helperId = ''] = FUSION_ID.exec(id) ?? []
+  const [, leadName = name, helperName = ''] = (helperId && FUSION_NAME.exec(name)) || []
+  const [, model, effort, speed = ''] = VARIANT_ID.exec(leadId) ?? []
+  const [, before = '', word, after = ''] = VARIANT_NAME.exec(leadName) ?? []
+  /* a bare id may name its step in its name alone ("GLM-5.2 High") */
+  const step = (effort ?? word?.toLowerCase()) as AcpEffort | undefined
+  return {
+    family: (model ? model + speed : leadId) + helperId,
+    name: (word ? `${before.trimEnd()}${after}`.trim() : leadName) + helperName || family || id,
+    ...(step ? { effort: step } : {}),
+  }
+}
 
 /** `devin models`' variants folded into families: `swe-2-high` is SWE-2 at
- *  high; a variant with another suffix (`-fast`, `-lightning`) or none is a
- *  model of its own with no dial. Curated families come first, keeping
- *  their names and blurbs and taking the effort steps the CLI really has. */
+ *  high, `swe-2-high-lightning` SWE-2 Ultrafast at high, and a Fusion is one
+ *  family per pair of models; a variant with no step (`adaptive`,
+ *  `gpt-6-sol-none`) is a model of its own with no dial.
+ *  Curated families come first, keeping their names and blurbs and taking the
+ *  effort steps the CLI really has. */
 export function devinFamilies(catalog: readonly AcpCatalogModel[] = []): DevinFamily[] {
-  const found = new Map<string, { name: string; efforts: Set<AcpEffort> }>()
+  const found = new Map<string, { id: string; name: string; bare?: string; variants: Map<AcpEffort, string> }>()
   for (const model of catalog) {
     if (!isAcpModel(model.id)) continue
-    const match = EFFORT_SUFFIX.exec(model.id)
-    const id = match?.[1] ?? model.id
-    const effort = match?.[2] as AcpEffort | undefined
-    const entry = found.get(id) ?? { name: (match ? model.family : model.name) || id, efforts: new Set<AcpEffort>() }
-    if (effort) entry.efforts.add(effort)
-    found.set(id, entry)
+    const { family, name, effort } = devinVariant(model)
+    const entry = found.get(family) ?? { id: family, name, variants: new Map<AcpEffort, string>() }
+    if (model.id === family) entry.bare = model.name || model.id
+    /* the id that spells its step wins over a bare one that only says it */
+    if (effort && (model.id !== family || !entry.variants.has(effort))) entry.variants.set(effort, model.id)
+    found.set(family, entry)
   }
-  const ordered = (efforts: Set<AcpEffort>) => ACP_EFFORT_ORDER.filter((effort) => efforts.has(effort))
-  const curated = DEVIN_FAMILIES.map((family) => {
-    const live = found.get(family.id)
-    return live && live.efforts.size > 0 ? { ...family, efforts: ordered(live.efforts) } : family
-  })
-  const extra = [...found.entries()]
-    .filter(([id]) => !DEVIN_FAMILIES.some((family) => family.id === id))
-    .map(([id, entry]) => ({
+  const listed = [...found.values()].map(({ id, name, bare, variants }) => {
+    /* an id alone under its name has no step to choose, whatever its name says */
+    const alone = [...variants.values()].every((variant) => variant === id)
+    return {
       id,
-      name: entry.name,
-      blurb: 'Listed by your Devin CLI.',
-      efforts: ordered(entry.efforts),
-    }))
+      name: alone && bare ? bare : name,
+      efforts: alone ? [] : ACP_EFFORT_ORDER.filter((effort) => variants.has(effort)),
+      variants: alone ? {} : Object.fromEntries(variants),
+    }
+  })
+  const live = new Map(listed.map((family) => [family.id, family]))
+  const curated = DEVIN_FAMILIES.map((family): DevinFamily => {
+    const { efforts, variants } = live.get(family.id) ?? { efforts: [], variants: {} }
+    return efforts.length > 0 ? { ...family, efforts, variants } : family
+  })
+  const extra = listed
+    .filter(({ id }) => !DEVIN_FAMILIES.some((family) => family.id === id))
+    .map((family) => ({ ...family, blurb: 'Listed by your Devin CLI.' }))
   return [...curated, ...extra]
 }
 
@@ -200,7 +240,8 @@ export function devinFamilies(catalog: readonly AcpCatalogModel[] = []): DevinFa
 function devinEfforts(model: string, families: readonly DevinFamily[]): readonly AcpEffort[] {
   const family = families.find((f) => f.id === model)
   if (family) return family.efforts
-  const pinned = EFFORT_SUFFIX.exec(model)?.[2] as AcpEffort | undefined
+  const lead = FUSION_ID.exec(model)?.[1] ?? model
+  const pinned = VARIANT_ID.exec(lead)?.[2] as AcpEffort | undefined
   return pinned ? [pinned] : []
 }
 
@@ -210,7 +251,26 @@ function devinEfforts(model: string, families: readonly DevinFamily[]): readonly
 export function devinModelId(model: string, effort: string | undefined, families: readonly DevinFamily[]): string {
   const family = families.find((f) => f.id === model)
   const step = family && resolveEffort(family.efforts, effort)
-  return step ? `${model}-${step.level}` : model
+  if (!step) return model
+  return family.variants?.[step.level as AcpEffort] ?? `${model}-${step.level}`
+}
+
+/** A Devin id as a person reads it, for the times its CLI is away and cannot
+ *  name it: `claude-opus-5-6` is Claude Opus 5.6, `swe-2-1` SWE-2.1. */
+export function devinModelName(id: string): string {
+  const known = DEVIN_FAMILIES.find((family) => family.id === id)
+  if (known) return known.name
+  const fusion = /^fusion-(.+?)-sidekick-(.+)$/.exec(id)
+  if (fusion) return `Fusion (${devinModelName(fusion[1]!)} + ${devinModelName(fusion[2]!)})`
+  const joined = id
+    /* the ids write a version with dashes; a longer number is a date */
+    .replace(/(\d)-(?=\d{1,2}(?:-|$))/g, '$1.')
+    .replace(/^(swe|gpt|glm)-/, (_, family: string) => `${family.toUpperCase()}~`)
+  return joined
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+    .replace('~', '-')
 }
 
 /* ---------------------------------------------------------------- */
