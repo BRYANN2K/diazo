@@ -153,6 +153,9 @@ Beside the agent's name stands where the run is:
   and says when something new was said.
 - **Someone who cannot edit** reads the same thread without its buttons. Who may comment writes to the
   room with the field.
+- **A long conversation** goes on past the log. A canvas keeps the last 200 lines of its chat, 100
+  after a restart. The agent reads the last 60 of the conversation among them, and its question or its
+  plan is settled there, even once the first line is gone (`chatThread` in `server/actions.ts`).
 
 ### On a frame
 
@@ -674,9 +677,6 @@ No row of `agent_jobs` stays for good:
   menu does not read the starred models of the account yet.
 - A finished step shows the time it took, not what it found ("14 layers", "6 colours · 1 font"): no
   event says it.
-- A canvas keeps the last 200 lines of its chat, 100 after a restart. Once the first line of a
-  conversation is out of them, a reply still goes in it, but the agent reads nothing of what was said
-  before (`chatThread` in `server/actions.ts` starts from that first line).
 - An outside agent has no way to ask: it finishes its card, or fails it with the reason.
 - `set_status` task lines and the auto task still work as before, beside the runs. No panel
   lists `external` runs yet; `RunTimeline` names the outside agent ("with Claude Code") wherever a
