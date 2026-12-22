@@ -249,6 +249,42 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
     expect(Object.values(await notes()).map((note) => `${note.id}:${note.place}`)).toEqual(['free:beside'])
   })
 
+  it('leaves the designs alone outside review, but for the mark whose note is open', async () => {
+    await review([
+      { id: 'a', x: 100, y: 200 },
+      { id: 'b', x: 700, y: 400, intent: 'idea', over: { fromUserId: 'v' } },
+    ])
+    const seen = () =>
+      page.evaluate(() => ({
+        strokes: document.querySelectorAll('[data-ink]').length,
+        badges: [...document.querySelectorAll('[data-ink-layer] button[aria-label^="Mark "]')].map(
+          (badge) => badge.textContent,
+        ),
+        notes: [...document.querySelectorAll<HTMLElement>('[data-mark-note]')].map((note) => note.dataset.markNote),
+      }))
+    const all = { strokes: 2, badges: ['1', '2'], notes: ['a', 'b'] }
+    const none = { strokes: 0, badges: [], notes: [] }
+    expect(await seen()).toEqual(all)
+    for (const tool of ['select', 'hand', 'comment'] as const) {
+      await page.evaluate((tool) => window.canvasPageHarness.set({ tool }), tool)
+      await rest()
+      expect(await seen(), tool).toEqual(none)
+    }
+
+    /* its row in the Comments panel, or a link to it */
+    await page.evaluate(() => window.canvasPageHarness.set({ tool: 'select', threadRequest: { id: 'b', at: 1 } }))
+    await page.waitForSelector('[data-mark-note-open="b"]')
+    await rest()
+    expect(await seen()).toEqual({ strokes: 1, badges: ['2'], notes: ['b'] })
+    await page.mouse.click(700, 880)
+    await page.waitForFunction(() => !document.querySelector('[data-mark-note-open]'))
+    expect(await seen()).toEqual(none)
+
+    await page.evaluate(() => window.canvasPageHarness.set({ tool: 'mark' }))
+    await rest()
+    expect(await seen()).toEqual(all)
+  })
+
   it('opens the note being written in its place, and keeps what is typed when that place changes', async () => {
     await review([
       { id: 'a', x: 100, y: 200, intent: 'keep', text: 'First' },
