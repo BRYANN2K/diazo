@@ -57,12 +57,6 @@ export const models: Catalog['models'] = {
   effortHighBlurb: 'Mais raciocínio por turno — para layouts que precisam ficar certos',
   effortXhighBlurb: 'O máximo de raciocínio, com os turnos mais lentos e caros',
   effortServerDefault: 'O padrão do servidor',
-  effortLowHint: 'edições rápidas',
-  effortMediumHint: 'trabalho do dia a dia',
-  effortHighHint: 'layouts cuidadosos',
-  effortXhighHint: 'mais profundo, mais lento',
-  effortMaxHint: 'tudo o que tem',
-  effortDefaultHint: 'médio',
 
   /* ModelAccount */
   signInIncomplete: 'Esse login não foi concluído',

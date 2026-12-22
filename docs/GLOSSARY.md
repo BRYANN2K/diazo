@@ -1,7 +1,7 @@
 # Glossary
 
 Plain definitions of the terms used in Diazo's code, UI, docs and specs. Read by contributors, agents and curious users.
-Status: current, updated 2026-12-21
+Status: current, updated 2026-12-22
 
 ## How to use this glossary
 
@@ -112,6 +112,9 @@ Code: `RunProgress`, `set_steps`. Avoid: phase, stage.
 
 **Run.** One execution of an agent task, recorded with its tokens, time, cost and the frame versions it wrote.
 Code: `agent_runs`.
+
+**Favourite.** A model a person starred. It leads their model menu in every browser, and stays there, dimmed, when its connection is gone.
+Code: `FavoriteModel`, `agent_preferences`.
 
 **Run review.** The person's Keep or Revert on each frame a run created or changed. The last one ends the run with an **outcome**: kept, reverted or mixed. Not the frame's status, and not a review sent with Fix, Keep and Idea marks.
 Code: `run_frames`, `needs_review`.

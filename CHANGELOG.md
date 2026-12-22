@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in Diazo, newest first. Read by users, instance admins and contributors.
-Status: current through the fork's first changes, updated 2026-12-21
+Status: current through the fork's first changes, updated 2026-12-22
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), 0.x, so a breaking change bumps the minor.
 
@@ -22,6 +22,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The canvas stays in view behind Ask, and new frames land beside it. New thread starts another
   conversation, with the recent ones listed under it. The agents' tasks, their activity, Memory,
   the usage and the comments open in the same sheet, from "…".
+- One control now picks the model and its effort, in Ask and on Home. Its menu opens on the models you
+  starred, then on each connection you have. A connection leads with its newest models and says what
+  each is for; the older ones are under "More models", or a search away. Your favourites and your last
+  choice follow you to any browser you sign in from.
+- The effort is one slider, with only the levels the model has, and what it shows is what is sent.
+  Compare two models is in the same menu, and a duel has one effort for all its models.
+- Devin on your computer now lists a model once for each speed it is sold at, and no longer once for
+  each effort.
 - Fix the note that asks a guest to sign in or sign up: it was hidden behind the bar. On a phone, an
   empty pill no longer sits in the corner.
 - The app now looks like its approved design, in dark and in light. What is active or raised is
