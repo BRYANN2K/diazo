@@ -18,6 +18,7 @@ import {
   type AgentRunner,
   type RunnerOption,
   type RunnerPick,
+  type UnlistedReason,
 } from '../../shared/agentRunner'
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -79,6 +80,13 @@ const ROLE_NAMES: Record<ModelRole, PlainMessageKey> = {
   detail: 'modelMenu.roleDetail',
   everyday: 'modelMenu.roleEveryday',
   quick: 'modelMenu.roleQuick',
+}
+
+/** Why a desktop connection's own list is not there, and what brings it. */
+const UNLISTED: Record<UnlistedReason, PlainMessageKey> = {
+  away: 'modelMenu.unlistedAway',
+  oldApp: 'modelMenu.unlistedOldApp',
+  noAnswer: 'modelMenu.unlistedNoAnswer',
 }
 
 const isTyping = (target: EventTarget) => target instanceof HTMLInputElement
@@ -411,9 +419,9 @@ function asFavorite(runner: AgentRunner, model: string): FavoriteView {
   }
 }
 
-/** The name its connection gives it now, else the one it is known by. */
-function favoriteName({ provider, model, name }: FavoriteView, runner: AgentRunner | undefined): string {
-  const now = runner ? modelName(runner, model) : knownModelName(provider, model)
+/** The name its connection gives it now, else the one the server knows it by. */
+function favoriteName({ model, name }: FavoriteView, runner: AgentRunner | undefined): string {
+  const now = runner ? modelName(runner, model) : name
   return now === model ? name : now
 }
 
@@ -689,6 +697,7 @@ function ProviderModels({
         )}
         {!searching && unfolded && more.map(row)}
         {catalog?.error && <MenuNote>{catalog.error}</MenuNote>}
+        {runner.unlisted && <MenuNote>{t(UNLISTED[runner.unlisted])}</MenuNote>}
       </MenuScroll>
       {favorites?.list && (
         <>

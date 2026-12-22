@@ -87,13 +87,18 @@ Status: current, updated 2026-12-22
   writes `/name` into the ask. Tests: `canvasSkills.test.ts`, `residentSkills.test.ts`,
   `skillsUi.test.tsx`.
 - Claude Code on the desktop (`shared/localAgent.ts`, `server/localAgent.ts`,
-  `desktop/src-tauri/src/claude.rs`): the model menu (`CLAUDE_PLAN_MODELS`) is the CLI's aliases
-  (`CLAUDE_MODEL_ALIASES`, named "Latest Opus" and so on), which `claude --model` resolves to the
-  newest model the installed CLI knows, then every pinned id Anthropic still serves
-  (`CLAUDE_PINNED_MODELS`: Fable 5.2 to Haiku 4.5, by name and version; a release adds a line),
-  served by `/api/agent-runners` and listed in Settings' dropdown, plus any other
-  `claude-*` id accepted by shape (`isClaudeModel`, mirrored by `valid_model` in the shell before the
-  value becomes an argument); `effort` (`CLAUDE_EFFORTS`, `local_agent_preferences.effort`) rides the
+  `desktop/src-tauri/src/claude.rs`): the model menu is what that Claude Code lists itself. The shell
+  asks it (`ask_models`: the `initialize` request of its stream-json input, which its SDK sends too;
+  no prompt, so no turn and no usage), leaves out the account that comes with the answer and keeps
+  the lines for 10 minutes. The page reads them (`claudeCatalog`: exact id, name, efforts, the short
+  names each model answers to today) and sends them with a poll when they changed or when the
+  server's answer says `wantsCatalog` (`src/lib/catalogSender.ts`). The server keeps them in memory
+  per person (`localAgentRuns.catalog`), up to a week after the desktop's last poll. A pick is an
+  exact id; a short name saved before (`opus`) still runs, and shows as the model it is. With no
+  list, the menu has the four families without a version, and `unlisted` says why (`away`, `oldApp`,
+  `noAnswer`). Any other `claude-*` id typed in Settings is accepted by shape (`isClaudeModel`,
+  mirrored by `valid_model` in the shell before the value becomes an argument); `effort`
+  (`CLAUDE_EFFORTS`, `local_agent_preferences.effort`) rides the
   job and becomes `--effort`. A pre-alias shell's "Invalid model" is reworded by
   `localAgentRuns` into an update prompt. Which `claude` runs: the one picked in Settings
   (`claude_choose_cli`, a native file panel, never a page-supplied path; `cli.json` in the app's
@@ -119,11 +124,14 @@ Status: current, updated 2026-12-22
   (`claude::login_shell_path`), the app's PATH and Homebrew; the page passes a model id
   (`valid_model`, the shape of `ACP_MODEL_ID`) and a Grok effort, nothing else. `acp_status` runs
   `--version`, `devin auth status` + `devin models` or `grok models` (cached 10 min, Refresh asks
-  again) and the page sends the model list along with a poll every minute; the server keeps it in
-  memory per desktop (`localAgentRuns.catalog`) to widen the curated menus (`acpMenu`). Devin's
-  CLI lists every model once per effort and per speed: `devinFamilies` folds the efforts, so the
-  menu has one entry per model and speed, and `devinModelId` sends back the id the CLI gave that
-  step. A Fusion (two models on one task) takes the effort of the first. Grok's effort is
+  again), and the list goes to the server as Claude Code's does. The menu is that list and nothing
+  else (`acpMenu`). Devin's CLI lists every model once per effort and per speed: `devinFamilies` folds
+  the efforts, so the menu has one entry per model and speed, `main` on the model its heading is
+  about, and `devinModelId` sends back the id the CLI gave that step. Its pairs of models on one task
+  (Fusion) are most of its 1,700 lines: the shell sends 400 at most, the pairs last; a pair takes the
+  effort of its first model. As a Devin id at an effort exists in the list alone, its work waits for
+  the list: a Devin desktop is online from the poll after the server's first (`localAgentRuns.online`).
+  Grok's effort is
   `--reasoning-effort`. Both follow [effort.md](effort.md). The relay
   is `localAgentRuns`, keyed by agent: jobs carry `agent` and `tools` (absent for the Plan, so old
   shells read Claude jobs unchanged), devices and the online check are per agent,
@@ -135,20 +143,22 @@ Status: current, updated 2026-12-22
   `accept-edits` mode (edits land in the empty run directory). Tests: the Rust tests in `acp.rs`
   (a fake agent in sh), `acpAgents.test.ts`, `acpAgentRow.test.tsx`, `acpAgentRunners.test.tsx`.
 - Model menus (`server/modelCatalog.ts`, `catalogForAccount` in `server/agentRunners.ts`,
-  `GET /api/model-account/models`): a connected account's menus list what the account can
-  actually run — the provider's catalog asked with the user's own key, the curated entries of
-  `shared/modelMenu.ts` / `shared/localAgent.ts` merged on top as `recommended`; a provider
-  without a loader, or one that cannot be reached, gets the curated menu with `live: false`.
-  `GET /api/agent-runners` serves the same merged list per enabled account (`listRunners`), so
+  `GET /api/model-account/models`): a connected account's menus are its provider's catalog, asked
+  with the user's own key: its ids, its names, its order, and nothing it did not list. When it does
+  not answer, the last list this process received is served with `live: false` and the reason; with
+  none, the model in use alone. A new connection starts on the newest listed model of the line its
+  default names (`startOnListed` in `server/modelAccounts.ts`: `gpt-5.6-terra` says Terra).
+  `GET /api/agent-runners` serves the same list per enabled account (`listRunners`), so
   the composer's `ModelPicker`, the model duel's choices and Settings' dropdowns agree; the
   picker and Settings still fetch `?kind=` per account on open/mount for a fresh list and its
   error caption. Anthropic and OpenAI (`/v1/models`), Gemini (`/v1beta/models`) and ChatGPT
   subscriptions (the Codex backend's catalog, `CHATGPT_MODELS_URL`, asked with the account's
   token as Codex CLI `CHATGPT_CODEX_CLIENT_VERSION`; the call refreshes the token first) have
   loaders, each with a family filter for reasoning chat models with tools, images and a 16k
-  output window; a picked id only has to be shaped like the provider's, and the run is the
-  final check. OpenRouter, DeepSeek, Kimi and Kimi Code stay on their curated rosters (the
-  run-time vision check knows only the roster's flags).
+  output window, which leaves out the names that move (`…-latest`) too; a picked id only has to be
+  shaped like the provider's, and the run is the final check. OpenRouter, DeepSeek, Kimi and Kimi
+  Code are not asked yet: they stay on the rosters of `shared/modelMenu.ts` (the run-time vision
+  check knows only the roster's flags).
 - DeepSeek and Kimi keys (`deepseek-key`, `kimi-key`) and the Kimi Code plan (`kimi-code`, a
   Kimi membership's key, sent with a `Diazo/<version>` User-Agent as Kimi Code's terms require)
   run on the Chat Completions transport (`server/chatCompletionsAgent.ts`) against fixed URLs
@@ -226,17 +236,19 @@ Status: current, updated 2026-12-22
   someone who connected none (switching every account off does not count). Tests: `anthropicAccount.test.ts` (end to end), `defaultRouting.test.ts`,
   `agentRunners.test.ts`, `chatgptProviderSwitch.test.tsx`, `localClaudeConnection.test.tsx`.
 - Which connection runs a task (`shared/agentRunner.ts`, `server/agentRunners.ts`):
-  `GET /api/agent-runners` lists every connection that is on, each with its merged model
-  catalog (above), plus `default`. The `ModelPicker` of Ask and of Home offers each one and its
+  `GET /api/agent-runners` lists every connection that is on, each with the models it lists
+  (above), plus `default`. The `ModelPicker` of Ask and of Home offers each one and its
   models; the pick rides on the card as `runner` (a `RunnerPick`: provider, model, effort;
   `tasks.runner` JSON, migration 0045) and the send button's meter names it.
   Its menu is `ModelMenu` (`src/components/ModelMenu.tsx`, its lines in `ModelRows.tsx`): Favourites,
   the model in use always among them, then the connections ("Not running" when `online` is false),
   each opening its models beside the menu, or in its place on a phone and in a dialog. A mouse that
-  rests on a connection opens it, as does →. A list leads with the newest model of each line its
-  `recommended` entries name (`src/lib/modelLines.ts`: "GPT-6.3 Astra" for Astra, a "Latest …" alias
-  before any version), so a release takes the front without a list to edit; the pick is always there,
-  the rest is under "More models (N)", and a list that recommends nothing folds nothing. More than 12
+  rests on a connection opens it, as does →. A list leads with the newest model of each line
+  (`src/lib/modelLines.ts`: "GPT-6.3 Astra" for Astra), eight at most, among the ones the connection
+  puts first itself where it says so (`recommended`: Claude Code's current models, a Devin model
+  rather than its other speeds), so a release takes the front without a list to edit; the pick is
+  always there, the rest is under "More models (N)", and a custom provider's list, which its person
+  wrote, folds nothing. More than 12
   models get a search field, which takes what is typed on any line; Enter takes its first match. The
   menu is placed by the whole field (`over`, a virtual anchor), so it never covers what is written,
   and the models keep their height while a search runs. ↑ ↓ go from line to line, ← → between a line's

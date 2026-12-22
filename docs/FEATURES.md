@@ -319,14 +319,16 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Model menu** — one quiet word in the foot of Ask's field and of Home's composer, "GPT-6.3 Astra ·
   Medium": what the next ask runs on. Its menu opens above the field, on the person's favourite models
   (one click picks, a click on the star adds or removes), then on every connection. A connection
-  opens beside it on the newest model of each line it recommends, with what each is for ("complex
-  work", "quick edits"); the rest is under "More models (N)", and a long list has a search field that
+  opens beside it on its newest models, with what each is for ("complex work", "quick edits"); the
+  rest is under "More models (N)", and a long list has a search field that
   takes what is typed anywhere in it. Under them, one effort slider over the levels the model has,
   Compare two models on a canvas, and Model settings. On a phone it is a sheet. Favourites and the
-  last pick follow the person from one browser to the next.
+  last pick follow the person from one browser to the next. The models are the ones the connection has
+  today, by name and version: asked of the provider with the person's own key, or of Claude Code,
+  Devin and Grok on their computer. A list that cannot be read says why. OpenRouter, DeepSeek and Kimi
+  still show a list written with each release.
 - **Model duel** — Compare two models, in the model menu or in the `/` list of Ask, sends one brief to
-  2-3 models, each picked from what the connection can actually run (its live provider catalog; on the
-  Claude Plan the "Latest" aliases and every pinned Claude version). The dialog is just the brief,
+  2-3 models, each picked from what the connection can actually run. The dialog is just the brief,
   with three compact slots in its foot (Model 1, Model 2, an optional Model 3); each opens the same
   model menu and can be cleared. One effort slider serves every model of the duel, and the same model
   twice is refused with the reason before Start.
@@ -337,8 +339,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   **Grok (desktop)** when the desktop app can run them: the shell starts the CLI already installed
   and signed in on the computer (`devin acp`, `grok agent stdio`) and drives it over the Agent
   Client Protocol, with the run's Diazo MCP server, the way the Claude Plan runs Claude Code. Each
-  is a connection of its own, in the model menu and the model duel, with its models (curated plus
-  what `devin models` / `grok models` list) and effort (Grok's `--reasoning-effort`; Devin's effort
+  is a connection of its own, in the model menu and the model duel, with its models (what
+  `devin models` / `grok models` list) and effort (Grok's `--reasoning-effort`; Devin's effort
   picks the model variant, `swe-2` + Max → `swe-2-max`).
   Permission requests are granted for Diazo's canvas tools only. Needs a desktop release.
 - **Self-hosting** — Docker image `ghcr.io/bryann2k/diazo:main` (also `:latest` and

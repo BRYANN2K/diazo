@@ -441,10 +441,9 @@ catalog, asked with that account's credential when the picker opens (`server/mod
 `GET /api/model-account/models`): the Codex backend's catalog for a ChatGPT subscription (the
 same list the Codex CLI reads, asked as `CHATGPT_CODEX_CLIENT_VERSION`), OpenAI's and
 Anthropic's `/v1/models`, Gemini's `/v1beta/models`. A newly released model is on the menu
-without an upgrade; the curated entries above sit on top as recommendations, a curated tier the
-account cannot run is left off, and the curated menu alone is served if the provider cannot be
-reached. OpenRouter, DeepSeek, Kimi and Kimi Code stay on their curated rosters, whose hand-checked vision
-flags are what the run relies on. DeepSeek and Kimi return their reasoning as `reasoning_content`
+without an upgrade, and nothing the account cannot run is. If the provider does not answer, the
+menu keeps the last list it gave and says so. OpenRouter, DeepSeek, Kimi and Kimi Code stay on
+their curated rosters, whose hand-checked vision flags are what the run relies on. DeepSeek and Kimi return their reasoning as `reasoning_content`
 and refuse a tool-calling conversation that leaves it out, so the transport keeps it in the run's
 history and sends it back on every turn.
 
@@ -452,10 +451,9 @@ Azure OpenAI is deliberately _not_ a connectable account kind, and the OpenRoute
 endpoints are fixed constants: a user-supplied endpoint would be a URL the server fetches with the run's full
 context — an SSRF vector — so custom endpoints stay server-level configuration only.
 
-Either way the user picks their **model tier** in Settings from that provider's curated menu — on
-OpenAI, `gpt-6-astra` (the newest flagship; on a ChatGPT subscription it needs Plus or better and
-OpenAI is still rolling it out per account), `gpt-5.6-sol` (flagship), `gpt-5.6-terra` (the default
-workhorse) or `gpt-5.6-luna` (cheap and fast). They are paying for it, so the choice is theirs;
+Either way the user picks their **model** in Settings or in the composer, from what that provider
+lists. A new account starts on the newest listed model of the line its default names (Terra on
+OpenAI, Sonnet on Claude, Flash on Gemini). They are paying for it, so the choice is theirs;
 `DOOP_AGENT_OPENAI_MODEL`, `DOOP_AGENT_OPENROUTER_MODEL`, `DOOP_AGENT_GEMINI_MODEL`,
 `DOOP_AGENT_DEEPSEEK_MODEL`, `DOOP_AGENT_KIMI_MODEL` and `DOOP_AGENT_KIMI_CODE_MODEL` only set the default they start on. Note that
 `gpt-5.4` and `gpt-5.4-mini` retire from ChatGPT-authenticated Codex on **31 August 2026**, so

@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   acp: vi.fn(),
   accounts: vi.fn(async (): Promise<unknown[]> => []),
   online: vi.fn(),
-  catalog: vi.fn((): unknown[] => []),
+  catalog: vi.fn((): unknown[] | undefined => undefined),
   start: vi.fn(),
 }))
 /* no default marked: the fallback order decides */
@@ -26,10 +26,10 @@ import type { ModelAccount } from '../server/modelAccounts.ts'
 import {
   acpMenu,
   acpRunArgs,
-  DEVIN_FAMILIES,
   devinFamilies,
   devinModelId,
   devinModelName,
+  grokModelName,
   grokModels,
   isAcpModel,
   type AcpCatalogModel,
@@ -43,7 +43,7 @@ const { LocalAgentRuns: RealRuns } =
 afterEach(() => {
   vi.clearAllMocks()
   mocks.accounts.mockResolvedValue([])
-  mocks.catalog.mockReturnValue([])
+  mocks.catalog.mockReturnValue(undefined)
 })
 
 const off = { enabled: false, model: 'default' }
@@ -100,8 +100,9 @@ describe('the ACP model menus', () => {
       efforts: [],
     })
     expect(families.find((f) => f.id === 'adaptive')).toMatchObject({ name: 'Adaptive', efforts: [] })
-    /* curated first, in their order */
-    expect(families.slice(0, 2).map((f) => f.id)).toEqual(['default', 'swe-2'])
+    /* the CLI's order, and nothing it did not list */
+    expect(families.map((f) => f.id)).toEqual(['adaptive', 'swe-2', 'swe-2-lightning', 'gpt-6-sol', 'gpt-6-sol-none'])
+    expect(devinFamilies()).toEqual([])
   })
   it('composes the Devin model id at the effort step the pick means', () => {
     const families = devinFamilies(DEVIN_CATALOG)
@@ -111,18 +112,18 @@ describe('the ACP model menus', () => {
     /* no pick: Medium, or the family's step for it */
     expect(devinModelId('swe-2', undefined, families)).toBe('swe-2-medium')
     expect(devinModelId('gpt-6-sol', undefined, families)).toBe('gpt-6-sol-high')
-    expect(devinModelId('claude-opus-5-5', 'max', families)).toBe('claude-opus-5-5-max')
     expect(devinModelId('adaptive', 'max', families)).toBe('adaptive')
     /* at another speed the step sits before it */
     expect(devinModelId('swe-2-lightning', 'low', families)).toBe('swe-2-max-lightning')
     /* a pinned variant id and the CLI's own default go through as they are */
     expect(devinModelId('swe-2-max-lightning', 'low', families)).toBe('swe-2-max-lightning')
     expect(devinModelId('default', 'high', families)).toBe('default')
-    expect(acpRunArgs('devin', 'swe-2-flash', 'max')).toEqual({ model: 'swe-2-flash-max' })
+    /* a model it does not list is not given a step it may not have */
+    expect(devinModelId('claude-opus-5-5', 'max', families)).toBe('claude-opus-5-5')
+    expect(acpRunArgs('devin', 'swe-2-max', 'low')).toEqual({ model: 'swe-2-max' })
   })
   it('gives each Devin model one entry per speed, named as the CLI names it', () => {
-    const listed = devinFamilies(DEVIN_SHAPES).filter(({ id }) => !DEVIN_FAMILIES.some((known) => known.id === id))
-    expect(listed.map(({ id, name, efforts }) => [id, name, efforts.join(' ')])).toEqual([
+    expect(devinFamilies(DEVIN_SHAPES).map(({ id, name, efforts }) => [id, name, efforts.join(' ')])).toEqual([
       ['swe-2-1', 'SWE-2.1', 'low max'],
       ['swe-2-1-lightning', 'SWE-2.1 Ultrafast', 'low max'],
       ['swe-2-lightning', 'SWE-2 Ultrafast', 'high'],
@@ -139,8 +140,7 @@ describe('the ACP model menus', () => {
   })
   it('sends only ids the Devin CLI listed, at any effort', () => {
     const ids = DEVIN_SHAPES.map((model) => model.id)
-    const listed = devinFamilies(DEVIN_SHAPES).filter(({ id }) => !DEVIN_FAMILIES.some((known) => known.id === id))
-    for (const { id } of listed)
+    for (const { id } of devinFamilies(DEVIN_SHAPES))
       for (const effort of [undefined, 'low', 'medium', 'high', 'xhigh', 'max'])
         expect(ids, `${id} at ${effort}`).toContain(acpRunArgs('devin', id, effort, DEVIN_SHAPES).model)
     expect(acpRunArgs('devin', 'glm-5-2-1m', 'high', DEVIN_SHAPES)).toEqual({ model: 'glm-5-2-1m' })
@@ -149,6 +149,7 @@ describe('the ACP model menus', () => {
     })
   })
   it('names a Devin id a person can read while its CLI is away', () => {
+    expect(devinModelName('default')).toBe('Devin default')
     expect(devinModelName('swe-2')).toBe('SWE-2')
     expect(devinModelName('swe-2-1')).toBe('SWE-2.1')
     expect(devinModelName('claude-opus-5-6')).toBe('Claude Opus 5.6')
@@ -159,25 +160,50 @@ describe('the ACP model menus', () => {
       'Fusion (Claude Opus 5.6 + SWE-2.1 Medium)',
     )
   })
-  it('lists Grok models curated first, the CLI extras after, with its effort as a flag', () => {
+  it('puts up front the model each heading of the list is about', () => {
+    const list = (rows: [string, string, string][]) => rows.map(([id, name, family]) => ({ id, name, family }))
+    const { models } = acpMenu(
+      'devin',
+      list([
+        ['swe-2-1-low', 'SWE-2.1 Low', 'SWE-2.1'],
+        ['swe-2-1-low-lightning', 'SWE-2.1 Ultrafast Low', 'SWE-2.1'],
+        ['gpt-6-sol-high', 'GPT-6 Sol High Thinking', 'GPT-6 Sol'],
+        ['gpt-6-sol-none', 'GPT-6 Sol No Thinking', 'GPT-6 Sol'],
+        ['fusion-swe-2-1-high-sidekick-glm-5-2', 'Fusion (SWE-2.1 High + GLM-5.2 High)', 'Fusion'],
+      ]),
+    )
+    expect(models.map((m) => [m.name, m.recommended])).toEqual([
+      ['SWE-2.1', true],
+      ['SWE-2.1 Ultrafast', undefined],
+      ['GPT-6 Sol', true],
+      ['GPT-6 Sol No Thinking', undefined],
+      ['Fusion (SWE-2.1 + GLM-5.2 High)', undefined],
+    ])
+  })
+  it('lists the Grok models of the CLI and no other, with its effort as a flag', () => {
     const models = grokModels([
-      { id: 'grok-4.7', name: 'grok-4.7' },
-      { id: 'grok-5-preview', name: 'grok-5-preview' },
+      { id: 'grok-4.7-build-fast', name: 'grok-4.7-build-fast' },
+      { id: 'grok-4.7', name: 'grok-4.7', default: true },
+      { id: 'grok-5-preview', name: 'Grok 5 (preview)' },
       { id: 'Bad Id', name: 'x' },
     ])
-    expect(models.map((m) => m.id)).toEqual([
-      'default',
-      'grok-4.7',
-      'grok-4.7-build-fast',
-      'grok-4.6',
-      'grok-5-preview',
+    expect(models.map(({ id, name, aliases }) => [id, name, aliases])).toEqual([
+      ['grok-4.7-build-fast', 'Grok 4.7 Build Fast', undefined],
+      /* the one it is set to: a pick that says "default" is this one */
+      ['grok-4.7', 'Grok 4.7', ['default']],
+      ['grok-5-preview', 'Grok 5 (preview)', undefined],
     ])
+    expect(grokModelName('default')).toBe('Grok default')
     expect(acpMenu('grok').efforts.map((e) => e.id)).toEqual(['low', 'medium', 'high', 'xhigh'])
     expect(acpRunArgs('grok', 'grok-4.7', 'xhigh')).toEqual({ model: 'grok-4.7', effort: 'xhigh' })
     /* Max is the CLI's highest level, and no pick is Medium */
     expect(acpRunArgs('grok', 'grok-4.7', 'max')).toEqual({ model: 'grok-4.7', effort: 'xhigh' })
     expect(acpRunArgs('grok', 'grok-4.7', undefined)).toEqual({ model: 'grok-4.7', effort: 'medium' })
     expect(acpMenu('devin').efforts.map((e) => e.id)).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+  })
+  it('names no model before the CLI has', () => {
+    expect(acpMenu('devin').models).toEqual([])
+    expect(acpMenu('grok').models).toEqual([])
   })
   it('keeps model ids to a shape that can never be a flag', () => {
     for (const ok of ['swe-2-high', 'grok-4.7', 'default', 'gpt_6']) expect(isAcpModel(ok)).toBe(true)
@@ -311,7 +337,7 @@ describe('routing to a desktop agent', () => {
 })
 
 describe('listRunners with desktop agents', () => {
-  it('lists each ACP agent that is on with its menu and the CLI’s extras', async () => {
+  it('lists each ACP agent that is on with what its CLI lists', async () => {
     mocks.plan.mockResolvedValue(off)
     mocks.acp.mockResolvedValue(prefs({ enabled: true, model: 'swe-2', effort: 'high' }, off))
     mocks.online.mockReturnValue(true)
@@ -321,7 +347,15 @@ describe('listRunners with desktop agents', () => {
     expect(listed.runners.map((r) => r.provider)).toEqual(['devin-local'])
     const [devin] = listed.runners
     expect(devin).toMatchObject({ name: 'Devin (desktop)', online: true, model: 'swe-2', effort: 'high' })
-    expect(devin?.models.map((m) => m.id)).toContain('adaptive')
-    expect(devin?.efforts?.map((e) => e.id)).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    expect(devin?.models.map((m) => m.name)).toEqual([
+      'Adaptive',
+      'SWE-2',
+      'SWE-2 Ultrafast',
+      'GPT-6 Sol',
+      'GPT-6 Sol No Thinking',
+    ])
+    expect(devin).not.toHaveProperty('unlisted')
+    /* the steps some model of the list has */
+    expect(devin?.efforts?.map((e) => e.id)).toEqual(['low', 'medium', 'high', 'max'])
   })
 })

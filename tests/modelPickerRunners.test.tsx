@@ -72,22 +72,21 @@ const both: AgentRunners = {
   favorites: [],
 }
 
-/* a long list, two versions of every line; the server recommended the first two
-   lines before their second version came out */
+/* a long list, two versions of every line */
 const LINES = ['Astra', 'Sol', 'Terra', 'Luna', 'Argon', 'Neon', 'Carbon', 'Helium', 'Krypton', 'Xenon']
+const FRONT = LINES.slice(0, 8).map((line) => `${line} 2`)
 const long: AgentRunners = {
   runners: [
     {
       provider: 'openrouter-key',
       name: 'OpenRouter',
       model: 'astra-2',
-      models: LINES.flatMap((line, i) =>
+      models: LINES.flatMap((line) =>
         [1, 2].map((version) => ({
           id: `${line.toLowerCase()}-${version}`,
           name: `${line} ${version}`,
           blurb: '',
           notches: [...ALL],
-          ...(i < 2 && version === 1 ? { recommended: true } : {}),
         })),
       ),
     },
@@ -318,12 +317,49 @@ describe('providers', () => {
     expect(chip().textContent).toBe('Opus · Medium')
   })
 
-  it('opens on the newest of the recommended lines, the rest folded in place', async () => {
+  it('says why a desktop’s models are not its own list, and what brings it', async () => {
+    const plan = both.runners[0]!
+    for (const [unlisted, words] of [
+      ['away', 'Open Diazo on your computer to see its models.'],
+      ['oldApp', 'Update the Diazo app on your computer to see each model by name and version.'],
+      ['noAnswer', 'It did not say which models it has. Refresh it in Settings.'],
+      [undefined, undefined],
+    ] as const) {
+      await render({ ...both, runners: [{ ...plan, ...(unlisted ? { unlisted } : {}) }] })
+      await click(chip())
+      await click(provider('claude-local'))
+      const notes = [...list()!.querySelectorAll('p')].map((p) => p.textContent)
+      expect(notes).toEqual([...(words ? [words] : []), 'Star a model to keep it in Favourites.'])
+      act(() => root.unmount())
+      root = createRoot(container)
+      useRunnerPick.setState({ stored: null, runners: null })
+    }
+  })
+
+  it('shows a pick saved under a short name as the model it is', async () => {
+    const plan = {
+      ...both.runners[0]!,
+      model: 'claude-sonnet-5-6',
+      models: [
+        { id: 'claude-opus-5-6', name: 'Opus 5.6', blurb: '', aliases: ['opus'], recommended: true, notches: [...ALL] },
+        { id: 'claude-sonnet-5-6', name: 'Sonnet 5.6', blurb: '', aliases: ['sonnet'], notches: [...ALL] },
+      ],
+    }
+    await render({ ...both, runners: [plan] }, { provider: 'claude-local', model: 'opus' })
+    expect(chip().textContent).toBe('Opus 5.6 · Medium')
+    expect(currentRunnerPick()).toEqual({ provider: 'claude-local', model: 'claude-opus-5-6', effort: 'medium' })
+    await click(chip())
+    await click(provider('claude-local'))
+    expect(names(list())).toEqual(['Opus 5.6'])
+    expect(main(rowIn(list(), 'Opus 5.6'))!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('opens on the newest of its first eight lines, the rest folded in place', async () => {
     await render(long)
     await click(chip())
     await click(provider('openrouter-key'))
-    expect(names(list())).toEqual(['Astra 2', 'Sol 2'])
-    expect(fold().textContent).toBe('More models (18)')
+    expect(names(list())).toEqual(FRONT)
+    expect(fold().textContent).toBe('More models (12)')
     expect(fold().getAttribute('aria-expanded')).toBe('false')
     await click(fold())
     expect(fold().getAttribute('aria-expanded')).toBe('true')
@@ -334,7 +370,7 @@ describe('providers', () => {
     await render(long, { provider: 'openrouter-key', model: 'neon-1', effort: 'low' })
     await click(chip())
     await click(provider('openrouter-key'))
-    expect(names(list())).toEqual(['Neon 1', 'Astra 2', 'Sol 2'])
+    expect(names(list())).toEqual(['Neon 1', ...FRONT])
     expect(main(rowIn(list(), 'Neon 1'))!.getAttribute('aria-pressed')).toBe('true')
     expect(document.activeElement).toBe(main(rowIn(list(), 'Neon 1')))
   })

@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentRunners } from '../shared/agentRunner.ts'
-import { CLAUDE_PLAN_MODELS, isClaudeAlias } from '../shared/localAgent.ts'
+import { claudeCatalog, claudeMenu } from '../shared/localAgent.ts'
+import { CLAUDE_CODE_LISTED } from './claudeCodeList.ts'
 const mocks = vi.hoisted(() => ({ runners: vi.fn(), startDuel: vi.fn(), models: vi.fn() }))
 vi.mock('../src/lib/api', () => ({
   api: { agentRunners: mocks.runners, startDuel: mocks.startDuel, agentModels: mocks.models, saveLastPick: vi.fn() },
@@ -14,14 +15,15 @@ import { DuelDialog, duelChoices, duelGroups, duelRepeats } from '../src/compone
 import { useRunnerPick } from '../src/lib/runnerPick'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-/* the Plan as the server lists it: the aliases flagged, every pinned id
-   folding under "More models" */
+/* the Plan as the server lists it: what Claude Code said it runs, its current
+   models flagged */
+const PLAN_MODELS = claudeMenu(claudeCatalog(CLAUDE_CODE_LISTED))
 const plan = {
   provider: 'claude-local' as const,
   name: 'Claude Plan',
   online: true,
-  model: 'sonnet',
-  models: CLAUDE_PLAN_MODELS.map((m) => (isClaudeAlias(m.id) ? { ...m, recommended: true } : m)),
+  model: 'claude-sonnet-5-6',
+  models: PLAN_MODELS,
 }
 const chatgpt = {
   provider: 'chatgpt' as const,
@@ -124,16 +126,18 @@ const render = async (brief = 'A pricing hero', handlers: { onClose?: () => void
 }
 
 describe('duelGroups', () => {
-  it('groups the models by connection and offers every Claude model the Plan knows', () => {
+  it('groups the models by connection and offers every model Claude Code lists', () => {
     const groups = duelGroups(runners)
     expect(groups.map((g) => g.runner.name)).toEqual(['Claude Plan', 'ChatGPT', 'Claude API', 'My Gateway'])
     const planIds = groups[0]!.choices.map((c) => c.model.id)
-    /* the aliases ("Latest Opus") and every pinned id, versions included */
-    expect(planIds).toEqual(CLAUDE_PLAN_MODELS.map((m) => m.id).filter((id) => id !== 'default'))
-    expect(planIds).toEqual(expect.arrayContaining(['opus', 'claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-4-5']))
-    expect(groups[0]!.choices[1]).toMatchObject({ label: 'Claude Plan · Latest Opus' })
+    expect(planIds).toEqual(PLAN_MODELS.map((m) => m.id))
+    expect(planIds).toEqual(
+      expect.arrayContaining(['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-4-5-20251001']),
+    )
+    expect(groups[0]!.choices[0]).toMatchObject({ label: 'Claude Plan · Opus 5.6' })
     /* "Claude Code default" is whatever the CLI is set to, not a contestant */
-    expect(duelChoices(runners).some((c) => c.model.id === 'default')).toBe(false)
+    const unset = { ...plan, model: 'default' }
+    expect(duelChoices({ runners: [unset] }).some((c) => c.model.id === 'default')).toBe(false)
   })
 
   it('keeps a configured model the menu does not list as a choice', () => {
@@ -173,9 +177,7 @@ describe('the duel dialog', () => {
   it('opens the composer’s menu in each slot, its models in the menu’s place', async () => {
     await render()
     await click(slot(1))
-    /* every Claude model the Plan knows, bar "whatever the CLI is set to" */
-    const planCount = CLAUDE_PLAN_MODELS.length - 1
-    expect(providers()).toEqual([`Claude Plan${planCount}`, 'ChatGPT3', 'Claude API2', 'My Gateway1'])
+    expect(providers()).toEqual([`Claude Plan${PLAN_MODELS.length}`, 'ChatGPT3', 'Claude API2', 'My Gateway1'])
     /* the duel has one effort, outside the menu */
     expect(menu()!.querySelector('input[type="range"]')).toBeNull()
     await click(menu()!.querySelector<HTMLElement>('[data-provider="chatgpt"] button'))
@@ -190,10 +192,11 @@ describe('the duel dialog', () => {
   })
 
   it('offers no "whatever Claude Code is set to"', async () => {
+    mocks.runners.mockResolvedValue({ ...runners, runners: [{ ...plan, model: 'default' }, chatgpt] })
     await render()
     await click(slot(1))
     await click(menu()!.querySelector<HTMLElement>('[data-provider="claude-local"] button'))
-    expect(menu()!.textContent).toContain('Latest Opus')
+    expect(menu()!.textContent).toContain('Opus 5.6')
     expect(menu()!.textContent).not.toContain('Claude Code default')
   })
 
@@ -229,15 +232,15 @@ describe('the duel dialog', () => {
     await render()
     expect(dialog().querySelectorAll('input[type="range"]')).toHaveLength(1)
     expect(slider().getAttribute('aria-valuetext')).toBe('Medium')
-    await pick(1, 'claude-local', 'Latest Opus')
+    await pick(1, 'claude-local', 'Opus 5.6')
     await pick(2, 'chatgpt', 'GPT-5.6 Terra')
     await pick(3, 'custom:gw1', 'GW Large')
-    expect(slotPick(1)).toBe('Latest Opus')
+    expect(slotPick(1)).toBe('Opus 5.6')
     expect(slotPick(2)).toBe('GPT-5.6 Terra')
     expect(slotPick(3)).toBe('GW LargeNo effort control')
     await setEffort(3)
     expect(slider().getAttribute('aria-valuetext')).toBe('Max')
-    expect(slotPick(1)).toBe('Latest Opus')
+    expect(slotPick(1)).toBe('Opus 5.6')
   })
 
   it('starts at the effort the person works at', async () => {

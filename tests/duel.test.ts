@@ -130,10 +130,10 @@ describe('startDuel', () => {
   it('labels a pick by its connection name', () => {
     expect(pickLabel({ provider: 'claude-local' })).toBe('Claude Plan')
     /* and its model as the menus name it, not by its raw id */
-    expect(pickLabel({ provider: 'claude-local', model: 'opus' })).toBe('Claude Plan · Latest Opus')
+    expect(pickLabel({ provider: 'claude-local', model: 'opus' })).toBe('Claude Plan · Opus')
     expect(pickLabel({ provider: 'claude-local', model: 'claude-opus-5-5' })).toBe('Claude Plan · Opus 5.5')
     expect(pickLabel({ provider: 'chatgpt', model: 'gpt-6.1-sol' })).toBe('ChatGPT · GPT-6.1 Sol')
-    expect(pickLabel({ provider: 'gemini-key', model: 'gemini-3.7-flash' })).toBe('Gemini · gemini-3.7-flash')
+    expect(pickLabel({ provider: 'gemini-key', model: 'gemini-3.7-flash' })).toBe('Gemini · Gemini 3.7 Flash')
   })
 })
 

@@ -36,6 +36,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   seconds, and "n more" opens Runs. The cards wait while your pointer is on them.
 - Ask, Layers, the cards and the other panels that open over the canvas now ease into place, as their
   design had it. They used to appear at once.
+- The model menu shows the models each connection has today, by name and version. They are asked of
+  your provider with your own key, or of Claude Code, Devin or Grok on your computer, so a new model
+  is there the day it comes out and one your account does not have is not offered. Nothing is called
+  "Latest Opus" any more. When a list cannot be read, the menu says why instead of showing an old
+  one. Seeing Claude's models by version needs the next desktop app. OpenRouter, DeepSeek and Kimi
+  still show a list written with each release.
+- A new connection starts on the newest model of its kind that your account has. What you picked or
+  starred before keeps working, under its real name.
 - One control now picks the model and its effort, in Ask and on Home. Its menu opens on the models you
   starred, then on each connection you have. A connection leads with its newest models and says what
   each is for; the older ones are under "More models", or a search away. Your favourites and your last
