@@ -161,8 +161,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   only list, read and search it (`repo_list`, `repo_read`, `repo_search`); the path stays on the
   machine.
 - **Anti-slop lint** — a rules engine checks every frame (client iframe or server renderer), a
-  badge on the frame and a Quality section in the Inspector show the result, and the resident
-  agent fixes lint errors before finishing. Agents call `lint_frame`.
+  badge on the frame and a Quality section in the Inspector show the result. The resident agent
+  reads it after each of its changes and fixes what it can. What is left never fails a run: its
+  frames still go to your review. Agents call `lint_frame`.
 - **Frame checks** — the server renderer lays each frame out at 375, 768 and 1440px (horizontal
   overflow, clipped text, tap targets under 44px) and walks it with the Tab key (WCAG AA text
   contrast, visible focus, tab order). An A11y badge on the frame and the Inspector's Quality

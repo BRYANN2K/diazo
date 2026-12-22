@@ -352,6 +352,9 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
 - **Which frames.** Those whose HTML or size the run wrote, and those it created. A move or a rename
   is arrangement, not a change to review. Neither is a frame that only followed a component or a
   token the run changed: the component's own main frame is the one to decide on.
+- **No check decides.** The agent reads what the anti-slop lint says with each of its changes, and
+  the server's own loop asks it once, before it ends, to look at its frames and to fix the errors
+  (a desktop CLI ends by itself). Whatever is left then, the run still goes to its review.
 - `GET /api/runs/:runId/frames` (view access) lists them: `change` (`created`, `changed`),
   `decision` (`pending`, `kept`, `reverted`), `beforeVersionId`, `afterVersionId`, `editedSince`,
   `exists`, `decidedBy`, `decidedAt`.

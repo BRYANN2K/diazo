@@ -123,6 +123,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   removes a new one, asks first if someone edited it since, and can be undone from the version
   history. It works for cards finished by the agents you connect yourself too, and for what a
   stopped or failed request left behind.
+- Fix a request that ended as failed, "with unresolved lint errors", although its page was drawn.
+  The contrast check took every dark ground for white, so light text on a dark button or page
+  counted as unreadable. It now measures the ground the text is on, and each frame is checked again
+  the next time you open it. What a check still says no longer fails a request: you decide.
+- Fix the list of your other canvases' components, which the agent and the Components panel could
+  not read while one of those canvases had not been opened since a restart.
 - Fix an Ask request that was still in the queue when the server restarted: it was never picked
   up again.
 - Effort now does what it says on every model you connect: Low, Medium, High and Max
