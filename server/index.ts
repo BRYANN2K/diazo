@@ -1859,9 +1859,9 @@ app.get('/api/model-account/models', async (req, res) => {
     if (!modelAccounts.isAccountKind(kind)) return res.status(400).json({ error: 'unknown account kind' })
     const account = await modelAccounts.getAccount(req.user!.id, kind)
     if (!account) return res.json({ models: [], live: false })
-    /* the same catalog merge the runners list serves (agentRunners.ts):
-       the provider's own list over the curated menu, a stale token
-       refreshed first where the account has one */
+    /* the same list the runners list serves (agentRunners.ts): the
+       provider's own, a stale token refreshed first where the account
+       has one */
     res.json(await catalogForAccount(account))
   } catch {
     res.status(500).json({ error: 'models unavailable' })

@@ -18,21 +18,31 @@ import { acpResult, desktopAcpAgents, refreshAcpAgent, useAcpAgents } from '../s
 import { acpMenu } from '../shared/acpAgent.ts'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-/* the runners as listRunners serves them for the two desktop agents */
+/* the runners as listRunners serves them for the two desktop agents: what each
+   CLI listed */
+const GROK_LISTED = [
+  { id: 'grok-4.7', name: 'grok-4.7', default: true },
+  { id: 'grok-4.6', name: 'grok-4.6' },
+]
+const DEVIN_LISTED = [
+  { id: 'swe-2-medium', name: 'SWE-2 Medium', family: 'SWE-2' },
+  { id: 'swe-2-high', name: 'SWE-2 High', family: 'SWE-2' },
+  { id: 'swe-2-flash-medium', name: 'SWE-2 Flash Medium', family: 'SWE-2 Flash' },
+]
 const grok: AgentRunner = {
   provider: 'grok-local',
-  name: 'Grok (desktop)',
+  name: 'Grok',
   online: true,
   model: 'grok-4.7',
   effort: 'high',
-  ...acpMenu('grok'),
+  ...acpMenu('grok', GROK_LISTED),
 }
 const devin: AgentRunner = {
   provider: 'devin-local',
-  name: 'Devin (desktop)',
+  name: 'Devin',
   online: true,
   model: 'swe-2',
-  ...acpMenu('devin'),
+  ...acpMenu('devin', DEVIN_LISTED),
 }
 const runners: AgentRunners = { runners: [grok, devin], default: 'grok-local' }
 
@@ -68,21 +78,23 @@ describe('the desktop agents in the composer and the duel', () => {
     act(() => chip().click())
     await settle()
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Grok (desktop)')
-    expect(text).toContain('Devin (desktop)')
+    expect(text).toContain('Grok')
+    expect(text).toContain('Devin')
     act(() => document.querySelector<HTMLElement>('[data-provider="devin-local"] button')!.click())
     await settle()
     expect(document.querySelector('[data-model-list]')!.textContent).toContain('SWE-2 Flash')
+    /* nothing the CLI did not list */
+    expect(document.body.textContent).not.toContain('Opus')
     expect(mocks.models).not.toHaveBeenCalled()
   })
   it('makes every model a duel contestant, leaving out each CLI’s own default', () => {
-    const choices = duelChoices(runners)
+    const choices = duelChoices({ ...runners, runners: [grok, devin, { ...devin, model: 'default' }] })
     const keys = choices.map((c) => `${c.pick.provider}|${c.pick.model}`)
     expect(keys).toContain('grok-local|grok-4.7')
     expect(keys).toContain('devin-local|swe-2')
     expect(keys).not.toContain('grok-local|default')
     expect(keys).not.toContain('devin-local|default')
-    expect(choices.map((c) => c.label)).toContain('Grok (desktop) · Grok 4.7')
+    expect(choices.map((c) => c.label)).toContain('Grok · Grok 4.7')
   })
 })
 

@@ -66,9 +66,10 @@ export const META = 'mr-2 text-meta'
 export const QUIET =
   'text-ink-3 group-hover/row:text-ink-2 group-has-focus-visible/row:text-ink-2 group-data-on/row:text-ink-2'
 
-export function MenuCaption({ id, children }: { id?: string; children: ReactNode }) {
+export function MenuCaption({ id, mark, children }: { id?: string; mark?: ReactNode; children: ReactNode }) {
   return (
-    <div id={id} className="flex h-6.5 flex-none items-center px-2.5 text-caption font-medium text-ink-3">
+    <div id={id} className="flex h-6.5 flex-none items-center gap-1.5 px-2.5 text-caption font-medium text-ink-3">
+      {mark}
       <span className="truncate">{children}</span>
     </div>
   )
@@ -137,6 +138,7 @@ export function ModelRow({
   name,
   blurb,
   meta,
+  mark,
   problem,
   picked,
   starred,
@@ -148,6 +150,8 @@ export function ModelRow({
   blurb?: string
   /** at the end of the line: a favourite's connection, what a model is for */
   meta?: string
+  /** the connection's logo, before its name */
+  mark?: ReactNode
   /** why it cannot be picked now, under the name */
   problem?: string
   picked: boolean
@@ -186,7 +190,12 @@ export function ModelRow({
         className={cn(MAIN, problem && 'cursor-default')}
       >
         {/* the name keeps its length and what follows it gives way first */}
-        <span className={cn('flex min-w-0 flex-col', meta ? 'max-w-[calc(100%-88px)] flex-none' : 'flex-1')}>
+        <span
+          className={cn(
+            'flex min-w-0 flex-col',
+            !meta ? 'flex-1' : mark ? 'max-w-[calc(100%-108px)] flex-none' : 'max-w-[calc(100%-88px)] flex-none',
+          )}
+        >
           {/* two lines at most: a CLI's long names differ by their end */}
           <span
             title={blurb ? `${name}. ${blurb}` : name}
@@ -201,8 +210,9 @@ export function ModelRow({
           )}
         </span>
         {meta && (
-          <span title={meta} className={cn(META, QUIET, 'ml-auto min-w-0 truncate')}>
-            {meta}
+          <span title={meta} className={cn(META, QUIET, 'ml-auto flex min-w-0 items-center gap-1.5')}>
+            {mark}
+            <span className="truncate">{meta}</span>
           </span>
         )}
         <CheckIcon size={14} className={cn('flex-none text-ink-2', !picked && 'invisible')} />
