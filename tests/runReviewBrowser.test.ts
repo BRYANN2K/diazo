@@ -55,8 +55,8 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     const asked = await board.runOf(card, 'needs_input')
 
     /* the canvas says so, and its Answer opens the run on its question */
-    await page.waitForSelector('[data-task-card="question"]')
-    await page.locator('[data-task-card="question"] ::-p-text(Answer)').click()
+    await page.waitForSelector('[data-run-card="needs_input"]')
+    await page.locator('[data-run-card="needs_input"] ::-p-text(Answer)').click()
     await page.waitForSelector('[data-run-detail="needs_input"] [data-run-option="Yearly"]')
     await shot('question')
     await page.locator('[data-run-option="Yearly"]').click()

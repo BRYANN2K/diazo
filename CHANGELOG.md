@@ -30,6 +30,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   people who can edit) and the effort, and a way to each frame. Answer it, keep or revert its frames,
   stop it, cancel it or retry it there. A card still in the queue can be left for an agent you connect
   yourself, any or one by name.
+- The cards above the bar follow the same runs, one card for each, whichever agent works it. What
+  waits for you comes first: a question, a plan, frames to review, a failure and why. Those stay until
+  you deal with them or put them away. A finished or a stopped one leaves by itself after a few
+  seconds, and "n more" opens Runs. The cards wait while your pointer is on them.
 - Ask, Layers, the cards and the other panels that open over the canvas now ease into place, as their
   design had it. They used to appear at once.
 - One control now picks the model and its effort, in Ask and on Home. Its menu opens on the models you
@@ -46,7 +50,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   lighter than its panel, not darker. A white frame behind a panel no longer leaves a grey stain
   on it. Icons are a little bolder, with the design's own drawings. Buttons are round-ended, and
   fields, menus, switches, tags, key caps, faces and review marks follow the design too.
-- In the editor, the agent's task cards show its jellyfish, and fold into one line while the
+- In the editor, the agent's cards show its jellyfish, and fold into one line while the
   properties are open: "Diazo is drafting Pricing", and how many more. The page switcher's menu
   ends with "Add page".
 - On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and

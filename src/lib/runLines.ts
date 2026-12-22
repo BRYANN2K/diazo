@@ -4,7 +4,7 @@
  * per turn, and an event that only repeats the line before it adds none.
  */
 import { progressOf, type Run, type RunEvent, type RunState } from '../../shared/runs'
-import { threadOfRun } from './agentWork'
+import { threadOfRun } from './runThread'
 import type { Translate } from './i18n'
 
 export type RunLineIcon =

@@ -34,7 +34,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 - `--signal` `#2563eb` / `#4c82ff` (+ `--signal-wash`) - **people and selection**: selection, focus,
   a person's presence, a checked menu row, an on chip.
 - `--life` `#087268` / `#5ee6d6` (+ `--life-ink` for text, `--life-wash`) - **the agent, and only the agent**:
-  presence, cursor, the beam round a frame being written, thinking and streaming, task cards, the
+  presence, cursor, the beam round a frame being written, thinking and streaming, a card at work, the
   jellyfish. `--agent`, `--agent-ink` and `--agent-wash` resolve to it. Never shown by colour alone
   (mark + beam pattern).
 - `--fix`, `--keep`, `--idea` (+ washes) - the Review Ink marks. `--warn` - pending or risky, a
@@ -53,7 +53,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 
 - **Geist** (400 / 500 / 600) for the chrome and its headings (`--font-ui`, `--font-display`,
   `--font-hero`), **Geist Mono** (400 / 500) for ids, sizes, key caps, code and the jellyfish's
-  ASCII (`--font-mono`); also the 11px meta written on the canvas (the zoom, a size, a count, a task card's meta line). Self-hosted variable woff2 (latin + latin-ext) in
+  ASCII (`--font-mono`); also the 11px meta written on the canvas (the zoom, a size, a count, a run card's meta line). Self-hosted variable woff2 (latin + latin-ext) in
   `src/assets/fonts` with their OFL licences; no Google Fonts request for the UI's own faces. Every
   stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
@@ -68,7 +68,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   | -------------- | ---- | ----------------------------------------------------------- |
   | `text-micro`   | 11px | key caps, mono meta                                         |
   | `text-caption` | 11px | timestamps, counts, hints, badges, the line under a row     |
-  | `text-meta`    | 12px | the editor chrome's meta: task cards, frame names, the zoom |
+  | `text-meta`    | 12px | the editor chrome's meta: frame names, a folded line        |
   | `text-label`   | 13px | chrome labels, field labels, small buttons                  |
   | `text-body`    | 13px | the chrome's voice: rail rows, buttons, chips, menus, lists |
   | `text-copy`    | 13px | prose inside cards and dialogs (looser leading)             |
@@ -106,7 +106,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   `shadow-panel` (islands over the stage, the glass shadow; `shadow-float` is its alias), 3
   `shadow-pop` (menus, toasts), 4 `shadow-modal` (dialogs, the strong glass shadow, over `--scrim`).
   Focus is a 2px signal outline offset 2px, or for a field a signal ring plus a 3px signal wash.
-- Glass: the `glass` utility (blur 24, saturate 165%) for the bar, the islands and task cards,
+- Glass: the `glass` utility (blur 24, saturate 165%) for the bar, the islands and run cards,
   `glass-panel` (denser) for the side panels, `glass-strong` (blur 30) for menus, tooltips and
   dialogs. Each dims what is behind it, so a white frame leaves no stain, and falls back to a solid fill without `backdrop-filter` or
   under `prefers-reduced-transparency`.
@@ -327,7 +327,9 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   who asked and where, then the state over the time. The state is a mark and its word, never a mark
   alone: cyan only while an agent works, amber only for a run that waits for an answer, red for a
   failure. A run opens in the list's place, not in a dialog over it, and its commands stay at the
-  foot. A long list uses pages and `content-visibility`, not a virtual list.
+  foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
+  a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of mono meta, one
+  action. Its time runs while an agent works, and any other age is told to the minute.
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
   `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
   (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 15px title

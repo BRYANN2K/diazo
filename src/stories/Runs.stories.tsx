@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { AskRuns } from '@/components/ask/AskRuns'
+import { RunCardStack, RunCardView } from '@/components/editor/RunCardStack'
 import { RunRow } from '@/components/runs/RunRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
@@ -12,8 +13,9 @@ import type { Canvas } from '../../shared/types'
 
 /**
  * Every run of a canvas, in Ask's sheet (docs/runs.md, Runs in Ask): the list,
- * and one run in its place. Cyan is an agent at work and nothing else, amber a
- * run that waits for an answer; a figure nobody gave is left out.
+ * and one run in its place. The most pressing ones are on a card above the bar
+ * while Ask is closed. Cyan is an agent at work and nothing else, amber a run
+ * that waits for an answer; a figure nobody gave is left out.
  */
 const meta = { title: 'Agent/Runs' } satisfies Meta
 export default meta
@@ -188,3 +190,43 @@ export const Question: Story = {
   },
   render: () => sheet,
 }
+
+const nothing = () => {}
+
+/** RunCardView in its seven states: one line of title, one of meta, one action. A failure and a
+ *  review have an × at the corner, under the pointer or the keyboard. */
+export const Cards: Story = {
+  beforeEach: () => seed(),
+  render: () => (
+    <TooltipProvider>
+      <div className="flex w-[340px] max-w-full flex-col">
+        {RUNS.map((row) => (
+          <RunCardView
+            key={row.id}
+            run={row}
+            leaving={false}
+            names={NAMES}
+            told={toldBy(row, eventsOf(row.id))}
+            reader={{ canEdit: true }}
+            onDismiss={nothing}
+            onOpen={nothing}
+          />
+        ))}
+      </div>
+    </TooltipProvider>
+  ),
+}
+
+const stack = (folded: boolean) => (
+  <TooltipProvider>
+    <div className="flex w-[495px] max-w-full flex-col items-center">
+      <RunCardStack canvasId={CANVAS} folded={folded} onShowAll={nothing} onOpenThread={nothing} onOpenRun={nothing} />
+    </div>
+  </TooltipProvider>
+)
+
+/** Above the bar: the two most pressing, then how many more. */
+export const Stack: Story = { beforeEach: () => seed(), render: () => stack(false) }
+
+/** The same while the properties are open: the first run, and how many more. */
+export const Folded: Story = { beforeEach: () => seed(), render: () => stack(true) }

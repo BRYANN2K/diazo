@@ -10,11 +10,11 @@ import {
   type RunFrame,
   type RunState,
 } from '../shared/runs'
-import type { AgentTask, Canvas, ChatMessage } from '../shared/types'
+import type { Canvas, ChatMessage } from '../shared/types'
 
 /* What the editor offers a run that waits on a person (docs/runs.md): the
    answers to its question, the frames it left with Keep and Revert, on its
-   page, in the conversation and on the task cards. */
+   page and in the conversation. */
 
 const calls = vi.hoisted(() => ({
   answerRun: vi.fn(),
@@ -49,7 +49,6 @@ const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { RunDetail } = await import('../src/components/runs/RunDetail')
-const { AgentTaskStack, taskCards } = await import('../src/components/editor/AgentTaskStack')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -314,85 +313,6 @@ describe('where they are found', () => {
     )
     /* and Ask opens on it, however long ago it was asked */
     expect(container.querySelector('[data-ask-thread="m1"] [data-run-frame="pending"]')).not.toBeNull()
-  })
-
-  it('names a card that asks and one to review on the canvas, not as work in progress', () => {
-    const task = (id: string, extra: Partial<AgentTask> = {}) =>
-      ({ id, canvasId: 'c', text: id, agentName: 'Diazo', startedAt: 1, ...extra }) as unknown as AgentTask
-    const state = {
-      ...useStore.getState(),
-      tasks: [task('asks'), task('works'), task('left', { endedAt: 5 })],
-      runs: [
-        run('needs_input', { id: 'a', taskId: 'asks' }),
-        run('running', { id: 'b', taskId: 'works' }),
-        run('needs_review', { id: 'c', taskId: 'left' }),
-      ],
-    }
-    expect(taskCards(state, 10).map((card) => [card.task.id, card.kind])).toEqual([
-      ['asks', 'question'],
-      ['works', 'working'],
-      ['left', 'review'],
-    ])
-  })
-
-  it('opens the run of a card that asks, on its question', async () => {
-    const card = { id: 'asks', canvasId: 'c', status: 'Asks', agentName: 'Diazo', queuedBy: 'Ann', startedAt: 1 }
-    useStore.setState({
-      tasks: [card as unknown as AgentTask],
-      runs: [run('needs_input', { id: 'a', taskId: 'asks' })],
-    })
-    const onOpenRun = vi.fn()
-    await show(<AgentTaskStack onShowAll={() => {}} onOpenThread={() => {}} onOpenRun={onOpenRun} />)
-    await press(button('Answer'))
-    expect(onOpenRun).toHaveBeenCalledWith('a')
-  })
-
-  it('gives an ask a card too, which opens its conversation', async () => {
-    const ask = (state: RunState, chatMessageId: string, extra: Partial<Run> = {}) =>
-      run(state, { id: chatMessageId, kind: 'chat', taskId: undefined, chatMessageId, title: chatMessageId, ...extra })
-    const now = Date.now()
-    useStore.setState({
-      runs: [
-        ask('running', 'works'),
-        ask('needs_input', 'asks'),
-        ask('needs_review', 'left', { endedAt: now }),
-        /* nobody took it yet, somebody let it go: the conversation says so */
-        ask('queued', 'waits'),
-        ask('stopped', 'gone', { endedAt: now }),
-      ],
-    })
-    expect(taskCards(useStore.getState(), now).map((card) => [card.threadId, card.kind])).toEqual([
-      ['asks', 'question'],
-      ['works', 'working'],
-      ['left', 'review'],
-    ])
-    const onOpenThread = vi.fn()
-    await show(<AgentTaskStack onShowAll={() => {}} onOpenThread={onOpenThread} onOpenRun={() => {}} />)
-    await press(button('Answer'))
-    expect(onOpenThread).toHaveBeenCalledWith('asks')
-  })
-
-  it('stops one agent with a double click, not the next one too', async () => {
-    const ask = (state: RunState, chatMessageId: string, extra: Partial<Run> = {}) =>
-      run(state, { id: chatMessageId, kind: 'chat', taskId: undefined, chatMessageId, title: chatMessageId, ...extra })
-    const secondClick = (el: HTMLElement | undefined) =>
-      act(async () => el!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
-    useStore.setState({ runs: [ask('running', 'one'), ask('running', 'two')] })
-    await show(<AgentTaskStack onShowAll={() => {}} onOpenThread={() => {}} onOpenRun={() => {}} />)
-    await press(button('Stop'))
-    expect(calls.stopChatAsk).toHaveBeenCalledTimes(1)
-    /* a stopped ask has no card: the other one comes under the pointer */
-    const [[stopped]] = calls.stopChatAsk.mock.calls as unknown as [[string]]
-    const other = stopped === 'one' ? 'two' : 'one'
-    await act(async () => useStore.getState().upsertRun(ask('stopped', stopped, { endedAt: Date.now() })))
-    await secondClick(button('Stop'))
-    expect(calls.stopChatAsk).toHaveBeenCalledTimes(1)
-
-    await act(async () => useStore.getState().upsertRun(ask('failed', other, { endedAt: Date.now() })))
-    await secondClick(button('Retry'))
-    expect(calls.retryChatAsk).not.toHaveBeenCalled()
-    await press(button('Retry'))
-    expect(calls.retryChatAsk).toHaveBeenCalledWith(other)
   })
 
   it('reads the reviews a full room left out', async () => {

@@ -2,7 +2,7 @@
 
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
-the Ask panel or the task cards.
+the Ask panel or the cards above the bar.
 Status: current (the Ask panel; separate mode runs the agent), updated 2026-12-22
 
 ## The model
@@ -177,6 +177,35 @@ an amber dot when a run waits on a person; the bar's "…" menu opens it too, fo
   conversation.
 - Once its work is over, a run's time is the one between its start and its end, in the list and on its
   page: the list has no events to take the waits out of it.
+
+### The cards above the bar
+
+While Ask is closed a run has a card above the bar, whoever asked for it and whichever agent works it
+(`src/components/editor/RunCardStack.tsx`). Which runs have one, in what order and for how long is in
+`src/lib/runCards.ts`.
+
+| State          | The card says                                                        | Its action               | It goes                      |
+| -------------- | -------------------------------------------------------------------- | ------------------------ | ---------------------------- |
+| `queued`       | `Diazo · next in line`, or whom it waits for                         | Cancel                   | when an agent takes it       |
+| `running`      | `Diazo · step 3 of 5 · 0:42`, `working` when the agent said no steps | Stop                     | when it ends                 |
+| `needs_input`  | `Diazo · asked 1m ago`, `Diazo · proposed a plan · 1m ago`           | Answer; Review on a plan | once answered                |
+| `needs_review` | `Claude Code · 2m ago`                                               | Review                   | once decided on, or put away |
+| `done`         | `Diazo · kept · 1:12`                                                | none                     | after 8 s                    |
+| `failed`       | `Codex · lost its session · 3:02`                                    | Retry                    | once retried, or put away    |
+| `stopped`      | `Claude Code · stopped by Alex · 0:20`                               | Open                     | after 8 s                    |
+
+- **Two at most**, then "n more", which opens Runs. First what waits on a person: the questions and
+  plans, the oldest on top, the newest reviews, the last failure. Then what has just ended, what
+  works and the queue. Older failures close the stack, so that they hide no work.
+- **The eight seconds** hold while the pointer or the keyboard is on the cards, and while nobody looks
+  at the page. Nothing trades places under a pointer about to press.
+- **No card for the past.** What had ended before the page opened stays in Runs. A review that was put
+  away has a card again once its run moves.
+- **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
+- **The words** name the agent, then where it stands, then the time. On a narrow card the time goes
+  first, and whole. An outside agent on work of its own puts what it is on (`set_status`) in the title.
+- **While the properties are open** the stack is one line: the first run and how many more.
+- **Someone who cannot edit** reads the same cards without what they may not do.
 
 ### On a frame
 
@@ -697,6 +726,6 @@ No row of `agent_jobs` stays for good:
 - A finished step shows the time it took, not what it found ("14 layers", "6 colours · 1 font"): no
   event says it.
 - An outside agent has no way to ask: it finishes its card, or fails it with the reason.
-- `set_status` task lines and the auto task still work as before, beside the runs. Only the cards
-  above the bar read them: Runs shows the `external` run.
+- `set_status` task lines and the auto task are still written as before, beside the runs. No list
+  shows them any more: the line an outside agent is on is the title of its card.
 - Who stopped a run is on its page and not on its row after a reload: the list does not carry it.

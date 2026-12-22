@@ -24,7 +24,7 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { EditorBar } from '../components/editor/EditorBar'
-import { AgentTaskStack } from '../components/editor/AgentTaskStack'
+import { RunCardStack } from '../components/editor/RunCardStack'
 import { AskSheet } from '../components/editor/AskSheet'
 import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
@@ -107,7 +107,7 @@ import { usePanelLayout } from '../lib/panelLayout'
 /* The Abyss shell's geometry, in px from the window's edges (docs/design/abyss.md).
    The canvas takes the whole window; over it float two glass islands at the
    top (the canvas and its page on the left, presence and Share on the right),
-   the bar at the bottom centre (with the agent's task cards or the Ask sheet just
+   the bar at the bottom centre (with the agents' run cards or the Ask sheet just
    above it), and two summoned panels: Layers on the left when someone opens
    it, the Inspector on the right while a frame is selected. --chrome-left /
    --chrome-right mark where the open canvas begins and ends, for the find
@@ -633,7 +633,7 @@ export function CanvasPage({
     setAskOpen(true)
   }
 
-  /* Ask on one conversation, or on one run: what a task card opens */
+  /* Ask on one conversation, or on one run: what a run's card opens */
   function openThread(threadId: string) {
     openAskThread(canvasId, threadId)
     openAskView('ask')
@@ -776,7 +776,7 @@ export function CanvasPage({
   const panelElement = elementPanelOpen && selectedElement?.frameId === selectedFrame?.id ? selectedElement : null
   /* docked panels: the stage sits between the columns, under a solid top line */
   const docked = usePanelLayout() === 'docked' && !isMobile
-  /* the Ask sheet and the task cards share the room above the bar; review
+  /* the Ask sheet and the run cards share the room above the bar; review
      mode keeps it for its own line */
   const askShown = askOpen && !guest && !isMobile
   /* Ask has the floor while it is open: what is selected goes in its field,
@@ -932,8 +932,6 @@ export function CanvasPage({
       />
     )
   }
-
-  const tasksShown = !askShown && !guest && tool !== 'mark'
 
   return (
     /* --app-inset is 0 normally; the impersonation shell raises it so this
@@ -1097,7 +1095,7 @@ export function CanvasPage({
               }
             />
           )}
-          {/* the bar, and what rises from it: the agent's task cards, a review
+          {/* the bar, and what rises from it: the agents' run cards, a review
               draft's chip, the note of a canvas one can only look at, or the
               Ask sheet */}
           <div
@@ -1114,8 +1112,11 @@ export function CanvasPage({
               />
             )}
             {!askShown && <ReviewDraftChip />}
-            {tasksShown && (
-              <AgentTaskStack
+            {!guest && (
+              <RunCardStack
+                key={canvasId}
+                canvasId={canvasId}
+                hidden={askOpen || tool === 'mark'}
                 folded={!isMobile && propertiesShown}
                 onShowAll={() => openAskView('runs')}
                 onOpenThread={openThread}

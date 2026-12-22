@@ -106,9 +106,18 @@ export function frameWords(run: Run, names: FrameNames, t: Translate): string {
   return left.map((id) => names.get(id)).join(', ')
 }
 
+/** Why it failed, for a line that already names its agent and has no room for
+ *  advice: "Diazo hit a snag before finishing. Retry when you are ready." is
+ *  "hit a snag" there. The run itself says the whole of it. */
+function whyFailed({ state, agent, error }: Run): string | undefined {
+  if (state !== 'failed' || !error) return undefined
+  const [first = ''] = error.trim().split(/(?: before finishing)?\.(?:\s|$)/, 1)
+  return first.startsWith(`${agent} `) ? first.slice(agent.length + 1) : first
+}
+
 /** The line under a row's title; a failed run says why. */
 export function aboutWords(run: Run, names: FrameNames, reader: Reader, t: Translate): string {
-  return join([agentWords(run, reader, t), frameWords(run, names, t), run.state === 'failed' ? run.error : undefined])
+  return join([agentWords(run, reader, t), frameWords(run, names, t), whyFailed(run)])
 }
 
 /** The move that brought the run where it is, when it is the one held. */
@@ -160,15 +169,54 @@ export function runSince(run: Run, told?: RunTold): number {
   return lastMove(run, told)?.at ?? run.startedAt ?? run.createdAt
 }
 
+/** How long ago, to the minute: the one number that runs is an agent's time at work. */
+const since = (at: number, now: number, t: Translate) => (now - at < 60_000 ? t('common.justNow') : timeAgo(at, now))
+
 /** A row's second line: "3m ago · 0:48", the time so far while it works, or a
  *  queued run's place. */
 export function whenWords(run: ListedRun, told: RunTold | undefined, now: number, t: Translate): string {
-  if (run.state === 'queued') return placeWords(run, t) || timeAgo(run.createdAt, now)
+  if (run.state === 'queued') return placeWords(run, t) || since(run.createdAt, now, t)
   const lasted = runLasted(run, told, now)
   return join([
-    run.state === 'running' && lasted !== undefined ? undefined : timeAgo(runSince(run, told), now),
+    run.state === 'running' && lasted !== undefined ? undefined : since(runSince(run, told), now, t),
     lasted === undefined ? undefined : formatClock(lasted),
   ])
+}
+
+/** A card's second line, above the bar: who is on it, then what matters of
+ *  where it stands. "Diazo · step 3 of 5", "Codex · lost its session", "Claude
+ *  Code" alone beside its Review. */
+export function cardWords(
+  run: ListedRun,
+  told: RunTold | undefined,
+  { canEdit }: Reader,
+  now: number,
+  t: Translate,
+): string {
+  const on = stepOn(run)
+  const by = lastMove(run, told)?.payload.by
+  const says: Record<RunState, string | undefined> = {
+    queued: placeWords(run, t) || t('runs.cardQueued'),
+    running: on ? t('runs.cardStep', { ...on }) : t('runs.cardWorking'),
+    needs_input: told?.plan ? t('runs.cardPlanned') : t('runs.cardAsked', { time: since(runSince(run, told), now, t) }),
+    /* who may decide reads it on the button */
+    needs_review: canEdit ? undefined : t('runs.cardReady'),
+    done: outcomeWords(run, t) || t('runs.cardDone'),
+    failed: whyFailed(run) || t('runs.cardFailed'),
+    stopped: by ? t('runs.cardStoppedBy', { name: by }) : t('runs.cardStopped'),
+  }
+  /* one left for an outside agent names it in what it waits for */
+  const agent = run.state === 'queued' && run.route ? undefined : (runAgent(run) ?? t('runs.outsideAgent'))
+  return join([agent, says[run.state]])
+}
+
+/** The time that ends the line: how long the work took, or since when it waits
+ *  on somebody. Apart from the words, because it gives way first. */
+export function cardTime(run: Run, told: RunTold | undefined, now: number, t: Translate): string {
+  if (run.state === 'queued' || (run.state === 'needs_input' && !told?.plan)) return ''
+  if (run.state === 'needs_input' || run.state === 'needs_review') return since(runSince(run, told), now, t)
+  const lasted = runLasted(run, told, now)
+  return lasted === undefined ? '' : formatClock(lasted)
 }
 
 /** What the run cost, to the cent when that says it all: "$0.38", "$0.042". */

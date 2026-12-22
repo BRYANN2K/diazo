@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Run, RunEvent } from '../../shared/runs'
+import type { ChatMessage } from '../../shared/types'
 import { authClient } from './auth'
+import { waitsOnPlan } from './runThread'
 import { toldBy, type FrameNames, type Reader, type RunTold } from './runWords'
 import { canEditOpenCanvas, useStore } from './store'
 
@@ -22,23 +24,34 @@ export function useFrameNames(): FrameNames {
 const sameTold = (a: RunTold, b: RunTold) =>
   a.moved === b.moved && a.plan === b.plan && a.time?.spent === b.time?.spent && a.time?.since === b.time?.since
 
+const NO_EVENTS: readonly RunEvent[] = []
+
+interface TellerSource {
+  runs: readonly Run[]
+  runEvents: Readonly<Record<string, readonly RunEvent[]>>
+  chat: readonly ChatMessage[]
+}
+
 /** Reads the events of the runs it is given, each list once, and keeps what it
- *  said of a run for as long as it still holds. */
+ *  said of a run for as long as it still holds. A page that has just opened
+ *  holds no event yet: a plan that waits is then known by the conversation. */
 function teller() {
-  const held = new Map<string, { run: Run; events: readonly RunEvent[]; told: RunTold }>()
-  return ({ runs, runEvents }: { runs: readonly Run[]; runEvents: Readonly<Record<string, readonly RunEvent[]>> }) => {
+  const held = new Map<string, { run: Run; events: readonly RunEvent[]; planned: boolean; told: RunTold }>()
+  return ({ runs, runEvents, chat }: TellerSource) => {
     const all: Record<string, RunTold> = {}
     for (const run of runs) {
-      const events = runEvents[run.id]
+      const planned = run.state === 'needs_input' && waitsOnPlan(chat, run)
+      const events = runEvents[run.id] ?? (planned ? NO_EVENTS : undefined)
       if (!events) continue
       const was = held.get(run.id)
-      if (was?.run === run && was.events === events) {
+      if (was?.run === run && was.events === events && was.planned === planned) {
         all[run.id] = was.told
         continue
       }
-      const told = toldBy(run, events)
+      const now = toldBy(run, events)
+      const told = planned ? { ...now, plan: true } : now
       all[run.id] = was && sameTold(was.told, told) ? was.told : told
-      held.set(run.id, { run, events, told: all[run.id]! })
+      held.set(run.id, { run, events, planned, told: all[run.id]! })
     }
     return all
   }

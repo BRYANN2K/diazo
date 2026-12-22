@@ -262,7 +262,7 @@
   --text-micro--line-height: 1.4;
   --text-caption: 11px;
   --text-caption--line-height: 1.45;
-  /* the editor chrome's meta line (a task card's agent and time, a frame's
+  /* the editor chrome's meta line (a run card's agent and time, a frame's
      name over the canvas, the zoom): one step over the caption, Geist sans */
   --text-meta: 12px;
   --text-meta--line-height: 1.4;
