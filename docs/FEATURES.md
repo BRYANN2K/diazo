@@ -38,7 +38,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
   info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
-  into Ask, the sheet that rises from the bar. Agent tasks are glass cards above the bar (two, then
+  into Ask, the sheet that rises from the bar. Agents' runs are glass cards above the bar (two, then
   "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as glass
   islands. Frame names carry a status dot, with their tags on hover; the zoom level is a small glass
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
@@ -278,6 +278,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   scroll. A run opens in the list's place: its model, time, tokens, cost (editors only) and effort,
   a timeline in plain words that leads to each frame, the question to answer or the frames to keep or
   revert, and Stop, Cancel, Retry or Open. See [runs.md, Runs in Ask](runs.md#runs-in-ask).
+- **Run cards** — the same runs above the bar while Ask is closed, one card each: queued, working with
+  its step and its time, a question, a plan, frames to review, done, failed and why, stopped and by
+  whom, with the one action that fits. What waits on a person comes first; two show, then "n more",
+  which opens Runs. A finished one leaves after 8 seconds, a failed one stays until it is retried or
+  put away. See [runs.md, The cards above the bar](runs.md#the-cards-above-the-bar).
 - **Leave a card for an outside agent** — a waiting card can be for anyone (the default) or left
   for an outside agent, any or one by name: the resident never takes it, it spends no resident
   task, `list_queued_cards` shows it first to the agent it names and `claim_card` refuses it to the

@@ -113,6 +113,9 @@ Code: `RunProgress`, `set_steps`. Avoid: phase, stage.
 **Run.** One request to an agent, from the moment it is asked to the moment it settles, with its state, its events and what it cost. **Runs** is the view of Ask that lists them. Each execution also leaves a line in the usage ledger (`agent_runs`).
 Code: `runs`, `run_events`. Avoid: job, recent task.
 
+**Run card.** A run above the bar, on one card with the one action that fits its state. Two show, then "n more". Not a **task**, which is what was asked for, nor a **plan card**.
+Code: `RunCardStack`, `RunCards`. Avoid: task card.
+
 **Favourite.** A model a person starred. It leads their model menu in every browser, and stays there, dimmed, when its connection is gone.
 Code: `FavoriteModel`, `agent_preferences`.
 
