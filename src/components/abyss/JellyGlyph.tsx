@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import { AsciiJellyfish } from './AsciiJellyfish'
+import type { JellyPaletteName } from './jellyField'
 
 export type JellyGlyphSize = 18 | 20 | 24 | 32 | 44
 
@@ -10,6 +11,8 @@ export interface JellyGlyphProps {
   /** what assistive tech reads, e.g. "Diazo is working"; without it the
    *  glyph is decorative and the text beside it carries the state */
   label?: string
+  /** force a palette, for a tile that keeps its colours in both themes */
+  palette?: JellyPaletteName
   className?: string
 }
 
@@ -19,7 +22,7 @@ export interface JellyGlyphProps {
  * card, the agent's cursor, its avatar), never as decoration. Under reduced
  * motion it is a still frame.
  */
-export function JellyGlyph({ size = 24, label, className }: JellyGlyphProps) {
+export function JellyGlyph({ size = 24, label, palette, className }: JellyGlyphProps) {
   return (
     <span
       role={label ? 'img' : undefined}
@@ -32,7 +35,7 @@ export function JellyGlyph({ size = 24, label, className }: JellyGlyphProps) {
       )}
       style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}
     >
-      <AsciiJellyfish variant="mini" />
+      <AsciiJellyfish variant="mini" palette={palette} />
     </span>
   )
 }

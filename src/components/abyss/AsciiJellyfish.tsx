@@ -3,6 +3,7 @@ import { useReducedMotion } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import {
   createJellyClock,
+  createJellyTurns,
   JellyField,
   jellyOptions,
   pickPalette,
@@ -17,7 +18,9 @@ import { useDocumentDark } from './useDocumentDark'
 
 export interface AsciiJellyfishProps {
   /** `hero`: a background field of jellies rising slowly (Sign in, Home).
-   *  `mini`: one jelly of dots pulsing in place (an avatar, an indicator). */
+   *  `mini`: one jelly of dots pulsing in place (an avatar, an indicator).
+   *  `sketch`: two small jellies over the sketch of a frame an agent is about
+   *  to fill; of all of them on the page, only the first on screen moves. */
   variant?: JellyVariant
   /** hero: how many jellies share the field (5) */
   count?: number
@@ -39,6 +42,11 @@ export interface AsciiJellyfishProps {
   palette?: JellyPaletteName
   /** hold one still frame, as under reduced motion */
   still?: boolean
+  /** the field's own size, for a canvas inside something scaled: the field
+   *  keeps this size whatever the canvas measures on screen */
+  box?: { width: number; height: number }
+  /** with `box`: how many screen pixels one of its pixels takes */
+  scale?: number
   className?: string
 }
 
@@ -51,6 +59,9 @@ function clock(): JellyClock {
   })
   return sharedClock
 }
+
+/* One moving sketch at a time, whatever number of agents is at work. */
+const sketchTurns = createJellyTurns()
 
 function makeLayer(width: number, height: number): JellyLayer | null {
   const canvas = document.createElement('canvas')
@@ -82,14 +93,26 @@ export function AsciiJellyfish({
   jellies,
   palette,
   still = false,
+  box,
+  scale = 1,
   className,
 }: AsciiJellyfishProps) {
   const ref = useRef<HTMLCanvasElement>(null)
+  /* what the effect below reads when it fits the canvas, and that fit: a new
+     scale redraws the field sharper, it does not start another one */
+  const scaleNow = useRef(scale)
+  const refit = useRef<(() => void) | null>(null)
   const dark = useDocumentDark()
   const reducedMotion = useReducedMotion()
   const paletteName = pickPalette({ dark, palette })
   const avoidKey = JSON.stringify(avoid ?? [])
   const jelliesKey = JSON.stringify(jellies ?? [])
+  const { width: boxWidth, height: boxHeight } = box ?? {}
+
+  useEffect(() => {
+    scaleNow.current = scale
+    refit.current?.()
+  }, [scale])
 
   useEffect(() => {
     const canvas = ref.current
@@ -105,15 +128,16 @@ export function AsciiJellyfish({
 
     const draw = () => field?.render(ctx)
     const fit = () => {
-      const box = canvas.getBoundingClientRect()
-      if (box.width < 1 || box.height < 1) return
+      const boxed = boxWidth !== undefined && boxHeight !== undefined
+      const area = boxed ? { width: boxWidth, height: boxHeight } : canvas.getBoundingClientRect()
+      if (area.width < 1 || area.height < 1) return
       /* the mini jelly is drawn to its box, so a new width is a new jelly */
-      if (!field || (variant === 'mini' && Math.round(box.width) !== fieldWidth)) {
-        fieldWidth = Math.round(box.width)
+      if (!field || (variant === 'mini' && Math.round(area.width) !== fieldWidth)) {
+        fieldWidth = Math.round(area.width)
         const options = jellyOptions({
           variant,
           palette: paletteName,
-          width: box.width,
+          width: area.width,
           count,
           density,
           size,
@@ -124,7 +148,8 @@ export function AsciiJellyfish({
         })
         field = new JellyField(options, makeLayer)
       }
-      field.resize(box.width, box.height, window.devicePixelRatio || 1)
+      const pixelRatio = window.devicePixelRatio || 1
+      field.resize(area.width, area.height, boxed ? pixelRatio * scaleNow.current : pixelRatio)
       const bitmap = field.bitmap
       if (canvas.width !== bitmap.width) canvas.width = bitmap.width
       if (canvas.height !== bitmap.height) canvas.height = bitmap.height
@@ -132,7 +157,9 @@ export function AsciiJellyfish({
     }
     const sync = () => {
       const held = reducedMotion || still
-      const run = !!field && shouldAnimate({ reducedMotion: held, hidden: document.hidden, onScreen })
+      const able = !!field && shouldAnimate({ reducedMotion: held, hidden: document.hidden, onScreen })
+      if (!able) sketchTurns.leave(sync)
+      const run = able && (variant !== 'sketch' || sketchTurns.ask(sync))
       canvas.dataset.jellyState = run ? 'running' : held ? 'still' : 'paused'
       if (run && !unsubscribe)
         unsubscribe = clock().subscribe((dt) => {
@@ -147,6 +174,7 @@ export function AsciiJellyfish({
 
     fit()
     sync()
+    refit.current = fit
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => (fit(), sync())) : null
     resize?.observe(canvas)
     const visible =
@@ -164,12 +192,28 @@ export function AsciiJellyfish({
     })
     return () => {
       alive = false
+      refit.current = null
+      sketchTurns.leave(sync)
       unsubscribe?.()
       resize?.disconnect()
       visible?.disconnect()
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [variant, count, density, size, violet, seed, avoidKey, jelliesKey, paletteName, reducedMotion, still])
+  }, [
+    variant,
+    count,
+    density,
+    size,
+    violet,
+    seed,
+    avoidKey,
+    jelliesKey,
+    paletteName,
+    reducedMotion,
+    still,
+    boxWidth,
+    boxHeight,
+  ])
 
   return (
     <canvas

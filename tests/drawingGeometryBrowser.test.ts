@@ -243,13 +243,17 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const maxError = await page.evaluate(async () => {
       const world = document.querySelector<HTMLElement>('.world')!
       const stage = world.parentElement!.getBoundingClientRect()
-      const cursor = () => document.querySelector('path[d^="M1 1 L16"]')!.closest('div')!
+      /* the tip of the arrow is what points: 5 into the 24 units of its drawing */
+      const tip = () => {
+        const arrow = document.querySelector('[data-cursor="person"] svg')!.getBoundingClientRect()
+        return arrow.left + (arrow.width * 5) / 24
+      }
       let worst = 0
       let sampling = true
       const tick = () => {
         if (!sampling) return
         const vp = window.drawingHarness.camera()
-        worst = Math.max(worst, Math.abs(cursor().getBoundingClientRect().left - stage.left - (vp.x + 200 * vp.zoom)))
+        worst = Math.max(worst, Math.abs(tip() - stage.left - (vp.x + 200 * vp.zoom)))
         requestAnimationFrame(tick)
       }
       tick()

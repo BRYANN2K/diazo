@@ -506,6 +506,15 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
+- A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
+  out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
+  only when its own note changes. The ring, the glow and the sketch of a frame being drawn sit in
+  elements of their own over it (`FrameDraft`), and the placeholder of an agent with no frame yet
+  uses the same ones (`GhostFrames`). The sketch's jellyfish are the `sketch` variant of
+  `AsciiJellyfish`: a field of 360 px or so scaled with its frame, whose bitmap follows the zoom by
+  powers of two, and one of them moves at a time. Tests: `frameRuns.test.ts`,
+  `frameRunLabelBrowser.test.ts` (the real server), `frameRunLabelZoomBrowser.test.ts` (every width,
+  and 300 frames), `frameDraftBrowser.test.ts` (the look, zoom by zoom).
 - Asks (`shared/askContext.ts`, `server/askContext.ts`, `server/askImages.ts`,
   `server/designWork.ts`, `server/runSteps.ts`, migration 0090: `chat_messages.context` and
   `design`, `runs.thread_id` and `progress`): an ask carries what the person pointed at, and

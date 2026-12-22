@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { AgentTask, ElementComment, Frame } from '../../shared/types'
+import type { ElementComment, Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isLayerLocked, standaloneSelector } from '../lib/layerEdits'
@@ -25,6 +25,7 @@ export function hasExecutableContent(html: string): boolean {
 }
 import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, counterZoom } from '../lib/layoutZoom'
 import { type FrameLod } from '../lib/frameLod'
+import { frameNote } from '../lib/frameRuns'
 import { FrameImage } from './FrameImage'
 import { recordCreates, recordUpdate, recordUpdates, trackSave } from '../lib/history'
 import {
@@ -49,6 +50,7 @@ import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
 import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
 import { FrameLintBadge } from './FrameLintBadge'
+import { DRAFTING_TITLE, FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
 import { scheduleFrameLint } from '../lib/frameLint'
 import { FrameChecksBadge } from './FrameChecksBadge'
 import { scheduleFrameChecks } from '../lib/frameChecks'
@@ -160,13 +162,6 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
-/** The step a running task of the agent is at, as "3/5"; empty without steps. */
-function taskStepOf(tasks: readonly AgentTask[], agentName: string): string {
-  const task = tasks.find((t) => t.agentName === agentName && !t.endedAt && !t.failedAt)
-  const total = task?.pipeline?.length ?? 0
-  if (!task || total < 2) return ''
-  return `${Math.min(total, (task.stage ?? 0) + 1)}/${total}`
-}
 const EDITOR_CHIP =
   'inline-flex items-center gap-1 rounded-full px-[7px] py-0.5 text-[10px] font-bold text-white animate-[chip-in_0.25s_ease] @max-[180px]/title:px-[4px] @max-[180px]/title:py-[3px]'
 /* a frame narrower on screen than a chip's words keeps only its icon, so
@@ -344,14 +339,17 @@ export const FrameView = memo(function FrameView({
   const select = useStore((s) => s.select)
   const flash = useStore((s) => s.flashes[frame.id])
   const stream = useStore((s) => s.streams[frame.id])
-  /* "3/5" while the drafting agent runs a task with steps */
-  const draftStep = useStore((s) => (stream ? taskStepOf(s.tasks, stream.name) : ''))
+  /* the agent the frame's label names, and whether it is drawing it now */
+  const labelAgent = useStore((s) => frameNote(s, frame.id)?.agent)
+  const drafting = useStore((s) => frameNote(s, frame.id)?.kind === 'drafting')
   /* select the stable presences map, derive in render — a selector that
      builds a fresh array re-renders every frame on EVERY store update
      (zustand compares by identity), which defeats the memo above */
   const presences = useStore((s) => s.presences)
   const me = getIdentity().clientId
-  const editors = Object.values(presences).filter((p) => p.activeFrameId === frame.id && p.clientId !== me)
+  const editors = Object.values(presences).filter(
+    (p) => p.activeFrameId === frame.id && p.clientId !== me && !(p.kind === 'agent' && p.name === labelAgent),
+  )
   const [dragging, setDragging] = useState(false)
   /* a pasted image being resized: the picture as each move leaves it, drawn
      by a plain <img> over the frame while its document is hidden, so the
@@ -1985,13 +1983,7 @@ export const FrameView = memo(function FrameView({
           /* the Stage reads this: a press on a locked frame is a press on the canvas */
           data-frame-locked={frame.locked ? '' : undefined}
           data-selected={selected ? '' : undefined}
-          className={cn(
-            'group absolute',
-            /* an agent writing into the frame: a 1px orange beam travels round
-               its edge over a faint orange ring (frozen under reduced motion) */
-            stream &&
-              "agent-beam before:z-[3] after:pointer-events-none after:absolute after:-inset-px after:z-[3] after:border after:border-agent/35 after:content-['']",
-          )}
+          className="group absolute"
           style={
             {
               left: frame.x,
@@ -2080,7 +2072,10 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
+              className={cn(
+                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
+                drafting && DRAFTING_TITLE,
+              )}
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2125,21 +2120,15 @@ export const FrameView = memo(function FrameView({
                 </Tooltip>
               )}
               {isLive && <LiveFrameBadge frame={frame} />}
-              {/* the name and its status dot; the agent drafting the frame turns
-                  the dot to life and says so after the name */}
-              <FrameStatusDot frame={frame} drafting={!!stream} />
-              <span data-frame-name="" className="min-w-0 overflow-hidden text-ellipsis">
+              {/* the name and its status dot, then what an agent is doing with the frame */}
+              <FrameStatusDot frame={frame} drafting={drafting} />
+              <span
+                data-frame-name=""
+                className={cn('min-w-0 overflow-hidden text-ellipsis', labelAgent && LABELLED_NAME)}
+              >
                 {frame.name}
               </span>
-              {stream && (
-                <span
-                  data-frame-drafting=""
-                  className="shrink-0 text-meta text-life tabular-nums @max-[180px]/title:hidden"
-                  title={t('stage.isDesigning', { name: stream.name })}
-                >
-                  {draftStep ? `${t('editor.frameDrafting')} · ${draftStep}` : t('editor.frameDrafting')}
-                </span>
-              )}
+              <FrameRunLabel frameId={frame.id} />
               {/* the status tag, lint and checks wait for a pointer, a
                   selection or review mode, so the canvas reads as names */}
               <span
@@ -2154,10 +2143,9 @@ export const FrameView = memo(function FrameView({
                 <FrameLintBadge frame={frame} />
                 <FrameChecksBadge frame={frame} />
               </span>
-              <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
-                {editors
-                  .filter((p) => p.name !== stream?.name)
-                  .map((p) => (
+              {editors.length > 0 && (
+                <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
+                  {editors.map((p) => (
                     <span
                       key={p.clientId}
                       /* an agent wears life, whatever colour its presence was given, as its cursor does */
@@ -2173,7 +2161,8 @@ export const FrameView = memo(function FrameView({
                       <span className={EDITOR_CHIP_TEXT}>{p.name}</span>
                     </span>
                   ))}
-              </span>
+                </span>
+              )}
             </div>
           )}
 
@@ -2375,6 +2364,8 @@ export const FrameView = memo(function FrameView({
             but not under a file drag, whose drop belongs to the canvas */}
             {(!editing || panMode || fileDragging || !editsText) && <div className="absolute inset-0" />}
           </div>
+          {/* over the surface, at its place in the stack */}
+          <FrameDraft frame={frame} style={{ zIndex: selected ? stack : undefined }} />
           {/* everything drawn over the frame rather than in it: selection ring,
               element outlines, grips, comments and the element toolbar. While
               the frame is selected the layer stacks above every frame, so a

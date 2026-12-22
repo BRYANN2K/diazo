@@ -16,7 +16,7 @@ export const GLYPH_RAMP = ['.', ':', '-', '~', '+', '=', 'c', 'o', 'x', '*', '%'
 export const JELLY_FPS = 30
 
 export type JellyPaletteName = 'dark' | 'light'
-export type JellyVariant = 'hero' | 'mini'
+export type JellyVariant = 'hero' | 'mini' | 'sketch'
 
 export interface JellyPalette {
   /** the dot grid behind the field */
@@ -167,6 +167,8 @@ export interface JellyOptions {
   jellies: readonly JellySpec[] | null
   /** seconds the field is advanced before its first frame */
   t0: number
+  /** the most bitmap pixels a field pixel is drawn with, on each side */
+  sharpest: number
 }
 
 export interface JellyOptionsInput {
@@ -208,10 +210,26 @@ const HERO: Omit<JellyOptions, 'palette'> = {
   avoid: [],
   jellies: null,
   t0: 9,
+  sharpest: 2,
+}
+
+/** The two small jellies over the sketch of a frame an agent is about to fill,
+ *  on a field of 360 pixels or so that is scaled with its frame. */
+const SKETCH: Omit<JellyOptions, 'palette'> = {
+  ...HERO,
+  cell: [5, 8],
+  count: 2,
+  size: 34,
+  speed: 1.6,
+  seed: 21,
+  snow: 0,
+  grid: false,
+  sharpest: 4,
 }
 
 /** The full options of a field from what a caller sets. */
 export function jellyOptions(input: JellyOptionsInput): JellyOptions {
+  if (input.variant === 'sketch') return { ...SKETCH, palette: input.palette, seed: input.seed ?? SKETCH.seed }
   const seed = input.seed ?? HERO.seed
   if (input.variant === 'mini') {
     const side = Math.max(1.4, input.width / 22)
@@ -366,7 +384,7 @@ export class JellyField {
   resize(width: number, height: number, dpr: number): boolean {
     const W = Math.max(1, Math.round(width))
     const H = Math.max(1, Math.round(height))
-    const scale = Math.min(Math.max(dpr, 1), 2)
+    const scale = Math.min(Math.max(dpr, 1), this.options.sharpest)
     if (this.jellies && W === this.W && H === this.H && scale === this.dpr) return false
     this.W = W
     this.H = H
@@ -811,6 +829,30 @@ export function createJellyClock(host: JellyClockHost, fps = JELLY_FPS): JellyCl
     },
     get size() {
       return subscribers.size
+    },
+  }
+}
+
+/** Lets one of several fields move at a time: the first to ask, until it
+ *  leaves; then the next one is told it may. */
+export interface JellyTurns {
+  /** Ask for the turn; true while it is `field`'s. */
+  ask(field: () => void): boolean
+  leave(field: () => void): void
+}
+
+export function createJellyTurns(): JellyTurns {
+  const waiting = new Set<() => void>()
+  const first = () => waiting.values().next().value
+  return {
+    ask(field) {
+      waiting.add(field)
+      return first() === field
+    },
+    leave(field) {
+      const had = first() === field
+      waiting.delete(field)
+      if (had) first()?.()
     },
   }
 }

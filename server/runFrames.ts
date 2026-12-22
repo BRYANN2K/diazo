@@ -4,8 +4,8 @@ import { db } from './db/index.ts'
 import { runFrames as table } from './db/schema.ts'
 import { store } from './store.ts'
 import * as runs from './runs.ts'
-import type { Frame } from '../shared/types.ts'
-import { FRAME_REVIEWS, isWorkOver, type FrameReview } from '../shared/runs.ts'
+import type { Frame, ServerMessage } from '../shared/types.ts'
+import { FRAME_REVIEWS, isWorkOver, type FrameReview, type PendingFrames, type RunFrame } from '../shared/runs.ts'
 
 /**
  * The frames each run created or changed, and what a person decided about
@@ -180,16 +180,50 @@ const held = new Map<string, Records>()
 /** execution id -> the runs its writes belong to */
 const bound = new Map<string, readonly string[]>()
 
+type Broadcast = (canvasId: string, msg: ServerMessage) => void
+
+let broadcast: Broadcast = () => {}
+
+export function wireRunFrames(b: Broadcast) {
+  broadcast = b
+}
+
+const changeOf = (record: RunFrameRecord): RunFrame['change'] => (record.created ? 'created' : 'changed')
+
+/** The room marks a frame while a run's work on it waits for a decision. */
+function tellRoom(record: RunFrameRecord, change: RunFrame['change'] | null) {
+  broadcast(record.canvasId, { type: 'run:frame', runId: record.runId, frameId: record.frameId, change })
+}
+
+/** What a room's `init` says of it: every frame still to decide on, of the
+ *  canvas's runs held here. */
+export function pendingFrames(canvasId: string): PendingFrames {
+  const pending: PendingFrames = {}
+  for (const [runId, records] of held) {
+    for (const record of records.values()) {
+      if (record.canvasId !== canvasId || !isUndecided(record)) continue
+      ;(pending[runId] ??= {})[record.frameId] = changeOf(record)
+    }
+  }
+  return pending
+}
+
 function put(record: RunFrameRecord) {
   const records = held.get(record.runId) ?? new Map<string, RunFrameRecord>()
+  const before = records.get(record.frameId)?.decision
   held.set(record.runId, records.set(record.frameId, record))
+  if (before !== record.decision) tellRoom(record, record.decision === 'pending' ? changeOf(record) : null)
   enqueue(record.runId, [record.frameId], () => runFrameDeps.save(record))
 }
 
 function drop(runId: string, frameIds: readonly string[]) {
   if (!frameIds.length) return
   const records = held.get(runId)
-  for (const frameId of frameIds) records?.delete(frameId)
+  for (const frameId of frameIds) {
+    const record = records?.get(frameId)
+    if (record?.decision === 'pending') tellRoom(record, null)
+    records?.delete(frameId)
+  }
   enqueue(runId, frameIds, () => runFrameDeps.remove(runId, frameIds))
 }
 
