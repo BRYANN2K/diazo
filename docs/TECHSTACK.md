@@ -266,7 +266,7 @@ Status: current, updated 2026-12-22
   slots and holds Start back (`duelRepeats`). Start needs two filled slots ("Start duel · 2
   models"). `duelGroups` groups the choices by connection, drops a `default` meta-entry (not a
   model to compare) and keeps a configured model the menu does not list. Entry labels use
-  `knownModelName` ("Claude Plan · Opus 5.5", "ChatGPT · GPT-6.1 Sol"), and the comparison card
+  `knownModelName` ("Claude · Opus 5.5", "ChatGPT · GPT-6.1 Sol"), and the comparison card
   names each entry's effort. OpenAI names are written one way by `openaiModelName`
   (`shared/modelMenu.ts`) in every catalog. Tests: `duelDialog.test.tsx`, `duel.test.ts`,
   `claudeModels.test.ts`, `modelNames.test.ts`. `pickModel(payerId, pick)` honours it for that run when the named connection is on, a

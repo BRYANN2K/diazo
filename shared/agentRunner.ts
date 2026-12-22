@@ -45,7 +45,7 @@ export const RUNNER_PROVIDERS: readonly (LocalRunnerProvider | AccountKindName)[
 ]
 
 export const RUNNER_NAMES: Record<LocalRunnerProvider | AccountKindName, string> = {
-  'claude-local': 'Claude Plan',
+  'claude-local': 'Claude',
   'devin-local': ACP_AGENT_NAMES.devin,
   'grok-local': ACP_AGENT_NAMES.grok,
   ...ACCOUNT_KIND_LABELS,
@@ -146,7 +146,7 @@ export interface RunnerOption {
 /** One connection the composer may send a task to, as the server lists it. */
 export interface AgentRunner {
   provider: RunnerProvider
-  /** 'Claude Plan', 'ChatGPT', 'OpenAI'… */
+  /** its provider's own name: 'Claude', 'ChatGPT', 'OpenAI'… */
   name: string
   email?: string
   /** a desktop connection: whether the desktop that runs it is polling right now */

@@ -42,6 +42,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   "Latest Opus" any more. When a list cannot be read, the menu says why instead of showing an old
   one. Seeing Claude's models by version needs the next desktop app. OpenRouter, DeepSeek and Kimi
   still show a list written with each release.
+- In that menu every provider has its logo and its own name: Claude, Devin, ChatGPT. "Claude Plan" is
+  now Claude and "Devin (desktop)" is Devin, in Settings and on a run as well.
 - A new connection starts on the newest model of its kind that your account has. What you picked or
   starred before keeps working, under its real name.
 - One control now picks the model and its effort, in Ask and on Home. Its menu opens on the models you

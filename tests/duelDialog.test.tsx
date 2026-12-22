@@ -20,7 +20,7 @@ import { useRunnerPick } from '../src/lib/runnerPick'
 const PLAN_MODELS = claudeMenu(claudeCatalog(CLAUDE_CODE_LISTED))
 const plan = {
   provider: 'claude-local' as const,
-  name: 'Claude Plan',
+  name: 'Claude',
   online: true,
   model: 'claude-sonnet-5-6',
   models: PLAN_MODELS,
@@ -128,13 +128,13 @@ const render = async (brief = 'A pricing hero', handlers: { onClose?: () => void
 describe('duelGroups', () => {
   it('groups the models by connection and offers every model Claude Code lists', () => {
     const groups = duelGroups(runners)
-    expect(groups.map((g) => g.runner.name)).toEqual(['Claude Plan', 'ChatGPT', 'Claude API', 'My Gateway'])
+    expect(groups.map((g) => g.runner.name)).toEqual(['Claude', 'ChatGPT', 'Claude API', 'My Gateway'])
     const planIds = groups[0]!.choices.map((c) => c.model.id)
     expect(planIds).toEqual(PLAN_MODELS.map((m) => m.id))
     expect(planIds).toEqual(
       expect.arrayContaining(['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-4-5-20251001']),
     )
-    expect(groups[0]!.choices[0]).toMatchObject({ label: 'Claude Plan · Opus 5.6' })
+    expect(groups[0]!.choices[0]).toMatchObject({ label: 'Claude · Opus 5.6' })
     /* "Claude Code default" is whatever the CLI is set to, not a contestant */
     const unset = { ...plan, model: 'default' }
     expect(duelChoices({ runners: [unset] }).some((c) => c.model.id === 'default')).toBe(false)
@@ -177,7 +177,7 @@ describe('the duel dialog', () => {
   it('opens the composer’s menu in each slot, its models in the menu’s place', async () => {
     await render()
     await click(slot(1))
-    expect(providers()).toEqual([`Claude Plan${PLAN_MODELS.length}`, 'ChatGPT3', 'Claude API2', 'My Gateway1'])
+    expect(providers()).toEqual([`Claude${PLAN_MODELS.length}`, 'ChatGPT3', 'Claude API2', 'My Gateway1'])
     /* the duel has one effort, outside the menu */
     expect(menu()!.querySelector('input[type="range"]')).toBeNull()
     await click(menu()!.querySelector<HTMLElement>('[data-provider="chatgpt"] button'))
@@ -204,7 +204,7 @@ describe('the duel dialog', () => {
     mocks.runners.mockResolvedValue({ ...runners, runners: [{ ...plan, online: false }, chatgpt] })
     await render()
     await click(slot(2))
-    expect(providers()).toEqual(['Claude PlanNot running', 'ChatGPT3'])
+    expect(providers()).toEqual(['ClaudeNot running', 'ChatGPT3'])
     await click(menu()!.querySelector<HTMLElement>('[data-provider="claude-local"] button'))
     expect(menu()!.textContent).toContain('Desktop app not running')
   })

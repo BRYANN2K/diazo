@@ -21,7 +21,7 @@ import {
   type ClaudeEffort,
   type ClaudeModel,
 } from '../../shared/localAgent'
-import { modelOption } from '../../shared/agentRunner'
+import { modelOption, RUNNER_NAMES } from '../../shared/agentRunner'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { Button } from './ui/button'
 import { AvailableRow, ConnectionRow, ModelSelect } from './ConnectionTable'
@@ -68,7 +68,7 @@ function DesktopOnlyClaudeRow({ active }: { active: boolean }) {
   return (
     <AvailableRow
       mark={<AppIcon brand="claude-code" />}
-      name={t('models.claudePlan')}
+      name={RUNNER_NAMES['claude-local']}
       sub={active ? t('models.waitingDesktop') : t('models.desktopOnly')}
       action={
         <a
@@ -338,7 +338,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
     return (
       <AvailableRow
         mark={<AppIcon brand="claude-code" />}
-        name={t('models.claudePlan')}
+        name={RUNNER_NAMES['claude-local']}
         sub={t('models.claudePlanShort')}
         action={
           /* a shell without the CLI bridge can only point at an update, in the panel */
@@ -364,7 +364,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
     <>
       <ConnectionRow
         mark={<AppIcon brand="claude-code" />}
-        name={t('models.claudePlan')}
+        name={RUNNER_NAMES['claude-local']}
         sub={
           native?.plan
             ? `${t('models.thisMac')} · ${native.plan.charAt(0).toUpperCase()}${native.plan.slice(1)}`
@@ -376,7 +376,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
         model={
           <ModelSelect
             provider="claude-local"
-            name={t('models.claudePlan')}
+            name={RUNNER_NAMES['claude-local']}
             models={models}
             model={selectedModel}
             onModel={(model) => void choose({ model })}

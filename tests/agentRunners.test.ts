@@ -76,7 +76,7 @@ describe('listRunners', () => {
     expect(listed.default).toBe('claude-local')
     expect(listed.runners.map((r) => r.provider)).toEqual(['claude-local', 'chatgpt', 'anthropic-key'])
     const [plan, gpt, claude] = listed.runners
-    expect(plan).toMatchObject({ name: 'Claude Plan', online: false, model: 'opus', effort: 'high' })
+    expect(plan).toMatchObject({ name: 'Claude', online: false, model: 'opus', effort: 'high' })
     expect(plan?.models.map((m) => m.id)).toContain('sonnet')
     expect(plan?.efforts?.map((e) => e.id)).toContain('max')
     expect(gpt).toMatchObject({ name: 'ChatGPT', email: 'alice@example.com', model: 'gpt-5.6-sol', effort: 'low' })

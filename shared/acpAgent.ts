@@ -27,8 +27,8 @@ export const ACP_RUNNER_PROVIDERS: readonly AcpRunnerProvider[] = ACP_AGENTS.map
 
 /** What the composer, Settings and the meter call each one. */
 export const ACP_AGENT_NAMES: Record<AcpAgent, string> = {
-  devin: 'Devin (desktop)',
-  grok: 'Grok (desktop)',
+  devin: 'Devin',
+  grok: 'Grok',
 }
 
 /** What the person runs in a terminal to sign the CLI in; the shell says the same. */

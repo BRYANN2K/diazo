@@ -116,7 +116,6 @@ export const models: Catalog['models'] = {
   cliSourceChosen: 'escolhido por você',
   cliSourceShell: 'o que o seu terminal executa',
   cliSourceFound: 'a instalação mais recente encontrada',
-  claudePlan: 'Plano Claude',
   waitingDesktop: 'Aguardando um desktop conectado.',
   claudeEffortLowBlurb: 'O mais rápido — bom para edições pequenas e mecânicas',
   claudeEffortMediumBlurb: 'Um bom ajuste do dia a dia para trabalho de design',

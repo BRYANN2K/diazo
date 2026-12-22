@@ -405,7 +405,7 @@ from the very next task: the free tier is a trial that gets people here, not a b
 first, and connecting stops costing the server anything from that moment. The connection is
 account-level, so it lives at **/settings** (Home → Settings); the free-tier wall links there rather
 than carrying its own copy, and "Connect an AI agent" on a canvas stays about MCP clients only. A
-user can connect eight kinds of account; the Gemini cloud pilot and Claude Plan appear only where
+user can connect eight kinds of account; the Gemini cloud pilot and Claude appear only where
 the operator or the desktop app provides them:
 
 - **ChatGPT subscription** — OAuth against `auth.openai.com`, then inference through the Codex
@@ -432,7 +432,7 @@ the operator or the desktop app provides them:
   isolated worker using Google sign-in. Disabled by default; see the
   [pilot setup and verification guide](gemini-cloud-pilot.md).
 - **Claude API key** — pay-as-you-go on the user's own Anthropic account.
-- **Claude Plan (desktop app)** — the Doop desktop app runs the Doop Agent through the user's own
+- **Claude (desktop app)** — the Doop desktop app runs the Doop Agent through the user's own
   local Claude Code login (`claude -p`), with a per-run scoped MCP token. Once switched on it takes
   precedence over connected accounts while the app is online. Setup: [`desktop/README.md`](../desktop/README.md#local-claude-cli).
 

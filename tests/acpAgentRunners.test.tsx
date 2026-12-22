@@ -31,7 +31,7 @@ const DEVIN_LISTED = [
 ]
 const grok: AgentRunner = {
   provider: 'grok-local',
-  name: 'Grok (desktop)',
+  name: 'Grok',
   online: true,
   model: 'grok-4.7',
   effort: 'high',
@@ -39,7 +39,7 @@ const grok: AgentRunner = {
 }
 const devin: AgentRunner = {
   provider: 'devin-local',
-  name: 'Devin (desktop)',
+  name: 'Devin',
   online: true,
   model: 'swe-2',
   ...acpMenu('devin', DEVIN_LISTED),
@@ -78,8 +78,8 @@ describe('the desktop agents in the composer and the duel', () => {
     act(() => chip().click())
     await settle()
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Grok (desktop)')
-    expect(text).toContain('Devin (desktop)')
+    expect(text).toContain('Grok')
+    expect(text).toContain('Devin')
     act(() => document.querySelector<HTMLElement>('[data-provider="devin-local"] button')!.click())
     await settle()
     expect(document.querySelector('[data-model-list]')!.textContent).toContain('SWE-2 Flash')
@@ -94,7 +94,7 @@ describe('the desktop agents in the composer and the duel', () => {
     expect(keys).toContain('devin-local|swe-2')
     expect(keys).not.toContain('grok-local|default')
     expect(keys).not.toContain('devin-local|default')
-    expect(choices.map((c) => c.label)).toContain('Grok (desktop) · Grok 4.7')
+    expect(choices.map((c) => c.label)).toContain('Grok · Grok 4.7')
   })
 })
 

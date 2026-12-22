@@ -318,10 +318,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   agent key.
 - **Model menu** — one quiet word in the foot of Ask's field and of Home's composer, "GPT-6.3 Astra ·
   Medium": what the next ask runs on. Its menu opens above the field, on the person's favourite models
-  (one click picks, a click on the star adds or removes), then on every connection. A connection
-  opens beside it on its newest models, with what each is for ("complex work", "quick edits"); the
-  rest is under "More models (N)", and a long list has a search field that
-  takes what is typed anywhere in it. Under them, one effort slider over the levels the model has,
+  (one click picks, a click on the star adds or removes), then on every connection, each with its
+  logo and its own name. A connection opens beside it on its newest models, with what each is for
+  ("complex work", "quick edits"); the rest is under "More models (N)", and a long list has a search
+  field that takes what is typed anywhere in it. Under them, one effort slider over the levels the model has,
   Compare two models on a canvas, and Model settings. On a phone it is a sheet. Favourites and the
   last pick follow the person from one browser to the next. The models are the ones the connection has
   today, by name and version: asked of the provider with the person's own key, or of Claude Code,
@@ -335,8 +335,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   Each designs into its own sibling frame. A comparison card
   shows each render with its cost, time, effort and lint score, and the one you keep is saved as
   a canvas decision while the others are archived (hidden, not deleted).
-- **Devin and Grok on the desktop (ACP)** — Settings → Diazo Agent lists **Devin (desktop)** and
-  **Grok (desktop)** when the desktop app can run them: the shell starts the CLI already installed
+- **Devin and Grok on the desktop (ACP)** — Settings → Diazo Agent lists **Devin** and
+  **Grok** when the desktop app can run them: the shell starts the CLI already installed
   and signed in on the computer (`devin acp`, `grok agent stdio`) and drives it over the Agent
   Client Protocol, with the run's Diazo MCP server, the way the Claude Plan runs Claude Code. Each
   is a connection of its own, in the model menu and the model duel, with its models (what

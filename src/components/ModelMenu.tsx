@@ -43,6 +43,7 @@ import {
   ROW,
   rowsOf,
 } from './ModelRows'
+import { ProviderMark } from './ProviderMark'
 import { ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Pressable } from './ui/pressable'
@@ -382,7 +383,7 @@ function Favorites({
             key={favoriteKey(favorite)}
             name={favoriteName(favorite, runner)}
             {...(usable
-              ? { meta: connection }
+              ? { meta: connection, mark: <ProviderMark provider={provider} size={14} className="flex-none" /> }
               : {
                   problem: t(runner ? 'modelMenu.notOffered' : 'modelMenu.notConnected', { provider: connection }),
                 })}
@@ -473,10 +474,15 @@ function Providers({
               event.preventDefault()
               onOpen(provider)
             }}
-            className={cn(MAIN, 'pl-8.25 pointer-coarse:pl-10')}
+            className={MAIN}
           >
-            <span title={name} className="min-w-0 flex-1 truncate">
-              {name}
+            <span className="flex min-w-0 flex-1 items-center">
+              <span className={cn(GLYPH, 'text-ink')}>
+                <ProviderMark provider={provider} />
+              </span>
+              <span title={name} className="min-w-0 truncate">
+                {name}
+              </span>
             </span>
             <span className={cn(META, 'flex-none', offline ? 'text-caution-ink' : QUIET)}>
               {offline ? t('modelMenu.offline') : count}
@@ -652,11 +658,14 @@ function ProviderModels({
             <span className={GLYPH}>
               <ChevronLeftIcon size={14} />
             </span>
+            <ProviderMark provider={provider} className="mr-2 flex-none" />
             <span className="min-w-0 truncate font-medium">{runner.name}</span>
           </Pressable>
         </div>
       ) : (
-        <MenuCaption>{runner.name}</MenuCaption>
+        <MenuCaption mark={<ProviderMark provider={provider} size={14} className="flex-none" />}>
+          {runner.name}
+        </MenuCaption>
       )}
       {runner.online === false && (
         <p className="m-0 px-2.5 pb-1.5 text-meta text-caution-ink">{t('panels.modelOffline')}</p>

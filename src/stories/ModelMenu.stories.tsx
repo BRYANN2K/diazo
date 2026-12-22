@@ -32,7 +32,7 @@ const RUNNERS: AgentRunner[] = [
   },
   {
     provider: 'claude-local',
-    name: 'Claude Plan',
+    name: 'Claude',
     online: false,
     model: 'opus',
     models: [

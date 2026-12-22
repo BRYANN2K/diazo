@@ -225,7 +225,7 @@ file the person did not pick.
 
 ## Local Claude CLI
 
-Settings → Doop Agent includes **Claude Plan** in shells built with the
+Settings → Doop Agent includes **Claude** in shells built with the
 local-runner capability. Install the native `claude` executable, sign in through
 `claude auth login` (or the row's **Sign in** button), then choose **Use instead**.
 No Claude Agent SDK is installed or used. The shell invokes `claude -p` directly
@@ -284,7 +284,7 @@ policy; an existing CLI login is not a promise of unlimited usage.
 
 ## Local ACP agents (Devin, Grok)
 
-Settings → Doop Agent lists **Devin (desktop)** and **Grok (desktop)** in shells that advertise
+Settings → Doop Agent lists **Devin** and **Grok** in shells that advertise
 `__DOOP_ACP_AGENTS__`. Install the CLI and sign it in from a terminal (`devin auth login`,
 `grok login`; the row's **Sign in** runs the same), then **Connect**. The first connection
 shows a native consent dialog per agent; the accounts allowed on this device are kept in

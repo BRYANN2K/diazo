@@ -111,7 +111,6 @@ export const models = {
   cliSourceChosen: 'chosen by you',
   cliSourceShell: 'the one your terminal runs',
   cliSourceFound: 'the newest install found',
-  claudePlan: 'Claude Plan',
   waitingDesktop: 'Waiting for a connected desktop.',
   claudeEffortLowBlurb: 'Fastest — fine for small, mechanical edits',
   claudeEffortMediumBlurb: 'A good everyday setting for design work',

@@ -210,8 +210,8 @@ describe('the ACP model menus', () => {
     for (const bad of ['', '-m', '--model', 'Grok', 'a b', 'x;y', 'a/b']) expect(isAcpModel(bad)).toBe(false)
   })
   it('names the runner kinds and keeps them apart from model accounts', () => {
-    expect(RUNNER_NAMES['devin-local']).toBe('Devin (desktop)')
-    expect(RUNNER_NAMES['grok-local']).toBe('Grok (desktop)')
+    expect(RUNNER_NAMES['devin-local']).toBe('Devin')
+    expect(RUNNER_NAMES['grok-local']).toBe('Grok')
     expect(isRunnerProvider('devin-local') && isRunnerProvider('grok-local')).toBe(true)
     expect(isLocalRunner('grok-local') && isLocalRunner('claude-local') && !isLocalRunner('chatgpt')).toBe(true)
     expect(parseRunnerPick({ provider: 'grok-local', model: 'grok-4.7', effort: 'high' })).toEqual({
@@ -307,7 +307,7 @@ describe('routing to a desktop agent', () => {
     mocks.acp.mockResolvedValue(prefs(off, { enabled: true, model: 'grok-4.6' }))
     mocks.online.mockReturnValue(true)
     const model = await pickModel('alice', { provider: 'grok-local', model: 'grok-4.7', effort: 'xhigh' })
-    expect(model).toMatchObject({ provider: 'grok-local', label: 'Grok (desktop) (grok-4.7, xhigh effort)' })
+    expect(model).toMatchObject({ provider: 'grok-local', label: 'Grok (grok-4.7, xhigh effort)' })
     void model?.runHarness?.(req)
     expect(mocks.start).toHaveBeenCalledWith('alice', { agent: 'grok', model: 'grok-4.7', effort: 'xhigh' }, req)
     expect(mocks.online).toHaveBeenCalledWith('alice', expect.any(Number), 'grok')
@@ -322,7 +322,7 @@ describe('routing to a desktop agent', () => {
     expect(mocks.start).toHaveBeenCalledWith('alice', { agent: 'devin', model: 'swe-2-max' }, req)
     /* no pick: the stored model and effort */
     const fallback = await pickModel('alice')
-    expect(fallback?.label).toBe('Devin (desktop) (swe-2-medium)')
+    expect(fallback?.label).toBe('Devin (swe-2-medium)')
   })
   it('waits for the desktop rather than moving the work, and ignores a pick of an agent that is off', async () => {
     mocks.plan.mockResolvedValue(off)
@@ -346,7 +346,7 @@ describe('listRunners with desktop agents', () => {
     expect(listed.default).toBe('devin-local')
     expect(listed.runners.map((r) => r.provider)).toEqual(['devin-local'])
     const [devin] = listed.runners
-    expect(devin).toMatchObject({ name: 'Devin (desktop)', online: true, model: 'swe-2', effort: 'high' })
+    expect(devin).toMatchObject({ name: 'Devin', online: true, model: 'swe-2', effort: 'high' })
     expect(devin?.models.map((m) => m.name)).toEqual([
       'Adaptive',
       'SWE-2',

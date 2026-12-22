@@ -6,7 +6,7 @@ const runners: AgentRunners = {
   runners: [
     {
       provider: 'claude-local',
-      name: 'Claude Plan',
+      name: 'Claude',
       online: true,
       model: 'sonnet',
       /* the connection's own effort never decides for a card */

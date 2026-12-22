@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act, type ComponentProps } from 'react'
+import { act, type ComponentProps, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentRunners, RunnerPick } from '../shared/agentRunner.ts'
 import type { FavoriteView } from '../shared/modelPreferences.ts'
@@ -26,6 +27,8 @@ vi.mock('../src/lib/api', () => ({
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: mocks.capture } }))
 vi.mock('../src/App', () => ({ navigate: mocks.navigate }))
 import { ModelPicker } from '../src/components/ModelPicker'
+import { BrandMark } from '../src/components/ui/brand-mark'
+import { ServerIcon } from '../src/components/ui/icons'
 import { currentRunnerPick, useRunnerPick } from '../src/lib/runnerPick'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -34,7 +37,7 @@ const opusStar: FavoriteView = {
   provider: 'claude-local',
   model: 'opus',
   name: 'Opus',
-  connection: 'Claude Plan',
+  connection: 'Claude',
   available: true,
 }
 const goneStar: FavoriteView = {
@@ -48,7 +51,7 @@ const both: AgentRunners = {
   runners: [
     {
       provider: 'claude-local',
-      name: 'Claude Plan',
+      name: 'Claude',
       online: true,
       model: 'sonnet',
       models: [
@@ -287,13 +290,41 @@ describe('favourites', () => {
 })
 
 describe('providers', () => {
+  it('shows each one with its logo and its own name, wherever the menu names it', async () => {
+    /* the shapes of a drawing: what tells one logo from another */
+    const shapes = (svg: Element | null | undefined) =>
+      [...(svg?.querySelectorAll('*') ?? [])].map((shape) => shape.getAttribute('d') ?? shape.tagName)
+    const drawn = (mark: ReactElement) => {
+      const box = document.createElement('div')
+      box.innerHTML = renderToStaticMarkup(mark)
+      return shapes(box.querySelector('svg'))
+    }
+    const logo = (el: Element | null | undefined) => shapes(el?.querySelector('svg'))
+    const claude = drawn(<BrandMark brand="claude" />)
+    const gateway: AgentRunners['runners'][number] = {
+      provider: 'custom:gateway1',
+      name: 'My Gateway',
+      model: 'house',
+      models: [{ id: 'house', name: 'House', blurb: '' }],
+    }
+    await render({ ...both, runners: [...both.runners, gateway], favorites: [opusStar] })
+    await click(chip())
+    expect(logo(provider('claude-local'))).toEqual(claude)
+    expect(logo(provider('chatgpt'))).toEqual(drawn(<BrandMark brand="openai" />))
+    expect(logo(provider('custom:gateway1'))).toEqual(drawn(<ServerIcon />))
+    expect(main(rowIn(group('Favourites'), 'Opus'))!.textContent).toBe('OpusClaude')
+    expect(logo(main(rowIn(group('Favourites'), 'Opus')))).toEqual(claude)
+    await click(provider('claude-local'))
+    expect(logo(list())).toEqual(claude)
+  })
+
   it('shows each connection with its count, one that is offline in words', async () => {
     await render({ ...both, runners: [{ ...both.runners[0]!, online: false }, both.runners[1]!] })
     await click(chip())
     expect(provider('chatgpt')!.textContent).toBe('ChatGPT3')
     expect(provider('chatgpt')!.getAttribute('aria-label')).toBe('ChatGPT, 3 models')
-    expect(provider('claude-local')!.textContent).toBe('Claude PlanNot running')
-    expect(provider('claude-local')!.getAttribute('aria-label')).toBe('Claude Plan, 2 models. Desktop app not running')
+    expect(provider('claude-local')!.textContent).toBe('ClaudeNot running')
+    expect(provider('claude-local')!.getAttribute('aria-label')).toBe('Claude, 2 models. Desktop app not running')
     expect(menu()!.textContent).not.toContain('alice@example.com')
     /* its models can be picked all the same: the ask waits for the app */
     await click(provider('claude-local'))
