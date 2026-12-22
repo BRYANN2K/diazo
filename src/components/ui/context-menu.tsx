@@ -24,7 +24,8 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
         data-slot="context-menu-content"
         collisionPadding={8}
         className={cn(
-          'z-[70] min-w-[190px] rounded-menu glass-strong p-1.5',
+          /* the width of a dropdown's `md`: every menu of the editor is one column */
+          'z-[70] w-[min(220px,calc(100vw-24px))] rounded-menu glass-strong p-1.5',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}
@@ -45,8 +46,9 @@ function ContextMenuItem({
       className={cn(
         menuItemVariants({ tone }),
         /* Radix drives hover AND keyboard focus through data-highlighted, so
-           the two states cannot drift apart */
-        'cursor-pointer outline-none data-[highlighted]:bg-fill-2 data-[disabled]:pointer-events-none data-[disabled]:text-ink-faint',
+           the two states cannot drift apart. A sentence wraps: the menu does
+           not grow for it */
+        'cursor-pointer whitespace-normal outline-none data-[highlighted]:bg-fill-2 data-[disabled]:pointer-events-none data-[disabled]:text-ink-faint',
         tone === 'danger' && 'data-[highlighted]:bg-accent-ink/10',
         className,
       )}

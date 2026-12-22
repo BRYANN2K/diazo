@@ -64,7 +64,6 @@ export function ElementContextMenu({ frame, selector, hit, onRename }: ElementMe
   return (
     <>
       <ContextMenuContent
-        className="w-[min(230px,calc(100vw-24px))]"
         onCloseAutoFocus={(event) => {
           // The export dialog owns focus once the menu closes.
           if (exporting) return event.preventDefault()

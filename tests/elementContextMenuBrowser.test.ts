@@ -245,6 +245,41 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('id="text"')
   })
 
+  it.each(['en', 'pt-BR'])('gives both menus one width that cuts no label, in %s', async (locale) => {
+    await page.evaluate((locale) => localStorage.setItem('doop-locale', locale), locale)
+    await page.reload()
+    await page.waitForFunction(() => !!window.contextMenuHarness)
+    /* read once at the load: the tests after this one share the storage */
+    await page.evaluate(() => localStorage.removeItem('doop-locale'))
+    await page.evaluate((frame) => {
+      const others = ['g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'].map((id) => ({ ...frame, id, x: 2000 }))
+      window.contextMenuHarness.seed([frame, ...others])
+    }, saved)
+    /* the menu's real width, and the labels its rows had to cut */
+    const measure = () =>
+      page.$eval('[role="menu"]', (menu) => ({
+        width: (menu as HTMLElement).offsetWidth,
+        cut: [...menu.querySelectorAll<HTMLElement>('[role="menuitem"] > span:not([aria-hidden])')]
+          .filter((label) => label.scrollWidth > label.clientWidth)
+          .map((label) => label.textContent),
+      }))
+    await page.click('[data-frame-title]', { button: 'right' })
+    await page.waitForSelector('[role="menu"]')
+    expect(await measure()).toEqual({ width: 220, cut: [] })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
+    /* a group of twelve: the longest labels the frame menu writes */
+    await page.evaluate(() => window.contextMenuHarness.selectMany(['f', ...'ghijklmnopq']))
+    await page.click('[data-frame-title]', { button: 'right' })
+    await page.waitForSelector('[role="menu"]')
+    expect(await measure()).toEqual({ width: 220, cut: [] })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
+    await rightClick('#text')
+    await page.waitForFunction(() => document.querySelectorAll('[role="menuitem"]').length > 10)
+    expect(await measure()).toEqual({ width: 220, cut: [] })
+  })
+
   it('shares hide, unlock, and link actions with the layer panel', async () => {
     await rightClick('#locked')
     const remove = await rowNamed('Delete element')
