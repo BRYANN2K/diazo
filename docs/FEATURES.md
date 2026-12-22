@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-21
+Status: current, updated 2026-12-22
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -164,13 +164,14 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   frame's own size reports layout problems with the element and a short message: content past the
   frame's right or bottom edge (`FC-OFF-FRAME`), text cut off by an ellipsis or its box (`FC-CLIP`)
   and text or controls overlapping by more than 4px (`FC-OVERLAP`).
-- **Send to Orca** (desktop app) — a ready-for-dev frame can be sent to an Orca worktree on
-  this Mac or a paired environment (the `vps` target): the desktop app creates the worktree
-  and starts a coding agent in it after a native confirmation, and the canvas watches the
-  task's live state until the PR. The agent reads its brief — the frame's PNG export, the
-  canvas's design tokens and code links — over MCP (`get_handoff`) and reports with
-  `update_dev_task`; nothing writes into the worktree and no absolute path
-  ever reaches the server ([docs/orca.md](orca.md)).
+- **Send to Orca** (not usable yet) — the server and the desktop app each have their part of
+  sending a ready-for-dev frame to an Orca worktree, on this Mac or a paired environment (the
+  `vps` target). The editor has no button for it yet, and the web app does not pass the job to the
+  desktop app. The server builds the brief, keeps the task and broadcasts its state; the desktop
+  app creates the worktree and starts a coding agent in it after a native confirmation. The agent
+  reads its brief — the frame's PNG export, the canvas's design tokens and code links — over MCP
+  (`get_handoff`) and reports with `update_dev_task`; nothing writes into the worktree and no
+  absolute path ever reaches the server ([docs/orca.md](orca.md)).
 - **Zoomed-out frame pictures** — frames too small for live documents show stored previews at
   their on-screen width. Edits keep the previous picture until its replacement loads. Unchanged
   previews survive a server restart, and moving a frame does not render it again. A neutral
