@@ -52,14 +52,18 @@ async function render(kind: 'component' | 'frame', id: string) {
   })
 }
 
+/* the choices open in a popover, which is drawn at the end of the page */
 const button = (label: string) =>
-  [...container.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement
+  [...document.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement
 
 it('shows the target’s mapping as path#export', async () => {
   calls.codeLinks.mockResolvedValue({ links: [LINK] })
   await render('component', 'btn')
   expect(container.textContent).toContain('src/ui/Button.tsx#Button')
-  expect(container.textContent).toContain('Component “Button”')
+  await act(async () => button('Edit').click())
+  const choices = document.querySelector('[data-testid="code-link-choices"]')!
+  expect([...choices.querySelectorAll('input')].map((i) => i.value)).toEqual(['src/ui/Button.tsx', 'Button'])
+  expect(button('Remove')).toBeDefined()
 })
 
 it('suggests from the repo and saves the pick as suggested', async () => {
@@ -73,7 +77,9 @@ it('suggests from the repo and saves the pick as suggested', async () => {
     link: { ...LINK, targetKind: 'frame', targetId: 'f1', path: 'src/pages/Home.tsx', exportName: 'Home' },
   })
   await render('frame', 'f1')
-  expect(container.textContent).toContain('Not mapped to a file yet')
+  expect(container.textContent).toContain('Not linked yet')
+  expect(button('Suggest from repo')).toBeUndefined()
+  await act(async () => button('Link').click())
   await act(async () => button('Suggest from repo').click())
   expect(calls.suggestCodeLinks).toHaveBeenCalledWith('c1', 'frame', 'f1')
   await act(async () => button('Use').click())

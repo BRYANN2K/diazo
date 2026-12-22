@@ -420,7 +420,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per bu
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
   as Approved / Ready for review (`workspaces.frame_statuses`, migration 0084). The Inspector's
-  Development section picks one; the badge above the frame and in Layers shows it. Sending a
+  status chip picks one; the badge above the frame and in Layers shows it. Sending a
   review moves each frame with a fix mark to Changes requested; resolving its last open mark moves
   it to Ready for review; nothing reaches Approved on its own. Agents see the status in
   `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a

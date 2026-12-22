@@ -138,7 +138,6 @@ export const stage: Catalog['stage'] = {
   previouslyApprovedByOn: 'Aprovado anteriormente por {name} em {date}',
   statusSetByOn: 'Definido por {name} em {date}',
   approverVia: '{name} via {agent}',
-  markAsApproved: 'Marcar como aprovado',
   status: 'Status',
   statusNameDraft: 'Rascunho',
   statusNameChanges: 'Alterações solicitadas',
@@ -149,14 +148,6 @@ export const stage: Catalog['stage'] = {
   statusCategoryReview: 'Revisão',
   statusCategoryApproved: 'Aprovado',
   statusCategoryDone: 'Concluído',
-  statusHintDraft:
-    'Ainda em andamento. Uma revisão enviada com marcas de correção move a tela para Alterações solicitadas.',
-  statusHintReview: 'Aguardando uma pessoa olhar. Resolver a última marca de uma tela a traz para cá.',
-  statusHintDone: 'Implementada. Uma mudança no design a devolve para revisão.',
-  approvalReady: 'Os agentes podem ver que esta tela está aprovada para implementação.',
-  approvalChanged: 'Este design mudou depois da aprovação. Revise-o antes de marcá-lo como pronto de novo.',
-  approvalPrompt: 'Aprove esta tela para avisar sua equipe e os agentes que ela está pronta para ser construída.',
-  saving: 'Salvando…',
   approvalWait: 'Aguarde as alterações terminarem de salvar antes de aprovar.',
 
   /* comments */

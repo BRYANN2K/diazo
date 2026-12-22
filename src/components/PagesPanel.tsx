@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { nanoid } from 'nanoid'
 import { canvasPages } from '../../shared/pages'
 import type { CanvasPageInfo } from '../../shared/types'
@@ -6,7 +6,8 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { savePages, duplicatePage, moveFramesToPage } from '../lib/pageEdits'
 import { ApiError } from '../lib/api'
 import { Button } from './ui/button'
-import { PageIcon, PlusIcon } from './ui/icons'
+import { ChevronDownIcon, PageIcon, PlusIcon } from './ui/icons'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { cn } from '../lib/utils'
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from './ui/context-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
@@ -16,12 +17,11 @@ import { SearchField } from './ui/search-field'
 
 /** Past this many pages the list gets a filter and renders only what is in view. */
 const LONG_LIST = 100
-/** A page row's height (h-[27px]). */
-const PAGE_ROW_PX = 27
+/** A page row's height (h-[30px]). */
+const PAGE_ROW_PX = 30
 
-/** The small grey sub-heading over a section of the Layers panel, shared with
- *  its "Layers" row: the two must read as one family (a browser test checks
- *  their typography). */
+/** The small grey sub-heading over a section of the Layers panel: the pages in
+ *  their list, the themes and the tokens under Variables. */
 export const sectionHeading = 'text-[11px] font-normal text-ink-faint'
 const sectionBtn = 'size-5 rounded-[5px] text-ink-faint hover:bg-paper-deep hover:text-ink'
 
@@ -198,6 +198,16 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
     return task
   }
 
+  /* ↑↓ walk the pages in view, as the tree's rows do */
+  function walkPages(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[data-page-id] > button')]
+    const at = buttons.indexOf(e.target as HTMLButtonElement)
+    if (at < 0) return
+    e.preventDefault()
+    buttons[at + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
+  }
+
   const addPage = (
     <Button
       variant="bare"
@@ -224,8 +234,8 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
               data-page-id={page.id}
               onContextMenu={() => useStore.getState().setActivePage(page.id)}
               className={cn(
-                'group relative flex h-[27px] items-center gap-1 rounded-[7px] pr-2.5 text-[12px] text-ink-soft hover:bg-sub',
-                page.id === activePageId && 'bg-paper-deep text-ink hover:bg-paper-deep',
+                'group relative flex h-[30px] items-center gap-1 rounded-row pr-2.5 text-body text-ink-2 hover:bg-fill-2',
+                page.id === activePageId && 'bg-fill-2 text-ink',
                 drag?.id === page.id && 'opacity-40',
               )}
             >
@@ -256,7 +266,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
                     maxLength={100}
                     disabled={busy}
                     onFocus={(e) => e.target.select()}
-                    className="w-full rounded-[6px] bg-fill px-2 py-1 text-[12px] text-ink shadow-field-focus outline-none"
+                    className="w-full rounded-[6px] bg-fill px-2 py-0.5 text-body text-ink shadow-field-focus outline-none"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     onBlur={() => void commitRename(page)}
@@ -269,7 +279,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
                 </form>
               ) : (
                 <button
-                  className={`min-w-0 flex-1 touch-none select-none truncate py-1.5 pl-0.5 text-left text-[12px] ${drag ? 'cursor-grabbing' : 'cursor-grab'} ${page.id === activePageId ? 'font-medium' : ''}`}
+                  className={`min-w-0 flex-1 touch-none select-none truncate py-1 pl-0.5 text-left text-body outline-none focus-visible:underline ${drag ? 'cursor-grabbing' : 'cursor-grab'} ${page.id === activePageId ? 'font-medium' : ''}`}
                   aria-current={page.id === activePageId ? 'page' : undefined}
                   onPointerDown={(e) => {
                     didDrag.current = false
@@ -340,6 +350,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
       <div
         ref={scrollRef}
         data-testid="pages-list"
+        onKeyDown={walkPages}
         className={cn('overflow-y-auto px-2 pb-1', fill ? 'min-h-0 flex-1' : 'max-h-[30vh]')}
       >
         {list}
@@ -367,5 +378,58 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** The foot of the Layers panel: the page on show. It opens the list of pages
+ *  above it, where they are added, renamed, ordered and deleted. The list
+ *  stays open while pages are picked; a click elsewhere or Esc closes it. */
+export function PagesFoot({ inSheet = false }: { inSheet?: boolean }) {
+  const t = useT()
+  const canvas = useStore((s) => s.canvas)
+  const activePageId = useStore((s) => s.activePageId)
+  if (!canvas) return null
+  const pages = canvasPages(canvas)
+  const current = pages.find((page) => page.id === activePageId) ?? pages[0]
+  return (
+    /* a phone's sheet locks the scroll outside itself: a modal popover keeps its own */
+    <Popover modal={inSheet}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="pages-foot"
+          className="mx-2 mt-1 mb-2 flex h-[30px] flex-none items-center gap-2 rounded-[8px] px-2 text-left text-ink-2 outline-none hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-signal data-[state=open]:bg-fill max-md:h-10"
+        >
+          <span className="flex-none font-mono text-micro text-ink-3">{t('panels.pagesTitle')}</span>
+          <span className="ml-auto min-w-0 truncate text-body">{current?.name}</span>
+          <ChevronDownIcon className="size-[13px] flex-none" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        className="flex w-(--radix-popover-trigger-width) flex-col overflow-hidden pb-1"
+        /* the canvas listens on window: ⌫ here must not delete a frame, while
+           ⌘Z still brings a deleted page back */
+        onKeyDown={(e) => {
+          if (!e.metaKey && !e.ctrlKey) e.stopPropagation()
+        }}
+        onOpenAutoFocus={(e) => {
+          const here = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[aria-current="page"]')
+          if (!here) return
+          e.preventDefault()
+          here.focus()
+        }}
+        /* Esc in a name puts the name back; the next one closes the list, and
+           neither drops the canvas's selection */
+        onEscapeKeyDown={(e) => {
+          if (e.target instanceof HTMLElement && e.target.closest('[data-page-id] form')) e.preventDefault()
+          else e.stopPropagation()
+        }}
+      >
+        <PagesPanel />
+      </PopoverContent>
+    </Popover>
   )
 }

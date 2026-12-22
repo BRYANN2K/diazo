@@ -28,6 +28,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Review notes no longer cover the design: in review mode each one sits in the margin beside its
   frame, level with its mark, and the frame's name is followed by its counts (1 fix, 1 keep, 1 idea).
   A selected frame shows its name alone: status, lint and accessibility are in the Inspector.
+- The Layers panel and the frame's Inspector are laid out again, shorter and quieter. The word at
+  the head of Layers opens its menu (Components, Variables, Libraries, New frame, Collapse all),
+  the pages open from its foot, and "/" searches it. The Inspector sets a frame to a desktop,
+  tablet or phone width in one click, shows the design's fill and padding, and keeps exports,
+  History, Rotate and Delete behind "…".
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with

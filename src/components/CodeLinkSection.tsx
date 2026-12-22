@@ -3,16 +3,16 @@ import { codeLinkLabel, type CodeLink, type CodeLinkKind } from '../../shared/co
 import type { CodeSuggestion } from '../../shared/codeSuggest'
 import { api, errorMessage } from '../lib/api'
 import { t as translate, useT } from '../lib/i18n'
-import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
+import { LinkIcon } from './ui/icons'
 import { Input } from './ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-/* The Inspector's "Code" row: where this frame — or the component it is the
-   main of — lives in the linked repo. A suggestion comes from the caller's
-   own linked project (repo_search + repo_list, server-side); saving only
-   stores the mapping, the repo is never written. */
-
-const fillBtn = 'h-7 rounded-row bg-sub px-2 text-label font-normal text-ink hover:bg-paper-deep max-md:min-h-10'
+/* The Inspector's "Code" line: where this frame — or the component it is the
+   main of — lives in the linked repo, and the button that opens the choices
+   (type a file, look for one, remove the link). A suggestion comes from the
+   caller's own linked project (repo_search + repo_list, server-side); saving
+   only stores the mapping, the repo is never written. */
 
 export interface CodeLinkTarget {
   kind: CodeLinkKind
@@ -32,7 +32,7 @@ export function CodeLinkSection({
 }) {
   const t = useT()
   const [link, setLink] = useState<CodeLink | null>(null)
-  const [editing, setEditing] = useState(false)
+  const [open, setOpen] = useState(false)
   const [path, setPath] = useState('')
   const [exportName, setExportName] = useState('')
   const [suggestions, setSuggestions] = useState<CodeSuggestion[] | null>(null)
@@ -61,8 +61,7 @@ export function CodeLinkSection({
     try {
       const res = await api.putCodeLink(canvasId, { targetKind: target.kind, targetId: target.id, ...next })
       setLink(res.link)
-      setEditing(false)
-      setSuggestions(null)
+      setOpen(false)
     } catch (e) {
       setError(errorMessage(e, translate('inspector.codeLinkFailed')))
     } finally {
@@ -75,6 +74,7 @@ export function CodeLinkSection({
     try {
       await api.deleteCodeLink(canvasId, target.kind, target.id)
       setLink(null)
+      setOpen(false)
     } catch (e) {
       setError(errorMessage(e, translate('inspector.codeLinkFailed')))
     } finally {
@@ -96,92 +96,115 @@ export function CodeLinkSection({
     }
   }
 
-  function startEdit() {
-    setPath(link?.path ?? '')
-    setExportName(link?.exportName ?? '')
-    setEditing(true)
+  /* each opening starts from what is saved */
+  function toggle(next: boolean) {
+    if (next) {
+      setPath(link?.path ?? '')
+      setExportName(link?.exportName ?? '')
+      setSuggestions(null)
+      setError(null)
+    }
+    setOpen(next)
   }
 
+  const label = link ? codeLinkLabel(link) : null
+  const file = label ? label.lastIndexOf('/') + 1 : 0
   return (
-    <div className="mt-1.5 flex flex-col gap-1.5" data-testid="code-link">
-      {target.kind === 'component' && target.name && (
-        <span className="text-caption text-ink-faint">{t('inspector.codeLinkComponent', { name: target.name })}</span>
-      )}
-      {!editing && (
-        <p className={cn('m-0 truncate text-label', link ? 'text-ink' : 'text-ink-faint')} title={link?.path}>
-          {link ? codeLinkLabel(link) : t('inspector.codeLinkNone')}
+    <div className="flex min-h-7 items-center gap-2" data-testid="code-link">
+      {label ? (
+        /* the folders give way first: the file is the part that says which */
+        <p className="flex min-w-0 flex-1 font-mono text-micro text-ink" title={label}>
+          <span className="min-w-0 truncate text-ink-3">{label.slice(0, file)}</span>
+          <span className="min-w-0 max-w-full shrink-0 truncate">{label.slice(file)}</span>
         </p>
+      ) : (
+        <p className="min-w-0 flex-1 truncate text-body text-ink-2">{t('inspector.codeLinkNone')}</p>
       )}
-      {editing && (
-        <form
-          className="flex flex-col gap-1.5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (path.trim()) void save({ path, exportName: exportName.trim() || null, source: 'manual' })
-          }}
-        >
-          <Input
-            aria-label={t('inspector.codeLinkPath')}
-            placeholder="src/components/Button.tsx"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-          />
-          <Input
-            aria-label={t('inspector.codeLinkExport')}
-            placeholder="Button"
-            value={exportName}
-            onChange={(e) => setExportName(e.target.value)}
-          />
-          <Button type="submit" variant="bare" className={fillBtn} disabled={busy || !path.trim()}>
-            {t('inspector.codeLinkSave')}
-          </Button>
-        </form>
-      )}
-      {canEdit && !editing && (
-        <div className="grid grid-cols-2 gap-1.5">
-          <Button variant="bare" className={fillBtn} disabled={busy} onClick={startEdit}>
-            {t('inspector.codeLinkEdit')}
-          </Button>
-          {link ? (
-            <Button variant="bare" className={fillBtn} disabled={busy} onClick={() => void remove()}>
-              {t('inspector.codeLinkRemove')}
+      {canEdit && (
+        <Popover open={open} onOpenChange={toggle}>
+          <PopoverTrigger asChild>
+            <Button className="h-7 rounded-pill max-md:h-10">
+              {!label && <LinkIcon className="size-3.5" />}
+              {label ? t('inspector.codeLinkEdit') : t('inspector.codeLinkAdd')}
             </Button>
-          ) : (
-            <Button
-              variant="bare"
-              className={fillBtn}
-              disabled={busy}
-              title={t('inspector.codeLinkSuggestTitle')}
-              onClick={() => void suggest()}
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            className="flex flex-col gap-2 p-3"
+            data-testid="code-link-choices"
+            /* the canvas listens on window: a key pressed on a button here is not a tool */
+            onKeyDown={(e) => e.stopPropagation()}
+            onEscapeKeyDown={(e) => e.stopPropagation()}
+          >
+            {target.kind === 'component' && target.name && (
+              <p className="text-caption text-ink-3">{t('inspector.codeLinkComponent', { name: target.name })}</p>
+            )}
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (path.trim()) void save({ path, exportName: exportName.trim() || null, source: 'manual' })
+              }}
             >
-              {busy ? t('inspector.codeLinkSuggesting') : t('inspector.codeLinkSuggest')}
-            </Button>
-          )}
-        </div>
+              <Input
+                aria-label={t('inspector.codeLinkPath')}
+                placeholder="src/components/Button.tsx"
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+              />
+              <Input
+                aria-label={t('inspector.codeLinkExport')}
+                placeholder="Button"
+                value={exportName}
+                onChange={(e) => setExportName(e.target.value)}
+              />
+              <div className="flex items-center gap-1.5">
+                <Button type="submit" className="rounded-pill" disabled={busy || !path.trim()}>
+                  {t('inspector.codeLinkSave')}
+                </Button>
+                {link ? (
+                  <Button variant="ghost" className="rounded-pill" disabled={busy} onClick={() => void remove()}>
+                    {t('inspector.codeLinkRemove')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    className="rounded-pill"
+                    disabled={busy}
+                    title={t('inspector.codeLinkSuggestTitle')}
+                    onClick={() => void suggest()}
+                  >
+                    {busy ? t('inspector.codeLinkSuggesting') : t('inspector.codeLinkSuggest')}
+                  </Button>
+                )}
+              </div>
+            </form>
+            {suggestions && suggestions.length === 0 && (
+              <p className="text-caption text-ink-3">{t('inspector.codeLinkNoSuggestions', { repo })}</p>
+            )}
+            {suggestions && suggestions.length > 0 && (
+              <ul className="flex list-none flex-col gap-1">
+                {suggestions.map((s) => (
+                  <li key={s.path} className="flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-caption text-ink-2" title={s.path}>
+                      {codeLinkLabel(s)}
+                    </span>
+                    <Button
+                      size="sm"
+                      className="rounded-pill"
+                      disabled={busy}
+                      onClick={() => void save({ path: s.path, exportName: s.exportName, source: 'suggested' })}
+                    >
+                      {t('inspector.codeLinkUse')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {error && <p className="text-caption text-danger">{error}</p>}
+          </PopoverContent>
+        </Popover>
       )}
-      {suggestions && suggestions.length === 0 && (
-        <p className="m-0 text-caption text-ink-faint">{t('inspector.codeLinkNoSuggestions', { repo })}</p>
-      )}
-      {suggestions && suggestions.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {suggestions.map((s) => (
-            <li key={s.path} className="flex items-center gap-1.5">
-              <span className="min-w-0 flex-1 truncate text-caption text-ink-soft" title={s.path}>
-                {codeLinkLabel(s)}
-              </span>
-              <Button
-                variant="bare"
-                className="h-6 rounded-row bg-fill-2 px-2 text-caption font-normal text-ink hover:bg-fill-3"
-                disabled={busy}
-                onClick={() => void save({ path: s.path, exportName: s.exportName, source: 'suggested' })}
-              >
-                {t('inspector.codeLinkUse')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p className="m-0 text-caption text-accent-ink">{error}</p>}
     </div>
   )
 }
