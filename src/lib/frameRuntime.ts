@@ -63,7 +63,76 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var rest = document.adoptedStyleSheets.filter(function (s) { return s !== vOutlineSheet })
     document.adoptedStyleSheets = on ? rest.concat(vOutlineSheet) : rest
   }
+  /* A canvas's size belongs to the script that draws in it. Its width and
+     height attributes are the pixels it holds (to remove or change one wipes
+     the drawing), its inline width and height the box it shows in. The script
+     sets them on the element and the frame's HTML knows nothing of it, so a
+     render must not clear them as it clears our own marks. Kept for each
+     canvas: the sizes the HTML gives (html), what the script made of them
+     (script, filed under the HTML's value so that an undo finds it again),
+     and what a style edit wrote last (edited), which is not the script's. */
+  var canvasSizes = new WeakMap()
+  function readCanvasSize(el) {
+    function css(name) {
+      var priority = el.style.getPropertyPriority(name)
+      return el.style.getPropertyValue(name) + (priority ? ' !' + priority : '')
+    }
+    return {
+      width: el.getAttribute('width'), height: el.getAttribute('height'),
+      cssWidth: css('width'), cssHeight: css('height'),
+    }
+  }
+  function writeCanvasSize(el, part, value) {
+    if (part === 'cssWidth' || part === 'cssHeight') {
+      var css = value.split(' !')
+      el.style.setProperty(part === 'cssWidth' ? 'width' : 'height', css[0], css[1] || '')
+      if (!el.getAttribute('style')) el.removeAttribute('style')
+    } else if (value === null) el.removeAttribute(part)
+    else el.setAttribute(part, value)
+  }
+  /* called before anything writes over the sizes a script may have set, and on
+     a new canvas before any script has seen it */
+  function noteCanvasSize(el) {
+    var live = readCanvasSize(el)
+    var known = canvasSizes.get(el)
+    if (!known) {
+      known = { html: live, script: {}, edited: {} }
+      canvasSizes.set(el, known)
+    }
+    for (var part in live) {
+      if (live[part] === known.edited[part]) continue
+      var under = part + ' ' + known.html[part]
+      if (live[part] === known.html[part]) delete known.script[under]
+      else known.script[under] = live[part]
+    }
+    return known
+  }
+  /* the new HTML's canvas takes the sizes the script set, unless the HTML's own changed */
+  function keepCanvasSize(from, to) {
+    var known = noteCanvasSize(from)
+    known.html = readCanvasSize(to)
+    known.edited = {}
+    for (var part in known.html) {
+      var kept = known.script[part + ' ' + known.html[part]]
+      if (kept !== undefined) writeCanvasSize(to, part, kept)
+    }
+  }
+  /* a document to save has the HTML's sizes and a person's edit of them, never the script's */
+  function dropScriptCanvasSizes(root) {
+    var copies = root.querySelectorAll('canvas')
+    document.querySelectorAll('canvas').forEach(function (el, i) {
+      var known = canvasSizes.get(el)
+      if (!known) return
+      var live = readCanvasSize(el)
+      for (var part in live) {
+        if (live[part] === known.edited[part]) known.html[part] = live[part]
+        else if (live[part] !== known.html[part]) writeCanvasSize(copies[i], part, known.html[part])
+      }
+    })
+  }
+
   function syncAttrs(from, to) {
+    if (from.nodeName === 'CANVAS') keepCanvasSize(from, to)
     for (var i = from.attributes.length - 1; i >= 0; i--) {
       var name = from.attributes[i].name
       if (name === 'data-v-ran') continue
@@ -81,17 +150,25 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return n === 'STYLE' || n === 'TEXTAREA' || n === 'IFRAME' || el.namespaceURI !== 'http://www.w3.org/1999/xhtml'
   }
 
+  /* a node of the new HTML, for the live document */
+  function adopt(t) {
+    var node = document.importNode(t, true)
+    if (node.nodeName === 'CANVAS') noteCanvasSize(node)
+    else if (node.nodeType === 1) node.querySelectorAll('canvas').forEach(noteCanvasSize)
+    return node
+  }
+
   function morphChildren(from, to) {
     var tc = to.childNodes
     for (var i = 0; i < tc.length; i++) {
       var t = tc[i]
       var f = from.childNodes[i]
       if (!f) {
-        from.appendChild(document.importNode(t, true))
+        from.appendChild(adopt(t))
         continue
       }
       if (f.nodeType !== t.nodeType || (f.nodeType === 1 && f.nodeName !== t.nodeName)) {
-        from.replaceChild(document.importNode(t, true), f)
+        from.replaceChild(adopt(t), f)
         continue
       }
       if (t.nodeType === 3 || t.nodeType === 8) {
@@ -323,7 +400,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function serialize() {
-    return '<!doctype html>\\n' + cleanClone(document.documentElement.cloneNode(true)).outerHTML
+    var root = document.documentElement.cloneNode(true)
+    dropScriptCanvasSizes(root)
+    return '<!doctype html>\\n' + cleanClone(root).outerHTML
   }
 
   function rulesText(sheet) {
@@ -1398,6 +1477,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      apply, when el itself is detached (a run in a copied fragment). */
   function patchStyle(el, styles, original, context) {
     var style = el.style
+    var canvas = canvasSizes.has(el) ? noteCanvasSize(el) : null
     for (var k in styles) {
       if (!Object.prototype.hasOwnProperty.call(styles, k)) continue
       if (styles[k] === null || styles[k] === '') style.removeProperty(k)
@@ -1408,6 +1488,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         if (!priority && sheetOutranksInline(context || el, k, value)) priority = 'important'
         style.setProperty(k, value, priority)
       }
+    }
+    if (canvas) {
+      var size = readCanvasSize(el)
+      if ('width' in styles) canvas.edited.cssWidth = size.cssWidth
+      if ('height' in styles) canvas.edited.cssHeight = size.cssHeight
     }
   }
   function previewStyle(el, styles) {
