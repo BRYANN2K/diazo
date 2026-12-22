@@ -1,7 +1,9 @@
 import { nanoid } from 'nanoid'
 import { and, asc, desc, eq, gt, inArray, lt, max, ne, or } from 'drizzle-orm'
+import { loggable, refusal, WriteLost } from './db/failure.ts'
 import { db } from './db/index.ts'
 import { runEvents, runs as runsTable } from './db/schema.ts'
+import { storable } from './storable.ts'
 import type { ServerMessage } from '../shared/types.ts'
 import { readCardRoute, sameRoute, type CardRoute } from '../shared/cardRoute.ts'
 import {
@@ -58,7 +60,7 @@ const SETTLED_KEPT = 300
 export const RUN_PAGE_MAX = 500
 /** The highest `seq` the column holds (an int4): "no upper bound" in a read.
  *  Number.MAX_SAFE_INTEGER would overflow the parameter on Postgres. */
-export const SEQ_MAX = 2_147_483_647
+const SEQ_MAX = 2_147_483_647
 /** How far back boot reloads the runs a person may still act on. */
 const HYDRATE_WINDOW_MS = 14 * 24 * 60 * 60_000
 const HYDRATE_LIMIT = 5_000
@@ -75,6 +77,8 @@ interface Entry {
   writes: Promise<void>
   /** the copy whose row is written; another one in `run` is still on its way */
   saved?: Run
+  /** the events the database refused, for `landed` to write again */
+  refused?: RunEvent[]
 }
 
 const entries = new Map<string, Entry>()
@@ -170,14 +174,14 @@ export const runDeps = {
   newId: () => `run_${nanoid(10)}`,
   saveRun: async (run: Run) => {
     if (!hasDb()) return
-    const row = toRow(run)
+    const row = storable(toRow(run))
     await db.insert(runsTable).values(row).onConflictDoUpdate({ target: runsTable.id, set: row })
   },
   saveEvent: async (event: RunEvent) => {
     if (!hasDb()) return
     await db
       .insert(runEvents)
-      .values({ runId: event.runId, seq: event.seq, at: event.at, type: event.type, payload: event.payload })
+      .values({ runId: event.runId, seq: event.seq, at: event.at, type: event.type, payload: storable(event.payload) })
       .onConflictDoNothing()
   },
   loadRun: async (id: string): Promise<Run | undefined> => {
@@ -273,26 +277,10 @@ export const runDeps = {
   },
 }
 
-/** Told once a run's row or one of its events has landed in the database. */
-type WriteListener = (runId: string) => void
-
-const writeListeners = new Set<WriteListener>()
-
-/** Follow the writes as they land, in order per run: the worker tells the web
- *  process through Postgres (server/runBridge.ts). Returns the unsubscribe. */
-export function onRunWritten(listener: WriteListener): () => void {
-  writeListeners.add(listener)
-  return () => writeListeners.delete(listener)
-}
-
 function enqueue(entry: Entry, write: () => Promise<void>) {
-  const runId = entry.run.id
   entry.writes = entry.writes
     .then(write)
-    .then(() => {
-      for (const listener of writeListeners) listener(runId)
-    })
-    .catch((err: unknown) => console.error('[runs] could not write', err))
+    .catch((err: unknown) => console.error('[runs] could not write', loggable(err)))
 }
 
 function publishRun(entry: Entry) {
@@ -345,7 +333,15 @@ function push(entry: Entry, body: RunEventBody): RunEvent {
   entry.events.push(event)
   if (entry.events.length > EVENTS_KEPT) entry.events.splice(0, entry.events.length - EVENTS_KEPT)
   broadcast(entry.run.canvasId, { type: 'run:event', event })
-  enqueue(entry, () => runDeps.saveEvent(event))
+  enqueue(entry, async () => {
+    try {
+      await runDeps.saveEvent(event)
+    } catch (err) {
+      const refused = (entry.refused ??= [])
+      if (refused.length < EVENTS_KEPT) refused.push(event)
+      throw err
+    }
+  })
   return event
 }
 
@@ -448,7 +444,13 @@ export function moveRun(id: string, to: RunState, options: TransitionOptions = {
   entry.run = moved.run
   publishRun(entry)
   push(entry, moved.event)
-  if (isWorkOver(to)) noteOver(id)
+  announceMove(entry, from, options)
+  return entry.run
+}
+
+function announceMove(entry: Entry, from: RunState, options: TransitionOptions) {
+  const { id, state } = entry.run
+  if (isWorkOver(state)) noteOver(id)
   else {
     const at = settledOrder.indexOf(id)
     if (at >= 0) settledOrder.splice(at, 1)
@@ -460,6 +462,26 @@ export function moveRun(id: string, to: RunState, options: TransitionOptions = {
       console.error('[runs] a move listener failed', err)
     }
   }
+}
+
+/**
+ * A move is a row and an event, and a process may die with only the event
+ * written: the run then stands where its last `state` event says. Its row
+ * follows, and the event is not told again. For a run whose events were all
+ * written once (`landed`), so that the last one is never behind the row.
+ */
+export async function catchUp(id: string): Promise<Run | undefined> {
+  const [last] = await readEventsOfTypes(id, ['state'], { last: 1 })
+  const entry = entries.get(id)
+  if (!entry || last?.type !== 'state') return entry?.run
+  const { to, by, reason, resumed } = last.payload
+  const options = { ...(by ? { by } : {}), ...(reason ? { reason } : {}), ...(resumed ? { resumed } : {}) }
+  const moved = transition(entry.run, to, last.at, options)
+  if (!moved) return entry.run
+  const from = entry.run.state
+  entry.run = moved.run
+  publishRun(entry)
+  announceMove(entry, from, options)
   return entry.run
 }
 
@@ -730,37 +752,39 @@ export async function whenWritten(id: string): Promise<void> {
 }
 
 /**
- * A run another process writes (separate mode, server/runBridge.ts): its row
- * and the events after the ones this process holds, read from the database.
- * Nothing is written back; the room hears them as if they happened here.
- * Events must follow the last one held (seq + 1, + 2…): one that would leave
- * a gap or repeat is skipped, and the caller reads again from `heldSeq`.
+ * Everything this process knows of a run is in the database: what was refused
+ * is written again first. Throws when it is refused again (`refusal`).
  */
-export function mirrorRun(run: Run, events: readonly RunEvent[]) {
-  let entry = entries.get(run.id)
-  if (!entry) {
-    entry = { run, events: [], seq: 0, writes: Promise.resolve() }
-    entries.set(run.id, entry)
-    indexRun(run)
-  }
-  const changed = JSON.stringify(entry.run) !== JSON.stringify(run)
-  entry.run = run
-  entry.saved = run
-  if (changed) broadcast(run.canvasId, { type: 'run', run: { ...run, frameIds: [...run.frameIds] } })
-  for (const event of events) {
-    if (event.runId !== run.id || event.seq !== entry.seq + 1) continue
-    entry.seq = event.seq
-    entry.events.push(event)
-    if (entry.events.length > EVENTS_KEPT) entry.events.splice(0, entry.events.length - EVENTS_KEPT)
-    broadcast(run.canvasId, { type: 'run:event', event })
-  }
-  if (isWorkOver(run.state)) noteOver(run.id)
+export async function landed(id: string): Promise<void> {
+  const entry = entries.get(id)
+  if (!entry) return
+  const written = entry.writes.then(async () => {
+    let lost: WriteLost | undefined
+    while (entry.refused?.[0]) {
+      try {
+        await runDeps.saveEvent(entry.refused[0])
+      } catch (err) {
+        const error = refusal(err)
+        if (!(error instanceof WriteLost)) throw error
+        lost = error
+      }
+      entry.refused.shift()
+    }
+    const { run } = entry
+    if (entry.saved !== run) {
+      await runDeps.saveRun(run).catch((err: unknown) => Promise.reject(refusal(err)))
+      entry.saved = run
+    }
+    if (lost) throw lost
+  })
+  entry.writes = written.catch(() => {})
+  await written
 }
 
 /**
- * Hold a run another process opened, to work it here (a worker took it from
- * the queue): its row and its last seq, read from the database, so the events
- * written here follow the ones already written.
+ * Hold a run this process no longer has in memory, to act on it again: its row
+ * and its last seq, read from the database, so the events written here follow
+ * the ones already written.
  */
 export async function holdRun(id: string): Promise<Run | undefined> {
   const held = entries.get(id)
@@ -771,11 +795,6 @@ export async function holdRun(id: string): Promise<Run | undefined> {
   indexRun(run)
   if (isWorkOver(run.state)) noteOver(id)
   return run
-}
-
-/** The last event seq this process holds for a run (0 when none). */
-export function heldSeq(id: string): number {
-  return entries.get(id)?.seq ?? 0
 }
 
 /** The ids of every run this process holds. */
@@ -827,6 +846,10 @@ export function textStream(targets: () => readonly string[], interval = TEXT_FLU
     flush,
   }
 }
+
+/** A run of comments and feedback. A drift card's is a `review` too, but a card
+ *  stands behind it. */
+export const isReviewRun = (run: Run) => run.kind === 'review' && !run.taskId
 
 /** Every open run this process holds, on any canvas. */
 export function allOpenRuns(): Run[] {

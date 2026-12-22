@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { loggable, refusal } from './db/failure.ts'
 import { db } from './db/index.ts'
 import { runFrames as table } from './db/schema.ts'
 import { store } from './store.ts'
@@ -139,8 +140,30 @@ export const runFrameDeps = {
 /* one chain for every write: they are few, and a read waits for all of them */
 let writes: Promise<void> = Promise.resolve()
 
-function enqueue(write: () => Promise<void>) {
-  writes = writes.then(write).catch((err: unknown) => console.error('[run-frames] could not write', err))
+/** run id -> the frames whose record the database refused */
+const refused = new Map<string, Set<string>>()
+
+function enqueue(runId: string, frameIds: readonly string[], write: () => Promise<void>) {
+  writes = writes.then(write).catch((err: unknown) => {
+    console.error('[run-frames] could not write', loggable(err))
+    refused.set(runId, new Set([...(refused.get(runId) ?? []), ...frameIds]))
+  })
+}
+
+/** The records of these runs are in the database: a refused one is written
+ *  again first, as it is now. Throws when it is refused again (`refusal`). */
+export async function landed(runIds: readonly string[]): Promise<void> {
+  const written = writes.then(async () => {
+    for (const runId of runIds) {
+      for (const frameId of refused.get(runId) ?? []) {
+        const record = held.get(runId)?.get(frameId)
+        await (record ? runFrameDeps.save(record) : runFrameDeps.remove(runId, [frameId]))
+        refused.get(runId)?.delete(frameId)
+      }
+    }
+  })
+  writes = written.catch(() => {})
+  await written.catch((err: unknown) => Promise.reject(refusal(err)))
 }
 
 /** Settles once every write queued so far has landed. */
@@ -160,14 +183,14 @@ const bound = new Map<string, readonly string[]>()
 function put(record: RunFrameRecord) {
   const records = held.get(record.runId) ?? new Map<string, RunFrameRecord>()
   held.set(record.runId, records.set(record.frameId, record))
-  enqueue(() => runFrameDeps.save(record))
+  enqueue(record.runId, [record.frameId], () => runFrameDeps.save(record))
 }
 
 function drop(runId: string, frameIds: readonly string[]) {
   if (!frameIds.length) return
   const records = held.get(runId)
   for (const frameId of frameIds) records?.delete(frameId)
-  enqueue(() => runFrameDeps.remove(runId, frameIds))
+  enqueue(runId, frameIds, () => runFrameDeps.remove(runId, frameIds))
 }
 
 /** Read the records of some runs into memory, unless they are there. */
@@ -337,7 +360,10 @@ runs.onRunMoved((run, from) => {
   )
 })
 
-runs.onRunForgotten((runId) => held.delete(runId))
+runs.onRunForgotten((runId) => {
+  held.delete(runId)
+  refused.delete(runId)
+})
 
 /** Boot: the records of the runs the registry just loaded. */
 export function hydrateRunFrames(): Promise<void> {
@@ -348,4 +374,5 @@ export function hydrateRunFrames(): Promise<void> {
 export function _resetRunFrames() {
   held.clear()
   bound.clear()
+  refused.clear()
 }

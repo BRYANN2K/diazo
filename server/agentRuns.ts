@@ -32,8 +32,11 @@ export interface RunContext {
  *  call's usage counted on the way out. */
 export interface MeteredRun {
   id: string
+  startedAt: number
   model: AgentModel
   usage(): TokenUsage[]
+  /** count a model call this meter's `model` did not make (server/agentLoop.ts) */
+  add(usage: TokenUsage): void
   finish(outcome: AgentRunOutcome): Promise<AgentRunRecord>
 }
 
@@ -47,10 +50,13 @@ export const agentRunDeps = {
     db.select().from(agentRuns).where(eq(agentRuns.canvasId, canvasId)).orderBy(desc(agentRuns.startedAt)).limit(limit),
 }
 
-export function startRun(model: AgentModel, context: RunContext): MeteredRun {
-  const id = nanoid()
-  const startedAt = agentRunDeps.now()
-  let totals: TokenUsage[] = []
+/** A meter as it stood, to go on counting after a restart. */
+export type SavedMeter = Pick<MeteredRun, 'id' | 'startedAt'> & { usage: TokenUsage[] }
+
+export function startRun(model: AgentModel, context: RunContext, saved?: SavedMeter): MeteredRun {
+  const id = saved?.id ?? nanoid()
+  const startedAt = saved?.startedAt ?? agentRunDeps.now()
+  let totals: TokenUsage[] = saved?.usage ?? []
   let finished: AgentRunRecord | undefined
   const count = (usage: readonly TokenUsage[] | undefined) => {
     for (const u of usage ?? []) totals = addUsage(totals, u)
@@ -75,8 +81,10 @@ export function startRun(model: AgentModel, context: RunContext): MeteredRun {
   }
   return {
     id,
+    startedAt,
     model: metered,
     usage: () => totals,
+    add: (usage) => count([usage]),
     async finish(outcome) {
       if (finished) return finished
       const priced = priceRun(totals)

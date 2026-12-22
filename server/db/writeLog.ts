@@ -1,0 +1,117 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { QueryPromise } from 'drizzle-orm'
+import { loggable, refusal, WriteLost } from './failure.ts'
+
+/**
+ * The writes the live path does not wait for (server/db/persist.ts).
+ *
+ * One that fails is logged, and what it said is lost: memory stays right, and
+ * the next write of the same row brings the database up to date. That is not
+ * enough for a run a worker executes (server/jobHost.ts), which is told that
+ * its work is stored. So the writes asked for by a job's requests are followed:
+ * `landed` makes the refused ones again, and throws while they are refused.
+ */
+
+interface Write {
+  /** the followed job whose request asked for it */
+  job?: string
+  /** the same write, once more; none when it cannot be repeated */
+  again?: () => Promise<unknown>
+  /** resolves once the database took it or refused it */
+  done: Promise<void>
+  settled: boolean
+  /** why the job does not have it yet: a `WriteLost` is for good */
+  refused?: { error: unknown }
+}
+
+/** the writes since the oldest one still under way, or refused to a job */
+const writes: Write[] = []
+const followed = new Set<string>()
+const asking = new AsyncLocalStorage<string>()
+let mending: Promise<void> | undefined
+
+function prune() {
+  if (mending) return
+  while (writes[0]?.settled && !writes[0].refused) writes.shift()
+}
+
+/** Let a write go on by itself. `again` repeats it, for one that is more than
+ *  a single query; it must leave the same rows however often it runs. */
+export function swallow(query: Promise<unknown>, again?: () => Promise<unknown>) {
+  const asked = asking.getStore()
+  const job = asked !== undefined && followed.has(asked) ? asked : undefined
+  const repeat = again ?? (query instanceof QueryPromise ? () => query.execute() as Promise<unknown> : undefined)
+  const write: Write = {
+    ...(job ? { job } : {}),
+    ...(repeat ? { again: repeat } : {}),
+    settled: false,
+    done: query
+      .then(
+        () => {},
+        (error: unknown) => {
+          console.error('[db] write failed', loggable(error))
+          if (job && followed.has(job)) write.refused = { error: repeat ? refusal(error) : new WriteLost(error) }
+        },
+      )
+      .then(() => {
+        write.settled = true
+        prune()
+      }),
+  }
+  writes.push(write)
+}
+
+/** From now on, `landed` answers for the writes this job asks for. */
+export function follow(job: string) {
+  followed.add(job)
+}
+
+/** Nobody waits for this job's writes any more: the refused ones are given up. */
+export function unfollow(job: string) {
+  followed.delete(job)
+  giveUp(job)
+}
+
+function giveUp(job: string) {
+  for (const write of writes) if (write.job === job) delete write.refused
+  prune()
+}
+
+/** Do some work as a job: what it writes is that job's. */
+export const asJob = <T>(job: string, work: () => T): T => asking.run(job, work)
+
+/** The refused writes are made again, and with them everything written since,
+ *  in order: whoever wrote a row last still has the last word on it. */
+async function mend(): Promise<void> {
+  for (let i = writes.findIndex((write) => write.refused); i >= 0 && i < writes.length; i++) {
+    const write = writes[i]!
+    await write.done
+    if (!write.again) continue
+    try {
+      await write.again()
+      delete write.refused
+    } catch (err) {
+      const error = refusal(err)
+      if (!(error instanceof WriteLost)) throw error
+      if (write.refused) write.refused = { error }
+    }
+  }
+}
+
+/** Everything this job asked for is in the database. Throws when it is not, and
+ *  may then be called again. A `WriteLost` is said once: that write is given up. */
+export async function landed(job: string): Promise<void> {
+  const mine = writes.filter((write) => write.job === job)
+  await Promise.all(mine.map((write) => write.done))
+  if (!mine.some((write) => write.refused)) return
+  mending ??= mend().finally(() => {
+    mending = undefined
+    prune()
+  })
+  await mending
+  const left = mine.flatMap((write) => write.refused ?? [])
+  const passing = left.find(({ error }) => !(error instanceof WriteLost))
+  if (passing) throw passing.error
+  giveUp(job)
+  if (left[0]) throw left[0].error
+}

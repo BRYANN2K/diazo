@@ -3,7 +3,7 @@
 How a request to the built-in agent is recorded, from the moment it is queued to the moment it
 settles, and how the browser follows it live. Read by contributors working on the resident agent,
 the Ask chat or the task cards.
-Status: current (Ask v2, server: asks with a context, asks that draw, steps), updated 2026-12-21
+Status: current (Ask v2, server; separate mode runs the agent), updated 2026-12-22
 
 ## The model
 
@@ -75,6 +75,11 @@ whole answer once at the end of the turn.
 - `server/runQueue.ts` reads and writes the leases, `server/runner.ts` is the runner,
   `server/residentRunner.ts` plugs the resident into it, `server/runResume.ts` builds the note
   for a resumed attempt.
+- `server/agentLoop.ts` is the model loop, and `LoopHost` what it needs from the canvas side;
+  `server/resident.ts` implements it, one session per execution. For a worker ([Modes](#modes)),
+  `server/jobHost.ts` serves a session over HTTP and `server/runMcp.ts` its tools over MCP;
+  `server/jobClient.ts` and `server/agentWorker.ts` are the worker's side, `server/jobContract.ts`
+  what they say to each other. Migration `0091_agent_jobs` adds the `agent_jobs` table.
 - `server/runLifecycle.ts` maps the existing card and chat changes in `server/actions.ts` onto
   run states (queued, claimed, handed off, done, failed, stopped, retried, answered).
 - `server/runTrace.ts` follows one resident execution in `server/resident.ts`: streamed text,
@@ -347,7 +352,7 @@ is a new owner) and `lease_until` says until when.
 
 One log line marks each move: `[runner] claim`, `settle`, `release`, `resume`, `fail`,
 `timeout`, `lost` and `skip`, with the run and canvas ids. `GET /healthz` reports
-`runner: { mode, cap, executing, waiting, held, draining }`.
+`runner: { mode, cap, executing, waiting, held, draining }`, and in separate mode `onWorkers`.
 
 ## Resume
 
@@ -365,30 +370,216 @@ The new attempt's first prompt carries a note built from the previous attempt's 
 failed or unfinished) and the end of its last answer, with the instruction to keep what is
 done and not redo it. A first attempt gets no note.
 
+What the cut attempts drew counts as the work of the one that ends the run: it may change nothing more
+and still goes to its [review](#review). Any other trip to the queue (an answer, a Retry, a hand-off)
+starts that count again.
+
 This replaces "fail what was running on boot". `hydrateRuns()` fails only a running run that
 cannot be resumed (an `external` or `review` run, or one with no card or ask) with "Interrupted
 by a server restart"; the data loader in `server/db/persist.ts` leaves the cards and asks of a
 resumable running run as they are, for the runner to resume. Chat asks follow the same rule as
 cards. Queued work stays queued, and a `needs_input` run keeps waiting for its answer.
 
+A `review` run that ends `failed` for any reason (its time limit, a crash, a restart) fails the
+comments and the feedback it had taken and not finished, with the same reason. Each then has its Retry.
+
 ## Modes
 
-`DOOP_AGENT_RUNNER` picks where the resident runs:
+`DOOP_AGENT_RUNNER` picks where the model loop of the Diazo Agent runs:
 
-- `inline` (default): in the web process, as before, through the runner above.
-- `separate`: a `server/worker.ts` process (`bun run worker`, needs `DATABASE_URL`) claims from
-  the same queue, and the web process stops running resident work. The two talk over Postgres
-  `LISTEN`/`NOTIFY` (`server/runBridge.ts`): `doop_run_events` carries a run id when its row or
-  events land, and the web process reads them from its last `seq` and broadcasts them to the
-  room in order; `doop_run_control` carries Stop (`POST /api/runs/:runId/stop` answers 202) and
-  wake-ups.
+- `inline` (default): in the web process, through the runner above.
+- `separate`: in `bun run worker` processes (`server/worker.ts`). They claim runs from the same
+  queue and call the web process for what touches the canvas.
 
-**Separate mode is not ready to switch on.** The resident reads and writes the canvas, the
-cards, the chat and the comments in the web process's memory, so the worker refuses resident
-work and logs why. The bridge and the worker's claim loop are proven with a stand-in executor
-across two processes (`tests/runBridge.test.ts`). The next step, in a later phase: the worker
-runs the model loop and calls the shared registry tools on the web process through the per-run
-MCP endpoint.
+There is one loop (`server/agentLoop.ts`) and one interface behind it (`LoopHost`): inline calls it
+directly, a worker over HTTP. A deploy of the web process no longer cuts the work in progress, and
+long work does not share a process with the people on the canvas.
+
+| Process | Owns                                                                                          | Writes in the database                         |
+| ------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Web     | The canvas, cards, chat, comments; the tools; the prompt; how a run settles; its state events | Everything it wrote before; `agent_jobs.state` |
+| Worker  | The model loop: the turns, the retries of a model call, the order of the tool calls           | Leases (`runs.lease_*`); its `agent_jobs` rows |
+
+### Run a worker
+
+1. Use a real Postgres: set `DATABASE_URL`. The embedded database belongs to one process, and both
+   processes refuse to start in separate mode without it.
+2. Set `DOOP_AGENT_RUNNER=separate` for both, and give both the same environment: the worker reads
+   the model connections from the database and the server's own keys from its variables.
+3. Set `DOOP_WEB_URL` for the worker: where it reaches the web process. Unset, it is
+   `http://127.0.0.1:$PORT`. The access of a run travels on that link: use a private network, or https.
+4. Start the web process first: it applies the migrations. Then start `bun run worker`, as many as
+   the work needs. In the published image the command is `node_modules/.bin/tsx server/worker.ts`.
+
+Each worker takes `DOOP_RUNNER_CONCURRENCY` runs at once. It is working if it logs `[worker] up`, then
+`[runner] claim` for each run, and if `GET /healthz` on the web process says `mode: "separate"`, with
+the runs at work in `onWorkers`. Restart either side at any time, in any order: only the comments and
+feedback at work then fail, with a Retry.
+
+If runs stay `queued`, read the worker's log after a `claim`. `no answer (ECONNREFUSED)`, or another reason,
+means that `DOOP_WEB_URL` leads nowhere or that the web process is down; it is said again every minute, and
+`answered again` ends it. `could not open run`, with `refused with 403` or `not in JSON`, means that something
+else answers at that address: a proxy, a login page.
+
+To go back, stop the workers, set `inline` and restart the web process. It takes what waits in the queue,
+the comments included, in the run each already has, and resumes what a worker had started once its lease
+is over. It deletes every row of `agent_jobs`: inline, nobody has access to a run.
+
+### The contract
+
+What a worker does, in any language. All of it is SQL on two tables and JSON over HTTP;
+`server/jobContract.ts` declares every body, and `tests/handWorker.ts` is a worker of twenty lines
+that uses nothing else. Times are milliseconds since 1970.
+
+**1. Claim a run.** Pick a name for the process, new at each start (`runner:<role>:<host>:<pid>:<nonce>`).
+Take the oldest run that is free, on a canvas where no other run is leased:
+
+```sql
+update runs set lease_owner = $owner, lease_until = $now + 60000
+where id = (
+  select id from runs
+  where state = 'queued' and claimed_by is null and route is null and lease_until <= $now
+    and kind in ('task', 'chat', 'duel', 'automation', 'review')
+    and not exists (
+      select 1 from runs other
+      where other.canvas_id = runs.canvas_id and other.lease_owner is not null
+        and other.claimed_by is null and other.lease_until > $now
+    )
+  order by created_at, id limit 1 for update skip locked
+) and state = 'queued' and claimed_by is null and route is null and lease_until <= $now
+returning id, canvas_id;
+```
+
+Look every few seconds, and at once on a `wake` (step 6). While the run is held, push `lease_until`
+forward every 15 s, only `where lease_owner = $owner and state in ('queued', 'running')`. No row back
+means that the run is over or somebody else's: drop it.
+
+**2. Get access to it.** Draw a random `token` (256 bits) and an `id`, and insert the token's hash:
+
+```sql
+insert into agent_jobs (id, run_id, owner, token_hash, created_at)
+values ($id, $run, $owner, $sha256_hex_of_token, $now);
+```
+
+Being able to write that row is what gives access: there is no other shared secret. Never store or log
+the token. Send it as `Authorization: Bearer <token>` with every request below.
+
+**3. Open the job.** Every request is a `POST` on `$DOOP_WEB_URL/agent-jobs/<id>/<verb>`, one at a time.
+
+| Verb       | Body                                                                              | Answer                                                                    |
+| ---------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `open`     | `{}`                                                                              | `{ status: "job", job, model }`, or `wait`, `kept`, `gone`                |
+| `mcp`      | An MCP request (JSON-RPC, stateless): `tools/list` or `tools/call`                | The MCP answer, in plain JSON                                             |
+| `progress` | `{ n, events }`, `n` counting from 1                                              | `{}`                                                                      |
+| `next`     | `{ id, stopReason, words }`: the model ended a turn without a tool call           | `{ nudge }`: say it to the model as a user message; `{}`: the run may end |
+| `settle`   | `{ end, turns, summary, error? }` or `{ end: "timeout", afterMs }`: the last word | `{}`                                                                      |
+
+- `job` holds `kind` (`design` or `chat`), `canvasId`, `system` (text blocks; `cache` marks a prefix worth
+  caching), `tools` (name, description, `input_schema`), `prompt` (the first user message: text, or text
+  and image blocks as the Messages API has them), `maxTurns` and `maxTokens` (the output of one turn).
+- `model` is `{ payerId?, pick? }`: whose connection to use, and the provider, model and effort they
+  picked. It is never a credential. The worker finds that in `model_accounts`, or in its own environment
+  for the server's key. Refresh a ChatGPT token only with that account's row locked (`for update`).
+- `wait` (with `retryMs`): not now. `kept`: the web process works this run itself and has taken its
+  lease. `gone`: nothing is left to do, and the web process has written the run's row again if it still
+  said `queued`. After any of the three, go to step 5.
+
+**4. Work it.** Ask the model, make its tool calls in order, send the results back to it, up to
+`maxTurns` times.
+
+- `progress` events are `{ type: "text", text }` (batch them, about 100 ms),
+  `{ type: "interrupted", attempt }` (the model connection dropped and is tried again) and
+  `{ type: "turn", usage? }` after each model turn, with `model`, `inputTokens`, `outputTokens`,
+  `cacheReadTokens`, `cacheWriteTokens` and `costUsd?`. The cost and the run's words come from these.
+- A tool call carries an id of its own in `params._meta["doop/call"]`. No two requests of a job share one.
+- `_meta["doop/halt"]` in a result: do not make the other calls of this turn, and answer each with that
+  text as an error. `_meta["doop/done"]`: ask the model nothing more, and settle `finished`.
+- An `import_webpage` call goes before the other calls of its turn. They wait for the next turn, so the
+  model sees the page first.
+- `end` is `finished`, `refused` (by the model), `exhausted` (`maxTurns` reached) or `crashed`, with
+  `error: { kind, message }`; `kind` is `auth`, `configuration`, `unavailable` or `other`. Past
+  `DOOP_RUN_TIMEOUT_MS`, abort the model and settle `timeout`.
+
+**5. Hand it back**, whatever happened. `$not_before` is 0, or later when the run was not worked:
+
+- After a `wait`: now + `retryMs`.
+- After a `gone`, a refusal or no usable answer to `open`: 5 s from now, then twice as long each time it
+  happens again to the same run, up to 60 s. A refusal (401, 403, 410 that nobody announced with a `stop`)
+  or an error is not about one run: claim nothing at all for as long.
+- After an error once the job was open: 30 s from now.
+
+```sql
+update runs set
+  lease_owner = case when state = 'running' then lease_owner end,
+  lease_until = case when state = 'running' then 0 else $not_before end
+where id = $run and lease_owner = $owner;
+```
+
+A run left `running` is resumed by the web process as a new attempt ([Resume](#resume)). If the job was
+never open, delete the access too:
+
+```sql
+delete from agent_jobs where id = $id and state is null and ended_at is null;
+```
+
+**6. Listen** (optional: it only saves time). `LISTEN doop_run_control` gives `{ "type": "wake" }` when work
+is waiting, and `{ "type": "stop", "runId" }` when a run is over: abort its model call and drop it.
+
+### When something fails
+
+| What happens                             | What the worker does                                               | What becomes of the run                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| No answer, 408, 425, 429, 502, 503, 504  | Sends the same request again (200 ms, then up to 5 s apart)        | Goes on when the web process is back, while its lease and its time limit hold       |
+| `open` gives no job, or any other status | Hands the run back and leaves it alone (step 5)                    | Still `queued`, and tried again at most once a minute in the end                    |
+| 401, 403 or 410 once the job is open     | Drops the run at once: it is over, or not this worker's            | Settled already, or resumed                                                         |
+| Any other status, or a 200 not in JSON   | Settles `crashed`                                                  | `failed`, with a reason                                                             |
+| The answer to a tool call got lost       | Sends the same call with the same id                               | The first answer comes back: the call is not made twice                             |
+| The web process died inside a write      | Sends the same call with the same id                               | The tool result says it may already be applied: the model looks before it redoes it |
+| The web process died while settling      | Sends the same `settle`                                            | Ends as its card or ask did; `failed` if the worker died too                        |
+| The database refuses a write             | Hears 503, and sends the same request again                        | Goes on once the write is stored; the work itself is not done twice                 |
+| The database can never store it          | Hears 500, and settles `crashed`                                   | `failed`, with a reason                                                             |
+| The worker dies                          | Nothing                                                            | Its lease runs out, and the run starts again with a note; the frames it drew stay   |
+| The worker dies on comments or feedback  | Nothing                                                            | `failed` once its lease runs out, and what it had taken with it: Retry works        |
+| The web process restarts under them      | Drops the run at its next request (410)                            | `failed` as soon as the web process is back, and what it had taken: Retry works     |
+| The worker gets `SIGTERM`                | Claims nothing more, waits `DOOP_RUNNER_GRACE_MS`, ends its leases | Resumed at once by another worker                                                   |
+| A person presses Stop                    | Hears it (step 6), or a 410 at its next request                    | `stopped` at once, as inline                                                        |
+| Postgres drops the connections           | Opens them again; so does the web process                          | Goes on, while the lease can be renewed before it runs out                          |
+
+**A 200 means that it is in the database**: the frames, the cards, the chat, the run's events and the answer
+itself. The one thing that comes later is streamed text, stored by the `progress` batch that carries the
+`turn` event. The last answer is kept with the state of the run (`agent_jobs.last_call`, `state`), which is
+how a web process that just started goes on where the last one stood. A tool that only reads is made again.
+
+A refused write is kept in order (`server/db/writeLog.ts`) and written again when the worker sends its
+request again. When the run is over, a person's Stop included, the web process writes the rest by itself,
+every 5 s until it is stored.
+
+### The access
+
+It opens one run, with the tools of its job, as the person who asked: their right on the canvas is read
+again at every request, and a person who lost it ends the run `failed`. The web process refuses it when
+the run settles, is stopped or resumed, or when the lease ran out or changed hands. A tool call under way at
+that moment ends first, and what it wrote stays with the run.
+
+No row of `agent_jobs` stays for good:
+
+- One that opened no job is deleted at once, by the web process or by the worker.
+- One whose run is over loses its state at once, or at the next start when the web process and the worker
+  both died, and is deleted a day later.
+- One whose worker died before it opened it is deleted a day after the run could have ended.
+- All of them are deleted when the web process starts in inline mode.
+
+### What separate mode does differently
+
+- **Work that stays in the web process**: `open` answers `kept`, and it runs there as inline does, so a
+  web restart still cuts it off (and resumes it). These are the connections that run in a person's desktop
+  app (Claude Plan and other local agents), the Gemini cloud pilot, and the cards that read a GitHub
+  repository (sketch, design system).
+- **One card per run**: inline, cards waiting together for the same person are worked in one conversation.
+  A worker takes them one after the other, each with its own review.
+- **Comments and feedback** are worked by the workers too, in one run for each agent and person who wrote
+  them. They are the one kind of work that cannot be [resumed](#resume): a restart of the web process
+  fails them, as inline, and so does the death of their worker. Each has its Retry.
 
 ## Not yet
 
@@ -400,4 +591,3 @@ MCP endpoint.
   lists `external` runs yet (the Runs tab is phase 5); `RunTimeline` names the outside agent
   ("with Claude Code") wherever a run is shown.
 - No screen leaves a card for an outside agent yet: the routes are there for the Ask v2 screens.
-- Separate mode (above) does not run the resident yet.

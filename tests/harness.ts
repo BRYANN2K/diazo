@@ -19,7 +19,7 @@ const ROOT = process.cwd() // vitest runs from the repo root
 
 /* tsx as a loader, not its command: the command runs the server in a child of
    its own, and a test may only stop the process it started itself */
-const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href
+export const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href
 
 /** the last process started on each data directory, so a reboot can wait for it */
 const exits = new Map<string, Promise<void>>()
@@ -64,12 +64,23 @@ export function freePort(): Promise<number> {
  * to know it first). `env` overrides the process environment; BETTER_AUTH_URL
  * defaults to the server's own origin. Pass `reuseDir` (a previous server's
  * dataDir) to reboot the same database on the same port.
+ *
+ * With DOOP_TEST_RUNNER=separate in the shell the same tests run on separate
+ * mode: every server gets a Postgres and a worker beside it (./workerRig.ts).
  */
-export function startServer(env: Record<string, string> = {}, reuseDir?: string): Promise<Server> {
+export async function startServer(env: Record<string, string> = {}, reuseDir?: string): Promise<Server> {
+  if (process.env.DOOP_TEST_RUNNER === 'separate') {
+    const { startSeparate } = await import('./workerRig.ts')
+    return startSeparate(env, reuseDir)
+  }
   return boot(env, reuseDir, inject('templateDir'))
 }
 
-async function boot(env: Record<string, string>, reuseDir: string | undefined, templateDir?: string): Promise<Server> {
+export async function boot(
+  env: Record<string, string>,
+  reuseDir: string | undefined,
+  templateDir?: string,
+): Promise<Server> {
   const dataDir = reuseDir ?? mkdtempSync(path.join(tmpdir(), 'doop-test-'))
   /* a reboot on the same port: the previous process must be gone first, or
      /healthz answers from a server that is still flushing on its way out */

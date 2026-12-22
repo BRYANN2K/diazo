@@ -74,18 +74,7 @@ import { BUILT_BODY_LIMIT, handleBuiltDelivery } from './builtRoutes.ts'
 import { compareFrameWithUrl, driftErrorMessage, getComparison, listComparisons } from './drift.ts'
 import { classifyDriftUrl } from '../shared/drift.ts'
 import { usageReport } from './agentRuns.ts'
-import {
-  RUN_PAGE_MAX,
-  allOpenRuns,
-  findRun,
-  flushRuns,
-  getRun,
-  hydrateRuns,
-  listRuns,
-  readRun,
-  roomRuns,
-  wireRuns,
-} from './runs.ts'
+import { RUN_PAGE_MAX, findRun, flushRuns, getRun, hydrateRuns, listRuns, readRun, roomRuns, wireRuns } from './runs.ts'
 import * as externalRuns from './externalRuns.ts'
 import { flushRunFrames, hydrateRunFrames, removedFrame } from './runFrames.ts'
 import { decide, refusalOf, reviewFrames, rollBackExecution } from './runReview.ts'
@@ -95,7 +84,10 @@ import type { AskContext } from '../shared/askContext.ts'
 import { isReviewDecision, type Run, type RunFrames } from '../shared/runs.ts'
 import { queueDeps } from './runQueue.ts'
 import { agentRunner, runnerMode } from './residentRunner.ts'
-import { followRemoteRuns, openChannel, requestStop, type Channel } from './runBridge.ts'
+import { openChannel, requestWake } from './runBridge.ts'
+import { JOBS_PATH } from './jobContract.ts'
+import { agentJobsRouter, drainJobs, followJobs, forgetJobs, liveJobs } from './jobHost.ts'
+import { linkWorkers } from './workerLink.ts'
 import { runTimeline } from './runReplay.ts'
 import { DuelInputError, listDuels, pickDuel, startDuel, startMotionDuel } from './duels.ts'
 import { handleGeminiCloudMcp } from './geminiCloudMcp.ts'
@@ -161,6 +153,7 @@ import * as workspaces from './workspaces.ts'
 import { isSignOff, requestedStatus } from '../shared/frameStatuses.ts'
 import * as billing from './billing.ts'
 import * as demo from './demo.ts'
+import { loggable } from './db/failure.ts'
 import { db, initDb } from './db/index.ts'
 import { resealSecrets } from './secretBackfill.ts'
 import { encryptionConfigured } from './secretBox.ts'
@@ -340,18 +333,23 @@ seed()
 
 /* The run queue (docs/runs.md): this process's runner resumes the runs whose
    lease ran out (a restart cut them off) and, inline, executes the agent's
-   work. Separate, a worker executes it, and its run events reach the room
-   through Postgres. */
-agentRunner.start()
-let runChannel: Channel | undefined
+   work. Separate, workers execute it and call this process for the canvas
+   (server/jobHost.ts); Postgres carries what this process tells them. */
 if (runnerMode === 'separate') {
-  const follow: { pull?: (runId: string) => Promise<void> } = {}
-  runChannel = await openChannel(() => {
-    /* a dropped LISTEN connection may have missed some: catch up on every open run */
-    for (const run of allOpenRuns()) void follow.pull?.(run.id)
-  })
-  follow.pull = await followRemoteRuns(runChannel)
+  if (!env.DATABASE_URL) {
+    console.error(
+      '[runner] DOOP_AGENT_RUNNER=separate needs DATABASE_URL: an embedded PGlite cannot be shared with a worker.',
+    )
+    process.exit(1)
+  }
+  const channel = await openChannel()
+  linkWorkers(channel)
+  followJobs()
+  await requestWake(channel)
+} else {
+  forgetJobs().catch((err: unknown) => console.error('[jobs] could not close the accesses of workers', loggable(err)))
 }
+agentRunner.start()
 console.log(`⟡ agent runner      ${runnerMode}, ${agentRunner.cap} at once`)
 
 /* asset bookkeeping (no deletion): every upload records its canvas, and
@@ -375,13 +373,14 @@ process.on('unhandledRejection', (reason) => {
 
 /* Shutting down: the runner starts nothing new and gives running runs up to
    DOOP_RUNNER_GRACE_MS, then ends their leases so the next process resumes
-   them; then the debounced frame writes are flushed — with a hard-exit
-   timeout so a wedged DB can never keep the process (and the port) alive */
+   them; what a worker asked for is answered and its next requests are sent
+   away until that process is up; then the debounced frame writes are flushed
+   — with a hard-exit timeout so a wedged DB can never keep the process (and
+   the port) alive */
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.once(sig, () => {
     setTimeout(() => process.exit(0), env.DOOP_RUNNER_GRACE_MS + 1500).unref()
-    agentRunner
-      .drain()
+    Promise.all([agentRunner.drain(), drainJobs(env.DOOP_RUNNER_GRACE_MS)])
       .catch((err) => console.error('runner drain on shutdown failed', err))
       .then(() => Promise.all([flushRuns(), flushRunFrames()]))
       .then(() => persist.flush((id) => store.getFrame(id)))
@@ -601,7 +600,8 @@ app.set('trust proxy', 1)
 /* `runner`: who executes the agent's runs here and how many it holds now */
 app.get('/healthz', (_req, res) => {
   const { cap, executing, waiting, held, draining } = agentRunner.stats()
-  res.json({ ok: true, runner: { mode: runnerMode, cap, executing, waiting, held, draining } })
+  const workers = runnerMode === 'separate' ? { onWorkers: liveJobs() } : {}
+  res.json({ ok: true, runner: { mode: runnerMode, cap, executing, waiting, held, draining, ...workers } })
 })
 
 /* how many canvases have their frame HTML in memory (store.load / evictIdle) */
@@ -949,6 +949,10 @@ app.post('/api/canvases/:id/built', express.raw({ type: () => true, limit: BUILT
 })
 
 app.use(express.json({ limit: '10mb' }))
+
+/* the runs workers execute (docs/runs.md, Modes); no session here, each
+   request carries the access of one run. Inline, there is none */
+if (runnerMode === 'separate') app.use(JOBS_PATH, agentJobsRouter())
 app.all('/gemini-cloud/mcp/:id', (req, res, next) => {
   handleGeminiCloudMcp(req, res).catch(next)
 })
@@ -4345,21 +4349,10 @@ app.get('/api/runs/:runId', async (req, res) => {
   res.json(readsCost(req, canvas) ? page : pageWithoutCost(page))
 })
 
-app.post('/api/runs/:runId/stop', async (req, res) => {
+app.post('/api/runs/:runId/stop', (req, res) => {
   const run = getRun(String(req.params.runId))
   if (!run) return res.status(404).json({ error: 'run not found' })
   if (!requireCanvas(req, res, run.canvasId, 'edit')) return
-  if (runChannel && run.state === 'running' && run.kind !== 'external' && !externalRuns.holderOf(run.id)) {
-    /* separate mode: the worker holds it; it hears the Stop over Postgres and
-       the stopped state reaches the room like its other events */
-    try {
-      await requestStop(runChannel, run.id, req.user!.name)
-    } catch (err) {
-      console.error('[runs] could not pass a stop to the worker', err)
-      return res.status(503).json({ error: 'the worker could not be reached, try again' })
-    }
-    return res.status(202).json(run)
-  }
   if (run.chatMessageId) {
     if (!actions.stopChatAsk(run.chatMessageId, req.user!.name))
       return res.status(409).json({ error: 'run is not waiting or running' })

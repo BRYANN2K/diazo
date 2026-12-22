@@ -179,6 +179,8 @@ const schema = {
      many times a run the process lost is started over, and how long a lease
      lasts without a heartbeat (a lost run is picked up after that long) */
   DOOP_AGENT_RUNNER: str({ choices: ['inline', 'separate'], default: 'inline' }),
+  /* separate: where a worker reaches the web process; unset, on this machine */
+  DOOP_WEB_URL: origin({ default: undefined }),
   DOOP_RUNNER_CONCURRENCY: perMinute({ default: 2 }),
   DOOP_RUN_TIMEOUT_MS: perMinute({ default: 20 * 60_000 }),
   DOOP_RUNNER_GRACE_MS: nonNegativeInt({ default: 25_000 }),

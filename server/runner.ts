@@ -1,6 +1,7 @@
 import { hostname } from 'node:os'
 import { nanoid } from 'nanoid'
 import type { RunKind } from '../shared/runs.ts'
+import { loggable } from './db/failure.ts'
 import * as runs from './runs.ts'
 import { queueDeps, type LeaseRow } from './runQueue.ts'
 import { attemptHistory } from './runResume.ts'
@@ -45,6 +46,8 @@ export interface RunExecutor {
   fail(runId: string, reason: string): void
   /** a person stopped it from another process (separate mode) */
   stop?(runId: string, by: string): boolean
+  /** its lease is gone: another process may work it now, so drop it */
+  lost?(runId: string): void
 }
 
 export interface RunnerOptions {
@@ -57,6 +60,11 @@ export interface RunnerOptions {
   maxResumes: number
   /** take queued runs from the database (a worker), rather than being told */
   claim?: boolean
+  /** leave the runs whose lease ran out to another runner (a worker: only the
+   *  web process can put a card back in the queue) */
+  leaveExpired?: boolean
+  /** claim no run of a canvas a runner already works on */
+  onePerCanvas?: boolean
   /** how long a lease lasts without a heartbeat; the heartbeat and the queue
    *  sweep follow it unless they are set */
   leaseMs?: number
@@ -107,8 +115,9 @@ export class Runner {
   private readonly log: (line: string) => void
   /** running executions: by canvas (a sweep) or `run:<id>` (a claimed run) */
   private readonly active = new Map<string, Promise<void>>()
-  /** canvases waiting for a slot, oldest request first */
-  private readonly pending: string[] = []
+  /** what waits for a slot, oldest request first: canvases to sweep, or runs
+   *  this runner already holds */
+  private readonly pending: RunJob[] = []
   /** canvases asked for again while their execution ran */
   private readonly again = new Set<string>()
   private readonly held = new Map<string, Held>()
@@ -117,6 +126,8 @@ export class Runner {
   /** each run's lease writes, chained so a release never lands after the next take */
   private readonly leaseWrites = new Map<string, Promise<void>>()
   private draining = false
+  /** a claiming runner takes nothing before then */
+  private restUntil = 0
   private startedAt = 0
   private timers: ReturnType<typeof setInterval>[] = []
   private ticking: Promise<void> | undefined
@@ -180,7 +191,15 @@ export class Runner {
       this.again.add(canvasId)
       return
     }
-    if (!this.pending.includes(canvasId)) this.pending.push(canvasId)
+    if (!this.pending.some((job) => !job.run && job.canvasId === canvasId)) this.pending.push({ canvasId })
+    this.pump()
+  }
+
+  /** Execute one run whose lease is already this runner's, when a slot is free. */
+  work(run: LeaseRow) {
+    if (this.draining) return
+    this.track(run.id, run.canvasId)
+    this.pending.push({ canvasId: run.canvasId, run })
     this.pump()
   }
 
@@ -218,6 +237,21 @@ export class Runner {
    *  after all (someone else claimed or stopped it meanwhile). */
   letGo(runId: string) {
     this.settle(runId, 'not taken')
+  }
+
+  /** Done with a claimed run, whatever became of it: free for the next one
+   *  once this resolves, or from `notBefore` on (queueDeps.handBack). */
+  async handBack(runId: string, notBefore = 0): Promise<void> {
+    const held = this.held.get(runId)
+    if (held) clearTimeout(held.timer)
+    this.held.delete(runId)
+    await this.leaseWrite(runId, () => queueDeps.handBack(runId, this.owner, notBefore))
+    this.log(`[runner] release run=${runId}${notBefore ? ' for later' : ''}`)
+  }
+
+  /** Claim nothing for a while: what a claimed run needs does not answer. */
+  rest(ms: number) {
+    this.restUntil = this.now() + ms
   }
 
   /** A person stopped a run this runner holds (from the web process). */
@@ -267,7 +301,7 @@ export class Runner {
 
   private pump() {
     while (!this.draining && this.active.size < this.cap && this.pending.length > 0) {
-      this.launch({ canvasId: this.pending.shift()! })
+      this.launch(this.pending.shift()!)
     }
     if (this.options.claim && this.startedAt) void this.claimQueued()
   }
@@ -276,9 +310,14 @@ export class Runner {
     const key = job.run ? `run:${job.run.id}` : job.canvasId
     const execution = (async () => {
       try {
-        await this.options.executor.execute(job, this)
+        const note = job.run && this.options.claim ? (await attemptHistory(job.run.id)).note : undefined
+        await this.options.executor.execute({ ...job, ...(note ? { note } : {}) }, this)
       } catch (err) {
-        console.error(`[runner] an execution on canvas ${job.canvasId} failed`, err)
+        console.error(`[runner] an execution on canvas ${job.canvasId} failed`, loggable(err))
+        /* nothing works this run any more: still held, its lease would be
+           renewed for ever, and its canvas kept from every other run */
+        if (job.run && this.held.has(job.run.id))
+          await this.handBack(job.run.id, this.now() + this.leaseMs).catch(() => {})
       }
     })().finally(() => {
       this.active.delete(key)
@@ -323,7 +362,7 @@ export class Runner {
     const result = before.then(write)
     const done = result.then(
       () => undefined,
-      (err: unknown) => console.error(`[runner] a lease write for run ${runId} failed`, err),
+      (err: unknown) => console.error(`[runner] a lease write for run ${runId} failed`, loggable(err)),
     )
     this.leaseWrites.set(runId, done)
     void done.then(() => {
@@ -344,19 +383,20 @@ export class Runner {
         clearTimeout(held.timer)
         this.held.delete(id)
         this.log(`[runner] lost run=${id} canvas=${held.canvasId}: its lease ran out`)
+        this.options.executor.lost?.(id)
       }
     } catch (err) {
-      console.error('[runner] could not renew the leases', err)
+      console.error('[runner] could not renew the leases', loggable(err))
     }
   }
 
   private tick(boot: boolean): Promise<void> {
     this.ticking ??= (async () => {
       try {
-        await this.resumeExpired(boot)
+        if (!this.options.leaveExpired) await this.resumeExpired(boot)
         if (this.options.claim) await this.claimQueued()
       } catch (err) {
-        console.error('[runner] the queue sweep failed', err)
+        console.error('[runner] the queue sweep failed', loggable(err))
       } finally {
         this.ticking = undefined
       }
@@ -374,6 +414,13 @@ export class Runner {
       /* never leased: only a run from before this runner started */
       if (row.leaseOwner === null && (row.startedAt ?? 0) >= this.startedAt) continue
       if (!(await queueDeps.takeExpired(row, this.owner, now + this.leaseMs))) continue
+      const known = runs.getRun(row.id)
+      if (known && known.state !== 'running') {
+        /* it moved on here: the write that said so was refused */
+        await runs.landed(row.id)
+        void this.leaseWrite(row.id, () => queueDeps.release(row.id, this.owner))
+        continue
+      }
       const { resumes } = await attemptHistory(row.id)
       const resumed = resumes < maxResumes && executor.resume(row.id, RESUME_REASON)
       if (resumed) this.log(`[runner] resume run=${row.id} canvas=${row.canvasId} attempt=${row.attempt + 1}`)
@@ -391,17 +438,18 @@ export class Runner {
     if (this.claiming) return
     this.claiming = true
     try {
-      while (!this.draining && this.active.size < this.cap) {
+      while (!this.draining && this.active.size < this.cap && this.now() >= this.restUntil) {
         const now = this.now()
-        const row = await queueDeps.claimNext(this.owner, now + this.leaseMs, now, this.options.executor.kinds)
+        const row = await queueDeps.claimNext(this.owner, now + this.leaseMs, now, this.options.executor.kinds, {
+          onePerCanvas: this.options.onePerCanvas,
+        })
         if (!row) break
         this.track(row.id, row.canvasId)
         this.log(`[runner] claim run=${row.id} canvas=${row.canvasId} owner=${this.owner}`)
-        const { note } = await attemptHistory(row.id)
-        this.launch({ canvasId: row.canvasId, run: row, ...(note ? { note } : {}) })
+        this.launch({ canvasId: row.canvasId, run: row })
       }
     } catch (err) {
-      console.error('[runner] could not claim from the queue', err)
+      console.error('[runner] could not claim from the queue', loggable(err))
     } finally {
       this.claiming = false
     }

@@ -7,9 +7,9 @@ import { Runner, runnerName, type RunExecutor, type RunnerMode } from './runner.
  * default), it executes the Diazo Agent's work here: a canvas with work
  * waiting is swept by the resident (server/resident.ts) when one of
  * DOOP_RUNNER_CONCURRENCY slots is free, and each card, ask or review it
- * takes is leased. Separate, this process executes nothing: it still resumes
- * what an earlier inline process left, and the worker (server/worker.ts) is
- * meant to execute the rest.
+ * takes is leased. Separate, workers claim the runs from the queue and work
+ * them (server/agentWorker.ts); this runner still puts back in the queue the
+ * runs whose process died, and executes the few that only run here.
  */
 
 export const runnerMode: RunnerMode = env.DOOP_AGENT_RUNNER === 'separate' ? 'separate' : 'inline'
@@ -18,8 +18,9 @@ export const runnerMode: RunnerMode = env.DOOP_AGENT_RUNNER === 'separate' ? 'se
 export const residentExecutor: RunExecutor = {
   kinds: ['task', 'chat', 'duel', 'automation', 'review'],
   async execute(job, runner) {
-    const { sweepCanvas } = await import('./resident.ts')
-    await sweepCanvas(job.canvasId, runner)
+    const { sweepCanvas, workRun } = await import('./resident.ts')
+    if (job.run) await workRun(job.run, runner)
+    else await sweepCanvas(job.canvasId, runner)
   },
   timeOut: (runId, reason) => actions.failLostRun(runId, reason),
   resume: (runId, reason) => actions.resumeLostRun(runId, reason),
