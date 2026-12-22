@@ -23,19 +23,23 @@ const RUNNERS: AgentRunner[] = [
     name: 'Claude API',
     model: 'claude-sonnet-5-6',
     models: [
-      { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', blurb: 'For the hardest, longest tasks', recommended: true },
-      { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', blurb: 'For complex layouts', recommended: true },
-      { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', blurb: 'For everyday design work', recommended: true },
-      { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', blurb: '' },
       { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', blurb: '' },
+      { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', blurb: '' },
+      { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', blurb: '' },
+      { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', blurb: '' },
+      { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', blurb: '' },
     ],
   },
   {
     provider: 'claude-local',
-    name: 'Claude Plan',
+    name: 'Claude',
     online: false,
-    model: 'default',
-    models: [{ id: 'default', name: 'Claude Code default', blurb: 'What the desktop app runs' }],
+    model: 'opus',
+    models: [
+      { id: 'opus', name: 'Opus', blurb: '' },
+      { id: 'sonnet', name: 'Sonnet', blurb: '' },
+    ],
+    unlisted: 'away',
   },
 ]
 const STARRED: FavoriteView[] = [
@@ -95,7 +99,7 @@ function Demo({ runners, starred }: { runners: AgentRunner[]; starred: FavoriteV
 }
 
 /** Two favourites, one of a connection that is gone; a connection that leads with the newest model of
- *  each line; a desktop connection that is not running. */
+ *  each line; a desktop connection that is not running and has not said which models it has. */
 export const Menu: Story = { render: () => <Demo runners={RUNNERS} starred={STARRED} /> }
 
 /** Nothing starred and nothing connected: a line each on what to do about it. */

@@ -14,12 +14,11 @@ import { api, errorMessage } from '../lib/api'
 import { useStore } from '../lib/store'
 import { effortLabel, effortSteps } from '../lib/effortLabels'
 import { useAgentRunners, useRunnerPick } from '../lib/runnerPick'
-import { RUNNER_BRAND } from '../lib/runnerMarks'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
 import { modelName, ModelPanel } from './ModelMenu'
 import { MenuButtonRow, MenuRule } from './ModelRows'
-import { BrandMark } from './ui/brand-mark'
+import { ProviderMark } from './ProviderMark'
 import { Button } from './ui/button'
 import { AlertIcon, PlusIcon } from './ui/icons'
 import { MenuButton } from './ui/menu-button'
@@ -119,7 +118,6 @@ function DuelSlot({
   const n = index + 1
   const runner = pick && runners?.find((r) => r.provider === pick.provider)
   const picked = runner && pick?.model ? { runner, model: pick.model, name: modelName(runner, pick.model) } : undefined
-  const mark = picked && RUNNER_BRAND[picked.runner.provider]
   /* the notch this model really runs at, said only when it is not the duel's */
   const runsAt = picked && resolveEffort(modelNotches(picked.runner, picked.model), effort)?.notch
   const note =
@@ -159,7 +157,7 @@ function DuelSlot({
       )}
       icon={
         <span className="mt-0.5 grid size-3 flex-none place-items-center">
-          {picked ? mark && <BrandMark brand={mark} size={12} /> : <PlusIcon className="size-3" />}
+          {picked ? <ProviderMark provider={picked.runner.provider} size={12} /> : <PlusIcon className="size-3" />}
         </span>
       }
     >

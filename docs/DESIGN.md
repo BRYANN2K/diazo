@@ -315,8 +315,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   for you), and `description` on an item or radio item for the caption sub-line under its label.
   The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
   the same 30px rows, each a star then a name, with a second panel beside it for a connection's
-  models, a sheet on a phone. Its lists hold still while a search runs, and fade where they go on
-  (`MenuScroll`). A popover that must not cover its own field takes a `PopoverAnchor` over that field.
+  models, a sheet on a phone. A connection goes by its own name with its logo before it, in the
+  column of the stars (`ProviderMark`; a server for an endpoint the person added). Where it runs is
+  said in Settings, never in brackets after the name. Its lists hold still while a search runs, and
+  fade where they go on (`MenuScroll`). A popover that must not cover its own field takes a
+  `PopoverAnchor` over that field.
   A right-click menu is 220px wide, or up to 280px for a label its chord leaves no room for (off a
   Mac, ⌘ is written Ctrl+). `ContextMenuContent` sets that. Its rows are `ContextMenuRow`s: the glyph,
   the label, the chord, and `blocked`, the reason a command cannot run, told in a tooltip.
@@ -359,7 +362,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   `jpg`), 32px in a list row and 40px beside a modal title,
   `Wordmark`, `Logo` / `DiazoMark` / `DiazoWordmark` / `DiazoAgentMark` (`src/components/Logo.tsx`,
   rules under Marks below), `icons.tsx` - identity. Feature tiles (`FigmaTile`, `MetaTile`, the
-  integrations' `Tile`s, `AgentIcon`) compose a `BrandMark`; nothing else inlines a logo path.
+  integrations' `Tile`s, `AgentIcon`, `ProviderMark`) compose a `BrandMark`; nothing else inlines a logo path.
 - Editor chrome (`PropertyField`, `Toolbar`, `Panel`, `Menu`) - the canvas page's own set, still on
   exact pixel sizes until its pass. `Panel` has three surfaces: `floating` (a `glass-strong`
   island over the board), `docked` (a flush column with a hairline on its canvas side, the Appearance setting's

@@ -18,6 +18,7 @@ import {
   type AgentRunner,
   type RunnerOption,
   type RunnerPick,
+  type UnlistedReason,
 } from '../../shared/agentRunner'
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -42,6 +43,7 @@ import {
   ROW,
   rowsOf,
 } from './ModelRows'
+import { ProviderMark } from './ProviderMark'
 import { ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Pressable } from './ui/pressable'
@@ -79,6 +81,13 @@ const ROLE_NAMES: Record<ModelRole, PlainMessageKey> = {
   detail: 'modelMenu.roleDetail',
   everyday: 'modelMenu.roleEveryday',
   quick: 'modelMenu.roleQuick',
+}
+
+/** Why a desktop connection's own list is not there, and what brings it. */
+const UNLISTED: Record<UnlistedReason, PlainMessageKey> = {
+  away: 'modelMenu.unlistedAway',
+  oldApp: 'modelMenu.unlistedOldApp',
+  noAnswer: 'modelMenu.unlistedNoAnswer',
 }
 
 const isTyping = (target: EventTarget) => target instanceof HTMLInputElement
@@ -374,7 +383,7 @@ function Favorites({
             key={favoriteKey(favorite)}
             name={favoriteName(favorite, runner)}
             {...(usable
-              ? { meta: connection }
+              ? { meta: connection, mark: <ProviderMark provider={provider} size={14} className="flex-none" /> }
               : {
                   problem: t(runner ? 'modelMenu.notOffered' : 'modelMenu.notConnected', { provider: connection }),
                 })}
@@ -411,9 +420,9 @@ function asFavorite(runner: AgentRunner, model: string): FavoriteView {
   }
 }
 
-/** The name its connection gives it now, else the one it is known by. */
-function favoriteName({ provider, model, name }: FavoriteView, runner: AgentRunner | undefined): string {
-  const now = runner ? modelName(runner, model) : knownModelName(provider, model)
+/** The name its connection gives it now, else the one the server knows it by. */
+function favoriteName({ model, name }: FavoriteView, runner: AgentRunner | undefined): string {
+  const now = runner ? modelName(runner, model) : name
   return now === model ? name : now
 }
 
@@ -465,10 +474,15 @@ function Providers({
               event.preventDefault()
               onOpen(provider)
             }}
-            className={cn(MAIN, 'pl-8.25 pointer-coarse:pl-10')}
+            className={MAIN}
           >
-            <span title={name} className="min-w-0 flex-1 truncate">
-              {name}
+            <span className="flex min-w-0 flex-1 items-center">
+              <span className={cn(GLYPH, 'text-ink')}>
+                <ProviderMark provider={provider} />
+              </span>
+              <span title={name} className="min-w-0 truncate">
+                {name}
+              </span>
             </span>
             <span className={cn(META, 'flex-none', offline ? 'text-caution-ink' : QUIET)}>
               {offline ? t('modelMenu.offline') : count}
@@ -644,11 +658,14 @@ function ProviderModels({
             <span className={GLYPH}>
               <ChevronLeftIcon size={14} />
             </span>
+            <ProviderMark provider={provider} className="mr-2 flex-none" />
             <span className="min-w-0 truncate font-medium">{runner.name}</span>
           </Pressable>
         </div>
       ) : (
-        <MenuCaption>{runner.name}</MenuCaption>
+        <MenuCaption mark={<ProviderMark provider={provider} size={14} className="flex-none" />}>
+          {runner.name}
+        </MenuCaption>
       )}
       {runner.online === false && (
         <p className="m-0 px-2.5 pb-1.5 text-meta text-caution-ink">{t('panels.modelOffline')}</p>
@@ -689,6 +706,7 @@ function ProviderModels({
         )}
         {!searching && unfolded && more.map(row)}
         {catalog?.error && <MenuNote>{catalog.error}</MenuNote>}
+        {runner.unlisted && <MenuNote>{t(UNLISTED[runner.unlisted])}</MenuNote>}
       </MenuScroll>
       {favorites?.list && (
         <>
