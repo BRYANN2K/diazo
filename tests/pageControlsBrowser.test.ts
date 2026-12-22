@@ -133,15 +133,28 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
     await page.waitForFunction(
       () => !document.querySelector<HTMLButtonElement>('button[aria-label="Add page"]')!.disabled,
     )
-    const selectedColor = await page.$eval(
+    const openPage = await page.$eval(
       '[data-page-id] button[aria-current="page"]',
       (button) => getComputedStyle(button.parentElement!).backgroundColor,
     )
     await page.click('button[aria-label="New frame"]')
     await page.waitForSelector('iframe[data-doop-frame]')
     await page.waitForSelector('[role="treeitem"][aria-selected="true"]')
-    expect(selectedColor).toBe(
-      await page.$eval('[role="treeitem"][aria-selected="true"]', (row) => getComputedStyle(row).backgroundColor),
+    const selectedLayer = await page.$eval(
+      '[role="treeitem"][aria-selected="true"]',
+      (row) => getComputedStyle(row).backgroundColor,
+    )
+    /* the open page is grey, as anything that is on; blue is for what is selected */
+    expect([openPage, selectedLayer]).toEqual(
+      await page.evaluate(() =>
+        ['--fill-2', '--signal-wash'].map((token) => {
+          const probe = document.body.appendChild(document.createElement('i'))
+          probe.style.background = `var(${token})`
+          const { backgroundColor } = getComputedStyle(probe)
+          probe.remove()
+          return backgroundColor
+        }),
+      ),
     )
     await page.keyboard.press('Delete')
     await page.waitForFunction(() => document.querySelectorAll('iframe[data-doop-frame]').length === 0)
