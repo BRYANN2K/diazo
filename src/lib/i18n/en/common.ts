@@ -15,4 +15,8 @@ export const common = {
   minutesAgo: '{count}m ago',
   hoursAgo: '{count}h ago',
   daysAgo: '{count}d ago',
+  now: 'now',
+  minutesShort: '{count}m',
+  hoursShort: '{count}h',
+  daysShort: '{count}d',
 } as const

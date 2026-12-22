@@ -40,9 +40,15 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   where there is none) into Ask, the agent composer rising from the bar in place of the right
   chat panel. Agent tasks are glass cards above the bar (two, then "n more"); Layers is summoned
   (toggle or L) and the Inspector follows the selection, both as glass islands. Frame names carry
-  a status dot, with their tags on hover, selection or in review; the zoom level is a small glass
+  a status dot, with their tags on hover; the zoom level is a small glass
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
-  review, and each note sits beside its mark ([design/abyss.md](design/abyss.md)).
+  review ([design/abyss.md](design/abyss.md)).
+- **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
+  and 236px wide at every zoom, on the side its mark is on and level with it; the notes of one side
+  stack without covering one another. Where the window or a neighbouring frame leaves no room, it
+  goes back beside its mark, once the camera rests. The frame's name is followed by its open marks
+  (1 fix, 1 keep, 1 idea; the digits alone on a narrow frame) and nothing else.
+  `src/lib/noteColumns.ts` picks the side, `NoteColumns.tsx` lets the browser stack the notes.
 - **Abyss dialogs** — every dialog, sheet and confirm shares one glass language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace

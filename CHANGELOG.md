@@ -25,6 +25,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   "new, by Diazo" until you keep or revert it. Everyone signed in on the canvas sees it live. Zoomed
   out, the first word stays.
 - Fix a run that stayed "working" on the canvas after it had ended, when its page was slow to read it.
+- Review notes no longer cover the design: in review mode each one sits in the margin beside its
+  frame, level with its mark, and the frame's name is followed by its counts (1 fix, 1 keep, 1 idea).
+  A selected frame shows its name alone: status, lint and accessibility are in the Inspector.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with
