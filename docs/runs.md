@@ -110,10 +110,9 @@ whole answer once at the end of the turn.
 - The client (`src/lib/runs.ts`, `src/lib/runSync.ts`) merges events by `seq`. When it joins
   mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
   so nothing is shown twice or skipped.
-- Ask shows a run as a turn of its [thread](#the-thread). Its tasks view (`AskWork`, "Agent tasks" in
-  the bar's "…" menu) lists every agent's work and opens on **Waiting for you** (`WaitingRuns`), each
-  run that waits on a person. A row unfolds on `RunTimeline`: every tool call and the text as it streams.
-- `RunQuestion` and `RunFrames` draw the question and the frames to keep or revert, in both places.
+- Ask shows a run as a turn of its [thread](#the-thread), and every run of the canvas in
+  [Runs](#runs-in-ask). `RunQuestion` and `RunFrames` draw the question and the frames to keep or
+  revert, in both places.
 
 ### The thread
 
@@ -156,6 +155,28 @@ Beside the agent's name stands where the run is:
 - **A long conversation** goes on past the log. A canvas keeps the last 200 lines of its chat, 100
   after a restart. The agent reads the last 60 of the conversation among them, and its question or its
   plan is settled there, even once the first line is gone (`chatThread` in `server/actions.ts`).
+
+### Runs in Ask
+
+Runs (`src/components/ask/AskRuns.tsx`) is a view of the Ask sheet: every run of the canvas, whoever
+asked for it and whichever agent works it. The word Runs in the head of a conversation opens it, with
+an amber dot when a run waits on a person; the bar's "…" menu opens it too, for readers as well.
+
+- **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
+  and the room's `run` messages move a row at once. A burst of changes reads the first page again
+  once, 1.5 s apart at least (`src/lib/runList.ts`). "Needs you" holds the questions and plans first,
+  the oldest on top, then the newest reviews. "Working" holds the running ones, then the queue with
+  the next in line first. The rest goes by day. When the counts say there are more open runs than the
+  ones held, those are read too.
+- **A run's page** (`RunDetail`) opens in the list's place; the list stays behind it with its filter
+  and its scroll. `src/lib/runStory.ts` reads the events page by page and follows the room, and
+  `src/lib/runLines.ts` turns them into one line each. A model, tokens or an effort nobody gave is
+  left out. The cost is here, for editors, and nowhere else in Ask but on a duel.
+- What can be done with a run is at its foot (`RunActions`): answer, keep or revert, stop, cancel,
+  retry, and [who takes](#who-takes-a-card) a card that waits. A plan is decided on in its
+  conversation.
+- Once its work is over, a run's time is the one between its start and its end, in the list and on its
+  page: the list has no events to take the waits out of it.
 
 ### On a frame
 
@@ -673,12 +694,9 @@ No row of `agent_jobs` stays for good:
 
 ## Not yet
 
-- The [runs list](#the-runs-list) and the detail of a run have their routes and no screen. The model
-  menu does not read the starred models of the account yet.
 - A finished step shows the time it took, not what it found ("14 layers", "6 colours · 1 font"): no
   event says it.
 - An outside agent has no way to ask: it finishes its card, or fails it with the reason.
-- `set_status` task lines and the auto task still work as before, beside the runs. No panel
-  lists `external` runs yet; `RunTimeline` names the outside agent ("with Claude Code") wherever a
-  run is shown.
-- No screen leaves a card for an outside agent yet: only the routes are there.
+- `set_status` task lines and the auto task still work as before, beside the runs. Only the cards
+  above the bar read them: Runs shows the `external` run.
+- Who stopped a run is on its page and not on its row after a reload: the list does not carry it.

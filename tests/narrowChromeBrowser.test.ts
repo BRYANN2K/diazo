@@ -46,6 +46,16 @@ describe.skipIf(!findBrowserPath())('the canvas chrome at its narrowest, in pt-B
     expect(await escaped('[data-ask-field]')).toEqual([])
   })
 
+  it('keeps the head of Runs, and of one run, inside theirs', async () => {
+    await open()
+    await page.locator('#panel [data-ask-runs]').click()
+    await page.waitForSelector('#panel [data-ask-back]')
+    expect(await escaped('header')).toEqual([])
+    await page.locator('#panel [data-run-row]').click()
+    await page.waitForSelector('#panel [data-run-back]')
+    expect(await escaped('header')).toEqual([])
+  })
+
   it('lets the toast behind a two-line toast peek above it', async () => {
     await open()
     await page.waitForSelector('[data-slot="toast"][data-depth="1"]')

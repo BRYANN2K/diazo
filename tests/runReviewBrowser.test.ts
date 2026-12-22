@@ -5,8 +5,8 @@ import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, RunBoard } from './runRig.ts'
 
 /* The whole loop in the real editor, over the real server and a stub model: a
-   card asks, the person picks an answer in Ask, the same run builds, and the
-   person keeps one frame and reverts the other. */
+   card asks, the person picks an answer on its run, the same run builds, and
+   the person keeps one frame and reverts the other. */
 
 const SHOTS = process.env.RUN_REVIEW_SHOTS
 
@@ -54,19 +54,19 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     const card = await board.queueCard('Design the pricing')
     const asked = await board.runOf(card, 'needs_input')
 
-    /* the canvas says so, and its Answer opens Ask on the question */
+    /* the canvas says so, and its Answer opens the run on its question */
     await page.waitForSelector('[data-task-card="question"]')
     await page.locator('[data-task-card="question"] ::-p-text(Answer)').click()
-    await page.waitForSelector('[data-waiting-runs] [data-run-option="Yearly"]')
+    await page.waitForSelector('[data-run-detail="needs_input"] [data-run-option="Yearly"]')
     await shot('question')
     await page.locator('[data-run-option="Yearly"]').click()
 
-    await page.waitForSelector('[data-waiting-runs] [data-run-frame="pending"]')
+    await page.waitForSelector('[data-run-detail="needs_review"] [data-run-frame="pending"]')
     await shot('review')
-    await page.locator('[data-waiting-runs] [aria-label="Keep Pricing"]').click()
-    await page.waitForSelector('[data-waiting-runs] [data-run-frame="kept"]')
-    await page.locator('[data-waiting-runs] [aria-label="Revert Hero"]').click()
-    await page.waitForFunction(() => !document.querySelector('[data-waiting-runs]'))
+    await page.locator('[data-run-detail] [aria-label="Keep Pricing"]').click()
+    await page.waitForSelector('[data-run-detail] [data-run-frame="kept"]')
+    await page.locator('[data-run-detail] [aria-label="Revert Hero"]').click()
+    await page.waitForSelector('[data-run-detail="done"]')
     await shot('decided')
 
     const done = await board.runOf(card, 'done')

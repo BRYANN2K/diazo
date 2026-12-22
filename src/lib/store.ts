@@ -40,8 +40,8 @@ export interface Viewport {
 }
 
 /** What the Ask panel shows: the conversation, or one of its other views (the
- *  agents' tasks, the comments, the activity, Memory, the usage). */
-export type AskView = 'ask' | 'work' | 'comments' | 'activity' | 'memory' | 'usage'
+ *  runs, the comments, the activity, Memory, the usage). */
+export type AskView = 'ask' | 'runs' | 'comments' | 'activity' | 'memory' | 'usage'
 
 /** A send from the Ask field: in flight, or why the last one failed. Lives in
  *  the store because the field unmounts with its panel and a failure must
@@ -76,6 +76,9 @@ interface State {
   runEvents: Record<string, RunEvent[]>
   /** where a run's kept events start once the cap cut the oldest off */
   runEventsFloor: Record<string, number>
+  /** the last row the room or a read brought, kept in `runs` or not: `runs` is
+   *  bounded, and an old run that settles leaves it */
+  runHeard: Run | null
   /** the frames each run left that nobody has decided on yet */
   pendingFrames: PendingFrames
   /** design decisions captured into Memory (newest first) */
@@ -386,6 +389,7 @@ export const useStore = create<State>((set, get) => ({
   runs: [],
   runEvents: {},
   runEventsFloor: {},
+  runHeard: null,
   pendingFrames: {},
   decisions: [],
   proposals: [],
@@ -597,7 +601,7 @@ export const useStore = create<State>((set, get) => ({
   setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
   setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
-  upsertRun: (run) => set((s) => runSlice.upsertRun(s, run)),
+  upsertRun: (run) => set((s) => ({ ...runSlice.upsertRun(s, run), runHeard: run })),
   addRunEvents: (runId, events) => set((s) => runSlice.addRunEvents(s, runId, events)),
   markPendingFrame: (mark) => set((s) => ({ pendingFrames: markPending(s.pendingFrames, mark) })),
   upsertChat: (m) =>

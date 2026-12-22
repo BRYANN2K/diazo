@@ -26,7 +26,7 @@ export function waitsOnPerson(run: Run): boolean {
 
 /** The runs that wait on a person: the questions and plans first, the oldest
  *  on top since its agent has waited longest, then the newest reviews. */
-export function runsWaiting(runs: readonly Run[]): Run[] {
+export function runsWaiting<R extends Run>(runs: readonly R[]): R[] {
   const asked = runs.filter((run) => run.state === 'needs_input')
   const left = runs.filter((run) => run.state === 'needs_review')
   return [...asked.sort((a, b) => a.createdAt - b.createdAt), ...left.sort((a, b) => b.createdAt - a.createdAt)]

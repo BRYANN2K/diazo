@@ -71,6 +71,7 @@ import {
 } from '../lib/frameClipboard'
 import { clearHistory } from '../lib/history'
 import { openAskThread } from '../lib/askField'
+import { openRun, showRuns } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
 import { copySelection, cutSelection, hasElementClip, pasteLayer } from '../lib/elementClipboard'
 import { isCanvasClipboard } from '../lib/canvasClipboard'
@@ -622,19 +623,24 @@ export function CanvasPage({
     state.requestComposerFocus()
   }
 
-  /* Ask on one of its views: the agents' tasks, activity, memory, comments */
+  /* Ask on one of its views: the runs, the activity, memory, comments */
   function openAskView(view: AskView) {
     if (guest) return
     const state = useStore.getState()
     if (state.uiHidden) state.toggleUiHidden()
-    state.setAskView(view)
+    if (view === 'runs') showRuns(canvasId)
+    else state.setAskView(view)
     setAskOpen(true)
   }
 
-  /* Ask on one conversation: what a task card opens */
+  /* Ask on one conversation, or on one run: what a task card opens */
   function openThread(threadId: string) {
     openAskThread(canvasId, threadId)
     openAskView('ask')
+  }
+  function openOneRun(runId: string) {
+    openAskView('runs')
+    openRun(canvasId, runId)
   }
 
   /* Talk heard something: the first words of a session open Ask on the
@@ -1111,8 +1117,9 @@ export function CanvasPage({
             {tasksShown && (
               <AgentTaskStack
                 folded={!isMobile && propertiesShown}
-                onShowAll={() => openAskView('work')}
+                onShowAll={() => openAskView('runs')}
                 onOpenThread={openThread}
+                onOpenRun={openOneRun}
               />
             )}
             {/* put away for the sheet, not unmounted: once dismissed it stays so */}

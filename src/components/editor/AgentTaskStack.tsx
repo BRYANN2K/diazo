@@ -45,6 +45,8 @@ export interface TaskCard extends AgentWork {
   frameName?: string
   /** its run waits on the person: Ask holds what to answer or decide */
   waits?: boolean
+  /** the run that waits, when it belongs to no conversation */
+  runId?: string
   /** what it waits on is a plan */
   plan?: boolean
   /** the conversation it belongs to, when it has one */
@@ -74,8 +76,9 @@ export function taskCards(s: State, now: number, dismissed: ReadonlySet<string> 
       ...(frame ? { frameName: frame.name } : {}),
     }
     const run = ask ? (waitsOnPerson(ask) ? ask : undefined) : waiting.get(task.id)
+    const waits = { waits: true, ...(run ? { runId: run.id } : {}) }
     if (run?.state === 'needs_input') {
-      cards.push({ ...base, kind: 'question', waits: true, plan: !!ask && waitsOnPlan(s.chat, ask) })
+      cards.push({ ...base, ...waits, kind: 'question', plan: !!ask && waitsOnPlan(s.chat, ask) })
       continue
     }
     if (!task.endedAt && !task.failedAt) {
@@ -89,7 +92,7 @@ export function taskCards(s: State, now: number, dismissed: ReadonlySet<string> 
       continue
     }
     const ended = task.endedAt ?? now
-    if (run && now - ended < REVIEW_FOR_MS) cards.push({ ...base, kind: 'review', waits: true })
+    if (run && now - ended < REVIEW_FOR_MS) cards.push({ ...base, ...waits, kind: 'review' })
     else if (frame && approvalCategory(frame.approval) === 'review' && now - ended < REVIEW_FOR_MS)
       cards.push({ ...base, kind: 'review' })
     else if (now - ended < DONE_FOR_MS) cards.push({ ...base, kind: 'done' })
@@ -173,13 +176,16 @@ function foldedTitle(s: State, card: TaskCard, t: ReturnType<typeof useT>): stri
 export function AgentTaskStack({
   onShowAll,
   onOpenThread,
+  onOpenRun,
   folded = false,
   className,
 }: {
-  /** opens Ask on the list of agent tasks */
+  /** opens Ask on the runs */
   onShowAll: () => void
   /** opens Ask on a conversation */
   onOpenThread: (threadId: string) => void
+  /** opens Ask on one run */
+  onOpenRun: (runId: string) => void
   /** one line instead of the cards, while the properties are open */
   folded?: boolean
   className?: string
@@ -255,7 +261,11 @@ export function AgentTaskStack({
           card={card}
           now={now}
           onDismiss={() => dismiss(card.task.id)}
-          onOpen={() => (card.threadId ? onOpenThread(card.threadId) : onShowAll())}
+          onOpen={() => {
+            if (card.threadId) onOpenThread(card.threadId)
+            else if (card.runId) onOpenRun(card.runId)
+            else onShowAll()
+          }}
         />
       ))}
     </section>
@@ -271,7 +281,7 @@ function TaskCardView({
   card: TaskCard
   now: number
   onDismiss: () => void
-  /** opens Ask where this work is told: its conversation, else the list */
+  /** opens Ask where this work is told: its conversation, its run, else the list */
   onOpen: () => void
 }) {
   const t = useT()

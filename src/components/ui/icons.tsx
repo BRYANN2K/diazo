@@ -51,6 +51,7 @@ import {
   Rows3,
   Crosshair,
   ChevronsDownUp,
+  CircleDot,
   CircleHelp,
   CirclePlus,
   Clipboard,
@@ -612,6 +613,7 @@ export const BlocksIcon = icon(Blocks)
 export const ComponentIcon = icon(LucideComponent)
 /** connect an agent: a plus in a ring */
 export const CirclePlusIcon = icon(CirclePlus)
+export const CircleDotIcon = icon(CircleDot)
 /** add an image from disk: the picture with a plus (no upload arrow) */
 export const ImagePlusIcon = icon(ImagePlus)
 export const CalendarIcon = icon(Calendar)

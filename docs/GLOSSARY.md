@@ -110,8 +110,8 @@ Code: `RunProgress`, `set_steps`. Avoid: phase, stage.
 
 **Plan card.** The Diazo Agent's proposed plan for a brief, approved with Go before anything is designed.
 
-**Run.** One execution of an agent task, recorded with its tokens, time, cost and the frame versions it wrote.
-Code: `agent_runs`.
+**Run.** One request to an agent, from the moment it is asked to the moment it settles, with its state, its events and what it cost. **Runs** is the view of Ask that lists them. Each execution also leaves a line in the usage ledger (`agent_runs`).
+Code: `runs`, `run_events`. Avoid: job, recent task.
 
 **Favourite.** A model a person starred. It leads their model menu in every browser, and stays there, dimmed, when its connection is gone.
 Code: `FavoriteModel`, `agent_preferences`.

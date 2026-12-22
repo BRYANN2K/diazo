@@ -3,7 +3,6 @@ import type { Catalog } from '..'
 export const ask: Catalog['ask'] = {
   newThread: 'Nova conversa',
   back: 'Voltar ao Ask',
-  tasks: 'Tarefas dos agentes',
 
   startTitle: 'O que deve mudar?',
   startBody:
@@ -22,7 +21,6 @@ export const ask: Catalog['ask'] = {
     'Revise a acessibilidade do frame “{name}”: contraste, hierarquia, áreas de toque e rótulos. Liste as correções antes de mudar qualquer coisa.',
   suggestSkill: 'Usar a skill /{name}',
   recent: 'Recentes',
-  tasksOpen: { one: '{count} tarefa de agente aberta', other: '{count} tarefas de agentes abertas' },
   projectRead: 'o Diazo o lê enquanto planeja',
   projectClosed: 'fechado, abra o app Diazo para desktop para o agente poder lê-lo',
 

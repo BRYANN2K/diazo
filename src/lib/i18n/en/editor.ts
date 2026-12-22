@@ -45,11 +45,6 @@ export const editor = {
   taskMoreTitle: 'Open every task',
   taskWorking: '{name} is working',
   taskDrafting: '{name} is drafting {frame}',
-  /* a task's state in the list of agent tasks */
-  taskStateWorking: 'working',
-  taskStateReview: 'needs review',
-  taskStateDone: 'done',
-  taskStateFailed: 'failed',
 
   /* Review Ink's bar */
   reviewBar: 'Review tools',

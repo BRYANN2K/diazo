@@ -25,8 +25,13 @@ export function AskSheet({
       className={cn(
         'glass-strong pointer-events-auto mb-0.5 flex w-[min(680px,calc(100vw-16px))] animate-enter flex-col rounded-sheet',
         /* a conversation grows with its lines; a list keeps one height, so the
-           sheet does not move as it fills */
-        view === 'ask' ? 'max-h-[min(640px,calc(100dvh-200px))]' : 'h-[min(560px,calc(100dvh-200px))]',
+           sheet does not move as it fills. The runs' is the tallest: a dozen
+           rows, or a run from start to end */
+        view === 'ask'
+          ? 'max-h-[min(640px,calc(100dvh-200px))]'
+          : view === 'runs'
+            ? 'h-[min(672px,calc(100dvh-200px))]'
+            : 'h-[min(560px,calc(100dvh-200px))]',
         className,
       )}
       onKeyDown={(e) => {

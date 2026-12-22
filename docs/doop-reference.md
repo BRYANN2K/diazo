@@ -163,9 +163,8 @@ layers of that frame, so agents read and edit them like any other markup.
   undo like any edit, and everything snaps to them within 8 screen pixels.
 - **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
   300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — **Ask** rises from the bar; the agent tasks, the comments, the agent activity,
-  Memory and the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides
-  all UI.
+- **Panels** — **Ask** rises from the bar; the runs, the comments, the agent activity, Memory and
+  the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom
   sheets for canvas actions, Layers and the Inspector.
@@ -671,7 +670,7 @@ above. Apple's "Hide My Email" addresses are on `privaterelay.appleid.com`, whic
 The `/mcp` endpoint requires OAuth. Adding the server in Claude Code / Codex triggers
 the standard MCP OAuth flow: a browser window opens, you sign in to Doop and approve,
 and the client stores a bearer token. Every tool call then carries your identity —
-agent tasks show "for ⟨you⟩" in their list, and presence tooltips name the owner.
+a run reads "Claude Code for ⟨you⟩" in its list, and presence tooltips name the owner.
 Unauthenticated calls get a 401 whose `WWW-Authenticate` header points at
 `/.well-known/oauth-protected-resource/mcp` and asks for `openid profile email offline_access`
 (so clients get refresh tokens); that is what kicks off the flow. The approval screen lives at
@@ -956,10 +955,10 @@ Every status also becomes a **task**: posting a new status completes the previou
 going silent) ends the open task. Agents that never call `set_status` still show up: the server
 infers a task from what they visibly do (_"Designing 'Hero'"_, italicized in the panel), closes it
 when the stream finishes, and nudges them in tool results to start announcing — so the panel works
-even for sessions that connected before the tool existed or skipped the guide. **Agent tasks**, in the
-bar's "…" menu, shows the history per agent (the active task with a running duration, finished ones
-with when they ended, failed cards with **Retry**); **Agent activity**, beside it, is the raw event
-feed. Task history survives agents leaving and is sent to late joiners.
+even for sessions that connected before the tool existed or skipped the guide. **Runs**, in the head of
+Ask and in the bar's "…" menu, lists the work of every agent with where it stands and how long it
+took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Agent activity**, in the
+same menu, is the raw event feed. Task history survives agents leaving and is sent to late joiners.
 
 ### Steering agents: feedback on tasks
 

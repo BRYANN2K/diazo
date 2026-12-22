@@ -224,8 +224,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   and cost, and an ordered event list: state changes, tool steps, frames touched, plans,
   questions, usage, errors and the model's text streamed in ~100 ms deltas by every transport.
   The canvas room sends `run` and `run:event`; `GET /api/runs/:id?after=` pages the events by
-  seq for a client that joins mid-run; Stop is its own state. Ask shows it as the agent's turn, the
-  tasks view call by call (`RunTimeline`). See [runs.md](runs.md).
+  seq for a client that joins mid-run; Stop is its own state. Ask shows it as the agent's turn, and
+  line by line in Runs. See [runs.md](runs.md).
 - **Outside agents as runs** — an MCP agent's `set_status` lines open an `external` run (each
   status a step, each frame it touches a `frame_touched`), ended by `set_status("")`, by Stop or
   when its presence expires. With edit access it lists queued cards (`list_queued_cards`), claims
@@ -271,18 +271,24 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Runs list** — `GET /api/canvases/:id/run-list` pages a canvas's runs by cursor with filters
   (needs me, working, settled, agent, kind, chat thread), a count per filter, the runs and cost since a given
   time and each queued run's place in line. What a run cost now reaches editors only, over REST
-  and in the room. The screen comes with Ask v2. See [runs.md, The runs list](runs.md#the-runs-list).
+  and in the room. See [runs.md, The runs list](runs.md#the-runs-list).
+- **Runs in Ask** — every run of every agent on the canvas, the Diazo Agent, Claude Code or Codex
+  alike, one word away from the conversation. Filters (All, Needs me, Working, Done) with their
+  counts, an agent filter, "Needs you" and "Working" first and then a group per day, older runs on
+  scroll. A run opens in the list's place: its model, time, tokens, cost (editors only) and effort,
+  a timeline in plain words that leads to each frame, the question to answer or the frames to keep or
+  revert, and Stop, Cancel, Retry or Open. See [runs.md, Runs in Ask](runs.md#runs-in-ask).
 - **Leave a card for an outside agent** — a waiting card can be for anyone (the default) or left
   for an outside agent, any or one by name: the resident never takes it, it spends no resident
   task, `list_queued_cards` shows it first to the agent it names and `claim_card` refuses it to the
-  others. The control comes with Ask v2. See [runs.md, Who takes a card](runs.md#who-takes-a-card).
+  others. A queued run's page has the control. See [runs.md, Who takes a card](runs.md#who-takes-a-card).
 - **One effort scale** — Low, Medium, High and Max on every connection, each mapped to the
   provider's own levels per model (`shared/effort.ts`), Medium when nobody chose. A model without
   an effort control says so, and the run records what the model really ran at. See
   [effort.md](effort.md).
 - **Model preferences per person** — starred models in their order and the last pick are kept on the
   account (`agent_preferences`, migration 0088), so they follow the person to another browser; a
-  starred model that is gone stays, marked unavailable. The menu comes with Ask v2.
+  starred model that is gone stays, marked unavailable.
 - **Run replay** — every frame version and activity line a resident run writes carries its run
   id: open a run from the Usage tab to see its timeline and each frame before and after, then roll
   the whole run back in one undo step (frames edited since need a confirmation).

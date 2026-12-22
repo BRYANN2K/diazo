@@ -3,7 +3,6 @@
 export const ask = {
   newThread: 'New thread',
   back: 'Back to Ask',
-  tasks: 'Agent tasks',
 
   /* a conversation nobody has started */
   startTitle: 'What should change?',
@@ -22,7 +21,6 @@ export const ask = {
     'Review the frame “{name}” for accessibility: contrast, hierarchy, tap targets and labels. List the fixes before changing anything.',
   suggestSkill: 'Use the /{name} skill',
   recent: 'Recent',
-  tasksOpen: { one: '{count} agent task is open', other: '{count} agent tasks are open' },
   projectRead: 'Diazo reads it while it plans',
   projectClosed: 'closed, open the Diazo desktop app so the agent can read it',
 
