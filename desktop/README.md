@@ -309,7 +309,7 @@ there.
 ## Local project
 
 A canvas can be linked to a folder on this machine so the resident agent reads real code while it
-plans in the canvas's Chat tab. The Agents panel holds the link row: pick a folder in the native
+plans in Ask. The canvas's Memory holds the link row: pick a folder in the native
 dialog and the shell remembers a per-device grant. The link is per canvas, per device — another
 install or browser can hold a link of its own, and only a device that is open can serve reads.
 

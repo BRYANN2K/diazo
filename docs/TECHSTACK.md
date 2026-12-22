@@ -83,8 +83,8 @@ Status: current, updated 2026-12-21
   `/name` gets its text in the resident's `# Canvas skills` block (`actions.skillsBrief`). REST
   `GET`/`PUT`/`DELETE /api/canvases/:id/skills/:name`, MCP `list_skills` / `get_skill` /
   `set_skill`, the resident's `get_skill` (chat too) and `set_skill`; writes by agents follow
-  `AGENT_GUIDELINE_WRITES`. Memory panel section and `SkillModal.tsx`; the chat composer's `/`
-  menu writes `/name` into the ask. Tests: `canvasSkills.test.ts`, `residentSkills.test.ts`,
+  `AGENT_GUIDELINE_WRITES`. Memory panel section and `SkillModal.tsx`; the `/` list of Ask's field
+  writes `/name` into the ask. Tests: `canvasSkills.test.ts`, `residentSkills.test.ts`,
   `skillsUi.test.tsx`.
 - Claude Code on the desktop (`shared/localAgent.ts`, `server/localAgent.ts`,
   `desktop/src-tauri/src/claude.rs`): the model menu (`CLAUDE_PLAN_MODELS`) is the CLI's aliases
@@ -176,17 +176,17 @@ Status: current, updated 2026-12-21
   model really ran at. Tests: `effort.test.ts`.
 - Model preferences (`server/agentPreferences.ts`, `shared/modelPreferences.ts`, table
   `agent_preferences`, migration 0088): a person's starred models, in order, and their last pick,
-  read with the model menu in `GET /api/agent-runners`. The composer still keeps its own pick in
-  the browser until the Ask v2 screens. Tests: `agentPreferences.test.ts`.
+  read with the model menu in `GET /api/agent-runners`. Ask and Home still keep their own pick in
+  the browser (`src/hooks/use-model-pick.ts`). Tests: `agentPreferences.test.ts`.
 - The effort set in Settings on a user's OpenAI account (ChatGPT subscription or OpenAI key): the pick lives
   in `model_accounts.reasoning_effort` (`REASONING_EFFORTS` in `shared/modelMenu.ts`: low / medium /
   high / xhigh), set through `PATCH /api/model-account/:kind { effort }`, read by `effortFor` in
   `server/openaiAgent.ts` for every turn, with `DOOP_AGENT_OPENAI_EFFORT` as the default until a
   user picks. The status reports the resolved `effort` for the OpenAI kinds only, which is what
-  shows the `Segmented` switch in Settings and the effort pill's radio list in the composer's
-  `ModelPicker`. A `RunnerPick` may carry its own `effort` for one run, on any connection — the
-  composer's picker sets it in the `EffortMenu` popover (a "Default" row, where the connection has
-  none configured, runs at Medium) — and `pickModel` honours it (`accountWithPick`); the localized
+  shows the `Segmented` switch in Settings and the effort's radio list beside the model. A
+  `RunnerPick` may carry its own `effort` for one run, on any connection — Ask sets it in the
+  `EffortSubmenu` at the foot of its model menu, Home in the `EffortMenu` of its `ModelPicker` (a
+  "Default" row, where the connection has none configured, runs at Medium) — and `pickModel` honours it (`accountWithPick`); the localized
   names and blurbs for the dials live in `src/lib/effortLabels.ts`.
 - Image descriptions (`.workflow/specs/image-descriptions.md`, `server/imageDescriptions.ts`,
   `shared/imageDescriptions.ts`): raster uploads emit `asset.stored` and get an asynchronous
@@ -225,8 +225,8 @@ Status: current, updated 2026-12-21
   `agentRunners.test.ts`, `chatgptProviderSwitch.test.tsx`, `localClaudeConnection.test.tsx`.
 - Which connection runs a task (`shared/agentRunner.ts`, `server/agentRunners.ts`):
   `GET /api/agent-runners` lists every connection that is on, each with its merged model
-  catalog (above), plus `default`. The composer's `ModelPicker` offers each one and its models;
-  the pick is this browser's (`src/lib/runnerPick.ts`, `doop:agent-runner`), rides on the card
+  catalog (above), plus `default`. The `ModelMenu` of Ask and of Home offers each one and its
+  models; the pick is this browser's (`src/lib/runnerPick.ts`, `doop:agent-runner`), rides on the card
   as `runner` (a `RunnerPick`: provider, model, effort; `tasks.runner` JSON, migration 0045)
   and the send button's meter names it. The model duel (`server/duels.ts`,
   `DuelDialog.tsx`/`DuelCards.tsx`, `shared/duel.ts`) builds one `RunnerPick` per filled slot
@@ -243,16 +243,15 @@ Status: current, updated 2026-12-21
   The search keeps the keyboard: a character or Backspace typed with focus anywhere in the menu
   goes to the field rather than Radix's typeahead, ↑ on the first row returns to it, Enter with
   an empty query changes nothing, and the field is not focused on a coarse pointer. A query
-  matches a model's name or id, or a connection's name (all its rows). In a narrow composer
-  foot (`@container/foot` in `PromptBar` and `ChatPanel`) the model pill shrinks and truncates
-  while the effort pill drops to its dial below 330px.
+  matches a model's name or id, or a connection's name (all its rows). In a narrow foot the model
+  gives way and truncates.
   A slot adds Clear (or Delete/Backspace on its model button). A slot's effort starts at its
   connection's own (`runner.effort`, else Default) and stays with the slot across that
   connection's models.
   The server runs every pick at one effort (`evenPicks` in `shared/duel.ts`: the request's, else the
   first a pick names, else Medium) and refuses the same model twice. The dialog still shows an
   effort per slot and only holds Start back for two slots with the same model and effort
-  (`duelRepeats`, by `runnerKey`), until the Ask v2 screens replace it. Start needs two filled slots ("Start duel · 2
+  (`duelRepeats`, by `runnerKey`), until the model menu of Ask v2 replaces it. Start needs two filled slots ("Start duel · 2
   models"). `duelGroups` groups the choices by connection, drops a `default` meta-entry (not a
   model to compare) and keeps a configured model the menu does not list. Entry labels use
   `knownModelName` ("Claude Plan · Opus 5.5", "ChatGPT · GPT-6.1 Sol"), and the comparison card
@@ -523,6 +522,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `askContextHttp.test.ts`, `askContextMigration.test.ts`, `askDesignHttp.test.ts`,
   `askDesignStagesHttp.test.ts`, `chatActions.test.ts`; `tests/stubModel.ts` plays the model over
   HTTP, as a person's own provider or as the server's tier.
+- Ask on the client (`src/components/ask/`, on the sheet of `src/components/editor/AskSheet.tsx`):
+  `src/lib/askThreads.ts` cuts the chat log into threads, `askRun.ts` a run's events into steps, words
+  and time, `askMenu.ts` finds the `@` or the `/` being typed and `askText.ts` reads the agent's words
+  (never as HTML); all four are pure. `askField.ts` holds what the next ask carries and sends it.
+  `use-stick-to-end.ts` follows the end of a thread, `use-keep-focus.ts` gives the keyboard back to the
+  field when the control it was on goes away. Tests: one file for each of these in `tests/`,
+  `askField.test.tsx`, `askPanel.test.tsx`, and `askPanelBrowser.test.ts` on the real server and a stub
+  model (the keyboard alone, two people, a guest).
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
@@ -707,7 +714,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   label key in the `actions` catalog, menu and section, chords, `edit`, `enabled`, `checked`,
   `run`), and the keyboard (`dispatchActionKey`, called first by `CanvasPage`'s keydown), the ⌘K
   palette (`CommandPalette.tsx`, cmdk through `ui/command.tsx`; text that names no command goes to
-  the agent's composer as a prompt), the main menu off the bar's Doop mark (`MainMenu.tsx`: Go to files, then File,
+  Ask's field), the main menu off the bar's Doop mark (`MainMenu.tsx`: Go to files, then File,
   Edit, View, Object, Text, Arrange, Help) and the ⌃⇧? sheet (`ShortcutsSheet.tsx`) all read it.
   `CanvasPage` lends the registry its modals and panels as the `ActionHost`. Chords (`chords.ts`)
   are `mod` (⌘ on a Mac, Ctrl elsewhere), ⌥ chords by `code`, `macOnly` / `notMac` per platform (⌘Y
@@ -1472,7 +1479,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   a hero over the brand's gradient wave: the hopping Disc-D, a greeting, a strip of suggestion chips
   (the "on" chip wears the drifting colour beam from `src/styles.css`) and a composer. A prompt makes
   a canvas named after it (`src/lib/homePrompt.ts`), queues it as the first board card asking for N
-  drafts, and opens the canvas; a card that cannot queue rides along as the canvas composer's draft.
+  drafts, and opens the canvas; a card that cannot queue rides along as the draft of Ask's field.
   The hero's top-right close button asks to "Hide Prompt Box" before hiding the whole prompt area.
   `src/lib/homePreferences.ts` remembers the choice in this browser under `doop.home.prompt-box-hidden`;
   Settings → General → Show Prompt Box restores it. The preference also updates other open tabs.

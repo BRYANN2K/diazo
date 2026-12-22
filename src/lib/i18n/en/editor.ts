@@ -35,6 +35,7 @@ export const editor = {
   taskReady: '{frame} · ready for review',
   taskAnswer: 'Answer',
   taskReview: 'Review',
+  taskApproval: 'Needs your approval',
   taskDone: 'Done',
   taskFailed: 'Failed',
   taskRetry: 'Retry',
@@ -44,7 +45,7 @@ export const editor = {
   taskMoreTitle: 'Open every task',
   taskWorking: '{name} is working',
   taskDrafting: '{name} is drafting {frame}',
-  /* a task's state in the Ask sheet's Recent tasks meta line */
+  /* a task's state in the list of agent tasks */
   taskStateWorking: 'working',
   taskStateReview: 'needs review',
   taskStateDone: 'done',

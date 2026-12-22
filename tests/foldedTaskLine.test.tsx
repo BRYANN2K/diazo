@@ -57,7 +57,7 @@ function line(tasks: AgentTask[], presences: Record<string, Presence>): string |
     tasks,
     presences,
   })
-  act(() => root.render(<AgentTaskStack folded onShowAll={() => {}} />))
+  act(() => root.render(<AgentTaskStack folded onShowAll={() => {}} onOpenThread={() => {}} />))
   return container.querySelector('[data-tasks-folded]')?.textContent
 }
 

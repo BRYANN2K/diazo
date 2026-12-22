@@ -19,6 +19,11 @@ export interface RunSlice {
   runEventsFloor: Record<string, number>
 }
 
+/** The agent is not at work on it: a question, a plan or frames wait on the person. */
+export function waitsOnPerson(run: Run): boolean {
+  return run.state === 'needs_input' || run.state === 'needs_review'
+}
+
 /** The runs that wait on a person: the questions and plans first, the oldest
  *  on top since its agent has waited longest, then the newest reviews. */
 export function runsWaiting(runs: readonly Run[]): Run[] {

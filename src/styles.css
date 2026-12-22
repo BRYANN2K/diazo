@@ -448,6 +448,8 @@
   --shadow-pop: var(--shadow-glass);
   --shadow-modal: var(--shadow-glass-strong);
   --scrim: rgba(12, 20, 32, 0.28);
+  /* the canvas steps back under the Ask sheet, still live */
+  --veil: rgba(12, 20, 32, 0.12);
   --shadow-float: var(--shadow-panel);
   --shadow-card: var(--shadow-ring);
   --shadow-elevation-1: var(--shadow-ring);
@@ -829,6 +831,7 @@
   --shadow-ring: 0 0 0 1px rgba(255, 255, 255, 0.08);
   --shadow-ring-hover: 0 0 0 1px rgba(255, 255, 255, 0.16);
   --scrim: rgba(2, 4, 8, 0.6);
+  --veil: rgba(5, 7, 11, 0.35);
   /* restated so a `.dark` island inside a light page (a story, a preview)
      resolves them against its own values, not the page's */
   --agent: var(--life);

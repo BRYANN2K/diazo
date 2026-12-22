@@ -442,7 +442,7 @@ export function HomeHero({
             </DropdownMenu>
           ) : null}
           <span className="flex min-w-0 items-center">
-            <ModelPicker plain disabled={busy} />
+            <ModelPicker disabled={busy} />
           </span>
           {dictation.supported ? (
             <IconButton

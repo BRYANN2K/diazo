@@ -5,8 +5,8 @@ import type { Run, RunEvent, RunEventBody, RunFrame, RunState } from '../../shar
 
 /**
  * One request to the agent as it runs (docs/runs.md): its state, the steps it
- * took, the words it streamed and Stop. It sits under the ask in Chat and
- * under a task's row in Agents. Cyan is the agent's, and only while it works.
+ * took, the words it streamed and Stop. It sits under a task's row among the
+ * agent tasks. Cyan is the agent's, and only while it works.
  */
 const meta = { title: 'Agent/Run timeline' } satisfies Meta
 export default meta

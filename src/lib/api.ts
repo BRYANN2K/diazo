@@ -1,5 +1,6 @@
 import type { CanvasSkill } from '../../shared/skills'
 import type { ReviewDecision, Run, RunEffort, RunFrames, RunPage } from '../../shared/runs'
+import type { AskContextInput } from '../../shared/askContext'
 import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/modelPreferences'
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
@@ -1260,8 +1261,10 @@ export const api = {
     }),
   findInCanvas: (canvasId: string, q: string, matchCase: boolean) =>
     req<CanvasFindResult>(`/api/canvases/${canvasId}/find?q=${encodeURIComponent(q)}${matchCase ? '&case=1' : ''}`),
-  sendChat: (canvasId: string, input: { text: string; threadId?: string; forAgent?: string; runner?: RunnerPick }) =>
-    req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
+  sendChat: (
+    canvasId: string,
+    input: { text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
+  ) => req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
   editChatPlan: (messageId: string, plan: Pick<ChatPlan, 'summary' | 'screens' | 'openQuestions'>) =>
     req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify(plan) }),
   launchChatPlan: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/launch`, { method: 'POST' }),

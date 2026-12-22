@@ -9,6 +9,19 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Ask is rebuilt as one conversation with one field, in place of the Chat and Agents tabs. The same
+  field asks a question, asks for a change, answers the agent and changes its plan. What you select
+  on the canvas attaches itself, "@" points at a frame or a page, "/" names a skill or runs an
+  action, and images come by the paperclip, a paste or a drop. A send that fails keeps what you
+  wrote and attached.
+- In that conversation, everyone on the canvas follows the agent live: where it stands and for how
+  long, its steps, its words as they come. You answer its question, approve or change its plan, and
+  keep or revert its frames in the same place. Stop and Retry are on its line.
+- The canvas stays in view behind Ask, and new frames land beside it. New thread starts another
+  conversation, with the recent ones listed under it. The agents' tasks, their activity, Memory,
+  the usage and the comments open in the same sheet, from "…".
+- Fix the note that asks a guest to sign in or sign up: it was hidden behind the bar. On a phone, an
+  empty pill no longer sits in the corner.
 - The app now looks like its approved design, in dark and in light. What is active or raised is
   lighter than its panel, not darker. A white frame behind a panel no longer leaves a grey stain
   on it. Icons are a little bolder, with the design's own drawings. Buttons are round-ended, and
@@ -76,7 +89,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   removes a new one, asks first if someone edited it since, and can be undone from the version
   history. It works for cards finished by the agents you connect yourself too, and for what a
   stopped or failed request left behind.
-- Ask, Agents opens on "Waiting for you": every question and review in one place.
+- Agent tasks, in the "…" menu, opens on "Waiting for you": every question and review in one place.
 - Fix an Ask request that was still in the queue when the server restarted: it was never picked
   up again.
 - Effort now does what it says on every model you connect: Low, Medium, High and Max

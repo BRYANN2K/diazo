@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { Run } from '../../shared/runs'
+import { threadOfRun } from '../lib/agentWork'
 import { api } from '../lib/api'
+import { openAskThread } from '../lib/askField'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { runsWaiting } from '../lib/runs'
 import { useT } from '../lib/i18n'
@@ -14,7 +16,7 @@ import { ChevronDownIcon } from './ui/icons'
 /** Runs shown before "Show all". */
 const SHOWN = 3
 
-/** What the agent left the person, at the top of the Agents tab: a question to
+/** What the agent left the person, at the top of the agents' tasks: a question to
  *  answer or frames to keep or revert, one entry per run, each settled in
  *  place. Read from the runs, so one whose card or ask is long out of the logs
  *  is still here. */
@@ -64,13 +66,13 @@ function WaitingRun({ run }: { run: Run }) {
       <div className="flex min-w-0 items-center gap-2.5">
         <AgentIcon name={run.agent} size={16} />
         {run.chatMessageId ? (
-          /* a plan is launched, changed or cancelled in the chat */
+          /* a plan is launched, changed or cancelled in its conversation */
           <Button
             variant="bare"
             size="inline"
             title={t('panels.runOpenChat')}
             className="block min-w-0 flex-1 truncate text-left text-body font-normal text-ink"
-            onClick={() => useStore.getState().setPanelTab('chat')}
+            onClick={() => openAskThread(run.canvasId, threadOfRun(run) ?? run.id)}
           >
             {run.title}
           </Button>
