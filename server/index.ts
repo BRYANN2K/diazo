@@ -13,7 +13,6 @@ import { hydrateCurations, resumeCurations } from './libraryCuration.ts'
 import { resumeApplies } from './libraryCurationApply.ts'
 import { env } from './env.ts'
 import {
-  catalogEntry,
   changeInstances,
   componentDetail,
   ComponentError,
@@ -24,6 +23,7 @@ import {
   findComponentCandidates,
   importComponent,
   insertInstance,
+  libraryEntry,
   restoreComponentVersion,
   syncComponent,
   updateComponent,
@@ -3584,7 +3584,7 @@ app.get('/api/canvases/:id/component-libraries', (req, res) => {
     workspaces.canvasesFor(req.user!.id).flatMap((meta) => {
       const other = store.getCanvas(meta.id)
       if (!other || other.id === canvas.id || !other.components?.length) return []
-      return [{ id: other.id, name: other.name, components: other.components.map((def) => catalogEntry(other, def)) }]
+      return [{ id: other.id, name: other.name, components: other.components.map(libraryEntry) }]
     }),
   )
 })

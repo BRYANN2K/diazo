@@ -101,7 +101,7 @@ export interface ComponentCandidate {
 export interface ComponentLibrary {
   id: string
   name: string
-  components: { id: string; name: string; signature: string; description?: string; instances: number }[]
+  components: { id: string; name: string; signature: string; description?: string }[]
 }
 
 export interface ComponentImpact {
