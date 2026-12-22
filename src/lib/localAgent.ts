@@ -151,6 +151,8 @@ export function startLocalAgent(userId: string): () => void {
         return
       }
       if (!native.enabled || !native.connected) return
+      /* the poll does not wait for it: the next one carries what changed */
+      if (catalog.due(native.models)) refreshLocalAgent(userId).catch(() => {})
       if (completed) {
         try {
           await api.finishLocalAgent(completed.id, deviceId, completed.result)

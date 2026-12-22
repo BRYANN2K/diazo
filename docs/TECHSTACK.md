@@ -91,8 +91,9 @@ Status: current, updated 2026-12-22
   asks it (`ask_models`: the `initialize` request of its stream-json input, which its SDK sends too;
   no prompt, so no turn and no usage), leaves out the account that comes with the answer and keeps
   the lines for 10 minutes. The page reads them (`claudeCatalog`: exact id, name, efforts, the short
-  names each model answers to today) and sends them with a poll when they changed or when the
-  server's answer says `wantsCatalog` (`src/lib/catalogSender.ts`). The server keeps them in memory
+  names each model answers to today) when it opens, in Settings and every half hour, and sends them
+  with a poll when they changed or when the server's answer says `wantsCatalog`
+  (`src/lib/catalogSender.ts`, Devin and Grok alike). The server keeps them in memory
   per person (`localAgentRuns.catalog`), up to a week after the desktop's last poll. A pick is an
   exact id; a short name saved before (`opus`) still runs, and shows as the model it is. With no
   list, the menu has the four families without a version, and `unlisted` says why (`away`, `oldApp`,

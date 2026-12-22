@@ -175,6 +175,8 @@ function startOne(userId: string, agent: AcpAgent): () => void {
         return
       }
       if (!native.enabled || !native.installed) return
+      /* the poll does not wait for it: the next one carries what changed */
+      if (catalog.due(native.models)) refreshAcpAgent(userId, agent).catch(() => {})
       if (completed) {
         try {
           await api.finishLocalAgent(completed.id, deviceId, completed.result)
