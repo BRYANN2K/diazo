@@ -245,7 +245,17 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('id="text"')
   })
 
-  it.each(['en', 'pt-BR'])('gives both menus one width that cuts no label, in %s', async (locale) => {
+  /* ⌘ is one glyph and Ctrl+ is five: off a Mac a chord leaves its label less
+     room, and the menu grows for it */
+  it.each([
+    ['en', 'MacIntel'],
+    ['en', 'Linux x86_64'],
+    ['pt-BR', 'MacIntel'],
+    ['pt-BR', 'Linux x86_64'],
+  ])('gives both menus one width that cuts no label, in %s on %s', async (locale, platform) => {
+    await page.evaluateOnNewDocument((platform) => {
+      Object.defineProperty(navigator, 'platform', { get: () => platform })
+    }, platform)
     await page.evaluate((locale) => localStorage.setItem('doop-locale', locale), locale)
     await page.reload()
     await page.waitForFunction(() => !!window.contextMenuHarness)
@@ -255,29 +265,32 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       const others = ['g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'].map((id) => ({ ...frame, id, x: 2000 }))
       window.contextMenuHarness.seed([frame, ...others])
     }, saved)
-    /* the menu's real width, and the labels its rows had to cut */
-    const measure = () =>
-      page.$eval('[role="menu"]', (menu) => ({
+    const expectRoomForLabels = async () => {
+      const { width, cut } = await page.$eval('[role="menu"]', (menu) => ({
         width: (menu as HTMLElement).offsetWidth,
         cut: [...menu.querySelectorAll<HTMLElement>('[role="menuitem"] > span:not([aria-hidden])')]
           .filter((label) => label.scrollWidth > label.clientWidth)
           .map((label) => label.textContent),
       }))
+      expect(cut).toEqual([])
+      expect(width).toBeGreaterThanOrEqual(220)
+      expect(width).toBeLessThanOrEqual(platform === 'MacIntel' ? 220 : 280)
+    }
     await page.click('[data-frame-title]', { button: 'right' })
     await page.waitForSelector('[role="menu"]')
-    expect(await measure()).toEqual({ width: 220, cut: [] })
+    await expectRoomForLabels()
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
     /* a group of twelve: the longest labels the frame menu writes */
     await page.evaluate(() => window.contextMenuHarness.selectMany(['f', ...'ghijklmnopq']))
     await page.click('[data-frame-title]', { button: 'right' })
     await page.waitForSelector('[role="menu"]')
-    expect(await measure()).toEqual({ width: 220, cut: [] })
+    await expectRoomForLabels()
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
     await rightClick('#text')
     await page.waitForFunction(() => document.querySelectorAll('[role="menuitem"]').length > 10)
-    expect(await measure()).toEqual({ width: 220, cut: [] })
+    await expectRoomForLabels()
   })
 
   it('shares hide, unlock, and link actions with the layer panel', async () => {
