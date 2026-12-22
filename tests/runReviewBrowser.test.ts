@@ -75,4 +75,28 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     expect(frames.map((frame) => frame.name).sort()).toEqual(['Hero', 'Pricing'])
     expect(frames.find((frame) => frame.id === hero.id)?.html).toContain('<h1>Hero</h1>')
   })
+
+  it('is as tall as its story, and gives the list its height back', async () => {
+    rig.stub.says(() => ({ text: 'The footer is fine.' }))
+    page = await ann.open(board.canvasId)
+    const run = await board.runOf(await board.ask('Is the footer fine?'), 'done')
+    await page.locator('[data-ask]').click()
+    await page.locator('[data-ask-runs]').click()
+    await page.waitForSelector(`[data-run-row="${run.id}"]`)
+    const height = () =>
+      page.$eval('[data-ask-sheet]', async (sheet) => {
+        await Promise.allSettled(sheet.getAnimations().map((ease) => ease.finished))
+        return sheet.getBoundingClientRect().height
+      })
+    const list = await height()
+
+    await page.locator(`[data-run-row="${run.id}"]`).click()
+    await page.waitForSelector('[data-run-detail="done"][data-run-read]')
+    expect(await height()).toBeLessThan(list)
+    await shot('short')
+
+    await page.locator('[data-run-back]').click()
+    await page.waitForSelector('[data-run-detail]', { hidden: true })
+    expect(await height()).toBe(list)
+  })
 })

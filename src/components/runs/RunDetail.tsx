@@ -54,7 +54,9 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
     <section
       aria-label={t('runs.detail', { title: run ? runTitle(run, t) : runId })}
       data-run-detail={run?.state ?? ''}
-      className="absolute inset-0 flex flex-col"
+      /* until then the sheet keeps the list's height (AskSheet) */
+      data-run-read={story.read || story.failed || story.gone ? '' : undefined}
+      className="flex min-h-0 flex-1 flex-col"
     >
       {run && told ? (
         <>
@@ -288,7 +290,9 @@ function RunStory({ run, story }: { run: Run; story: ReturnType<typeof useRunSto
           /* the arrows scroll the timeline, not the selected frame */
           if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.stopPropagation()
         }}
-        className="min-h-24 flex-1 overflow-y-auto overscroll-contain px-5 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
+        /* three lines stay in sight whatever stands under them */
+        style={{ minHeight: Math.min(Math.max(lines.length, 1), 3) * 32 }}
+        className="flex-1 overflow-y-auto overscroll-contain px-5 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
       >
         <div>
           <RunLines lines={lines} names={names} canvasId={run.canvasId} writing={run.state === 'running'} />

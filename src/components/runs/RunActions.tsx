@@ -85,7 +85,7 @@ export function RunActions({
       {review.frames.length > 1 && pending.length > 0 && (
         <div
           data-run-decides=""
-          className="mx-5 mt-2 mb-3 max-h-[40%] flex-none overflow-y-auto overscroll-contain rounded-field bg-fill px-3 py-1.5"
+          className="mx-5 mt-2 mb-3 max-h-[min(250px,28svh)] flex-none overflow-y-auto overscroll-contain rounded-field bg-fill px-3 py-1.5"
         >
           <RunFrames
             frames={review.frames}

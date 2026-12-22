@@ -61,7 +61,7 @@ export function RunsList({
       ref={ref}
       aria-label={t('runs.list')}
       inert={away}
-      className={cn('flex min-h-0 flex-1 flex-col', away && 'invisible')}
+      className={cn('flex min-h-0 flex-1 flex-col', away && 'invisible absolute inset-0')}
     >
       {!none && (
         <RunsFilters
