@@ -95,6 +95,10 @@ whole answer once at the end of the turn.
   then sends `run` (the row, on every change) and `run:event` (one event) as they happen. Guests do
   not receive them. A client that gets 20 reviews reads the others from the
   [runs list](#the-runs-list).
+- `init` also carries `pendingFrames`: each frame a run left that nobody has decided on, `created` or
+  `changed`, for the runs the server holds in memory. `run:frame` then tells one frame at a time: a
+  run changed it, or somebody decided (`change: null`). `streams` names the frames an agent is
+  streaming a design into, so a client that joins or reconnects sees them too.
 - `GET /api/canvases/:id/runs` lists a canvas's recent runs; `GET /api/runs/:runId?after=<seq>`
   reads a run and a page of its events after `seq` (`nextAfter` when there is more). Both need
   view access to the canvas, like the chat and the task list.
@@ -109,6 +113,21 @@ whole answer once at the end of the turn.
   Stop in the Ask chat and in a task card's expanded row, with the question (`RunQuestion`) and the
   frames to keep or revert (`RunFrames`). The Agents tab opens on **Waiting for you**
   (`WaitingRuns`): every run that waits on a person.
+
+### On a frame
+
+A frame says after its name what an open run is doing with it (`src/lib/frameRuns.ts`,
+`FrameRunLabel`). The first line that applies wins, and the newest run before an older one:
+
+| Label                     | While                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `drafting, 3 of 5`        | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
+| `waiting for your answer` | a run about it is in `needs_input`                                                                                                                |
+| `new, by Diazo`           | a run created it and nobody has decided on it                                                                                                     |
+| `changed by Diazo`        | a run changed it and nobody has decided on it                                                                                                     |
+
+A run that is done, failed or stopped puts no label. Someone who cannot edit reads "waiting for an
+answer". On a small frame only the first word is left, then a glyph.
 
 ## What an ask carries
 

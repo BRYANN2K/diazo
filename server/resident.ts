@@ -762,8 +762,10 @@ function sessionBase(
   /* every frame write and activity line of this run carries its id */
   actor.runId = meter.id
   const trace = new RunTrace(canvasId, () => runIds)
-  if (!saved) trace.attach(picked, meter.id)
-  else if (saved.status) actions.setAgentStatus(canvasId, actor, saved.status)
+  if (!saved) {
+    trace.attach(picked, meter.id)
+    actions.agentOnFrame(canvasId, actor, null)
+  } else if (saved.status) actions.setAgentStatus(canvasId, actor, saved.status)
   /* latched: Retry clears a stopped card's or ask's failure on this same
      object, and the old run, still letting go, must not take the retried one
      for its own */
@@ -3194,6 +3196,7 @@ export async function execTool(
         const f = store.getFrame(input.frame_id)
         if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
         runState.rewriteDrafts.set(input.frame_id, '')
+        actions.agentOnFrame(canvasId, actor, f.id)
         return ok(
           `rewrite draft started for ${input.frame_id}; append chunks under ${MAX_REWRITE_CHUNK_CHARS} characters`,
         )

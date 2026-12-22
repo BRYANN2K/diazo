@@ -237,7 +237,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   (`needs_review`): Keep or Revert per frame or for all, with a conflict check, an undo in the version
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
-  The Agents tab opens on what waits. See [runs.md, Questions and plans](runs.md#questions-and-plans)
+  The Agents tab opens on what waits, and each frame says after its name what a run is doing with it:
+  drafting (with the step), waiting for an answer, new or changed until somebody decides
+  ([runs.md, On a frame](runs.md#on-a-frame)). See [runs.md, Questions and plans](runs.md#questions-and-plans)
   and [Review](runs.md#review).
 - **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
   and attached images. The server checks them against the canvas, keeps them with the line

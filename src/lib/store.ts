@@ -24,7 +24,8 @@ import type {
   TaskFeedback,
 } from '../../shared/types'
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole'
-import type { Run, RunEvent } from '../../shared/runs'
+import type { PendingFrames, Run, RunEvent } from '../../shared/runs'
+import { markPending, type PendingMark } from './frameRuns'
 import * as runSlice from './runs'
 import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './composerDrafts'
 import type { SnapGuide } from './snap'
@@ -75,6 +76,8 @@ interface State {
   runEvents: Record<string, RunEvent[]>
   /** where a run's kept events start once the cap cut the oldest off */
   runEventsFloor: Record<string, number>
+  /** the frames each run left that nobody has decided on yet */
+  pendingFrames: PendingFrames
   /** design decisions captured into Memory (newest first) */
   decisions: DesignDecision[]
   /** distiller rule proposals (newest first) */
@@ -245,6 +248,8 @@ interface State {
   upsertRun(run: Run): void
   /** events from the room or a REST page, merged by seq */
   addRunEvents(runId: string, events: RunEvent[]): void
+  /** a run left a frame to decide on, or somebody decided */
+  markPendingFrame(mark: PendingMark): void
   upsertFrame(f: Frame): void
   patchFrameLocal(frameId: string, patch: Partial<Frame>): void
   /** the HTML of frames that arrived deferred; a frame already holding its own is left alone */
@@ -337,6 +342,8 @@ interface State {
   setGuideLocal(id: string, guide: CanvasGuide | null): void
   flash(frameId: string, color: string): void
   setStream(frameId: string, actor: { name: string; color: string } | null): void
+  /** the room's `init`: what the agents' runs left and are streaming, as it is now */
+  setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
 }
 
 const LAYERS_OPEN_KEY = 'doop:layers-open'
@@ -380,6 +387,7 @@ export const useStore = create<State>((set, get) => ({
   runs: [],
   runEvents: {},
   runEventsFloor: {},
+  pendingFrames: {},
   decisions: [],
   proposals: [],
   panelTab: 'tasks',
@@ -592,6 +600,7 @@ export const useStore = create<State>((set, get) => ({
   setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
   upsertRun: (run) => set((s) => runSlice.upsertRun(s, run)),
   addRunEvents: (runId, events) => set((s) => runSlice.addRunEvents(s, runId, events)),
+  markPendingFrame: (mark) => set((s) => ({ pendingFrames: markPending(s.pendingFrames, mark) })),
   upsertChat: (m) =>
     set((s) => {
       const chat = s.chat.some((x) => x.id === m.id)
@@ -938,6 +947,7 @@ export const useStore = create<State>((set, get) => ({
       else delete streams[frameId]
       return { streams }
     }),
+  setFrameWork: ({ pendingFrames, streams }) => set({ pendingFrames, streams }),
   flash: (frameId, color) => {
     set((s) => ({ flashes: { ...s.flashes, [frameId]: { color, at: Date.now() } } }))
     setTimeout(() => {

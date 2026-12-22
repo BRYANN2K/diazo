@@ -61,4 +61,12 @@ export const editor = {
 
   /* the canvas labels */
   frameDrafting: 'drafting',
+  frameDraftingStep: 'drafting, {index} of {total}',
+  frameWaiting: 'waiting',
+  frameWaitingAnswer: 'waiting for your answer',
+  frameWaitingAnyAnswer: 'waiting for an answer',
+  frameCreated: 'new',
+  frameCreatedBy: 'new, by {name}',
+  frameChanged: 'changed',
+  frameChangedBy: 'changed by {name}',
 } as const

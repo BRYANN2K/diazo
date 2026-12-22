@@ -20,6 +20,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
 - The Diazo Agent shows its jellyfish among the people on the canvas while it works.
 - Small texts that were too pale in light are darker: units, status tags, counts, error messages.
+- Each frame tells what the agent is doing with it, next to its name: "drafting, 3 of 5" while it is
+  drawn, "waiting for your answer" when a question is about it, then "changed by Diazo" or
+  "new, by Diazo" until you keep or revert it. Everyone signed in on the canvas sees it live. Zoomed
+  out, the first word stays.
+- Fix a run that stayed "working" on the canvas after it had ended, when its page was slow to read it.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with

@@ -506,6 +506,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
+- A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
+  out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
+  only when its own note changes. Tests: `frameRuns.test.ts`, `frameRunLabelBrowser.test.ts` (the
+  real server), `frameRunLabelZoomBrowser.test.ts` (every width, and 300 frames).
 - Asks (`shared/askContext.ts`, `server/askContext.ts`, `server/askImages.ts`,
   `server/designWork.ts`, `server/runSteps.ts`, migration 0090: `chat_messages.context` and
   `design`, `runs.thread_id` and `progress`): an ask carries what the person pointed at, and

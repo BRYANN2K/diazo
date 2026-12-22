@@ -280,6 +280,10 @@ export interface RunFrames {
   frames: RunFrame[]
 }
 
+/** The frames each run left that nobody has decided on, and whether it created
+ *  or changed them: run id -> frame id. */
+export type PendingFrames = Record<string, Record<string, RunFrame['change']>>
+
 /** Runs waiting for a review a room's `init` carries at most, the newest
  *  first. The rest reads over REST: a backlog must not weigh on every join. */
 export const ROOM_REVIEWS_MAX = 20

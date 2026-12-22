@@ -196,6 +196,7 @@ function handle(msg: ServerMessage) {
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
+      s.setFrameWork({ pendingFrames: msg.pendingFrames ?? {}, streams: msg.streams ?? {} })
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -246,6 +247,9 @@ function handle(msg: ServerMessage) {
       break
     case 'run:event':
       receiveRunEvent(msg.event)
+      break
+    case 'run:frame':
+      s.markPendingFrame(msg)
       break
     case 'frame:drag':
       s.patchFrameLocal(msg.frameId, {

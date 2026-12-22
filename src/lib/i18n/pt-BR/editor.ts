@@ -55,4 +55,12 @@ export const editor: Catalog['editor'] = {
   reviewDelete: 'Apagar a marca',
 
   frameDrafting: 'rascunhando',
+  frameDraftingStep: 'rascunhando, {index} de {total}',
+  frameWaiting: 'aguardando',
+  frameWaitingAnswer: 'aguardando sua resposta',
+  frameWaitingAnyAnswer: 'aguardando uma resposta',
+  frameCreated: 'novo',
+  frameCreatedBy: 'novo, por {name}',
+  frameChanged: 'alterado',
+  frameChangedBy: 'alterado por {name}',
 }
