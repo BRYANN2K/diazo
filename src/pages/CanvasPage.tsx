@@ -118,7 +118,7 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 }
 const LAYERS_W = 252
-const INSPECTOR_W = 272
+const INSPECTOR_W = 288
 /* the top line on desktop: two 40px islands 12px from the top; panels hang
    8px under them */
 const TOP_H = 52
@@ -1030,7 +1030,7 @@ export function CanvasPage({
               frame={selectedFrame}
               selector={panelElement.selector}
               surface={panelSurface}
-              className="w-[272px]"
+              className="w-[288px]"
               style={
                 docked
                   ? { right: 0, top: DOCKED_TOP_H }
@@ -1042,7 +1042,7 @@ export function CanvasPage({
             <Inspector
               frame={selectedFrame}
               surface={panelSurface}
-              className="w-[272px]"
+              className="w-[288px]"
               style={
                 docked
                   ? { right: 0, top: DOCKED_TOP_H }
@@ -1053,7 +1053,7 @@ export function CanvasPage({
           {!isMobile && pageShown && (
             <PagePanel
               surface={panelSurface}
-              className="w-[272px]"
+              className="w-[288px]"
               style={
                 docked
                   ? { right: 0, top: DOCKED_TOP_H }

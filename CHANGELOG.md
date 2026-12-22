@@ -14,7 +14,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   on it. Icons are a little bolder, with the design's own drawings. Buttons are round-ended, and
   fields, menus, switches, tags, key caps, faces and review marks follow the design too.
 - In the editor, the agent's task cards show its jellyfish, and fold into one line while the
-  properties are open. The page switcher's menu ends with "Add page".
+  properties are open: "Diazo is drafting Pricing", and how many more. The page switcher's menu
+  ends with "Add page".
 - On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and
   your drafts are in the "+" menu. The jellyfish no longer leave the water empty after a while.
 - A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
@@ -28,6 +29,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Review notes no longer cover the design: in review mode each one sits in the margin beside its
   frame, level with its mark, and the frame's name is followed by its counts (1 fix, 1 keep, 1 idea).
   A selected frame shows its name alone: status, lint and accessibility are in the Inspector.
+- The Layers panel and the frame's Inspector are laid out again, shorter and quieter. The word at
+  the head of Layers opens its menu (Components, Variables, Libraries, New frame, Collapse all),
+  the pages open from its foot, and "/" searches it. The Inspector sets a frame to a desktop,
+  tablet or phone width in one click, shows the design's fill and padding, and keeps exports,
+  History, Rotate and Delete behind "…".
+- Fix the getting-started card, which could cover the pages of the Layers panel, and the bar in a
+  narrow window. It now waits while Layers is open.
 - For people who host Diazo: the agent can run outside the web server. With Postgres,
   `DOOP_AGENT_RUNNER=separate` and one or more `bun run worker` beside the server, a restart or an
   update no longer cuts a card or an ask in progress, and long work no longer shares a process with

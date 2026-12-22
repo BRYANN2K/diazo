@@ -152,7 +152,7 @@ const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-
 const POPOVER_SCALE_CLEAR = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_30px))]'
 
 /* screen px between a frame's name and its top edge, at every zoom */
-const LABEL_GAP = 6
+const LABEL_GAP = 5
 
 /** The world y of the lowest point a frame reaches, turned or not. */
 function badgeBottom(frame: Frame): number {
@@ -2051,7 +2051,7 @@ export const FrameView = memo(function FrameView({
                   /* under the box the turned frame covers, so a turn never
                      leaves the badge across the frame */
                   top: `calc(var(--vy, 0px) + ${badgeBottom(frame)}px * var(--zoom, 1))`,
-                  transform: `translate(-50%, ${LABEL_GAP + 4}px)`,
+                  transform: 'translate(-50%, 10px)',
                 }}
               >
                 {sizeLabel(frame)}
@@ -2074,7 +2074,7 @@ export const FrameView = memo(function FrameView({
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
               className={cn(
-                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
+                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
                 drafting && DRAFTING_TITLE,
               )}
               style={{

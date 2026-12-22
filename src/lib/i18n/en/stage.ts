@@ -137,7 +137,6 @@ export const stage = {
   previouslyApprovedByOn: 'Previously approved by {name} on {date}',
   statusSetByOn: 'Set by {name} on {date}',
   approverVia: '{name} via {agent}',
-  markAsApproved: 'Mark as approved',
   status: 'Status',
   statusNameDraft: 'Draft',
   statusNameChanges: 'Changes requested',
@@ -148,13 +147,6 @@ export const stage = {
   statusCategoryReview: 'Review',
   statusCategoryApproved: 'Approved',
   statusCategoryDone: 'Done',
-  statusHintDraft: 'Still being worked on. A sent review with fix marks moves a screen to Changes requested.',
-  statusHintReview: 'Waiting for a person to look at it. Resolving a screen’s last mark brings it here.',
-  statusHintDone: 'Implemented. A design change sends it back to review.',
-  approvalReady: 'Agents can see this screen is approved for implementation.',
-  approvalChanged: 'This design changed after approval. Review it before marking it ready again.',
-  approvalPrompt: 'Approve this screen to let your team and agents know it’s ready to build.',
-  saving: 'Saving…',
   approvalWait: 'Wait for changes to finish saving before approving.',
 
   /* comments */
