@@ -321,7 +321,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   the running one; instance admins (and a local install's user) get an "Update available · N new
   commits" card, in the browser and the desktop app, with the commit titles, a link to the compare
   page and the command for their install (`diazo-local update`, `docker compose pull && docker
-compose up -d`, `kubectl -n doop rollout restart deploy/doop`). Dismissed per build;
+compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   `DOOP_UPDATE_CHECK=false` turns it off.
 - **Agents add fonts** — the `upload_font` MCP tool adds a TTF/OTF/WOFF/WOFF2 file (10 MB, one
   face) to a font library, as Settings → Fonts does: the canvas's (its workspace's, else its
