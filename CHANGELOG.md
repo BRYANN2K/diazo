@@ -282,6 +282,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - An unsent Agents-tab composer draft survives a reload or an app relaunch: the text is parked per account and canvas in the browser, removed on sign-out, and pruned past 30 days or 50 canvases.
 - Connecting an agent after signing in with email and password now reaches the consent page instead of stopping on the sign-in form.
 - The Diazo Agent's calls to the component and design-library tools are checked against the same parameters as over MCP: a wrong type, a missing parameter or a value past its limit is refused with what is wrong.
+- The app downloads less the first time it opens and after each update: its main script goes from 3.2 MB to 0.9 MB.
 
 ### Security
 

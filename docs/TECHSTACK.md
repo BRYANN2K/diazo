@@ -1394,9 +1394,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 --frozen-lockfile` in CI.
 - Vite 8 (Rolldown-based) - frontend build tool (`vite build`), with `@vitejs/plugin-react` 6.
   In production the server serves `dist/assets` (only Vite writes there, every file named after
-  its content hash) with `Cache-Control: public, max-age=31536000, immutable`; the rest of `dist`
-  (`index.html`, favicons, `public/` files) keeps `express.static`'s revalidated default, and a
-  missing asset is a 404, not the app shell. Tests: `builtAssetsCache.test.ts`.
+  its content hash) with `Cache-Control: public, max-age=31536000, immutable`, through
+  `compression` (gzip/brotli, no byte ranges); the rest of `dist` (`index.html`, favicons,
+  `public/` files) keeps `express.static`'s revalidated default, and a missing asset is a 404,
+  not the app shell. Tests: `builtAssetsCache.test.ts`.
 
 ## 7. Testing Stack
 
