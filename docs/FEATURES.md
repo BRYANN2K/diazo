@@ -143,14 +143,16 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   sheet from the bottom). The canvas stays live behind it: what you select attaches itself to the
   next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
   images, compare models, connect AI), and images come by the paperclip, a paste or a drop. Everyone
-  on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
-  as they come, then what it leaves you to settle. That is a question with answers to pick from, a
-  plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
+  on the canvas follows the agent's turn live, in one line: where it stands and for how long, with its
+  steps one press away. Under it comes what it leaves you to settle: a question with answers to pick
+  from, a plan (Go design, or Change it) whose screens you then follow in place, or frames to keep or
   revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
-  few asks tied to the canvas to start from and the recent conversations to go back to. New frames
-  land beside the sheet, not under it. The thread follows new lines while you read at its end;
-  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks, their
-  activity, Memory, the usage and the comments are views of the same sheet, in the bar's "…" menu.
+  few asks tied to the canvas to start from and the recent conversations to go back to. The page the
+  agent draws comes into view clear of the sheet and stays there until you decide; on a phone the
+  sheet makes way for it. The sheet is no taller than what is in hand: scrolled up, "Show more" opens
+  the whole conversation and "Jump to latest" (or "New messages") brings you back. The agents' tasks,
+  their activity, Memory, the usage and the comments are views of the same sheet, in the bar's "…"
+  menu.
   See [runs.md, The thread](runs.md#the-thread).
 - **Canvas skills** (upstream issue #380) — named know-how per canvas: a saved brief, or "how we
   do a pricing page here". Agents see each skill's "when to use it" line and load the matching

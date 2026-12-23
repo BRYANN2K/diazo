@@ -14,9 +14,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   on the canvas attaches itself, "@" points at a frame or a page, "/" names a skill or runs an
   action, and images come by the paperclip, a paste or a drop. A send that fails keeps what you
   wrote and attached.
-- In that conversation, everyone on the canvas follows the agent live: where it stands and for how
-  long, its steps, its words as they come. You answer its question, approve or change its plan, and
-  keep or revert its frames in the same place. Stop and Retry are on its line.
+- In that conversation, everyone on the canvas follows the agent live, in one line: that it is at
+  work, for how long, and its words as they come. Its steps are one press away. You answer its
+  question, approve or change its plan, and keep or revert its frames in the same place. Stop and
+  Retry are on its line.
 - What the agent changed is shown before and after, side by side, with the words that changed. Press
   the pictures to see them larger. A new frame is judged on the canvas, beside its Keep and Discard.
   One Keep settles them all, with the components made for them, and you can still keep or revert one
@@ -26,9 +27,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   components no longer stay behind, and undo brings them back too.
 - The agent remembers a long conversation. Past 200 lines on a canvas, or 100 after a restart, it
   answered without knowing what was said before, and a reply to its question started another request.
-- The canvas stays in view behind Ask, and new frames land beside it. New thread starts another
-  conversation, with the recent ones listed under it. The runs, the agents' activity, Memory, the
-  usage and the comments open in the same sheet, from "…".
+- The canvas stays in view behind Ask. The page the agent draws comes into sight clear of the panel
+  and stays clear while you decide, until you move the canvas yourself. On a phone Ask makes way for
+  it. A long conversation is no taller than what is in hand; "Show more" opens the rest. New thread
+  starts another conversation, with the recent ones listed under it. The runs, the agents' activity,
+  Memory, the usage and the comments open in the same sheet, from "…".
 - Runs, a word at the head of Ask, lists the work of every agent on the canvas, the Diazo Agent,
   Claude Code or Codex: what needs you on top, then what is being worked on, then the rest by day.
   Filter it by state or by agent, and scroll back as far as you like. A dot beside the word says that

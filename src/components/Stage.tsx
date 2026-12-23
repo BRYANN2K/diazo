@@ -56,7 +56,21 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
 import { useT } from '../lib/i18n'
-import { NO_INSETS, fitBeside, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import {
+  boxAround,
+  FIT_PAD,
+  fitBeside,
+  fitBox,
+  isUnder,
+  NO_INSETS,
+  PHONE_FIT_PAD,
+  readable,
+  shownPart,
+  type Camera,
+  type Cover,
+  type StageInsets,
+  type WorldBox,
+} from '../lib/viewFit'
 import { spaceWouldScroll } from '../lib/spaceScroll'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
 
@@ -111,6 +125,23 @@ function linkedCanvasComment(id: string | null): CanvasComment | null {
   const c = useStore.getState().comments.find((x) => x.id === id)
   return c && isCanvasComment(c) && !c.parentId ? c : null
 }
+
+/** how long the camera takes to a frame */
+const FLIGHT_MS = 700
+/** how long what covers the stage keeps one size before it is measured, and how
+ *  long after its news it still grows with them (the pictures of a review) */
+const COVER_SETTLE_MS = 200
+const COVER_NEWS_MS = 4000
+/** how much larger a frame has to get for the camera to move on its own */
+const WORTH_IT = 1.3
+/** how much taller that gets between the first sight of what the agent draws
+ *  and the end, when there is something to decide: the room is left from the
+ *  start, so that the page does not move under the eyes of who judges it */
+const COVER_GROWS = 64
+
+/** what the camera flies to: frames, in one view, or a point of the page */
+type FlightTo =
+  { frameIds: readonly string[]; /** they came by themselves */ arrive?: boolean } | { point: { x: number; y: number } }
 
 /* controls that space presses natively */
 const PRESSABLE = 'button, [role="button"], [role="switch"], [role="checkbox"], [role="tab"]'
@@ -183,6 +214,8 @@ export function Stage({
   insets = NO_INSETS,
   bounds,
   cover,
+  coverNews,
+  coverAbout = '',
 }: {
   onAddFrame: () => void
   /** px the top bar, floating panels and islands cover at each of the
@@ -195,6 +228,12 @@ export function Stage({
   /** what lies over the middle of the stage while it is open (the Ask
    *  sheet): a frame the camera flies to lands beside it */
   cover?: RefObject<HTMLElement | null>
+  /** changes when the agent has more to show in there: that frame makes room
+   *  for it then. Not for what the person opens in it, nor, without this, for a
+   *  list they put over the canvas. */
+  coverNews?: string
+  /** the frames it holds to decide on, by id, a space between two */
+  coverAbout?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   /* read by the fit callbacks, which outlive a render */
@@ -217,14 +256,18 @@ export function Stage({
     refitRef.current = null
     if (refit && changed) refit()
   })
+  const isMobile = useIsMobile()
   /* the camera that fits a world box into the open part of the stage */
   const fitView = useCallback(
-    (el: HTMLElement, box: { x: number; y: number; width: number; height: number }, maxZoom: number) =>
-      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, insetsRef.current, {
-        min: MIN_ZOOM,
-        max: Math.min(MAX_ZOOM, maxZoom),
-      }),
-    [],
+    (el: HTMLElement, box: WorldBox, maxZoom: number) =>
+      fitBox(
+        box,
+        { width: el.clientWidth, height: el.clientHeight },
+        insetsRef.current,
+        { min: MIN_ZOOM, max: Math.min(MAX_ZOOM, maxZoom) },
+        isMobile ? PHONE_FIT_PAD : FIT_PAD,
+      ),
+    [isMobile],
   )
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
@@ -253,7 +296,6 @@ export function Stage({
   /* ⌘. — the tool pill and the zoom pill go with the rest of the chrome */
   const uiHidden = useStore((s) => s.uiHidden)
   /* ⇧R — phones have no room for rulers (nor a keyboard to ask for them) */
-  const isMobile = useIsMobile()
   const showRulers = useStore((s) => s.rulers) && !uiHidden && !isMobile
   const tool = useStore((s) => s.tool)
   /* view links get Select and Hand, comment links add the Comment tool */
@@ -479,60 +521,117 @@ export function Stage({
   }, [fitView])
 
   const flyTo = useStore((s) => s.flyTo)
-  /* the last flight that landed beside the cover, and where */
-  const besideRef = useRef<{ request: NonNullable<typeof flyTo>; camera: Camera } | null>(null)
+  /* the last flight to frames, and where it landed */
+  const landedRef = useRef<{ frameIds: readonly string[]; camera: Camera } | null>(null)
+  /* the one under way */
+  const flightRef = useRef({ raf: 0, landsAt: 0 })
+  /* a press on the canvas that has not let go, and the flight it holds back */
+  const heldRef = useRef(false)
+  const heldBackRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const letGo = () => {
+      heldRef.current = false
+      heldBackRef.current?.()
+    }
+    window.addEventListener('pointerup', letGo)
+    window.addEventListener('pointercancel', letGo)
+    return () => {
+      window.removeEventListener('pointerup', letGo)
+      window.removeEventListener('pointercancel', letGo)
+    }
+  }, [])
 
-  /** the camera on a frame beside what covers the stage, when something does
-   *  and leaves the room */
-  function fitBesideCover(el: HTMLDivElement, frame: Frame): Camera | undefined {
+  /** what covers the stage, in stage px */
+  function coverOf(el: HTMLDivElement): Cover | undefined {
     const over = cover?.current?.getBoundingClientRect()
     if (!over) return undefined
     const { left, top } = el.getBoundingClientRect()
-    return fitBeside(
-      frame,
-      { width: el.clientWidth, height: el.clientHeight },
-      insetsRef.current,
-      { min: MIN_ZOOM, max: 1 },
-      { left: over.left - left, top: over.top - top, right: over.right - left },
-    )
+    return { left: over.left - left, top: over.top - top, right: over.right - left }
   }
 
-  /** where a fly-to lands: a frame fitted with padding, or a bare world
+  /** the camera on a box beside that, when there is something and it leaves
+   *  the room; `grows`: how much taller it is to become */
+  function fitBesideCover(el: HTMLDivElement, box: WorldBox, grows = 0): Camera | undefined {
+    const over = coverOf(el)
+    if (!over) return undefined
+    const stage = { width: el.clientWidth, height: el.clientHeight }
+    const limits = { min: MIN_ZOOM, max: 1 }
+    return fitBeside(box, stage, insetsRef.current, limits, { ...over, top: over.top - grows })
+  }
+
+  /** these frames, the ones on the page in view */
+  function framesOf(ids: readonly string[]): Frame[] {
+    const { frames = [] } = currentPageCanvas() ?? {}
+    return ids.flatMap((id) => frames.find((frame) => frame.id === id) ?? [])
+  }
+
+  const boxOf = (ids: readonly string[]): WorldBox | undefined => boxAround(framesOf(ids))
+
+  /** where a fly-to lands: frames fitted with padding, or a bare world
    *  point centred at the zoom we already have (a peer's cursor) */
-  function flyTargetFor(req: NonNullable<typeof flyTo>, el: HTMLDivElement, from: Camera): Camera | undefined {
-    if ('point' in req) {
+  function flyTargetFor(to: FlightTo, el: HTMLDivElement, from: Camera): Camera | undefined {
+    if ('point' in to) {
       return {
-        x: el.clientWidth / 2 - req.point.x * from.zoom,
-        y: el.clientHeight / 2 - req.point.y * from.zoom,
+        x: el.clientWidth / 2 - to.point.x * from.zoom,
+        y: el.clientHeight / 2 - to.point.y * from.zoom,
         zoom: from.zoom,
       }
     }
-    const f = currentPageCanvas()?.frames.find((x) => x.id === req.frameId)
-    if (!f) return undefined
-    const beside = fitBesideCover(el, f)
-    besideRef.current = beside ? { request: req, camera: beside } : null
-    return beside ?? fitView(el, f, 1)
+    const box = boxOf(to.frameIds)
+    if (!box) return undefined
+    const camera = fitBesideCover(el, box, to.arrive ? COVER_GROWS : 0) ?? fitView(el, box, 1)
+    landedRef.current = { frameIds: to.frameIds, camera }
+    return camera
   }
 
-  function fly(request: NonNullable<typeof flyTo>) {
+  function stopFlight() {
+    cancelAnimationFrame(flightRef.current.raf)
+    flightRef.current.landsAt = 0
+    heldBackRef.current = null
+  }
+
+  function fly(to: FlightTo) {
+    stopFlight()
     const el = ref.current
     if (!el) return
     const from = useStore.getState().viewport
-    const target = flyTargetFor(request, el, from)
+    if (heldRef.current) {
+      /* what a hand drags is measured from the camera, and would slide away
+         under it: the flight is for when it lets go, unless it moved the camera */
+      heldBackRef.current = () => (useStore.getState().viewport === from ? fly(to) : stopFlight())
+      return
+    }
+    const target = flyTargetFor(to, el, from)
     if (!target) return
     const start = performance.now()
-    const DURATION = 700
     const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
-    let raf = requestAnimationFrame(function step(now: number) {
-      const k = ease(Math.min(1, (now - start) / DURATION))
-      setViewport({
+    let shown: Camera | null = null
+    const step = (now: number) => {
+      /* a hand on the canvas meanwhile takes it from there */
+      if (shown && useStore.getState().viewport !== shown) return stopFlight()
+      const k = ease(Math.min(1, (now - start) / FLIGHT_MS))
+      shown = {
         x: from.x + (target.x - from.x) * k,
         y: from.y + (target.y - from.y) * k,
         zoom: from.zoom + (target.zoom - from.zoom) * k,
-      })
-      if (now - start < DURATION) raf = requestAnimationFrame(step)
-    })
-    return () => cancelAnimationFrame(raf)
+      }
+      setViewport(shown)
+      if (now - start < FLIGHT_MS) flightRef.current.raf = requestAnimationFrame(step)
+    }
+    flightRef.current = { raf: requestAnimationFrame(step), landsAt: start + FLIGHT_MS }
+  }
+
+  /** whether the camera is still there: nobody has moved it */
+  function isStillAt(camera: Camera): boolean {
+    const { x, y, zoom } = useStore.getState().viewport
+    return Math.abs(x - camera.x) < 1 && Math.abs(y - camera.y) < 1 && Math.abs(zoom - camera.zoom) < 0.001
+  }
+
+  /** where the last flight went, until somebody else moves the camera */
+  function lastFlight() {
+    const landed = landedRef.current
+    if (!landed || flightRef.current.landsAt > performance.now()) return landed
+    return isStillAt(landed.camera) ? landed : null
   }
 
   /* a fly-to request (Ask, a list's row): glide the camera to the frame
@@ -540,19 +639,82 @@ export function Stage({
      drama. The request object stays in the store; only a NEW request re-runs
      this. */
   useEffect(() => {
-    if (flyTo) return fly(flyTo)
+    if (flyTo) fly('point' in flyTo ? flyTo : { frameIds: [flyTo.frameId], arrive: !!flyTo.arrives })
+    return stopFlight
   }, [flyTo]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* the cover is gone: a frame still where its flight left it takes the room */
+  const aboutRef = useRef(coverAbout)
+  useLayoutEffect(() => {
+    aboutRef.current = coverAbout
+  }, [coverAbout])
+  /* the camera as what covers the stage opened */
+  const openedAtRef = useRef<Camera | null>(null)
+
+  /* What covers the stage opened, or has news: frames still where their flight
+     left them give way, to the ones to decide on when there are. They take the
+     room back once that is gone, not for a panel that gets shorter: what the
+     person looks at stays put. */
   useEffect(() => {
-    const landed = besideRef.current
-    if (cover || !landed) return
-    besideRef.current = null
-    const { x, y, zoom } = useStore.getState().viewport
-    const { camera, request } = landed
-    if (Math.abs(x - camera.x) < 1 && Math.abs(y - camera.y) < 1 && Math.abs(zoom - camera.zoom) < 0.001)
-      return fly(request)
-  }, [cover]) // eslint-disable-line react-hooks/exhaustive-deps
+    const over = cover?.current
+    if (!over) {
+      openedAtRef.current = null
+      const landed = lastFlight()
+      if (landed) fly(landed)
+      return
+    }
+    openedAtRef.current ??= useStore.getState().viewport
+    if (coverNews === undefined) return
+    let timer = 0
+    function makeRoom() {
+      const flying = flightRef.current.landsAt - performance.now()
+      if (flying > 0) {
+        timer = window.setTimeout(makeRoom, flying + COVER_SETTLE_MS)
+        return
+      }
+      const el = ref.current
+      const now = el && coverOf(el)
+      /* the camera of who follows somebody is that person's */
+      if (!now || useStore.getState().following) return
+      const stage = { width: el.clientWidth, height: el.clientHeight }
+      const waiting = framesOf(aboutRef.current.split(' '))
+      const about = readable(waiting, (box) => fitBesideCover(el, box)).map(({ id }) => id)
+      const toDecide = boxOf(about)
+      const landed = lastFlight()
+      if (!landed) {
+        /* opened over what there is to decide on, and nobody has moved since */
+        const { viewport } = useStore.getState()
+        const isStill = openedAtRef.current && isStillAt(openedAtRef.current)
+        const isSeen = isStill && toDecide && shownPart(toDecide, viewport, stage) !== 'none'
+        if (isSeen && isUnder(toDecide, viewport, now)) fly({ frameIds: about })
+        return
+      }
+      const frameIds = toDecide ? about : landed.frameIds
+      const box = toDecide ?? boxOf(frameIds)
+      const beside = box && fitBesideCover(el, box)
+      if (!beside) return
+      const isWhole = shownPart(box, landed.camera, stage) === 'whole' && !isUnder(box, landed.camera, now)
+      /* larger only for who has to judge it: nobody asked for the other moves */
+      const isSmall = !!toDecide && beside.zoom > landed.camera.zoom * WORTH_IT
+      if (!isWhole || isSmall) fly({ frameIds })
+    }
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(makeRoom, COVER_SETTLE_MS)
+    })
+    observer.observe(over)
+    const told = window.setTimeout(() => observer.disconnect(), COVER_NEWS_MS)
+    /* from a button they press in it on, it grows with what they open */
+    const onPress = ({ target }: MouseEvent) => {
+      if (target instanceof Element && target.closest('button')) observer.disconnect()
+    }
+    over.addEventListener('click', onPress)
+    return () => {
+      observer.disconnect()
+      over.removeEventListener('click', onPress)
+      window.clearTimeout(timer)
+      window.clearTimeout(told)
+    }
+  }, [cover, coverNews]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* center one frame in the viewport and select it (shared frame links) */
   const focusFrame = useCallback(
@@ -921,7 +1083,9 @@ export function Stage({
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
       if (e.key === 'Escape') {
         if (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui], [data-drawing-input]')) return
-        if (useStore.getState().tool !== 'select') useStore.getState().setTool('select')
+        if (useStore.getState().tool === 'select') return
+        useStore.getState().setTool('select')
+        e.preventDefault() // that is what it was for
         return
       }
       if (isTypingTarget(e.target)) return
@@ -1211,6 +1375,7 @@ export function Stage({
             )}
             style={{ ...bounds, ...paperStyle(paper) }}
             onPointerDownCapture={(e) => {
+              heldRef.current = e.button !== 2
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
             }}

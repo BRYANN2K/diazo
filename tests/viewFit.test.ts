@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { CLEAR_PAD, FIT_PAD, NO_INSETS, fitBeside, fitBox } from '../src/lib/viewFit'
+import {
+  CLEAR_PAD,
+  FIT_PAD,
+  NO_INSETS,
+  boxAround,
+  fitBeside,
+  fitBox,
+  isUnder,
+  readable,
+  shownPart,
+} from '../src/lib/viewFit'
 
 const stage = { width: 1600, height: 1000 }
 const limits = { min: 0.08, max: 16 }
@@ -79,5 +89,72 @@ describe('fitBeside', () => {
 
   it('has nowhere to put it once the sheet takes the whole stage', () => {
     expect(fitBeside(box, stage, NO_INSETS, limits, { left: 100, top: 90, right: 1500 })).toBeUndefined()
+  })
+})
+
+describe('isUnder', () => {
+  const sheet = { left: 460, top: 400, right: 1140 }
+  const at = (x: number, y: number, zoom = 1) => isUnder(box, { x, y, zoom }, sheet)
+
+  it('says whether the sheet lies over a part of the box', () => {
+    /* 400 × 300 from (100, 200) in the world */
+    expect(at(500, 150)).toBe(true)
+    /* above it, to its left, to its right */
+    expect(at(500, -101)).toBe(false)
+    expect(at(-41, 150)).toBe(false)
+    expect(at(1041, 150)).toBe(false)
+    /* a corner is enough */
+    expect(at(-39, -99)).toBe(true)
+  })
+
+  it('goes by where the camera shows it', () => {
+    expect(at(500, -100, 0.5)).toBe(false)
+    expect(at(500, -100, 2)).toBe(true)
+  })
+})
+
+describe('boxAround', () => {
+  it('holds them all', () => {
+    const other = { x: -50, y: 450, width: 100, height: 200 }
+    expect(boxAround([box, other])).toEqual({ x: -50, y: 200, width: 550, height: 450 })
+    expect(boxAround([box])).toEqual(box)
+    expect(boxAround([])).toBeUndefined()
+  })
+})
+
+describe('readable', () => {
+  const pages = [0, 1, 2, 3].map((i) => ({ id: i, x: (i % 2) * 1600, y: i < 2 ? 0 : 1100, width: 1440, height: 900 }))
+  const shown = (count: number, zoom: number) =>
+    readable(pages.slice(0, count), () => ({ x: 0, y: 0, zoom })).map(({ id }) => id)
+
+  it('shows them all while they read, else the first', () => {
+    expect(shown(4, 0.2)).toEqual([0, 1, 2, 3])
+    expect(shown(4, 0.08)).toEqual([0])
+  })
+
+  it('has one shown whatever its size, and all where nothing says how small they get', () => {
+    expect(shown(1, 0.08)).toEqual([0])
+    expect(readable(pages, () => undefined)).toEqual(pages)
+    expect(readable([], () => ({ x: 0, y: 0, zoom: 1 }))).toEqual([])
+  })
+})
+
+describe('shownPart', () => {
+  /* 400 × 300 from (100, 200) in the world, on a stage of 1600 × 1000 */
+  const at = (x: number, y: number, zoom = 1) => shownPart(box, { x, y, zoom }, stage)
+
+  it('says how much of the box the camera shows', () => {
+    expect(at(0, 0)).toBe('whole')
+    expect(at(-101, 0)).toBe('part')
+    expect(at(0, 501)).toBe('part')
+    expect(at(-500, 0)).toBe('none')
+    expect(at(1500, 0)).toBe('none')
+    expect(at(0, -500)).toBe('none')
+    expect(at(0, 800)).toBe('none')
+  })
+
+  it('goes by its size on screen', () => {
+    expect(at(0, 0, 3.4)).toBe('part')
+    expect(at(-200, 0, 0.5)).toBe('part')
   })
 })

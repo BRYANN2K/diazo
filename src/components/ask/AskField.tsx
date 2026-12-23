@@ -1,8 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 import { MAX_CONTEXT_FRAMES } from '../../../shared/askContext'
 import { MAX_CHAT_TEXT_CHARS } from '../../../shared/chat'
 import { canvasPages, pageFrames } from '../../../shared/pages'
 import type { Run } from '../../../shared/runs'
+import type { ChatPlan } from '../../../shared/types'
 import { autosize } from '../../lib/agentUi'
 import { askSelection, selectionKey, type AskSelection } from '../../lib/askContext'
 import {
@@ -17,7 +27,7 @@ import {
 } from '../../lib/askField'
 import { isCanvasElement } from '../../lib/drawing'
 import { useT } from '../../lib/i18n'
-import { isComposingEnter } from '../../lib/keys'
+import { isComposingEnter, leaveToCanvas } from '../../lib/keys'
 import { showRuns } from '../../lib/runsView'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { useResolvedPick } from '@/hooks/use-model-pick'
@@ -52,12 +62,15 @@ export function AskField({
   canvasId,
   allowance,
   waiting,
+  reviews,
   onConnect,
 }: {
   canvasId: string
   allowance: Allowance | null
-  /** the ask of this conversation that waits on the person */
-  waiting: { run: Run; plan: boolean } | undefined
+  /** the ask of this conversation that waits on the person, its plan with it */
+  waiting: { run: Run; plan?: ChatPlan } | undefined
+  /** the conversation shows what an ask left, to keep or not */
+  reviews: boolean
   /** opens Connect AI (an editor's only) */
   onConnect?: () => void
 }) {
@@ -77,6 +90,7 @@ export function AskField({
   const boxRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const hand = useHand(boxRef)
 
   /* a draft parked before a reload rejoins the field before paint */
   useLayoutEffect(() => {
@@ -108,11 +122,13 @@ export function AskField({
     const clean = text.trim()
     if (busy) return
     if (!clean) return inputRef.current?.focus()
-    void sendAsk({ canvasId, text: clean, selection, answers: !!waiting, allowance })
+    hand.goTo('elsewhere')
+    void sendAsk({ canvasId, text: clean, selection, allowance, ...(waiting ? { answers: waiting.run } : {}) })
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (menu.onKeyDown(e)) return
+    if (!text && isForCanvas(e, hand.at())) return leaveToCanvas(e.nativeEvent)
     if (e.key === 'Escape' && selection) {
       e.preventDefault()
       dropAskSelection(selectionKey(selection))
@@ -127,8 +143,10 @@ export function AskField({
   const placeholder = !canEdit
     ? t('ask.placeholderRoom')
     : waiting
-      ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer')
-      : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew')
+      ? t(waitingPlaceholder(waiting.plan))
+      : t(threadId && !reviews ? 'ask.placeholderReply' : 'ask.placeholderNew')
+  /* one blue action at a time: Keep, or the plan's, until there is a line to send */
+  const stepsBack = canEdit && !text.trim() && (reviews || !!waiting?.plan)
   const error = attachError ?? (send?.status === 'error' ? send.message : null)
   const meter = canEdit ? meterText(allowance, t, model?.pick.provider, model?.runner.name) : null
 
@@ -168,6 +186,7 @@ export function AskField({
             value={text}
             onKeyDown={onKeyDown}
             onChange={(e) => {
+              hand.goTo('field')
               setDraft(canvasId, e.target.value)
               menu.onCaret(e)
             }}
@@ -211,7 +230,7 @@ export function AskField({
             {canEdit && <ModelPicker disabled={busy} over={boxRef} onCompare={() => setDuel(true)} />}
             <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
               <Button
-                variant="action"
+                variant={stepsBack ? 'default' : 'action'}
                 type="submit"
                 data-composer-send=""
                 disabled={busy}
@@ -236,6 +255,46 @@ export function AskField({
       )}
     </div>
   )
+}
+
+function waitingPlaceholder(plan: ChatPlan | undefined) {
+  if (!plan) return 'ask.placeholderAnswer'
+  return plan.openQuestions?.length ? 'ask.placeholderPlanAsks' : 'ask.placeholderPlan'
+}
+
+/* ---- the keys an empty field has no use for ---- */
+
+/** Where the person last did something: they wrote or pressed in the field,
+ *  they pressed on the canvas, or somewhere else (a decision, a line sent). */
+type Hand = 'field' | 'canvas' | 'elsewhere'
+
+function useHand(boxRef: RefObject<HTMLElement | null>) {
+  const last = useRef<Hand>('elsewhere')
+  const at = useCallback(() => last.current, [])
+  const goTo = useCallback((hand: Hand) => {
+    last.current = hand
+  }, [])
+  useEffect(() => {
+    const onPress = ({ target }: PointerEvent) => {
+      if (!(target instanceof Element)) return
+      if (boxRef.current?.contains(target)) goTo('field')
+      else goTo(target.closest('.stage') ? 'canvas' : 'elsewhere')
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    return () => window.removeEventListener('pointerdown', onPress, true)
+  }, [boxRef, goTo])
+  return { at, goTo }
+}
+
+const ON_SELECTION = ['Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+
+/** Undo takes back what was just done, which is not in the field; Delete and
+ *  the arrows are for what was just pressed on the canvas. A field somebody
+ *  has written in keeps its own. */
+function isForCanvas(e: KeyboardEvent, hand: Hand): boolean {
+  if (hand === 'field') return false
+  if (e.metaKey || e.ctrlKey) return !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())
+  return hand === 'canvas' && !e.altKey && ON_SELECTION.includes(e.key)
 }
 
 /** The field's placeholder, its "/" set as the key it is. */

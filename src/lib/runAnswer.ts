@@ -1,4 +1,5 @@
 import { ApiError, api, errorMessage } from './api'
+import { watchAsk } from './askFlight'
 import { t } from './i18n'
 import { syncRun } from './runSync'
 import { useStore } from './store'
@@ -11,7 +12,10 @@ export type RunAnswer = { option: string } | { text: string }
 export async function answerRun(runId: string, answer: RunAnswer): Promise<void> {
   const s = useStore.getState()
   try {
-    s.upsertRun((await api.answerRun(runId, answer)).run)
+    const { run } = await api.answerRun(runId, answer)
+    s.upsertRun(run)
+    /* what it draws from here is on its way: it may have waited a long time */
+    if (run.chatMessageId) watchAsk(run.canvasId, run.chatMessageId)
   } catch (err) {
     const late = err instanceof ApiError && err.status === 409
     s.pushNotice(late ? t('panels.runAnswerLate') : errorMessage(err, t('panels.runAnswerFailed')))

@@ -16,7 +16,7 @@ import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { getIdentity } from '../lib/identity'
-import { presenceColor } from '../lib/presence'
+import { isOnFrame, presenceColor } from '../lib/presence'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
 
 /** `<script>`, inline event handlers or `javascript:` URLs: anything that runs inside the frame. */
@@ -349,7 +349,7 @@ export const FrameView = memo(function FrameView({
   const presences = useStore((s) => s.presences)
   const me = getIdentity().clientId
   const editors = Object.values(presences).filter(
-    (p) => p.activeFrameId === frame.id && p.clientId !== me && !(p.kind === 'agent' && p.name === labelAgent),
+    (p) => isOnFrame(p, frame.id) && p.clientId !== me && !(p.kind === 'agent' && p.name === labelAgent),
   )
   const [dragging, setDragging] = useState(false)
   /* a pasted image being resized: the picture as each move leaves it, drawn

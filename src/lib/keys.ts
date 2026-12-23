@@ -45,6 +45,19 @@ export function isInModal(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-slot="modal"]') !== null
 }
 
+const left = new WeakSet<Event>()
+
+/** A field has no use for this key: it is the canvas's, as though nothing had
+ *  the keyboard. */
+export function leaveToCanvas(e: Event) {
+  left.add(e)
+}
+
+/** The key is a field's own, and not one it left to the canvas. */
+export function isTyping(e: KeyboardEvent): boolean {
+  return isTypingTarget(e.target) && !left.has(e)
+}
+
 /** ⌘. (Ctrl+. elsewhere): Figma's "hide UI" — only the bare chord, so
  *  ⌘⇧. and ⌥-variants stay free for the browser and the OS. */
 export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>) {

@@ -136,13 +136,38 @@ export function stepRows(events: readonly RunEvent[], state: RunState, all = fal
   return { rows: [...shown, ...(said?.rows ?? [])], earlier: before.length - shown.length }
 }
 
-/** What the agent is saying: its words since its last tool call, or the ones
- *  before it while it works on. Nothing yet after an answer or a Retry. */
+/** Where a run begins to draw: the ask is handed over from its answer
+ *  (start_design), or the first step or frame of one that had none. */
+function drawsFrom(events: readonly RunEvent[]): number {
+  let handedOver = false
+  return events.findIndex((event) => {
+    if (event.type === 'step_start') handedOver ||= event.payload.tool === 'start_design'
+    return (
+      event.type === 'steps' ||
+      event.type === 'frame_touched' ||
+      (handedOver && event.type === 'state' && event.payload.to === 'queued')
+    )
+  })
+}
+
+/** What the agent is saying to the person: its words since its last tool call,
+ *  or the ones before it while it works on. Once it draws, what it said before
+ *  it began: the rest is said to itself, and goes with its steps. Nothing yet
+ *  after an answer or a Retry. */
 export function currentWords(events: readonly RunEvent[]): string {
   const now = lastTry(events)
+  const from = drawsFrom(now)
+  if (from >= 0 && now.some((event, i) => i > from && event.type === 'answer')) return ''
+  return lastWords(from < 0 ? now : now.slice(0, from))
+}
+
+/** What it says as it works, for who opened its steps. */
+export const workingWords = (events: readonly RunEvent[]): string => lastWords(lastTry(events))
+
+function lastWords(events: readonly RunEvent[]): string {
   let words = ''
-  for (let i = now.length - 1; i >= 0; i--) {
-    const event = now[i]!
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!
     if (event.type === 'text') words = event.payload.delta + words
     else if (words.trim() || event.type === 'answer') break
     else words = ''

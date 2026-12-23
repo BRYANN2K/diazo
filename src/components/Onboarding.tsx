@@ -48,6 +48,8 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
   const layersOpen = useStore((s) => s.layersOpen)
   const tasks = useStore((s) => s.tasks)
   const presences = useStore((s) => s.presences)
+  /* somebody asked for something here: they have started */
+  const asked = useStore((s) => s.chat.some((line) => line.forAgent))
   const [progress, setProgress] = useState<Progress>(load)
   const [copied, setCopied] = useState(false)
   const [showConnect, setShowConnect] = useState(false)
@@ -75,7 +77,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
 
   useEffect(() => save(progress), [progress])
 
-  if (progress.dismissed) return null
+  if (progress.dismissed || asked) return null
   const allDone = progress.connected && progress.tasked
 
   function dismiss() {
@@ -147,7 +149,8 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
           <SheetTrigger asChild>
             <Button
               variant="glass"
-              className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2 rounded-full px-3.5 text-body font-medium text-ink"
+              /* under the canvas's name */
+              className="pointer-events-auto absolute top-14 left-3 z-30 h-10 gap-2 rounded-full px-3.5 text-body font-medium text-ink"
             >
               <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
               <span className="font-mono text-micro text-ink-3">{done}/2</span>

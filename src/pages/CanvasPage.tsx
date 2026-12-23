@@ -3,7 +3,7 @@ import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFami
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
-import { MOD_KEY, isControlTarget, isInModal, isTypingTarget } from '../lib/keys'
+import { MOD_KEY, isControlTarget, isInModal, isTyping, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
 import { presentStartFrame } from '../lib/present'
@@ -33,7 +33,7 @@ import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
 import { Inspector } from '../components/Inspector'
 import { PagePanel } from '../components/PagePanel'
 import { ElementPanel } from '../components/ElementPanel'
-import { AskPanel } from '../components/ask/AskPanel'
+import { AskPanel, useAskAbout, useAskNews } from '../components/ask/AskPanel'
 import { ConnectModal } from '../components/ConnectModal'
 import { LimitWall, isResidentLimit } from '../components/TeamAllowance'
 import { LayersPanel } from '../components/LayersPanel'
@@ -71,6 +71,7 @@ import {
 } from '../lib/frameClipboard'
 import { clearHistory, undo } from '../lib/history'
 import { openAskThread } from '../lib/askField'
+import { flyToOwnAsk } from '../lib/askFlight'
 import { openRun, showRuns } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
 import { copySelection, cutSelection, hasElementClip, pasteLayer } from '../lib/elementClipboard'
@@ -198,6 +199,8 @@ const STARTER_HTML = `<!doctype html>
 
 /* A panel in a phone's sheet: one height whatever it holds, the canvas still showing over it. */
 const PHONE_SHEET = 'h-[min(78svh,680px)] max-h-[calc(100svh-56px)] gap-0 p-0'
+/* A conversation takes no more of it than its lines. */
+const PHONE_ASK = 'h-auto max-h-[min(78svh,680px)] gap-0 p-0'
 
 /* Small captions the import flow repeats under its fields. */
 const importNoteCls = 'mt-2.5 text-[11.5px] leading-[1.4] text-ink-faint'
@@ -421,7 +424,7 @@ export function CanvasPage({
      selection walk on ↩ and Tab, the arrow nudge and Esc */
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const typing = isTypingTarget(e.target)
+      const typing = isTyping(e)
       /* a key alone, pressed in a dialog, is not for what is behind it; a
          chord (⌘Z, ⌘K) is still a command */
       const inModal = isInModal(e.target)
@@ -466,6 +469,9 @@ export function CanvasPage({
         return
       }
       if (e.key === 'Escape') {
+        /* one thing at a time: what is selected or followed, then Ask */
+        const { selectedIds, selectedElement, following } = useStore.getState()
+        if (!e.defaultPrevented && !selectedIds.length && !selectedElement && !following) setAskOpen(false)
         select(null)
         useStore.getState().setFollowing(null)
       }
@@ -721,10 +727,28 @@ export function CanvasPage({
   })
   useEffect(() => () => setActionHost(null), [])
 
+  /* on a phone Ask is over the canvas: it makes way for what the camera goes
+     to, unless that comes by itself while they are writing */
+  useEffect(() => {
+    if (!isMobile) return
+    const stops = [
+      useStore.subscribe(({ flyTo, composerDrafts }, before) => {
+        if (!flyTo || flyTo === before.flyTo) return
+        const comes = 'arrives' in flyTo && flyTo.arrives
+        if (!comes || !composerDrafts[canvasId]?.trim()) setAskOpen(false)
+      }),
+      /* several frames are gone to together */
+      onViewCommand((command) => command === 'zoom-selection' && setAskOpen(false)),
+    ]
+    return () => stops.forEach((stop) => stop())
+  }, [isMobile, canvasId])
+
   /* a pending Memory suggestion gets its own toast beside the side panel;
      clicking it opens Memory in Ask, ✕ mutes it for this session */
   const pendingProposal = useStore((s) => s.proposals.find((p) => p.status === 'pending'))
   const askView = useStore((s) => s.askView)
+  const askNews = useAskNews()
+  const askAbout = useAskAbout()
   const [mutedProposal, setMutedProposal] = useState<string | null>(null)
 
   /* a decision landing in Memory is invisible work — surface it as its own
@@ -738,7 +762,9 @@ export function CanvasPage({
   const decisionToastTimer = useRef<number | null>(null)
   useEffect(() => {
     if (!loadedAt.current) loadedAt.current = Date.now()
-    if (latestDecision && latestDecision.at > loadedAt.current) {
+    /* while an agent works it is what they just asked for: nothing to tell */
+    const atWork = useStore.getState().runs.some(({ state }) => state === 'queued' || state === 'running')
+    if (latestDecision && latestDecision.at > loadedAt.current && !atWork) {
       const line = latestDecision.summary ?? latestDecision.text
       setDecisionToast(line.length > 64 ? line.slice(0, 61) + '…' : line)
       if (decisionToastTimer.current) window.clearTimeout(decisionToastTimer.current)
@@ -757,6 +783,10 @@ export function CanvasPage({
   /* the face's photo comes from the account, not the room: our own presence
      is never in the roster */
   const { data: session } = authClient.useSession()
+  const accountId = session?.user.id
+  useEffect(() => {
+    if (editorReady && accountId) flyToOwnAsk(canvasId, accountId)
+  }, [canvasId, editorReady, accountId])
   const others = useMemo(
     () => Object.values(presences).filter((p) => p.clientId !== me.clientId),
     [presences, me.clientId],
@@ -975,15 +1005,8 @@ export function CanvasPage({
           insets={stageInsets}
           bounds={stageBounds}
           {...(askShown && !uiHidden ? { cover: askSheet } : {})}
+          {...(askShown && askView === 'ask' ? { coverNews: askNews, coverAbout: askAbout } : {})}
         />
-        {/* the canvas steps back under Ask, still live */}
-        {askShown && !uiHidden && (
-          <div
-            aria-hidden
-            data-ask-veil=""
-            className="pointer-events-none absolute inset-0 animate-[fade-in_var(--dur-base)_var(--ease-out)_both] bg-(--veil)"
-          />
-        )}
         <div
           data-chrome-layer=""
           className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
@@ -1200,7 +1223,7 @@ export function CanvasPage({
             </SheetContent>
           </Sheet>
           <Sheet open={askOpen && !guest && !uiHidden} onOpenChange={setAskOpen}>
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetContent side="bottom" showCloseButton={false} className={askView === 'ask' ? PHONE_ASK : PHONE_SHEET}>
               <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
               <AskPanel
                 canvasId={canvasId}

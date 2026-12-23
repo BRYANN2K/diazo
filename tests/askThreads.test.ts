@@ -4,11 +4,13 @@ import {
   askSections,
   askThreads,
   leadRun,
+  runOnShow,
   runsOfThread,
+  sectionOnShow,
   threadToOpen,
   waitingAsk,
 } from '../src/lib/askThreads'
-import type { Run } from '../shared/runs'
+import type { Run, RunState } from '../shared/runs'
 import type { ChatMessage } from '../shared/types'
 import { aPlan, aRun, asked, said, told } from './askRows'
 
@@ -238,6 +240,44 @@ describe('where a run is told', () => {
       ['person', 'q1+r1', false],
       ['agent', 'a1', true],
     ])
+  })
+})
+
+describe('the ask that shows what there is to decide', () => {
+  const twice = thread(
+    asked('q1', 'The hero', 1, { answeredAt: 2 }),
+    told('a1', 'Done.', 2),
+    asked('q2', 'Tighter', 3, { threadId: 'q1' }),
+  )
+  const drew = (state: RunState, extra: Partial<Run> = {}) => aRun(state, { frameIds: ['f'], ...extra })
+  const second = (state: RunState, extra: Partial<Run> = {}) =>
+    drew(state, { id: 'run_2', chatMessageId: 'q2', ...extra })
+  const shows = (...runs: Run[]) => {
+    const sections = askSections(twice.lines)
+    const at = sectionOnShow(sections, ({ asks }) =>
+      runs.filter((run) => asks.some(({ id }) => id === run.chatMessageId)),
+    )
+    return { at: sections.find(({ id }) => id === at)?.asks[0]?.id, run: runOnShow(twice, runs)?.id }
+  }
+
+  it('is the last one that is not settled', () => {
+    expect(shows(drew('needs_review'), second('needs_review'))).toEqual({ at: 'q2', run: 'run_2' })
+    /* it goes on from the first one's frames: they are not decided on meanwhile */
+    expect(shows(drew('needs_review'), second('running'))).toEqual({ at: 'q2', run: 'run_2' })
+    /* what a stopped one left can still be put back */
+    expect(shows(drew('needs_review'), second('stopped'))).toEqual({ at: 'q2', run: 'run_2' })
+  })
+
+  it('is the one before once that is settled', () => {
+    expect(shows(drew('needs_review'), second('done', { outcome: 'kept' }))).toEqual({ at: 'q1', run: 'run_1' })
+    expect(shows(drew('needs_review'), second('stopped', { outcome: 'reverted' }))).toEqual({ at: 'q1', run: 'run_1' })
+    /* one that left nothing leaves nothing to settle */
+    expect(shows(drew('needs_review'), second('failed', { frameIds: [] }))).toEqual({ at: 'q1', run: 'run_1' })
+  })
+
+  it('is none when all is settled, or without a conversation', () => {
+    expect(shows(drew('done', { outcome: 'kept' }), second('done'))).toEqual({ at: undefined, run: undefined })
+    expect(runOnShow(undefined, [drew('needs_review')])).toBeUndefined()
   })
 })
 

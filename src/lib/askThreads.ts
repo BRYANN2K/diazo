@@ -163,6 +163,35 @@ export function askBlocks({ id, asks, lines }: AskSection, run: Run | undefined)
   return blocks
 }
 
+/** Work goes on for it, or waits on a person; the frames of one that was
+ *  stopped or failed do too, until somebody puts them back. */
+function isUnsettled({ asks }: AskSection, runs: readonly Run[]): boolean {
+  if (!runs.length) return asks.some((ask) => !ask.answeredAt && !ask.failedAt)
+  return runs.some(
+    ({ state, outcome, frameIds }) => isOpen(state) || (state !== 'done' && !outcome && !!frameIds.length),
+  )
+}
+
+/** The section that shows its frames to decide on: the last one not settled. An
+ *  ask sent since goes on from them, so an earlier one folds its own away until
+ *  that is settled. */
+export function sectionOnShow(
+  sections: readonly AskSection[],
+  runsOf: (section: AskSection) => readonly Run[],
+): string | undefined {
+  return sections.filter((section) => isUnsettled(section, runsOf(section))).at(-1)?.id
+}
+
+/** The run of that section. */
+export function runOnShow(thread: AskThread | undefined, runs: readonly Run[]): Run | undefined {
+  if (!thread) return undefined
+  const sections = askSections(thread.lines)
+  const runsOf = ({ asks }: AskSection) => asks.flatMap((ask) => runOfAsk(runs, ask) ?? [])
+  const onShow = sectionOnShow(sections, runsOf)
+  const section = sections.find(({ id }) => id === onShow)
+  return section && leadRun(runsOf(section))
+}
+
 /** The ask of a thread that waits on the person's words: a question, or a
  *  plan that can still change. A line sent in the thread answers it. */
 export function waitingAsk(thread: AskThread | undefined, runs: readonly Run[]): Run | undefined {

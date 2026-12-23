@@ -2,6 +2,10 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 
 /** Within this many px of the end, a list counts as read to the bottom. */
 const SLACK_PX = 48
+/** What stays over a part brought in view, and under it, where the way back
+ *  down floats. */
+const OVER_PX = 12
+const UNDER_PX = 44
 
 /** Where the reader stands: at the end, which is kept in view; just above it,
  *  let go of; or up the list, with the end out of their sight. */
@@ -15,6 +19,8 @@ export interface StickToEnd {
   onScroll: () => void
   place: Place
   toEnd: () => void
+  /** brings a part of the list in view, its end when it is taller than that */
+  show: (part: HTMLElement) => void
 }
 
 const under = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight
@@ -23,13 +29,14 @@ const under = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHei
  * Keeps the end of a conversation in view while it grows (a line, a step, the
  * words that stream), until the reader scrolls up to read something, however
  * little: what arrives then does not move them. It follows again once they are
- * back down.
+ * back down. The list stands on its bottom edge: one that gets taller or shorter
+ * keeps the last line in view where it is.
  */
 export function useStickToEnd(): StickToEnd {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const follows = useRef(true)
-  const last = useRef({ top: 0, height: 0 })
+  const last = useRef({ top: 0, height: 0, view: 0 })
   const [place, setPlace] = useState<Place>('end')
 
   const stand = useCallback((el: HTMLElement, follow: boolean) => {
@@ -38,7 +45,7 @@ export function useStickToEnd(): StickToEnd {
        then moves the scroll up to hold what is on screen: right for somebody
        who reads back, taken for them leaving at the end */
     el.style.overflowAnchor = follow ? 'none' : ''
-    last.current = { top: el.scrollTop, height: el.scrollHeight }
+    last.current = { top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight }
     setPlace(follow ? 'end' : under(el) > SLACK_PX ? 'away' : 'near')
   }, [])
 
@@ -48,6 +55,19 @@ export function useStickToEnd(): StickToEnd {
     el.scrollTop = el.scrollHeight
     stand(el, true)
   }, [stand])
+
+  const show = useCallback(
+    (part: HTMLElement) => {
+      const el = scrollRef.current
+      if (!el) return
+      const top = part.offsetTop
+      const end = top + part.offsetHeight - el.clientHeight
+      if (el.scrollTop <= top && el.scrollTop >= end) return
+      el.scrollTop = Math.max(top - OVER_PX, end + UNDER_PX)
+      stand(el, under(el) <= 1)
+    },
+    [stand],
+  )
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current
@@ -63,7 +83,12 @@ export function useStickToEnd(): StickToEnd {
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const settle = () => (follows.current ? toEnd() : stand(el, false))
+    const settle = () => {
+      if (follows.current) return toEnd()
+      const { top, height, view } = last.current
+      if (el.scrollHeight === height && el.clientHeight !== view) el.scrollTop = top + view - el.clientHeight
+      stand(el, false)
+    }
     settle()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(settle)
@@ -72,5 +97,5 @@ export function useStickToEnd(): StickToEnd {
     return () => watch.disconnect()
   }, [stand, toEnd])
 
-  return { scrollRef, contentRef, onScroll, place, toEnd }
+  return { scrollRef, contentRef, onScroll, place, toEnd, show }
 }

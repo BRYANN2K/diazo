@@ -1,13 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
+import type { Run } from '../../../shared/runs'
 import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from '../../lib/askField'
-import { askThreads, threadToOpen, waitingAsk } from '../../lib/askThreads'
+import { askThreads, runOnShow, threadToOpen, waitingAsk } from '../../lib/askThreads'
 import { authClient } from '../../lib/auth'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { useTakenOver } from '../../lib/runFacts'
 import { waitsOnPerson } from '../../lib/runs'
+import { threadOfRun } from '../../lib/runThread'
 import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
 import { useAllowance } from '../TeamAllowance'
@@ -34,6 +38,30 @@ export function useAskView(): AskView {
   return useStore((s) => (canEditOpenCanvas(s) || READ.includes(s.askView) ? s.askView : 'comments'))
 }
 
+/** Changes when the agent's work on the canvas does, in the conversation on
+ *  show: a run draws, waits for a review, is settled. An answer in words does
+ *  not change it. */
+export function useAskNews(): string {
+  const threadId = useAskField((s) => s.threadId)
+  return useStore((s) =>
+    s.runs
+      .filter((run) => run.frameIds.length > 0 && threadOfRun(run) === threadId)
+      .map(({ id, state }) => `${id}:${state}`)
+      .join(),
+  )
+}
+
+/** The frames that conversation leaves to decide on, by id: the ones of its
+ *  newest run that waits. */
+export function useAskAbout(): string {
+  const threadId = useAskField((s) => s.threadId)
+  return useStore((s) => {
+    const waits = s.runs.filter((run) => run.state === 'needs_review' && threadOfRun(run) === threadId)
+    const newest = waits.reduce<Run | undefined>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), undefined)
+    return newest ? Object.keys(s.pendingFrames[newest.id] ?? {}).join(' ') : ''
+  })
+}
+
 /**
  * Ask (mockup 06): one conversation with the agent and the one field under
  * it. The runs, the comments, the activity, Memory and the usage are views of
@@ -57,6 +85,13 @@ function backToAsk() {
   focusField()
 }
 
+/** A press on a button leaves the caret in the field, where the person has it:
+ *  their next words go there, not to the canvas's shortcuts. */
+function keepCaret(e: MouseEvent) {
+  if (!(e.target instanceof Element) || !e.target.closest('button') || e.target.closest('[data-ask-field]')) return
+  if (document.activeElement?.matches('[data-ask-field] textarea')) e.preventDefault()
+}
+
 function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   const t = useT()
   const loaded = useStore((s) => s.canvas?.id === canvasId)
@@ -73,9 +108,20 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   const waiting = useMemo(() => {
     const run = waitingAsk(thread, runs)
     if (!run) return undefined
-    const last = thread?.lines.filter((line) => line.agent).at(-1)
-    return { run, plan: isOpenPlan(last?.plan) }
+    const plan = thread?.lines.filter((line) => line.agent).at(-1)?.plan
+    return { run, ...(isOpenPlan(plan) ? { plan } : {}) }
   }, [thread, runs])
+  const takenOver = useTakenOver()
+  const onShow = useMemo(
+    () =>
+      runOnShow(
+        thread,
+        runs.filter(({ id }) => !takenOver.has(id)),
+      ),
+    [thread, runs, takenOver],
+  )
+  const reviews = onShow?.state === 'needs_review'
+  useLeaveWhenDecided(canvasId, reviews ? onShow.id : undefined, onClose)
 
   /* the panel opens on the conversation still under way, once the canvas and
      its log are here; the reader's own choice stays after that */
@@ -90,7 +136,7 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   useKeepFocus(boxRef, focusField)
   const drop = useImageDrop(canEdit)
   return (
-    <div ref={boxRef} className="relative flex min-h-0 flex-auto flex-col" {...drop.handlers}>
+    <div ref={boxRef} className="relative flex min-h-0 flex-auto flex-col" onMouseDown={keepCaret} {...drop.handlers}>
       <AskHeader title={t('editor.askHeading')} onClose={onClose}>
         <RunsAction canvasId={canvasId} waits={runs.some(waitsOnPerson)} canEdit={canEdit} />
         {thread && (
@@ -117,7 +163,13 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
         />
       )}
       {canComment ? (
-        <AskField canvasId={canvasId} allowance={allowance} waiting={waiting} {...(onConnect ? { onConnect } : {})} />
+        <AskField
+          canvasId={canvasId}
+          allowance={allowance}
+          waiting={waiting}
+          reviews={reviews}
+          {...(onConnect ? { onConnect } : {})}
+        />
       ) : (
         <div className="h-4 flex-none" />
       )}
@@ -128,6 +180,21 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
       )}
     </div>
   )
+}
+
+/** On a phone the panel is over the canvas: it leaves once the last thing it
+ *  asked for is decided, unless something is being written. */
+function useLeaveWhenDecided(canvasId: string, runId: string | undefined, onClose: () => void) {
+  const isMobile = useIsMobile()
+  const waited = useRef<string>(undefined)
+  useEffect(() => {
+    const was = waited.current
+    waited.current = runId
+    if (!isMobile || !was || runId) return
+    const { runs, composerDrafts } = useStore.getState()
+    const decided = runs.some(({ id, outcome }) => id === was && outcome !== undefined)
+    if (decided && !composerDrafts[canvasId]?.trim()) onClose()
+  }, [isMobile, canvasId, runId, onClose])
 }
 
 /** The way to every run of the canvas, whoever asked for it; its dot says that

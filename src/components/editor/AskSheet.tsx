@@ -1,12 +1,12 @@
-import type { Ref } from 'react'
+import { useLayoutEffect, useRef, type Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { AskPanel, useAskView, type AskPanelProps } from '../ask/AskPanel'
 
 /**
  * Ask above the bar (mockup 06): a sheet of strong glass, 680px wide, as tall
- * as the conversation it holds. The canvas steps back under a veil and stays
- * live: what is selected on it attaches itself to the field. Esc, Ask again or
- * the chevron closes it.
+ * as the conversation it holds. The canvas around it keeps its light and stays
+ * live: what the agent draws is judged there, and what is selected on it
+ * attaches itself to the field. Esc, Ask again or the chevron closes it.
  */
 export function AskSheet({
   ref,
@@ -18,6 +18,7 @@ export function AskSheet({
   className?: string
 }) {
   const view = useAskView()
+  useGiveBack()
   return (
     <div
       ref={ref}
@@ -46,4 +47,19 @@ export function AskSheet({
       <AskPanel {...panel} />
     </div>
   )
+}
+
+/** Opened from a button with the keyboard, it goes back there with it. */
+function useGiveBack() {
+  const openerRef = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const { activeElement } = document
+    if (activeElement instanceof HTMLElement && activeElement.matches('button:focus-visible'))
+      openerRef.current = activeElement
+    /* once the sheet is gone: what had the keyboard in it has left it to nothing */
+    return () =>
+      queueMicrotask(() => {
+        if (document.activeElement === document.body && openerRef.current?.isConnected) openerRef.current.focus()
+      })
+  }, [])
 }

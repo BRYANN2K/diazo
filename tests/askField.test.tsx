@@ -2,7 +2,10 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas } from '../shared/types'
+import { COMPONENTS_PAGE } from '../shared/pages'
+import type { Run, RunState } from '../shared/runs'
+import type { Canvas, Frame } from '../shared/types'
+import { isTyping } from '../src/lib/keys'
 import { aCanvas, aFrame, aRun, asked, told } from './askRows'
 
 /**
@@ -23,6 +26,8 @@ vi.mock('../src/lib/api', () => ({
     agentAllowance: mocks.agentAllowance,
     /* the field's model picker lists the connections an ask can run on */
     agentRunners: () => Promise.resolve({ runners: [] }),
+    /* what a run in the conversation went through */
+    getRun: (id: string) => Promise.resolve({ run: useStore.getState().runs.find((run) => run.id === id), events: [] }),
   },
   ApiError: class ApiError extends Error {
     constructor(
@@ -48,6 +53,7 @@ vi.mock('../src/components/DuelDialog', () => ({ DuelDialog: () => <div data-due
 
 const { ApiError } = await import('../src/lib/api')
 const { useAskField } = await import('../src/lib/askField')
+const { flyToOwnAsk } = await import('../src/lib/askFlight')
 const { useRunnerPick } = await import('../src/lib/runnerPick')
 const { useStore } = await import('../src/lib/store')
 const { flushComposerDrafts, setComposerDraftOwner } = await import('../src/lib/composerDrafts')
@@ -287,6 +293,52 @@ describe('the Ask field', () => {
   })
 })
 
+describe('the keys an empty field has no use for', () => {
+  let stage: HTMLElement
+  /** Who a key is for: the field, which has the caret, or the canvas. */
+  const goesTo = async (key: string, init?: KeyboardEventInit) =>
+    isTyping(await press(key, init)) ? 'field' : 'canvas'
+  const touch = (el: Element) =>
+    act(async () => void el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+
+  beforeEach(async () => {
+    stage = document.createElement('div')
+    stage.className = 'stage'
+    document.body.append(stage)
+    await render()
+    field().focus()
+  })
+  afterEach(() => stage.remove())
+
+  it('are for what was just pressed on the canvas', async () => {
+    expect(await goesTo('Backspace')).toBe('field')
+    await touch(stage)
+    expect(await goesTo('Backspace')).toBe('canvas')
+    expect(await goesTo('ArrowLeft')).toBe('canvas')
+    expect(await goesTo('a')).toBe('field')
+    await touch(field())
+    expect(await goesTo('Backspace')).toBe('field')
+  })
+
+  it('stay the field’s for who writes in it, down to the last letter taken back', async () => {
+    await touch(stage)
+    await type('make it')
+    expect(await goesTo('Backspace')).toBe('field')
+    expect(await goesTo('z', { metaKey: true })).toBe('field')
+    await type('')
+    expect(await goesTo('Backspace')).toBe('field')
+  })
+
+  it('leave undo to the canvas, after a line was sent too', async () => {
+    expect(await goesTo('z', { metaKey: true })).toBe('canvas')
+    await type('make it warmer')
+    await press('Enter')
+    expect(field().value).toBe('')
+    expect(await goesTo('z', { metaKey: true })).toBe('canvas')
+    expect(await goesTo('Backspace')).toBe('field')
+  })
+})
+
 describe('the camera after a send', () => {
   it('flies to the first new frame', async () => {
     const there = frameOn('c1', 'there')
@@ -297,7 +349,14 @@ describe('the camera after a send', () => {
     useStore.setState({ canvas: null }) // a reconnect, not a navigation
     useStore.setState({ canvas: aCanvas('edit', { id: 'c1', frames: [there] }) })
     expect(useStore.getState().flyTo).toBeNull()
-    useStore.setState({ canvas: aCanvas('edit', { id: 'c1', frames: [there, frameOn('c1', 'delivered')] }) })
+    /* somebody else's, then the one the agent made */
+    const theirs = frameOn('c1', 'theirs')
+    useStore.setState({ canvas: aCanvas('edit', { id: 'c1', frames: [there, theirs] }) })
+    expect(useStore.getState().flyTo).toBeNull()
+    useStore.setState({
+      canvas: aCanvas('edit', { id: 'c1', frames: [there, theirs, frameOn('c1', 'delivered')] }),
+      runs: [aRun('running', { canvasId: 'c1', chatMessageId: 'sent', frameIds: ['delivered'] })],
+    })
     expect(useStore.getState().flyTo).toMatchObject({ frameId: 'delivered' })
   })
 
@@ -314,6 +373,69 @@ describe('the camera after a send', () => {
     expect(useStore.getState().flyTo).toBeNull()
     useStore.setState({ canvas: aCanvas('edit', { id: 'c1', frames: [frameOn('c1', 'late')] }) })
     expect(useStore.getState().flyTo).toBeNull()
+  })
+
+  /* the agent makes the button before the page it goes into, on a page of the
+     canvas nobody is looking at */
+  const pages = [
+    { id: 'p', name: 'Page 1' },
+    { id: 'parts', name: COMPONENTS_PAGE },
+  ]
+  const button = aFrame('button', { canvasId: 'c1', pageId: 'parts' })
+  const login = aFrame('login', { canvasId: 'c1', pageId: 'p' })
+  const now = (frames: Frame[], runs: Run[] = []) =>
+    act(() => useStore.setState({ canvas: aCanvas('edit', { id: 'c1', pages, frames }), runs }))
+  const ofSent = (state: RunState, ...made: Frame[]) =>
+    aRun(state, { canvasId: 'c1', chatMessageId: 'sent', frameIds: made.map(({ id }) => id) })
+  const flownTo = () => {
+    const { flyTo } = useStore.getState()
+    return flyTo && 'frameId' in flyTo ? flyTo.frameId : undefined
+  }
+
+  it('waits for the page a component goes into', async () => {
+    now([])
+    await render()
+    await type('a login page')
+    await press('Enter')
+    now([button], [ofSent('running', button)])
+    expect(flownTo()).toBeUndefined()
+    now([button, login], [ofSent('running', button, login)])
+    expect(flownTo()).toBe('login')
+  })
+
+  it('takes the component when the ask was about nothing else', async () => {
+    now([])
+    await render()
+    await type('a button')
+    await press('Enter')
+    now([button], [ofSent('running', button)])
+    expect(flownTo()).toBeUndefined()
+    now([button], [ofSent('needs_review', button)])
+    expect(flownTo()).toBe('button')
+  })
+
+  it('goes on for a canvas loaded again while the agent works', () => {
+    const mine = asked('sent', 'a login page', 1, { canvasId: 'c1', fromUserId: 'alice' })
+    now([button], [ofSent('running', button)])
+    useStore.setState({ chat: [mine] })
+    flyToOwnAsk('c1', 'alice')
+    now([button, login], [ofSent('running', button, login)])
+    expect(flownTo()).toBe('login')
+  })
+
+  it('leaves the camera alone for somebody else’s ask, or one that is over', () => {
+    const mine = asked('sent', 'a login page', 1, { canvasId: 'c1', fromUserId: 'alice' })
+    now([], [ofSent('running')])
+    useStore.setState({ chat: [{ ...mine, fromUserId: 'ben' }] })
+    flyToOwnAsk('c1', 'alice')
+    now([login], [ofSent('running', login)])
+    expect(flownTo()).toBeUndefined()
+
+    now([], [ofSent('needs_review')])
+    useStore.setState({ chat: [mine] })
+    flyToOwnAsk('c1', 'alice')
+    now([login], [ofSent('needs_review', login)])
+    expect(flownTo()).toBeUndefined()
   })
 })
 

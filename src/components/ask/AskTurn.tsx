@@ -4,11 +4,13 @@ import { isDecidable, isWorkOver, openAsk, type Run, type RunEvent, type RunStat
 import type { ChatMessage } from '../../../shared/types'
 import { isFirstClick, reportLimit } from '../../lib/agentUi'
 import { api } from '../../lib/api'
-import { currentWords, stepRows, stoppedBy } from '../../lib/askRun'
+import { retryAsk } from '../../lib/askFlight'
+import { currentWords, stepRows, stoppedBy, workingWords } from '../../lib/askRun'
 import { askBlocks, leadRun, type AskSection } from '../../lib/askThreads'
 import { useClock } from '../../lib/clock'
 import { goToElement, goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
+import { stopFailed } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
 import { syncRun } from '../../lib/runSync'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
@@ -23,7 +25,7 @@ import { BoxIcon, ChevronDownIcon, FrameIcon, ImageIcon, PageIcon, StopIcon } fr
 import { IconButton } from '../ui/icon-button'
 import { AgentTile, AskChip } from './AskParts'
 import { AskPlan } from './AskPlan'
-import { AskProse } from './AskProse'
+import { AskProse, AskProseLine } from './AskProse'
 import { AskState } from './AskState'
 import { AskSteps } from './AskSteps'
 
@@ -35,18 +37,31 @@ export interface AskTurnsProps {
   runs: readonly Run[]
   /** the reader's own account: their lines carry no name */
   meId: string | undefined
+  /** what it left to decide on is shown; else it is with its steps */
+  onShow: boolean
+  /** its review goes with a newer one (isTakenOver) */
+  takenOver: boolean
 }
 
 /** What was asked and what came of it. Drawn again only when one of its lines
  *  or its runs changed: a thread of 200 lines follows one that streams. */
-export const AskTurns = memo(function AskTurns({ section, runs, meId }: AskTurnsProps) {
+export const AskTurns = memo(function AskTurns({ section, runs, meId, onShow, takenOver }: AskTurnsProps) {
   const run = leadRun(runs)
   const blocks = useMemo(() => askBlocks(section, run), [section, run])
   return blocks.map((block) => {
     if (!block.agent) return <PersonTurn key={block.id} lines={block.lines} meId={meId} />
     /* the same turn from the moment the ask is sent, whatever is said in it */
     if (block.tellsRun)
-      return <AgentAnswer key={`${section.id}:run`} asks={section.asks} run={run} lines={block.lines} />
+      return (
+        <AgentAnswer
+          key={`${section.id}:run`}
+          asks={section.asks}
+          run={run}
+          lines={block.lines}
+          onShow={onShow}
+          takenOver={takenOver}
+        />
+      )
     return <AgentTurn key={block.id} lines={block.lines} />
   })
 }, sameTurns)
@@ -54,7 +69,8 @@ export const AskTurns = memo(function AskTurns({ section, runs, meId }: AskTurns
 const same = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((one, i) => one === b[i])
 
 function sameTurns(a: AskTurnsProps, b: AskTurnsProps): boolean {
-  return a.meId === b.meId && same(a.runs, b.runs) && same(a.section.lines, b.section.lines)
+  if (a.meId !== b.meId || a.onShow !== b.onShow || a.takenOver !== b.takenOver) return false
+  return same(a.runs, b.runs) && same(a.section.lines, b.section.lines)
 }
 
 /* ---- a person ---- */
@@ -219,6 +235,15 @@ function AgentLine({ line }: { line: ChatMessage }) {
   )
 }
 
+/** What it said of the frames it left, in one line: they say the rest. */
+function BriefLine({ line, onMore }: { line: ChatMessage; onMore: () => void }) {
+  return (
+    <div data-ask-line={line.id} data-ask-brief="" className="min-w-0">
+      <AskProseLine text={line.text} onMore={onMore} />
+    </div>
+  )
+}
+
 /** Where an ask stands when its run is not known here (yet). */
 function stateOfAsk({ failedAt, answeredAt, claimedBy }: ChatMessage): RunState {
   if (failedAt) return 'failed'
@@ -226,45 +251,51 @@ function stateOfAsk({ failedAt, answeredAt, claimedBy }: ChatMessage): RunState 
   return claimedBy ? 'running' : 'queued'
 }
 
-/** The turn that answers an ask, from the moment it is sent: its steps, the
- *  words as they come, then what it leaves the person (a question, a plan,
- *  frames to keep or revert), or why it did not end well. */
+/** The turn that answers an ask, from the moment it is sent: where it stands,
+ *  in one line, the words as they come, then what it leaves the person (a
+ *  question, a plan, frames to keep or revert), or why it did not end well.
+ *  Beside frames to look at, what it says is one line too. How it works is
+ *  behind the chevron: its steps, and what it says over them. */
 function AgentAnswer({
   asks,
   run,
   lines,
+  onShow,
+  takenOver,
 }: {
   /** the asks it answers: one, or the ones taken on together */
   asks: readonly ChatMessage[]
   run: Run | undefined
   lines: readonly ChatMessage[]
-}) {
+} & Pick<AskTurnsProps, 'onShow' | 'takenOver'>) {
   const t = useT()
   const ask = asks.find(({ id }) => id === run?.chatMessageId) ?? asks.at(-1)!
   const canEdit = useStore(canEditOpenCanvas)
   const runId = run?.id
   const events = useStore((s) => (runId ? s.runEvents[runId] : undefined) ?? NO_EVENTS)
-  const state = run?.state ?? stateOfAsk(ask)
+  /* the newer ask is where what it left waits */
+  const state = takenOver ? 'done' : (run?.state ?? stateOfAsk(ask))
   const over = isWorkOver(state)
   const waits = state === 'needs_input'
 
-  /* the steps stay out when the work ends in front of the reader; an ask that
-     was over before they came keeps them behind the chevron */
-  const [unfolded, setUnfolded] = useState(!over)
-  if (!over && !unfolded) setUnfolded(true)
-  const [asked, setAsked] = useState(false)
-  const reads = unfolded || state === 'stopped'
+  const [unfolded, setUnfolded] = useState(false)
+  const reads = !over || unfolded || state === 'stopped'
   useEffect(() => {
     if (runId && reads) void syncRun(runId)
   }, [runId, reads])
-  /* what became of frames already decided on goes with the steps */
-  const review = useRunReview(run && (unfolded || isDecidable(run.state)) ? run : undefined, events)
+  const hasSteps = useMemo(() => stepRows(events, state).rows.length > 0, [events, state])
+  /* what became of frames already decided on goes with the steps, and so do the
+     ones an ask sent since goes on from */
+  const review = useRunReview(run && (unfolded || (onShow && isDecidable(run.state))) ? run : undefined, events)
 
   const failed = state === 'failed' ? (ask.failureReason ?? run?.error ?? t('ask.failed')) : undefined
   /* a drawing that failed says why in the thread too: the reason is told once */
   const told = failed !== undefined && lines.at(-1)?.text === failed ? lines.slice(0, -1) : lines
   const said = told.at(-1)
-  const words = useMemo(() => (over || waits ? '' : currentWords(events)), [events, over, waits])
+  const words = useMemo(
+    () => (over || waits ? '' : unfolded ? workingWords(events) : currentWords(events)),
+    [events, over, waits, unfolded],
+  )
   /* its last line closes the turn, under the steps: from the moment the words
      that streamed there are said */
   const closing = over || waits || said?.text.trim() === words ? said : undefined
@@ -272,8 +303,11 @@ function AgentAnswer({
   const open = waits ? openAsk(events) : undefined
   const question = open?.type === 'question' ? open.payload : undefined
   const planned = waits && (open?.type === 'plan' || !!said?.plan)
+  const [whole, setWhole] = useState(false)
+  const leftFrames = takenOver || state === 'needs_review' || (state === 'done' && !!run?.outcome)
+  const brief = leftFrames && !unfolded && !whole && !closing?.plan
 
-  const stops = canEdit && !over && !planned
+  const stops = canEdit && !over
   const failures = canEdit && (state === 'failed' || state === 'stopped') ? asks.filter((one) => one.failedAt) : []
   return (
     <Turn
@@ -286,19 +320,18 @@ function AgentAnswer({
             state={state}
             plan={planned}
             {...(run ? { run } : {})}
+            {...(takenOver ? { outcome: null } : {})}
             {...(state === 'stopped' ? { by: stoppedBy(events) } : {})}
           />
-          {over && run && (
+          {/* the steps of one that is over are read once they are asked for */}
+          {run && (over || hasSteps) && (
             <IconButton
               size="sm"
               data-ask-steps-toggle=""
               aria-expanded={unfolded}
               aria-label={unfolded ? t('panels.runHideSteps') : t('panels.runShowSteps')}
-              className="-my-1 -ml-1 size-5"
-              onClick={() => {
-                setAsked(true)
-                setUnfolded((v) => !v)
-              }}
+              className="relative -my-1 -ml-1 size-5 before:absolute before:-inset-1.5"
+              onClick={() => setUnfolded((v) => !v)}
             >
               <ChevronDownIcon className={cn('size-3 transition-transform', unfolded && 'rotate-180')} />
             </IconButton>
@@ -312,7 +345,7 @@ function AgentAnswer({
             title={t('panels.runStopTitle')}
             onClick={(e) => {
               if (!isFirstClick(e)) return
-              for (const { id, failedAt } of asks) if (!failedAt) void api.stopChatAsk(id).catch(console.error)
+              for (const { id, failedAt } of asks) if (!failedAt) void api.stopChatAsk(id).catch(stopFailed)
             }}
           >
             <StopIcon size={12} />
@@ -323,7 +356,7 @@ function AgentAnswer({
             data-ask-retry=""
             onClick={(e) => {
               if (!isFirstClick(e)) return
-              for (const { id } of failures) void api.retryChatAsk(id).catch(reportLimit)
+              for (const one of failures) void retryAsk(one).catch(reportLimit)
             }}
           >
             {t('panels.activityRetry')}
@@ -331,11 +364,9 @@ function AgentAnswer({
         ) : null
       }
     >
-      {before.map((line) => (
-        <AgentLine key={line.id} line={line} />
-      ))}
+      {!brief && before.map((line) => <AgentLine key={line.id} line={line} />)}
       {unfolded && <AskSteps events={events} state={state} />}
-      {asked && unfolded && over && events.length > 0 && !stepRows(events, state).rows.length && (
+      {unfolded && over && events.length > 0 && !hasSteps && (
         <p className="m-0 text-body text-ink-3">{t('ask.noSteps')}</p>
       )}
       {!closing && words && (
@@ -345,7 +376,7 @@ function AgentAnswer({
           <AskProse text={words} streaming={state === 'running'} />
         </div>
       )}
-      {closing && <AgentLine line={closing} />}
+      {closing && (brief ? <BriefLine line={closing} onMore={() => setWhole(true)} /> : <AgentLine line={closing} />)}
       {failed && (
         <p data-ask-failure="" className="m-0 text-body/[1.6] break-words text-danger">
           {failed}

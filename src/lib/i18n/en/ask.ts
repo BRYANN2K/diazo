@@ -43,6 +43,7 @@ export const ask = {
   stateStopped: 'stopped',
   stateStoppedBy: 'stopped by {name}',
   failed: 'The agent could not take that ask.',
+  stopFailed: 'Could not stop it. Try again.',
 
   /* its steps */
   steps: 'Steps',
@@ -62,17 +63,14 @@ export const ask = {
   planQuestions: 'Open questions',
   planLaunch: 'Go design',
   planLaunchTitle: 'Queue one card per screen: the canvas only changes from those',
-  planEdit: 'Edit',
-  planRevise: 'Revise',
-  planReviseTitle: 'Ask the agent for a new version of this plan',
-  planCancel: 'Cancel',
-  planCancelTitle: 'Drop this plan: nothing is queued',
+  planChange: 'Change it',
   planLaunchedBy: 'launched by {name}',
   planEditSummary: 'Plan summary',
   planEditScreenName: 'Screen name',
   planEditScreenOutline: 'What the screen shows',
   planSave: 'Save plan',
   planCancelEdit: 'Back',
+  planEmptyField: 'Nothing here can be left empty.',
   planRemoveReference: 'Remove this reference from the plan',
 
   /* the field */
@@ -82,6 +80,7 @@ export const ask = {
   placeholderReply: 'Reply, or type / for actions',
   placeholderAnswer: 'Answer, or type / for actions',
   placeholderPlan: 'Change the plan, or type / for actions',
+  placeholderPlanAsks: 'Answer in your own words, or change the plan',
   placeholderRoom: 'Write to the room',
   send: 'Send',
   sending: 'Sending…',

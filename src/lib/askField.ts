@@ -7,9 +7,11 @@
 import { create } from 'zustand'
 import { MAX_ATTACHMENTS, MAX_CONTEXT_FRAMES, MAX_CONTEXT_PAGES, type AskContextInput } from '../../shared/askContext'
 import { chatThreadId } from '../../shared/chat'
+import type { Run } from '../../shared/runs'
 import { isResidentLimit } from '../components/TeamAllowance'
 import { ApiError, api, errorMessage, type Allowance } from './api'
 import { askContextInput, type AskPick, type AskSelection } from './askContext'
+import { watchAsk } from './askFlight'
 import { uploadImageFrames } from './frameClipboard'
 import { t } from './i18n'
 import { posthog } from './posthog'
@@ -117,40 +119,6 @@ export function dropAttachment(attachment: AskAttachment) {
 
 /* ---- the send ---- */
 
-/** How long after a send a newly drawn frame still gets the camera. */
-const FLY_WINDOW_MS = 3 * 60_000
-
-let cancelFlight: (() => void) | null = null
-
-/**
- * After a send, the first frame that was not on the canvas before gets the
- * camera: what the agent draws streams in on screen, never somewhere the
- * person has to go and find. A store subscription rather than an effect:
- * closing Ask while the agent works must not cancel the flight. Leaving the
- * canvas does: another canvas's frames are all new to this watch. A newer
- * send replaces an older watch.
- */
-function flyToNextFrame(canvasId: string, own: readonly string[]) {
-  cancelFlight?.()
-  const known = new Set([...(useStore.getState().canvas?.frames ?? []).map((frame) => frame.id), ...own])
-  const unsubscribe = useStore.subscribe((s) => {
-    /* null while a canvas loads: only a different canvas ends the watch */
-    if (!s.canvas) return
-    if (s.canvas.id !== canvasId) return stop()
-    const arrived = s.canvas.frames.find((frame) => !known.has(frame.id))
-    if (!arrived) return
-    stop()
-    s.requestFlyTo(arrived.id)
-  })
-  const timer = window.setTimeout(stop, FLY_WINDOW_MS)
-  function stop() {
-    unsubscribe()
-    window.clearTimeout(timer)
-    if (cancelFlight === stop) cancelFlight = null
-  }
-  cancelFlight = stop
-}
-
 /** Nothing is left to ask with: no free task and no model of their own. The
  *  cached allowance may be stale (an account connected in another tab), so
  *  the server says it; one that cannot be reached falls through, since it
@@ -187,9 +155,9 @@ export interface AskSend {
   allowance: Allowance | null
   /** absent once it was taken off the field */
   selection?: AskSelection
-  /** the line answers what the agent asked: it is part of a run already paid
-   *  for, and costs no task */
-  answers?: boolean
+  /** the run whose question or plan the line answers: it is already paid for,
+   *  and costs no task */
+  answers?: Pick<Run, 'chatMessageId'>
   /** an ask picked from the start: what is in the field stays there and does
    *  not go with it */
   suggested?: boolean
@@ -212,7 +180,7 @@ export async function sendAsk({
   text,
   allowance,
   selection,
-  answers = false,
+  answers,
   suggested = false,
 }: AskSend): Promise<void> {
   const store = useStore.getState()
@@ -247,7 +215,8 @@ export async function sendAsk({
        over what it already said since */
     const here = useStore.getState()
     if (here.canvas?.id === canvasId && !here.chat.some(({ id }) => id === line.id)) here.upsertChat(line)
-    if (line.forAgent || answers) flyToNextFrame(canvasId, attached)
+    const asked = answers?.chatMessageId ?? (line.forAgent ? line.id : undefined)
+    if (asked) watchAsk(canvasId, asked, { own: attached })
     store.setComposerDraft(canvasId, typedSince(canvasId, text))
     store.setComposerSend(null)
     if (field().canvasId !== canvasId) return

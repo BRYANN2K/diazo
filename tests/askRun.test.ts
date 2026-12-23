@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentWords, spentAt, stepRows, stoppedBy, timeSpent } from '../src/lib/askRun'
+import { currentWords, spentAt, stepRows, stoppedBy, timeSpent, workingWords } from '../src/lib/askRun'
 import type { RunEventBody } from '../shared/runs'
 import { aRun, eventsOf, moved } from './askRows'
 
@@ -114,6 +114,29 @@ describe('the words it is saying', () => {
     const answer: RunEventBody = { type: 'answer', payload: { text: 'Yearly' } }
     expect(currentWords(eventsOf([words('Which plan?'), answer]))).toBe('')
     expect(currentWords(eventsOf([words('Half a'), moved('queued', 'failed')]))).toBe('')
+  })
+
+  /* over a drawing it talks to itself: what was said to the person is what came
+     before it began */
+  it('are the ones before the drawing, once it draws', () => {
+    const drawn: RunEventBody = { type: 'frame_touched', payload: { frameId: 'f1', created: true, name: 'Hero' } }
+    const begins = [
+      [steps(['Hero', 'Footer'], 1)],
+      [drawn],
+      /* handed over from the answer to the design */
+      [tool('s1', 'Start designing', 'start_design'), ended('s1'), moved('queued', 'running'), moved('running')],
+    ]
+    for (const begin of begins) {
+      const events = eventsOf([words('On it.'), ...begin, words('The grid is off by two.')])
+      expect(currentWords(events)).toBe('On it.')
+      expect(workingWords(events)).toBe('The grid is off by two.')
+    }
+  })
+
+  it('are none over a drawing that went on from an answer', () => {
+    const answer: RunEventBody = { type: 'answer', payload: { questionId: 'x', text: 'Yearly' } }
+    const events = eventsOf([words('Which plan?'), steps(['Hero'], 1), answer, words('Yearly it is, so the table')])
+    expect(currentWords(events)).toBe('')
   })
 })
 

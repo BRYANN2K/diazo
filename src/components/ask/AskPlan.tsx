@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { isWorkOver, openAsk, reviewOutcome, type Run, type RunEvent, type RunFrame } from '../../../shared/runs'
 import type { ChatMessage, ChatPlan, ChatPlanReference, ChatPlanScreen } from '../../../shared/types'
 import { isFirstClick, reportLimit } from '../../lib/agentUi'
 import { api } from '../../lib/api'
+import { launchPlan } from '../../lib/askFlight'
 import { stoppedBy } from '../../lib/askRun'
 import { goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import { screenOfFrame } from '../../lib/planCards'
 import { posthog } from '../../lib/posthog'
+import { stopFailed } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
 import { isPending } from '../../lib/runFrames'
 import { syncRun } from '../../lib/runSync'
@@ -45,9 +47,10 @@ function usePlanCards(plan: ChatPlan) {
 }
 
 /** A design plan the agent put in the conversation: what it is for, the
- *  screens it would make and the questions it still owes, with what shapes or
- *  launches it while it is open. Once launched, each screen says where its
- *  card stands; one that was replaced or dropped folds into its first line. */
+ *  screens it would make and the questions it still owes. While it is open it
+ *  is started or changed here; what is said in the field reaches it too, and
+ *  Stop drops it. Once launched, each screen says where its card stands; one
+ *  that was replaced or dropped folds into its first line. */
 export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPlan }) {
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
@@ -58,6 +61,8 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
   const open = isOpenPlan(plan)
   const acts = open && canEdit
   const cards = usePlanCards(plan)
+  /* a size is worth a word when they are not all the same */
+  const sized = new Set(plan.screens.map(({ width, height }) => `${width} ${height}`)).size > 1
 
   const act = (send: () => Promise<unknown>) => {
     if (busy) return
@@ -101,6 +106,7 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 key={i}
                 index={i}
                 screen={screen}
+                sized={sized}
                 launched={!!plan.taskIds?.[i]}
                 run={cards.runs[i]}
                 screenOf={cards.screenOf}
@@ -123,42 +129,18 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
             </div>
           )}
           {acts && (
-            /* wraps in a narrow panel: Revise and Go design stay together */
-            <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-t border-line-soft pt-2">
+            <div className="flex items-center gap-1.5 pt-1 pb-0.5">
               <Button
-                variant="ghost"
-                size="sm"
+                variant="action"
                 disabled={busy}
-                title={t('ask.planCancelTitle')}
-                onClick={() => act(() => api.cancelChatPlan(message.id))}
+                title={t('ask.planLaunchTitle')}
+                onClick={() => act(() => launchPlan(message).then(() => posthog.capture('chat_plan_launched')))}
               >
-                {t('ask.planCancel')}
+                {t('ask.planLaunch')}
               </Button>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
-                {t('ask.planEdit')}
+              <Button variant="ghost" disabled={busy} onClick={() => setEditing(true)}>
+                {t('ask.planChange')}
               </Button>
-              <span className="ml-auto flex items-center gap-1">
-                {/* the words go in the one field: they reach this plan's thread */}
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  title={t('ask.planReviseTitle')}
-                  onClick={() => useStore.getState().requestComposerFocus()}
-                >
-                  {t('ask.planRevise')}
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={busy}
-                  title={t('ask.planLaunchTitle')}
-                  onClick={() =>
-                    act(() => api.launchChatPlan(message.id).then(() => posthog.capture('chat_plan_launched')))
-                  }
-                >
-                  {t('ask.planLaunch')}
-                </Button>
-              </span>
             </div>
           )}
         </>
@@ -172,6 +154,7 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
 function PlanScreen({
   index,
   screen,
+  sized,
   launched,
   run,
   screenOf,
@@ -181,6 +164,8 @@ function PlanScreen({
 }: {
   index: number
   screen: ChatPlanScreen
+  /** its size is told */
+  sized: boolean
   /** Go design queued a card for it */
   launched: boolean
   /** that card's run */
@@ -209,9 +194,11 @@ function PlanScreen({
         ) : (
           <div className="flex min-w-0 items-baseline gap-2">
             <span className="min-w-0 truncate text-ink">{screen.name}</span>
-            <span className="ml-auto flex-none font-mono text-caption text-ink-3 tabular-nums">
-              {screen.width} × {screen.height}
-            </span>
+            {sized && (
+              <span className="ml-auto flex-none font-mono text-caption text-ink-3 tabular-nums">
+                {screen.width} × {screen.height}
+              </span>
+            )}
           </div>
         )}
         {!launched && (
@@ -322,7 +309,7 @@ function PlanCard({
               className={quiet}
               title={t('panels.activityStopTitle')}
               onClick={(e) => {
-                if (isFirstClick(e)) void api.stopRun(run.id).catch(console.error)
+                if (isFirstClick(e)) void api.stopRun(run.id).catch(stopFailed)
               }}
             >
               <StopIcon size={12} />
@@ -424,7 +411,8 @@ function PlanReference({
 }
 
 /** The editor's own version of the plan: its summary, and each screen's name
- *  and outline. Saving approves it: a person shaped it. */
+ *  and outline. Saving approves it: a person shaped it. Esc goes back to the
+ *  plan as it was. */
 function PlanEditor({
   message,
   plan,
@@ -442,8 +430,11 @@ function PlanEditor({
   const change = (at: number, patch: Partial<ChatPlanScreen>) =>
     setScreens((list) => list.map((screen, i) => (i === at ? { ...screen, ...patch } : screen)))
 
+  /* the server would drop a screen without either */
+  const complete = !!summary.trim() && screens.every(({ name, outline }) => name.trim() && outline.trim())
+
   const save = () => {
-    if (!summary.trim() || !screens.length) return
+    if (!complete) return
     api
       .editChatPlan(message.id, {
         summary: summary.trim(),
@@ -454,8 +445,14 @@ function PlanEditor({
       .catch(reportLimit)
   }
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    onDone()
+  }
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" onKeyDown={onKeyDown}>
       <Textarea
         variant="well"
         rows={2}
@@ -487,13 +484,16 @@ function PlanEditor({
           />
         </div>
       ))}
-      <div className="flex items-center gap-1">
-        <Button variant="primary" size="sm" disabled={busy || !summary.trim()} onClick={save}>
+      <div className="flex min-w-0 items-center gap-1.5 pt-1 pb-0.5">
+        <Button variant="action" disabled={busy || !complete} onClick={save}>
           {t('ask.planSave')}
         </Button>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={onDone}>
+        <Button variant="ghost" disabled={busy} onClick={onDone}>
           {t('ask.planCancelEdit')}
         </Button>
+        <span role="status" className="ml-auto min-w-0 truncate text-meta text-ink-3">
+          {complete ? '' : t('ask.planEmptyField')}
+        </span>
       </div>
     </div>
   )

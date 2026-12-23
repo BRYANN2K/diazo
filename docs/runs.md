@@ -121,35 +121,58 @@ agent on the left. `src/lib/askThreads.ts` cuts the canvas's chat log into threa
 what each ask led to: its lines, and its run told once. Asks that waited while the agent worked are
 taken on together and share one answer.
 
-Beside the agent's name stands where the run is:
+Beside the agent's name stands where the run is, in one line:
 
-| State          | It says                                                                        | Below it                                                          |
-| -------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `queued`       | `queued`                                                                       | nothing yet                                                       |
-| `running`      | `working · 0:14`                                                               | the steps, then the words as they stream                          |
-| `needs_input`  | `needs your answer`, or `needs your approval`                                  | the question with its answers to pick from, or the plan           |
-| `needs_review` | `ready for review · 0:42`                                                      | the closing words, then [the frames it left](#the-frames-it-left) |
-| `done`         | `done · 0:42`; after a review `kept`, `discarded`, `reverted`, `some reverted` | the closing words                                                 |
-| `failed`       | `failed · 0:08`                                                                | the reason, and what it left to revert                            |
-| `stopped`      | `stopped by Alex · 0:08`                                                       | the steps it went through, and what it left to revert             |
+| State          | It says                                                                        | Below it                                                              |
+| -------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `queued`       | `queued`                                                                       | nothing yet                                                           |
+| `running`      | `working · 0:14`                                                               | the words as they stream, until it draws                              |
+| `needs_input`  | `needs your answer`, or `needs your approval`                                  | the question with its answers to pick from, or the plan               |
+| `needs_review` | `ready for review · 0:42`                                                      | one line of its words, then [the frames it left](#the-frames-it-left) |
+| `done`         | `done · 0:42`; after a review `kept`, `discarded`, `reverted`, `some reverted` | its words, one line of them when it left frames                       |
+| `failed`       | `failed · 0:08`                                                                | the reason, and what it left to revert                                |
+| `stopped`      | `stopped by Alex · 0:08`                                                       | what it left to revert                                                |
 
 - **One quiet action** ends that line: Stop until the work is over, Retry once it failed or was
   stopped. Each takes the other's place, so a double click counts for one (`isFirstClick` in
-  `src/lib/agentUi.ts`). A plan has its own buttons instead.
+  `src/lib/agentUi.ts`). On a plan that waits, Stop drops it.
 - **The time** is the agent's own. What it spent waiting on a person is left out (`timeSpent` in
   `src/lib/askRun.ts`).
-- **The steps** are the ones the agent [said](#steps), after the last two tool calls it made before
-  saying them. An agent that says none shows its last six calls. The step under way names the frame in
-  hand, a finished one the time it took. They stay out for whoever saw them happen; in a turn that was
-  over before, a chevron unfolds them.
+- **How it works** is behind the chevron on that line, for who wants to see it: the steps the agent
+  [said](#steps), after the last two tool calls it made before saying them, or its last six calls when
+  it said none. The step under way names the frame in hand, a finished one the time it took. What it
+  says over a drawing is there too, since it talks to itself then: under its name stays what it said
+  before it began (`currentWords` in `src/lib/askRun.ts`). What it says of the frames it left is one
+  line, with "Show more": the frames say the rest.
+- **One thing to decide at a time.** Only the last ask that is not settled shows the frames it left
+  (`sectionOnShow` in `src/lib/askThreads.ts`). An ask sent since that works on every page an earlier
+  one left, or waits for its own review of them, takes that review over (`isTakenOver` in
+  `src/lib/runFrames.ts`): the earlier one reads `done`, folds its frames behind the chevron and has
+  no card, and what is decided on the newer one settles both. Send is grey meanwhile: the blue button
+  is the decision.
 - **One field** sits under the thread. It answers a question that is open, asks for a change to a plan
-  that waits, and replies otherwise.
-- **A launched plan** follows its screens: the state of each card, its Stop or Retry, then Keep and
-  Revert once it is drawn.
+  or to a result that waits, and replies otherwise. The caret can stay in it: while it is empty it
+  leaves the canvas what is the canvas's, undo at any time, Delete and the arrows after a press there
+  (`isForCanvas` in `AskField.tsx`).
+- **A plan** has two buttons, Go design and Change it, which opens its screens and its questions to
+  edit in place. Words sent from the field change it too. Once launched it follows its screens: the
+  state of each card, its Stop or Retry, then Keep and Revert once it is drawn.
 - **The panel opens** on the last conversation with work in it or a line from the last hour. Without
   one it starts a new one, with the recent ones listed under it.
-- **Its end** stays in view while it grows, until the reader scrolls up. A button then leads back down,
-  and says when something new was said.
+- **It is as tall as what is in hand**: the ask at work, the one that waits for a decision, else the
+  last. A long conversation leaves the canvas its room that way, and reading back does not take it:
+  "Show more" opens the whole, "Jump to latest" leads back down and says when something new was said.
+  The end stays in view while it grows, until the reader scrolls up.
+- **The page stays in sight.** After an ask, the camera goes once to the first page the agent draws,
+  beside the panel or above it, and past the components it makes on the way (`src/lib/askFlight.ts`).
+  It leaves the room the panel will take, so that the page holds still until it is decided on. Someone
+  who went to another page meanwhile stays there. When the panel opens over a page that waits, or has
+  more to show than there is room for, that page moves clear of it (`coverNews` in
+  `src/components/Stage.tsx`). Nothing the person opens or types in the panel moves it, and it stays
+  where they put it once they moved the canvas themselves. The camera waits for a hand that drags
+  something to let go, and makes no room for a panel while one follows somebody.
+- **On a phone** the panel lies over the canvas, so it makes way: for the page that comes, and once the
+  last frame is decided on, unless something is being written.
 - **Someone who cannot edit** reads the same thread without its buttons. Who may comment writes to the
   room with the field.
 - **A long conversation** goes on past the log. A canvas keeps the last 200 lines of its chat, 100

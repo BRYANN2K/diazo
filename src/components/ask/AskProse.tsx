@@ -1,5 +1,7 @@
-import { useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { proseBlocks, type ProseSpan } from '../../lib/askText'
+import { useT } from '../../lib/i18n'
+import { Button } from '../ui/button'
 
 /** The agent's words, set as mockup 06 sets them: the softer ink, what matters
  *  in it (bold, a quoted phrase, code) in full ink at the same weight. */
@@ -33,6 +35,43 @@ export function AskProse({ text, streaming = false }: { text: string; streaming?
           </p>
         )
       })}
+    </div>
+  )
+}
+
+/** The same words held to one line, their first, with the way to the rest. */
+export function AskProseLine({ text, onMore }: { text: string; onMore: () => void }) {
+  const t = useT()
+  const blocks = useMemo(() => proseBlocks(text), [text])
+  const [first] = blocks
+  const [cut, setCut] = useState(false)
+  const watch = useCallback((line: HTMLElement | null) => {
+    if (!line) return undefined
+    const measure = () => setCut(line.scrollWidth > line.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(line)
+    return () => observer.disconnect()
+  }, [])
+  if (!first) return null
+  return (
+    <div className="flex min-w-0 items-baseline gap-2 text-body/[1.6] text-ink-2">
+      <p ref={watch} className="m-0 min-w-0 truncate">
+        <Spans spans={first.kind === 'list' ? (first.items[0] ?? []) : first.spans} />
+      </p>
+      {(cut || blocks.length > 1) && (
+        <Button
+          variant="bare"
+          size="inline"
+          data-ask-more=""
+          aria-expanded={false}
+          className="flex-none text-meta font-normal text-ink-3 hover:text-ink"
+          onClick={onMore}
+        >
+          {t('runs.showMore')}
+        </Button>
+      )}
     </div>
   )
 }

@@ -17,7 +17,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
 import { PagesFoot } from './PagesPanel'
 import { getIdentity } from '../lib/identity'
-import { presenceColor } from '../lib/presence'
+import { isOnFrame, presenceColor } from '../lib/presence'
 import { api } from '../lib/api'
 import { renameComponent } from '../lib/components'
 import { deleteFrames } from '../lib/runReview'
@@ -918,7 +918,7 @@ function FrameRow({
   const stream = useStore((s) => s.streams[frame.id])
   const presences = useStore((s) => s.presences)
   const me = getIdentity().clientId
-  const here = Object.values(presences).filter((p) => p.activeFrameId === frame.id && p.clientId !== me)
+  const here = Object.values(presences).filter((p) => isOnFrame(p, frame.id) && p.clientId !== me)
   /* an agent in the frame turns its dot to life; a person is a dot of their own */
   const agent = stream?.name ?? here.find((p) => p.kind === 'agent')?.name
   const editors = here.filter((p) => p.kind !== 'agent' && p.name !== stream?.name)

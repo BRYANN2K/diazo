@@ -452,30 +452,51 @@ describe('an ask at work', () => {
     type: 'step_start',
     payload: { stepId, tool: 'edit_frame_html', summary },
   })
+  const says = (delta: string) => ({ type: 'text', payload: { delta } }) satisfies RunEventBody
+  const steps: RunEventBody = {
+    type: 'steps',
+    payload: { steps: ['Read the hero', 'Tighten it'], current: 1 },
+  }
 
-  it('shows its steps and the words as they come, and can be stopped', async () => {
-    const events = {
-      run_1: [
-        moved('running'),
-        { type: 'steps', payload: { steps: ['Read the hero', 'Tighten it'], current: 1 } },
-        { type: 'text', payload: { delta: 'The hero is ' } },
-      ] satisfies RunEventBody[],
-    }
-    await open({ chat: [ASK], runs: [aRun('running')], events, thread: 'q1' })
+  it('says that it works in one line, with its steps behind it, and can be stopped', async () => {
+    const run = aRun('running', { progress: { index: 1, total: 2, label: 'Read the hero' } })
+    await open({ chat: [ASK], runs: [run], events: { run_1: [moved('running'), steps] }, thread: 'q1' })
+    expect(state()).toMatch(/^working · /)
+    expect(all('[data-ask-step]')).toHaveLength(0)
+
+    await press(find('[data-ask-steps-toggle]'))
     expect(all('[data-ask-step]').map((el) => [el.dataset.askStep, el.textContent])).toEqual([
       ['live', 'Read the hero'],
       ['todo', 'Tighten it'],
     ])
-    expect(find('[data-ask-words]')?.textContent).toBe('The hero is')
-    act(() =>
-      useStore
-        .getState()
-        .addRunEvents('run_1', [{ runId: 'run_1', seq: 4, at: 4, type: 'text', payload: { delta: 'loose.' } }]),
-    )
-    expect(find('[data-ask-words]')?.textContent).toBe('The hero is loose.')
+    await press(find('[data-ask-steps-toggle]'))
+    expect(all('[data-ask-step]')).toHaveLength(0)
 
     await press(find('[data-ask-stop]'))
     expect(calls.stopChatAsk).toHaveBeenCalledWith('q1')
+  })
+
+  it('says the words as they come', async () => {
+    const events = { run_1: [moved('running'), says('The hero is ')] }
+    await open({ chat: [ASK], runs: [aRun('running')], events, thread: 'q1' })
+    expect(find('[data-ask-words]')?.textContent).toBe('The hero is')
+    act(() => useStore.getState().addRunEvents('run_1', [{ runId: 'run_1', seq: 3, at: 3, ...says('loose.') }]))
+    expect(find('[data-ask-words]')?.textContent).toBe('The hero is loose.')
+  })
+
+  it('keeps what it says to itself over a drawing with its steps', async () => {
+    const events = { run_1: [moved('running'), says('On it.'), steps, says('Now the grid is off by two.')] }
+    await open({ chat: [ASK], runs: [aRun('running')], events, thread: 'q1' })
+    expect(find('[data-ask-words]')?.textContent).toBe('On it.')
+    await press(find('[data-ask-steps-toggle]'))
+    expect(find('[data-ask-words]')?.textContent).toBe('Now the grid is off by two.')
+  })
+
+  it('says it when it could not be stopped', async () => {
+    await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+    calls.stopChatAsk.mockRejectedValueOnce(new Error('boom'))
+    await press(find('[data-ask-stop]'))
+    expect(useStore.getState().notice?.text).toBe('Could not stop it. Try again.')
   })
 
   it('is read, not stopped nor tried again, by a viewer', async () => {
@@ -498,9 +519,10 @@ describe('an ask at work', () => {
     expect(find('[data-ask-steps]')?.textContent).toContain('Read Hero')
   })
 
-  it('leaves them out when it ends in front of the reader', async () => {
+  it('keeps them as the reader has them when it ends', async () => {
     const events = { run_1: [moved('running'), step('s1', 'Read Hero')] }
     await open({ chat: [ASK], runs: [aRun('running')], events, thread: 'q1' })
+    await press(find('[data-ask-steps-toggle]'))
     await act(async () => useStore.getState().upsertChat(told('m1', 'It is fine as it is.', 3)))
     await act(async () => useStore.getState().upsertRun(aRun('done', { endedAt: 3 })))
     expect(find('[data-ask-turn="agent"]')?.textContent).toContain('It is fine as it is.')
@@ -633,12 +655,33 @@ describe('the frames it left', () => {
     expect(state()).toContain('kept')
   })
 
+  it('come after one line of what it says, the whole of it on demand', async () => {
+    await open({ ...shown, chat: [shown.chat[0]!, told('m1', 'Both are ready.\n\nPricing has its yearly state.', 2)] })
+    expect(find('[data-ask-brief]')!.textContent).toBe('Both are ready.Show more')
+    await press(button('Show more'))
+    expect(find('[data-ask-brief]')).toBeNull()
+    expect(find('[data-ask-turn="agent"]')!.textContent).toContain('Pricing has its yearly state.')
+  })
+
   it('say it beside them when a decision did not go through', async () => {
     await open(shown)
     calls.decideRunFrames.mockRejectedValueOnce(new Error('boom'))
     await press(labelled('Keep Hero'))
     expect(find('[data-review-problem]')!.textContent).toBe('Could not save your decision. Try again.')
     expect(kept(0)).toHaveLength(2)
+  })
+
+  it('leave the caret in the field when they are decided on', async () => {
+    const caretStays = (target: HTMLElement) => {
+      field()!.focus()
+      const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      act(() => void target.dispatchEvent(e))
+      return e.defaultPrevented
+    }
+    await open(shown)
+    expect(caretStays(find('[data-run-keep-all]')!)).toBe(true)
+    /* words can still be selected */
+    expect(caretStays(find('[data-ask-turn="agent"]')!)).toBe(false)
   })
 
   it('say it when one changed since, and ask before losing that', async () => {
@@ -666,6 +709,116 @@ describe('the frames it left', () => {
     expect(labelled('Keep Hero')).toBeUndefined()
     expect(find('[data-run-keep-all]')).toBeNull()
   })
+
+  it('are what the one blue button is for, until something is typed', async () => {
+    const isBlue = (el: HTMLElement | null) => el!.classList.contains('action-fill')
+    await open(shown)
+    expect(isBlue(find('[data-run-keep-all]'))).toBe(true)
+    expect(isBlue(find('[data-composer-send]'))).toBe(false)
+    expect(field()!.placeholder).toBe('Ask for a change, or type / for actions')
+    type(field()!, 'Warmer')
+    expect(isBlue(find('[data-composer-send]'))).toBe(true)
+    type(field()!, '')
+    await act(async () => useStore.getState().upsertRun({ ...left, state: 'done', outcome: 'kept' }))
+    expect(isBlue(find('[data-composer-send]'))).toBe(true)
+    expect(field()!.placeholder).toBe('Reply, or type / for actions')
+  })
+
+  describe('after a second ask', () => {
+    const SECOND = asked('q2', 'Tighter', 3, { threadId: 'q1' })
+    const again = aRun('needs_review', {
+      id: 'run_2',
+      chatMessageId: 'q2',
+      frameIds: ['Hero'],
+      createdAt: 3,
+      endedAt: 4,
+    })
+    const twice = {
+      ...shown,
+      chat: [...shown.chat, { ...SECOND, answeredAt: 4 }, told('m2', 'Tighter.', 4)],
+      runs: [again, { ...left, createdAt: 1 }],
+      events: { ...shown.events, run_2: [moved('running'), moved('needs_review', 'running')] },
+    }
+    const madeByFirst = (...frames: RunFrame[]) =>
+      calls.getRunFrames.mockImplementation((id: string) =>
+        Promise.resolve(id === 'run_2' ? { run: again, frames: [frame('Hero')] } : { run: left, frames }),
+      )
+
+    beforeEach(() => madeByFirst(frame('Hero'), frame('Pricing')))
+
+    it('are the ones of the last, the first keeps its own folded away', async () => {
+      await open(twice)
+      const [first, second] = all('[data-ask-section]')
+      expect(first!.querySelector('[data-run-frame]')).toBeNull()
+      expect(second!.querySelectorAll('[data-run-frame]')).toHaveLength(1)
+      expect(all('[data-frame-decides="keep"], [data-run-keep-all]')).toHaveLength(1)
+      /* and they are there for who wants them */
+      await press(first!.querySelector<HTMLElement>('[data-ask-steps-toggle]'))
+      expect(first!.querySelectorAll('[data-run-frame]')).toHaveLength(2)
+    })
+
+    it('are kept with what the first had made of them, and only that', async () => {
+      await open(twice)
+      calls.decideRunFrames.mockResolvedValue({
+        run: { ...again, state: 'done', outcome: 'kept' },
+        frames: [frame('Hero', { decision: 'kept' })],
+        restored: [],
+        deleted: [],
+      })
+      await press(labelled('Keep Hero'))
+      expect(calls.decideRunFrames.mock.calls).toEqual([
+        /* nobody has looked at Pricing yet */
+        ['run_1', { decision: 'keep', frameId: 'Hero' }],
+        ['run_2', { decision: 'keep', force: false }],
+      ])
+    })
+
+    it('settle the first too once they are all it made', async () => {
+      madeByFirst(frame('Hero'))
+      await open(twice)
+      calls.decideRunFrames.mockResolvedValue({
+        run: { ...again, state: 'done', outcome: 'kept' },
+        frames: [frame('Hero', { decision: 'kept' })],
+        restored: [],
+        deleted: [],
+      })
+      await press(labelled('Keep Hero'))
+      expect(calls.decideRunFrames.mock.calls[0]).toEqual(['run_1', { decision: 'keep' }])
+    })
+
+    it('are put back alone: the first is asked about again', async () => {
+      await open(twice)
+      calls.decideRunFrames.mockResolvedValue({
+        run: { ...again, state: 'done', outcome: 'reverted' },
+        frames: [frame('Hero', { decision: 'reverted' })],
+        restored: [],
+        deleted: [],
+      })
+      await press(labelled('Revert Hero'))
+      expect(calls.decideRunFrames).toHaveBeenCalledTimes(1)
+      expect(all('[data-ask-section]')[0]!.querySelector('[data-run-frame]')).not.toBeNull()
+    })
+
+    it('wait on their own line again when the second changed nothing, a third on show', async () => {
+      const drawing = { ...again, state: 'running' } as const
+      const third = aRun('needs_review', { id: 'run_3', chatMessageId: 'q3', frameIds: ['Pricing'], createdAt: 5 })
+      await open({
+        canvas: aCanvas('edit', { frames: [aFrame('Hero'), aFrame('Pricing')] }),
+        chat: [
+          ...shown.chat,
+          { ...SECOND, answeredAt: 4 },
+          told('m2', 'On it.', 4),
+          asked('q3', 'And the prices', 5, { threadId: 'q1', answeredAt: 6 }),
+        ],
+        runs: [third, drawing, { ...left, frameIds: ['Hero'] }],
+        thread: 'q1',
+      })
+      const states = () => all('[data-ask-state]').map((el) => el.dataset.askState)
+      expect(states()).toEqual(['done', 'running', 'needs_review'])
+      await act(async () => useStore.getState().upsertRun({ ...drawing, state: 'done', endedAt: 7 }))
+      expect(states()).toEqual(['needs_review', 'done', 'needs_review'])
+    })
+  })
 })
 
 /* ---- a plan ---- */
@@ -680,13 +833,19 @@ describe('a design plan', () => {
     /* the line it came with is that same summary, told once */
     expect(text()).not.toContain('Here is what I would build.')
     expect(text()).toContain('Landing')
-    expect(text()).toContain('1280 × 800')
     expect(text()).toContain('Which brand font?')
     expect(find('[data-ask-plan]')?.textContent).toContain('proposed')
     expect(state()).toBe('needs your approval')
-    for (const name of ['Go design', 'Edit', 'Revise', 'Cancel']) expect(button(name)).toBeTruthy()
-    /* it is dropped with Cancel, there is no work to stop */
-    expect(find('[data-ask-stop]')).toBeNull()
+    for (const name of ['Go design', 'Change it']) expect(button(name)).toBeTruthy()
+    /* they are all one size: nothing to tell apart */
+    expect(text()).not.toContain('1280 × 800')
+  })
+
+  it('says how large each screen is when they are not alike', async () => {
+    const [landing, pricing] = aPlan().screens
+    await open(shown({ screens: [landing, { ...pricing, width: 390, height: 844 }] }))
+    expect(text()).toContain('1280 × 800')
+    expect(text()).toContain('390 × 844')
   })
 
   it('launches on Go design', async () => {
@@ -695,22 +854,25 @@ describe('a design plan', () => {
     expect(calls.launchChatPlan).toHaveBeenCalledWith('m1')
   })
 
-  it('is dropped on Cancel', async () => {
-    await open(shown())
-    await press(button('Cancel'))
-    expect(calls.cancelChatPlan).toHaveBeenCalledWith('m1')
+  it('is dropped with Stop, as anything else it was asked', async () => {
+    await open({ ...shown(), runs: [aRun('needs_input')] })
+    await press(find('[data-ask-stop]'))
+    expect(calls.stopChatAsk).toHaveBeenCalledWith('q1')
   })
 
   it('is revised in words, by the one field', async () => {
     await open({ ...shown(), runs: [aRun('needs_input')] })
+    expect(field()!.placeholder).toBe('Answer in your own words, or change the plan')
+    await act(async () => useStore.setState({ chat: [planned({ openQuestions: [] }), ASK] }))
     expect(field()!.placeholder).toBe('Change the plan, or type / for actions')
-    await press(button('Revise'))
-    expect(document.activeElement).toBe(field())
+    /* Go design is the blue one until there is a line to send */
+    const isBlue = (el: HTMLElement | null | undefined) => el!.classList.contains('action-fill')
+    expect([isBlue(button('Go design')), isBlue(find('[data-composer-send]'))]).toEqual([true, false])
   })
 
   it('is edited by hand', async () => {
     await open(shown())
-    await press(button('Edit'))
+    await press(button('Change it'))
     type(find<HTMLTextAreaElement>('textarea[aria-label="Plan summary"]')!, 'One page only.')
     type(find<HTMLInputElement>('input[aria-label="Screen name"]')!, 'Home')
     await press(button('Save plan'))
@@ -720,6 +882,30 @@ describe('a design plan', () => {
       openQuestions: ['Which brand font?'],
     })
     expect(find('textarea[aria-label="Plan summary"]')).toBeNull()
+  })
+
+  it('says what is missing rather than save a screen without a name', async () => {
+    await open(shown())
+    await press(button('Change it'))
+    type(find<HTMLInputElement>('input[aria-label="Screen name"]')!, ' ')
+    expect(find('[data-ask-plan]')!.textContent).toContain('Nothing here can be left empty.')
+    expect(button('Save plan')!.disabled).toBe(true)
+    type(find<HTMLInputElement>('input[aria-label="Screen name"]')!, 'Home')
+    expect(find('[data-ask-plan]')!.textContent).not.toContain('Nothing here can be left empty.')
+    expect(button('Save plan')!.disabled).toBe(false)
+  })
+
+  it('is left as it was on Escape, and Ask with it', async () => {
+    await open(shown())
+    await press(button('Change it'))
+    const name = find<HTMLInputElement>('input[aria-label="Screen name"]')!
+    type(name, 'Home')
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    await act(async () => void name.dispatchEvent(e))
+    expect(e.defaultPrevented).toBe(true)
+    expect(find('input[aria-label="Screen name"]')).toBeNull()
+    expect(text()).toContain('Landing')
+    expect(calls.editChatPlan).not.toHaveBeenCalled()
   })
 
   it('drops one of its library references', async () => {
@@ -734,7 +920,7 @@ describe('a design plan', () => {
     await open({ ...shown(), canvas: aCanvas('view'), runs: [aRun('needs_input')] })
     expect(text()).toContain('A landing page and a pricing sheet.')
     expect(state()).toBe('needs an approval')
-    for (const name of ['Go design', 'Edit', 'Revise', 'Cancel']) expect(button(name)).toBeUndefined()
+    for (const name of ['Go design', 'Change it']) expect(button(name)).toBeUndefined()
     expect(find('textarea')).toBeNull()
   })
 

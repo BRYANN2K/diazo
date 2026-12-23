@@ -26,8 +26,10 @@ export interface Camera {
   zoom: number
 }
 
-/** the room the fitted box keeps from the visible area's edges, in screen px */
+/** the room the fitted box keeps from the visible area's edges, in screen px;
+ *  on a phone it is the page that needs it */
 export const FIT_PAD = 80
+export const PHONE_FIT_PAD = 24
 
 /** the room left between two insets along one axis: where it starts and how
  *  long it is. A window too narrow for the panels falls back to the whole
@@ -58,6 +60,30 @@ export function fitBox(
     y: down.from + (down.length - box.height * zoom) / 2 - box.y * zoom,
     zoom,
   }
+}
+
+/** The box that holds them all, or nothing for none. */
+export function boxAround(boxes: readonly WorldBox[]): WorldBox | undefined {
+  if (!boxes.length) return undefined
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  const right = Math.max(...boxes.map((box) => box.x + box.width))
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height))
+  return { x, y, width: right - x, height: bottom - y }
+}
+
+/** How much of the box this camera shows: all of it, a part, or nothing. */
+export function shownPart(
+  box: WorldBox,
+  { x, y, zoom }: Camera,
+  stage: { width: number; height: number },
+): 'whole' | 'part' | 'none' {
+  const left = x + box.x * zoom
+  const top = y + box.y * zoom
+  const right = left + box.width * zoom
+  const bottom = top + box.height * zoom
+  if (right <= 0 || bottom <= 0 || left >= stage.width || top >= stage.height) return 'none'
+  return left >= 0 && top >= 0 && right <= stage.width && bottom <= stage.height ? 'whole' : 'part'
 }
 
 /** Something that lies over the middle of the stage and stands on the bar (the
@@ -99,4 +125,25 @@ export function fitBeside(
   return openParts(stage, insets, cover)
     .map((part) => fitBox(box, stage, part, limits, CLEAR_PAD))
     .reduce<Camera | undefined>((best, camera) => (best && best.zoom >= camera.zoom ? best : camera), undefined)
+}
+
+/** a page drawn smaller than this is a smudge */
+const READS_FROM = 0.15
+
+/** Of several boxes, the ones to show together with that camera: all of them
+ *  while they still read, else the first alone. */
+export function readable<Box extends WorldBox>(
+  boxes: readonly Box[],
+  fit: (box: WorldBox) => Camera | undefined,
+): readonly Box[] {
+  const [first, ...others] = boxes
+  const all = boxAround(boxes)
+  if (!first || !all || !others.length) return boxes
+  const camera = fit(all)
+  return camera && camera.zoom < READS_FROM ? [first] : boxes
+}
+
+/** Whether that lies over a part of the box, where this camera shows it. */
+export function isUnder(box: WorldBox, { x, y, zoom }: Camera, { left, top, right }: Cover): boolean {
+  return y + (box.y + box.height) * zoom > top && x + (box.x + box.width) * zoom > left && x + box.x * zoom < right
 }

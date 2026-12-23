@@ -207,11 +207,15 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     await annPage.waitForSelector('[data-ask-thread] [data-run-frame="kept"]')
     await annPage.locator('[data-ask-thread] [aria-label="Revert Hero"]').click()
     await Promise.all([state(annPage, 'done'), state(benPage, 'done')])
+    /* settled, it is one line, with what became of each frame behind it */
     expect(await textOf(benPage, '[data-ask-thread] [data-ask-state]')).toEqual([
       expect.stringMatching(/^some reverted\s+· \d+:\d\d$/),
     ])
-    await benPage.waitForSelector('[data-ask-thread] [data-run-frame="reverted"]')
+    await benPage.waitForSelector('[data-ask-thread] [data-run-frame]', { hidden: true })
     await shot(benPage, 'two-4-ben-done')
+    await benPage.locator('[data-ask-steps-toggle]').click()
+    await benPage.waitForSelector('[data-ask-thread] [data-run-frame="kept"]')
+    await benPage.waitForSelector('[data-ask-thread] [data-run-frame="reverted"]')
     expect((await board.frame(hero.id))?.html).toContain('<h1>Hero</h1>')
   })
 
