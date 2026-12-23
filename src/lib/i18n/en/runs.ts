@@ -39,6 +39,7 @@ export const runs = {
   stoppedBy: 'Stopped by {name}',
   kept: 'kept',
   reverted: 'reverted',
+  discarded: 'discarded',
   mixed: 'some reverted',
   step: '{index} of {total}',
   nextInLine: 'next in line',

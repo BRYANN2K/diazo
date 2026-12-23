@@ -18,9 +18,9 @@ import { currentPageCanvas, usePageCanvas } from '../lib/pages'
 import { PagesFoot } from './PagesPanel'
 import { getIdentity } from '../lib/identity'
 import { presenceColor } from '../lib/presence'
-import { deleteFramesTracked } from '../lib/history'
 import { api } from '../lib/api'
 import { renameComponent } from '../lib/components'
+import { deleteFrames } from '../lib/runReview'
 import {
   ancestorsOf,
   buildLayerTree,
@@ -600,7 +600,7 @@ export function LayersPanel({
         /* a locked frame stays; deleteLayers refuses a locked element itself
            and takes a standalone element's shell frame along with its layer */
         if (row?.kind === 'frame') {
-          if (!row.frame.locked) deleteFramesTracked([row.frame])
+          if (!row.frame.locked) deleteFrames([row.frame])
         } else if (row) deleteLayers(row.frame, pickedSelectors(useStore.getState()))
         break
       default:

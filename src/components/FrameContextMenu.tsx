@@ -4,9 +4,9 @@ import { api, errorMessage } from '../lib/api'
 import { copyFrames, duplicateFrames, hasFrameClip, pasteFrameAtScreen } from '../lib/frameClipboard'
 import { cutWith, writeCanvasClipboard } from '../lib/canvasClipboard'
 import { copyFramePng } from '../lib/frameExport'
-import { deleteFramesTracked } from '../lib/history'
 import { isStackLocked, setFramesHidden, setFramesLocked } from '../lib/layerEdits'
 import { canEditOpenCanvas, useStore } from '../lib/store'
+import { deleteFrames } from '../lib/runReview'
 import { setFramesApproval } from '../lib/frameApproval'
 import { isApproved } from '../../shared/frameStatuses'
 import { useFrameSaves } from '../lib/frameSaves'
@@ -116,10 +116,10 @@ export function FrameContextMenu({
     const group = s.canvas?.frames.filter((f) => ids.includes(f.id)) ?? [frame]
     return group.every((f) => f.locked)
   })
-  function deleteFrames(frames: Frame[]) {
+  function deleteUnlocked(frames: Frame[], options?: { cut?: boolean }) {
     /* locked frames stay, as they do on ⌫; the lock is read now, not when the menu opened */
     const ids = new Set(frames.map((f) => f.id))
-    deleteFramesTracked(useStore.getState().canvas?.frames.filter((f) => ids.has(f.id) && !f.locked) ?? [])
+    deleteFrames(useStore.getState().canvas?.frames.filter((f) => ids.has(f.id) && !f.locked) ?? [], options)
   }
   const allReady = useStore((s) => {
     const ids = s.selectedIds.includes(frame.id) ? s.selectedIds : [frame.id]
@@ -191,7 +191,7 @@ export function FrameContextMenu({
                 if (frames.length)
                   cutWith(
                     () => copyFrames(frames),
-                    () => deleteFrames(frames),
+                    () => deleteUnlocked(frames, { cut: true }),
                   )
               }}
             />
@@ -314,7 +314,7 @@ export function FrameContextMenu({
               keys="⌫"
               tone="danger"
               blocked={locked}
-              onSelect={() => deleteFrames(groupFrames())}
+              onSelect={() => deleteUnlocked(groupFrames())}
             />
           </>
         )}

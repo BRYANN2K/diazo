@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ListedRun } from '../../../shared/runList'
-import { openAsk, type Run, type RunEvent, type RunFrame } from '../../../shared/runs'
+import { openAsk, type ReviewDecision, type Run, type RunEvent } from '../../../shared/runs'
 import { isFirstClick } from '../../lib/agentUi'
 import { threadOfRun } from '../../lib/runThread'
 import { api } from '../../lib/api'
@@ -10,21 +10,21 @@ import { useT } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
 import { useFrameNames } from '../../lib/runFacts'
+import { isPending } from '../../lib/runFrames'
 import { framesLeft, isRetryable, isStoppable } from '../../lib/runWords'
 import { useWorkspaceName } from '../../lib/workspaceName'
 import { useRunReview } from '@/hooks/use-run-review'
-import { isPending, ReviewNotes, RunFrames } from '../RunFrames'
+import { ReviewFrames } from '../ReviewFrames'
+import { onItsWay, ReviewNotes, wayBack } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { Button } from '../ui/button'
 import { StopIcon } from '../ui/icons'
 import { RunRoute } from './RunRoute'
 
-const NONE: readonly RunFrame[] = []
-
 /**
- * The foot of a run: the question it asks or the frames to decide on one by
- * one, then what can be done with it now, the pressing one in blue. A run with
- * nothing to do has no foot.
+ * The foot of a run: the question it asks or the frames it left, to look at
+ * and decide on one by one, then what can be done with it now, the pressing
+ * one in blue. A run with nothing to do has no foot.
  */
 export function RunActions({
   run,
@@ -50,10 +50,13 @@ export function RunActions({
   const planThread = ask?.type === 'plan' ? threadOfRun(run) : undefined
   const pending = review.frames.filter(isPending)
   const several = pending.length > 1
+  /* the only one there is to decide on: the foot names it */
+  const [only] = several ? [] : pending
   const keeps = canEdit && run.state === 'needs_review' && pending.length > 0
   const reverts = canEdit && pending.length > 0
   const left = framesLeft(run, names)
   const { taskId } = run
+  const decide = (decision: ReviewDecision) => !review.busy && review.decide(decision)
   /* a plan is let go in its conversation */
   const stops = canEdit && isStoppable(run) && ask?.type !== 'plan'
   const retries = canEdit && isRetryable(run)
@@ -82,18 +85,13 @@ export function RunActions({
           />
         </div>
       )}
-      {review.frames.length > 1 && pending.length > 0 && (
+      {pending.length > 0 && (
         <div
           data-run-decides=""
-          className="mx-5 mt-2 mb-3 max-h-[min(250px,28svh)] flex-none overflow-y-auto overscroll-contain rounded-field bg-fill px-3 py-1.5"
+          /* it scrolls before what decides on them all leaves the panel */
+          className="mx-3 mt-2 mb-3 max-h-[min(340px,40svh)] min-h-24 overflow-y-auto overscroll-contain px-2"
         >
-          <RunFrames
-            frames={review.frames}
-            all={NONE}
-            state={run.state}
-            busy={review.busy}
-            {...(canEdit ? { onDecide: review.decide } : {})}
-          />
+          <ReviewFrames run={run} review={review} canEdit={canEdit} footElsewhere all />
         </div>
       )}
       <div className="mx-5 mb-3 flex-none empty:hidden">
@@ -113,7 +111,13 @@ export function RunActions({
               </Button>
             )}
             {keeps && (
-              <Button variant="action" data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
+              <Button
+                variant="action"
+                data-run-keep=""
+                aria-label={only && t('panels.runKeepFrame', { name: only.name })}
+                onClick={() => decide('keep')}
+                {...onItsWay(review.deciding, 'keep')}
+              >
                 {t(several ? 'panels.runKeepAll' : 'panels.runKeep')}
               </Button>
             )}
@@ -151,16 +155,10 @@ export function RunActions({
             {reverts && (
               <Button
                 data-run-revert=""
-                disabled={review.busy}
-                title={
-                  several
-                    ? undefined
-                    : t(pending[0]?.change === 'created' ? 'panels.runRevertNewTitle' : 'panels.runRevertTitle')
-                }
-                onClick={() => review.decide('revert')}
-              >
-                {t(several ? 'panels.runRevertAll' : 'panels.runRevert')}
-              </Button>
+                onClick={() => decide('revert')}
+                {...(only ? wayBack(only, t) : { children: t('panels.runRevertAll') })}
+                {...onItsWay(review.deciding, 'revert')}
+              />
             )}
             {left.length > 0 && (
               <Button variant={acts ? 'ghost' : 'default'} data-run-open="" onClick={() => goToFrames(left)}>

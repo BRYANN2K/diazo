@@ -111,7 +111,7 @@ whole answer once at the end of the turn.
   mid-run or sees a gap, it reads the missing events over REST, then keeps following the room,
   so nothing is shown twice or skipped.
 - Ask shows a run as a turn of its [thread](#the-thread), and every run of the canvas in
-  [Runs](#runs-in-ask). `RunQuestion` and `RunFrames` draw the question and the frames to keep or
+  [Runs](#runs-in-ask). `RunQuestion` and `ReviewFrames` draw the question and the frames to keep or
   revert, in both places.
 
 ### The thread
@@ -123,15 +123,15 @@ taken on together and share one answer.
 
 Beside the agent's name stands where the run is:
 
-| State          | It says                                       | Below it                                                                     |
-| -------------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
-| `queued`       | `queued`                                      | nothing yet                                                                  |
-| `running`      | `working · 0:14`                              | the steps, then the words as they stream                                     |
-| `needs_input`  | `needs your answer`, or `needs your approval` | the question with its answers to pick from, or the plan                      |
-| `needs_review` | `ready for review · 0:42`                     | the closing words, then Keep and Revert for each frame, and for all from two |
-| `done`         | `done · 0:42`, and how the review ended       | the closing words                                                            |
-| `failed`       | `failed · 0:08`                               | the reason, and what it left to revert                                       |
-| `stopped`      | `stopped by Alex · 0:08`                      | the steps it went through, and what it left to revert                        |
+| State          | It says                                                                        | Below it                                                          |
+| -------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `queued`       | `queued`                                                                       | nothing yet                                                       |
+| `running`      | `working · 0:14`                                                               | the steps, then the words as they stream                          |
+| `needs_input`  | `needs your answer`, or `needs your approval`                                  | the question with its answers to pick from, or the plan           |
+| `needs_review` | `ready for review · 0:42`                                                      | the closing words, then [the frames it left](#the-frames-it-left) |
+| `done`         | `done · 0:42`; after a review `kept`, `discarded`, `reverted`, `some reverted` | the closing words                                                 |
+| `failed`       | `failed · 0:08`                                                                | the reason, and what it left to revert                            |
+| `stopped`      | `stopped by Alex · 0:08`                                                       | the steps it went through, and what it left to revert             |
 
 - **One quiet action** ends that line: Stop until the work is over, Retry once it failed or was
   stopped. Each takes the other's place, so a double click counts for one (`isFirstClick` in
@@ -200,8 +200,9 @@ While Ask is closed a run has a card above the bar, whoever asked for it and whi
 - **The eight seconds** hold while the pointer or the keyboard is on the cards, and while nobody looks
   at the page. Nothing trades places under a pointer about to press.
 - **No card for the past.** What had ended before the page opened stays in Runs. A review that was put
-  away has a card again once its run moves.
+  away has a card again once its run moves. One that a newer ask took over has none.
 - **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
+  Review shows that frame with nothing selected, and opens Ask on the decision.
 - **The words** name the agent, then where it stands, then the time. On a narrow card the time goes
   first, and whole. An outside agent on work of its own puts what it is on (`set_status`) in the title.
 - **While the properties are open** the stack is one line: the first run and how many more.
@@ -375,6 +376,42 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
   and the state does not change.
 - **One execution, several cards.** The frames it changed get one decision, applied to every run it
   served.
+
+### The frames it left
+
+Ask and a run's page show them the same way (`src/components/ReviewFrames.tsx`):
+
+- **A frame it changed** is open: as it was before the run, beside what the run left, both at one
+  scale. A line says what changed in it (`Now says “Pay yearly”`), worked out in the browser from the
+  two versions (`src/lib/frameChange.ts`). A click on the pictures shows them as large as the window
+  allows, and it can be decided on there; no key reaches the canvas behind it. One frame is open at a
+  time, the first nobody has decided on.
+- **A frame it made** is looked at on the canvas. Alone, it is one line here: its name, what came with
+  it, and the decision. Among others its row goes there. On a phone, where the panel covers the
+  canvas, its picture is here. A revert removes it, so the button says Discard.
+- **The components it made for a page** are told in words, `with 3 new components`, and go with that
+  page's decision, or with the last page's when it made several (`settledWith` in
+  `src/lib/runFrames.ts`). On a Discard, one that a page left on the canvas uses stays. A component it
+  changed has its own row: other pages wear it too.
+- **One decision** is asked for, on all of them. A frame's own Keep and Revert come with the pointer
+  or the keyboard. Past four frames, three are shown and the number of the others.
+- **Keep** also keeps what earlier asks had made of the same frames, when those still wait
+  (`keepEarlier` in `src/lib/runReview.ts`): a frame is kept as it is now.
+- **A page that goes** ends the review of every other ask that had worked on it, when it left nothing
+  else (`endEmptied`). The server settles only the run it was asked about.
+- **A revert can be taken back**, from the notice that says it (ten seconds) or with undo, as one step.
+  A page that was removed comes back under its own id, with its components, and reads `kept`: nobody is
+  asked about it again. The server keeps the decision it was given, so this is the canvas's word
+  (`withUndone`), for as long as the page is open.
+- **Deleting by hand** a page an agent made and nobody decided on is a Discard, from a key, a menu,
+  Layers or the properties. A cut leaves the components, since the page is about to be put elsewhere.
+- **When it does not go through** the buttons stay, with the reason beside them. Frames that take more
+  than ten seconds to read say so, with a Retry. A frame edited since the run is named before it is
+  written over.
+- **The pictures** are the pages themselves, in a sandbox and under the policy they have on the canvas
+  (`src/lib/stillPage.ts`). They take no key and no click, and the small ones stop moving after 1.5 s.
+
+The screens of a launched plan keep one line a frame, without pictures (`RunFrames`).
 
 ## The runs list
 

@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import type { Run, RunEvent, RunOutcome, RunState } from '../../../shared/runs'
+import type { Run, RunEvent, RunState } from '../../../shared/runs'
 import { formatClock } from '../../lib/agentUi'
 import { spentAt, timeSpent } from '../../lib/askRun'
 import { useClock } from '../../lib/clock'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { runEnd, type RunEnd } from '../../lib/runFrames'
+import { outcomeWords } from '../../lib/runWords'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 
@@ -28,18 +30,12 @@ const WORDS: Record<Exclude<RunState, 'needs_input'>, PlainMessageKey> = {
   stopped: 'ask.stateStopped',
 }
 
-const OUTCOME: Record<RunOutcome, PlainMessageKey> = {
-  kept: 'panels.runKeptAll',
-  reverted: 'panels.runRevertedAll',
-  mixed: 'panels.runMixed',
-}
-
-/** Where a piece of work stands, in one short mono line (mockup 06): the
- *  state, the time it has taken, how its review ended. */
+/** Where a piece of work stands, in one short mono line (mockup 06): the state
+ *  and the time it has taken. Work that is done says how its review ended. */
 export function AskState({
   state,
   run,
-  outcome = run?.outcome,
+  outcome,
   plan = false,
   by,
   className,
@@ -49,7 +45,7 @@ export function AskState({
   run?: Run
   /** how its review ended, when only a part of its frames is shown here; null
    *  leaves it out */
-  outcome?: RunOutcome | null | undefined
+  outcome?: RunEnd | null | undefined
   /** what it waits on is a plan */
   plan?: boolean
   /** who stopped it */
@@ -65,6 +61,8 @@ export function AskState({
     : canEdit
       ? 'ask.stateAnswer'
       : 'ask.stateAnyAnswer'
+  const end = useStore((s) => (outcome === undefined && run ? runEnd(run, s) : outcome))
+  const ended = outcomeWords(end ?? undefined, t)
   const words =
     state === 'stopped' && by
       ? t('ask.stateStoppedBy', { name: by })
@@ -72,11 +70,13 @@ export function AskState({
   return (
     <span
       data-ask-state={state}
-      className={cn('min-w-0 truncate font-mono text-caption tabular-nums', TONE[state], className)}
+      className={cn('flex min-w-0 font-mono text-caption whitespace-pre tabular-nums', TONE[state], className)}
     >
-      <span role="status">{words}</span>
+      <span role="status" className="min-w-0 truncate">
+        {(state === 'done' && ended) || words}
+      </span>
       {run && state !== 'queued' && state !== 'needs_input' && <TimeSpent run={run} />}
-      {outcome && ` · ${t(OUTCOME[outcome])}`}
+      {state !== 'done' && ended && <span className="flex-none">{` · ${ended}`}</span>}
     </span>
   )
 }
@@ -90,9 +90,9 @@ function TimeSpent({ run }: { run: Run }) {
   const words = useClock((now) => (time ? formatClock(spentAt(time, now)) : ''))
   if (!time) return null
   return (
-    <>
+    <span className="flex-none">
       {' · '}
       <span {...(time.since === undefined ? {} : { role: 'timer' })}>{words}</span>
-    </>
+    </span>
   )
 }

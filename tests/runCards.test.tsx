@@ -346,6 +346,16 @@ describe('a card', () => {
     expect(onOpenRun).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the frame to review as it is, with nothing selected, beside what decides on it', async () => {
+    act(() => useStore.setState({ selectedId: 'f1', selectedIds: ['f1'], flyTo: null }))
+    await show()
+    await hear(ask('m1', 'needs_review', { frameIds: ['f1', 'f2'] }))
+    await press(action('needs_review'))
+    expect(useStore.getState().flyTo).toMatchObject({ frameId: 'f2' })
+    expect(useStore.getState().selectedIds).toEqual([])
+    expect(onOpenThread).toHaveBeenCalledWith('m1')
+  })
+
   it('stops one agent with a double click, not the next one too', async () => {
     const secondClick = (el: HTMLElement | null) =>
       act(async () => void el!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))

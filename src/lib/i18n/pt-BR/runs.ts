@@ -33,6 +33,7 @@ export const runs = {
   stoppedBy: 'Parado por {name}',
   kept: 'mantido',
   reverted: 'revertido',
+  discarded: 'descartado',
   mixed: 'revertido em parte',
   step: '{index} de {total}',
   nextInLine: 'próximo da fila',

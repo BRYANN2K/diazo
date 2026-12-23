@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Run, RunEvent } from '../../shared/runs'
 import type { ChatMessage } from '../../shared/types'
 import { authClient } from './auth'
+import { isTakenOver } from './runFrames'
 import { waitsOnPlan } from './runThread'
 import { toldBy, type FrameNames, type Reader, type RunTold } from './runWords'
 import { canEditOpenCanvas, useStore } from './store'
@@ -69,4 +70,11 @@ export function useReader(): Reader {
   const meId = session?.user.id
   const canEdit = useStore(canEditOpenCanvas)
   return useMemo(() => ({ canEdit, ...(meId ? { meId } : {}) }), [canEdit, meId])
+}
+
+/** The reviews that go with a newer one, by run id; the same set until that
+ *  changes. */
+export function useTakenOver(): ReadonlySet<string> {
+  const ids = useStore(useShallow((s) => s.runs.flatMap((run) => (isTakenOver(run, s) ? [run.id] : []))))
+  return useMemo(() => new Set(ids), [ids])
 }

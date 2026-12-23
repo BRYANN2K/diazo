@@ -9,9 +9,9 @@ import { api, ApiError, errorMessage } from './api'
 import { formatElementText, inspectElement, nudgeElements, requestFrame } from './frameBridge'
 import { isCanvasElement } from './drawing'
 import { duplicateFrames } from './frameClipboard'
+import { deleteFrames } from './runReview'
 import { carriedCss, newScope, renameInCss, scopeMarkup, SCOPE_ATTR, withCarriedCss } from './styleCarry'
 import {
-  deleteFramesTracked,
   dropEntry,
   historyEpoch,
   keepTransferDestination,
@@ -231,7 +231,7 @@ export function deleteLayers(frame: Frame, selectors: string[]): boolean {
   if (standalone && selectors.includes(standalone)) {
     store.setSelectedElement(null)
     store.setElementPanelOpen(false)
-    deleteFramesTracked([frame])
+    deleteFrames([frame])
     return true
   }
   const html = removeElements(frame.html, selectors)
@@ -247,7 +247,7 @@ export function deleteLayers(frame: Frame, selectors: string[]): boolean {
  *  rewritten by a collaborator) is dropped rather than falling through to
  *  the frames. Frames only go when nothing is picked, and locked frames
  *  never go from here. Returns false when the key had nothing to act on. */
-export function deleteSelection(): boolean {
+export function deleteSelection(options?: { cut?: boolean }): boolean {
   const s = useStore.getState()
   const frames = s.canvas?.frames ?? []
   const picked = s.selectedElement
@@ -259,7 +259,7 @@ export function deleteSelection(): boolean {
   }
   const selected = frames.filter((f) => s.selectedIds.includes(f.id) && !f.locked)
   if (!selected.length) return false
-  deleteFramesTracked(selected)
+  deleteFrames(selected, options)
   return true
 }
 

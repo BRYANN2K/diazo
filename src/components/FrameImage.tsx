@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { previewWidthFor } from '../../shared/framePreview'
 import type { Frame } from '../../shared/types'
 import { cn } from '@/lib/utils'
 import { framePreviews, previewWidth, type FramePreviewCache, type PreviewExt } from '@/lib/framePreviews'
@@ -26,12 +27,17 @@ function useFramePreview(cache: FramePreviewCache, id: string) {
  * already holds: frames off screen, and a live frame whose document is still
  * loading (`covering`, which fades the picture out once it has).
  * The frame's HTML is never read, so a deferred frame stays deferred.
+ *
+ * Off the stage, in a list, `shownWidth` says how wide it is there, and the
+ * list brings its own `cache`: the stage's holds one picture a frame, at the
+ * width the stage needs.
  */
 export function FrameImage({
   frame,
   ext,
   load = true,
   covering,
+  shownWidth,
   cache = framePreviews,
 }: {
   frame: Pick<Frame, 'id' | 'width' | 'updatedAt'>
@@ -40,13 +46,19 @@ export function FrameImage({
   load?: boolean
   /** over a live document: true until it shows, then the picture fades */
   covering?: boolean
+  /** in CSS px, where it is not the camera that says it */
+  shownWidth?: number
   cache?: FramePreviewCache
 }) {
   const { entry, status } = useFramePreview(cache, frame.id)
   /* the step only changes at a few zoom thresholds, so this re-renders
      rarely, and never for a frame that does not load (off screen, under a
      live document); the request waits for the camera to settle */
-  const width = useStore((s) => (load ? previewWidth(frame.width, s.viewport.zoom, window.devicePixelRatio || 1) : 0))
+  const width = useStore((s) => {
+    if (!load) return 0
+    const density = window.devicePixelRatio || 1
+    return shownWidth ? previewWidthFor(shownWidth * density) : previewWidth(frame.width, s.viewport.zoom, density)
+  })
   useEffect(() => {
     if (!load || !width) return
     let release = () => {}

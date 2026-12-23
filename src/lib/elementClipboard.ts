@@ -46,7 +46,8 @@ export function copySelection(data: DataTransfer): boolean {
  *  locked frames and layers stay, copied). Editors only, and nothing is
  *  removed unless the copy landed. */
 export function cutSelection(data: DataTransfer): boolean {
-  return canEditOpenCanvas(useStore.getState()) && cutWith(copySelectionNow, deleteSelection, data)
+  const remove = () => deleteSelection({ cut: true })
+  return canEditOpenCanvas(useStore.getState()) && cutWith(copySelectionNow, remove, data)
 }
 
 /** Copy the elements in document order; a paste lands them together. */

@@ -4,15 +4,17 @@ import { AskChip, AgentTile } from '@/components/ask/AskParts'
 import { AskProse } from '@/components/ask/AskProse'
 import { AskState } from '@/components/ask/AskState'
 import { AskSteps } from '@/components/ask/AskSteps'
+import { ReviewFrames } from '@/components/ReviewFrames'
 import { FrameIcon, ImageIcon, PageIcon } from '@/components/ui/icons'
+import { api } from '@/lib/api'
 import { useStore } from '@/lib/store'
-import type { Run, RunEvent, RunEventBody, RunState } from '../../shared/runs'
+import type { Run, RunEvent, RunEventBody, RunFrame, RunState } from '../../shared/runs'
 import type { Canvas } from '../../shared/types'
 
 /**
  * What a conversation in Ask is made of (src/components/ask/): who speaks and
- * where their work stands, the steps, the words, the chips. Cyan is the
- * agent's, and only while it works.
+ * where their work stands, the steps, the words, the frames to decide on, the
+ * chips. Cyan is the agent's, and only while it works.
  */
 const meta = { title: 'Agent/Ask' } satisfies Meta
 export default meta
@@ -110,6 +112,45 @@ export const Words: Story = {
       />,
       <AskProse key="saying" streaming text="Checking the tiers on a phone, the third one still" />,
     ]),
+}
+
+const landing = (title: string, ground: string) =>
+  `<!doctype html><body style="margin:0;font:18px system-ui;background:${ground};color:#0c1420"><main style="padding:96px"><h1 style="font-size:84px;margin:0 0 24px">${title}</h1><p>Teams that ship on Fridays.</p></main></body>`
+
+const left = (frameId: string, name: string, extra: Partial<RunFrame> = {}): RunFrame => ({
+  frameId,
+  name,
+  change: 'changed',
+  decision: 'pending',
+  exists: true,
+  editedSince: false,
+  beforeVersionId: `${frameId}-before`,
+  afterVersionId: `${frameId}-after`,
+  ...extra,
+})
+
+/** What a run left to decide on: the frame it changed, before and after, then
+ *  the ones to open, with one blue button for all. The one it made is on the
+ *  canvas beside the panel: alone, it is one line. */
+export const Frames: Story = {
+  beforeEach: () => {
+    asEditor()
+    api.frameVersion = (_frameId, versionId) =>
+      Promise.resolve({
+        html: versionId.endsWith('before') ? landing('Pay monthly', '#ffffff') : landing('Pay yearly', '#e8efff'),
+        width: 1280,
+        height: 800,
+      } as Awaited<ReturnType<typeof api.frameVersion>>)
+  },
+  render: () => {
+    const frames = [left('hero', 'Hero'), left('pricing', 'Pricing'), left('login', 'Login', { change: 'created' })]
+    const idle = { loading: false, deciding: undefined, decide: () => {} }
+    return sheet([
+      <ReviewFrames key="three" run={run('needs_review')} review={{ frames, ...idle }} canEdit />,
+      <ReviewFrames key="new" run={run('needs_review')} review={{ frames: frames.slice(2), ...idle }} canEdit />,
+      <ReviewFrames key="stopped" run={run('stopped')} review={{ frames: frames.slice(0, 1), ...idle }} canEdit />,
+    ])
+  },
 }
 
 export const Chips: Story = {

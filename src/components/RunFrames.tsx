@@ -1,15 +1,17 @@
 import { type ReviewDecision, type RunFrame, type RunState } from '../../shared/runs'
 import { goToFrame } from '../lib/goTo'
-import { useT } from '../lib/i18n'
+import { useT, type Translate } from '../lib/i18n'
+import { isPending } from '../lib/runFrames'
 import { cn } from '@/lib/utils'
-import type { RunReview } from '@/hooks/use-run-review'
+import type { Deciding, RunReview } from '@/hooks/use-run-review'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
 
-/* The frames a run created or changed, one row each: its name, which goes to
-   it, and Keep / Revert while nobody has decided. Under them, both for all of
-   them at once. A run that was stopped or failed asks nothing: its frames can
-   only be put back. Presentational: useRunReview reads and decides. */
+/* The frames a plan's screen left, one line each: its name, which goes to it,
+   and Keep / Revert while nobody has decided. Under them, both for all of them
+   at once. A run that was stopped or failed asks nothing: its frames can only
+   be put back. Presentational: useRunReview reads and decides. Outside a plan
+   they are shown with their pictures (ReviewFrames). */
 
 const QUIET = 'press h-6 flex-none rounded-control px-2 text-meta hover:bg-fill-2'
 
@@ -25,9 +27,6 @@ export interface RunFramesProps {
   onDecide?: (decision: ReviewDecision, frameId?: string) => void
   busy?: boolean
 }
-
-/** Nobody has decided on it, and it is still there to decide on. */
-export const isPending = (frame: RunFrame) => frame.decision === 'pending' && frame.exists
 
 export function RunFrames({ frames, all = frames, state, onDecide, busy = false }: RunFramesProps) {
   const t = useT()
@@ -99,25 +98,52 @@ export function FrameNotes({ frame }: { frame: RunFrame }) {
   return notes.length ? <span className="min-w-0 truncate text-meta text-ink-3">{notes.join(' · ')}</span> : null
 }
 
+/** What became of it, once nobody has to decide on it any more. */
+export function FrameFate({ frame }: { frame: RunFrame }) {
+  const t = useT()
+  const fate = {
+    kept: 'panels.runFrameKept',
+    reverted: frame.change === 'created' ? 'panels.runFrameDiscarded' : 'panels.runFrameReverted',
+    pending: 'panels.runFrameGone',
+  } as const
+  return (
+    <span
+      title={frame.decidedBy ? t('panels.runFrameDecidedBy', { name: frame.decidedBy }) : undefined}
+      className="flex-none text-meta text-ink-3"
+    >
+      {t(fate[frame.decision])}
+    </span>
+  )
+}
+
+/** The way back, in words: a frame it made is removed, not put back. */
+export function wayBack({ change, name }: Pick<RunFrame, 'change' | 'name'>, t: Translate) {
+  const made = change === 'created'
+  return {
+    children: t(made ? 'panels.runDiscard' : 'panels.runRevert'),
+    'aria-label': t(made ? 'panels.runDiscardFrame' : 'panels.runRevertFrame', { name }),
+    title: t(made ? 'panels.runRevertNewTitle' : 'panels.runRevertTitle'),
+  }
+}
+
+/** A button that decides, while a decision is on its way: nothing moves, and
+ *  nothing shows until that takes a while. Then the one that was pressed pulses
+ *  and the others step back. */
+export function onItsWay(deciding: Deciding | undefined, decision: ReviewDecision, frameId?: string) {
+  if (!deciding) return {}
+  const pressed = deciding.decision === decision && deciding.frameId === frameId
+  return {
+    'aria-disabled': true,
+    className: pressed
+      ? 'animate-[stream-pulse_1.1s_ease-in-out_0.3s_infinite]'
+      : 'opacity-45 transition-opacity delay-300 duration-base',
+  }
+}
+
 /** What was decided on it, or the two ways to decide. */
 export function FrameDecision({ frame, keeps, busy, onDecide }: FrameProps) {
   const t = useT()
-  if (!isPending(frame)) {
-    const decided =
-      frame.decision === 'kept'
-        ? t('panels.runFrameKept')
-        : frame.decision === 'reverted'
-          ? t('panels.runFrameReverted')
-          : t('panels.runFrameGone')
-    return (
-      <span
-        title={frame.decidedBy ? t('panels.runFrameDecidedBy', { name: frame.decidedBy }) : undefined}
-        className="text-meta text-ink-3"
-      >
-        {decided}
-      </span>
-    )
-  }
+  if (!isPending(frame)) return <FrameFate frame={frame} />
   if (!onDecide) return null
   return (
     <>
@@ -137,25 +163,28 @@ export function FrameDecision({ frame, keeps, busy, onDecide }: FrameProps) {
         variant="bare"
         size="sm"
         disabled={busy}
-        aria-label={t('panels.runRevertFrame', { name: frame.name })}
-        title={frame.change === 'created' ? t('panels.runRevertNewTitle') : t('panels.runRevertTitle')}
         className={cn(QUIET, 'text-ink-2 hover:text-ink')}
         onClick={() => onDecide('revert', frame.frameId)}
-      >
-        {t('panels.runRevert')}
-      </Button>
+        {...wayBack(frame, t)}
+      />
     </>
   )
 }
 
-/** What may come with those frames: they could not be read, or one of them
- *  was edited since and a revert would lose that too. */
+/** What may come with those frames: they could not be read, the decision did
+ *  not go through, or one of them was edited since and a revert would lose
+ *  that too. */
 export function ReviewNotes({ review }: { review: RunReview }) {
   const t = useT()
   return (
     <>
+      {review.problem && (
+        <p role="alert" data-review-problem="" className="m-0 text-meta break-words text-danger">
+          {review.problem}
+        </p>
+      )}
       {review.failed && (
-        <p className="m-0 flex items-center gap-2 pl-1 text-meta text-ink-2">
+        <p className="m-0 flex items-center gap-2 text-meta text-ink-2">
           {t('panels.runFramesFailed')}
           <Button variant="bare" size="inline" className="text-meta text-ink" onClick={review.retry}>
             {t('panels.activityRetry')}

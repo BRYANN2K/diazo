@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
-import { createFrame, editFrame, RunBoard } from './runRig.ts'
+import { createFrame, editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
 
 /* The whole loop in the real editor, over the real server and a stub model: a
    card asks, the person picks an answer on its run, the same run builds, and
@@ -76,6 +76,31 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     expect(frames.find((frame) => frame.id === hero.id)?.html).toContain('<h1>Hero</h1>')
   })
 
+  it('keeps the keyboard in the large before and after, off the page behind it', async () => {
+    const over = await RunBoard.open(ann.client, 'Compared')
+    const { id, y } = await over.addFrame('Hero')
+    rig.stub.says((turn) => {
+      if (isChatTurn(turn)) return { calls: [startDesign('Warmer')] }
+      return turn.since.length === 0
+        ? { calls: [editFrame(id, '<h1>Hero</h1>', '<h1>Warm hero</h1>')] }
+        : { text: 'It is warmer.' }
+    })
+    await over.runOf(await over.ask('Make it warmer'), 'needs_review')
+    page = await ann.open(over.canvasId)
+    await page.locator('[data-frame-title]').click()
+    await page.waitForSelector('[data-frame-size]')
+    await page.locator('[data-ask]').click()
+    await page.locator('[aria-label="Compare Hero before and after"]').click()
+    await page.waitForSelector('[data-frame-compare]')
+    for (const key of ['ArrowDown', 'Delete', 'Backspace', 'v'] as const) await page.keyboard.press(key)
+    await shot('compare')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[data-frame-compare]', { hidden: true })
+    /* still there, still picked, and moved by the same key once it is back */
+    await page.waitForSelector('[data-frame-size]')
+    expect(await over.frame(id)).toMatchObject({ y })
+  })
+
   it('is as tall as its story, and gives the list its height back', async () => {
     rig.stub.says(() => ({ text: 'The footer is fine.' }))
     page = await ann.open(board.canvasId)
@@ -98,5 +123,38 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     await page.locator('[data-run-back]').click()
     await page.waitForSelector('[data-run-detail]', { hidden: true })
     expect(await height()).toBe(list)
+  })
+
+  it.each([
+    { on: 'a computer', width: 1400, height: 760 },
+    { on: 'a phone', width: 390, height: 700 },
+  ])('keeps what decides on its frames in sight, on $on', async ({ on, width, height }) => {
+    const warm = await RunBoard.open(ann.client, 'Warmer')
+    const names = ['Home', 'Pricing', 'Checkout', 'Footer']
+    const frames = await Promise.all(names.map((name) => warm.addFrame(name)))
+    rig.stub.says((turn) => {
+      if (isChatTurn(turn)) return { calls: [startDesign('Warmer')] }
+      return turn.since.length === 0
+        ? { calls: frames.map(({ id, name }) => editFrame(id, `<h1>${name}</h1>`, `<h1>Warm ${name}</h1>`)) }
+        : { text: 'All of them are warmer.' }
+    })
+    await warm.runOf(await warm.ask('Make them all warmer'), 'needs_review')
+    page = await ann.open(warm.canvasId, { width, height })
+    await page.locator('[data-ask]').click()
+    await page.locator('[data-ask-runs]').click()
+    await page.locator('[data-run-row]').click()
+    await page.waitForSelector('[data-run-detail="needs_review"] [data-run-frame="pending"]')
+    const reach = await page.evaluate(async () => {
+      const panel = document.querySelector('[data-run-detail]')!.closest('[data-ask-sheet], [role="dialog"]')!
+      await Promise.allSettled(panel.getAnimations().map((ease) => ease.finished))
+      const hit = (selector: string) => {
+        const el = document.querySelector(selector)!
+        const { left, top, width: w, height: h } = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(left + w / 2, top + h / 2))
+      }
+      return { keep: hit('[data-run-keep]'), revert: hit('[data-run-revert]') }
+    })
+    await shot(`many-${on.split(' ')[1]}`)
+    expect(reach).toEqual({ keep: true, revert: true })
   })
 })

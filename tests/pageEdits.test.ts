@@ -25,7 +25,7 @@ vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 const { ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
 const { savePages, moveFramesToPage, duplicatePage } = await import('../src/lib/pageEdits')
-const { clearHistory, recordCreate, deleteFrameTracked, undo, redo } = await import('../src/lib/history')
+const { clearHistory, recordCreate, deleteFramesTracked, undo, redo } = await import('../src/lib/history')
 const pages = [
   { id: 'first', name: 'Main' },
   { id: 'second', name: 'Exploration' },
@@ -119,7 +119,7 @@ it('records successful members of a partially failed move for undo', async () =>
 })
 
 it('restores a deleted frame on the first remaining page when its original page was deleted', async () => {
-  deleteFrameTracked(frame)
+  deleteFramesTracked([frame])
   useStore.getState().removeFrame(frame.id)
   useStore.getState().setPages([pages[0]!])
   await undo()
@@ -235,7 +235,7 @@ it('uses a remaining page when the destination is deleted before redo', async ()
 
 it('restores a deleted page before restoring its deleted frame, then redoes both deletions', async () => {
   useStore.getState().setActivePage('second')
-  deleteFrameTracked(frame)
+  deleteFramesTracked([frame])
   useStore.getState().removeFrame(frame.id)
   await savePages(useStore.getState().canvas!, [pages[0]!])
   expect(useStore.getState().canvas!.pages).toEqual([pages[0]])

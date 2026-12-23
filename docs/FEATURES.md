@@ -251,7 +251,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   (`needs_review`): Keep or Revert per frame or for all, with a conflict check, an undo in the version
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
-  Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
+  Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. A changed
+  frame is shown before and after, with what changed in words, and larger on a click; one the run made
+  is looked at on the canvas ([runs.md, The frames it left](runs.md#the-frames-it-left)). Each frame
   says after its name what a run is doing with it: drafting (with the step), waiting for an answer,
   new or changed until somebody decides. The frame being drawn has a cyan ring and glow with its agent beside it, and while it is empty the sketch of
   a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the

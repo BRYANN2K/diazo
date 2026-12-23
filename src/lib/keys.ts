@@ -39,6 +39,12 @@ export function isTypingTarget(target: EventTarget | null): target is HTMLElemen
   return target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)
 }
 
+/** The key was pressed in a dialog: the canvas behind it is out of reach, as
+ *  it is for the pointer. */
+export function isInModal(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-slot="modal"]') !== null
+}
+
 /** ⌘. (Ctrl+. elsewhere): Figma's "hide UI" — only the bare chord, so
  *  ⌘⇧. and ⌥-variants stay free for the browser and the OS. */
 export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>) {

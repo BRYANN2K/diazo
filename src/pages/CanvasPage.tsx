@@ -3,7 +3,7 @@ import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFami
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
-import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
+import { MOD_KEY, isControlTarget, isInModal, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
 import { presentStartFrame } from '../lib/present'
@@ -69,7 +69,7 @@ import {
   splitIncoming,
   svgMarkupOf,
 } from '../lib/frameClipboard'
-import { clearHistory } from '../lib/history'
+import { clearHistory, undo } from '../lib/history'
 import { openAskThread } from '../lib/askField'
 import { openRun, showRuns } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
@@ -422,7 +422,10 @@ export function CanvasPage({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const typing = isTypingTarget(e.target)
-      if (dispatchActionKey(e, typing)) return
+      /* a key alone, pressed in a dialog, is not for what is behind it; a
+         chord (⌘Z, ⌘K) is still a command */
+      const inModal = isInModal(e.target)
+      if (dispatchActionKey(e, typing || (inModal && !e.metaKey && !e.ctrlKey))) return
       if (typing) return
       /* a picked element (from the canvas or the layers tree) is what ⌫
          removes — the frame it lives in only goes when nothing inside it is
@@ -434,8 +437,9 @@ export function CanvasPage({
       const canEdit = canEditOpenCanvas(useStore.getState())
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
-        if (canEdit && !e.repeat) deleteSelection()
+        if (canEdit && !inModal && !e.repeat) deleteSelection()
       }
+      if (inModal) return
       /* the same for a held ⌘X: cancelling its repeats stops their cut events */
       if (e.repeat && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'x') {
         e.preventDefault()
@@ -473,9 +477,9 @@ export function CanvasPage({
   /* Native copy/cut/paste events let us write the selection's token and read
      clipboard images without asking for clipboard-read permission. */
   useEffect(() => {
-    /* the event's clipboard when the canvas owns it, not a field or a text selection */
+    /* the event's clipboard when the canvas owns it, not a field, a dialog or a text selection */
     const canvasClipboard = (e: ClipboardEvent) =>
-      isTypingTarget(e.target) || window.getSelection()?.toString() ? null : e.clipboardData
+      isTypingTarget(e.target) || isInModal(e.target) || window.getSelection()?.toString() ? null : e.clipboardData
     function onCopy(e: ClipboardEvent) {
       const data = canvasClipboard(e)
       if (data && copySelection(data)) e.preventDefault()
@@ -1332,6 +1336,12 @@ export function CanvasPage({
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
+              {storeNotice.undo && (
+                /* the caret stays where they write */
+                <ToastAction onMouseDown={(e) => e.preventDefault()} onClick={() => void undo()}>
+                  {t('actions.undo')}
+                </ToastAction>
+              )}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}

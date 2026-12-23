@@ -15,7 +15,8 @@ import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { timeShort } from '../../lib/time'
 import { useRunReview } from '@/hooks/use-run-review'
 import { cn } from '@/lib/utils'
-import { ReviewNotes, RunFrames } from '../RunFrames'
+import { ReviewFrames } from '../ReviewFrames'
+import { ReviewNotes } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { Button } from '../ui/button'
 import { BoxIcon, ChevronDownIcon, FrameIcon, ImageIcon, PageIcon, StopIcon } from '../ui/icons'
@@ -359,15 +360,8 @@ function AgentAnswer({
           {...(canEdit ? { onAnswer: (answer) => answerRun(runId, answer) } : {})}
         />
       )}
-      {review.frames.length > 0 && (
-        <div className="rounded-field bg-fill px-3 py-1.5">
-          <RunFrames
-            frames={review.frames}
-            state={state}
-            busy={review.busy}
-            {...(canEdit ? { onDecide: review.decide } : {})}
-          />
-        </div>
+      {run && (review.frames.length > 0 || (review.loading && run.state === 'needs_review')) && (
+        <ReviewFrames run={run} review={review} canEdit={canEdit} />
       )}
       <ReviewNotes review={review} />
     </Turn>

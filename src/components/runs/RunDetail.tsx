@@ -7,6 +7,7 @@ import { useClock } from '../../lib/clock'
 import { effortLabel } from '../../lib/effortLabels'
 import { useT } from '../../lib/i18n'
 import { useFrameNames, useReader } from '../../lib/runFacts'
+import { runEnd } from '../../lib/runFrames'
 import { runLines } from '../../lib/runLines'
 import { useRunList } from '../../lib/runList'
 import { useRunStory } from '../../lib/runStory'
@@ -25,6 +26,7 @@ import {
   type Reader,
   type RunTold,
 } from '../../lib/runWords'
+import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
@@ -100,6 +102,7 @@ function RunHead({
 }) {
   const t = useT()
   const names = useFrameNames()
+  const end = useStore((s) => runEnd(run, s))
   const when = useClock((now) => {
     const time = minuteWords(run.startedAt ?? run.createdAt, now)
     const began = t(run.startedAt === undefined ? 'runs.opened' : 'runs.started', { time })
@@ -112,7 +115,7 @@ function RunHead({
   const then =
     run.state === 'queued'
       ? placeWords({ ...run, ...(place?.queuePosition ? { queuePosition: place.queuePosition } : {}) }, t)
-      : outcomeWords(run, t)
+      : outcomeWords(end, t)
   const standing = [standingWords(run, told, reader, t), then].filter(Boolean).join(' · ')
   return (
     <header className="grid flex-none grid-cols-[auto_minmax(0,1fr)_fit-content(46%)] items-start gap-x-3 px-5 pt-4 pb-3.5 @max-[460px]:grid-cols-[auto_minmax(0,1fr)]">
@@ -290,9 +293,10 @@ function RunStory({ run, story }: { run: Run; story: ReturnType<typeof useRunSto
           /* the arrows scroll the timeline, not the selected frame */
           if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.stopPropagation()
         }}
-        /* three lines stay in sight whatever stands under them */
+        /* three lines stay in sight whatever stands under them; down to those it
+           gives way to the frames to decide on */
         style={{ minHeight: Math.min(Math.max(lines.length, 1), 3) * 32 }}
-        className="flex-1 overflow-y-auto overscroll-contain px-5 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
+        className="flex-[1_99_0%] overflow-y-auto overscroll-contain px-5 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
       >
         <div>
           <RunLines lines={lines} names={names} canvasId={run.canvasId} writing={run.state === 'running'} />

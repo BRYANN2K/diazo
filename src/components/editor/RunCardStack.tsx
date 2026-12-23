@@ -13,11 +13,12 @@ import { isFirstClick } from '../../lib/agentUi'
 import { threadOfRun } from '../../lib/runThread'
 import { useClock } from '../../lib/clock'
 import { frameNote } from '../../lib/frameRuns'
-import { goToFrame } from '../../lib/goTo'
+import { goToFrame, lookAtFrame } from '../../lib/goTo'
 import { useT, type Translate } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { CARDS_SHOWN, RunCards, type RunCard } from '../../lib/runCards'
-import { useFrameNames, useReader, useRunsTold } from '../../lib/runFacts'
+import { useFrameNames, useReader, useRunsTold, useTakenOver } from '../../lib/runFacts'
+import { runEnd } from '../../lib/runFrames'
 import { useRunList } from '../../lib/runList'
 import {
   cardTime,
@@ -45,9 +46,10 @@ import { Pressable } from '../ui/pressable'
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
    one line of title and one of meta, its state on a small tile, and one quiet
    action. Which runs have one, in what order and for how long is in
-   src/lib/runCards.ts. While the properties are open the selection has the
-   floor: the stack folds into one 28px line, the most pressing run and how many
-   more. */
+   src/lib/runCards.ts. A review that goes with a newer one has none: there is
+   one card for a page, however often it was asked about. While the properties
+   are open the selection has the floor: the stack folds into one 28px line, the
+   most pressing run and how many more. */
 
 export interface RunCardStackProps {
   canvasId: string
@@ -65,7 +67,9 @@ export interface RunCardStackProps {
 
 export function RunCardStack({ canvasId, hidden = false, ...props }: RunCardStackProps) {
   const [stack] = useState(() => new RunCards(canvasId))
-  const cards = useSyncExternalStore(stack.subscribe, stack.getSnapshot)
+  const all = useSyncExternalStore(stack.subscribe, stack.getSnapshot)
+  const takenOver = useTakenOver()
+  const cards = all.filter(({ run }) => !takenOver.has(run.id))
   useLayoutEffect(() => {
     stack.hear(useStore.getState().runs)
     const unhear = useStore.subscribe((s, before) => {
@@ -316,7 +320,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const t = useT()
   const title = useCardTitle(run, t)
   const frameId = useCardFrame(run, names)
-  const words = useClock((now) => cardWords(run, told, reader, now, t))
+  const end = useStore((s) => runEnd(run, s))
+  const words = useClock((now) => cardWords(run, told, reader, now, t, end))
   const time = useClock((now) => cardTime(run, told, now, t))
   const [busy, setBusy] = useState(false)
   const { state } = run
@@ -353,7 +358,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     needs_review: action(
       t('runs.cardReview'),
       () => {
-        goToFrame(frameId)
+        lookAtFrame(frameId)
         onOpen(run)
       },
       WANTED,

@@ -12,6 +12,15 @@ export function goToFrame(frameId: string | undefined) {
   s.requestFlyTo(frameId)
 }
 
+/** Bring a frame into view to look at it: nothing is selected, so that it is
+ *  seen as it is. */
+export function lookAtFrame(frameId: string | undefined) {
+  const s = useStore.getState()
+  if (!frameId || !s.canvas?.frames.some((frame) => frame.id === frameId)) return
+  s.select(null)
+  s.requestFlyTo(frameId)
+}
+
 /** Selects frames and brings them into view together. Frames of several pages
  *  show the last one's page. */
 export function goToFrames(frameIds: readonly string[]) {

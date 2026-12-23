@@ -1,6 +1,7 @@
 import { stackOf, type StackWrite } from '../../shared/frameStack'
-import { applyPageChanges, canvasPages, samePages } from '../../shared/pages'
+import { applyPageChanges, canvasPages, framePageId, samePages } from '../../shared/pages'
 import { pageBackground } from '../../shared/pageBackground'
+import { COMPONENT_ATTR } from '../../shared/components'
 import type { Canvas, CanvasGuide, CanvasPageInfo, Frame } from '../../shared/types'
 import { api } from './api'
 import { requestFrame, settleFrames } from './frameBridge'
@@ -21,7 +22,14 @@ type Snapshot = Pick<
   'canvasId' | 'pageId' | 'name' | 'html' | 'x' | 'y' | 'width' | 'height' | 'hidden' | 'locked' | 'z' | 'rotation'
 >
 
-type Entry =
+/** Frames a review took back: undoing that leaves them on the canvas, whatever
+ *  the server keeps of the decision. */
+export interface ReviewStep {
+  runId: string
+  frameIds: readonly string[]
+}
+
+type Entry = (
   | {
       type: 'pages'
       canvasId: string
@@ -52,7 +60,9 @@ type Entry =
   | { type: 'guide'; canvasId: string; before: CanvasGuide | null; after: CanvasGuide | null }
   /* a page's canvas colour set (after), changed or cleared (after null) */
   | { type: 'page-background'; canvasId: string; pageId: string; before: string | null; after: string | null }
-  | { type: 'delete'; frameId: string; snapshot: Snapshot }
+  /* `versionId`: what it was filed as when a review took it off the canvas,
+     its history kept: it comes back from there with the id it had */
+  | { type: 'delete'; frameId: string; snapshot: Snapshot; versionId?: string }
   /* Destination first, then source removal; reverse that order on undo so
      a failed request can never remove the only copy of a drawing. */
   | { type: 'transfer'; canvasId: string; entries: Entry[] }
@@ -61,6 +71,7 @@ type Entry =
      page and the frames on it), so they run one after another: forward on
      redo, backwards on undo. */
   | { type: 'group'; entries: Entry[]; ordered?: boolean }
+) & { reviews?: readonly ReviewStep[] }
 
 const MAX = 100
 /* consecutive edits to the same fields land as one entry within this window
@@ -90,9 +101,17 @@ export function clearHistory() {
   undoStack = []
   redoStack = []
   epoch++
+  dropUndoNotice()
+}
+
+/** A notice that offers the last thing done back (store, `notice`) holds until
+ *  something else is done, or that is undone. */
+function dropUndoNotice() {
+  if (useStore.getState().notice?.undo) useStore.setState({ notice: null })
 }
 
 function push(entry: Entry) {
+  dropUndoNotice()
   undoStack.push(entry)
   if (undoStack.length > MAX) undoStack.shift()
   redoStack = []
@@ -470,29 +489,44 @@ export function replaceFramesTracked(replacements: { target: Frame; created: Fra
   }
 }
 
-/** Delete a frame through the API, remembering enough to bring it back. */
-export function deleteFrameTracked(frame: Frame) {
-  deleteFramesTracked([frame])
-}
-
-/** A change the server already made to several frames (a run rollback):
- *  recorded, not re-issued, as one undo step — the restores as updates back
- *  to what they replaced, the removed frames as deletions to recreate. */
-export function recordServerChange(restored: { frame: Frame; replaced: Patch }[], deleted: Frame[]) {
+/** A change the server already made to several frames (a run rollback, what a
+ *  review reverted): recorded, not re-issued, as one undo step — the restores
+ *  as updates back to what they replaced, the removed frames as deletions to
+ *  bring back, the last of them the one undo shows. False when it changed
+ *  nothing: there is no step to undo. */
+export function recordServerChange(
+  restored: readonly { frame: Frame; replaced: Patch }[],
+  deleted: readonly Frame[],
+  {
+    versions,
+    reviews = [],
+  }: {
+    /** the version each removed frame was filed as, by frame id */
+    versions?: ReadonlyMap<string, string>
+    reviews?: readonly ReviewStep[]
+  } = {},
+): boolean {
   const entries: Entry[] = [
     ...restored
       .map(({ frame, replaced }) =>
         updateEntry(frame.id, replaced, { html: frame.html, width: frame.width, height: frame.height }),
       )
       .filter((e): e is UpdateEntry => !!e),
-    ...deleted.map((f): Entry => ({ type: 'delete', frameId: f.id, snapshot: snapshot(f) })),
+    ...deleted.map((f): Entry => {
+      const versionId = versions?.get(f.id)
+      return { type: 'delete', frameId: f.id, snapshot: snapshot(f), ...(versionId ? { versionId } : {}) }
+    }),
   ]
   const [first, ...rest] = entries
-  if (!first) return
-  push(rest.length ? { type: 'group', entries } : first)
+  if (!first) return false
+  const entry: Entry = rest.length ? { type: 'group', entries } : first
+  if (reviews.length) entry.reviews = reviews
+  push(entry)
+  return true
 }
 
-/** Delete several frames as one undo step. */
+/** Delete frames through the API, remembering enough to bring them back: one
+ *  undo step. */
 export function deleteFramesTracked(frames: Frame[]) {
   const entries: Entry[] = frames.map((f) => ({ type: 'delete', frameId: f.id, snapshot: snapshot(f) }))
   const [first, ...rest] = entries
@@ -514,16 +548,35 @@ function remapId(oldId: string, newId: string) {
   for (const e of [...undoStack, ...redoStack]) visit(e)
 }
 
-async function recreate(e: { frameId: string; snapshot: Snapshot }) {
+async function recreate(e: Extract<Entry, { type: 'create' | 'delete' }>) {
   const { canvasId, ...rest } = e.snapshot
   const canvas = useStore.getState().canvas
   if (!canvas || canvas.id !== canvasId) throw new Error('Canvas changed')
   const pages = canvasPages(canvas)
   if (!rest.pageId || !pages.some((p) => p.id === rest.pageId)) rest.pageId = pages[0]!.id
-  const f = await api.createFrame(canvasId, rest)
+  const back = (await fromHistory(e)) ?? (await api.createFrame(canvasId, rest))
+  /* a frame that arrives with a component's main holds a copy of it: written
+     again now that it has an id, it is the main it was */
+  const { html } = e.snapshot
+  const isMain = html.includes(`${COMPONENT_ATTR}="`)
+  const f = isMain ? await api.updateFrame(back.id, { html }).catch(() => back) : back
   useStore.getState().upsertFrame(f)
+  if (f.id === e.frameId) return
   remapId(e.frameId, f.id)
   e.frameId = f.id
+}
+
+/* The frame as a review filed it, with the id it had, so that what names it
+   still does. Nothing once its history went with it (a redo deletes it for
+   good). */
+async function fromHistory(e: Entry): Promise<Frame | undefined> {
+  if (e.type !== 'delete' || !e.versionId) return undefined
+  const { frameId, versionId } = e
+  delete e.versionId
+  return api.restoreFrameVersion(frameId, versionId).then(
+    ({ frame }) => frame,
+    () => undefined,
+  )
 }
 
 /* Recreated frames and frames moved between pages become the selection,
@@ -534,6 +587,29 @@ function selectionIds(e: Entry, direction: 'undo' | 'redo'): string[] {
   if (e.type === 'update' && 'pageId' in (direction === 'redo' ? e.after : e.before)) return [e.frameId]
   const recreated = e.type === (direction === 'redo' ? 'create' : 'delete')
   return recreated ? [e.frameId] : []
+}
+
+/* Of frames that came back on several pages, the ones beside the last: a
+   selection is on one page. */
+function onOnePage(ids: readonly string[]): string[] {
+  const { canvas } = useStore.getState()
+  const pageOf = (id: string | undefined) => {
+    const frame = canvas?.frames.find((one) => one.id === id)
+    return canvas && frame && framePageId(canvas, frame)
+  }
+  const page = pageOf(ids.at(-1))
+  return ids.filter((id) => pageOf(id) === page)
+}
+
+/* The server keeps the decision that took those frames back. Who reads the run
+   here reads what the canvas shows. */
+function tellReviews(reviews: readonly ReviewStep[], direction: 'undo' | 'redo') {
+  const undone = { ...useStore.getState().undone }
+  for (const { runId, frameIds } of reviews) {
+    const others = (undone[runId] ?? []).filter((id) => !frameIds.includes(id))
+    undone[runId] = direction === 'undo' ? [...others, ...frameIds] : others
+  }
+  useStore.setState({ undone })
 }
 
 /* A step whose prerequisite failed is not lost: `remaining` goes back on the
@@ -748,6 +824,7 @@ async function applyPageBackground(e: Extract<Entry, { type: 'page-background' }
 async function step(direction: 'undo' | 'redo') {
   if (busy) return
   busy = true
+  dropUndoNotice()
   let entry: Entry | undefined
   try {
     await settleFrames()
@@ -758,8 +835,12 @@ async function step(direction: 'undo' | 'redo') {
     const applied = await apply(entry, direction)
     if (applied) {
       const to = direction === 'undo' ? redoStack : undoStack
+      if (entry.reviews) {
+        applied.reviews = entry.reviews
+        tellReviews(entry.reviews, direction)
+      }
       to.push(applied)
-      const ids = selectionIds(applied, direction)
+      const ids = onOnePage(selectionIds(applied, direction))
       if (ids.length) useStore.getState().selectMany(ids)
       posthog.capture(direction === 'undo' ? 'canvas_undo' : 'canvas_redo')
     }

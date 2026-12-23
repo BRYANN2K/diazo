@@ -6,7 +6,8 @@ import { beginFrameSave } from '../lib/frameSaves'
 import { copyFramePng, downloadFrameHtml } from '../lib/frameExport'
 import { useExportSettings } from '../lib/exportSettings'
 import { fitExportScale, formatExportScale } from '../../shared/exportScale'
-import { deleteFrameTracked, recordUpdate, trackSave } from '../lib/history'
+import { recordUpdate, trackSave } from '../lib/history'
+import { deleteFrames } from '../lib/runReview'
 import { setFramesLocked, standaloneSelector } from '../lib/layerEdits'
 import { FrameHistoryModal } from './FrameHistoryModal'
 import { FrameApprovalControl } from './FrameApproval'
@@ -345,7 +346,7 @@ export function Inspector({
                 tone="danger"
                 disabled={!!frame.locked}
                 title={frame.locked ? t('inspector.unlockToDelete') : undefined}
-                onSelect={() => deleteFrameTracked(frame)}
+                onSelect={() => deleteFrames([frame])}
               >
                 <TrashIcon />
                 {t('common.delete')}

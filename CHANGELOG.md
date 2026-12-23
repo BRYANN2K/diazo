@@ -17,6 +17,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - In that conversation, everyone on the canvas follows the agent live: where it stands and for how
   long, its steps, its words as they come. You answer its question, approve or change its plan, and
   keep or revert its frames in the same place. Stop and Retry are on its line.
+- What the agent changed is shown before and after, side by side, with the words that changed. Press
+  the pictures to see them larger. A new frame is judged on the canvas, beside its Keep and Discard.
+  One Keep settles them all, with the components made for them, and you can still keep or revert one
+  alone. If you ask again before you decide, there is one decision to take, on how the frames are now.
+- A Discard or a Revert can be taken back, from the notice that follows it or with undo: the page
+  comes back with its components. Deleting a page the agent has just made counts as a Discard, so its
+  components no longer stay behind, and undo brings them back too.
 - The agent remembers a long conversation. Past 200 lines on a canvas, or 100 after a restart, it
   answered without knowing what was said before, and a reply to its question started another request.
 - The canvas stays in view behind Ask, and new frames land beside it. New thread starts another

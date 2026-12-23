@@ -8,18 +8,11 @@ import { formatCost } from '../../shared/agentRuns'
 import { roleByAgentName } from '../../shared/agents'
 import { isRunnerProvider, knownModelName, modelNameForId } from '../../shared/agentRunner'
 import type { ListedRun } from '../../shared/runList'
-import {
-  isWorkOver,
-  openAsk,
-  type Run,
-  type RunEvent,
-  type RunOutcome,
-  type RunProgress,
-  type RunState,
-} from '../../shared/runs'
+import { isWorkOver, openAsk, type Run, type RunEvent, type RunProgress, type RunState } from '../../shared/runs'
 import { formatClock } from './agentUi'
 import { spentAt, timeSpent, type TimeSpent } from './askRun'
 import { getLocale, type PlainMessageKey, type Translate } from './i18n'
+import type { RunEnd } from './runFrames'
 import { timeAgo } from './time'
 
 export type RunStateEvent = Extract<RunEvent, { type: 'state' }>
@@ -71,8 +64,9 @@ const STATE_WORDS = {
 const OUTCOME_WORDS = {
   kept: 'runs.kept',
   reverted: 'runs.reverted',
+  discarded: 'runs.discarded',
   mixed: 'runs.mixed',
-} as const satisfies Record<RunOutcome, PlainMessageKey>
+} as const satisfies Record<RunEnd, PlainMessageKey>
 
 const join = (parts: readonly (string | undefined)[]) => parts.filter(Boolean).join(' · ')
 
@@ -192,6 +186,8 @@ export function cardWords(
   { canEdit }: Reader,
   now: number,
   t: Translate,
+  /** how its review ended, as the canvas shows it */
+  end: RunEnd | undefined = run.outcome,
 ): string {
   const on = stepOn(run)
   const by = lastMove(run, told)?.payload.by
@@ -201,7 +197,7 @@ export function cardWords(
     needs_input: told?.plan ? t('runs.cardPlanned') : t('runs.cardAsked', { time: since(runSince(run, told), now, t) }),
     /* who may decide reads it on the button */
     needs_review: canEdit ? undefined : t('runs.cardReady'),
-    done: outcomeWords(run, t) || t('runs.cardDone'),
+    done: outcomeWords(end, t) || t('runs.cardDone'),
     failed: whyFailed(run) || t('runs.cardFailed'),
     stopped: by ? t('runs.cardStoppedBy', { name: by }) : t('runs.cardStopped'),
   }
@@ -222,8 +218,8 @@ export function cardTime(run: Run, told: RunTold | undefined, now: number, t: Tr
 /** What the run cost, to the cent when that says it all: "$0.38", "$0.042". */
 export const runCost = (costUsd: number) => formatCost(costUsd).replace(/(\.\d\d)0$/, '$1')
 
-/** How the review of its frames ended: "kept", "reverted", "some reverted". */
-export const outcomeWords = (run: Run, t: Translate) => (run.outcome ? t(OUTCOME_WORDS[run.outcome]) : '')
+/** How the review of its frames ended: "kept", "discarded", "some reverted". */
+export const outcomeWords = (end: RunEnd | undefined, t: Translate) => (end ? t(OUTCOME_WORDS[end]) : '')
 
 /** The model as the menus name it; nothing when the server named none. */
 export function runModel(run: Run): string | undefined {

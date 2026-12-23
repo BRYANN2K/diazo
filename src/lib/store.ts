@@ -26,6 +26,7 @@ import type {
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole'
 import type { PendingFrames, Run, RunEvent } from '../../shared/runs'
 import { markPending, type PendingMark } from './frameRuns'
+import type { UndoneReviews } from './runFrames'
 import * as runSlice from './runs'
 import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './composerDrafts'
 import type { SnapGuide } from './snap'
@@ -81,6 +82,8 @@ interface State {
   runHeard: Run | null
   /** the frames each run left that nobody has decided on yet */
   pendingFrames: PendingFrames
+  /** the frames of a review whose revert was undone here (lib/history.ts) */
+  undone: UndoneReviews
   /** design decisions captured into Memory (newest first) */
   decisions: DesignDecision[]
   /** distiller rule proposals (newest first) */
@@ -173,8 +176,10 @@ interface State {
   streams: Record<string, { name: string; color: string }>
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
-   *  notice (an export in flight) stays up until the next notice replaces it. */
-  notice: { text: string; at: number; busy?: boolean } | null
+   *  notice (an export in flight) stays up until the next notice replaces it.
+   *  One with `undo` offers the last thing done back, and goes with the next
+   *  (lib/history.ts). */
+  notice: { text: string; at: number; busy?: boolean; undo?: boolean } | null
   /** the free-tier wall is showing — in the store so any surface that hits
    *  the resident-task limit (board, prompt bar, element comment) can raise it */
   limitWall: boolean
@@ -183,7 +188,9 @@ interface State {
   allowanceVersion: number
   /** a request for the Stage to glide the camera to a frame — the prompt bar
    *  raises it so a first deliverable streams in on-screen, never off-canvas */
-  flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
+  flyTo:
+    /** `arrives`: the frame came by itself, nobody asked to go there */
+    { frameId: string; at: number; arrives?: boolean } | { point: { x: number; y: number }; at: number } | null
   /** a request for the frame holding this comment thread to open its pin —
    *  the Comments panel raises it; the FrameView that owns the root consumes it */
   threadRequest: { id: string; at: number } | null
@@ -280,11 +287,12 @@ interface State {
   upsertProposal(proposal: MemoryProposal): void
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
-   *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean }): void
+   *  spinner until the next notice replaces it; with `undo`, a little longer
+   *  and with the way back */
+  pushNotice(text: string, options?: { busy?: boolean; undo?: boolean }): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
-  requestFlyTo(frameId: string): void
+  requestFlyTo(frameId: string, options?: { arrives?: boolean }): void
   /** glide the camera to a world point at the current zoom (a peer's cursor) */
   requestFlyToPoint(x: number, y: number): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
@@ -352,6 +360,9 @@ const LAYERS_OPEN_KEY = 'doop:layers-open'
 const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
+const NOTICE_MS = 5_000
+/* long enough to read it, miss what went and press */
+const UNDO_NOTICE_MS = 10_000
 
 /* canvas first: Layers is summoned, so it starts closed unless it was left open */
 function readLayersOpen(): boolean {
@@ -391,6 +402,7 @@ export const useStore = create<State>((set, get) => ({
   runEventsFloor: {},
   runHeard: null,
   pendingFrames: {},
+  undone: {},
   decisions: [],
   proposals: [],
   askView: 'ask',
@@ -739,31 +751,26 @@ export const useStore = create<State>((set, get) => ({
       return { proposals }
     }),
   setAskView: (askView) => set({ askView }),
-  pushNotice: (text, options) => {
-    const busy = options?.busy === true
+  pushNotice: (text, { busy = false, undo = false } = {}) => {
     const at = Date.now()
-    set({ notice: { text, at, busy } })
-    if (busy) {
-      /* a backstop for a request that never settles (a stalled Canva
-         export) — normally the outcome replaces a busy notice long before */
-      setTimeout(() => {
+    set({ notice: { text, at, busy, ...(undo ? { undo } : {}) } })
+    setTimeout(
+      () => {
+        /* only clear our own notice — a newer one restarts the clock. A busy
+           one has a backstop for a request that never settles (a stalled Canva
+           export): normally the outcome replaces it long before */
         if (get().notice?.at === at) set({ notice: null })
-      }, BUSY_NOTICE_MAX_MS)
-      return
-    }
-    setTimeout(() => {
-      const cur = get().notice
-      /* only clear our own notice — a newer one restarts the clock */
-      if (cur && !cur.busy && Date.now() - cur.at >= 4900) set({ notice: null })
-    }, 5000)
+      },
+      busy ? BUSY_NOTICE_MAX_MS : undo ? UNDO_NOTICE_MS : NOTICE_MS,
+    )
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),
-  requestFlyTo: (frameId) => {
+  requestFlyTo: (frameId, { arrives = false } = {}) => {
     const s = get()
     const frame = s.canvas?.frames.find((f) => f.id === frameId)
     if (frame && s.canvas) s.setActivePage(framePageId(s.canvas, frame))
-    set({ flyTo: { frameId, at: Date.now() } })
+    set({ flyTo: { frameId, at: Date.now(), ...(arrives ? { arrives } : {}) } })
   },
   requestFlyToPoint: (x, y) => set({ flyTo: { point: { x, y }, at: Date.now() } }),
   requestOpenThread: (id) => set({ threadRequest: { id, at: Date.now() } }),

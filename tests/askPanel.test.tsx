@@ -102,6 +102,7 @@ async function open({ canvas = aCanvas(), chat = [], runs = [], events = {}, thr
     runs,
     runEvents: Object.fromEntries(Object.entries(events).map(([id, bodies]) => [id, eventsOf(bodies, id)])),
     runEventsFloor: {},
+    undone: {},
     tasks: [],
     comments: [],
     activity: [],
@@ -430,7 +431,19 @@ describe('the state beside the agent’s name', () => {
   it('says how a review ended', async () => {
     const run = aRun('done', { frameIds: ['f'], outcome: 'mixed', endedAt: 1 })
     await open({ chat: [ASK], runs: [run], thread: 'q1' })
-    expect(state()).toBe('done · 0:00 · some changes reverted')
+    expect(state()).toBe('some reverted · 0:00')
+    const end = (outcome: 'kept' | 'reverted') =>
+      act(async () => useStore.getState().upsertRun({ ...run, outcome, endedAt: 1 }))
+    await end('kept')
+    expect(state()).toBe('kept · 0:00')
+    /* what it made is off the canvas; what it had changed is as it was */
+    await end('reverted')
+    expect(state()).toBe('discarded · 0:00')
+    await act(async () => useStore.setState({ canvas: aCanvas('edit', { frames: [aFrame('f')] }) }))
+    expect(state()).toBe('reverted · 0:00')
+    /* undone: whatever the server has of it, the frame is there */
+    await act(async () => useStore.setState({ undone: { run_1: ['f'] } }))
+    expect(state()).toBe('kept · 0:00')
   })
 })
 
@@ -602,12 +615,9 @@ describe('the frames it left', () => {
     await press(labelled('Keep Hero'))
     expect(calls.decideRunFrames).toHaveBeenCalledWith('run_1', { decision: 'keep', frameId: 'Hero', force: false })
     expect(kept(1)).toHaveLength(1)
-    await press(labelled('Revert Pricing'))
-    expect(calls.decideRunFrames).toHaveBeenLastCalledWith('run_1', {
-      decision: 'revert',
-      frameId: 'Pricing',
-      force: false,
-    })
+    await press(labelled('Discard Pricing'))
+    /* the last one: with it the review is over */
+    expect(calls.decideRunFrames).toHaveBeenLastCalledWith('run_1', { decision: 'revert', force: false })
   })
 
   it('are settled all at once', async () => {
@@ -620,14 +630,22 @@ describe('the frames it left', () => {
     })
     await press(find('[data-run-keep-all]'))
     expect(calls.decideRunFrames).toHaveBeenCalledWith('run_1', { decision: 'keep', force: false })
-    expect(state()).toContain('done')
+    expect(state()).toContain('kept')
+  })
+
+  it('say it beside them when a decision did not go through', async () => {
+    await open(shown)
+    calls.decideRunFrames.mockRejectedValueOnce(new Error('boom'))
+    await press(labelled('Keep Hero'))
+    expect(find('[data-review-problem]')!.textContent).toBe('Could not save your decision. Try again.')
+    expect(kept(0)).toHaveLength(2)
   })
 
   it('say it when one changed since, and ask before losing that', async () => {
     const { ApiError } = await import('../src/lib/api')
     calls.getRunFrames.mockResolvedValue({ run: left, frames: [frame('Hero', { editedSince: true }), both[1]] })
     await open(shown)
-    expect(find('[data-run-frame="pending"]')?.textContent).toContain('edited since')
+    expect(find('[data-run-frame="pending"]')?.textContent).toContain('Edited since')
     calls.decideRunFrames.mockRejectedValueOnce(
       new ApiError(409, JSON.stringify({ conflicts: [{ frameId: 'Hero', name: 'Hero' }] })),
     )

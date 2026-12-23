@@ -224,16 +224,13 @@ describe('a review', () => {
     expect(calls.decideRunFrames).toHaveBeenLastCalledWith('run_1', { decision: 'keep', frameId: 'Hero', force: false })
     expect(container.querySelectorAll('[data-run-frame="kept"]')).toHaveLength(1)
     expect(labelled('Keep Hero')).toBeUndefined()
-    /* one left: the foot decides on it, not on them all */
+    /* one left: the foot names it, and is all that decides on it */
     expect(container.querySelector('[data-run-keep]')!.textContent).toBe('Keep')
     expect(container.querySelector('[data-run-keep-all]')).toBeNull()
+    expect(container.querySelector('[data-frame-decides]')).toBeNull()
 
-    await press(labelled('Revert Pricing'))
-    expect(calls.decideRunFrames).toHaveBeenLastCalledWith('run_1', {
-      decision: 'revert',
-      frameId: 'Pricing',
-      force: false,
-    })
+    await press(labelled('Discard Pricing'))
+    expect(calls.decideRunFrames).toHaveBeenLastCalledWith('run_1', { decision: 'revert', force: false })
   })
 
   it('decides on all of them at once', async () => {
@@ -255,9 +252,11 @@ describe('a review', () => {
 
   it('asks before it throws away edits made since', async () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
-    calls.decideRunFrames.mockRejectedValueOnce(
-      new ApiError(409, JSON.stringify({ conflicts: [{ frameId: 'Hero', name: 'Hero' }] })),
-    )
+    /* somebody edits Hero once the page is open */
+    calls.decideRunFrames.mockImplementationOnce(() => {
+      calls.getRunFrames.mockResolvedValue({ run: left, frames: [frame('Hero', { editedSince: true }), both[1]] })
+      return Promise.reject(new ApiError(409, JSON.stringify({ conflicts: [{ frameId: 'Hero', name: 'Hero' }] })))
+    })
     calls.decideRunFrames.mockResolvedValueOnce({ run: left, frames: both, restored: [], deleted: [] })
     await showRun(left)
     await press(labelled('Revert Hero'))
