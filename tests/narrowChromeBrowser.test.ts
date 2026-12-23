@@ -34,7 +34,7 @@ describe.skipIf(!findBrowserPath())('the canvas chrome at its narrowest, in pt-B
   it("keeps the plan card's actions inside the card at 260px", async () => {
     await open()
     await page.waitForFunction(() =>
-      [...document.querySelectorAll('#panel button')].some((b) => b.textContent === 'Cancelar'),
+      [...document.querySelectorAll('#panel button')].some((b) => b.textContent === 'Mudar'),
     )
     expect(await escaped('[data-ask-plan]')).toEqual([])
   })
