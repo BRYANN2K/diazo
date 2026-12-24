@@ -39,7 +39,7 @@ Never describe a security problem in a pull request. See [Security](#security).
 
 ## Issue or spec
 
-**An issue is enough for most work**: a bug fix, a test, a refactor, a document, a screen that follows the design rules, or one step of a plan that is already written down. The new design (from #58 on) and the agent runs (from #72 on) were built without a spec. When the work changes how something behaves for good, the same pull request updates the document that describes it, such as [docs/runs.md](docs/runs.md) or [docs/design/abyss.md](docs/design/abyss.md).
+**An issue is enough for most work**: a bug fix, a test, a refactor, a document, a screen that follows the design rules, or one step of a plan that is already written down. The Abyss design (from #58 on) and the agent runs (from #72 on) were built without a spec. When the work changes how something behaves for good, the same pull request updates the document that describes it, such as [docs/runs.md](docs/runs.md) or [docs/design/interface.md](docs/design/interface.md).
 
 **Write a spec first**, in `.workflow/changes/<id>/`, in one of these cases:
 
