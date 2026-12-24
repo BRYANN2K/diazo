@@ -32,7 +32,7 @@ Before a commit: `bun run typecheck && bun run lint` and the tests you touched, 
 ## Workflow: Stip
 
 - Work is planned in Linear (team `DIA`, project `diazo/dev`), and an issue's state lives there. [docs/ROADMAP.md](docs/ROADMAP.md) is the public summary. GitHub issues are off: someone outside the team opens a draft pull request that states the problem and the outcome ([CONTRIBUTING.md](CONTRIBUTING.md)).
-- **An issue is enough** for a fix, a test, a refactor, a document, a screen that follows the design rules, or one step of a plan already written down. The same pull request updates the standing doc it changes (`docs/runs.md`, `docs/design/abyss.md`).
+- **An issue is enough** for a fix, a test, a refactor, a document, a screen that follows the design rules, or one step of a plan already written down. The same pull request updates the standing doc it changes (`docs/runs.md`, `docs/design/interface.md`).
 - **A spec comes first** when the feature is new and nothing says how it must behave, when it brings in a language, a service or a dependency the project will rely on, or when the issue asks for one. The reasons are in [ADR 0016](docs/adr/0016-plan-in-linear-and-write-specs-when-needed.md).
 - With a spec: `stip-explore`, then `stip-validate`, before `stip-apply`. It lives in `.workflow/changes/<id>/`: proposal.md, spec.md (`- AC-n` criteria), tasks.md, evidence.md, state.json.
 - `stip-check` marks each AC-n passed, failed or unverified, with the evidence location. Merged is not verified.
@@ -52,6 +52,7 @@ Before a commit: `bun run typecheck && bun run lint` and the tests you touched, 
 
 - Code, commits and technical docs in English. Short sentences, one idea each.
 - TypeScript 5.9 strict, React 19, Express 4, drizzle on Postgres 16, Tauri 2 (Rust) for the desktop shell, Bun as package manager and script runner, Node and `tsx` as the server runtime.
+- The interface is being rebuilt, lot by lot. Read [docs/design/interface.md](docs/design/interface.md) before you touch a screen; one that is not rebuilt yet still follows [docs/design/abyss.md](docs/design/abyss.md).
 - Screens compose `src/components/ui`; type sizes, radii, weights and colours come from the named tokens in `docs/DESIGN.md` (ESLint enforces it).
 - `process.env` is read only in `server/env.ts`.
 - A new fork feature gets a line in [docs/FEATURES.md](docs/FEATURES.md) and, if user-visible, in the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md).
