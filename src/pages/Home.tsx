@@ -406,6 +406,7 @@ export function Home() {
         )}
         <DashHeader
           variant="bare"
+          brand="mark"
           className="relative z-[2] flex-none flex-nowrap bg-paper md:h-[76px] md:pl-4 md:pr-6"
         >
           <WorkspaceSwitcher

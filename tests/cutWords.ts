@@ -8,9 +8,10 @@ import type { Page } from 'puppeteer-core'
  * - A word is cut when a box that hides its overflow is smaller than it. The
  *   words of a placeholder and of a closed select count too.
  * - A name somebody typed may end in "…": `typed` holds every such text the
- *   test seeded, and a cut text that has one of them in it passes as long as
- *   the box draws the ellipsis (or clamps its lines). Everything else on the
- *   page is the interface's own.
+ *   test seeded, and those very letters may be cut as long as the box draws the
+ *   ellipsis (or clamps its lines). Everything else on the page is the
+ *   interface's own, a word beside the name in the same line or the same button
+ *   included: it stays whole.
  * - What scrolls sideways on purpose is a row that hides its scrollbar and
  *   scrolls in no other direction (the tabs of a page on a phone, the editor's
  *   bar). A list that also moves sideways by accident is not one, so what
@@ -46,7 +47,39 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       const mark = ['data-slot', 'aria-label', 'role'].map((name) => marked.getAttribute(name)).find(Boolean)
       return mark ? `<${el.localName}> in ${mark}` : `<${el.localName} class="${el.className.toString().slice(0, 60)}">`
     }
-    const isTyped = (text: string) => names.some((name) => text.includes(name))
+    /** Where the typed names are in `text`, as [start, end) in order. */
+    const typedIn = (text: string) => {
+      const found: [number, number][] = []
+      for (const name of names)
+        for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length))
+          found.push([at, at + name.length])
+      return found.sort((a, b) => a[0] - b[0])
+    }
+    /** `text` in pieces, each all typed or all the interface's own. */
+    const piecesOf = (text: string, typed: [number, number][]) => {
+      const pieces: { start: number; end: number; typed: boolean }[] = []
+      let done = 0
+      for (const [start, end] of typed) {
+        if (start > done) pieces.push({ start: done, end: start, typed: false })
+        if (end > done) pieces.push({ start: Math.max(start, done), end, typed: true })
+        done = Math.max(done, end)
+      }
+      if (done < text.length) pieces.push({ start: done, end: text.length, typed: false })
+      return pieces
+    }
+    /** The typed parts of one text node: a long answer comes as a node for each
+     *  word, so the names are looked for in the whole line around it. */
+    const typedOf = (node: Node, el: Element) => {
+      const line = el.closest('[title], button, li, p') ?? el
+      const before = document.createRange()
+      before.setStart(line, 0)
+      before.setEnd(node, 0)
+      const from = before.toString().length
+      const { length } = node.textContent ?? ''
+      return typedIn(line.textContent ?? '')
+        .map(([start, end]): [number, number] => [Math.max(0, start - from), Math.min(length, end - from)])
+        .filter(([start, end]) => end > start)
+    }
     const isShown = (el: Element) =>
       el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest('[inert]')
     /* words for a screen reader alone sit in a box of one pixel */
@@ -139,12 +172,17 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       const el = node.parentElement
       if (!text || !el || el.closest('script, style, select, textarea, noscript')) continue
       if (!isShown(el) || isForReaders(el)) continue
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      const rect = range.getBoundingClientRect()
-      if (!rect.width) continue
-      const whole = el.closest('[title], button, li, p')?.textContent ?? text
-      check(`"${text.slice(0, 60)}"`, el, rect, el, isTyped(text) || isTyped(whole))
+      const all = node.textContent ?? ''
+      for (const piece of piecesOf(all, typedOf(node, el))) {
+        const own = all.slice(piece.start, piece.end)
+        if (!own.trim()) continue
+        const range = document.createRange()
+        /* not the spaces around a word: one before the cut name is no word */
+        range.setStart(node, piece.start + own.length - own.trimStart().length)
+        range.setEnd(node, piece.start + own.trimEnd().length)
+        const rect = range.getBoundingClientRect()
+        if (rect.width) check(`"${own.trim().slice(0, 60)}"`, el, rect, el, piece.typed)
+      }
     }
 
     for (const el of document.querySelectorAll(CONTROLS)) {
@@ -182,9 +220,14 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
     for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) {
       if (!isShown(el) || isForReaders(el)) continue
       const text = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.text : el.value ? '' : el.placeholder
-      if (!text || isTyped(text)) continue
+      if (!text) continue
+      /* a typed name at its end may be cut, so it is read up to our last word */
+      const last = piecesOf(text, typedIn(text))
+        .filter((piece) => !piece.typed && text.slice(piece.start, piece.end).trim())
+        .at(-1)
+      if (!last) continue
       const style = styleOf(el)
-      const over = widthOf(text, style) - roomIn(el, style)
+      const over = widthOf(text.slice(0, last.end).trimEnd(), style) - roomIn(el, style)
       if (over > SLACK_X) problems.add(`"${text}" is cut by ${Math.round(over)}px in its field, ${where(el)}`)
     }
     return [...problems]

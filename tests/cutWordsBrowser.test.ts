@@ -24,9 +24,10 @@ const PERSON = 'Wilhelmina Featherstonehaugh'
 const EMAIL = 'wilhelmina.featherstonehaugh@test.dev'
 const CANVAS = 'Quarterly marketing site for the northern region'
 const FRAME = 'Landing page with the long hero and two calls to action'
+const PHONE_FRAME = `${FRAME}, on a phone`
 const QUESTION = 'Make the landing page warmer and keep one call to action'
 const ANSWER = 'The landing page is warmer.'
-const TYPED = [PERSON, 'Wilhelmina', EMAIL, CANVAS, FRAME, QUESTION, ANSWER]
+const TYPED = [PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -43,7 +44,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     rig.stub.says((turn) => {
       if (isChatTurn(turn)) return { calls: [startDesign(QUESTION, [frameId])] }
       return turn.since.length === 0
-        ? { calls: [editFrame(frameId, `<h1>${FRAME}</h1>`, `<h1>Warmer</h1>`), createFrame(`${FRAME}, on a phone`)] }
+        ? { calls: [editFrame(frameId, `<h1>${FRAME}</h1>`, `<h1>Warmer</h1>`), createFrame(PHONE_FRAME)] }
         : { text: ANSWER }
     })
     await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')
@@ -158,6 +159,12 @@ describe.skipIf(!findBrowserPath())('what counts as a cut word', () => {
     ['a word that ends in an ellipsis', `<p style="width:40px;${ELLIPSIS}">Appearance settings</p>`],
     ['a word a box hides', '<p style="width:40px;overflow:hidden;white-space:nowrap">Appearance settings</p>'],
     ['a typed name with no ellipsis', '<p style="width:30px;overflow:hidden">Wilhelmina</p>'],
+    [
+      'a word of ours cut beside a typed name',
+      `<button style="display:block;width:150px;${ELLIPSIS}">Wilhelmina <span>Appearance settings</span></button>`,
+    ],
+    ['a word of ours cut after a typed name', `<p style="width:90px;${ELLIPSIS}">Wilhelmina, who can edit</p>`],
+    ['a word of ours cut before a typed name', `<p style="width:40px;${ELLIPSIS}">Everyone in Wilhelmina</p>`],
     ['a word out of its row', '<p style="width:40px;white-space:nowrap">Appearance settings</p>'],
     ['a button out of its row', '<div style="width:40px"><button style="width:90px">Save</button></div>'],
     ['two lines in a row made for one', '<p style="width:70px;height:18px">Appearance settings</p>'],
@@ -174,7 +181,12 @@ describe.skipIf(!findBrowserPath())('what counts as a cut word', () => {
 
   it.each([
     ['a word with room', '<p style="width:200px">Appearance settings</p>'],
-    ['a typed name that ends in an ellipsis', `<p style="width:40px;${ELLIPSIS}">Wilhelmina F.</p>`],
+    ['a typed name that ends in an ellipsis', `<p style="width:40px;${ELLIPSIS}">Wilhelmina</p>`],
+    ['a typed name cut after a word of ours', `<p style="width:110px;${ELLIPSIS}">Everyone in Wilhelmina</p>`],
+    [
+      'a typed name that comes as a node for each letter',
+      `<p style="width:40px;${ELLIPSIS}"><span>Wilhel</span><span>mina</span></p>`,
+    ],
     ['a list that scrolls down', '<div style="height:40px;overflow-y:auto"><p>One</p><p>Two</p><p>Three</p></div>'],
     [
       'a row that scrolls sideways on purpose',

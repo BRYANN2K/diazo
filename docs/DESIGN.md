@@ -44,13 +44,14 @@ black everywhere, and a colour means that somebody is there.
   there**: you and what waits for your answer, any agent, another person. Never a decoration, never the
   colour of a text. Words on them are `--on-mark` `#0b0b0c`. They cannot be seen on white by themselves, so a
   mark in one of them has a 1px edge in `--on-mark` (`RowMark`).
+- `--tag` `#0b0b0c` with `--on-tag` `#ffffff` - a black tag and its words, the same in both themes.
 - `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
   themes, under white figures (`--on-review`). Never the colour of a text.
 - `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
 - `--trace` `#0b0b0c` or `#ffffff`, with `--on-trace` for the words on it - **what is drawn over the frames**:
   what is picked, pointed at, moved, measured or drawn. It follows what is behind it, not the theme: see
-  [Marks over the frames](#marks-over-the-frames). `--tag` `#0b0b0c` with `--on-tag` `#ffffff` is black in both
-  themes: the name of what is under the pointer, and the size of what is picked.
+  [Marks over the frames](#marks-over-the-frames). The name of what is under the pointer and the size of what is
+  picked are on `--tag`, black in both themes.
 - `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - the points of a
   path and the links of a prototype, and nothing else. It keeps the blue from before until lots 3 and 8 draw
   them again.
@@ -172,7 +173,8 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the first opaque one from its parent up. A see-through one is passed, and a picture or a filter means that it
   cannot be known, so black. An element that covers its whole frame, or goes past it on its four sides, takes
   the colour for the page: that is where its line falls.
-- A line that crosses several frames (a magnet, a guide, the box one drags) takes the colour for the page.
+- A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
+  the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
 
 ## Motion
 
@@ -335,7 +337,8 @@ Each has a story.
   (the Diazo mark as the home button, with the rail's own controls as children), `DashSectionLabel
 density="rail"` (the group caption with its chevron) and `DashNavItem density="rail"` (the 31px
   row; `as="div"` for a static row such as an agent, `count` for a number, `trailing` for
-  anything else). `DashHeader variant="bare"` drops the fill and the rule on the rail pages.
+  anything else). `DashHeader variant="bare"` drops the fill and the rule on the rail pages, and
+  `brand="mark"` leaves the word out of the phone's brand row, for a header that needs the room (Home).
   Home, Libraries, Automations, Integrations, Community and Workspace mount `AppRail`, passing
   their own group of glyphs as children.
   `src/components/FramePreview.tsx` is the one frame-image-with-fallbacks (empty / failed, failure
