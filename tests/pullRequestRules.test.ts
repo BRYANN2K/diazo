@@ -282,7 +282,8 @@ describe('the GitHub check', () => {
 
   it.each([
     ['an image', '![The bar, in dark](https://example.com/a.png)'],
-    ['an image tag', '| Before | After |\n| --- | --- |\n| <img width="400"\nsrc="https://example.com/a.png"> | |'],
+    ['an image tag', '| Before | After |\n| --- | --- |\n| <img src="https://example.com/a.png"> | |'],
+    ['an image tag on two lines', '<img width="400"\nsrc="https://example.com/a.png">'],
     ['an address between < and >', '![x](<my picture.png>)'],
     ['a title after the address', '![x](a.png "The bar, in dark")'],
     ['parentheses in the address', '![x](bar_(dark).png)'],
@@ -291,6 +292,13 @@ describe('the GitHub check', () => {
     ['an image after an escaped backslash', '\\\\![x](a.png)'],
     ['an image tag, closed by />', "<img src='a.png' alt='1 > 0' />"],
     ['an image tag without quotes', '<img hidden src=a.png>'],
+    ['a title in parentheses', '![x](a.png (The bar))'],
+    ['an image that has a name', '![x][shot]\n\n[shot]: https://example.org/a.png'],
+    ['a name alone, in other letters and spaces', '![The  Bar][]\n\n[the bar]: <my picture.png> "The bar"'],
+    ['a name without its second brackets', '![shot]\n\n[other]: b.png\n[shot]:\n  a.png'],
+    ['an image under a hint', '<!-- hint -->\n![x](a.png)'],
+    ['an image after a line of HTML', '<details>\n<summary>Dark</summary>\n\n| ![x](a.png) |\n\n</details>'],
+    ['an image under a list item', '1. The bar:\n\n    ![x](a.png)'],
     ['a None: line', 'Nothing to see.\nNone: only the server changes.'],
     ['a None: line whose reason is code', 'None: `server/`'],
     ['an image in a folded block', '<details>\n\n![Dark](https://example.com/a.png)\n\n</details>'],
@@ -313,6 +321,19 @@ describe('the GitHub check', () => {
     ['an image tag with an empty source', `<img src=""> <img src=''> <img src=" "> <img src> <img src=>`],
     ['a source in another attribute', '<img data-src="a.png"> <img alt=\'x src="a.png"\'>'],
     ['an image tag that is not closed', '<img src="a.png"'],
+    ['an image cut by a blank line', '![x](url\n\n) ![x\n\ny](a.png) ![x](a.png "a\n\nb")'],
+    ['an image cut by a blank line in a quote', '> ![x](url\n>\n> )'],
+    ['an image tag cut by a blank line', '<img width="400"\n\nsrc="a.png">'],
+    ['an image tag cut by the end of a table row', '| a |\n| --- |\n| <img width="400"\nsrc="a.png"> |'],
+    ['a name without an address', '![x][shot] ![shot][] ![shot]\n\n[shot]:\n\n[other]: a.png'],
+    ['a name that is not the one defined', '![shot][other] ![x] [shot]\n\n[shot]: a.png'],
+    ['an address in a code block', '![shot]\n\n```\n[shot]: a.png\n```\n\n    [shot]: a.png'],
+    ['an address in a comment', '![shot]\n\n<!--\n[shot]: a.png\n-->'],
+    ['an address in the middle of a paragraph', '![shot]\nwords\n[shot]: a.png'],
+    ['an image on the line where a hint ends', '<!--\nhint\n-->![x](a.png)'],
+    ['an image in HTML, without a blank line', '<details>\n<summary>Dark</summary>\n| ![x](a.png) |\n</details>'],
+    ['an image under a tag alone on its line', '<br>\n![x](a.png)'],
+    ['an image in a block of indented code', 'Dark:\n\n    ![x](a.png)'],
     ['an image in a code block', '```md\n![x](https://example.com/a.png)\nNone: code\n```'],
     ['an image in inline code', 'Write `![x](https://example.com/a.png)` or `<img src="a.png">`.'],
     ['an image in a comment', 'Soon. <!-- ![x](https://example.com/a.png) -->'],
@@ -321,6 +342,13 @@ describe('the GitHub check', () => {
     expect(status).toBe(1)
     expect(output).toContain('"## Pictures" has no image')
     expect(namedParts(output)).toEqual(['Pictures'])
+  })
+
+  it('finds the address of a named image under another heading', () => {
+    const Pictures = '![Dark][shot]'
+    expect(check({ PR_BODY: describeWith({ Pictures }) }).status).toBe(1)
+    expect(check({ PR_BODY: `${describeWith({ Pictures })}\n[shot]: a.png\n` })).toEqual(passes)
+    expect(check({ PR_BODY: describeWith({ Pictures, Risk: 'None.\n\n[shot]: a.png' }) })).toEqual(passes)
   })
 
   it('does not take a heading in a code block or a comment for a part', () => {

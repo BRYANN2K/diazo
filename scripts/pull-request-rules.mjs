@@ -44,17 +44,38 @@ const FENCE_END_RE = /^[\s>]*(`{3,}|~{3,})\s*$/
 const PART_RE = /^ {0,3}##[ \t]+(\S.*)$/
 const ISSUE_LINE_RE = /^\s*fixes dia-(?:\d+|n)(?:,\s*dia-\d+)*\.?\s*$/i
 
-// An image GitHub shows is closed, has an address, and has no backslash before it:
-// ![description](address "title"), where the address can sit between < and >,
-const MARKDOWN_IMAGE_RE =
-  /(?<!(?:^|[^\\])\\)!\[(?:\\.|[^\\[\]]|\[[^[\]]*\])*\]\(\s*(?:<[^<>\n]*[^<>\s]>|(?!<)(?:\\.|[^\s()\\]|\([^\s()]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
-// or <img src="address">, among other attributes, whose quoted values are skipped.
+// The pieces of an image. An address can sit between < and >; the description can
+// hold one level of brackets, the address one level of parentheses.
+const NOT_ESCAPED = String.raw`(?<!(?:^|[^\\])\\)`
+const DESCRIPTION = String.raw`((?:\\.|[^\\[\]]|\[[^[\]]*\])*)`
+const NAME = String.raw`((?:\\.|[^\\[\]])*)`
+const ADDRESS = String.raw`(?:<[^<>\n]*[^<>\s]>|(?!<)(?:\\.|[^\s()\\]|\([^\s()]*\))+)`
+const TITLE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?`
+
+// ![description](address "title")
+const IMAGE_RE = new RegExp(String.raw`${NOT_ESCAPED}!\[${DESCRIPTION}\]\(\s*${ADDRESS}${TITLE}\s*\)`)
+// ![description][name], ![name][] or ![name], when a line of its own says [name]: address "title"
+const NAMED_IMAGE_RE = new RegExp(String.raw`${NOT_ESCAPED}!\[${DESCRIPTION}\](?:\[${NAME}\])?`, 'g')
+const DEFINITION_RE = new RegExp(String.raw`^[\s>]*\[${NAME}\]:\s*${ADDRESS}${TITLE}[ \t]*(?:\n|$)`)
+// <img src="address">, among other attributes, whose quoted values are skipped
 const IMAGE_TAG_RE =
   /(?<!(?:^|[^\\])\\)<img\s(?:[^<>"']|"[^"]*"|'[^']*')*?(?<=\s)src\s*=\s*(?:"\s*[^\s"][^"]*"|'\s*[^\s'][^']*'|[^\s"'<>]+)(?:[^<>"']|"[^"]*"|'[^']*')*>/i
 
+// These start a block without a blank line before them.
+const HEADING_RE = /^[\s>]*#{1,6}\s/
+const TABLE_ROW_RE = /^[\s>]*\|/
+// So do these tags. From them, or from any tag alone on the first line of a block,
+// GitHub reads HTML and not Markdown, to the next blank line.
+const HTML_RE = /^ {0,3}<\/?(?:details|summary|p|div|center|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6])\b/i
+const TAG_ALONE_RE = /^ {0,3}<\/?[a-z][^<>]*>\s*$/i
+// Four spaces after a blank line make a code block, but can also continue a list item.
+const INDENT_RE = /^(?: {4}|\t)/
+const LIST_ITEM_RE = /^[\s>]*(?:[-*+]|\d{1,9}[.)])\s/
+
 /**
  * What a reader sees of each line: `text` without the comments, and `markup`,
- * the same without the code, where a heading or an image counts.
+ * the same without the code, where a heading or an image counts. `isHtml` when
+ * the line starts in a comment: GitHub does not read Markdown after it.
  */
 function visibleLines(markdown) {
   let fence = ''
@@ -69,6 +90,7 @@ function visibleLines(markdown) {
     fence = (!inComment && FENCE_START_RE.exec(line)?.[1]) || ''
     if (fence) return { text: '', markup: '' }
 
+    const isHtml = inComment || /^ {0,3}<!--/.test(line)
     let text = ''
     let markup = ''
     let rest = line
@@ -90,7 +112,7 @@ function visibleLines(markdown) {
         rest = rest.slice(4)
       }
     }
-    return { text, markup }
+    return { text, markup, isHtml }
   })
 }
 
@@ -117,10 +139,52 @@ const saysSomething = (lines) =>
 /** "None:", then why, on the same line: one word at least. */
 const saysWhyNone = ({ text, markup }) => /^\s*None:/.test(markup) && /None:.*[\p{L}\p{N}]/u.test(text)
 
-function hasPictures(lines) {
-  const markup = lines.map((line) => line.markup).join('\n')
-  return MARKDOWN_IMAGE_RE.test(markup) || IMAGE_TAG_RE.test(markup) || lines.some(saysWhyNone)
+/** The blocks of a text, without its code: what a blank line cuts in two is no longer one image. */
+function readBlocks(lines) {
+  const blocks = []
+  const start = (markup, isHtml = false) => blocks.push({ markup, isHtml })
+  start('')
+  let hasList = false
+  let inCode = false
+  for (const { text, markup, isHtml } of lines) {
+    const block = blocks.at(-1)
+    const isFirst = block.markup === ''
+    hasList = !HEADING_RE.test(markup) && (hasList || LIST_ITEM_RE.test(text))
+    inCode = INDENT_RE.test(text) && !hasList && (isFirst || inCode)
+
+    if (/^[\s>]*$/.test(text)) start('')
+    else if (inCode) continue
+    else if (block.isHtml) block.markup += `${markup}\n`
+    else if (isHtml || TABLE_ROW_RE.test(markup)) {
+      start(markup, isHtml)
+      start('')
+    } else if (HTML_RE.test(markup) || (isFirst && TAG_ALONE_RE.test(markup))) start(`${markup}\n`, true)
+    else if (HEADING_RE.test(markup)) start(`${markup}\n`)
+    else block.markup += `${markup}\n`
+  }
+  return blocks
 }
+
+const sameName = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+
+/** The names that have an address, `[name]: address`, wherever the description defines them. */
+function definedNames(lines) {
+  const names = new Set()
+  for (const { markup, isHtml } of readBlocks(lines)) {
+    let rest = isHtml ? '' : markup
+    for (let found; (found = DEFINITION_RE.exec(rest)); rest = rest.slice(found[0].length))
+      names.add(sameName(found[1]))
+  }
+  return names
+}
+
+const hasImage = (lines, names) =>
+  readBlocks(lines).some(({ markup, isHtml }) => {
+    if (IMAGE_TAG_RE.test(markup)) return true
+    if (isHtml) return false
+    if (IMAGE_RE.test(markup)) return true
+    return [...markup.matchAll(NAMED_IMAGE_RE)].some(([, text, name]) => names.has(sameName(name || text)))
+  })
 
 /** The longest run of names that already follows PARTS: a name outside it is the one to move. */
 function inOrder(names) {
@@ -155,7 +219,11 @@ function descriptionProblems(markdown) {
     }
     const lines = name === names.at(-1) ? withoutEnding(found.get(name)) : found.get(name)
     if (!saysSomething(lines)) problems.push(`${heading} is empty, or holds only the hint of the template.`)
-    else if (name === 'Pictures' && !hasPictures(lines)) {
+    else if (
+      name === 'Pictures' &&
+      !lines.some(saysWhyNone) &&
+      !hasImage(lines, definedNames(visibleLines(markdown)))
+    ) {
       problems.push(`${heading} has no image, and no line that starts with "None:" and says why.`)
     }
     return problems
