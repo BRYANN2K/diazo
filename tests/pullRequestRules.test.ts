@@ -22,7 +22,8 @@ function run(command: string, args: string[], options: { cwd?: string; env?: Nod
   return { status, output: stdout + stderr }
 }
 
-describe('the pre-push hook', () => {
+/* up to eleven git commands in a test, each push with its hook: 5 s is short on a busy machine */
+describe('the pre-push hook', { timeout: 30_000 }, () => {
   let directory: string
   let repository: string
   let env: NodeJS.ProcessEnv
