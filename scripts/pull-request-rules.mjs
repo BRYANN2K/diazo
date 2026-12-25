@@ -42,8 +42,15 @@ const isAcceptedName = (name) => LONG_LIVED_BRANCHES.includes(name) || isRelease
 const FENCE_START_RE = /^(?:\s|>|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})/
 const FENCE_END_RE = /^[\s>]*(`{3,}|~{3,})\s*$/
 const PART_RE = /^ {0,3}##[ \t]+(\S.*)$/
-const IMAGE_RE = /!\[[^\n]*?\]\(\s*[^)\s]|<img\s[^>]*>/i
 const ISSUE_LINE_RE = /^\s*fixes dia-(?:\d+|n)(?:,\s*dia-\d+)*\.?\s*$/i
+
+// An image GitHub shows is closed, has an address, and has no backslash before it:
+// ![description](address "title"), where the address can sit between < and >,
+const MARKDOWN_IMAGE_RE =
+  /(?<!(?:^|[^\\])\\)!\[(?:\\.|[^\\[\]]|\[[^[\]]*\])*\]\(\s*(?:<[^<>\n]*[^<>\s]>|(?!<)(?:\\.|[^\s()\\]|\([^\s()]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
+// or <img src="address">, among other attributes, whose quoted values are skipped.
+const IMAGE_TAG_RE =
+  /(?<!(?:^|[^\\])\\)<img\s(?:[^<>"']|"[^"]*"|'[^']*')*?(?<=\s)src\s*=\s*(?:"\s*[^\s"][^"]*"|'\s*[^\s'][^']*'|[^\s"'<>]+)(?:[^<>"']|"[^"]*"|'[^']*')*>/i
 
 /**
  * What a reader sees of each line: `text` without the comments, and `markup`,
@@ -107,9 +114,13 @@ function withoutEnding(lines) {
 const saysSomething = (lines) =>
   lines.some(({ text }) => !ISSUE_LINE_RE.test(text) && /[\p{L}\p{N}]/u.test(text.replace(/^\s*\d+[.)]\s*$/, '')))
 
-const hasPictures = (lines) =>
-  IMAGE_RE.test(lines.map((line) => line.markup).join('\n')) ||
-  lines.some((line) => line.markup.trimStart().startsWith('None:'))
+/** "None:", then why, on the same line: one word at least. */
+const saysWhyNone = ({ text, markup }) => /^\s*None:/.test(markup) && /None:.*[\p{L}\p{N}]/u.test(text)
+
+function hasPictures(lines) {
+  const markup = lines.map((line) => line.markup).join('\n')
+  return MARKDOWN_IMAGE_RE.test(markup) || IMAGE_TAG_RE.test(markup) || lines.some(saysWhyNone)
+}
 
 /** The longest run of names that already follows PARTS: a name outside it is the one to move. */
 function inOrder(names) {

@@ -57,6 +57,7 @@ A spec is one folder: `proposal.md`, `spec.md` with numbered acceptance criteria
   - The topic is two to five words, in lowercase English, joined by hyphens. Digits are fine.
   - No name of a person, an agent or a tool. No script checks this one.
 - A pre-push hook refuses a new branch with a wrong name and gives the command that renames it. A branch that is already on the remote keeps its name: GitHub can close a pull request when its branch is renamed.
+- To undo a merged pull request, revert it on a branch named `fix/…`. The branch that GitHub's Revert button makes, `revert-…`, breaks the rule.
 - Open the pull request into `dev`. `dev` is merged into `staging`, which runs on a private test instance; `staging` is merged into `main`, which is what the installers and the `:main` image ship ([ADR 0006](docs/adr/0006-merge-through-dev-staging-and-main.md)).
 - Nobody pushes to `dev`, `staging` or `main` directly.
 - Do not move or rename source files while long branches are open on them.
@@ -108,7 +109,7 @@ Write the description yourself, in plain words. [The template](.github/pull_requ
 6. A folded `<details>` block for the criteria, the checker's verdict and the test runs. When the change has a spec, say which acceptance criteria the pull request covers and link the evidence.
 7. `Fixes DIA-n`, with the number of the issue, when there is one.
 
-A GitHub check, `rules`, reads the name of the branch on every pull request after #132. When the pull request goes into `dev` and is not a draft, it also reads the description: it is red when one of the five `##` parts is missing, empty or out of order, or when `Pictures` has neither an image nor a `None:` line. It runs again when you edit the description. The hook and the check share one script, `scripts/pull-request-rules.mjs`. A release pull request, or one from `dev` to `staging` or from `staging` to `main`, needs neither.
+A GitHub check, `rules`, reads the name of the branch on every pull request after #132. When the pull request goes into `dev` and is not a draft, it also reads the description: it is red when one of the five `##` parts is missing, empty or out of order, or when `Pictures` has neither an image nor a `None:` line that says why. It runs again when you edit the description. The hook and the check share one script, `scripts/pull-request-rules.mjs`. A release pull request, or one from `dev` to `staging` or from `staging` to `main`, needs neither.
 
 ## Security
 
