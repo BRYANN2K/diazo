@@ -51,6 +51,9 @@ async function openApp(page: Page, theme: 'light' | 'dark', api: 'waits' | 'refu
     })
   })
   await page.goto(new URL('/index.html', fixtureUrl('')).href)
+  /* Home comes after the session's answer: by then the app listens to the
+     address, and a change of page cannot be missed */
+  await page.waitForSelector('[data-slot=dash-main]')
 }
 
 /** Go to `path` in the open app: the first opaque colour behind the title found by `title`. */
