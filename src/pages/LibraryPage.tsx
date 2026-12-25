@@ -185,7 +185,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
     return (
       <DashLayout className={railLayout}>
         <AppRail active="libraries" />
-        <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <DashMain className="overflow-y-auto">
           <PageState
             title={t('library.notFound')}
             description={t('library.notFoundBody')}
@@ -203,7 +203,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
   return (
     <DashLayout className={railLayout}>
       <AppRail active="libraries" />
-      <DashMain className="flex min-h-0 flex-col overflow-y-auto [background:var(--ground)]">
+      <DashMain className="flex min-h-0 flex-col overflow-y-auto">
         <PageHeader
           title={detail?.name ?? ''}
           actions={

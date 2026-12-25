@@ -108,7 +108,7 @@ export function Admin() {
     return (
       <DashLayout className={railLayout}>
         <AppRail active={null} />
-        <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <DashMain className="overflow-y-auto">
           <PageState
             title={t('admin.notFound')}
             description={t('admin.notFoundBody')}
@@ -140,7 +140,7 @@ export function Admin() {
     <DashLayout className={railLayout}>
       <AppRail active={null} />
 
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('admin.admin')}
           meta={

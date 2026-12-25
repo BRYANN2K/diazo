@@ -38,7 +38,7 @@ export const SettingsLike: Story = {
     const [pane, setPane] = useState('General')
     return (
       <DashLayout className="min-h-[640px] md:grid-cols-1">
-        <DashMain className="[background:var(--ground)]">
+        <DashMain>
           <PageHeader title="Settings" />
           <PageBody width="settings">
             <PageTabs aria-label="Settings">
@@ -92,7 +92,7 @@ export const TabsNarrow: Story = {
 export const ListPage: Story = {
   render: () => (
     <DashLayout className="min-h-[420px] md:grid-cols-1">
-      <DashMain className="[background:var(--ground)]">
+      <DashMain>
         <PageHeader
           title="Automations"
           meta="2 running"
@@ -115,7 +115,7 @@ export const ListPage: Story = {
 export const States: Story = {
   render: () => (
     <div className="flex flex-col">
-      <div className="h-[420px] [background:var(--ground)]">
+      <div className="h-[420px]">
         <PageState
           title="Library not found"
           description="It may have been deleted, or the link may be wrong."
@@ -143,7 +143,7 @@ export const States: Story = {
 /** StillJelly: the calm mark of a page with nothing to show, at 40 and 56px. */
 export const Jelly: Story = {
   render: () => (
-    <div className="flex items-center gap-4 p-6 [background:var(--ground)]">
+    <div className="flex items-center gap-4 p-6">
       <StillJelly />
       <StillJelly size={56} />
     </div>

@@ -141,7 +141,7 @@ export function Automations() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="automations" canvases={canvases} />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('rail.automations')}
           actions={
