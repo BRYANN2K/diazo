@@ -76,14 +76,15 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
               layout="inline"
               focus="none"
               className={cn(
-                'gap-1 rounded-pill bg-ink px-1.5 font-label text-micro text-on-ink',
-                'data-[state=open]:bg-ink-2 animate-[chip-in_0.25s_ease]',
+                'group/live gap-1 rounded-pill bg-tag px-1.5 font-label text-micro text-on-tag',
+                'animate-[chip-in_0.25s_ease]',
               )}
               onPointerDown={(e) => e.stopPropagation()}
             >
-              <span className="size-1.5 rounded-full bg-on-ink" />
+              <span className="size-1.5 rounded-full bg-on-tag" />
               <span className="@max-[180px]/title:hidden">LIVE · {host}</span>
-              <ChevronDownIcon width={9} height={9} />
+              {/* open: the chevron turns, the chip stays black */}
+              <ChevronDownIcon width={9} height={9} className="group-aria-expanded/live:rotate-180" />
             </Pressable>
           </DropdownMenuTrigger>
         </Tooltip>

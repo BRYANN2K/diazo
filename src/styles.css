@@ -138,6 +138,9 @@
   --color-you: var(--you);
   --color-others: var(--others);
   --color-on-mark: var(--on-mark);
+  /* what is black in both themes: a tag, the size under what is picked */
+  --color-tag: var(--tag);
+  --color-on-tag: var(--on-tag);
   /* what is drawn over the frames, its labels, and the dot of a status */
   --color-overlay: var(--overlay);
   --color-overlay-tag: var(--overlay-tag);
@@ -398,6 +401,9 @@
   --keep-wash: rgba(0, 133, 74, 0.1);
   --idea-wash: rgba(43, 91, 255, 0.1);
   --on-overlay: #ffffff;
+  /* black in both themes, under white words: a tag, the size of what is picked */
+  --tag: #0b0b0c;
+  --on-tag: #ffffff;
   /* the agent's face while it works: deep water */
   --life-deep: #0c1a1d;
   --life-wash: rgba(16, 203, 255, 0.12);

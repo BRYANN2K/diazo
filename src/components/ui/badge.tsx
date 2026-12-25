@@ -36,7 +36,7 @@ const badgeVariants = cva(
         accent: 'bg-fill-2 text-ink',
         outline: 'bg-transparent text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]',
         /* the one highlighted option in a set ("Popular") */
-        brand: 'bg-ink font-label font-normal text-on-ink',
+        brand: 'bg-tag font-label font-normal text-on-tag',
         /* a confirmed state ("verified") */
         success: cn('bg-fill-2 text-ink before:bg-ink', dot),
       },

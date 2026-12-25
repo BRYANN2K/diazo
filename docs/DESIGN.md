@@ -43,6 +43,7 @@ black everywhere, and a colour means that somebody is there.
   there**: you and what waits for your answer, any agent, another person. Never a decoration, never the
   colour of a text. Words on them are `--on-mark` `#0b0b0c`. They cannot be seen on white by themselves, so a
   mark in one of them has a 1px edge in `--on-mark` (`RowMark`).
+- `--tag` `#0b0b0c` with `--on-tag` `#ffffff` - a black tag and its words, the same in both themes.
 - `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
   themes, under white figures (`--on-review`). Never the colour of a text.
 - `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
@@ -313,7 +314,8 @@ Each has a story.
   (the Diazo mark as the home button, with the rail's own controls as children), `DashSectionLabel
 density="rail"` (the group caption with its chevron) and `DashNavItem density="rail"` (the 31px
   row; `as="div"` for a static row such as an agent, `count` for a number, `trailing` for
-  anything else). `DashHeader variant="bare"` drops the fill and the rule on the rail pages.
+  anything else). `DashHeader variant="bare"` drops the fill and the rule on the rail pages, and
+  `brand="mark"` leaves the word out of the phone's brand row, for a header that needs the room (Home).
   Home, Libraries, Automations, Integrations, Community and Workspace mount `AppRail`, passing
   their own group of glyphs as children.
   `src/components/FramePreview.tsx` is the one frame-image-with-fallbacks (empty / failed, failure

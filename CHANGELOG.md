@@ -13,7 +13,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   for the title of a page, and nothing is bolder than medium. The smallest words, at 11px, are gone.
   Figures, sizes, times and shortcuts are in the same face as the rest. A new one, Share Tech Mono, is
   for code, secret keys and the tags on a colour, such as a name beside a cursor or a distance.
-- In Share on a phone, the field shows all of its hint, and "(you)" stays whole beside a long name.
+- In Share on a phone, the field shows all of its hint, and "(you)" stays whole beside a long name. On
+  Home the top line has room for its words, with the logo alone at its head. In Ask, "new" goes under
+  the name of a frame, where it was cut to a letter.
 - The app has its new colours: white, grey and black, with a dark theme to match. The main button is
   black, and white in the dark theme. Buttons, links, tabs, ticks and focus rings are no longer blue.
   A colour now means that somebody is there: yellow for you and for what waits for your answer, cyan
