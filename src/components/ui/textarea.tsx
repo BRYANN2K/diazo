@@ -9,12 +9,11 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default:
-          'rounded-control border border-line-soft bg-fill px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-action focus:ring-1 focus:ring-action',
+          'rounded-control border border-edge bg-paper px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-ink focus:ring-1 focus:ring-ink',
         /* the Input's field */
-        well: 'rounded-control border border-line-soft bg-fill px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-action focus:ring-1 focus:ring-action',
-        /* an HTML editor: the dark code well at the caption step, tabs two wide. Dark in
-           both themes, so its placeholder and its scroll bar take the dark tokens */
-        code: 'dark border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
+        well: 'rounded-control border border-edge bg-paper px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-ink focus:ring-1 focus:ring-ink',
+        /* an HTML editor: ink on the ground colour at the caption step, tabs two wide */
+        code: 'border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
         /* composers: the surrounding card is the field, this is just the text */
         bare: 'border-0 bg-transparent p-0',
         /* the home composer: the brief written at the display step */

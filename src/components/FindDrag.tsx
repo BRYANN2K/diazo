@@ -147,13 +147,13 @@ export function useFindDrag() {
           <div className="pointer-events-none absolute inset-0 z-40" style={{ left: origin.x, top: origin.y }}>
             <div
               data-find-drop-frame={hover.frame.id}
-              className="absolute bg-brand/5 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--brand)]"
+              className="absolute bg-overlay/5 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--overlay)]"
               style={{ left: 0, top: 0, width: hover.frame.width, height: hover.frame.height }}
             />
             {hover.drop && (
               <div
                 data-find-drop-line
-                className="absolute bg-brand"
+                className="absolute bg-overlay"
                 style={{
                   left: hover.drop.line.x,
                   top: hover.drop.line.y,

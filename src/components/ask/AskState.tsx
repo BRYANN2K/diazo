@@ -6,18 +6,7 @@ import { useClock } from '../../lib/clock'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
-
-/* cyan while the agent is at work, the caution and the action ink for what
-   waits on the person: the colours the run cards and the frame labels use */
-const TONE: Record<RunState, string> = {
-  queued: 'text-ink-3',
-  running: 'text-life-ink',
-  needs_input: 'text-caution-ink',
-  needs_review: 'text-action-ink',
-  done: 'text-ink-3',
-  failed: 'text-danger',
-  stopped: 'text-ink-3',
-}
+import { runTone } from '../../lib/runTone'
 
 const WORDS: Record<Exclude<RunState, 'needs_input'>, PlainMessageKey> = {
   queued: 'ask.stateQueued',
@@ -72,7 +61,12 @@ export function AskState({
   return (
     <span
       data-ask-state={state}
-      className={cn('min-w-0 truncate font-mono text-caption tabular-nums', TONE[state], className)}
+      className={cn(
+        'min-w-0 truncate font-mono text-caption tabular-nums',
+        state === 'running' ? 'text-ink' : 'text-ink-3',
+        runTone(state),
+        className,
+      )}
     >
       <span role="status">{words}</span>
       {run && state !== 'queued' && state !== 'needs_input' && <TimeSpent run={run} />}

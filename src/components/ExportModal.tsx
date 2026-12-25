@@ -120,7 +120,7 @@ export function ExportModal({
           </label>
         ))}
       </div>
-      <p className={cn('mt-2 px-0.5 text-caption', overPdfLimit ? 'text-accent-ink' : 'text-ink-faint')}>
+      <p className={cn('mt-2 px-0.5 text-caption', overPdfLimit ? 'text-danger' : 'text-ink-faint')}>
         {overPdfLimit
           ? `${t('panels.exportPdfMax', { count: MAX_PDF_FRAMES })} ${t('panels.exportUncheck', { count: extra })}`
           : t('panels.exportPdfHint')}

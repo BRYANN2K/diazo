@@ -589,7 +589,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       </ol>
       <CodeBlock text={device.userCode} />
       <p className={maWaiting}>
-        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-brand" /> {t('models.waitingApproval')}
+        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-ink" /> {t('models.waitingApproval')}
       </p>
       <div className={maActions}>
         <Button asChild variant="primary" className={rowBtn}>
@@ -607,7 +607,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       {/* Diazo holds the loopback port itself, so approving is the whole job —
           this row flips on its own. */}
       <p className={cn(maWaiting, 'mt-0')}>
-        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-brand" /> {t('models.waitingOtherTab')}
+        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-ink" /> {t('models.waitingOtherTab')}
       </p>
       <div className={maActions}>
         <Button asChild variant="ghost" className={rowBtn}>

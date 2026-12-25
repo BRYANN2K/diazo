@@ -779,7 +779,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               {layoutDrop.drop.reparent && (
                 <div
                   data-element-drop-target
-                  className="absolute bg-brand/10 [box-shadow:0_0_0_calc(1px/var(--zoom,1))_var(--brand)]"
+                  className="absolute bg-overlay/10 [box-shadow:0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                   style={{
                     left: layoutDrop.drop.container.x,
                     top: layoutDrop.drop.container.y,
@@ -790,7 +790,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               )}
               <div
                 data-element-drop-indicator
-                className="absolute bg-brand"
+                className="absolute bg-overlay"
                 style={{
                   left: layoutDrop.drop.line.x,
                   top: layoutDrop.drop.line.y,
@@ -807,7 +807,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               {preview.target && (
                 <div
                   data-drawing-drop-target={preview.target.id}
-                  className="absolute bg-brand/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--brand)]"
+                  className="absolute bg-overlay/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--overlay)]"
                   style={{
                     left: preview.target.x,
                     top: preview.target.y,

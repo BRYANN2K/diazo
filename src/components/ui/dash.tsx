@@ -20,7 +20,7 @@ function DashLayout({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="dash-layout"
-      className={cn('grid h-full grid-cols-1 bg-ground md:grid-cols-[236px_1fr]', className)}
+      className={cn('grid h-full grid-cols-1 bg-paper md:grid-cols-[236px_1fr]', className)}
       {...props}
     />
   )

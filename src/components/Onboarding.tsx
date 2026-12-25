@@ -197,7 +197,7 @@ function Step({ done, label, children }: { done: boolean; label: string; childre
   return (
     <div className="flex items-start gap-2.5">
       {/* one copy line tall, so the mark centres on the label's first line */}
-      <span className={cn('flex h-[1lh] w-3.5 flex-none items-center text-copy', done ? 'text-ok' : 'text-ink-3')}>
+      <span className={cn('flex h-[1lh] w-3.5 flex-none items-center text-copy', done ? 'text-ink' : 'text-ink-3')}>
         {done ? <CheckIcon size={14} /> : <CircleIcon size={12} />}
       </span>
       {/* the label's line box already leaves room under its text, so it sits

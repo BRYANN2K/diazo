@@ -12,54 +12,56 @@ measures are in [docs/design/interface.md](design/interface.md), and the lots ar
 [ROADMAP.md](ROADMAP.md#the-new-interface). This page describes the app as it is today. Each issue of
 a lot updates here the part it changes.
 
-Until a screen is rebuilt, it follows **Abyss** (December 2026): the rules, tokens, motion and the jellyfish
-are in [docs/design/abyss.md](design/abyss.md), the validated mockups in the Abyss canvas page
-"Refonte". The direction: the canvas is deep water, the chrome appears when needed,
-one blue action colour, cyan life for the agent only, dark first with a real light theme. Abyss
-replaced the "Cyanotype bench" of November 2026; the role names below stayed, their values changed.
+Until a screen is rebuilt, its places and its shapes follow **Abyss** (December 2026): the rules, motion
+and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
+November 2026.
 
-The first change of the new interface is in, everywhere: **every surface is opaque** (DIA-85). No glass,
-no blur, no gradient, no glow, no dots behind a canvas. The colours are still Abyss's until DIA-86.
+Two changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+no blur, no gradient, no glow and no dots behind a canvas; and **the colours are the new ones, light
+first** (DIA-86).
 
 ## Palette
 
 Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg-<role>`,
-`text-<role>`. Full table and rules: [abyss.md, Colour](design/abyss.md#colour).
+`text-<role>`. The table and its rules: [interface.md, Colour](design/interface.md#colour). White, grey and
+black everywhere, and a colour means that somebody is there.
 
-- `--ground` `#edf0f3` / `#07090e` - the canvas and the app backdrop (`bg-ground`; `--canvas` is
-  its alias).
-- `--paper` `#f6f8fa` / `#0c1017` - a page. `--surface` `#ffffff` / `#11151d` - islands, cards,
-  menus.
-- `--fill`, `--fill-2`, `--fill-3` (ink 4.5 / 7.5 / 11%, white 5 / 9 / 14% in dark) - the three
-  see-through fills: a field, track or key cap at rest; a button, a chip, a row under the pointer;
-  what is on. They lift by the same step on a page, on a panel and in a dialog.
-- `--line` (12% in both themes) - the 1px ring; `--line-soft` the quieter divider; `--line-solid`
-  `#e2e3e5` / `#2e3138` - the same line, opaque: the edge of a panel and of what floats.
-- `--ink` `#0c1420` / `#edf1f7`, `--ink-2` `#465264` / `#a8b2c1`, `--ink-3` `#5a6576` / `#8a95a8` -
-  text in descending emphasis, each at 4.5:1 or more; `--on-ink` is text on an ink fill.
-  `--ink-ghost` - placeholders, unit letters.
-- `--action` `#1f5af0` / `#2e64f5` (+ `--action-ink`, `--on-action`) - **the one action colour**:
-  Talk, Invite, Send review. White text goes on `--action`, never on `--signal`.
-- `--signal` `#2563eb` / `#4c82ff` (+ `--signal-wash`) - **people and selection**: selection, focus,
-  a person's presence, a checked menu row, an on chip.
-- `--life` `#087268` / `#5ee6d6` (+ `--life-ink` for text, `--life-wash`) - **the agent, and only the agent**:
-  presence, cursor, the ring of a frame being written, thinking and streaming, a card at work, the
-  jellyfish. `--agent`, `--agent-ink` and `--agent-wash` resolve to it. Never shown by colour alone
-  (a mark, a name or a word says it too).
-- `--fix`, `--keep`, `--idea` (+ washes) - the Review Ink marks. `--warn` - pending or risky, a
-  hovered frame (`--caution` resolves to it).
-- `--danger` (+ wash) - failure only, always icon + text. Delete is ink + confirm, not red.
-  `--ok` (+ wash) - connected, passed, done.
-- `--code` / `--code-ink` - the dark code well of `CodeBlock` and the HTML editors, both themes.
-- `--glass` `#fbfcfd` / `#10141d` and `--glass-strong` `#ffffff` / `#131822` - what the chrome is painted
-  with, both opaque; use the `glass`, `glass-panel` and `glass-strong` utilities, not the raw values. The
-  names are Abyss's and stay until DIA-18.
-- `tests/contrast.test.ts` reads `src/styles.css` and fails when a text role goes under 4.5:1 on the
-  ground, a page, a card, a panel, a menu or a dialog. `--ink-ghost` waits for DIA-86.
-- Aliases kept for older screens, all resolving to the roles: `--well` and `--paper-deep` → fill-2,
-  `--sub` → fill, `--ink-soft` → ink-2, `--ink-faint` → ink-3, `--brand` → signal, `--accent-ink` → danger,
-  `--success*` → ok, `--warning*` → caution. New code uses the role names.
-- The primary button is ink with `--on-ink` text (the inverse button), one per screen.
+- `--ground` `#f5f5f5` / `#111113` - the canvas around the frames, and a block of code (`--canvas` and
+  `--code` are its aliases).
+- `--paper` `#ffffff` / `#1a1a1c` - a page, a column, the bar, a menu, a dialog. `--surface`, `--glass` and
+  `--glass-strong` have the same value.
+- `--fill`, `--fill-2`, `--fill-3` (ink 4 / 8 / 12%; black 35%, white 7 / 12% in dark) - the three
+  see-through fills: at rest (a compact field, a key cap); what is on or chosen; under the pointer on what
+  already has fill 2. Words on fill 3, and on fill 2 over the ground, are ink: soft ink goes under 4.5:1
+  there.
+- `--line` `#e2e2e4` / `#2c2c30` - a 1px rule, the edge of a column, a menu or the bar. `--edge` `#c9c9cf` /
+  `#4a4a51` - the 1px ring of a field and of an outlined button.
+- `--ink` `#0b0b0c` / `#f4f4f5` - text, glyphs, the focus ring, the one main button of a view. `--ink-2`
+  `#66666b` / `#a4a4ab` - soft ink: a second line, a label, a placeholder. `--ink-3` and `--ink-ghost` are the
+  same. `--on-ink` `#ffffff` / `#0b0b0c` - words and marks on ink and on danger, never a white written by hand.
+- `--you` `#ffff2d`, `--life` `#10cbff` (`--agent`), `--others` `#f3c4d4`, the same in both themes - **who is
+  there**: you and what waits for your answer, any agent, another person. Never a decoration, never the
+  colour of a text. Words on them are `--on-mark` `#0b0b0c`. They cannot be seen on white by themselves, so a
+  mark in one of them has a 1px edge in `--on-mark` (`RowMark`).
+- `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
+  themes, under white figures (`--on-review`). Never the colour of a text.
+- `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
+- `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - **what is drawn
+  over the frames, and nothing else**: what is picked, moved or measured, the points of a path, a crop, the
+  links of a prototype. It keeps the blue from before until DIA-89 and lots 3 and 8 draw them again.
+- `--status-draft`, `--status-changes`, `--status-review`, `--status-approved`, `--status-done` - the dot of a
+  frame's status, until DIA-91 gives each one a shape. The name beside it is ink.
+- A run that waits for an answer is black words on yellow wherever its state is written, and a yellow
+  `RowMark` where only a mark fits. Finished work that waits for a look is ink on `--fill-2`
+  (`src/lib/runTone.ts`). A warning that waits for no answer is ink with its glyph, never yellow.
+- A link inside a sentence is ink, underlined.
+- `tests/contrast.test.ts` reads `src/styles.css` and holds the list of
+  [interface.md, Contrast](design/interface.md#contrast): it fails when a pair goes under 4.5:1 in either theme,
+  or a mark under 3:1.
+- Aliases kept until DIA-18: `--action`, `--signal`, `--brand`, `--ok`, `--success*`, `--life-ink`, `--agent-ink`,
+  `--caution*` and `--warning*` → ink; `--warn` → you; `--accent-ink` → danger; `--signal-wash` and `--ok-wash` →
+  fill-2; `--well` and `--paper-deep` → fill-2; `--sub` → fill; `--ink-soft` → ink-2; `--ink-faint` → ink-3. New
+  code uses the role names.
 
 ## Typography
 
@@ -120,7 +122,7 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   5 `shadow-modal` (dialogs, over `--scrim`, which does not blur). The last three float: the line plus one
   soft black shadow, `0 4px 14px` at 6%, `0 12px 32px` at 12%, `0 24px 64px` at 18% (`--drop-bar`,
   `--drop-menu`, `--drop-dialog`). Nothing else casts a shadow, and a shadow never has a colour.
-  Focus is a 2px signal outline offset 2px, or for a field a 2px ring in the action blue.
+  Focus is a 2px ink outline offset 2px, or for a field a 2px ink ring.
 - Surfaces, all opaque: `glass` for the bar, the islands and the cards above the bar, `glass-panel` for
   the side panels, `glass-strong` for menus, tips and popovers, and for a dialog with `shadow-modal`
   beside it. On a `glass` control the lifted fills are `over-fill-2` and `over-fill-3`, opaque too. ESLint
@@ -150,8 +152,8 @@ step.
   down, no overshoot (`animate-exit`). Stagger 30ms over the first eight items
   (`stagger-children`). Hover is colour only, 80ms in / 140ms out. Press scales to .97 over 160ms
   (`press`).
-- AI states are agent cyan (life): the status label rolls through steps beside a dot that
-  pulses, and folds to "Thought for 12s"; streamed words fade in (`word-in`); a frame being written has a
+- AI states have a cyan mark (life) beside ink words: the status label rolls through steps beside a
+  square that pulses, and folds to "Thought for 12s"; streamed words fade in (`word-in`); a frame being written has a
   still ring of one screen pixel.
 - Never animate zoom, pan, arrow nudges, undo/redo, typing or Tab selection.
 - Reduced motion: transforms become 120ms opacity fades; the pulse holds still. A
@@ -159,18 +161,19 @@ step.
 
 ## Theme
 
-- **Dark is the default** (Abyss is dark first): a browser with no stored preference starts in dark,
-  and only "system" follows the OS. `.dark` on `<html>` switches every token above. The shadcn semantic set
+- **Light is the default**: a browser where nobody chose a theme opens in light. A choice already made
+  is kept, and only "system" follows the OS. `.dark` on `<html>` switches every token above. The shadcn semantic set
   resolves through `--paper` / `--ink`, so `.dark` redefines only the primitives and shadows.
 - The preference (`light` / `dark` / `system`) lives in `localStorage` under `doop-theme`, per
   browser. `index.html` paints it before the bundle loads; `src/lib/theme.ts` owns it after that
-  (`initTheme()` in `main.tsx`, `useTheme()` in components). Controls: Settings -> Appearance and
+  (`initTheme()` in `main.tsx`, `useTheme()` in components), and `tests/theme.test.tsx` keeps the two in
+  step. Controls: Settings -> Appearance and
   the account menu.
-- `--ok`, `--caution`, `--danger` and their washes are the status colours; use them (`bg-ok-wash`,
-  `text-ok`) rather than literal greens. Text on an ink fill is `text-on-ink`, never `text-white`,
-  so it flips with the theme. Text on the blue action fill is `text-on-action`; white text on a
-  `--signal` fill fails contrast in dark, so blue fills with text use `bg-action`. `text-white` is
-  for dark overlays, which stay dark in both themes.
+- Words and marks on an ink or a danger fill are `text-on-ink`, never `text-white`, so they flip with the
+  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Figures on the three marks
+  of a review are `text-on-review`, and words over the frames' blue labels `text-on-overlay`. `text-white` is
+  for dark overlays, which stay dark in both themes, and for people's colours until DIA-90.
+- `Switch`, `Checkbox` and the dot of a live frame hold 3:1 on their fill in both themes, in the contrast test.
 
 ## Marks (Diazo)
 
@@ -180,23 +183,23 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
 `src/components/Logo.tsx`, never from an image.
 
 - **The mark ("02 Contact")**: an ink-outline D, the original, and offset bottom-right of it a
-  solid signal-blue D, the print, which knocks a gap out of the outline where they overlap. One
-  48-unit box. `Logo` is the colour mark (outline in the text colour, print in `--diazo-signal`,
-  `#3d74ff` in both themes); `DiazoMark` is the inline glyph, one colour by default (`tone="color"`
-  for the blue print, `color` for a pill). No tile, no container: the mark sits on the surface.
+  solid D, the print, which knocks a gap out of the outline where they overlap. One
+  48-unit box. `Logo` is the mark (outline in the text colour, print in `--diazo-signal`,
+  which is ink until the new logo of lot 5); `DiazoMark` is the inline glyph, one colour by default
+  (`tone="color"` takes the print's token, `color` is for a pill). No tile, no container: the mark sits on the surface.
 - **The wordmark**: "diazo", lowercase, Familjen Grotesk outlined into paths (no font loads), the
-  i's dot a small blue print D. `DiazoWordmark` alone, `Wordmark` the mark + word lockup (headers,
+  i's dot a small print D. `DiazoWordmark` alone, `Wordmark` the mark + word lockup (headers,
   the auth card). It reads as "Diazo" to assistive tech; prose writes "Diazo" capitalised.
 - **The reveal** (`DiazoMark animated`, the home greeting): the original draws its outline, then the
   print lands on it from the top left. Once, never looped; a plain fade under reduced motion.
 - **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes): its own face,
-  `DiazoAgentMark`, the two Ds smaller in the agent's life cyan (`--diazo-agent`: `#087268`,
-  `#5ee6d6` in dark) on a ringed surface disc. `working` animates it (an arc chases the ring, the original is
+  `DiazoAgentMark`, the two Ds, smaller and black, on a disc of the agent's cyan (`--diazo-agent`) with a thin
+  black ring, the same in both themes. `working` animates it (an arc chases the ring, the original is
   redrawn, the print pulses); at rest under reduced motion.
   In the presence pill the working agent is its jellyfish instead (`Avatar`).
-  `solid` is white Ds on a filled disc: `RoleMark` uses it in each role's crew colour. An outside
+  `solid` has no ring: `RoleMark` uses it with white Ds (`ink`) on each role's crew colour. An outside
   agent never wears it: a known brand gets its `BrandMark`, an unknown MCP client the mono mark.
-- **Colours**: the print is `--diazo-signal` (the signal blue), the agent `--diazo-agent` (life).
+- **Colours**: the print is `--diazo-signal` (ink), the agent `--diazo-agent` (life).
 - **The jellyfish** (`src/components/abyss/`): `AsciiJellyfish` is the agent's living signature, an
   ASCII field for the Sign in and Home heroes (`variant="hero"`) or one pulsing jelly of dots
   (`variant="mini"`); `JellyGlyph` is the agent's working indicator (18 / 20 / 24 / 28 / 32 / 44px).
@@ -229,8 +232,8 @@ Each has a story.
 - `Button` - a pill with a fill and no edge (`bg-fill-2`): `sm` 28px, `md` 32px, `lg` 36px for a
   page's header, `bar` 32px in a toolbar; `size="inline"` is a boxless text action at the caption
   step (`bare` in a selection bar, `link` in a card or callout) and `size="auto"` grows with its
-  lines, on `rounded-control`. One ink `primary` per screen; `variant="action"` is the blue fill
-  with `--on-action` text, the one action of a screen such as Sign in or Connect; `clear` the quiet
+  lines, on `rounded-control`. One ink `primary` per screen; `variant="action"` is the same
+  ink fill, the one action of a screen such as Sign in or Connect; `clear` the quiet
   button beside a hero or a page title (Import, a second action), opaque with a line; `glass` the
   same with the bar's shadow, for a button that floats over a picture, a frame or running text;
   `IconButton` - a glyph on a disc (sm 24px / md 30px / lg 32px, `shape="square"` in a field or a
@@ -244,10 +247,10 @@ Each has a story.
   (`ChipIcon`), faded until hovered, focused or `on`; `ToggleChip` - the chosen-one-of-many pills
   (`ToggleChipItem size="sm"` for the compact shelf filters).
 - `Input` / `Textarea` / `Field` / `Checkbox` / `Segmented` - form controls (a field is
-  `bg-fill` with a thin inner line, blue once focused;
-  `Textarea variant="code"` is the dark HTML editor, `hero` the borderless 22 / 36px composer
+  paper with a 1px `--edge` ring, 2px of ink once focused;
+  `Textarea variant="code"` is the HTML editor, ink on the ground colour, `hero` the borderless 22 / 36px composer
   line of Home, whose type `heroTextClass` repeats for the ghost suggestion over it); `Switch` - an on/off that applies at once
-  (brand track, `size` sm 26x16 / md 34x20); `Select` - one value from a short list
+  (ink track once on, with an `--on-ink` thumb; `size` sm 26x16 / md 34x20); `Select` - one value from a short list
   (`SelectTrigger` `size` sm 32px / md 36px / auto, `variant` ring, a ring control like `Input`, or
   quiet, the bare ink-2 label and chevron of a row's detail line, as Share sets its link access;
   `value=""` shows the
@@ -311,17 +314,17 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   refused value says what is expected.
 - `List` rows (`ListRow`, `ListItem`, `ListTitle`, `ListSummary`, `ListMeta`) carry the side panels'
   look themselves: no rule between them, a fill under the pointer, one line each. `CodeBlock` brings
-  its own dark tokens, edge and Copy button; `Checkbox` takes a click on its square with or without a
+  its own ground fill, edge and Copy button, ink on the ground colour in both themes; `Checkbox` takes a click on its square with or without a
   label. Add none of these from outside.
 - `Modal`, `Sheet`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Toast` - overlays.
   Every dialog speaks one language (abyss.md, Dialogs; Share is the reference, mockup 09):
   `glass-strong shadow-modal` over the `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 15px
   `ModalTitle` (its `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a
   price, never an eyebrow pill), 13px `ModalLede` and body in ink-2, the round × in the corner after
-  the content in focus order, and `ModalActions` right-aligned with at most one blue
+  the content in focus order, and `ModalActions` right-aligned with at most one
   `variant="action"` button; Cancel and Close stay ghost or ring. It enters 6px up from .98 over
-  280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the blue action, or
-  ink for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same surface on its
+  280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the ink action, also
+  for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same surface on its
   side's two corners; a plain width or height from its caller wins over its own. On a phone the
   actions share the foot, but one placed before a `ModalSpacer` keeps its size at the left. A
   `Toast` shows over an open sheet or dialog, and pressing it does not close them. What a phone's
@@ -348,11 +351,14 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
 - `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way
   everywhere. A run in a list is a 48px row on two lines: the agent on a 28px tile, the title over
   who asked and where, then the state over the time. The state is a mark and its word, never a mark
-  alone: cyan only while an agent works, amber only for a run that waits for an answer, red for a
-  failure. A run opens in the list's place, not in a dialog over it, and its commands stay at the
+  alone: cyan only while an agent works, yellow only for a run that waits for an answer, danger for a
+  failure. `RunMark` draws the mark and `runTone` gives the words their fill. A run opens in the list's place, not in a dialog over it, and its commands stay at the
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of mono meta, one
   action. Its time runs while an agent works, and any other age is told to the minute.
+- `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge,
+  `who` you (yellow, also what waits for your answer), agent (cyan) or others (pink). Always beside a name or
+  words.
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
   `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
   (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 15px title
@@ -368,7 +374,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
 - `Avatar` - the one presence face: a disc on a 2px surface collar, any px `size` (24 in the
   presence pill, 18 on a canvas card, 28-32 in menus and rows); a person is dark initials on a
   pastel of their colour, the same in both themes, an agent its brand mark on the surface (the
-  built-in Diazo Agent: its own ringed face filling the disc), `working` for an agent at work, a cyan ring (the
+  built-in Diazo Agent: its own ringed face filling the disc), `working` for an agent at work, a cyan ring edged in black (the
   Diazo Agent shows its jellyfish instead), `stacked`
   to overlap, `children` replaces the initials. `PresenceFace` in `PeerAvatars.tsx` is the same
   component under the canvas chrome's name. `AvatarStack` (the first `max` people plus a "+N"

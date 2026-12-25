@@ -25,7 +25,7 @@ function SelectionBar({ count, total, note, tone = 'default', actions, className
       className={cn('flex items-center justify-between gap-3 px-0.5 pb-[9px]', className)}
       {...props}
     >
-      <span className={cn('text-label font-medium', tone === 'error' ? 'text-accent-ink' : 'text-ink-soft')}>
+      <span className={cn('text-label font-medium', tone === 'error' ? 'text-danger' : 'text-ink-soft')}>
         {t('ui.selectedOf', { count, total })}
         {note}
       </span>

@@ -1,7 +1,7 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: being replaced since 2026-12-24 by [interface.md](interface.md), lot by lot. A screen that is rebuilt follows that page; the others follow this one until their turn. Rule 4 (no arrows), [Icons](#icons) and [Motion](#motion) hold for both. Glass, blur, gradients, glows and the dots behind a canvas left every screen with DIA-85: [Glass](#glass) says what its utilities draw now.
+Status: being replaced since 2026-12-24 by [interface.md](interface.md), lot by lot. A screen that is rebuilt follows that page; the others follow this one until their turn. Rule 4 (no arrows), [Icons](#icons) and [Motion](#motion) hold for both. Glass, blur, gradients, glows and the dots behind a canvas left every screen with DIA-85: [Glass](#glass) says what its utilities draw now. The colours and the dark default left every screen with DIA-86: rules 6 and 7 and [Colour](#colour) are history, and [interface.md, Colour](interface.md#colour) has the values.
 Last updated 2026-12-22 (DIA-25: the fills, glass, icons and details of the mockups; lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
 
 Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
@@ -25,6 +25,8 @@ These eight rules are Bryan's. They are not open to debate in a pull request; ch
 8. **Slow, organic motion.** Use `cubic-bezier(.23,1,.32,1)`. A press is `scale(.97)` over 160ms. The jellyfish draw at 30 fps at most, pause off screen or in a hidden tab, and hold a still frame under `prefers-reduced-motion`.
 
 ## Colour
+
+Superseded by [interface.md, Colour](interface.md#colour) since DIA-86. These are the values Abyss had. The role names stayed, and most of them changed value.
 
 Colours are role tokens, and each role has a dark value ("deep water", the default) and a light value ("clear water"). Write the Tailwind class of a role (`bg-surface`, `text-ink-3`), never a hex value. ESLint rejects hex colours in screens.
 

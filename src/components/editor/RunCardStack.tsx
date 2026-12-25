@@ -40,6 +40,8 @@ import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
+import { RowMark } from '../ui/row-mark'
+import { runTone } from '../../lib/runTone'
 
 /* The agents' runs, stacked 12px above the bar (Abyss rule 3): a 48px glass
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
@@ -203,17 +205,17 @@ function useCardTitle(run: Run, t: Translate): string {
 
 const DOT = 'size-[9px] rounded-pill bg-current'
 
-/** A run's state when no agent is at work: its colour's tint under a dot (it
- *  waits on somebody) or a glyph (it is over). */
+/** A run's state when no agent is at work: a mark (it waits on somebody) or a
+ *  glyph (it is over), on a fill. */
 const TILES: Record<Exclude<RunState, 'running'>, { tint: string; mark: ReactNode }> = {
   queued: {
     tint: 'bg-fill',
     mark: <span className="size-2.5 rounded-pill shadow-[inset_0_0_0_1.5px_var(--ink-3)]" />,
   },
-  needs_input: { tint: 'bg-warn/14 text-warn', mark: <span className={DOT} /> },
-  needs_review: { tint: 'bg-signal/14 text-signal', mark: <span className={DOT} /> },
-  done: { tint: 'bg-keep/12 text-keep', mark: <CheckIcon className="size-4" /> },
-  failed: { tint: 'bg-danger/12 text-danger', mark: <AlertIcon className="size-4" /> },
+  needs_input: { tint: 'bg-fill', mark: <RowMark who="you" className="size-2.5" /> },
+  needs_review: { tint: 'bg-fill-2 text-ink', mark: <span className={DOT} /> },
+  done: { tint: 'bg-fill-2 text-ink', mark: <CheckIcon className="size-4" /> },
+  failed: { tint: 'bg-danger-wash text-danger', mark: <AlertIcon className="size-4" /> },
   stopped: { tint: 'bg-fill', mark: <span className="size-2 bg-ink-3" style={{ borderRadius: 2 }} /> },
 }
 
@@ -309,7 +311,7 @@ function QueuedCard({ canvasId, ...props }: CardProps & { canvasId: string }) {
 /** What a card's one action looks like: quiet, or on a fill when it is what
  *  the run waits for. */
 const QUIET = 'text-ink-2 hover:bg-fill-2 hover:text-ink'
-const WANTED = 'bg-fill-2 text-action-ink hover:bg-fill-3 hover:text-action-ink'
+const WANTED = 'bg-fill-2 text-ink hover:bg-fill-3 '
 
 /** One card, whatever its state. */
 export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen }: CardProps) {
@@ -392,7 +394,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
               className="flex h-[1lh] flex-wrap overflow-hidden font-mono text-caption text-ink-3 tabular-nums"
               title={time ? `${words} · ${time}` : words}
             >
-              <span className="max-w-full truncate">
+              <span className={cn('max-w-full truncate', state === 'needs_input' && runTone(state))}>
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
                 {words}
               </span>

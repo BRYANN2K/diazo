@@ -195,7 +195,7 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
 
   return (
     <SettingsCard
-      className={cn(dragging && 'rounded-card shadow-[0_0_0_2px_var(--signal)]')}
+      className={cn(dragging && 'rounded-card shadow-[0_0_0_2px_var(--ink)]')}
       /* font files dropped anywhere on the card upload like picked ones */
       onDragOver={(event) => {
         if (busy || !hasFiles(event)) return

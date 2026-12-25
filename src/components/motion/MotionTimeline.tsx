@@ -411,7 +411,7 @@ function Lanes({
           {keys.length > 1 && (
             <span
               aria-hidden
-              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-signal opacity-50"
+              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink opacity-50"
               style={{ left: pct(keys[0] ?? 0), width: pct((keys[keys.length - 1] ?? 0) - (keys[0] ?? 0)) }}
             />
           )}
@@ -426,7 +426,7 @@ function Lanes({
               onClick={() => onPickKey(k)}
               className={cn(
                 'absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-none p-0',
-                Math.abs(k - time) < 0.001 ? 'bg-signal' : 'bg-surface shadow-[inset_0_0_0_1.5px_var(--signal)]',
+                Math.abs(k - time) < 0.001 ? 'bg-ink' : 'bg-surface shadow-[inset_0_0_0_1.5px_var(--ink)]',
               )}
               style={{ left: pct(k) }}
             />
@@ -462,7 +462,7 @@ function Lanes({
               <span
                 key={k.id}
                 aria-hidden
-                className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-none bg-signal"
+                className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-none bg-ink"
                 style={{ left: pct(k.t) }}
               />
             ))}
@@ -485,7 +485,7 @@ function Lanes({
       })}
       <span
         aria-hidden
-        className="pointer-events-none absolute top-0 bottom-0 z-[3] w-px bg-signal before:absolute before:top-0 before:-left-[5px] before:h-[13px] before:w-[11px] before:rounded-b-tag before:bg-signal before:content-['']"
+        className="pointer-events-none absolute top-0 bottom-0 z-[3] w-px bg-ink before:absolute before:top-0 before:-left-[5px] before:h-[13px] before:w-[11px] before:rounded-b-tag before:bg-ink before:content-['']"
         style={{ left: `calc(${LABEL_W}px + (100% - ${LABEL_W}px) * ${time / comp.duration})` }}
       />
     </div>

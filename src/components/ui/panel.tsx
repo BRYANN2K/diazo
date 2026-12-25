@@ -217,7 +217,7 @@ const PanelTab = React.forwardRef<
       ref={ref}
       data-slot="panel-tab"
       className={cn(
-        'relative z-[1] inline-flex h-[26px] items-center gap-1.25 whitespace-nowrap rounded-[7px] px-2.25 text-label text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal data-[state=active]:font-medium data-[state=active]:text-ink',
+        'relative z-[1] inline-flex h-[26px] items-center gap-1.25 whitespace-nowrap rounded-[7px] px-2.25 text-label text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=active]:font-medium data-[state=active]:text-ink',
         className,
       )}
       {...props}
@@ -248,7 +248,7 @@ const PanelIconTab = React.forwardRef<
         data-slot="panel-icon-tab"
         data-compact={compact ? '' : undefined}
         className={cn(
-          'group relative z-[1] inline-flex h-[26px] shrink-0 items-center rounded-[7px] px-2.25 font-sans text-label font-normal normal-case text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal data-[state=active]:font-medium data-[state=active]:text-ink',
+          'group relative z-[1] inline-flex h-[26px] shrink-0 items-center rounded-[7px] px-2.25 font-sans text-label font-normal normal-case text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=active]:font-medium data-[state=active]:text-ink',
           className,
         )}
         {...props}

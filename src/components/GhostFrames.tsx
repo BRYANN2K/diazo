@@ -5,7 +5,7 @@ import { usePageCanvas } from '../lib/pages'
 import { cardsWaiting } from '../lib/runs'
 import { useStore } from '../lib/store'
 import { DraftingEdge, DraftSketch, LABELLED_NAME, RunLabel } from './FrameRunLabel'
-import { Dot } from './ui/dot'
+import { RowMark } from './ui/row-mark'
 
 /* the size and the gap a frame gets when its agent gives none (store.createFrame) */
 const WIDTH = 640
@@ -61,7 +61,7 @@ export function GhostFrames() {
               transform: 'scale(calc(1 / var(--zoom, 1))) translateY(-6px)',
             }}
           >
-            <Dot size="sm" className="bg-life" />
+            <RowMark who="agent" />
             <span className={LABELLED_NAME}>{agent.name}</span>
             <RunLabel note={drafting(agent.name, run)} />
           </div>

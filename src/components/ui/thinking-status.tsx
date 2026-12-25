@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils'
 const STEP_MS = 2400
 
 /**
- * 01 Foundations · ThinkingStatus: the agent's live status line, always in
- * the agent's cyan. A pulsing dot and a label that rolls up through the agent's
+ * 01 Foundations · ThinkingStatus: the agent's live status line, in ink beside
+ * the agent's square. A pulsing square and a label that rolls up through the agent's
  * human-readable steps; `done` folds it into a quiet line ("Thought for 12s").
  * Under reduced motion the label still changes, but without the roll or the
  * pulse.
@@ -43,8 +43,10 @@ function ThinkingStatus({
       <span
         aria-hidden
         className={cn(
-          'size-2 flex-none rounded-full',
-          done ? 'bg-ink-3' : 'bg-agent animate-[agent-pulse_1.6s_ease-in-out_infinite]',
+          'size-2 flex-none',
+          done
+            ? 'rounded-full bg-ink-3'
+            : 'border border-on-mark bg-life animate-[agent-pulse_1.6s_ease-in-out_infinite]',
         )}
       />
       {done ? (
@@ -53,7 +55,7 @@ function ThinkingStatus({
         <span className="block h-5 min-w-0 overflow-hidden">
           <span
             key={label}
-            className="block truncate font-medium leading-5 text-agent-ink animate-[status-in_var(--dur-base)_var(--ease-out)_both]"
+            className="block truncate font-medium leading-5 text-ink animate-[status-in_var(--dur-base)_var(--ease-out)_both]"
           >
             {label}
           </span>

@@ -54,9 +54,7 @@ export function MetaLogo({ width = 16, className }: Pick<SVGProps<SVGSVGElement>
 export function ApprovalTile({ size = 24 }: { size?: number }) {
   return (
     <span
-      /* white on the green fill, like text on brand: success-ink nearly
-         matches the fill in dark mode */
-      className="inline-grid flex-none place-items-center rounded-row bg-success text-white"
+      className="inline-grid flex-none place-items-center rounded-row bg-ink text-on-ink"
       style={{ width: size, height: size }}
       aria-hidden
     >

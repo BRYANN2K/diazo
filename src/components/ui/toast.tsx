@@ -12,8 +12,8 @@ import { Button } from './button'
    phones; on a wider screen a page may move it with --float-right and
    --float-bottom (the canvas keeps it clear of its panels and zoom pill). */
 const TONE_DOT = {
-  ok: 'bg-ok',
-  agent: 'bg-agent',
+  ok: 'bg-ink',
+  agent: 'border border-on-mark bg-life',
   danger: 'bg-danger',
 } as const
 
@@ -128,7 +128,7 @@ function ToastSpinner({ className, ...props }: React.ComponentProps<'span'>) {
     <span
       data-slot="toast-spinner"
       aria-hidden
-      className={cn('size-3.5 shrink-0 animate-spin rounded-full border-2 border-agent/25 border-t-agent', className)}
+      className={cn('size-3.5 shrink-0 animate-spin rounded-full border-2 border-ink/25 border-t-ink', className)}
       {...props}
     />
   )

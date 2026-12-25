@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The app has its new colours: white, grey and black, with a dark theme to match. The main button is
+  black, and white in the dark theme. Buttons, links, tabs, ticks and focus rings are no longer blue.
+  A colour now means that somebody is there: yellow for you and for what waits for your answer, cyan
+  for an agent. Red is only for what failed or will be deleted. Code is on light grey in the light
+  theme, no longer in a dark box. What is drawn over your frames keeps its blue for now.
+- Diazo opens in light. If you had chosen a theme, it stays, and System still follows your computer.
+- The counts of a review beside a frame's name are white figures on the colour of their mark.
 - First step of the new interface: every bar, panel, menu, dialog and button is opaque. Nothing shows
   through or blurs what is behind it, and the gradients, the glows and the dots behind a canvas are
   gone. A thin line draws each edge, with a soft shadow under what floats. A frame has a line alone,

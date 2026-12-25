@@ -70,7 +70,7 @@ function Line({ line, dashed }: { line: MeasureLine; dashed?: boolean }) {
   return (
     <div
       data-measure-guide={dashed ? '' : undefined}
-      className="absolute border-danger"
+      className="absolute border-overlay"
       style={
         line.axis === 'x'
           ? { left: line.from, top: line.at, width: length, borderTopWidth: HAIRLINE, borderTopStyle: stroke }
@@ -85,7 +85,7 @@ function Label({ line, turned }: { line: MeasureLine; turned: number }) {
   return (
     <span
       data-measure-distance={line.axis}
-      className="absolute rounded-tag bg-danger px-1.5 py-0.5 text-label font-medium whitespace-nowrap text-white tabular-nums"
+      className="absolute rounded-tag bg-overlay-tag px-1.5 py-0.5 text-label font-medium whitespace-nowrap text-on-overlay tabular-nums"
       style={{
         left: line.axis === 'x' ? middle : line.at,
         top: line.axis === 'x' ? line.at : middle,

@@ -18,7 +18,7 @@ const iconButtonVariants = cva(
   [
     'inline-grid flex-none cursor-pointer place-items-center',
     'transition-[background-color,color,box-shadow,opacity,transform] duration-fast ease-out hover:duration-instant',
-    'active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal',
+    'active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink',
     'disabled:pointer-events-none disabled:opacity-45',
   ],
   {

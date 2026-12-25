@@ -374,7 +374,7 @@ export function HomeHero({
                 setSummoned(false)
                 setActiveIndex(-1)
               }}
-              className="relative block min-h-[28px] caret-signal md:min-h-[42px]"
+              className="relative block min-h-[28px] caret-ink md:min-h-[42px]"
             />
             <span id={`${id}-ghost`} className="sr-only">
               {t('home.ghostDescription', { text: ghost.full })}
@@ -454,7 +454,7 @@ export function HomeHero({
               aria-pressed={dictation.listening}
               on={dictation.listening}
               size="lg"
-              className={cn('ml-1', dictation.listening && 'text-signal data-[on]:text-signal')}
+              className={cn('ml-1', dictation.listening && 'text-ink data-[on]:text-ink')}
               disabled={busy}
               onClick={toggleDictation}
             >

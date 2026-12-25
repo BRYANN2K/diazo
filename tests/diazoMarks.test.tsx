@@ -100,9 +100,9 @@ it('gives the built-in agent its own face in the presence pill, and its jellyfis
   expect(idle!.querySelector('canvas')).toBeNull()
   expect(busy!.querySelector('[data-agent-face="working"] canvas')).not.toBeNull()
   expect(busy!.querySelector('svg[data-mark="diazo-agent"]')).toBeNull()
-  /* another agent wears a ring; the Diazo Agent's jellyfish says it already */
-  expect(busy!.className).not.toContain('var(--agent)')
-  expect(claude!.className).toContain('0_0_0_3.5px_var(--agent)')
+  /* another agent wears a ring of the agents' cyan, edged in black; the Diazo Agent's jellyfish says it already */
+  expect(busy!.className).not.toContain('var(--life)')
+  expect(claude!.className).toContain('0_0_0_3.5px_var(--life),0_0_0_4.5px_var(--on-mark)')
   expect(claude!.querySelector('svg[data-mark="diazo-agent"]')).toBeNull()
 })
 

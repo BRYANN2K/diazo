@@ -71,16 +71,14 @@
     U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Tailwind is the utility API for the design system. The role tokens in
-   :root and .dark (ground, paper, surface, well, line, ink, ink-2, ink-3,
-   signal, agent, ok, caution, danger) are the source of truth. Since Abyss
-   (2026-12, docs/design/abyss.md) they carry the Abyss palette: deep water
-   dark first, clear water light. Abyss adds life (the agent's cyan, which
-   --agent now resolves to), action (the one blue action fill), the Review
-   Ink marks (fix, keep, idea), warn, and the chrome's surfaces (glass). The older names
-   (paper-deep, sub, ink-soft, ink-faint, brand, accent-ink, success,
-   warning) stay as aliases of those roles, so every screen speaks the new
-   palette without being rewritten. */
+/* Tailwind is the utility API for the design system. The role tokens in :root
+   and .dark (ground, paper, fill, line, edge, ink, on-ink, you, life, others,
+   on-mark, fix, keep, idea, danger, overlay) are the source of truth: white,
+   grey and black, where a colour means that somebody is there
+   (docs/design/interface.md, Colour). The older names (signal, action, brand,
+   ok, warn, caution, agent, sub, ink-soft, ink-faint, accent-ink, success,
+   warning) stay as aliases of those roles until DIA-18, so every screen speaks
+   the new colours without being rewritten. */
 @theme inline {
   /* roles */
   --color-ground: var(--ground);
@@ -95,10 +93,20 @@
   --color-well: var(--well);
   --color-line: var(--line);
   --color-line-soft: var(--line-soft);
+  --color-edge: var(--edge);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-on-ink: var(--on-ink);
+  /* who is there: you, any agent (life, below), another person; the words and
+     the thin edges on the three */
+  --color-you: var(--you);
+  --color-others: var(--others);
+  --color-on-mark: var(--on-mark);
+  /* what is drawn over the frames, its labels, and the dot of a status */
+  --color-overlay: var(--overlay);
+  --color-overlay-tag: var(--overlay-tag);
+  --color-on-overlay: var(--on-overlay);
   --color-signal: var(--signal);
   --color-signal-wash: var(--signal-wash);
   --color-agent: var(--agent);
@@ -110,10 +118,9 @@
   --color-ok-wash: var(--ok-wash);
   --color-caution: var(--caution);
   --color-caution-ink: var(--caution-ink);
-  /* Abyss: life is the agent's cyan and nothing else; action the one blue
-     action fill (Talk, Invite, Send review); fix / keep / idea the Review
-     Ink marks; warn a pending or risky state; glass what the chrome is painted
-     with, opaque since DIA-85 */
+  /* life is the agent's cyan and nothing else; action the main button, in ink;
+     fix / keep / idea the Review Ink marks, on-review their figures; warn what
+     waits for an answer; glass what the chrome is painted with, opaque */
   --color-life: var(--life);
   --color-life-ink: var(--life-ink);
   --color-life-wash: var(--life-wash);
@@ -122,6 +129,7 @@
   --color-action: var(--action);
   --color-action-ink: var(--action-ink);
   --color-on-action: var(--on-action);
+  --color-on-review: var(--on-review);
   --color-fix: var(--fix);
   --color-fix-wash: var(--fix-wash);
   --color-keep: var(--keep);
@@ -154,7 +162,7 @@
      bar, pop (menus, notices) and modal (dialogs) float, so they add a shadow */
   --shadow-ring: var(--shadow-ring);
   --shadow-ring-hover: var(--shadow-ring-hover);
-  /* a field's inset hairline, and its blue ring while it is focused */
+  /* a field's 1px ring, and its ink ring while it is focused */
   --shadow-field: var(--shadow-field);
   --shadow-field-focus: var(--shadow-field-focus);
   --shadow-panel: var(--shadow-panel);
@@ -288,106 +296,77 @@
 
 :root {
   color-scheme: light;
-  /* Abyss, light ("clear water"): the same structure as the dark theme with
-     its contrasts recomputed. --ground is the canvas and the app backdrop,
-     --paper a page, --surface an island or card. Every text role holds 4.5:1
-     on paper, surface and ground. */
-  --ground: #edf0f3;
-  --paper: #f6f8fa;
-  --surface: #ffffff;
-  /* The three fills. They are see-through, so a control is lifted by the same
-     step on a page, on glass and in a dialog; an opaque fill is right on one
-     of them and a dark hole on the others.
-       --fill    at rest: a field, a track, a box, a key cap
-       --fill-2  a button, a chip, a row under the pointer or chosen
-       --fill-3  what is on: the active tool or tab, a switch's track, a
-                 button under the pointer, a primary that cannot run yet
-     Text on --fill-3 is ink or ink-2: ink-3 drops under 4.5:1 there. */
-  --fill: rgba(12, 24, 40, 0.045);
-  --fill-2: rgba(12, 24, 40, 0.075);
-  --fill-3: rgba(12, 24, 40, 0.11);
-  /* a switch's thumb while it is off */
-  --thumb: #ffffff;
-  /* a person's initials: dark on the pastel of their colour, in both themes */
-  --on-face: #0a0d13;
-  --line: rgba(12, 24, 40, 0.12);
-  --line-soft: rgba(12, 24, 40, 0.08);
-  /* --line on a surface, opaque: the edge of what floats, the same over any page */
-  --line-solid: #e2e3e5;
-  --ink: #0c1420;
-  --ink-2: #465264;
-  /* tertiary text (captions, timestamps, a quiet action): 4.5:1 on
-     --ground, --paper and --surface, so 11px meta stays readable */
-  --ink-3: #5a6576;
+  /* The light theme, the default. The table is in docs/design/interface.md,
+     "Colour": white, grey and black, and a colour means that somebody is
+     there. The older names that resolve to these are in `:root, .dark` below. */
+  /* the canvas around the frames, a block of code */
+  --ground: #f5f5f5;
+  /* a page, a column, the bar, a menu, a dialog */
+  --paper: #ffffff;
+  /* The three fills, see-through:
+       --fill    at rest: a compact field, a key cap; a layer under the pointer
+       --fill-2  what is on or chosen, a button that is off; a row of a menu
+                 under the pointer
+       --fill-3  under the pointer, on what already has fill 2
+     Soft ink goes under 4.5:1 on fill 3, and on fill 2 over the ground: words
+     there are ink. */
+  --fill: rgba(11, 11, 12, 0.04);
+  --fill-2: rgba(11, 11, 12, 0.08);
+  --fill-3: rgba(11, 11, 12, 0.12);
+  /* fill 2 and fill 3 laid over paper, opaque (`over-fill-2`, `over-fill-3`) */
+  --over-fill-2: color-mix(in srgb, #0b0b0c 8%, var(--paper));
+  --over-fill-3: color-mix(in srgb, #0b0b0c 12%, var(--paper));
+  /* a 1px rule, the edge of a column, a menu or the bar */
+  --line: #e2e2e4;
+  /* the 1px ring of a field and of an outlined button */
+  --edge: #c9c9cf;
+  --ink: #0b0b0c;
+  --ink-2: #66666b;
+  /* words and marks on ink and on danger */
   --on-ink: #ffffff;
-  /* Signal blue = people, selection and focus. Life cyan = the agent and
-     nothing else (--agent resolves to it). Never swap them, and never show
-     an agent by colour alone. */
-  --signal: #2563eb;
-  --signal-wash: rgba(37, 99, 235, 0.12);
-  --life: #087268;
-  /* darker than life itself: a count on the active tab still holds 4.5:1 */
-  --life-ink: #07665d;
-  --life-wash: rgba(8, 114, 104, 0.1);
+  /* Danger only for a failure or a button that deletes, always with words */
+  --danger: #b4232c;
+  --danger-wash: rgba(180, 35, 44, 0.1);
+  --scrim: rgba(11, 11, 12, 0.28);
+  /* the canvas steps back under the Ask sheet, still live */
+  --veil: rgba(11, 11, 12, 0.12);
   /* the still water behind the jellyfish, opaque on any fill */
-  --life-tile: #ebf4f3;
-  /* the agent's face while it works: deep water in both themes */
+  --life-tile: #ecfaff;
+  /* What is drawn over the frames: what is picked, moved or measured, the
+     points of a path, the links of a prototype. Blue, not ink: ink is white in
+     the dark theme and most frames are white. DIA-89 and lots 3 and 8 draw it
+     again. `--overlay-tag` is the fill of its labels, under white words. */
+  --overlay: #2563eb;
+  --overlay-tag: #1f5af0;
+  /* the dot of a frame's status, until DIA-91 gives each one a shape */
+  --status-draft: #5a6576;
+  --status-changes: #d93a3f;
+  --status-review: #a86206;
+  --status-approved: #13865a;
+  --status-done: #2563eb;
+
+  /* The same in both themes from here on. */
+  /* Yellow is you, cyan any agent, pink another person. Never decoration,
+     never the colour of a text, and never on white by themselves: a mark in one
+     of them has a 1px edge in --on-mark, which is also the colour of its words. */
+  --you: #ffff2d;
+  --life: #10cbff;
+  --others: #f3c4d4;
+  --on-mark: #0b0b0c;
+  /* the three marks of a review, under white figures */
+  --fix: #e0084c;
+  --keep: #00854a;
+  --idea: #2b5bff;
+  --on-review: #ffffff;
+  --fix-wash: rgba(224, 8, 76, 0.1);
+  --keep-wash: rgba(0, 133, 74, 0.1);
+  --idea-wash: rgba(43, 91, 255, 0.1);
+  --on-overlay: #ffffff;
+  /* the agent's face while it works: deep water */
   --life-deep: #0c1a1d;
-  --agent: var(--life);
-  --agent-ink: var(--life-ink);
-  --agent-wash: var(--life-wash);
-  /* the one blue action fill (Talk, Invite, Send review), its text on the
-     page, and the text on the fill */
-  --action: #1f5af0;
-  --action-ink: #1a4fd6;
-  --on-action: #ffffff;
-  /* the action button under the pointer (`action-fill`) */
-  --action-hover: #1c54e4;
-  /* Review Ink: what to fix, what to keep, an idea */
-  --fix: #d93a3f;
-  --fix-wash: rgba(217, 58, 63, 0.1);
-  --keep: #13865a;
-  --keep-wash: rgba(19, 134, 90, 0.1);
-  --idea: #2563eb;
-  --idea-wash: rgba(37, 99, 235, 0.1);
-  /* a mark's numbered badge, the same in both themes: white text holds 4.5:1 */
-  --fix-solid: #d9363c;
-  --keep-solid: #0b7d52;
-  --idea-solid: #2b63e0;
-  --warn: #a86206;
-  /* Danger only for failure, always with an icon and text; ok for done.
-     Both darker than fix and keep so their text holds 4.5:1 on paper, and
-     on a translucent wash over the canvas grid. Caution (warn) only on
-     hover or a selected frame. */
-  --danger: #b3262d;
-  --danger-wash: rgba(179, 38, 45, 0.08);
-  --ok: #0b6646;
-  --ok-wash: rgba(11, 102, 70, 0.08);
-  --caution: var(--warn);
-  --caution-ink: #874e08;
-  /* aliases. The older fills were one opaque grey; they are now the step each
-     was used for: `sub` a box at rest, `well` and `paper-deep` a lifted one. */
-  --canvas: var(--ground);
-  --well: var(--fill-2);
-  --paper-deep: var(--fill-2);
-  --sub: var(--fill);
-  --ink-soft: var(--ink-2);
-  --ink-faint: var(--ink-3);
-  /* the quietest text: placeholders, unit letters inside fields */
-  --ink-ghost: #7d8796;
-  /* the code well (CodeBlock, the HTML editors): dark in both themes */
-  --code: #0a0d13;
-  --code-ink: #edf1f7;
-  --brand: var(--signal);
-  --accent-ink: var(--danger);
-  --success: var(--ok);
-  --success-ink: var(--ok);
-  --warning: var(--caution);
-  --warning-ink: var(--caution-ink);
-  /* Diazo's marks (Logo.tsx): the print's own blue, the same in both themes,
-     and the agent's cyan */
-  --diazo-signal: #3d74ff;
-  --diazo-agent: var(--agent);
+  --life-wash: rgba(16, 203, 255, 0.12);
+  /* a person's initials: dark on the pastel of their colour (DIA-90) */
+  --on-face: #0b0b0c;
   /* Type: Geist for everything the chrome says and its headings, Geist
      Mono for meta, shortcuts and the ASCII. 'Doop Keys' draws the key
      symbols after each face. */
@@ -411,38 +390,11 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
-  /* What the chrome is painted with: `glass` the bar, the islands and the side
-     panels, `glass-strong` the menus and the dialogs. Both are opaque; the
-     names are Abyss's and stay until DIA-18. */
-  --glass: #fbfcfd;
-  --glass-strong: #ffffff;
-  /* --fill-2 and --fill-3 laid over --glass, opaque (`over-fill-2`, `over-fill-3`) */
-  --over-fill-2: color-mix(in srgb, #0c1828 7.5%, var(--glass));
-  --over-fill-3: color-mix(in srgb, #0c1828 11%, var(--glass));
   /* The one soft shadow of what floats, in black: under a bar, a menu or a
      dialog (docs/design/interface.md, Shape, space and depth) */
   --drop-bar: 0 4px 14px rgba(0, 0, 0, 0.06);
   --drop-menu: 0 12px 32px rgba(0, 0, 0, 0.12);
   --drop-dialog: 0 24px 64px rgba(0, 0, 0, 0.18);
-  /* Depth. No borders on controls: a 1px ring draws the edge. A side panel, a
-     card and a row stop there; what floats adds its shadow. */
-  --shadow-ring: 0 0 0 1px var(--line);
-  --shadow-ring-hover: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
-  --shadow-field: inset 0 0 0 1px var(--line-soft);
-  --shadow-field-focus: inset 0 0 0 2px var(--action);
-  --shadow-panel: 0 0 0 1px var(--line-solid);
-  --shadow-bar: 0 0 0 1px var(--line-solid), var(--drop-bar);
-  --shadow-pop: 0 0 0 1px var(--line-solid), var(--drop-menu);
-  --shadow-modal: 0 0 0 1px var(--line-solid), var(--drop-dialog);
-  --scrim: rgba(12, 20, 32, 0.28);
-  /* the canvas steps back under the Ask sheet, still live */
-  --veil: rgba(12, 20, 32, 0.12);
-  --shadow-float: var(--shadow-bar);
-  --shadow-card: var(--shadow-ring);
-  --shadow-elevation-1: var(--shadow-ring);
-  --shadow-elevation-1-hover: var(--shadow-ring-hover);
-  --shadow-elevation-1-focus: var(--shadow-field-focus);
-  --shadow-elevation-2: var(--shadow-bar);
   /* Motion tokens (redoop-build-notes). Durations: instant (hover in), fast
      (hover out, press), base (most enters), slow (panels), slower (number
      roll, big moves). Springs are linear() curves sampled from a damped
@@ -546,39 +498,7 @@
   --duration-normal: var(--dur-base);
   --duration-slow: var(--dur-slow);
   --duration-slower: var(--dur-slower);
-  --background: var(--paper);
-  --foreground: var(--ink);
-  --card: var(--surface);
-  --card-foreground: var(--ink);
-  --popover: var(--surface);
-  --popover-foreground: var(--ink);
-  /* one ink primary: the strongest action on a screen is an ink fill */
-  --primary: var(--ink);
-  --primary-foreground: var(--on-ink);
-  --secondary: var(--fill-2);
-  --secondary-foreground: var(--ink);
-  --muted: var(--fill);
-  --muted-foreground: var(--ink-2);
-  --accent: var(--fill-2);
-  --accent-foreground: var(--ink);
-  --destructive: var(--danger);
-  --border: var(--line);
-  --input: var(--line);
-  --ring: var(--signal);
-  --chart-1: var(--signal);
-  --chart-2: var(--agent);
-  --chart-3: var(--ok);
-  --chart-4: var(--caution);
-  --chart-5: var(--ink-3);
   --radius: 0.625rem;
-  --sidebar: var(--paper);
-  --sidebar-foreground: var(--ink);
-  --sidebar-primary: var(--ink);
-  --sidebar-primary-foreground: var(--on-ink);
-  --sidebar-accent: var(--fill-2);
-  --sidebar-accent-foreground: var(--ink);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--signal);
 }
 
 /* Base layer: the resets and defaults every screen inherits. Everything that
@@ -724,78 +644,136 @@
 
 .dark {
   color-scheme: dark;
-  /* Abyss, dark ("deep water"), the default theme: near-black water, one
-     step of lift per layer so islands keep their edge, signal and life
-     bright enough for text. The aliases in :root resolve through these. */
-  --ground: #07090e;
-  --paper: #0c1017;
-  --surface: #11151d;
-  /* the three fills, then the rules: light laid over whatever is below */
-  --fill: rgba(255, 255, 255, 0.05);
-  --fill-2: rgba(255, 255, 255, 0.09);
-  --fill-3: rgba(255, 255, 255, 0.14);
-  --thumb: #c9d1dd;
-  --line: rgba(255, 255, 255, 0.12);
-  --line-soft: rgba(255, 255, 255, 0.07);
-  --line-solid: #2e3138;
-  --ink: #edf1f7;
-  --ink-2: #a8b2c1;
-  /* tertiary text at 4.5:1 up to --fill-2 on a page, a panel or a dialog */
-  --ink-3: #8a95a8;
-  --on-ink: #0a0d13;
-  --signal: #4c82ff;
-  --signal-wash: rgba(76, 130, 255, 0.18);
-  --life: #5ee6d6;
-  --life-ink: #5ee6d6;
-  --life-wash: rgba(94, 230, 214, 0.12);
-  --life-tile: #0c1a1d;
-  --action: #2e64f5;
-  --action-ink: #8cb0ff;
-  --on-action: #ffffff;
-  --action-hover: #2a5eec;
-  --fix: #ff6b6e;
-  --fix-wash: rgba(255, 107, 110, 0.14);
-  --keep: #3ddc97;
-  --keep-wash: rgba(61, 220, 151, 0.12);
-  --idea: #6ea8ff;
-  --idea-wash: rgba(110, 168, 255, 0.14);
-  --warn: #f5b65b;
-  --danger: var(--fix);
-  --danger-wash: var(--fix-wash);
-  --ok: var(--keep);
-  --ok-wash: var(--keep-wash);
-  --caution: var(--warn);
-  --caution-ink: var(--warn);
-  --ink-ghost: #6b7586;
-  --code: #05070b;
-  --code-ink: #edf1f7;
-  --glass: #10141d;
-  --glass-strong: #131822;
-  --over-fill-2: color-mix(in srgb, #ffffff 9%, var(--glass));
-  --over-fill-3: color-mix(in srgb, #ffffff 14%, var(--glass));
-  --shadow-ring: 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --shadow-ring-hover: 0 0 0 1px rgba(255, 255, 255, 0.16);
-  --scrim: rgba(2, 4, 8, 0.6);
-  --veil: rgba(5, 7, 11, 0.35);
-  /* restated so a `.dark` island inside a light page (a story, a preview)
-     resolves them against its own values, not the page's */
-  --agent: var(--life);
-  --agent-ink: var(--life-ink);
-  --agent-wash: var(--life-wash);
+  --ground: #111113;
+  --paper: #1a1a1c;
+  --fill: rgba(0, 0, 0, 0.35);
+  --fill-2: rgba(255, 255, 255, 0.07);
+  --fill-3: rgba(255, 255, 255, 0.12);
+  --over-fill-2: color-mix(in srgb, #ffffff 7%, var(--paper));
+  --over-fill-3: color-mix(in srgb, #ffffff 12%, var(--paper));
+  --line: #2c2c30;
+  --edge: #4a4a51;
+  --ink: #f4f4f5;
+  --ink-2: #a4a4ab;
+  --on-ink: #0b0b0c;
+  --danger: #ff8a8f;
+  --danger-wash: rgba(255, 138, 143, 0.1);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --veil: rgba(0, 0, 0, 0.35);
+  --life-tile: #19282e;
+  --overlay: #4c82ff;
+  --overlay-tag: #2e64f5;
+  --status-draft: #8a95a8;
+  --status-changes: #ff6b6e;
+  --status-review: #f5b65b;
+  --status-approved: #3ddc97;
+  --status-done: #4c82ff;
+}
+
+/* What resolves to the roles above. It is set on `.dark` too, so that a `.dark`
+   island inside a light page reads its own values and not the page's. */
+:root,
+.dark {
+  --canvas: var(--ground);
+  --surface: var(--paper);
+  /* What the chrome is painted with: `glass` the bar, the islands and the side
+     panels, `glass-strong` the menus and the dialogs. Both are paper; the
+     names are Abyss's and stay until DIA-18. */
+  --glass: var(--paper);
+  --glass-strong: var(--paper);
+  --line-soft: var(--line);
+  --line-solid: var(--line);
+  /* one soft ink: a second line, a label, a placeholder */
+  --ink-3: var(--ink-2);
+  --ink-ghost: var(--ink-2);
+  --ink-soft: var(--ink-2);
+  --ink-faint: var(--ink-2);
+  /* a switch's thumb while it is off */
+  --thumb: var(--ink-2);
   --well: var(--fill-2);
   --paper-deep: var(--fill-2);
   --sub: var(--fill);
-  --secondary: var(--fill-2);
-  --muted: var(--fill);
-  --accent: var(--fill-2);
-  --sidebar-accent: var(--fill-2);
-  --shadow-field: inset 0 0 0 1px var(--line-soft);
-  --shadow-field-focus: inset 0 0 0 2px var(--action);
+  /* the block of code (CodeBlock, the HTML editors) */
+  --code: var(--ground);
+  --code-ink: var(--ink);
+  /* These lost their colour: an action, a link, a focus ring, what is on or
+     done is ink, and a colour never carries the words. */
+  --action: var(--ink);
+  --action-ink: var(--ink);
+  --on-action: var(--on-ink);
+  /* the main button under the pointer (`action-fill`) */
+  --action-hover: var(--ink-2);
+  --signal: var(--ink);
+  --signal-wash: var(--fill-2);
+  --brand: var(--ink);
+  --ok: var(--ink);
+  --ok-wash: var(--fill-2);
+  --success: var(--ink);
+  --success-ink: var(--ink);
+  --life-ink: var(--ink);
+  --agent: var(--life);
+  --agent-ink: var(--ink);
+  --agent-wash: var(--life-wash);
+  /* what waits for an answer: a fill under --on-mark words, never a text */
+  --warn: var(--you);
+  /* a warning that waits for no answer: ink, with its glyph */
+  --caution: var(--ink);
+  --caution-ink: var(--ink);
+  --warning: var(--ink);
+  --warning-ink: var(--ink);
+  --accent-ink: var(--danger);
+  /* Diazo's marks (Logo.tsx), in ink until the new logo (lot 5) */
+  --diazo-signal: var(--ink);
+  --diazo-agent: var(--life);
+  /* Depth. No borders on controls: a 1px ring draws the edge. A side panel, a
+     card and a row stop there; what floats adds its shadow. */
+  --shadow-ring: 0 0 0 1px var(--line);
+  --shadow-ring-hover: 0 0 0 1px var(--edge);
+  --shadow-field: inset 0 0 0 1px var(--edge);
+  --shadow-field-focus: inset 0 0 0 2px var(--ink);
+  --shadow-panel: 0 0 0 1px var(--line);
+  --shadow-bar: 0 0 0 1px var(--line), var(--drop-bar);
+  --shadow-pop: 0 0 0 1px var(--line), var(--drop-menu);
+  --shadow-modal: 0 0 0 1px var(--line), var(--drop-dialog);
+  --shadow-float: var(--shadow-bar);
+  --shadow-card: var(--shadow-ring);
+  --shadow-elevation-1: var(--shadow-ring);
+  --shadow-elevation-1-hover: var(--shadow-ring-hover);
   --shadow-elevation-1-focus: var(--shadow-field-focus);
-  --shadow-panel: 0 0 0 1px var(--line-solid);
-  --shadow-bar: 0 0 0 1px var(--line-solid), var(--drop-bar);
-  --shadow-pop: 0 0 0 1px var(--line-solid), var(--drop-menu);
-  --shadow-modal: 0 0 0 1px var(--line-solid), var(--drop-dialog);
+  --shadow-elevation-2: var(--shadow-bar);
+  /* shadcn's names */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  /* one ink primary: the strongest action on a screen is an ink fill */
+  --primary: var(--ink);
+  --primary-foreground: var(--on-ink);
+  --secondary: var(--fill-2);
+  --secondary-foreground: var(--ink);
+  --muted: var(--fill);
+  --muted-foreground: var(--ink-2);
+  --accent: var(--fill-2);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--edge);
+  --ring: var(--ink);
+  --chart-1: var(--ink);
+  --chart-2: var(--life);
+  --chart-3: var(--keep);
+  --chart-4: var(--idea);
+  --chart-5: var(--ink-3);
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: var(--on-ink);
+  --sidebar-accent: var(--fill-2);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ink);
 }
 
 /* While a canvas panel's edge is dragged, the chrome positioned off its width
@@ -1254,8 +1232,8 @@ body[data-panel-resizing] * {
   }
 }
 
-/* The blue action button: Talk, Invite, Create, Send review. White text holds
-   4.5:1 on it at rest and under the pointer. */
+/* The main button of a view: Talk, Invite, Create, Send review. Ink, its words
+   in on-ink at rest and under the pointer. */
 @utility action-fill {
   background-color: var(--action);
   color: var(--on-action);
@@ -1308,7 +1286,7 @@ body[data-panel-resizing] * {
 
 /* ---- the Diazo marks (src/components/Logo.tsx) ----
    The reveal plays once (the home greeting): the original D draws its
-   outline, then the blue print lands on it from the top left and the gap it
+   outline, then the print lands on it from the top left and the gap it
    knocks out of the outline follows. The working agent: a short arc chases
    round the ring, the original D is redrawn over its faint self and the
    print pulses as the trace closes. Reduced motion: no movement, a fade for

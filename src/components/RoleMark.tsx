@@ -22,7 +22,11 @@ export function RoleMark({
       style={{ width: size, height: size, ...style }}
       aria-hidden
     >
-      <DiazoAgentMark solid size={size} color={role?.color ?? 'var(--ink-faint)'} className="block" />
+      {role ? (
+        <DiazoAgentMark solid size={size} color={role.color} ink="#fff" className="block" />
+      ) : (
+        <DiazoAgentMark solid size={size} color="var(--ink-2)" ink="var(--on-ink)" className="block" />
+      )}
     </span>
   )
 }

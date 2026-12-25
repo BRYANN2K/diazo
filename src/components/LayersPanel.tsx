@@ -639,7 +639,7 @@ export function LayersPanel({
                 type="button"
                 data-layers-view={tab}
                 aria-label={t('panels.layersViewMenu', { view: t(viewLabel) })}
-                className="group/view -ml-1.5 flex h-[26px] min-w-0 items-center gap-1 rounded-tag px-1.5 text-body text-ink outline-none hover:bg-fill focus-visible:outline-2 focus-visible:outline-signal data-[state=open]:bg-fill max-md:h-10"
+                className="group/view -ml-1.5 flex h-[26px] min-w-0 items-center gap-1 rounded-tag px-1.5 text-body text-ink outline-none hover:bg-fill focus-visible:outline-2 focus-visible:outline-ink data-[state=open]:bg-fill max-md:h-10"
               >
                 <span className="truncate">{t(viewLabel)}</span>
                 <ChevronDownIcon className="size-3 flex-none text-ink-3 opacity-0 group-hover/view:opacity-100 group-focus-visible/view:opacity-100 group-data-[state=open]/view:opacity-100 max-md:opacity-100" />
@@ -799,7 +799,7 @@ export function LayersPanel({
               </Fragment>
             ))}
             {drop?.key === ROOT_KEY && (
-              <div aria-hidden className="pointer-events-none mx-1.5 h-0.5 rounded-full bg-brand" />
+              <div aria-hidden className="pointer-events-none mx-1.5 h-0.5 rounded-full bg-ink" />
             )}
           </PanelBody>
           <PagesFoot inSheet={surface === 'inline'} />
@@ -983,7 +983,7 @@ function FrameRow({
           {drop === 'inside' && (
             <span
               aria-hidden
-              className="pointer-events-none absolute -top-px right-1 z-[1] h-0.5 rounded-full bg-brand"
+              className="pointer-events-none absolute -top-px right-1 z-[1] h-0.5 rounded-full bg-ink"
               style={{ left: ROW_START + INDENT }}
             />
           )}
@@ -1051,9 +1051,10 @@ function NodeRow({
           icon={
             node.component ? (
               <ComponentIcon
+                data-component-part={node.component}
                 width={14}
                 height={14}
-                className={node.component === 'main' ? 'text-brand' : 'text-brand opacity-70'}
+                className={node.component === 'main' ? 'text-ink' : 'text-ink opacity-70'}
               />
             ) : (
               <LayerKindIcon kind={node.kind} />
@@ -1192,9 +1193,9 @@ function Row({
            neither the name nor a trailing badge runs beneath them */
         (onToggleHidden || onToggleLocked) &&
           (hidden || locked ? 'pr-[56px]' : 'focus-within:pr-[56px] hover:pr-[56px]'),
-        drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--brand)]',
+        drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--ink)]',
         className,
-        selected && 'bg-signal-wash text-ink hover:bg-signal-wash',
+        selected && 'bg-fill-2 text-ink hover:bg-fill-2',
       )}
       style={{ ...rest.style, paddingLeft: ROW_START + depth * INDENT }}
       onClick={onClick}
@@ -1203,7 +1204,7 @@ function Row({
         <span
           aria-hidden
           className={cn(
-            'pointer-events-none absolute right-1 z-[1] h-0.5 rounded-full bg-brand',
+            'pointer-events-none absolute right-1 z-[1] h-0.5 rounded-full bg-ink',
             drop === 'after' ? '-bottom-px' : '-top-px',
           )}
           style={{ left: drop === 'root' ? ROW_START : ROW_START + depth * INDENT }}

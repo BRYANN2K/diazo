@@ -104,7 +104,7 @@ export function ReferenceLibraryCard() {
           </ul>
         )}
         <p className="mt-2 text-caption text-ink-faint">{t('settings.libraryCap', { count: MAX_LIBRARY_CANVASES })}</p>
-        {error && <p className="mt-2 text-body text-accent-ink">{error}</p>}
+        {error && <p className="mt-2 text-body text-danger">{error}</p>}
       </div>
     </SettingsCard>
   )

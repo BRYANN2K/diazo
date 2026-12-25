@@ -13,7 +13,6 @@ import { AccountMenu } from './DashShell'
 import { CanvasSearchModal } from './CanvasSearchModal'
 import { ConnectModal } from './ConnectModal'
 import { DashNavItem, DashSectionLabel, DashSidebar, DashSidebarBrand } from './ui/dash'
-import { Dot } from './ui/dot'
 import { IconButton } from './ui/icon-button'
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { Tooltip } from './ui/tooltip'
@@ -33,6 +32,7 @@ import {
   UsersIcon,
   ZapIcon,
 } from './ui/icons'
+import { RowMark } from './ui/row-mark'
 
 /**
  * The signed-in shell's rail, as Abyss draws it (03 · Home): a 64px column of
@@ -296,7 +296,7 @@ export function AppRail({
           trailing={
             a.lastAt > 0 && now - a.lastAt < LIVE_WINDOW ? (
               <span title={t('rail.workingNow')} className="flex items-center">
-                <Dot size="sm" className="bg-life" />
+                <RowMark who="agent" />
                 <span className="sr-only">{t('rail.workingNow')}</span>
               </span>
             ) : (

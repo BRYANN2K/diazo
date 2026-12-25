@@ -44,7 +44,7 @@ function SegmentedItem({ className, ...props }: React.ComponentProps<typeof Togg
     <ToggleGroupPrimitive.Item
       data-slot="segmented-item"
       className={cn(
-        'relative z-[1] min-h-[30px] flex-1 whitespace-nowrap rounded-[6px] border-0 bg-transparent px-2.5 py-0.75 text-label text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal data-[state=on]:font-medium data-[state=on]:text-ink sm:min-h-0 sm:flex-none',
+        'relative z-[1] min-h-[30px] flex-1 whitespace-nowrap rounded-[6px] border-0 bg-transparent px-2.5 py-0.75 text-label text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=on]:font-medium data-[state=on]:text-ink sm:min-h-0 sm:flex-none',
         className,
       )}
       {...props}

@@ -712,7 +712,7 @@ function ValueInput({
   const numberField = (inputProps: ComponentProps<'input'>) => (
     <span
       className={cn(
-        'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-soft bg-fill pr-1 pl-1.5 focus-within:border-action focus-within:ring-1 focus-within:ring-action',
+        'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-soft bg-fill pr-1 pl-1.5 focus-within:border-ink focus-within:ring-1 focus-within:ring-ink',
         disabled && 'opacity-50',
       )}
     >

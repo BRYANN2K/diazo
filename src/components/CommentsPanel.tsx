@@ -268,7 +268,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </Button>
         </div>
       )}
-      {failed && <div className="pl-[28px] text-caption text-accent-ink">{t('stage.replyFailed')}</div>}
+      {failed && <div className="pl-[28px] text-caption text-danger">{t('stage.replyFailed')}</div>}
     </div>
   )
 }
@@ -281,7 +281,7 @@ function MarkTitle({ root }: { root: ElementComment }) {
   return (
     <>
       <span
-        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-white"
+        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-on-review"
         style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
       >
         {n}

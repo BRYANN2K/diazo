@@ -362,7 +362,7 @@ function DrawingPreview({
         onBlur={onFinish}
         /* the box is see-through, like the text it becomes: the ring and the
            placeholder are all that mark it on the canvas */
-        className="absolute z-30 resize-none border-0 bg-transparent p-0 outline-2 outline-brand placeholder:text-ink-faint"
+        className="absolute z-30 resize-none border-0 bg-transparent p-0 outline-2 outline-overlay placeholder:text-ink-faint"
         style={{
           color: ink,
           left: d.x,
@@ -392,7 +392,7 @@ function DrawingPreview({
         {points
           .filter((p) => p.handle)
           .map((p, i) => (
-            <g key={`handle-${i}`} stroke="var(--brand)" strokeWidth="calc(0.75px / var(--zoom, 1))">
+            <g key={`handle-${i}`} stroke="var(--overlay)" strokeWidth="calc(0.75px / var(--zoom, 1))">
               <line
                 x1={p.x - p.handle!.x - preview.x}
                 y1={p.y - p.handle!.y - preview.y}
@@ -405,7 +405,7 @@ function DrawingPreview({
                   cx={p.x + side * p.handle!.x - preview.x}
                   cy={p.y + side * p.handle!.y - preview.y}
                   r="calc(2px / var(--zoom, 1))"
-                  fill="var(--brand)"
+                  fill="var(--overlay)"
                 />
               ))}
             </g>
@@ -418,8 +418,8 @@ function DrawingPreview({
             cx={p.x - preview.x}
             cy={p.y - preview.y}
             r="calc(2.5px / var(--zoom, 1))"
-            fill={snapped === i ? 'var(--brand)' : 'white'}
-            stroke="var(--brand)"
+            fill={snapped === i ? 'var(--overlay)' : 'white'}
+            stroke="var(--overlay)"
             strokeWidth="calc(0.75px / var(--zoom, 1))"
           />
         ))}
@@ -430,7 +430,7 @@ function DrawingPreview({
             cy={points[snapped]!.y - preview.y}
             r="calc(7px / var(--zoom, 1))"
             fill="none"
-            stroke="var(--brand)"
+            stroke="var(--overlay)"
             strokeWidth="calc(0.75px / var(--zoom, 1))"
           />
         )}
@@ -439,7 +439,7 @@ function DrawingPreview({
   }
   return (
     <div
-      className="pointer-events-none absolute z-20 [box-shadow:0_0_0_calc(1px/var(--zoom,1))_var(--brand)]"
+      className="pointer-events-none absolute z-20 [box-shadow:0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
       style={{
         left: d.x,
         top: d.y,

@@ -223,7 +223,7 @@ export function ComponentsPanel() {
           >
             <ComponentThumb def={def} canvasId={canvasId} />
             <span className="flex min-w-0 items-center gap-1.5 pl-1.5 text-body text-ink">
-              <ComponentIcon size="rail" className="flex-none text-signal" />
+              <ComponentIcon size="rail" className="flex-none text-ink" />
               {renaming === def.id ? (
                 <ComponentNameInput def={def} onDone={() => setRenaming(null)} />
               ) : (
@@ -373,7 +373,7 @@ export function ComponentsPanel() {
                       )
                   }}
                 >
-                  <ComponentIcon size="rail" className="flex-none text-signal" />
+                  <ComponentIcon size="rail" className="flex-none text-ink" />
                   <span className="truncate">{entry.name}</span>
                 </Pressable>
               ))}

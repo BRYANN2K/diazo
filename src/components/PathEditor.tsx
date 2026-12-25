@@ -388,13 +388,20 @@ export function PathEditor({
                   const end = mapPathPoint({ x: point.x + vector.x, y: point.y + vector.y }, matrix)
                   return (
                     <g key={handle}>
-                      <line x1={at.x} y1={at.y} x2={end.x} y2={end.y} stroke="var(--brand)" strokeWidth={0.75 / zoom} />
+                      <line
+                        x1={at.x}
+                        y1={at.y}
+                        x2={end.x}
+                        y2={end.y}
+                        stroke="var(--overlay)"
+                        strokeWidth={0.75 / zoom}
+                      />
                       <circle
                         cx={end.x}
                         cy={end.y}
                         r={2 / zoom}
                         fill="white"
-                        stroke="var(--brand)"
+                        stroke="var(--overlay)"
                         strokeWidth={0.75 / zoom}
                       />
                       <circle
@@ -416,8 +423,8 @@ export function PathEditor({
                   cx={at.x}
                   cy={at.y}
                   r={2.5 / zoom}
-                  fill={selected === flat ? 'var(--brand)' : 'white'}
-                  stroke="var(--brand)"
+                  fill={selected === flat ? 'var(--overlay)' : 'white'}
+                  stroke="var(--overlay)"
                   strokeWidth={0.75 / zoom}
                 />
                 <circle
@@ -441,7 +448,7 @@ export function PathEditor({
                     cy={at.y}
                     r={7 / zoom}
                     fill="none"
-                    stroke="var(--brand)"
+                    stroke="var(--overlay)"
                     strokeWidth={0.75 / zoom}
                   />
                 )}
@@ -463,7 +470,7 @@ export function PathEditor({
               <button
                 type="button"
                 disabled={saving}
-                className="font-semibold text-brand disabled:opacity-40"
+                className="font-semibold text-ink disabled:opacity-40"
                 onClick={() => toggleCurve(current.flat)}
               >
                 {current.point.handleIn || current.point.handleOut ? t('stage.makeCorner') : t('stage.makeCurve')}
@@ -478,7 +485,7 @@ export function PathEditor({
               </button>
             </>
           )}
-          <button type="button" className="font-semibold text-brand" onClick={onClose}>
+          <button type="button" className="font-semibold text-ink" onClick={onClose}>
             {t('stage.done')}
           </button>
         </div>,

@@ -20,7 +20,7 @@ import { Switch } from '@/components/ui/switch'
 /**
  * The secondary pages' language (Abyss): Settings, Workspace, Libraries,
  * Automations, Integrations, Community and Admin. A quiet 15px title in a
- * bare header with the page's own actions at its right edge (one blue action
+ * bare header with the page's own actions at its right edge (one main action
  * at most), quiet text tabs when the page has panes, sections separated by
  * space rather than boxes, and one calm full-page state for not found, no
  * access and nothing yet.
@@ -88,7 +88,7 @@ export const TabsNarrow: Story = {
   },
 }
 
-/** A list page: the title with its meta, the one blue action, a section heading. */
+/** A list page: the title with its meta, the one main action, a section heading. */
 export const ListPage: Story = {
   render: () => (
     <DashLayout className="min-h-[420px] md:grid-cols-1">

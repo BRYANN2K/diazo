@@ -359,9 +359,9 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
     it('stand alone after the name in review mode', async () => {
       await review(marks)
       await page.mouse.move(5, 500)
-      expect(await shown()).toEqual({ counts: ['2 fixes', '1 idea'], nameCut: false, tags: false })
+      expect(await shown()).toEqual({ counts: ['2', '1'], nameCut: false, tags: false })
       await page.hover('[data-frame-surface]')
-      expect(await shown()).toEqual({ counts: ['2 fixes', '1 idea'], nameCut: false, tags: false })
+      expect(await shown()).toEqual({ counts: ['2', '1'], nameCut: false, tags: false })
     })
 
     it('go with review mode, where a pointer brings the tags and a selection takes them away', async () => {
@@ -379,28 +379,43 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       expect(await page.$('[data-frame-badges]')).toBeNull()
     })
 
-    it('keep their digits alone on a narrow frame, and still say the words', async () => {
+    it('are white figures on the colour of their mark, and still say the words', async () => {
       await review(marks)
       await page.mouse.move(5, 500)
-      await look({ ...ROOMY, zoom: 0.24 })
-      expect(await shown()).toMatchObject({ counts: ['2 fixes', '1 idea'], nameCut: false })
+      const paint = await page.$$eval('[data-note-count-digits] > *', (figures) => {
+        const probe = document.body.appendChild(document.createElement('i'))
+        const role = (name: string) => {
+          probe.style.color = `var(${name})`
+          return getComputedStyle(probe).color
+        }
+        const roles = [
+          [role('--fix'), role('--on-review')],
+          [role('--idea'), role('--on-review')],
+        ]
+        probe.remove()
+        return {
+          roles,
+          figures: figures.map((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]),
+        }
+      })
+      expect(paint.figures).toEqual(paint.roles)
       await look({ ...ROOMY, zoom: 0.22 })
       expect(await shown()).toMatchObject({ counts: ['2', '1'], nameCut: false })
       const words = await page.$eval('[data-frame-note-counts]', (row) => [
         row.getAttribute('title'),
         row.querySelector(':scope > :not([aria-hidden])')?.textContent,
       ])
-      expect(words).toEqual(['2 fixes 1 idea', '2 fixes, 1 idea'])
+      expect(words).toEqual(['2 fixes, 1 idea', '2 fixes, 1 idea'])
     })
 
-    it('fold long words sooner, so they do not eat the name', async () => {
+    it('leave the name whole when they are long', async () => {
       const more = Array.from({ length: 24 }, (_, i): MarkAt => {
         const idea = i % 2 === 1
         return { id: `k${i}`, x: idea ? 700 : 100, y: 10 + i * 25, intent: idea ? 'idea' : 'fix' }
       })
       await review([...marks, ...more, { id: 'z', x: 700, y: 600, intent: 'keep' }])
       await look({ ...ROOMY, zoom: 0.32 })
-      expect(await shown()).toMatchObject({ counts: ['14 fixes', '1 keep', '13 ideas'], nameCut: false })
+      expect(await shown()).toMatchObject({ counts: ['14', '1', '13'], nameCut: false })
       await look({ ...ROOMY, zoom: 0.28 })
       expect(await shown()).toMatchObject({ counts: ['14', '1', '13'], nameCut: false })
     })

@@ -247,7 +247,7 @@ export function MentionText({ text }: { text: string }) {
     <>
       {mentionSegments(text, [...people, ...AGENT_NAMES]).map((part, i) =>
         part.person ? (
-          <span key={i} className="font-medium text-signal">
+          <span key={i} data-mention="" className="font-medium text-ink">
             {part.text}
           </span>
         ) : (

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 const pressableVariants = cva('cursor-pointer border-0 bg-transparent text-left focus-visible:outline-none', {
   variants: {
     focus: {
-      inset: 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
+      inset: 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink',
       ring: 'focus-visible:ring-2 focus-visible:ring-ring/40',
       none: '',
     },

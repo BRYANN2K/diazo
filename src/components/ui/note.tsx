@@ -14,7 +14,7 @@ const noteVariants = cva('', {
     tone: {
       muted: 'text-ink-3',
       error: cn(TONED, 'text-danger'),
-      success: cn(TONED, 'text-ok'),
+      success: cn(TONED, 'text-ink'),
     },
     size: {
       xs: 'text-caption',

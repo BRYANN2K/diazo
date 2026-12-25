@@ -192,7 +192,7 @@ export function HiddenFrameView({ frame, stack }: { frame: Frame; stack?: number
         <EyeClosedIcon width={11} height={11} />
         <span>{frame.name}</span>
       </div>
-      <div className="absolute inset-0 border border-dashed border-ink-faint bg-paper-deep/40 outline-2 outline-offset-1 outline-dashed outline-brand" />
+      <div className="absolute inset-0 border border-dashed border-ink-faint bg-paper-deep/40 outline-2 outline-offset-1 outline-dashed outline-overlay" />
     </div>
   )
 }
@@ -2045,7 +2045,7 @@ export const FrameView = memo(function FrameView({
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-action px-2.5 py-1 font-mono text-caption text-on-action tabular-nums"
+                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 font-mono text-caption text-on-overlay tabular-nums"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2073,7 +2073,7 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
+              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-ink"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2094,7 +2094,7 @@ export const FrameView = memo(function FrameView({
               )}
               {isSyncedFrame(frame.html) && (
                 <Tooltip label={t('stage.syncedTip')} side="top" align="start">
-                  <span className="flex shrink-0 items-center text-brand">
+                  <span className="flex shrink-0 items-center text-ink">
                     <RadioTowerIcon width={11} height={11} />
                   </span>
                 </Tooltip>
@@ -2110,7 +2110,7 @@ export const FrameView = memo(function FrameView({
                   <span
                     className={cn(
                       'flex shrink-0 items-center',
-                      isGithubPlaceholder(frame.html) ? 'text-ink-faint' : 'text-brand',
+                      isGithubPlaceholder(frame.html) ? 'text-ink-faint' : 'text-ink',
                     )}
                   >
                     <GithubIcon width={11} height={11} />
@@ -2148,7 +2148,7 @@ export const FrameView = memo(function FrameView({
                     <span
                       key={p.clientId}
                       /* an agent wears life, whatever colour its presence was given, as its cursor does */
-                      className={cn(EDITOR_CHIP, p.kind === 'agent' && 'bg-life text-ground')}
+                      className={cn(EDITOR_CHIP, p.kind === 'agent' && 'bg-life text-on-mark')}
                       style={p.kind === 'agent' ? undefined : { background: p.color }}
                       title={p.name}
                     >
@@ -2170,7 +2170,7 @@ export const FrameView = memo(function FrameView({
               <div className="pointer-events-none absolute inset-0 z-40">
                 <div
                   data-drawing-drop-target={dropTarget.frame.id}
-                  className="absolute bg-brand/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--brand)]"
+                  className="absolute bg-overlay/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--overlay)]"
                   style={{
                     left: dropTarget.frame.x,
                     top: dropTarget.frame.y,
@@ -2197,7 +2197,7 @@ export const FrameView = memo(function FrameView({
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
               /* a hairline of one screen pixel and barely rounded corners, the
-                 same at every zoom. The hairline turns brand under the pointer;
+                 same at every zoom. The hairline turns blue under the pointer;
                  a selected frame has its own ring instead, and a dragged one
                  lifts on the shadow of a menu (--drop-menu, in screen pixels) */
               !isCanvasElement(frame.html) && 'rounded-frame',
@@ -2208,12 +2208,12 @@ export const FrameView = memo(function FrameView({
                     : 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge)]',
                   selected
                     ? '[--frame-edge:transparent]'
-                    : '[--frame-edge:var(--line)] hover:[--frame-edge:color-mix(in_srgb,var(--brand)_55%,transparent)]',
+                    : '[--frame-edge:var(--line)] hover:[--frame-edge:color-mix(in_srgb,var(--overlay)_55%,transparent)]',
                 ),
               editing && 'cursor-text',
               !stream &&
                 remoteEditor &&
-                'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color,var(--brand))]',
+                'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color,var(--overlay))]',
               stream && 'outline-none',
             )}
             /* a remote editor's ring: two screen pixels straddling the
@@ -2382,7 +2382,7 @@ export const FrameView = memo(function FrameView({
               <div
                 data-frame-selection=""
                 className={cn(
-                  'pointer-events-none absolute inset-0 outline-solid outline-signal',
+                  'pointer-events-none absolute inset-0 outline-solid outline-overlay',
                   !isCanvasElement(frame.html) && 'rounded-frame',
                 )}
                 style={{ outlineWidth: 'calc(1.5px / var(--zoom, 1))', outlineOffset: 'calc(-0.5px / var(--zoom, 1))' }}
@@ -2398,7 +2398,7 @@ export const FrameView = memo(function FrameView({
               {frameCommentHover && (
                 <div
                   data-frame-comment-hover=""
-                  className="pointer-events-none absolute inset-0 z-[4] bg-signal/6 shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                  className="pointer-events-none absolute inset-0 z-[4] bg-overlay/6 shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                 />
               )}
               {/* above the selection outline (z-[3]), or that outline covers the
@@ -2413,7 +2413,7 @@ export const FrameView = memo(function FrameView({
                   <div className="pointer-events-none absolute inset-0 z-[4] overflow-hidden">
                     <div
                       data-hover-wash=""
-                      className="absolute bg-signal/6"
+                      className="absolute bg-overlay/6"
                       style={{
                         left: hover.rect.x,
                         top: hover.rect.y,
@@ -2424,7 +2424,7 @@ export const FrameView = memo(function FrameView({
                   </div>
                   <div
                     data-hover-outline=""
-                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                     style={{
                       left: hover.rect.x,
                       top: hover.rect.y,
@@ -2434,7 +2434,7 @@ export const FrameView = memo(function FrameView({
                   >
                     <span
                       className={cn(
-                        'absolute top-0 left-0 whitespace-nowrap bg-action px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-on-action',
+                        'absolute top-0 left-0 whitespace-nowrap bg-overlay-tag px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-on-overlay',
                         hover.rect.y < 18
                           ? 'origin-top-left rounded-[0_0_4px_0] [transform:translateY(0)_scale(min(calc(1/var(--zoom,1)),2.4))]'
                           : 'origin-bottom-left rounded-[4px_4px_4px_0] [transform:translateY(-100%)_scale(min(calc(1/var(--zoom,1)),2.4))]',
@@ -2456,7 +2456,7 @@ export const FrameView = memo(function FrameView({
                   <div
                     data-element-outline=""
                     /* a one-pixel hairline, the way Paper outlines a selection */
-                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                     /* on the element's own box, turned with it */
                     style={selectionBox(probe.rect, probe.rotation, probe.box)}
                   />
@@ -2466,7 +2466,7 @@ export const FrameView = memo(function FrameView({
               {editing && activeHit && (
                 <div
                   data-editing-outline=""
-                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                   style={{
                     left: activeHit.rect.x,
                     top: activeHit.rect.y,
@@ -2489,7 +2489,7 @@ export const FrameView = memo(function FrameView({
                         <div
                           key={selector}
                           data-picked-element=""
-                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                           style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
                         />
                       )

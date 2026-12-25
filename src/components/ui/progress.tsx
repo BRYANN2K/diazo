@@ -17,7 +17,7 @@ function Progress({ className, value = 0, max = 100, ...props }: React.Component
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="h-full rounded-full bg-brand transition-[width] duration-300"
+        className="h-full rounded-full bg-ink transition-[width] duration-300"
         style={{ width: `${pct}%` }}
       />
     </ProgressPrimitive.Root>

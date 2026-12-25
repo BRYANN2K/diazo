@@ -51,7 +51,7 @@ function ContextMenuItem({
            the two states cannot drift apart. A sentence wraps at the menu's
            full width */
         'cursor-pointer whitespace-normal outline-none data-[highlighted]:bg-fill-2 data-[disabled]:pointer-events-none data-[disabled]:text-ink-faint',
-        tone === 'danger' && 'data-[highlighted]:bg-accent-ink/10',
+        tone === 'danger' && 'data-[highlighted]:bg-danger-wash',
         className,
       )}
       {...props}

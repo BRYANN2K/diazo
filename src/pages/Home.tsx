@@ -59,6 +59,7 @@ import { DashHeader, DashLayout, DashMain } from '../components/ui/dash'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { prefetchWorkspace } from '../lib/workspaceCache'
 import { cn } from '@/lib/utils'
+import { RowMark } from '../components/ui/row-mark'
 
 /** whose canvases: every one, the ones I own, or the ones shared with me */
 type Scope = 'all' | 'mine' | 'shared'
@@ -388,7 +389,7 @@ export function Home() {
           setScope(next)
         }}
       />
-      <DashMain className="relative overflow-y-auto bg-ground">
+      <DashMain className="relative overflow-y-auto bg-paper">
         {/* the hero field: the jellies rise behind the header and the composer,
             and stop before the list */}
         {!promptHidden && (
@@ -744,9 +745,9 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
   return (
     <span
       title={t('home.agentsHere', { names: agents.map((a) => a.name).join(', ') })}
-      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-life"
+      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-ink-2"
     >
-      <span aria-hidden className="size-1.5 rounded-full bg-life" />
+      <RowMark who="agent" />
       {t('home.agentMarker')}
     </span>
   )
@@ -826,7 +827,7 @@ function CanvasActions({
           variant={compact ? 'quiet' : 'frosted'}
           className={
             compact
-              ? 'text-ink-faint focus-visible:ring-brand'
+              ? 'text-ink-faint focus-visible:ring-ink'
               : /* the frosted chip over the thumbnail, revealed by the card's hover */
                 'absolute right-2 top-2 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100'
           }

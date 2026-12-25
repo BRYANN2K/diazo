@@ -591,13 +591,13 @@ export function AgentArrival({ name }: { name?: string }) {
     [presences],
   )
   return arrived ? (
-    <span className="mr-auto inline-flex items-center gap-[7px] text-body text-success-ink">
+    <span className="mr-auto inline-flex items-center gap-[7px] text-body text-ink">
       <CheckIcon size={14} />
       {t('connect.arrived', { name: arrived.name })}
     </span>
   ) : (
     <span className="mr-auto inline-flex items-center gap-[7px] text-body text-ink-faint">
-      <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-brand" />{' '}
+      <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-ink" />{' '}
       {t('connect.listening', { name: name ?? t('connect.yourAgent') })}
     </span>
   )

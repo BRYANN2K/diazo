@@ -404,7 +404,7 @@ export function CustomProviderForm({
       </div>
 
       <FieldError>{error}</FieldError>
-      {tested && !error && <p className="mt-1.5 text-label text-success-ink">{tested}</p>}
+      {tested && !error && <p className="mt-1.5 text-label text-ink">{tested}</p>}
 
       <ModalActions>
         <Button variant="ghost" onClick={() => void test()} disabled={busy !== null}>

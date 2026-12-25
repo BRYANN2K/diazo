@@ -144,7 +144,7 @@ export function LibraryItemView({
             {item.id}
           </Pressable>
           {copied && (
-            <span role="status" className="max-w-full truncate text-caption text-ok">
+            <span role="status" className="max-w-full truncate text-caption text-ink">
               {t('library.copiedId', { id: copied })}
             </span>
           )}

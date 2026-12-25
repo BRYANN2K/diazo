@@ -41,7 +41,7 @@ export const Diazo: Story = {
 }
 
 /** The reveal, played once on the home greeting: the original D draws, the
- *  blue print lands on it. Remount the story to replay it. */
+ *  print lands on it. Remount the story to replay it. */
 export const DiazoReveal: Story = {
   render: () => (
     <div className="flex items-end gap-6 text-ink">
