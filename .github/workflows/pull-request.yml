@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Bun alone, in the version of package.json: no package is installed.
+      - uses: oven-sh/setup-bun@v2
       # Via env, never inlined into the script: anyone can write these.
       - name: Check the branch name and the description
         env:
@@ -33,4 +35,4 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.ref }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/pull-request-rules.mjs check
+        run: bun scripts/pull-request-rules.mjs check

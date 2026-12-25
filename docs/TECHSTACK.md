@@ -1524,7 +1524,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `.prettierrc.json`.
 - Husky 9.1.7 + lint-staged 17.3.0 - pre-commit hook runs `lint-staged` (`.husky/pre-commit`).
 - `scripts/pull-request-rules.mjs` - the rules for branch names and pull request descriptions, run by the pre-push
-  hook (`.husky/pre-push`) and by `.github/workflows/pull-request.yml`.
+  hook (`.husky/pre-push`, on Node) and by `.github/workflows/pull-request.yml` (on Bun, whose `Bun.markdown.html`
+  turns the description into the page that is checked). It needs no package.
 - commitlint 21.2.2 (`@commitlint/config-conventional`) - conventional commit / PR title linting,
   config in `commitlint.config.js`.
 

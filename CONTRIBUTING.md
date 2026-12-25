@@ -109,7 +109,7 @@ Write the description yourself, in plain words. [The template](.github/pull_requ
 6. A folded `<details>` block for the criteria, the checker's verdict and the test runs. When the change has a spec, say which acceptance criteria the pull request covers and link the evidence.
 7. `Fixes DIA-n`, with the number of the issue, when there is one.
 
-A GitHub check, `rules`, reads the name of the branch on every pull request after #132. When the pull request goes into `dev` and is not a draft, it also reads the description: it is red when one of the five `##` parts is missing, empty or out of order, or when `Pictures` has neither an image nor a `None:` line that says why. It runs again when you edit the description. The hook and the check share one script, `scripts/pull-request-rules.mjs`. A release pull request, or one from `dev` to `staging` or from `staging` to `main`, needs neither.
+A GitHub check, `rules`, reads the name of the branch on every pull request after #132. When the pull request goes into `dev` and is not a draft, it also reads the description: it is red when one of the five `##` parts is missing, empty or out of order, or when `Pictures` has neither an image nor a `None:` line that says why. It reads the page that your Markdown makes, so an image counts when the page shows it: leave a blank line before and after a heading, an HTML tag or a `---`. It runs again when you edit the description. The hook and the check share one script, `scripts/pull-request-rules.mjs`; the hook runs it on Node, the check on Bun. A release pull request, or one from `dev` to `staging` or from `staging` to `main`, needs neither.
 
 ## Security
 

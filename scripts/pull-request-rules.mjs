@@ -2,11 +2,13 @@
 // scripts/pull-request-rules.mjs
 //
 // Holds the rules of CONTRIBUTING.md for the name of a branch and the
-// description of a pull request. Zero dependencies; Node 18+.
+// description of a pull request. No package to install.
 //
-//   pre-push  .husky/pre-push. Reads on stdin the lines git gives the hook, one
-//             per ref: local ref, local oid, remote ref, remote oid.
-//   check     .github/workflows/pull-request.yml. Reads PR_NUMBER, PR_BASE,
+//   pre-push  .husky/pre-push, on Node 18+: an app that pushes may not find Bun.
+//             Reads on stdin the lines git gives the hook, one per ref: local
+//             ref, local oid, remote ref, remote oid.
+//   check     .github/workflows/pull-request.yml, on Bun, which turns the
+//             description into the page a reader sees. Reads PR_NUMBER, PR_BASE,
 //             PR_HEAD, PR_DRAFT and PR_BODY.
 //
 // Exits 1 when a rule is broken. Names and descriptions are written by anyone,
@@ -39,152 +41,63 @@ const isAcceptedName = (name) => LONG_LIVED_BRANCHES.includes(name) || isRelease
 
 // ============================== DESCRIPTION ==============================
 
-const FENCE_START_RE = /^(?:\s|>|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})/
-const FENCE_END_RE = /^[\s>]*(`{3,}|~{3,})\s*$/
-const PART_RE = /^ {0,3}##[ \t]+(\S.*)$/
 const ISSUE_LINE_RE = /^\s*fixes dia-(?:\d+|n)(?:,\s*dia-\d+)*\.?\s*$/i
+// "None:", then why, on the same line: one word at least.
+const NONE_RE = /^\s*None:.*[\p{L}\p{N}]/mu
 
-// The pieces of an image. An address can sit between < and >; the description can
-// hold one level of brackets, the address one level of parentheses.
-const NOT_ESCAPED = String.raw`(?<!(?:^|[^\\])\\)`
-const DESCRIPTION = String.raw`((?:\\.|[^\\[\]]|\[[^[\]]*\])*)`
-const NAME = String.raw`((?:\\.|[^\\[\]])*)`
-const ADDRESS = String.raw`(?:<[^<>\n]*[^<>\s]>|(?!<)(?:\\.|[^\s()\\]|\([^\s()]*\))+)`
-const TITLE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?`
-
-// ![description](address "title")
-const IMAGE_RE = new RegExp(String.raw`${NOT_ESCAPED}!\[${DESCRIPTION}\]\(\s*${ADDRESS}${TITLE}\s*\)`)
-// ![description][name], ![name][] or ![name], when a line of its own says [name]: address "title"
-const NAMED_IMAGE_RE = new RegExp(String.raw`${NOT_ESCAPED}!\[${DESCRIPTION}\](?:\[${NAME}\])?`, 'g')
-const DEFINITION_RE = new RegExp(String.raw`^[\s>]*\[${NAME}\]:\s*${ADDRESS}${TITLE}[ \t]*(?:\n|$)`)
-// <img src="address">, among other attributes, whose quoted values are skipped
-const IMAGE_TAG_RE =
-  /(?<!(?:^|[^\\])\\)<img\s(?:[^<>"']|"[^"]*"|'[^']*')*?(?<=\s)src\s*=\s*(?:"\s*[^\s"][^"]*"|'\s*[^\s'][^']*'|[^\s"'<>]+)(?:[^<>"']|"[^"]*"|'[^']*')*>/i
-
-// These start a block without a blank line before them.
-const HEADING_RE = /^[\s>]*#{1,6}\s/
-const TABLE_ROW_RE = /^[\s>]*\|/
-// So do these tags. From them, or from any tag alone on the first line of a block,
-// GitHub reads HTML and not Markdown, to the next blank line.
-const HTML_RE = /^ {0,3}<\/?(?:details|summary|p|div|center|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6])\b/i
-const TAG_ALONE_RE = /^ {0,3}<\/?[a-z][^<>]*>\s*$/i
-// Four spaces after a blank line make a code block, but can also continue a list item.
-const INDENT_RE = /^(?: {4}|\t)/
-const LIST_ITEM_RE = /^[\s>]*(?:[-*+]|\d{1,9}[.)])\s/
+// What the text of a part keeps of the page's tags. The author cannot write
+// these: every "<" of the author's own is taken out.
+const IMAGE = '<img src>'
+const IMAGE_WITHOUT_SOURCE = '<img>'
+const FOLD = '<+>'
+const NOT_PLAIN = '<'
+const NOT_PLAIN_TAGS = 'li, blockquote, pre, code, table, summary, h1, h3, h4, h5, h6, strong, em, b, i, del, a'
 
 /**
- * What a reader sees of each line: `text` without the comments, and `markup`,
- * the same without the code, where a heading or an image counts. `isHtml` when
- * the line starts in a comment: GitHub does not read Markdown after it.
+ * The parts of a description, in the order the page shows them: each `h2`, and
+ * the text under it without the comments. A line inside a list, a quote, code or
+ * bold, and the like, starts with NOT_PLAIN, so it is never a "None:" line.
  */
-function visibleLines(markdown) {
-  let fence = ''
-  let inComment = false
-  return markdown.split(/\r\n|\r|\n/).map((line) => {
-    if (fence) {
-      const end = FENCE_END_RE.exec(line)?.[1]
-      if (!end?.startsWith(fence)) return { text: line, markup: '' }
-      fence = ''
-      return { text: '', markup: '' }
-    }
-    fence = (!inComment && FENCE_START_RE.exec(line)?.[1]) || ''
-    if (fence) return { text: '', markup: '' }
-
-    const isHtml = inComment || /^ {0,3}<!--/.test(line)
-    let text = ''
-    let markup = ''
-    let rest = line
-    while (rest) {
-      if (inComment) {
-        const end = rest.indexOf('-->')
-        if (end === -1) break
-        inComment = false
-        rest = rest.slice(end + 3)
-        continue
-      }
-      const [plain] = /^(?:[^`<]|<(?!!--))*/.exec(rest)
-      const [code] = /^(`+)(?!`).*?(?<!`)\1(?!`)|^`*/.exec(rest.slice(plain.length))
-      text += plain + code
-      markup += plain
-      rest = rest.slice(plain.length + code.length)
-      if (rest.startsWith('<!--')) {
-        inComment = true
-        rest = rest.slice(4)
-      }
-    }
-    return { text, markup, isHtml }
-  })
-}
-
-/** The parts of a description, in the order it has them: each `##` heading and the lines under it. */
 function readParts(markdown) {
+  const { Bun, HTMLRewriter } = globalThis
   const parts = []
-  for (const line of visibleLines(markdown)) {
-    const name = PART_RE.exec(line.markup)?.[1].trim()
-    if (name) parts.push({ name, lines: [] })
-    else parts.at(-1)?.lines.push(line)
+  const add = (text) => {
+    if (parts.length > 0) parts.at(-1).text += text
   }
-  return parts
+  let isQuoted = false
+  let isPart = false
+  let isName = false
+  let isPlain = true
+
+  // Handlers run in this order for one element or text, the document's last.
+  new HTMLRewriter()
+    .on('li h2, blockquote h2', { element: () => void (isQuoted = true) })
+    .on('h2', {
+      element() {
+        isPart = !isQuoted
+        isQuoted = false
+        if (isPart) parts.push({ name: '', text: '' })
+      },
+      text: () => void (isName = isPart),
+    })
+    .on('details', { element: () => add(FOLD) })
+    .on('img', { element: (image) => add(image.getAttribute('src')?.trim() ? IMAGE : IMAGE_WITHOUT_SOURCE) })
+    .on(NOT_PLAIN_TAGS, { text: () => void (isPlain = false) })
+    .onDocument({
+      text(chunk) {
+        const text = chunk.text.replaceAll('<', ' ')
+        if (isName) parts.at(-1).name += text
+        else add(isPlain ? text : text.replace(/^(?=.)/gm, NOT_PLAIN))
+        isName = false
+        isPlain = true
+      },
+    })
+    .transform(Bun.markdown.html(markdown, { tagFilter: true }))
+  // What is left of the entities is signs: &amp; &lt; &quot;
+  return parts.map(({ name, text }) => ({ name: name.trim(), text: text.replace(/&#?\w+;/g, ' ') }))
 }
 
-/** The folded block and the issue line come after the five parts: they are not what the last one says. */
-function withoutEnding(lines) {
-  const fold = lines.findIndex((line) => /^\s*<details\b/i.test(line.markup))
-  return fold === -1 ? lines : lines.slice(0, fold)
-}
-
-const saysSomething = (lines) =>
-  lines.some(({ text }) => !ISSUE_LINE_RE.test(text) && /[\p{L}\p{N}]/u.test(text.replace(/^\s*\d+[.)]\s*$/, '')))
-
-/** "None:", then why, on the same line: one word at least. */
-const saysWhyNone = ({ text, markup }) => /^\s*None:/.test(markup) && /None:.*[\p{L}\p{N}]/u.test(text)
-
-/** The blocks of a text, without its code: what a blank line cuts in two is no longer one image. */
-function readBlocks(lines) {
-  const blocks = []
-  const start = (markup, isHtml = false) => blocks.push({ markup, isHtml })
-  start('')
-  let hasList = false
-  let inCode = false
-  for (const { text, markup, isHtml } of lines) {
-    const block = blocks.at(-1)
-    const isFirst = block.markup === ''
-    hasList = !HEADING_RE.test(markup) && (hasList || LIST_ITEM_RE.test(text))
-    inCode = INDENT_RE.test(text) && !hasList && (isFirst || inCode)
-
-    if (/^[\s>]*$/.test(text)) start('')
-    else if (inCode) continue
-    else if (block.isHtml) block.markup += `${markup}\n`
-    else if (isHtml || TABLE_ROW_RE.test(markup)) {
-      start(markup, isHtml)
-      start('')
-    } else if (HTML_RE.test(markup) || (isFirst && TAG_ALONE_RE.test(markup))) start(`${markup}\n`, true)
-    else if (HEADING_RE.test(markup)) start(`${markup}\n`)
-    else block.markup += `${markup}\n`
-  }
-  return blocks
-}
-
-const sameName = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase()
-
-/** The names that have an address, `[name]: address`, wherever the description defines them. */
-function definedNames(lines) {
-  const names = new Set()
-  for (const { markup, isHtml } of readBlocks(lines)) {
-    let rest = isHtml ? '' : markup
-    for (let found; (found = DEFINITION_RE.exec(rest)); rest = rest.slice(found[0].length))
-      names.add(sameName(found[1]))
-  }
-  return names
-}
-
-const hasImage = (lines, names) =>
-  readBlocks(lines).some(({ markup, isHtml }) => {
-    if (IMAGE_TAG_RE.test(markup)) return true
-    if (isHtml) return false
-    if (IMAGE_RE.test(markup)) return true
-    return [...markup.matchAll(NAMED_IMAGE_RE)].some(([, text, name]) => names.has(sameName(name || text)))
-  })
+const saysSomething = (text) => text.split('\n').some((line) => !ISSUE_LINE_RE.test(line) && /[\p{L}\p{N}]/u.test(line))
 
 /** The longest run of names that already follows PARTS: a name outside it is the one to move. */
 function inOrder(names) {
@@ -203,8 +116,8 @@ function inOrder(names) {
 
 function descriptionProblems(markdown) {
   const found = new Map()
-  for (const { name, lines } of readParts(markdown)) {
-    if (PARTS.includes(name) && !found.has(name)) found.set(name, lines)
+  for (const { name, text } of readParts(markdown)) {
+    if (PARTS.includes(name) && !found.has(name)) found.set(name, text)
   }
   const names = [...found.keys()]
   const ordered = inOrder(names)
@@ -217,13 +130,10 @@ function descriptionProblems(markdown) {
       const place = i > 0 ? `after "## ${PARTS[i - 1]}"` : `before "## ${PARTS[1]}"`
       problems.push(`${heading} is out of order: it goes ${place}.`)
     }
-    const lines = name === names.at(-1) ? withoutEnding(found.get(name)) : found.get(name)
-    if (!saysSomething(lines)) problems.push(`${heading} is empty, or holds only the hint of the template.`)
-    else if (
-      name === 'Pictures' &&
-      !lines.some(saysWhyNone) &&
-      !hasImage(lines, definedNames(visibleLines(markdown)))
-    ) {
+    // The folded block and the issue line come after the five parts: they are not what the last one says.
+    const text = name === names.at(-1) ? found.get(name).split(FOLD)[0] : found.get(name)
+    if (!saysSomething(text)) problems.push(`${heading} is empty, or holds only the hint of the template.`)
+    else if (name === 'Pictures' && !text.includes(IMAGE) && !NONE_RE.test(text)) {
       problems.push(`${heading} has no image, and no line that starts with "None:" and says why.`)
     }
     return problems
@@ -278,6 +188,10 @@ function prePush() {
 // ================================= CHECK =================================
 
 function check() {
+  if (!globalThis.Bun?.markdown) {
+    console.error('This check needs Bun, in the version that package.json names, to read the description.')
+    return 1
+  }
   const { PR_NUMBER = '', PR_BASE = '', PR_HEAD = '', PR_DRAFT = '', PR_BODY = '' } = process.env
   if (!/^\d+$/.test(PR_NUMBER) || !PR_BASE || !PR_HEAD || !/^(?:true|false)$/.test(PR_DRAFT)) {
     console.error('PR_NUMBER, PR_BASE, PR_HEAD and PR_DRAFT must describe the pull request.')
@@ -313,5 +227,6 @@ function check() {
 }
 
 const command = { 'pre-push': prePush, check }[process.argv[2]]
-if (!command) console.error('Usage: node scripts/pull-request-rules.mjs pre-push | check')
+if (!command)
+  console.error('Usage: node scripts/pull-request-rules.mjs pre-push, or bun scripts/pull-request-rules.mjs check')
 process.exitCode = command ? command() : 2

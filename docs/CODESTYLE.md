@@ -52,8 +52,8 @@
 - `.husky/pre-commit` runs `bunx lint-staged`.
 - `*.{ts,tsx,js}` -> `oxlint --type-aware`, `eslint`, then `prettier --write`.
 - `*.{json,css,md,html}` -> `prettier --write`.
-- `.husky/pre-push` runs `scripts/pull-request-rules.mjs`, which refuses a new branch whose name breaks the rule
-  ([CONTRIBUTING.md](../CONTRIBUTING.md#branches)).
+- `.husky/pre-push` runs `scripts/pull-request-rules.mjs` on Node, so that a push does not need Bun.
+  It refuses a new branch whose name breaks the rule ([CONTRIBUTING.md](../CONTRIBUTING.md#branches)).
 
 ## Commits
 
