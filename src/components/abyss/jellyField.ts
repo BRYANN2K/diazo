@@ -19,8 +19,6 @@ export type JellyPaletteName = 'dark' | 'light'
 export type JellyVariant = 'hero' | 'mini' | 'sketch'
 
 export interface JellyPalette {
-  /** the dot grid behind the field */
-  dot: string
   /** marine snow drifting up */
   snow: string
   /** the odd glyph flickering in the empty water */
@@ -34,16 +32,10 @@ export interface JellyPalette {
   litB: string
   /** the glyph drawn on a lit cell */
   litGlyph: string
-  /** the soft glow round each bell (r,g,b), cyan and violet */
-  glowA: string
-  glowB: string
-  /** the glow's strength on this ground */
-  glowGain: number
 }
 
 export const JELLY_PALETTES: Record<JellyPaletteName, JellyPalette> = {
   dark: {
-    dot: 'rgba(160,190,230,0.075)',
     snow: 'rgba(120,150,190,0.38)',
     noise: 'rgba(90,120,170,0.32)',
     a: ['#163E73', '#1C5596', '#1A78B0', '#1FA0BF', '#2CC4C9', '#5ADDD8', '#9CEFE9', '#DDFDF9'],
@@ -51,12 +43,8 @@ export const JELLY_PALETTES: Record<JellyPaletteName, JellyPalette> = {
     litA: 'rgba(94,234,212,0.24)',
     litB: 'rgba(167,139,250,0.26)',
     litGlyph: '#F2FFFD',
-    glowA: '45,212,191',
-    glowB: '139,112,250',
-    glowGain: 1,
   },
   light: {
-    dot: 'rgba(20,45,80,0.10)',
     snow: 'rgba(70,100,140,0.35)',
     noise: 'rgba(70,100,140,0.30)',
     a: ['#AFC7DD', '#8DB2D0', '#5E98BE', '#3485A6', '#177390', '#0D6079', '#084B62', '#05384A'],
@@ -64,9 +52,6 @@ export const JELLY_PALETTES: Record<JellyPaletteName, JellyPalette> = {
     litA: 'rgba(13,148,136,0.16)',
     litB: 'rgba(99,82,214,0.16)',
     litGlyph: '#04303B',
-    glowA: '13,148,136',
-    glowB: '99,82,214',
-    glowGain: 0.9,
   },
 }
 
@@ -151,9 +136,7 @@ export interface JellyOptions {
   violet: number
   /** marine snow particles */
   snow: number
-  grid: boolean
   noise: boolean
-  glow: boolean
   /** draw dots instead of glyphs (the mini variant) */
   dots: boolean
   /** jellies rise; off for the mini variant, which pulses in place */
@@ -200,9 +183,7 @@ const HERO: Omit<JellyOptions, 'palette'> = {
   seed: 7,
   violet: 0.2,
   snow: 36,
-  grid: true,
   noise: true,
-  glow: true,
   dots: false,
   drift: true,
   lit: 0.935,
@@ -223,7 +204,6 @@ const SKETCH: Omit<JellyOptions, 'palette'> = {
   speed: 1.6,
   seed: 21,
   snow: 0,
-  grid: false,
   sharpest: 4,
 }
 
@@ -240,9 +220,7 @@ export function jellyOptions(input: JellyOptionsInput): JellyOptions {
       cell: [side, side],
       count: 0,
       snow: 0,
-      grid: false,
       noise: false,
-      glow: false,
       dots: true,
       drift: false,
       lit: 2,
@@ -313,22 +291,12 @@ export type JellyContext = Pick<
   | 'beginPath'
   | 'arc'
   | 'fill'
-  | 'drawImage'
-  | 'createRadialGradient'
   | 'fillStyle'
   | 'font'
   | 'textAlign'
   | 'textBaseline'
   | 'globalAlpha'
 >
-
-/** An offscreen layer the dot grid is cached in, made by the host. */
-export interface JellyLayer {
-  image: CanvasImageSource
-  ctx: JellyContext
-}
-
-export type JellyLayerFactory = (width: number, height: number) => JellyLayer | null
 
 /**
  * One field of jellyfish. Size it with `resize`, move it with `advance`, draw
@@ -339,7 +307,6 @@ export class JellyField {
   readonly options: JellyOptions
   private readonly pal: JellyPalette
   private readonly rand: () => number
-  private readonly createLayer: JellyLayerFactory | null
   private t: number
   private W = 0
   private H = 0
@@ -353,13 +320,11 @@ export class JellyField {
   private font = ''
   private jellies: Jelly[] | null = null
   private snow: Snow[] = []
-  private grid: JellyLayer | null = null
 
-  constructor(options: JellyOptions, createLayer: JellyLayerFactory | null = null) {
+  constructor(options: JellyOptions) {
     this.options = options
     this.pal = JELLY_PALETTES[options.palette]
     this.rand = seededRandom(options.seed)
-    this.createLayer = createLayer
     this.t = options.t0
     this.cw = options.cell[0]
     this.ch = options.cell[1]
@@ -398,7 +363,6 @@ export class JellyField {
     for (let i = 0; i < this.options.snow; i++)
       this.snow.push({ x: this.rand() * W, y: this.rand() * H, v: 3 + this.rand() * 7, a: 0.3 + this.rand() * 0.7 })
     if (!this.jellies) this.seed()
-    this.grid = null
     return true
   }
 
@@ -644,26 +608,6 @@ export class JellyField {
     }
   }
 
-  private drawGrid(ctx: JellyContext): void {
-    ctx.fillStyle = this.pal.dot
-    for (let cy = 1; cy < this.rows; cy++)
-      for (let cx = 1; cx < this.cols; cx++) {
-        if ((cx + cy) % 2) continue
-        ctx.fillRect(cx * this.cw - 0.5, cy * this.ch - 0.5, 1, 1)
-      }
-  }
-
-  private gridLayer(): JellyLayer | null {
-    if (this.grid || !this.createLayer) return this.grid
-    const { width, height } = this.bitmap
-    const layer = this.createLayer(width, height)
-    if (!layer) return null
-    layer.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
-    this.drawGrid(layer.ctx)
-    this.grid = layer
-    return layer
-  }
-
   /** Draw the current moment. Calling it again without `advance` draws the same frame. */
   render(ctx: JellyContext): void {
     if (!this.jellies) return
@@ -676,28 +620,6 @@ export class JellyField {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, height)
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
-    if (o.grid) {
-      const layer = this.gridLayer()
-      if (layer) {
-        ctx.setTransform(1, 0, 0, 1, 0, 0)
-        ctx.drawImage(layer.image, 0, 0)
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
-      } else this.drawGrid(ctx)
-    }
-    if (o.glow)
-      for (const gj of this.jellies) {
-        const gp = this.pulse(gj, t)
-        const gx = gj.x0 + gj.swA * Math.sin(t * gj.swF * 6.283 + gj.ph * 6.283)
-        const gy = gj.y - gj.R * 0.25
-        const gr = gj.R * (2.1 + 0.25 * gp)
-        const grd = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr)
-        const ga = (0.05 + 0.05 * gp) * gj.depth * P.glowGain
-        const gc = gj.tint ? P.glowB : P.glowA
-        grd.addColorStop(0, `rgba(${gc},${ga.toFixed(3)})`)
-        grd.addColorStop(1, `rgba(${gc},0)`)
-        ctx.fillStyle = grd
-        ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2)
-      }
     ctx.font = this.font
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'

@@ -6,8 +6,6 @@ import { AgentTile } from '../ask/AskParts'
 import { initials } from '../ui/avatar'
 import { CheckIcon, PlugIcon } from '../ui/icons'
 
-const HALO = 'shadow-[0_0_0_3px_color-mix(in_srgb,currentColor_24%,transparent)] bg-current'
-
 /** Where a run stands as a small mark, always beside its words. Cyan is for an
  *  agent at work and nothing else. */
 export function RunStateMark({ state, className }: { state: RunState; className?: string }) {
@@ -23,9 +21,9 @@ export function RunStateMark({ state, className }: { state: RunState; className?
             'size-2 rounded-pill',
             state === 'queued' && 'shadow-[inset_0_0_0_1.5px_var(--ink-3)]',
             state === 'running' && 'size-1.5 animate-[agent-pulse_1.6s_ease-in-out_infinite] bg-life',
-            state === 'needs_input' && [HALO, 'text-warn'],
-            state === 'needs_review' && [HALO, 'text-signal'],
-            state === 'failed' && [HALO, 'text-danger'],
+            state === 'needs_input' && 'bg-warn',
+            state === 'needs_review' && 'bg-signal',
+            state === 'failed' && 'bg-danger',
           )}
         />
       )}

@@ -7,7 +7,7 @@ import { XIcon } from './icons'
 import { keepOpenForToast } from './toast'
 
 /* A dialog that slides from an edge: the phone's rail drawer, the editor's
-   sheets. Same Abyss material as Modal (glass-strong over a dimmed canvas,
+   sheets. Same Abyss material as Modal (opaque over a dimmed canvas,
    22px corners on its open edge, the 30px round close), sliding on the Abyss
    curve. */
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -31,7 +31,7 @@ function SheetOverlay({ className, ...props }: React.ComponentProps<typeof Sheet
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[3px] duration-slow ease-abyss data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-200',
+        'fixed inset-0 z-50 bg-[var(--scrim)] duration-slow ease-abyss data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-200',
         className,
       )}
       {...props}
@@ -69,7 +69,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'glass-strong fixed z-50 flex flex-col gap-4 text-body text-ink outline-none duration-slow ease-abyss data-closed:duration-200',
+          'glass-strong shadow-modal fixed z-50 flex flex-col gap-4 text-body text-ink outline-none duration-slow ease-abyss data-closed:duration-200',
           'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
           SHEET_SIDE[side],
           className,

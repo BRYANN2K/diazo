@@ -12,11 +12,14 @@ measures are in [docs/design/interface.md](design/interface.md), and the lots ar
 [ROADMAP.md](ROADMAP.md#the-new-interface). This page describes the app as it is today. Each issue of
 a lot updates here the part it changes.
 
-Until a screen is rebuilt, it follows **Abyss** (December 2026): the rules, tokens, glass recipe, motion and the jellyfish
+Until a screen is rebuilt, it follows **Abyss** (December 2026): the rules, tokens, motion and the jellyfish
 are in [docs/design/abyss.md](design/abyss.md), the validated mockups in the Abyss canvas page
-"Refonte". The direction: the canvas is deep water, the chrome thin glass that appears when needed,
+"Refonte". The direction: the canvas is deep water, the chrome appears when needed,
 one blue action colour, cyan life for the agent only, dark first with a real light theme. Abyss
 replaced the "Cyanotype bench" of November 2026; the role names below stayed, their values changed.
+
+The first change of the new interface is in, everywhere: **every surface is opaque** (DIA-85). No glass,
+no blur, no gradient, no glow, no dots behind a canvas. The colours are still Abyss's until DIA-86.
 
 ## Palette
 
@@ -29,8 +32,9 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   menus.
 - `--fill`, `--fill-2`, `--fill-3` (ink 4.5 / 7.5 / 11%, white 5 / 9 / 14% in dark) - the three
   see-through fills: a field, track or key cap at rest; a button, a chip, a row under the pointer;
-  what is on. They lift by the same step on a page, on glass and in a dialog.
-- `--line` (12% in both themes) - the 1px ring; `--line-soft` the quieter divider.
+  what is on. They lift by the same step on a page, on a panel and in a dialog.
+- `--line` (12% in both themes) - the 1px ring; `--line-soft` the quieter divider; `--line-solid`
+  `#e2e3e5` / `#2e3138` - the same line, opaque: the edge of a panel and of what floats.
 - `--ink` `#0c1420` / `#edf1f7`, `--ink-2` `#465264` / `#a8b2c1`, `--ink-3` `#5a6576` / `#8a95a8` -
   text in descending emphasis, each at 4.5:1 or more; `--on-ink` is text on an ink fill.
   `--ink-ghost` - placeholders, unit letters.
@@ -39,19 +43,22 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
 - `--signal` `#2563eb` / `#4c82ff` (+ `--signal-wash`) - **people and selection**: selection, focus,
   a person's presence, a checked menu row, an on chip.
 - `--life` `#087268` / `#5ee6d6` (+ `--life-ink` for text, `--life-wash`) - **the agent, and only the agent**:
-  presence, cursor, the beam round a frame being written, thinking and streaming, a card at work, the
+  presence, cursor, the ring of a frame being written, thinking and streaming, a card at work, the
   jellyfish. `--agent`, `--agent-ink` and `--agent-wash` resolve to it. Never shown by colour alone
-  (mark + beam pattern).
+  (a mark, a name or a word says it too).
 - `--fix`, `--keep`, `--idea` (+ washes) - the Review Ink marks. `--warn` - pending or risky, a
   hovered frame (`--caution` resolves to it).
 - `--danger` (+ wash) - failure only, always icon + text. Delete is ink + confirm, not red.
   `--ok` (+ wash) - connected, passed, done.
 - `--code` / `--code-ink` - the dark code well of `CodeBlock` and the HTML editors, both themes.
-- `--glass`, `--glass-panel`, `--glass-strong` and their solid fallbacks - the chrome's material; use
-  the `glass`, `glass-panel` and `glass-strong` utilities, not the raw values.
+- `--glass` `#fbfcfd` / `#10141d` and `--glass-strong` `#ffffff` / `#131822` - what the chrome is painted
+  with, both opaque; use the `glass`, `glass-panel` and `glass-strong` utilities, not the raw values. The
+  names are Abyss's and stay until DIA-18.
+- `tests/contrast.test.ts` reads `src/styles.css` and fails when a text role goes under 4.5:1 on the
+  ground, a page, a card, a panel, a menu or a dialog. `--ink-ghost` waits for DIA-86.
 - Aliases kept for older screens, all resolving to the roles: `--well` and `--paper-deep` → fill-2,
   `--sub` → fill, `--ink-soft` → ink-2, `--ink-faint` → ink-3, `--brand` → signal, `--accent-ink` → danger,
-  `--success*` → ok, `--warning*` → caution, `--glaze-ring` → agent. New code uses the role names.
+  `--success*` → ok, `--warning*` → caution. New code uses the role names.
 - The primary button is ink with `--on-ink` text (the inverse button), one per screen.
 
 ## Typography
@@ -108,13 +115,21 @@ Role tokens in `src/styles.css`, light then dark (`.dark`); Tailwind classes `bg
   `rounded-frame` (3 screen pixels, a frame on the canvas). Use these, never a `rounded-[Npx]`; `cn()` knows them all, so a later one wins.
 - Elevation, no borders on controls: 1 a fill and no ring (`shadow-ring`, a 1px ring, is for a
   picture or a preview that needs an edge; a field has `shadow-field`, a thin inner line), 2
-  `shadow-panel` (islands over the stage, the glass shadow; `shadow-float` is its alias), 3
-  `shadow-pop` (menus, toasts), 4 `shadow-modal` (dialogs, the strong glass shadow, over `--scrim`).
-  Focus is a 2px signal outline offset 2px, or for a field a signal ring plus a 3px signal wash.
-- Glass: the `glass` utility (blur 24, saturate 165%) for the bar, the islands and run cards,
-  `glass-panel` (denser) for the side panels, `glass-strong` (blur 30) for menus, tooltips and
-  dialogs. Each dims what is behind it, so a white frame leaves no stain, and falls back to a solid fill without `backdrop-filter` or
-  under `prefers-reduced-transparency`.
+  `shadow-panel` (a side panel, a card over a picture: the line alone), 3 `shadow-bar` (the bar, the top
+  islands, the cards above the bar; `shadow-float` is its alias), 4 `shadow-pop` (menus, tips, notices),
+  5 `shadow-modal` (dialogs, over `--scrim`, which does not blur). The last three float: the line plus one
+  soft black shadow, `0 4px 14px` at 6%, `0 12px 32px` at 12%, `0 24px 64px` at 18% (`--drop-bar`,
+  `--drop-menu`, `--drop-dialog`). Nothing else casts a shadow, and a shadow never has a colour.
+  Focus is a 2px signal outline offset 2px, or for a field a 2px ring in the action blue.
+- Surfaces, all opaque: `glass` for the bar, the islands and the cards above the bar, `glass-panel` for
+  the side panels, `glass-strong` for menus, tips and popovers, and for a dialog with `shadow-modal`
+  beside it. On a `glass` control the lifted fills are `over-fill-2` and `over-fill-3`, opaque too. ESLint
+  refuses a `backdrop-` class anywhere in `src` (`tests/blurLint.test.ts`).
+- What keeps a gradient or a shadow of its own: what people draw, the logos of other companies, the
+  colour picker, the looks of a film, the squares behind a see-through picture, the fade at the end of a
+  list that scrolls (`MenuScroll`) and `Skeleton`. The pixel grid at high zoom draws its lines with one.
+- A frame on the canvas has a line of one screen pixel and no shadow; while it is dragged it has the
+  shadow of a menu, the same size at every zoom.
 - The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
   Docked is an option (Settings → Appearance).
 
@@ -135,11 +150,11 @@ step.
   down, no overshoot (`animate-exit`). Stagger 30ms over the first eight items
   (`stagger-children`). Hover is colour only, 80ms in / 140ms out. Press scales to .97 over 160ms
   (`press`).
-- AI states are agent cyan (life): the status label rolls through steps under a 2s shimmer
-  (`shimmer-text`) and folds to "Thought for 12s"; streamed words fade in from a 4px blur
-  (`word-in`); a 1px conic beam travels round a frame being written (`agent-beam`).
+- AI states are agent cyan (life): the status label rolls through steps beside a dot that
+  pulses, and folds to "Thought for 12s"; streamed words fade in (`word-in`); a frame being written has a
+  still ring of one screen pixel.
 - Never animate zoom, pan, arrow nudges, undo/redo, typing or Tab selection.
-- Reduced motion: transforms become 120ms opacity fades; the shimmer, beam and glaze hold still. A
+- Reduced motion: transforms become 120ms opacity fades; the pulse holds still. A
   global rule in `src/styles.css` enforces it; script animation goes through `animate()`.
 
 ## Theme
@@ -216,11 +231,11 @@ Each has a story.
   step (`bare` in a selection bar, `link` in a card or callout) and `size="auto"` grows with its
   lines, on `rounded-control`. One ink `primary` per screen; `variant="action"` is the blue fill
   with `--on-action` text, the one action of a screen such as Sign in or Connect; `clear` the quiet
-  button beside a hero or a page title (Import, a second action), its fill on a blur; `glass` the
-  real glass, for a button over a picture, a frame or running text;
+  button beside a hero or a page title (Import, a second action), opaque with a line; `glass` the
+  same with the bar's shadow, for a button that floats over a picture, a frame or running text;
   `IconButton` - a glyph on a disc (sm 24px / md 30px / lg 32px, `shape="square"` in a field or a
   tiled row, `on` keeps the fill of an open panel's toggle, `aria-label` required;
-  `variant="primary"` is the ink send button, `frosted` the chip over a preview image, `danger` a
+  `variant="primary"` is the ink send button, `frosted` the opaque chip over a preview image, `danger` a
   row's remove ✕, and `frostedSurface` is that chip's surface for static marks beside it, which
   bring their own corner); `Pressable` - the
   chrome-less button a card tile, list row or inline text action is made of (focus ring only);
@@ -254,7 +269,7 @@ Each has a story.
   `control` slot holds the field at one width (`controlWidth` md 280px, lg 420px) so a card's
   fields line up, full width on phones; `EmptyState` (`card` hero on a list page, `dashed` with an `illustration` row on a table page:
   title, description, one `action`), `Tile` (the cover-and-meta grid tile on Home, Community and
-  Admin: `tone` frosted/solid, `TileCover aspect="5/3|16/10|4/3"` the well with Home's card shadow, `TileBody`,
+  Admin: `tone` frosted/solid, `TileCover aspect="5/3|16/10|4/3"` the well with a line that darkens under the pointer, `TileBody`,
   and `MetaLine`, which joins its parts with the quiet `·` and takes a separator-free `trailing`
   badge), `Callout`, `Note`, `Badge` (`tone` default/accent/outline/
   admin/banned, `brand` for the one highlighted option, `success` for a confirmed state; `shape`
@@ -300,13 +315,13 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   label. Add none of these from outside.
 - `Modal`, `Sheet`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Toast` - overlays.
   Every dialog speaks one language (abyss.md, Dialogs; Share is the reference, mockup 09):
-  `glass-strong` over the blurred `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 15px
+  `glass-strong shadow-modal` over the `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 15px
   `ModalTitle` (its `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a
   price, never an eyebrow pill), 13px `ModalLede` and body in ink-2, the round × in the corner after
   the content in focus order, and `ModalActions` right-aligned with at most one blue
   `variant="action"` button; Cancel and Close stay ghost or ring. It enters 6px up from .98 over
   280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the blue action, or
-  ink for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same glass on its
+  ink for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same surface on its
   side's two corners; a plain width or height from its caller wins over its own. On a phone the
   actions share the foot, but one placed before a `ModalSpacer` keeps its size at the left. A
   `Toast` shows over an open sheet or dialog, and pressing it does not close them. What a phone's
@@ -353,7 +368,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
 - `Avatar` - the one presence face: a disc on a 2px surface collar, any px `size` (24 in the
   presence pill, 18 on a canvas card, 28-32 in menus and rows); a person is dark initials on a
   pastel of their colour, the same in both themes, an agent its brand mark on the surface (the
-  built-in Diazo Agent: its own ringed face filling the disc), `glaze` for an agent at work (the
+  built-in Diazo Agent: its own ringed face filling the disc), `working` for an agent at work, a cyan ring (the
   Diazo Agent shows its jellyfish instead), `stacked`
   to overlap, `children` replaces the initials. `PresenceFace` in `PeerAvatars.tsx` is the same
   component under the canvas chrome's name. `AvatarStack` (the first `max` people plus a "+N"
@@ -362,16 +377,16 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   canva, photoshop, meta, claude, openai, cursor, gemini, google, apple, microsoft, slack, linear, openrouter,
   deepseek, kimi, opencode);
   `AppIcon` is a model provider, import source or export format as doop.design's "Works with" row draws it:
-  the brand tile (23% corners, inset edge and soft drop) with its glyph at 56% (`claude`, `claude-code`, `openai`,
+  the brand tile (23% corners, an inset edge) with its glyph at 56% (`claude`, `claude-code`, `openai`,
   `gemini`, `openrouter`, `opencode`, `deepseek`, `kimi`, `seedream`, `codex`, `cursor`, `mcp`, `headless`, `github`, `figma`, `photoshop`, `canva`, `website`, `live-app`, `pdf`, `png`, `svg`,
   `jpg`), 32px in a list row and 40px beside a modal title,
   `Wordmark`, `Logo` / `DiazoMark` / `DiazoWordmark` / `DiazoAgentMark` (`src/components/Logo.tsx`,
   rules under Marks below), `icons.tsx` - identity. Feature tiles (`FigmaTile`, `MetaTile`, the
   integrations' `Tile`s, `AgentIcon`, `ProviderMark`) compose a `BrandMark`; nothing else inlines a logo path.
 - Editor chrome (`PropertyField`, `Toolbar`, `Panel`, `Menu`) - the canvas page's own set, still on
-  exact pixel sizes until its pass. `Panel` has three surfaces: `floating` (a `glass-strong`
+  exact pixel sizes until its pass. `Panel` has three surfaces: `floating` (a `glass-panel`
   island over the board), `docked` (a flush column with a hairline on its canvas side, the Appearance setting's
-  docked layout) and `inline` (filling a phone sheet, whose glass and corners show through).
+  docked layout) and `inline` (filling a phone sheet, whose paper and corners show).
 - Sizing a primitive: a named step (`text-body`) where the box height is fixed or a `leading-*` sits
   beside it; a step with a leading modifier (`text-body/4`) where the box came from padding plus the
   browser's default leading, so putting it on the scale did not grow it.

@@ -155,7 +155,7 @@ export function BarPill({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="bar-pill"
       className={cn(
-        'flex h-9 min-w-0 items-center gap-0.5 rounded-panel bg-paper px-1 text-label text-ink-2 shadow-panel',
+        'flex h-9 min-w-0 items-center gap-0.5 rounded-panel bg-paper px-1 text-label text-ink-2 shadow-bar',
         className,
       )}
       {...props}

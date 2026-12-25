@@ -320,8 +320,8 @@ export function HomeHero({
       <div
         ref={boxRef}
         className={cn(
-          'glass-strong relative rounded-hero px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
-          'focus-within:shadow-[var(--shadow-glass-strong),inset_0_0_0_1px_color-mix(in_srgb,var(--signal)_55%,transparent),0_0_0_4px_color-mix(in_srgb,var(--action)_14%,transparent)]',
+          'glass-strong shadow-panel relative rounded-hero px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
+          'focus-within:shadow-field-focus',
         )}
       >
         <IconButton
@@ -486,7 +486,7 @@ export function HomeHero({
           id={`${id}-menu`}
           role="listbox"
           aria-label={t('home.composerAria')}
-          className="glass absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-menu p-1.5 animate-enter md:grid-cols-2"
+          className="glass-strong absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-menu p-1.5 animate-enter md:grid-cols-2"
         >
           {menu.suggestions.length ? (
             <div role="group" aria-labelledby={`${id}-suggestions`} className="min-w-0">

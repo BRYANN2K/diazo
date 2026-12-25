@@ -9,7 +9,6 @@ import {
   pickPalette,
   shouldAnimate,
   type JellyClock,
-  type JellyLayer,
   type JellyPaletteName,
   type JellySpec,
   type JellyVariant,
@@ -62,14 +61,6 @@ function clock(): JellyClock {
 
 /* One moving sketch at a time, whatever number of agents is at work. */
 const sketchTurns = createJellyTurns()
-
-function makeLayer(width: number, height: number): JellyLayer | null {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  return ctx ? { image: canvas, ctx } : null
-}
 
 /**
  * The agent's living signature: an ASCII jellyfish field drawn into a canvas
@@ -146,7 +137,7 @@ export function AsciiJellyfish({
           avoid: bands,
           jellies: placed,
         })
-        field = new JellyField(options, makeLayer)
+        field = new JellyField(options)
       }
       const pixelRatio = window.devicePixelRatio || 1
       field.resize(area.width, area.height, boxed ? pixelRatio * scaleNow.current : pixelRatio)

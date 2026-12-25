@@ -51,7 +51,7 @@ export const DiazoReveal: Story = {
   ),
 }
 
-/** The Diazo Agent: at rest, at work (the presence pill's glaze state), solid
+/** The Diazo Agent: at rest, at work (in the presence pill), solid
  *  (a role's badge, in its crew colour) and as a presence face. */
 export const DiazoAgent: Story = {
   render: () => (
@@ -65,8 +65,8 @@ export const DiazoAgent: Story = {
       </div>
       <div className="flex items-center gap-4">
         <Avatar name="Diazo" kind="agent" size={24} />
-        <Avatar name="Diazo" kind="agent" size={24} glaze />
-        <Avatar name="Claude Code" kind="agent" size={24} glaze />
+        <Avatar name="Diazo" kind="agent" size={24} working />
+        <Avatar name="Claude Code" kind="agent" size={24} working />
         {AGENT_ROLES.slice(0, 4).map((role) => (
           <RoleMark key={role.id} role={role} size={22} />
         ))}

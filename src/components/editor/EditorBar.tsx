@@ -231,9 +231,7 @@ function AskButtons({
             className={cn(
               askPill,
               'font-semibold',
-              /* under the pointer too: action-fill has a hover shadow of its own */
-              listening &&
-                'shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)] hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_0_0_3px_var(--signal-wash)]',
+              listening && 'shadow-[0_0_0_1px_var(--glass),0_0_0_2px_var(--action)]',
             )}
             onClick={() => {
               if (!listening) fresh.current = true
@@ -255,7 +253,7 @@ function AskButtons({
           aria-expanded={askOpen}
           className={cn(
             askPill,
-            'bg-fill-2 font-medium text-ink hover:bg-fill-3 hover:text-ink aria-pressed:bg-fill-3 aria-pressed:shadow-[inset_0_0_0_1px_var(--line),0_0_24px_-6px_color-mix(in_srgb,var(--life)_35%,transparent)]',
+            'bg-fill-2 font-medium text-ink hover:bg-fill-3 hover:text-ink aria-pressed:bg-fill-3 aria-pressed:shadow-[inset_0_0_0_1px_var(--line)]',
           )}
           onClick={onToggleAsk}
         >

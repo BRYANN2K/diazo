@@ -20,13 +20,13 @@ const ACTIVE_PANEL_TAB = '[data-slot=panel-tab][data-state=active], [data-slot=p
 const panelVariants = cva('group/panel flex min-w-0 flex-col overflow-hidden text-body text-ink', {
   variants: {
     surface: {
-      /* Abyss: an island is the panels' dense glass over the board (abyss.md, Glass) */
+      /* opaque over the board, a line and no shadow (interface.md, depth) */
       floating: 'glass-panel pointer-events-auto absolute z-[35] rounded-panel',
       /* a column flush with the window's edge and the bar above it, the
          canvas beside it (Settings → Appearance → Canvas panels); the
          caller says which side takes the hairline */
       docked: 'pointer-events-auto absolute inset-y-0 z-[35] rounded-none border-line bg-paper shadow-none',
-      /* filling a Sheet: no surface of its own, the sheet's glass and corners show */
+      /* filling a Sheet: no surface of its own, the sheet's paper and corners show */
       inline: 'h-full w-full rounded-none border-0 bg-transparent shadow-none',
     },
   },

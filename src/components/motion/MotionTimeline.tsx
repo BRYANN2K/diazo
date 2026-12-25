@@ -212,7 +212,7 @@ export function MotionTimeline({
       aria-label={t('motion.timelineAria')}
       data-slot="motion-timeline"
       className={cn(
-        '@container glass-strong pointer-events-auto absolute z-[45] flex flex-col overflow-hidden rounded-panel text-label text-ink shadow-panel animate-enter',
+        '@container glass-panel pointer-events-auto absolute z-[45] flex flex-col overflow-hidden rounded-panel text-label text-ink animate-enter',
         className,
       )}
       style={{ height: MOTION_TIMELINE_H, ...style }}

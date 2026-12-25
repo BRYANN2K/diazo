@@ -201,7 +201,7 @@ function useCardTitle(run: Run, t: Translate): string {
   return says?.trim() || runTitle(run, t)
 }
 
-const HALO = 'size-[9px] rounded-pill bg-current shadow-[0_0_0_4px_color-mix(in_srgb,currentColor_18%,transparent)]'
+const DOT = 'size-[9px] rounded-pill bg-current'
 
 /** A run's state when no agent is at work: its colour's tint under a dot (it
  *  waits on somebody) or a glyph (it is over). */
@@ -210,8 +210,8 @@ const TILES: Record<Exclude<RunState, 'running'>, { tint: string; mark: ReactNod
     tint: 'bg-fill',
     mark: <span className="size-2.5 rounded-pill shadow-[inset_0_0_0_1.5px_var(--ink-3)]" />,
   },
-  needs_input: { tint: 'bg-warn/14 text-warn', mark: <span className={HALO} /> },
-  needs_review: { tint: 'bg-signal/14 text-signal', mark: <span className={HALO} /> },
+  needs_input: { tint: 'bg-warn/14 text-warn', mark: <span className={DOT} /> },
+  needs_review: { tint: 'bg-signal/14 text-signal', mark: <span className={DOT} /> },
   done: { tint: 'bg-keep/12 text-keep', mark: <CheckIcon className="size-4" /> },
   failed: { tint: 'bg-danger/12 text-danger', mark: <AlertIcon className="size-4" /> },
   stopped: { tint: 'bg-fill', mark: <span className="size-2 bg-ink-3" style={{ borderRadius: 2 }} /> },
@@ -416,7 +416,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
           <span
             aria-hidden
             data-run-progress=""
-            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-[linear-gradient(90deg,transparent,var(--life))] transition-transform duration-slow ease-abyss"
+            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-life transition-transform duration-slow ease-abyss"
             style={{ transform: `scaleX(${on.index / on.total})` }}
           />
         )}

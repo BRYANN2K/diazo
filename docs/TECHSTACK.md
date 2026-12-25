@@ -519,7 +519,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   [runs.md](runs.md).
 - A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
-  only when its own note changes. The ring, the glow and the sketch of a frame being drawn sit in
+  only when its own note changes. The ring and the sketch of a frame being drawn sit in
   elements of their own over it (`FrameDraft`), and the placeholder of an agent with no frame yet
   uses the same ones (`GhostFrames`). The sketch's jellyfish are the `sketch` variant of
   `AsciiJellyfish`: a field of 360 px or so scaled with its frame, whose bitmap follows the zoom by

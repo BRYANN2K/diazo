@@ -14,11 +14,11 @@ export const fieldVariants = cva(
         /* 01 Foundations · Field: the resting fill inside a hairline; on focus
            it keeps its fill and takes a blue edge and a 4px halo */
         default:
-          'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-4 focus:ring-action/22 md:text-body',
+          'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-1 focus:ring-action md:text-body',
         /* the same field in a modal or form */
-        well: 'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-4 focus:ring-action/22 md:text-body',
+        well: 'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-1 focus:ring-action md:text-body',
         /* ids, keys, URLs, sizes: the mono field */
-        mono: 'rounded-control border border-line-soft bg-fill px-2.25 font-mono focus:border-action focus:ring-4 focus:ring-action/22 md:text-label',
+        mono: 'rounded-control border border-line-soft bg-fill px-2.25 font-mono focus:border-action focus:ring-1 focus:ring-action md:text-label',
         /* lives inside another bordered shell (search rows, the prompt bar) */
         bare: 'border-0 bg-transparent p-0 focus:ring-0 md:text-copy',
         /* an editable heading: invisible until you hover or focus it */

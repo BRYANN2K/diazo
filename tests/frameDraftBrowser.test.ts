@@ -6,7 +6,7 @@ import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixt
 import type { Run } from '../shared/runs'
 import type { AgentTask, Frame, Presence } from '../shared/types'
 
-/* A frame an agent draws, on the real canvas page: its ring and glow, the
+/* A frame an agent draws, on the real canvas page: its ring, the
    sketch of an empty one, the placeholder of an agent that has none yet, and
    the agent standing beside its frame. */
 
@@ -118,7 +118,7 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
 
   const NOTHING = { edges: 0, sketches: 0, placeholders: 0, agents: [] }
 
-  it('has a ring of one screen pixel and the same glow at every zoom, until the run is over', async () => {
+  it('has a ring of one screen pixel at every zoom and no light round it, until the run is over', async () => {
     const work = atWork('Diazo', 'pricing', { state: 'running' })
     await open([frame('pricing', 0), frame('by-hand', 1, '')], work)
     /* its design is there, so no sketch; the empty frame a person made keeps its own look */
@@ -127,15 +127,14 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
       await hear({ viewport: { x: 40, y: 200, zoom } })
       const px = await page.$eval('[data-drafting-edge]', (el) => {
         const lengths = (css: string) => (css.match(/-?[\d.]+px/g) ?? []).map(parseFloat)
-        const beam = getComputedStyle(el, '::before')
-        /* the utility's own empty layers (a ring, an inset) come before the two drawn ones */
-        const shadows = lengths(getComputedStyle(el).boxShadow.replaceAll('rgba(0, 0, 0, 0) 0px 0px 0px 0px', ''))
-        return [...shadows, parseFloat(beam.paddingTop), parseFloat(beam.top)]
+        /* the utility's own empty layers (a ring, an inset) come before the drawn one */
+        return lengths(getComputedStyle(el).boxShadow.replaceAll('rgba(0, 0, 0, 0) 0px 0px 0px 0px', ''))
       })
-      /* offsets, blur and spread of the ring, then of the glow, then the beam */
+      /* offsets, blur and spread of the ring, and nothing after it */
       const onScreen = px.map((length) => Math.round(length * zoom * 10) / 10 + 0)
-      expect(onScreen, `at ${zoom}`).toEqual([0, 0, 0, 1, 0, 0, 40, -8, 1, -1])
+      expect(onScreen, `at ${zoom}`).toEqual([0, 0, 0, 1])
     }
+    expect(await page.$eval('[data-drafting-edge]', (el) => getComputedStyle(el, '::before').content)).toBe('none')
     await hear({ runs: [{ ...work.runs[0]!, state: 'needs_review' }] })
     expect(await seen()).toEqual(NOTHING)
   })
@@ -209,7 +208,5 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
     expect(before.map(([state]) => state)).toEqual(['still', 'still', 'still'])
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
     expect(await picture()).toEqual(before)
-    const beam = await page.$eval('[data-drafting-edge]', (el) => getComputedStyle(el, '::before').animationName)
-    expect(beam).toBe('none')
   })
 })

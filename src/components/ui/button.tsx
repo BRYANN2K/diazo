@@ -7,9 +7,7 @@ import { cn } from '@/lib/utils'
 /* Diazo's button (01 Foundations · Button): a pill of see-through fill with no
    edge, one ink primary per screen, and the agent tone for an action an agent
    will carry out. Hover changes colour only (80ms in, 140ms out); a press
-   scales to .97 over 140ms. No border, not even a transparent one: the action's
-   gradient would repeat under it and draw a second edge. A button beside or
-   under a 40px field takes the field's corner (`rounded-field`). */
+   scales to .97 over 140ms. No border. A button beside or under a 40px field takes the field's corner (`rounded-field`). */
 const buttonVariants = cva(
   [
     'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-pill',
@@ -26,15 +24,14 @@ const buttonVariants = cva(
         default: 'bg-fill-2 text-ink hover:bg-fill-3',
         primary: 'bg-ink text-on-ink hover:bg-ink-2',
         /* the one blue action of a screen (Sign in, Invite, Send review): white
-           on the action fill, never on signal, with a soft blue lift. While it
-           cannot run it is grey, not a washed-out blue */
-        action:
-          'action-fill disabled:bg-fill-3 disabled:bg-none disabled:text-ink-2 disabled:opacity-100 disabled:shadow-none',
-        /* beside a hero (Import, Create an account): the same fill on a blur, so
-           the water shows through */
-        clear: 'bg-fill-2 text-ink shadow-panel backdrop-blur-xl backdrop-saturate-[1.65] hover:bg-fill-3',
-        /* over a picture, a frame or text: the glass itself, so the label never
-           depends on what is behind it */
+           on the action fill, never on signal. While it cannot run it is
+           grey, not a washed-out blue */
+        action: 'action-fill disabled:bg-fill-3 disabled:text-ink-2 disabled:opacity-100',
+        /* beside a hero (Import, Create an account): the same fill, opaque, with
+           a line, so the hero does not show through */
+        clear: 'over-fill-2 text-ink shadow-panel hover:over-fill-3',
+        /* floating over a picture, a frame or text: opaque, so the label never
+           depends on what is behind it, with the bar's shadow */
         glass: 'glass over-fill-2 text-ink hover:over-fill-3 hover:text-ink',
         /* toolbars, menus, a dialog's Cancel: nothing until the pointer is on it */
         ghost: 'bg-transparent text-ink-2 hover:bg-fill-2 hover:text-ink',

@@ -29,7 +29,9 @@
   with an arrowhead or an arrow stroke (arrow, move, external-link, undo / redo, corner, download,
   upload, share, reply, refresh, sync, log in / out…; the list is in abyss.md, rule 4), and `no-restricted-syntax` bans arrow characters
   (`← → ↗ ⇒ ➜`…, and `->`) in JSX text, attributes and expressions and in every string of
-  `src/lib/i18n/**`. `tests/arrowLint.test.ts` pins both.
+  `src/lib/i18n/**`. `tests/arrowLint.test.ts` pins both. In the same way it
+  refuses a `backdrop-` class or a `backdropFilter` style in all of `src`: a surface is opaque
+  (`tests/blurLint.test.ts`).
 - `react/set-state-in-effect` and `react/exhaustive-deps` are at `error` for `src/`. Reset state
   from a changed prop during render (the `seen`/`setSeen` pattern), not in an effect; a genuine
   external-system sync may carry a scoped `eslint-disable-next-line` with a reason (oxlint honours

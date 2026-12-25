@@ -26,7 +26,7 @@ export const PIN_SCALE = '[transform:translate(-50%,-50%)_scale(calc(1/var(--zoo
 
 /** A pin is its author's face with one square corner, on the point it is about */
 export const PIN_FACE =
-  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] text-micro leading-none font-semibold text-on-face shadow-[0_4px_12px_rgba(0,0,0,0.3)]'
+  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] text-micro leading-none font-semibold text-on-face shadow-bar'
 
 /** A thread's pin: its author's initials on their pastel, and the newest agent
  *  request in the thread (a cyan ring while an agent is on it, ! when it failed). The

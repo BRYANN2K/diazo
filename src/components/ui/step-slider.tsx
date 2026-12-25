@@ -145,7 +145,7 @@ function StepSlider({
               <span
                 aria-hidden
                 data-step-knob=""
-                className="pointer-events-none absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-white shadow-[0_0_0_1px_var(--line-soft),0_1px_3px_rgba(0,0,0,.4)] transition-[left] duration-fast ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-signal"
+                className="pointer-events-none absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-white shadow-panel transition-[left] duration-fast ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-signal"
                 style={{ left: at(index) }}
               />
             </div>
@@ -194,7 +194,7 @@ function StepSlider({
         ))}
         <span
           aria-hidden
-          className="absolute top-1/2 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.3)] transition-[left] duration-150"
+          className="absolute top-1/2 rounded-full bg-white shadow-panel transition-[left] duration-150"
           style={{ width: THUMB, height: THUMB, left: at(index), transform: 'translate(-50%, -50%)' }}
         />
         {input('disabled:cursor-progress', false)}

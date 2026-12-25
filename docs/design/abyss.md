@@ -1,10 +1,10 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: being replaced since 2026-12-24 by [interface.md](interface.md), lot by lot. A screen that is rebuilt follows that page; the others follow this one until their turn. Rule 4 (no arrows), [Icons](#icons) and [Motion](#motion) hold for both.
+Status: being replaced since 2026-12-24 by [interface.md](interface.md), lot by lot. A screen that is rebuilt follows that page; the others follow this one until their turn. Rule 4 (no arrows), [Icons](#icons) and [Motion](#motion) hold for both. Glass, blur, gradients, glows and the dots behind a canvas left every screen with DIA-85: [Glass](#glass) says what its utilities draw now.
 Last updated 2026-12-22 (DIA-25: the fills, glass, icons and details of the mockups; lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
 
-Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome is thin glass that shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
+Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
 
 The tokens live in [`src/styles.css`](../../src/styles.css), and the Storybook pages Foundations and Marks/Jellyfish show them live. [DESIGN.md](../DESIGN.md) lists the components that use them.
 
@@ -32,7 +32,7 @@ Colours are role tokens, and each role has a dark value ("deep water", the defau
 | --------------- | ------------------------------- | ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ground          | `--ground`                      | `#07090E`                       | `#EDF0F3`                       | The canvas and the app backdrop.                                                                                                                 |
 | Paper           | `--paper`                       | `#0C1017`                       | `#F6F8FA`                       | A page.                                                                                                                                          |
-| Surface         | `--surface`                     | `#11151D`                       | `#FFFFFF`                       | Cards, menus and islands; the solid form of glass.                                                                                               |
+| Surface         | `--surface`                     | `#11151D`                       | `#FFFFFF`                       | Cards and notices.                                                                                                                               |
 | Fill            | `--fill`                        | white 5%                        | ink 4.5%                        | At rest: a field, a track, a box, a key cap.                                                                                                     |
 | Fill 2          | `--fill-2`                      | white 9%                        | ink 7.5%                        | A button, a chip, a tag, a row under the pointer or chosen.                                                                                      |
 | Fill 3          | `--fill-3`                      | white 14%                       | ink 11%                         | What is on: the active tool or tab, a switch's track, a button under the pointer.                                                                |
@@ -48,7 +48,7 @@ Colours are role tokens, and each role has a dark value ("deep water", the defau
 | Warn            | `--warn`                        | `#F5B65B`                       | `#A86206`                       | A pending or risky state, a hovered frame. `--caution` resolves to it.                                                                           |
 | Danger, ok      | `--danger`, `--ok`              | fix, keep                       | `#B3262D`, `#0B6646`            | Failure and done, always with an icon and text. In light they are darker than fix and keep so their text passes on a wash, even over the canvas. |
 
-The three fills are light laid over whatever is below, not greys. The same class lifts a control by the same step on a page, on glass and in a dialog, and a panel never shows a hole darker than itself. An active state is `bg-fill-3`, never `bg-ink`. Text on `--fill-3` is ink or ink-2: ink-3 drops under 4.5:1 there.
+The three fills are light laid over whatever is below, not greys. The same class lifts a control by the same step on a page, on a panel and in a dialog, and a panel never shows a hole darker than itself. An active state is `bg-fill-3`, never `bg-ink`. Text on `--fill-3` is ink or ink-2: ink-3 drops under 4.5:1 there.
 
 The names from before Abyss (`paper-deep`, `sub`, `well`, `ink-soft`, `ink-faint`, `brand`, `success`, `warning`, `agent`, `caution`) are still aliases of these roles. A screen that uses them takes on Abyss without changes. New code uses the role names.
 
@@ -87,27 +87,24 @@ Weights are 400 for text, for a field's label (in ink-2) and for a panel's secti
   - 26: `rounded-hero`, for Home's composer.
   - 3: `rounded-frame`, for a frame on the canvas and what follows its edge: 3 screen pixels at every zoom.
 - **Space** follows 4, 8, 12, 16, 24, 32 and 48. Tailwind's `p-1`, `p-2`, `p-3`, `p-4`, `p-6`, `p-8` and `p-12` are those same steps. Use `--space-N` only in plain CSS.
-- **Depth**: a resting control has a fill and no ring. A field adds a thin inner line (`shadow-field`), blue once focused. `shadow-ring` is for a picture or a preview that needs an edge. Islands, menus and dialogs get their shadow from their glass.
+- **Depth**: a resting control has a fill and no ring. A field adds a thin inner line (`shadow-field`), blue once focused. `shadow-ring` is for a picture or a preview that needs an edge. Islands, menus and dialogs have a line and one soft black shadow; a side panel, a card and a row have the line alone.
 
 ## Glass
 
-Glass is the chrome's one material. Three utilities carry it:
+Since DIA-85 nothing shows through. The three utilities keep their names until DIA-18 and draw an opaque surface, a 1px line (`--line-solid`) and, for what floats, one soft black shadow:
 
-| Utility        | Use                                           | Fill (dark)        | Fill (light) | Blur                | Shadow                                            |
-| -------------- | --------------------------------------------- | ------------------ | ------------ | ------------------- | ------------------------------------------------- |
-| `glass`        | the bar, the islands, run cards, review notes | rgba(16,20,29,.80) | white 80%    | 24px, saturate 165% | 7% inner highlight, hairline, `0 16px 44px -12px` |
-| `glass-panel`  | the side panels, for rows of small text       | rgba(13,17,25,.96) | white 96%    | 24px, saturate 165% | the same                                          |
-| `glass-strong` | menus, tooltips, the element toolbar, dialogs | rgba(19,24,34,.92) | white 95%    | 30px, saturate 170% | the deeper modal shadow                           |
+| Utility             | Use                                           | Fill (dark) | Fill (light) | Shadow               |
+| ------------------- | --------------------------------------------- | ----------- | ------------ | -------------------- |
+| `glass`             | the bar, the islands, run cards, review notes | `#10141D`   | `#FBFCFD`    | `0 4px 14px` at 6%   |
+| `glass-panel`       | the side panels                               | `#10141D`   | `#FBFCFD`    | none                 |
+| `glass-strong`      | menus, tooltips, the element toolbar          | `#131822`   | `#FFFFFF`    | `0 12px 32px` at 12% |
+| with `shadow-modal` | dialogs, sheets, Ask                          | `#131822`   | `#FFFFFF`    | `0 24px 64px` at 18% |
 
-The glass is smoked. After the blur it dims what is behind it (`--glass-dim`: brightness .5 in dark, low contrast in light), so a white frame under the bar does not leave a grey stain on it.
-
-A material sets its own fill and shadow. `cn()` drops any `bg-*` or `shadow-*` written before it, and one written after it erases the glass, so a control on glass takes `over-fill-2`, not `bg-fill-2`.
-
-Some browsers have no `backdrop-filter`, and some people turn on `prefers-reduced-transparency`. They get the solid fill (`--glass-solid`, `--glass-strong-solid`), so text on glass never depends on what is behind it. Glass has no border; the inner highlight draws its edge.
+A surface sets its own fill and shadow. `cn()` drops any `bg-*` or `shadow-*` written before it, and one written after it takes its place, so a control on `glass` takes `over-fill-2`, not `bg-fill-2`.
 
 ```tsx
 <div className="glass h-11 rounded-pill p-1">…the bar…</div>
-<div className="glass-strong rounded-sheet p-5">…a dialog…</div>
+<div className="glass-strong shadow-modal rounded-sheet p-5">…a dialog…</div>
 ```
 
 ## Icons
@@ -120,7 +117,7 @@ Some browsers have no `backdrop-filter`, and some people turn on `prefers-reduce
 
 Every modal, sheet and confirm is one dialog, built on `Modal` (`src/components/ui/modal.tsx`), `Sheet` or `ConfirmDialog`. Share (mockup 09) is the reference.
 
-- **Surface**: `glass-strong`, `rounded-sheet` (22px), 22px on top and 24px at the sides, over the `--scrim` with a 3px blur.
+- **Surface**: `glass-strong`, `rounded-sheet` (22px), 22px on top and 24px at the sides, over the `--scrim`, which does not blur. `shadow-modal` goes beside it.
 - **Header**: a 15px title at weight 500. Quiet context follows it in ink-3 (`ModalTitle context`): the canvas name, a repo, a price. No eyebrow, no badge, no icon tile unless the dialog is about that source or format (`AppIcon`, 40px).
 - **Body**: 13px, the lede and secondary text in ink-2 or ink-3. Lists sit in a `ChoiceList` or a well, not in a bordered box of chips.
 - **Footer**: actions right-aligned. At most one blue `action` button; Cancel and Close are ghost or ring. A destructive confirm is ink.
@@ -143,9 +140,9 @@ The mockups drew the chrome at 15px with a 60px bar; at 1440px in the real produ
 | Inspector   | The same material and corners, 288px wide, as tall as its content, no footer. The name at 15px, a quiet "…" (exports, HTML, Rotate, reference, History, Delete) and the ×. Under them the status chip, whose menu holds every status, and who touched the frame last in `ink-3` mono (`Alex · 12m`). Then Frame (W H, X Y, the device chips), Fill, Layout, Code and one Quality line, each a 13px title on a hairline. Fields are 30px high with no unit letters; rotation has a line only when it is not zero.                                                                                                                                                                                                                                                                              |
 | Menus       | 30px rows of 13px text in `text-ink`, one 16px glyph column, quiet 11px group headings. The shortcut ends the row, as plain mono text with no cap, so all of them share one right edge; a check sits before it. A command that cannot run says why in a tooltip, never as a bare grey row. A side panel's own actions live in its "…" menu or in the menu of its title, not in rows of buttons.                                                                                                                                                                                                                                                                                                                                                                                               |
 | Text        | 13px for labels, rows and names; 12px `text-meta` (tabular numbers) for meta; 11px mono for the zoom, the sizes, the counts and what an agent does with a frame, the zoom on a small pill of the ground's own colour, so it reads over a frame too; key caps 16px tall with 10px mono. Nothing in the editor chrome is above 13px. `text-ink-3` on `glass` is for a meta line, never for the one thing to read: over a white frame it has little to spare.                                                                                                                                                                                                                                                                                                                                    |
-| Frames      | At rest a hairline of one screen pixel, corners of 3 and a soft shade, the same at every zoom. The corners round only the view: an export keeps the design's own. The hairline turns blue under the pointer, and a selected frame has a 1.5px `--signal` ring and 8px white grips instead. A frame the agent is drawing has a 1px cyan ring and a soft glow, the same at every zoom, with the agent beside it; while it is empty it shows the sketch of a page with two small jellyfish (`AsciiJellyfish variant="sketch"`), and only one sketch moves at a time.                                                                                                                                                                                                                             |
+| Frames      | At rest a hairline of one screen pixel, corners of 3 and no shadow, the same at every zoom. While it is dragged it has the shadow of a menu. The corners round only the view: an export keeps the design's own. The hairline turns blue under the pointer, and a selected frame has a 1.5px `--signal` ring and 8px white grips instead. A frame the agent is drawing has a 1px cyan ring, the same at every zoom, with the agent beside it; while it is empty it shows the sketch of a page with two small jellyfish (`AsciiJellyfish variant="sketch"`), and only one sketch moves at a time.                                                                                                                                                                                               |
 | Frame names | A status dot and the name, then, in 11px mono, what an agent does with the frame (`drafting · 3/5`) and in review its open marks by kind (`1 fix 1 keep 1 idea`, the digits alone under 230px on screen). The status, lint and checks tags show only on an unselected frame under the pointer, outside review: a selected frame shows its name alone.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Review Ink  | Strokes in `--fix`, `--keep` or `--idea`, never under 3 screen pixels, with a soft glow; a numbered badge on the `-solid` colour. Its note is 236px of `glass` on `rounded-menu` in the frame's margin: 16px out from the edge on the side of its mark, the first line level with the badge, 8px between two, signed in 11px mono with a first name and a short time (`Alex · 1m`). It goes beside the mark when the margin is too narrow, and the one being written wears a 1.5px ring in its mark's colour. Outside review mode, only an opened mark shows.                                                                                                                                                                                                                                 |
+| Review Ink  | Strokes in `--fix`, `--keep` or `--idea`, never under 3 screen pixels; a numbered badge on the `-solid` colour. Its note is 236px of `glass` on `rounded-menu` in the frame's margin: 16px out from the edge on the side of its mark, the first line level with the badge, 8px between two, signed in 11px mono with a first name and a short time (`Alex · 1m`). It goes beside the mark when the margin is too narrow, and the one being written wears a 1.5px ring in its mark's colour. Outside review mode, only an opened mark shows.                                                                                                                                                                                                                                                   |
 | Phone       | Below 640px Talk and Ask keep their glyphs, the islands keep the mark, the name and Share, Layers and Present move into "…", and the run cards keep to the left so the zoom pill keeps its corner above the bar. Ask is a sheet from the bottom.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Motion
@@ -154,7 +151,7 @@ The mockups drew the chrome at 15px with a 60px bar; at 1440px in the real produ
 - **Press**: the `press` utility scales to .97 over `--dur-press` (160ms).
 - **Durations**: `--dur-instant` (80ms) to fade a hover in, `--dur-fast` (140ms) to fade it out. Then `--dur-base` (200ms) for an element entering, `--dur-slow` (280ms) for a panel and `--dur-slower` (420ms) for a number roll. `src/lib/motion.ts` mirrors them for script.
 - **Never animate** zoom, pan, arrow-key nudges, undo or redo, typing or Tab selection.
-- **Reduced motion**: a transform becomes a 120ms fade, and the shimmer, the beam and the jellyfish hold still. A global rule in `src/styles.css` enforces it; script animation goes through `animate()`.
+- **Reduced motion**: a transform becomes a 120ms fade, and the jellyfish hold still. A global rule in `src/styles.css` enforces it; script animation goes through `animate()`.
 
 ## The jellyfish
 

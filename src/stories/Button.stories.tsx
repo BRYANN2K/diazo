@@ -137,7 +137,7 @@ export const HeaderActions: Story = {
 
 /** `glass`: a button over a picture, a frame or running text. */
 export const OverAPicture: Story = {
-  name: 'Over a picture (glass)',
+  name: 'Over a picture',
   render: () => (
     <div className="grid h-[160px] w-[320px] place-items-center rounded-cover [background:linear-gradient(120deg,var(--signal),var(--life))]">
       <Button variant="glass">Jump to the latest</Button>

@@ -97,12 +97,11 @@ function StatusDot({ status }: { status: FrameStatus }) {
 }
 
 /** The frame's status as the dot before its name on the canvas: the status's
- *  colour, or the agent's life with a glow while one is drafting it. */
+ *  colour, or the agent's life while one is drafting it. */
 export function FrameStatusDot({ frame, drafting = false }: { frame: Frame; drafting?: boolean }) {
   const statuses = useFrameStatuses()
   const status = frameStatusOf(frame.approval, statuses)
-  if (drafting)
-    return <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" data-status-dot="drafting" aria-hidden />
+  if (drafting) return <Dot size="sm" className="bg-life" data-status-dot="drafting" aria-hidden />
   return <Dot size="sm" style={{ color: statusMark(status).color }} data-status-dot={status.id} aria-hidden />
 }
 
@@ -152,7 +151,7 @@ export function FrameStatusMark({ frame, agent }: { frame: Frame; agent?: string
         data-status="drafting"
         className="grid size-3 flex-none items-center justify-items-end"
       >
-        <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" />
+        <Dot size="sm" className="bg-life" />
       </span>
     )
   if (!approval) return null

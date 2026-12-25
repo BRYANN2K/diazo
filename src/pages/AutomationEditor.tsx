@@ -380,9 +380,9 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
   const incomplete = incompleteRaw && incompleteText(t, incompleteRaw)
 
   return (
-    /* the ground is the canvas's deep water with its dot grid; the top line
+    /* the ground is the canvas's own; the top line
        floats on it, as the canvas editor's does */
-    <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] flex flex-col [background:radial-gradient(circle,var(--dot)_1.2px,transparent_1.2px)_0_0/26px_26px,var(--ground)]">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] flex flex-col bg-ground">
       <header
         data-slot="top-bar"
         className="relative z-40 flex h-[72px] flex-none items-center gap-3 px-5 max-md:h-14 max-md:gap-2 max-md:px-3 max-xs:h-auto max-xs:flex-wrap max-xs:gap-y-1.5 max-xs:py-2"
@@ -1101,7 +1101,7 @@ function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCa
   return (
     <div
       data-pan-node
-      className="relative rounded-card border border-dashed border-line bg-surface/60 p-3.5"
+      className="relative rounded-card border border-dashed border-line bg-surface p-3.5"
       onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}
     >
       <Port side="in" dashed />

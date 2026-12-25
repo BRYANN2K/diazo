@@ -480,7 +480,7 @@ export function PrototypePlayer({
                 if (el) wrappers.current.set(entry.key, el)
                 else wrappers.current.delete(entry.key)
               }}
-              className="relative shadow-pop"
+              className="relative shadow-panel"
               data-proto-overlay={entry.frameId}
               style={{ opacity: readyOverlays.has(entry.key) ? 1 : 0 }}
             >
@@ -495,7 +495,7 @@ export function PrototypePlayer({
         )
       })}
 
-      <div className="glass-strong absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-pill p-1 text-ink shadow-panel">
+      <div className="glass absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-pill p-1 text-ink">
         <span className="max-w-[180px] truncate px-2.5 text-label text-ink-2" data-proto-current="">
           {shownFrame?.name ?? t('panels.protoMissing')}
         </span>
@@ -538,7 +538,7 @@ export function PrototypePlayer({
         )}
       </div>
       {notice && (
-        <div className="glass-strong absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill px-3.5 py-1.5 text-body text-ink shadow-pop">
+        <div className="glass-strong absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill px-3.5 py-1.5 text-body text-ink">
           {notice}
         </div>
       )}

@@ -79,10 +79,6 @@ interface Pending {
 
 /* ink keeps a readable width at every zoom: 3 world px, never under 3 screen px */
 const INK_WIDTH = 'max(3px, calc(3px / var(--zoom, 1)))'
-/* the ink wears its intent's colour and glows a little, so it reads on a pale
-   frame as well as on the ground */
-const inkGlow = (color: MarkColor) =>
-  `drop-shadow(0 0 calc(5px / var(--zoom, 1)) color-mix(in srgb, ${INK_COLOR[color]} 50%, transparent))`
 const HEAD_SIZE = 14
 const MARK_KEYS: Record<string, MarkColor> = { '1': 'red', '2': 'green', '3': 'blue' }
 
@@ -377,7 +373,6 @@ function InkSvg({ color, strokes }: { color: MarkColor; strokes: readonly InkStr
         top: box.y,
         width: Math.max(1, box.width),
         height: Math.max(1, box.height),
-        filter: inkGlow(color),
       }}
       viewBox={`${box.x} ${box.y} ${Math.max(1, box.width)} ${Math.max(1, box.height)}`}
     >
@@ -453,7 +448,7 @@ function InkLayer({
               )}
               style={{
                 backgroundColor: MARK_FILL[m.ink.color],
-                boxShadow: `0 0 0 3px color-mix(in srgb, var(--ground) 80%, transparent), 0 0 18px ${MARK_FILL[m.ink.color]}`,
+                boxShadow: '0 0 0 3px var(--ground)',
                 minWidth: 22,
                 height: 22,
                 padding: '0 6px',
@@ -481,11 +476,11 @@ function InkLayer({
 
 const INTENT_LABEL = { fix: 'ink.intentFix', keep: 'ink.intentKeep', idea: 'ink.intentIdea' } as const
 const INTENT_DOT: Record<MarkIntent, string> = { fix: 'bg-fix', keep: 'bg-keep', idea: 'bg-idea' }
-/* the note being written wears a thin ring in its colour, over the glass's own shadow */
+/* the note being written wears a thin ring in its colour, over its menu's shadow */
 const INTENT_RING: Record<MarkIntent, string> = {
-  fix: 'shadow-[var(--shadow-glass),0_0_0_1.5px_var(--fix)]',
-  keep: 'shadow-[var(--shadow-glass),0_0_0_1.5px_var(--keep)]',
-  idea: 'shadow-[var(--shadow-glass),0_0_0_1.5px_var(--idea)]',
+  fix: 'shadow-[0_0_0_1.5px_var(--fix),var(--drop-menu)]',
+  keep: 'shadow-[0_0_0_1.5px_var(--keep),var(--drop-menu)]',
+  idea: 'shadow-[0_0_0_1.5px_var(--idea),var(--drop-menu)]',
 }
 
 /** A mark's note in review mode: the intent, who and when, the words. */

@@ -3,10 +3,10 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
 
-/** The frosted chip over a preview: the surface at 72%, blurred, edged by the
- *  elevation ring rather than a border. The tile's actions button wears it,
+/** The chip over a preview: the opaque surface, edged by the elevation ring
+ *  rather than a border. The tile's actions button wears it,
  *  and so do the static agent marks beside it. */
-const frostedSurface = 'bg-surface/72 shadow-elevation-1 backdrop-blur-[6px]'
+const frostedSurface = 'bg-surface shadow-elevation-1'
 
 /* A glyph on a disc: a row's "more" button, a modal's close, the grid and list
    toggles. Quiet by default — no ring, the fill appears on hover and stays
@@ -31,7 +31,7 @@ const iconButtonVariants = cva(
         danger: 'text-ink-2 hover:bg-danger-wash hover:text-danger',
         /* the one ink action of a composer (send) */
         primary: 'bg-ink text-on-ink hover:bg-ink-2',
-        /* over a preview image: the frosted chip, lifted on hover */
+        /* over a preview image: the opaque chip, its line darker on hover */
         frosted: cn(frostedSurface, 'text-ink hover:shadow-elevation-1-hover focus-visible:shadow-elevation-1-focus'),
       },
       /* sm sits in a panel's row, md in a page's header, lg in a composer */
