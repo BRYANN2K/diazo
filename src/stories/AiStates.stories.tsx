@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { DraftingEdge, DraftSketch, RunLabel } from '@/components/FrameRunLabel'
+import { DraftSketch, RunLabel } from '@/components/FrameRunLabel'
+import { HeldLine, HolderSquares } from '@/components/HolderMarks'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
@@ -110,7 +111,12 @@ export const FrameBeingDrawn: Story = {
           </div>
           <div className="relative h-[225px] w-[360px] bg-surface">
             {i < 2 && <DraftSketch width={360} height={225} moving={i === 0} />}
-            {i !== 1 && <DraftingEdge />}
+            {i !== 1 && (
+              <>
+                <HeldLine />
+                <HolderSquares who="agent" />
+              </>
+            )}
           </div>
         </div>
       ))}

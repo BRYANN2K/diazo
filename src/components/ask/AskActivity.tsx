@@ -1,10 +1,11 @@
 import type { ActivityItem } from '../../../shared/types'
 import { useClock } from '../../lib/clock'
 import { useT } from '../../lib/i18n'
+import { useWhoIs } from '../../lib/presence'
 import { useStore } from '../../lib/store'
 import { timeAgo } from '../../lib/time'
-import { Dot } from '../ui/dot'
 import { PanelBody } from '../ui/panel'
+import { RowMark } from '../ui/row-mark'
 
 /** What people and agents did on this canvas, the newest first. */
 export function AskActivity() {
@@ -22,10 +23,10 @@ export function AskActivity() {
 
 function Entry({ entry }: { entry: ActivityItem }) {
   const age = useClock(() => timeAgo(entry.at))
+  const who = useWhoIs()({ kind: entry.actorKind, name: entry.actorName })
   return (
     <div className="flex gap-2.5 px-4.5 py-2 text-body">
-      {/* anything an agent does wears the life colour, people their own */}
-      <Dot className="mt-1.5" style={{ background: entry.actorKind === 'agent' ? 'var(--agent)' : entry.actorColor }} />
+      <RowMark who={who} className="mt-1.5" />
       <div className="min-w-0">
         <span className="font-medium text-ink">{entry.actorName}</span>{' '}
         <span className="text-meta text-ink-3">{entry.actorKind}</span>{' '}

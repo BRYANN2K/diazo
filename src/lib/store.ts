@@ -26,6 +26,7 @@ import type {
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole'
 import type { PendingFrames, Run, RunEvent } from '../../shared/runs'
 import { markPending, type PendingMark } from './frameRuns'
+import type { Somebody } from './presence'
 import * as runSlice from './runs'
 import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './composerDrafts'
 import type { SnapGuide } from './snap'
@@ -167,10 +168,10 @@ interface State {
   signInRequired: boolean
   /** a reconnect revealed a newer client bundle on the server — offer a reload */
   updateReady: boolean
-  /** frameId -> color, set briefly when a remote actor updates a frame */
-  flashes: Record<string, { color: string; at: number }>
+  /** frameId -> who changed it, set briefly when a remote actor updates a frame */
+  flashes: Record<string, { by: Somebody; at: number }>
   /** frameId -> actor currently streaming a design into it */
-  streams: Record<string, { name: string; color: string }>
+  streams: Record<string, { name: string }>
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
    *  notice (an export in flight) stays up until the next notice replaces it. */
@@ -342,8 +343,9 @@ interface State {
   selectGuide(id: string | null): void
   /** add or move (guide set) or remove (null) a ruler guide on the open canvas */
   setGuideLocal(id: string, guide: CanvasGuide | null): void
-  flash(frameId: string, color: string): void
-  setStream(frameId: string, actor: { name: string; color: string } | null): void
+  /** somebody else just changed the frame */
+  flash(frameId: string, by: Somebody): void
+  setStream(frameId: string, actor: { name: string } | null): void
   /** the room's `init`: what the agents' runs left and are streaming, as it is now */
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
 }
@@ -951,8 +953,8 @@ export const useStore = create<State>((set, get) => ({
       return { streams }
     }),
   setFrameWork: ({ pendingFrames, streams }) => set({ pendingFrames, streams }),
-  flash: (frameId, color) => {
-    set((s) => ({ flashes: { ...s.flashes, [frameId]: { color, at: Date.now() } } }))
+  flash: (frameId, by) => {
+    set((s) => ({ flashes: { ...s.flashes, [frameId]: { by, at: Date.now() } } }))
     setTimeout(() => {
       const cur = get().flashes[frameId]
       if (cur && Date.now() - cur.at >= 1150) {

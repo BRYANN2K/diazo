@@ -1,9 +1,7 @@
 import type { Run, RunState } from '../../../shared/runs'
 import { runAgent } from '../../lib/runWords'
 import { cn } from '@/lib/utils'
-import { agentBrandOf, isDiazoAgent } from '../AgentIcon'
 import { AgentTile } from '../ask/AskParts'
-import { initials } from '../ui/avatar'
 import { CheckIcon, PlugIcon } from '../ui/icons'
 import { RowMark } from '../ui/row-mark'
 
@@ -34,8 +32,8 @@ export function RunStateMark({ state, className }: { state: RunState; className?
   )
 }
 
-/** Who a run is with, on Ask's tile: Diazo's face, a known agent's brand, the
- *  initials of any other, a plug while it waits for an outside agent. */
+/** Who a run is with, on Ask's tile: the agent's face, or a plug while it
+ *  waits for an outside agent. */
 export function RunTile({ run }: { run: Run }) {
   const agent = runAgent(run)
   if (!agent)
@@ -44,10 +42,5 @@ export function RunTile({ run }: { run: Run }) {
         <PlugIcon className="size-3.5" />
       </AgentTile>
     )
-  const known = isDiazoAgent(agent) || agentBrandOf(agent) !== undefined
-  return (
-    <AgentTile name={agent} working={run.state === 'running'}>
-      {known ? undefined : <span className="text-caption font-medium">{initials(agent)}</span>}
-    </AgentTile>
-  )
+  return <AgentTile name={agent} working={run.state === 'running'} />
 }

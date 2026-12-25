@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Canvas, CanvasMeta, WorkspaceSummary } from '../../shared/types'
-import { colorFor } from '../../shared/types'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
 import { useUserEvents } from '../hooks/use-user-events'
 import { navigate } from '../App'
@@ -10,7 +9,6 @@ import { isResidentLimit } from '../components/TeamAllowance'
 import { canvasNameFromPrompt, draftsCardTitle, type DraftCount } from '../lib/homePrompt'
 import { usePromptBoxHidden } from '../lib/homePreferences'
 import { currentRunnerPick } from '../lib/runnerPick'
-import { AgentIcon } from '../components/AgentIcon'
 import { AsciiJellyfish } from '../components/abyss/AsciiJellyfish'
 import { AppRail, LIVE_WINDOW, railLayout } from '../components/AppRail'
 import { ConnectModal } from '../components/ConnectModal'
@@ -23,8 +21,9 @@ import { Modal } from '../components/ui/modal'
 import { ShareModal } from '../components/ShareModal'
 import { CreateWorkspaceModal, MoveCanvasModal, UpgradeModal } from '../components/WorkspaceModals'
 import { posthog } from '../lib/posthog'
+import { useWhoIs } from '../lib/presence'
 import { closeTab, openCanvasTab, pruneTabs } from '../lib/desktop'
-import { AvatarStack } from '../components/ui/avatar'
+import { Avatar, AvatarStack } from '../components/ui/avatar'
 import { Button } from '../components/ui/button'
 import { IconButton } from '../components/ui/icon-button'
 import { Kbd } from '../components/ui/kbd'
@@ -581,7 +580,14 @@ export function Home() {
                         </span>
                         <span className="hidden w-[62px] flex-none gap-[3px] xs:flex">
                           {(c.agents ?? []).slice(0, 3).map((a) => (
-                            <AgentIcon key={a.name} name={a.name} size={11} />
+                            <Avatar
+                              key={a.name}
+                              name={a.name}
+                              title={a.name}
+                              who="agent"
+                              size={18}
+                              className="shadow-none"
+                            />
                           ))}
                         </span>
                         <span className="w-auto flex-none text-right text-caption text-ink-3 md:w-[66px]">
@@ -760,10 +766,11 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
 /** the people on a canvas — owner first — as overlapping initial discs */
 function PeopleStack({ canvas }: { canvas: CanvasMeta }) {
   const people = canvas.people ?? []
+  const whoOf = useWhoIs()
   return (
     <AvatarStack
       size={18}
-      people={people.map((p) => ({ id: p.id, name: p.name, image: p.image, color: colorFor(p.id) }))}
+      people={people.map((p) => ({ id: p.id, name: p.name, image: p.image, who: whoOf({ userId: p.id }) }))}
     />
   )
 }

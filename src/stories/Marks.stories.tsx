@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { AgentIcon } from '@/components/AgentIcon'
 import { DiazoAgentMark, DiazoMark, DiazoWordmark, Logo } from '@/components/Logo'
 import { RoleMark } from '@/components/RoleMark'
 import { Avatar } from '@/components/ui/avatar'
@@ -9,7 +8,6 @@ import { APP_ICON_BRANDS, AppIcon, BRANDS, BrandMark } from '@/components/ui/bra
 import { MetaTile } from '@/components/AutomateShell'
 import { ClockTile } from '@/components/AutomateShell'
 import { AGENT_ROLES } from '../../shared/agents'
-import { colorFor } from '../../shared/types'
 
 /**
  * Every mark the product wears: its own, the agents', the people's and the
@@ -51,22 +49,21 @@ export const DiazoReveal: Story = {
   ),
 }
 
-/** The Diazo Agent: at rest, at work (in the presence pill), solid
- *  (a role's badge, in its crew colour) and as a presence face. */
+/** The Diazo Agent: its mark at rest and at work, then the face it and its roles
+ *  have on a canvas, which is the face of every agent. */
 export const DiazoAgent: Story = {
   render: () => (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-5">
         <DiazoAgentMark size={48} />
         <DiazoAgentMark size={48} working />
-        <DiazoAgentMark size={48} solid />
         <DiazoAgentMark size={24} />
         <DiazoAgentMark size={24} working />
       </div>
       <div className="flex items-center gap-4">
-        <Avatar name="Diazo" kind="agent" size={24} />
-        <Avatar name="Diazo" kind="agent" size={24} working />
-        <Avatar name="Claude Code" kind="agent" size={24} working />
+        <Avatar name="Diazo" who="agent" size={24} />
+        <Avatar name="Diazo" who="agent" size={24} working />
+        <Avatar name="Claude Code" who="agent" size={24} working />
         {AGENT_ROLES.slice(0, 4).map((role) => (
           <RoleMark key={role.id} role={role} size={22} />
         ))}
@@ -79,8 +76,8 @@ export const Agents: Story = {
   render: () => (
     <div className="flex items-center gap-5 text-body">
       {['Claude Code', 'Codex', 'Cursor', 'Diazo', 'Some MCP client'].map((name) => (
-        <span key={name} className="flex items-center gap-2" style={{ color: colorFor(name) }}>
-          <AgentIcon name={name} size={14} />
+        <span key={name} className="flex items-center gap-2">
+          <Avatar name={name} who="agent" size={18} className="shadow-none" />
           <span className="text-ink-soft">{name}</span>
         </span>
       ))}

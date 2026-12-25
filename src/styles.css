@@ -124,7 +124,6 @@
   --color-fill-2: var(--fill-2);
   --color-fill-3: var(--fill-3);
   --color-thumb: var(--thumb);
-  --color-on-face: var(--on-face);
   --color-well: var(--well);
   --color-line: var(--line);
   --color-line-soft: var(--line-soft);
@@ -166,7 +165,6 @@
   --color-life-ink: var(--life-ink);
   --color-life-wash: var(--life-wash);
   --color-life-tile: var(--life-tile);
-  --color-life-deep: var(--life-deep);
   --color-action: var(--action);
   --color-action-ink: var(--action-ink);
   --color-on-action: var(--on-action);
@@ -413,11 +411,7 @@
   /* black in both themes, under white words: a tag, the size of what is picked */
   --tag: #0b0b0c;
   --on-tag: #ffffff;
-  /* the agent's face while it works: deep water */
-  --life-deep: #0c1a1d;
   --life-wash: rgba(16, 203, 255, 0.12);
-  /* a person's initials: dark on the pastel of their colour (DIA-90) */
-  --on-face: #0b0b0c;
   /* The three faces. 'Doop Keys' draws the key symbols after each one. */
   --font-ui: 'Geist', 'Doop Keys', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Geist', 'Doop Keys', ui-sans-serif, system-ui, sans-serif;
@@ -597,11 +591,12 @@
     pointer-events: none;
   }
 }
-/* The square at a corner of what you picked: 7 screen pixels, its edge included. */
+/* The square at a corner of what is picked: 7 screen pixels, its edge included.
+   Yellow, unless `--pick` says that somebody else holds the thing. */
 @utility pick-square {
   width: calc(7px / var(--zoom, 1));
   height: calc(7px / var(--zoom, 1));
-  background: var(--you);
+  background: var(--pick, var(--you));
   box-shadow: inset 0 0 0 calc(1px / var(--zoom, 1)) var(--trace);
   forced-color-adjust: none;
 }

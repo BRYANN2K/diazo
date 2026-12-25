@@ -1,14 +1,15 @@
 import * as React from 'react'
 
+import type { Who } from '@/lib/presence'
 import { cn } from '@/lib/utils'
 
-const FILL = { you: 'bg-you', agent: 'bg-life', others: 'bg-others' } as const
+const FILL: Record<Who, string> = { you: 'bg-you', agent: 'bg-life', others: 'bg-others' }
 
 /** Who is there, where only a mark fits: an 8px square with a thin black edge,
  *  because yellow, cyan and pink cannot be seen on white by themselves. Yellow
  *  is you, and what waits for your answer; cyan an agent; pink another person.
  *  Its name or its words are beside it or under the pointer. */
-function RowMark({ who, className, ...props }: React.ComponentProps<'span'> & { who: keyof typeof FILL }) {
+function RowMark({ who, className, ...props }: React.ComponentProps<'span'> & { who: Who }) {
   return (
     <span
       data-slot="row-mark"

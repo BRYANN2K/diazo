@@ -87,24 +87,6 @@ export function FrameRunLabel({ frameId }: { frameId: string }) {
   return note ? <RunLabel note={note} /> : null
 }
 
-/**
- * The edge of a frame being drawn: a ring of one screen pixel, the same at
- * every zoom, that holds still.
- */
-export function DraftingEdge({ style }: { style?: CSSProperties }) {
-  return (
-    <div
-      aria-hidden
-      data-drafting-edge=""
-      className={cn(
-        'pointer-events-none absolute inset-0 rounded-frame',
-        'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--life)]',
-      )}
-      style={style}
-    />
-  )
-}
-
 /* The sketch is drawn on a page of this size, a desktop frame at 25%, and
    scaled to its frame: the picture is the same at every zoom. */
 const SKETCH_WIDTH = 360
@@ -174,16 +156,11 @@ export function DraftSketch({
   )
 }
 
-/** What a frame wears over its artwork while an agent draws it: the edge, and
- *  the sketch until its first design arrives. */
+/** What a frame wears over its artwork until its first design arrives: the
+ *  sketch. Its line and the agent's squares are those of any held frame. */
 export function FrameDraft({ frame, style }: { frame: Frame; style?: CSSProperties }) {
   const drafting = useStore((s) => frameNote(s, frame.id)?.kind === 'drafting')
   const empty = !frame.html && !frame.htmlDeferred
   const toFill = useStore((s) => empty && awaitsDesign(s, frame.id))
-  return (
-    <>
-      {toFill && <DraftSketch width={frame.width} height={frame.height} moving={drafting} style={style} />}
-      {drafting && <DraftingEdge style={style} />}
-    </>
-  )
+  return toFill ? <DraftSketch width={frame.width} height={frame.height} moving={drafting} style={style} /> : null
 }

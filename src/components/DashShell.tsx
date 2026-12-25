@@ -6,7 +6,6 @@ import { useMe } from '../lib/me'
 import { isDesktopShell } from '../lib/shell'
 import { isTheme, useTheme } from '../lib/theme'
 import { useT } from '../lib/i18n'
-import { colorFor } from '../../shared/types'
 import { avatarUrl } from '../../shared/avatar'
 import { themeOptions } from './ThemePicker'
 import { Badge } from './ui/badge'
@@ -62,13 +61,7 @@ export function AccountMenu({
             shape="round"
             className="hover:bg-transparent focus-visible:ring-ink-faint data-[state=open]:ring-2 data-[state=open]:ring-ink-faint"
           >
-            <Avatar
-              name={name}
-              image={image}
-              color={colorFor(session?.user.id ?? name)}
-              size={30}
-              className="shadow-none"
-            />
+            <Avatar name={name} image={image} who="you" size={30} className="shadow-none" />
           </IconButton>
         ) : (
           <Pressable
@@ -78,28 +71,14 @@ export function AccountMenu({
             focus="ring"
             className="flex-none rounded-full"
           >
-            <Avatar
-              name={name}
-              image={image}
-              color={colorFor(session?.user.id ?? name)}
-              size={34}
-              className="shadow-none"
-            />
+            <Avatar name={name} image={image} who="you" size={34} className="shadow-none" />
           </Pressable>
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} width="lg">
         <DropdownMenuLabel className="px-2.5 pb-2.5 pt-2">
           <PersonRow
-            avatar={
-              <Avatar
-                name={name}
-                image={image}
-                color={colorFor(session?.user.id ?? name)}
-                size={32}
-                className="shadow-none"
-              />
-            }
+            avatar={<Avatar name={name} image={image} who="you" size={32} className="shadow-none" />}
             name={name}
             detail={me?.email ?? session?.user.email}
           />

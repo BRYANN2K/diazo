@@ -4,7 +4,8 @@ import { drafting } from '../lib/frameRuns'
 import { usePageCanvas } from '../lib/pages'
 import { cardsWaiting } from '../lib/runs'
 import { useStore } from '../lib/store'
-import { DraftingEdge, DraftSketch, LABELLED_NAME, RunLabel } from './FrameRunLabel'
+import { DraftSketch, LABELLED_NAME, RunLabel } from './FrameRunLabel'
+import { HeldLine, HolderSquares } from './HolderMarks'
 import { RowMark } from './ui/row-mark'
 
 /* the size and the gap a frame gets when its agent gives none (store.createFrame) */
@@ -66,7 +67,8 @@ export function GhostFrames() {
             <RunLabel note={drafting(agent.name, run)} />
           </div>
           <DraftSketch width={WIDTH} height={HEIGHT} moving />
-          <DraftingEdge />
+          <HeldLine className="rounded-frame" />
+          <HolderSquares who="agent" />
         </div>
       ))}
     </>

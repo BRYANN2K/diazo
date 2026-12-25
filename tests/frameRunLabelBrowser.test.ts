@@ -40,11 +40,11 @@ const labels = (page: Page): Promise<Record<string, Label>> =>
     ),
   )
 
-/** The names of the frames that wear the ring of a frame being drawn. */
+/** The names of the frames that wear the squares of an agent. */
 const ringed = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
-    [...document.querySelectorAll('[data-drafting-edge]')].map(
-      (edge) => edge.parentElement?.querySelector('[data-frame-name]')?.textContent ?? '',
+    [...document.querySelectorAll('[data-holder-squares=agent]')].map(
+      (edge) => edge.closest('.group')?.querySelector('[data-frame-name]')?.textContent ?? '',
     ),
   )
 

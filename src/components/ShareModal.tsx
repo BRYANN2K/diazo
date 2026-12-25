@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { colorFor, COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
+import { COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
 import { toLinkAccess, type LinkAccess } from '../../shared/canvasRole'
 import { navigate } from '../App'
 import type { WorkspaceSummary } from '../../shared/types'
@@ -7,6 +7,7 @@ import { api, ApiError, paywalledWorkspace, type CanvasMember } from '../lib/api
 import { PERSONAL_WORKSPACE, UpgradeModal } from './WorkspaceModals'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
+import { useWhoIs } from '../lib/presence'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -73,6 +74,7 @@ export function ShareModal({
 }) {
   const { data: session } = authClient.useSession()
   const meId = session?.user?.id
+  const whoOf = useWhoIs()
   const isOwner = !!canvas.ownerId && canvas.ownerId === meId
   const linkAccess = toLinkAccess(canvas.linkAccess)
   const [people, setPeople] = useState<CanvasMember[] | null>(null)
@@ -265,7 +267,7 @@ export function ShareModal({
               <Avatar
                 name={person.name}
                 image={person.image}
-                color={colorFor(person.userId)}
+                who={whoOf({ userId: person.userId })}
                 size={32}
                 className="shadow-none"
               />

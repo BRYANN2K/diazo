@@ -6,7 +6,7 @@ import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixt
 import type { Run } from '../shared/runs'
 import type { AgentTask, Frame, Presence } from '../shared/types'
 
-/* A frame an agent draws, on the real canvas page: its ring, the
+/* A frame an agent draws, on the real canvas page: its line and its squares, the
    sketch of an empty one, the placeholder of an agent that has none yet, and
    the agent standing beside its frame. */
 
@@ -109,7 +109,7 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
     page.evaluate(() => {
       const count = (selector: string) => document.querySelectorAll(selector).length
       return {
-        edges: count('[data-drafting-edge]'),
+        edges: count('[data-holder-squares=agent]'),
         sketches: count('[data-draft-sketch]'),
         placeholders: count('[data-ghost-frame]'),
         agents: [...document.querySelectorAll('[data-cursor=agent]')].map((el) => el.textContent),
@@ -118,39 +118,59 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
 
   const NOTHING = { edges: 0, sketches: 0, placeholders: 0, agents: [] }
 
-  it('has a ring of one screen pixel at every zoom and no light round it, until the run is over', async () => {
+  it('has a thin line and four cyan squares, the same at every zoom, until the run is over', async () => {
     const work = atWork('Diazo', 'pricing', { state: 'running' })
     await open([frame('pricing', 0), frame('by-hand', 1, '')], work)
     /* its design is there, so no sketch; the empty frame a person made keeps its own look */
     expect(await seen()).toEqual({ ...NOTHING, edges: 1, agents: ['Diazo'] })
     for (const zoom of [0.1, 0.25, 0.6, 1]) {
       await hear({ viewport: { x: 40, y: 200, zoom } })
-      const px = await page.$eval('[data-drafting-edge]', (el) => {
-        const lengths = (css: string) => (css.match(/-?[\d.]+px/g) ?? []).map(parseFloat)
-        /* the utility's own empty layers (a ring, an inset) come before the drawn one */
-        return lengths(getComputedStyle(el).boxShadow.replaceAll('rgba(0, 0, 0, 0) 0px 0px 0px 0px', ''))
+      const drawn = await page.evaluate(() => {
+        const line = getComputedStyle(document.querySelector('[data-frame-held=agent]')!, '::before').boxShadow
+        const squares = [...document.querySelectorAll('[data-holder-squares=agent] > *')]
+        return {
+          line: Number(/ ([\d.]+)px$/.exec(line)?.[1]),
+          squares: squares.map((el) => [
+            Math.round(el.getBoundingClientRect().width * 10) / 10,
+            getComputedStyle(el).backgroundColor,
+          ]),
+        }
       })
-      /* offsets, blur and spread of the ring, and nothing after it */
-      const onScreen = px.map((length) => Math.round(length * zoom * 10) / 10 + 0)
-      expect(onScreen, `at ${zoom}`).toEqual([0, 0, 0, 1])
+      expect(drawn.line * zoom, `at ${zoom}`).toBeCloseTo(1, 1)
+      expect(drawn.squares, `at ${zoom}`).toEqual(Array(4).fill([7, 'rgb(16, 203, 255)']))
     }
-    expect(await page.$eval('[data-drafting-edge]', (el) => getComputedStyle(el, '::before').content)).toBe('none')
     await hear({ runs: [{ ...work.runs[0]!, state: 'needs_review' }] })
     expect(await seen()).toEqual(NOTHING)
   })
 
-  it('stands beside the frame, a jellyfish in a small tile and a name', async () => {
+  it('stands beside the frame, a cyan arrow with its name in black on cyan', async () => {
     await open([frame('pricing', 0)], atWork('Diazo', 'pricing'))
     const at = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
-      const edge = box('[data-drafting-edge]')
-      const tile = box('[data-cursor=agent] [data-slot=jelly-glyph]')
-      const name = box('[data-cursor=agent] span:last-child')
-      return { gap: tile.left - edge.right, tile: [tile.width, tile.height], name: name.left - tile.right }
+      const css = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+      const edge = box('[data-frame-held=agent]')
+      const arrow = box('[data-cursor=agent] path')
+      const name = box('[data-cursor=agent] [data-slot=tag]')
+      const tag = css('[data-cursor=agent] [data-slot=tag]')
+      return {
+        gap: arrow.left - edge.right,
+        name: [name.left > arrow.left, name.top > arrow.top],
+        fill: css('[data-cursor=agent] path').fill,
+        edge: css('[data-cursor=agent] path').stroke,
+        tag: [tag.backgroundColor, tag.color],
+        jelly: !!document.querySelector('[data-cursor=agent] canvas'),
+      }
     })
-    expect(at.gap).toBeCloseTo(5, 0)
-    expect(at.tile.map(Math.round)).toEqual([20, 20])
-    expect(at.name).toBeCloseTo(4, 0)
+    /* off the frame, not inside it, and clear of its line and squares */
+    expect(at.gap).toBeGreaterThan(3)
+    expect(at.gap).toBeLessThan(8)
+    expect(at).toMatchObject({
+      name: [true, true],
+      fill: 'rgb(16, 203, 255)',
+      edge: 'rgb(11, 11, 12)',
+      tag: ['rgb(16, 203, 255)', 'rgb(11, 11, 12)'],
+      jelly: false,
+    })
   })
 
   it('has a placeholder first, which yields to the real frame, which is sketched until its design arrives', async () => {
@@ -195,9 +215,10 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
     expect(await seen()).toEqual({ edges: 2, sketches: 2, placeholders: 1, agents: ['Diazo'] })
     const picture = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll<HTMLCanvasElement>('[data-draft-sketch] canvas, [data-cursor=agent] canvas')].map(
-          (canvas) => [canvas.dataset.jellyState, canvas.toDataURL()],
-        ),
+        [...document.querySelectorAll<HTMLCanvasElement>('[data-draft-sketch] canvas')].map((canvas) => [
+          canvas.dataset.jellyState,
+          canvas.toDataURL(),
+        ]),
       )
     /* the glyphs are drawn once more when their font has loaded, and never again */
     await page.evaluate(async () => {
@@ -205,7 +226,7 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     })
     const before = await picture()
-    expect(before.map(([state]) => state)).toEqual(['still', 'still', 'still'])
+    expect(before.map(([state]) => state)).toEqual(['still', 'still'])
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
     expect(await picture()).toEqual(before)
   })

@@ -1,10 +1,10 @@
 import { framePageId } from '../../shared/pages'
 import { MAX_LOAD_FRAME_IDS } from '../../shared/frameHtml'
-import type { ClientMessage, ServerMessage } from '../../shared/types'
+import type { Actor, ClientMessage, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
-import { presenceColor } from './presence'
+import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
 import { receiveRunEvent, receiveRuns } from './runSync'
@@ -49,6 +49,11 @@ export function sendWs(msg: ClientMessage): boolean {
   if (socket?.readyState !== WebSocket.OPEN) return false
   socket.send(JSON.stringify(msg))
   return true
+}
+
+/** An actor names a tab; the roster knows the account behind it. */
+function inRoom(actor: Actor): Somebody {
+  return (actor.clientId && useStore.getState().presences[actor.clientId]) || actor
 }
 
 /** Ask the room for the HTML of frames that arrived deferred (`htmlDeferred`);
@@ -262,15 +267,15 @@ function handle(msg: ServerMessage) {
       break
     case 'frame:created':
       s.upsertFrame(msg.frame)
-      if (msg.actor.clientId !== me) s.flash(msg.frame.id, presenceColor(msg.actor))
+      if (msg.actor.clientId !== me) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:updated':
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, presenceColor(msg.actor))
+      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
-      s.setStream(msg.frameId, msg.active ? { name: msg.actor.name, color: msg.actor.color } : null)
+      s.setStream(msg.frameId, msg.active ? { name: msg.actor.name } : null)
       break
     case 'frame:lint':
       s.patchFrameLocal(msg.frameId, { lint: msg.lint })
