@@ -163,7 +163,7 @@ export function AgentKeys() {
             </Button>
           }
         >
-          <span className="font-mono text-label text-ink-2">{key.start}…</span>
+          <span className="font-label text-label text-ink-2">{key.start}…</span>
           <Note>
             {key.lastUsedAt
               ? t('agentKeys.createdLastUsed', { created: timeAgo(key.createdAt), used: timeAgo(key.lastUsedAt) })

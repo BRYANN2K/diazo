@@ -48,7 +48,7 @@ export const People: Story = {
       </div>
       <div className="flex items-center gap-4 text-caption text-ink-faint">
         {['Kevin Goedecke', 'Mary Jane Watson', 'Madonna', ''].map((n) => (
-          <span key={n || 'none'} className="font-mono">
+          <span key={n || 'none'}>
             {JSON.stringify(n)} gives {initials(n)}
           </span>
         ))}

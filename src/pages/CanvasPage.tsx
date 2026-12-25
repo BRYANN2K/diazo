@@ -200,7 +200,7 @@ const STARTER_HTML = `<!doctype html>
 const PHONE_SHEET = 'h-[min(78svh,680px)] max-h-[calc(100svh-56px)] gap-0 p-0'
 
 /* Small captions the import flow repeats under its fields. */
-const importNoteCls = 'mt-2.5 text-[11.5px] leading-[1.4] text-ink-faint'
+const importNoteCls = 'mt-2.5 text-meta text-ink-faint'
 
 export function CanvasPage({
   canvasId,
@@ -1606,12 +1606,12 @@ function ImportModal({
                     disabled={!!busy}
                     onChange={() => toggleScreen(screenKey(screen))}
                   />
-                  <span className="font-mono text-[9.5px] text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="text-meta text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
                   <span className="min-w-0">
-                    <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-[12.5px] text-ink">
+                    <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-body text-ink">
                       {screen.title}
                     </b>
-                    <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis font-mono text-[10px] text-ink-faint">
+                    <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis text-meta text-ink-faint">
                       {screen.route}
                     </span>
                   </span>
@@ -1682,7 +1682,7 @@ function ImportModal({
                     id="import-url"
                     variant="well"
                     inputSize="lg"
-                    className="font-mono"
+
                     autoFocus
                     placeholder="https://example.com"
                     value={url}
@@ -1795,12 +1795,12 @@ function ImportModal({
                       disabled={!!busy}
                       onChange={() => togglePage(page.url)}
                     />
-                    <span className="font-mono text-[9.5px] text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="text-meta text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
                     <span className="min-w-0">
-                      <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-[12.5px] text-ink">
+                      <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-body text-ink">
                         {page.title}
                       </b>
-                      <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis font-mono text-[10px] text-ink-faint">
+                      <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis text-meta text-ink-faint">
                         {path || '/'}
                       </span>
                     </span>
@@ -1963,8 +1963,8 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
       />
       {(keys ?? []).map((k) => (
         <div key={k.id} className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-[13px]">
-            <b className="font-semibold">{k.name}</b>
+          <div className="flex items-center gap-2 text-body">
+            <b className="font-medium">{k.name}</b>
             <Note className="mr-auto">
               {k.frames
                 ? t('canvas.screens', { count: k.frames })
@@ -1985,7 +1985,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           </div>
           <div className="relative">
             <Textarea
-              className="resize-none border-line-soft bg-ink/[0.04] py-2 pl-2.5 pr-[84px] font-mono text-[11px] leading-normal text-ink-faint focus:border-line focus:text-ink focus:ring-0 md:text-[11px] [word-break:break-all]"
+              className="resize-none border-line-soft bg-ink/[0.04] py-2 pl-2.5 pr-[84px] font-label text-ink-faint focus:border-line focus:text-ink focus:ring-0 md:text-meta [word-break:break-all]"
               readOnly
               rows={4}
               value={snippetFor(k.secret)}
@@ -1993,7 +1993,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             />
             <Button
               size="sm"
-              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-xs"
+              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-meta"
               onClick={() => copySnippet(k)}
             >
               {copiedId === k.id ? (
@@ -2037,10 +2037,10 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           [t('canvas.syncStep3Title'), t('canvas.syncStep3Detail')],
         ].map(([title, detail], i) => (
           <li key={title} className="flex gap-3.5 px-3.5 py-3">
-            <span className="font-mono text-[11px] leading-[1.6] text-ink-faint">0{i + 1}</span>
+            <span className="text-meta text-ink-faint">0{i + 1}</span>
             <span className="min-w-0">
-              <b className="block text-[13.5px] font-semibold tracking-[-0.012em]">{title}</b>
-              <span className="text-[12.5px] leading-[1.45] text-ink-soft">{detail}</span>
+              <b className="block text-body font-medium">{title}</b>
+              <span className="text-body text-ink-soft">{detail}</span>
             </span>
           </li>
         ))}
@@ -2203,15 +2203,15 @@ function GithubSection({
       <div className="mt-[22px] flex flex-col gap-2.5">
         {(connections ?? []).map((conn) => (
           <div key={conn.id} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 text-[13px]">
-              <b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold">
+            <div className="flex items-center gap-2 text-body">
+              <b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">
                 {conn.repo}
                 <span className="font-normal text-ink-faint">@{conn.branch}</span>
               </b>
               <Note className="mr-auto shrink-0">
                 {conn.frames ? t('canvas.screens', { count: conn.frames }) : t('canvas.nothingImported')}
               </Note>
-              <Button size="sm" className="px-2.5 text-xs" disabled={!!busy} onClick={() => analyze(conn)}>
+              <Button size="sm" className="px-2.5 text-meta" disabled={!!busy} onClick={() => analyze(conn)}>
                 {busy === conn.id ? t('canvas.analyzing') : t('canvas.analyze')}
               </Button>
               <Button
@@ -2229,17 +2229,17 @@ function GithubSection({
         ))}
         {unconnectedRepos && (
           <div className="flex flex-col gap-1.5 rounded-card bg-fill p-2.5">
-            <b className="text-[12px] text-ink-soft">{t('canvas.pickRepo')}</b>
+            <b className="text-meta text-ink-soft">{t('canvas.pickRepo')}</b>
             {unconnectedRepos.map((r) => (
-              <div key={r.fullName} className="flex items-center gap-2 text-[13px]">
+              <div key={r.fullName} className="flex items-center gap-2 text-body">
                 <GithubIcon width={13} height={13} className="shrink-0 text-ink-faint" />
-                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[12px]">
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-meta">
                   {r.fullName}
-                  {r.private && <span className="ml-1.5 text-[10px] text-ink-faint">{t('canvas.private')}</span>}
+                  {r.private && <span className="ml-1.5 text-meta text-ink-faint">{t('canvas.private')}</span>}
                 </span>
                 <Button
                   size="sm"
-                  className="px-2.5 text-xs"
+                  className="px-2.5 text-meta"
                   disabled={!!busy}
                   onClick={() => connectInstalledRepo(r.fullName)}
                 >
@@ -2282,7 +2282,7 @@ function GithubSection({
             <div className="flex flex-col items-stretch gap-2 sm:flex-row">
               <Input
                 variant="well"
-                className="flex-1 font-mono text-[12px]"
+                className="flex-1"
                 placeholder={t('canvas.repoPlaceholder')}
                 value={repo}
                 disabled={!!busy}
@@ -2293,7 +2293,7 @@ function GithubSection({
               />
               <Input
                 variant="well"
-                className="flex-1 font-mono text-[12px]"
+                className="flex-1 font-label"
                 type="password"
                 placeholder={t('canvas.tokenPlaceholder')}
                 value={token}

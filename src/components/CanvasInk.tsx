@@ -435,7 +435,7 @@ function InkLayer({
       {marks.map((m) => {
         const n = numbers.get(m.id) ?? 0
         return (
-          <div key={`badge-${m.id}`} className={`absolute ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
+          <div key={`badge-${m.id}`} className={`absolute flex ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
             <Pressable
               data-ink-ui=""
               layout="inline"
@@ -443,7 +443,7 @@ function InkLayer({
               aria-label={t('ink.markBadge', { n, intent: t(INTENT_LABEL[m.intent]) })}
               onClick={() => onOpenNote(m.id)}
               className={cn(
-                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-semibold text-on-review',
+                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-medium text-on-review',
                 FOCUS_OUTLINE,
               )}
               style={{
@@ -502,7 +502,7 @@ function MarkNotePreview({ mark, onOpen }: { mark: MarkComment; onOpen: () => vo
       <span className="flex items-center gap-[7px] text-label">
         <span className={cn('size-1.5 shrink-0 rounded-full', INTENT_DOT[mark.intent])} aria-hidden />
         <span className="font-medium text-ink">{t(INTENT_LABEL[mark.intent])}</span>
-        <span className="ml-auto truncate font-mono text-caption text-ink-3" title={meta}>
+        <span className="ml-auto truncate text-caption text-ink-3" title={meta}>
           <span className="sr-only">{meta}</span>
           <span data-mark-note-meta="" aria-hidden>
             {mark.from.trim().split(/\s+/)[0]} · {timeShort(mark.at)}
@@ -584,7 +584,7 @@ function MarkNote({
     >
       <div className="flex items-center gap-2 text-label font-medium text-ink">
         <span
-          className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-semibold text-on-review"
+          className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-medium text-on-review"
           style={{ backgroundColor: MARK_FILL[mark.ink.color] }}
         >
           {n}

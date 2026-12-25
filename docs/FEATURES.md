@@ -17,8 +17,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
   ([DESIGN.md, Marks](DESIGN.md#marks-diazo)).
-- **The look** — white, grey and black, light first with a real dark theme, Geist and Geist Mono
-  self-hosted, the radius scale 6 / 10 / 16 / 22 / 999, opaque surfaces (`glass`, `glass-strong`: a line, and a
+- **The look** — white, grey and black, light first with a real dark theme, Geist for
+  everything one reads and Share Tech Mono for tags and code, both self-hosted, in four sizes, the radius scale 6 / 10 / 16 / 22 / 999, opaque surfaces (`glass`, `glass-strong`: a line, and a
   soft shadow under what floats), the slow Abyss easing. The main
   button is ink, and a colour means somebody: yellow you, cyan an agent, pink another person
   ([design/interface.md](design/interface.md#colour)). The agent's living signature is an ASCII

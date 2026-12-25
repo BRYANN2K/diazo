@@ -8,7 +8,7 @@ import { Pressable } from './pressable'
 
 /* The secondary pages' language (Abyss, lot D2): Settings, Workspace,
    Libraries, Automations, Integrations, Community and Admin sit on the slim
-   rail like Home and speak the same way. A quiet 15px title in a bare header,
+   rail like Home and speak the same way. A quiet 16px title in a bare header,
    the page's actions at its right edge (one blue action at most), a row of
    quiet text tabs when the page has panes, and sections separated by space
    rather than boxes (SettingsCard). Nothing here draws a hero, an eyebrow or a
@@ -24,7 +24,7 @@ function PageHeader({
   className,
   children,
 }: {
-  /** the page title, drawn as a quiet 15px h1 */
+  /** the page title, drawn as a quiet 16px h1 */
   title: React.ReactNode
   /** a line of meta after the title ("3 people · Team plan") */
   meta?: React.ReactNode
@@ -179,7 +179,7 @@ function StillJelly({ size = 40, className }: { size?: number; className?: strin
 }
 
 /** One calm full-page state (not found, no access, nothing yet): a still
- *  jellyfish, a 15px title, one sentence and one action, centred in the
+ *  jellyfish, a 16px title, one sentence and one action, centred in the
  *  space it is given. */
 function PageState({
   title,
@@ -225,7 +225,7 @@ function PageStateScreen({ className, ...props }: React.ComponentProps<typeof Pa
   )
 }
 
-/** A list's or a pane's group heading inside the body: 15px, medium, with an
+/** A list's or a pane's group heading inside the body: 16px, medium, with an
  *  optional line of meta and actions on the right. */
 function PageSectionHeading({
   title,

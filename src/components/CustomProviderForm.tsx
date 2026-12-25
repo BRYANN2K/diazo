@@ -240,7 +240,7 @@ export function CustomProviderForm({
           <Input
             id={`${ids}-url`}
             variant="well"
-            className="font-mono"
+
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder={apiType === 'anthropic' ? 'https://api.example.com' : 'https://api.example.com/v1'}
@@ -258,7 +258,7 @@ export function CustomProviderForm({
             <Input
               id={`${ids}-key`}
               variant="well"
-              className="flex-1 font-mono"
+              className="flex-1 font-label"
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
@@ -291,7 +291,7 @@ export function CustomProviderForm({
               <div role="listitem" key={m.key} className="flex flex-wrap items-center gap-2">
                 <Input
                   variant="well"
-                  className="min-w-[180px] flex-[2] font-mono"
+                  className="min-w-[180px] flex-[2]"
                   value={m.id}
                   onChange={(e) => updateRow(m.key, { id: e.target.value })}
                   placeholder={t('models.customModelIdPlaceholder')}
@@ -300,7 +300,7 @@ export function CustomProviderForm({
                 />
                 <Input
                   variant="well"
-                  className="w-[150px] flex-1 font-mono"
+                  className="w-[150px] flex-1"
                   value={m.maxOutputTokens}
                   onChange={(e) => updateRow(m.key, { maxOutputTokens: e.target.value.replace(/[^\d]/g, '') })}
                   placeholder={t('models.customMaxTokensPlaceholder')}
@@ -364,7 +364,7 @@ export function CustomProviderForm({
               <Textarea
                 id={`${ids}-headers`}
                 variant="well"
-                className="font-mono"
+                className="font-label"
                 rows={3}
                 value={headersText}
                 onChange={(e) => setHeadersText(e.target.value)}

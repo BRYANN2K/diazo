@@ -10,7 +10,7 @@ import { keepOpenForToast } from './toast'
 /* 01 Foundations · Dialog: the one modal shell (Share, Export, Import, Skill,
    token diff…), in the Abyss dialog language (mockup 09, Share). A
    opaque card with 22px corners over a dimmed canvas;
-   a calm header, the 15px title with the context beside it in quiet text
+   a calm header, the 16px title with the context beside it in quiet text
    (never an eyebrow above it); 13px body; at most one blue action, at the
    right end of the foot. It enters over 280ms on the Abyss curve (fade, 6px
    up, .98 to 1) and leaves at 70% of that on the exit curve; under reduced
@@ -160,16 +160,10 @@ function Modal({
  *  context beside the title with ModalTitle's `context` instead. Kept for
  *  the pages that still use it until their own pass. */
 function ModalEyebrow({ className, ...props }: React.ComponentProps<'span'>) {
-  return (
-    <span
-      data-slot="modal-eyebrow"
-      className={cn('text-caption font-medium leading-none text-ink-3', className)}
-      {...props}
-    />
-  )
+  return <span data-slot="modal-eyebrow" className={cn('text-caption font-medium text-ink-3', className)} {...props} />
 }
 
-/** The dialog's 15px title. `context` names what it acts on ("Share ·
+/** The dialog's 16px title. `context` names what it acts on ("Share ·
  *  Fieldnote — Marketing site"), in quiet text on the same line; it is part
  *  of the accessible name. */
 function ModalTitle({
@@ -233,7 +227,7 @@ function MarkdownBlock({ className, ...props }: React.ComponentProps<'pre'>) {
     <pre
       data-slot="markdown-block"
       className={cn(
-        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card bg-fill px-[18px] py-4 font-mono text-label leading-[1.65] text-ink [word-break:break-word]',
+        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card bg-fill px-[18px] py-4 text-label text-ink [word-break:break-word]',
         className,
       )}
       {...props}

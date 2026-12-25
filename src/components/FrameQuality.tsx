@@ -40,7 +40,7 @@ export function FrameQuality({ frame, canRun }: { frame: Frame; canRun: boolean 
       <CollapsibleTrigger className="relative w-full px-4 py-3 text-body text-ink-2 hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink max-md:min-h-11 [&>svg]:absolute [&>svg]:right-1 [&>svg]:opacity-0 data-[state=open]:[&>svg]:opacity-100 hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100">
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span>{t('lint.groupQuality')}</span>
-          <span className="min-w-0 truncate font-mono text-micro text-ink-3" data-quality-summary>
+          <span className="min-w-0 truncate text-micro text-ink-3" data-quality-summary>
             {!known ? t('lint.summaryNone') : count === 0 ? t('lint.summaryClean') : t('lint.summary', { count })}
           </span>
         </span>

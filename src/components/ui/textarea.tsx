@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const textareaVariants = cva(
-  'w-full min-w-0 resize-none font-[inherit] text-base text-ink outline-none placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-60 md:text-body/5 aria-invalid:border-danger aria-invalid:animate-[field-shake_300ms_var(--ease-out)]',
+  'w-full min-w-0 resize-none text-base text-ink outline-none placeholder:text-ink-3 disabled:cursor-not-allowed disabled:opacity-60 md:text-body aria-invalid:border-danger aria-invalid:animate-[field-shake_300ms_var(--ease-out)]',
   {
     variants: {
       variant: {
@@ -13,11 +13,11 @@ const textareaVariants = cva(
         /* the Input's field */
         well: 'rounded-control border border-edge bg-paper px-2.5 py-2 transition-[border-color,box-shadow,background-color] duration-fast focus:border-ink focus:ring-1 focus:ring-ink',
         /* an HTML editor: ink on the ground colour at the caption step, tabs two wide */
-        code: 'border-0 bg-code p-3 font-mono text-caption/normal text-code-ink [tab-size:2] md:text-caption/normal',
+        code: 'border-0 bg-code p-3 font-label text-code-ink [tab-size:2] md:text-caption',
         /* composers: the surrounding card is the field, this is just the text */
         bare: 'border-0 bg-transparent p-0',
         /* the home composer: the brief written at the display step */
-        hero: 'border-0 bg-transparent p-0 text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15] md:tracking-[-0.03em]',
+        hero: 'border-0 bg-transparent p-0 md:text-display',
       },
     },
     defaultVariants: { variant: 'default' },
@@ -32,8 +32,8 @@ const Textarea = React.forwardRef<
 })
 
 /** The hero variant's type, for text drawn over the field in its place (the
- *  home composer's ghost suggestion): the same size, line and tracking. */
-const heroTextClass = 'text-[22px]/[1.25] tracking-[-0.02em] md:text-display md:leading-[1.15] md:tracking-[-0.03em]'
+ *  home composer's ghost suggestion): the same size, line and tracking, 16px on a phone like any field. */
+const heroTextClass = 'text-base md:text-display'
 
 /** A composer's type, for the same use (Ask's placeholder, with a key set in
  *  it): 16px on a phone, where a smaller field makes the page zoom. */

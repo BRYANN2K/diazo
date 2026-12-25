@@ -84,7 +84,7 @@ function PersonTurn({ lines, meId }: { lines: readonly ChatMessage[]; meId: stri
 
 function Age({ at }: { at: number }) {
   const age = useClock(() => timeShort(at))
-  return <span className="flex-none font-mono text-caption text-ink-3 tabular-nums">{age}</span>
+  return <span className="flex-none text-caption text-ink-3 tabular-nums">{age}</span>
 }
 
 function PersonLine({ line }: { line: ChatMessage }) {
@@ -94,7 +94,7 @@ function PersonLine({ line }: { line: ChatMessage }) {
       <div
         data-ask-line={line.id}
         title={new Date(line.at).toLocaleString()}
-        className="max-w-full rounded-card bg-fill-2 px-3.5 py-2.5 text-body/[1.5] break-words whitespace-pre-wrap text-ink"
+        className="max-w-full rounded-card bg-fill-2 px-3.5 py-2.5 text-body break-words whitespace-pre-wrap text-ink"
         /* the corner that points at who says it: under the smallest token */
         style={{ borderBottomRightRadius: 4 }}
       >
@@ -340,13 +340,13 @@ function AgentAnswer({
       {!closing && words && (
         /* two lines are kept for them, so the panel does not jump each time
            they start over */
-        <div data-ask-words="" aria-live="off" className="min-h-[2lh] text-body/[1.6]">
+        <div data-ask-words="" aria-live="off" className="min-h-[2lh] text-body">
           <AskProse text={words} streaming={state === 'running'} />
         </div>
       )}
       {closing && <AgentLine line={closing} />}
       {failed && (
-        <p data-ask-failure="" className="m-0 text-body/[1.6] break-words text-danger">
+        <p data-ask-failure="" className="m-0 text-body break-words text-danger">
           {failed}
         </p>
       )}

@@ -60,7 +60,7 @@ function CheckboxCard({
     >
       <Checkbox checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="min-w-0 break-words">
-        <span className="block text-body/5 font-medium text-ink">{title}</span>
+        <span className="block text-body font-medium text-ink">{title}</span>
         {description ? <span className="mt-0.5 block text-copy text-ink-2">{description}</span> : null}
       </span>
     </label>

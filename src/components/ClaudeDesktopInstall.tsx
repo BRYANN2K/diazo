@@ -47,7 +47,7 @@ export function ClaudeDesktopInstall({ mcpUrl }: { mcpUrl: string }) {
             {t('workspace.downloadExtension')}
           </a>
           {t('workspace.claudeManualOpen')} <strong>Diazo server URL</strong> {t('workspace.claudeManualTo')}{' '}
-          <code className="break-all">{mcpUrl}</code>
+          <code className="break-all font-ui">{mcpUrl}</code>
           {t('workspace.claudeManualFallback')}{' '}
           <strong>Settings / Extensions / Advanced settings / Install Extension</strong>.
         </p>

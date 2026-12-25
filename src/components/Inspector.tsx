@@ -358,7 +358,7 @@ export function Inspector({
       <div className="flex flex-none items-center justify-between gap-1.5 px-4 pt-3 pb-3">
         <FrameApprovalControl key={frame.id} frame={frame} hasUnsavedChanges={saveState === 'dirty'} />
         <span
-          className="flex min-w-0 flex-1 justify-end whitespace-pre font-mono text-micro text-ink-3"
+          className="flex min-w-0 flex-1 justify-end whitespace-pre text-micro text-ink-3"
           title={t('inspector.lastEditBy', {
             name: `${frame.updatedBy} · ${new Date(frame.updatedAt).toLocaleString(getLocale())}`,
           })}

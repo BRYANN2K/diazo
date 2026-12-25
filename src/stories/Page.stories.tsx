@@ -19,7 +19,7 @@ import { Switch } from '@/components/ui/switch'
 
 /**
  * The secondary pages' language (Abyss): Settings, Workspace, Libraries,
- * Automations, Integrations, Community and Admin. A quiet 15px title in a
+ * Automations, Integrations, Community and Admin. A quiet 16px title in a
  * bare header with the page's own actions at its right edge (one main action
  * at most), quiet text tabs when the page has panes, sections separated by
  * space rather than boxes, and one calm full-page state for not found, no

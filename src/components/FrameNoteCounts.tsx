@@ -27,7 +27,7 @@ export function NoteCountList({ counts }: { counts: NoteCounts }) {
       /* it never shrinks, so the name is what an ellipsis cuts. On a frame too
          narrow even for the digits, a whole one wraps out of the line rather
          than lose its edge: the 12px are the status dot and its gap */
-      className="flex h-[1.45em] max-w-[calc(100%-12px)] shrink-0 overflow-hidden font-mono text-caption"
+      className="flex h-[1lh] max-w-[calc(100%-12px)] shrink-0 overflow-hidden text-caption"
     >
       <span className="sr-only">{words.join(', ')}</span>
       <span data-note-count-digits="" aria-hidden className="flex min-w-0 flex-wrap gap-x-1">
@@ -35,7 +35,7 @@ export function NoteCountList({ counts }: { counts: NoteCounts }) {
           <span
             key={item.intent}
             className={cn(
-              'grid h-[1.45em] min-w-[1.45em] place-items-center rounded-tag px-1 font-medium text-on-review',
+              'grid h-[1lh] min-w-[1lh] place-items-center rounded-tag px-1 font-medium text-on-review',
               FILL[item.intent],
             )}
           >

@@ -30,7 +30,7 @@ function InstallBlock({
 }) {
   const t = useT()
   return (
-    <div data-slot="install-block" className={cn('mt-2.5 text-label leading-relaxed text-ink-soft', className)}>
+    <div data-slot="install-block" className={cn('mt-2.5 text-label text-ink-soft', className)}>
       {action}
       {status && (
         <p className="mt-2" role="status">

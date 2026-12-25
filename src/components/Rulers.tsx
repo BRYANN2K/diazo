@@ -179,7 +179,7 @@ function readPalette(el: Element): Palette {
     tick: token('--ink-faint', '#9c9b99'),
     label: token('--ink-soft', '#5f5e5b'),
     brand: token('--overlay', '#2563eb'),
-    font: token('--font-mono', 'ui-monospace, monospace'),
+    font: token('--font-ui', 'ui-sans-serif, sans-serif'),
   }
 }
 
@@ -234,7 +234,7 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
 
   const start = view.worldStart - view.origin
   const ticks = rulerTicks(start, start + cssLength / view.zoom, view.zoom)
-  ctx.font = `${10 * dpr}px ${palette.font}`
+  ctx.font = `${12 * dpr}px ${palette.font}`
   ctx.textBaseline = 'top'
   const selection = view.selection?.map((world) => along(world)) as [number, number] | undefined
   if (selection) {
@@ -391,8 +391,8 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
         <div
           data-guide-position=""
           className={cn(
-            'pointer-events-none absolute z-[29] whitespace-nowrap rounded-tag px-1.5 py-0.5 font-mono text-micro tabular-nums shadow-pop',
-            drag.removing ? 'bg-surface text-ink-faint' : 'bg-overlay-tag text-on-overlay',
+            'pointer-events-none absolute z-[29] whitespace-nowrap rounded-tag px-1.5 py-0.5 text-micro tabular-nums shadow-pop',
+            drag.removing ? 'bg-surface text-ink-faint' : 'bg-overlay-tag font-label text-on-overlay',
           )}
           style={{ left: drag.x + 12, top: drag.y + 12 }}
         >

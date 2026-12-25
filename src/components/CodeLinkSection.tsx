@@ -211,7 +211,7 @@ export function CodeLinkSection({
       <div className="flex min-h-7 items-center gap-2" data-testid="code-link">
         {label ? (
           /* the folders give way first: the file is the part that says which */
-          <p className="flex min-w-0 flex-1 font-mono text-micro text-ink" title={label}>
+          <p className="flex min-w-0 flex-1 text-micro text-ink" title={label}>
             <span className="min-w-0 truncate text-ink-3">{label.slice(0, file)}</span>
             <span className="min-w-0 max-w-full shrink-0 truncate">{label.slice(file)}</span>
           </p>

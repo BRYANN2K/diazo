@@ -433,7 +433,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
               <Field labelVariant="form" label={t('panels.memoryRule')}>
                 <Textarea
                   variant="well"
-                  className="min-h-[38dvh] resize-y px-3.5 py-3 font-mono leading-[1.65] md:text-label md:leading-[1.65]"
+                  className="min-h-[38dvh] resize-y px-3.5 py-3 md:text-label"
                   aria-label={t('panels.memoryRule')}
                   autoFocus={!creating}
                   placeholder={t('panels.memoryRulePlaceholder')}

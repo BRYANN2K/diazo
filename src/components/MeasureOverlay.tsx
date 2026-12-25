@@ -85,7 +85,7 @@ function Label({ line, turned }: { line: MeasureLine; turned: number }) {
   return (
     <span
       data-measure-distance={line.axis}
-      className="absolute rounded-tag bg-overlay-tag px-1.5 py-0.5 text-label font-medium whitespace-nowrap text-on-overlay tabular-nums"
+      className="absolute rounded-tag bg-overlay-tag px-1.5 py-0.5 font-label text-label whitespace-nowrap text-on-overlay tabular-nums"
       style={{
         left: line.axis === 'x' ? middle : line.at,
         top: line.axis === 'x' ? line.at : middle,

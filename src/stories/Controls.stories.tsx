@@ -96,7 +96,7 @@ function ChipDemo() {
   const [on, setOn] = useState(0)
   const chips = [
     { label: 'Draft a landing page', icon: <LayoutTemplateIcon width={13} height={13} /> },
-    { label: 'Run an automation', icon: <span className="font-mono text-caption">/</span> },
+    { label: 'Run an automation', icon: <span className="text-caption">/</span> },
   ]
   return (
     <div className="flex flex-wrap items-center gap-3">

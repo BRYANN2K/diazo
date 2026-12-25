@@ -65,7 +65,7 @@ export function LibrarySourceSection({ frame, selector }: { frame: Frame; select
       <div className="flex items-center gap-2">
         <Button
           size="inline"
-          className="min-w-0 truncate font-mono"
+          className="min-w-0 truncate"
           onClick={() => navigate(`/l/${block.libraryId}/i/${encodeURIComponent(block.ref)}`)}
         >
           {block.ref}

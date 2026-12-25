@@ -23,7 +23,7 @@ const OUTCOME: Record<RunOutcome, PlainMessageKey> = {
   mixed: 'panels.runMixed',
 }
 
-/** Where a piece of work stands, in one short mono line (mockup 06): the
+/** Where a piece of work stands, in one short line (mockup 06): the
  *  state, the time it has taken, how its review ended. */
 export function AskState({
   state,
@@ -62,7 +62,7 @@ export function AskState({
     <span
       data-ask-state={state}
       className={cn(
-        'min-w-0 truncate font-mono text-caption tabular-nums',
+        'min-w-0 truncate text-caption tabular-nums',
         state === 'running' ? 'text-ink' : 'text-ink-3',
         runTone(state),
         className,

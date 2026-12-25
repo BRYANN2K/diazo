@@ -56,7 +56,7 @@ export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClos
         {...(runId
           ? {
               about: (
-                <span title={t('runs.id')} data-run-id="" className="font-mono text-caption select-all">
+                <span title={t('runs.id')} data-run-id="" className="text-caption select-all">
                   {runId}
                 </span>
               ),

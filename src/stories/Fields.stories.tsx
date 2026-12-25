@@ -21,7 +21,7 @@ export const Inputs: Story = {
         <Input id="f1" placeholder="Untitled canvas" />
       </Field>
       <Field label="Website URL" labelVariant="form" htmlFor="f2">
-        <Input id="f2" variant="mono" inputSize="lg" placeholder="https://example.com" />
+        <Input id="f2" inputSize="lg" placeholder="https://example.com" />
       </Field>
       <Field label="Plain label" labelVariant="plain" htmlFor="f3">
         <Input id="f3" inputSize="sm" placeholder="Small field" />
@@ -41,7 +41,7 @@ export const Wells: Story = {
       <Input
         variant="well"
         inputSize="lg"
-        className="font-mono"
+
         placeholder="https://figma.com/design/…"
         aria-label="Figma link"
       />

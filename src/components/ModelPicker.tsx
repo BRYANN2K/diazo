@@ -78,7 +78,7 @@ export function ModelPicker({
           title={problem === 'pick' ? t('modelMenu.pickFailed') : [name, effort].filter(Boolean).join(' · ') || label}
           /* it gives way in a narrow foot: the model's name truncates down to a
              letter, the effort and the send button keep their size */
-          className="max-w-60 min-w-13 flex-initial px-1.5 font-mono text-caption text-ink-3 data-[state=open]:bg-fill-2 data-[state=open]:text-ink pointer-coarse:h-9"
+          className="max-w-60 min-w-13 flex-initial px-1.5 text-caption text-ink-3 data-[state=open]:bg-fill-2 data-[state=open]:text-ink pointer-coarse:h-9"
           icon={
             (problem === 'pick' || (failed && !answer)) && <AlertIcon size={13} className="flex-none text-danger" />
           }

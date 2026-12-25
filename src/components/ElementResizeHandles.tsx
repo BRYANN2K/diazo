@@ -54,7 +54,7 @@ const CORNER_CLASS =
   'pointer-events-auto absolute touch-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]'
 /* the size badge under the element: centred, counter-scaled, never in the way */
 const BADGE_CLASS =
-  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 font-mono text-caption text-on-overlay tabular-nums'
+  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 text-caption text-on-overlay tabular-nums'
 /* a press that travels less than this is a click, not a resize */
 const MOVE_THRESHOLD_PX = 2
 

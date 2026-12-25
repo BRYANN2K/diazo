@@ -728,7 +728,7 @@ export function LayersPanel({
                   autoFocus
                   variant="bare"
                   inputSize="auto"
-                  className="h-full text-body placeholder:text-ink-3 md:text-body"
+                  className="h-full placeholder:text-ink-3"
                   aria-label={t('panels.layersSearch')}
                   placeholder={t('panels.layersSearch')}
                   value={query}

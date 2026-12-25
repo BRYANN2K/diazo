@@ -109,7 +109,7 @@ export function FindResultList({
                   <span className="truncate text-body text-ink">{g.label || g.id}</span>
                   <span className="flex min-w-0 items-center gap-1 text-caption text-ink-2">
                     {g.item && unsaidKind(g.item) && <span className="flex-none">{unsaidKind(g.item)}</span>}
-                    {g.id && <span className="max-w-[70%] flex-none truncate font-mono">{g.id}</span>}
+                    {g.id && <span className="max-w-[70%] flex-none truncate">{g.id}</span>}
                     <span className="truncate">
                       {g.id ? '· ' : ''}
                       {showCanvas && g.canvasName ? `${g.canvasName} · ` : ''}
@@ -167,7 +167,7 @@ export function FindResultList({
                             <ItemThumb item={x.item} />
                           </span>
                         )}
-                        <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink-2">{x.label}</span>
+                        <span className="min-w-0 flex-1 truncate text-caption text-ink-2">{x.label}</span>
                       </Pressable>
                     </li>
                   )

@@ -136,7 +136,7 @@ export function LibraryItemView({
         </SheetTitleOrHeading>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Pressable
-            className="max-w-full min-w-0 truncate rounded-tag font-mono text-caption text-ink-3 hover:text-ink"
+            className="max-w-full min-w-0 truncate rounded-tag text-caption text-ink-3 hover:text-ink"
             aria-label={t('library.copyId')}
             title={item.id}
             onClick={() => copyItemId(item.id, setCopied)}

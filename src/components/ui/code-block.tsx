@@ -10,11 +10,11 @@ import { CheckIcon, CopyIcon } from './icons'
 /* A copyable command: ink on the ground colour, in the two themes.
    `density="rail"` is the squeezed form for a narrow card, where the command
    is cut to one line and the copy button, a glyph there, does the work. */
-const codeBlockVariants = cva('relative rounded-control bg-code font-mono text-code-ink', {
+const codeBlockVariants = cva('relative rounded-control bg-code font-label text-code-ink', {
   variants: {
     density: {
-      default: 'min-h-11 py-3 pr-24 pl-3.5 text-meta/5 break-all whitespace-pre-wrap max-xs:pr-12',
-      rail: 'truncate py-2 pr-9 pl-2.5 text-micro/4',
+      default: 'min-h-11 py-3 pr-24 pl-3.5 text-meta break-all whitespace-pre-wrap max-xs:pr-12',
+      rail: 'truncate py-2 pr-9 pl-2.5 text-micro',
     },
   },
   defaultVariants: { density: 'default' },

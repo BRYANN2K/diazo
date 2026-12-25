@@ -502,12 +502,12 @@ function AgentSteps({
               key={step.title}
               className={cn('grid grid-cols-[28px_1fr] gap-3.5', i > 0 && 'mt-3.5 border-t border-line-soft pt-3.5')}
             >
-              <span className="mt-px grid size-[26px] place-items-center rounded-full bg-well font-mono text-caption font-medium text-ink-2">
+              <span className="mt-px grid size-[26px] place-items-center rounded-full bg-well text-caption font-medium text-ink-2">
                 {i + 1}
               </span>
               <div>
                 <h4 className="text-copy font-medium text-ink">{step.title}</h4>
-                <p className="mt-0.5 text-copy text-ink-2 [&_code]:rounded-tag [&_code]:bg-well [&_code]:px-1 [&_code]:font-mono [&_code]:text-caption [&_code]:text-ink">
+                <p className="mt-0.5 text-copy text-ink-2 [&_code]:rounded-tag [&_code]:bg-well [&_code]:px-1 [&_code]:font-label [&_code]:text-caption [&_code]:text-ink">
                   {step.body}
                 </p>
                 {step.code && <CodeBlock text={step.code} className="mt-2.5" />}
@@ -518,7 +518,7 @@ function AgentSteps({
         </ol>
 
         {agent === 'claude' && claudeConnection === 'web' && claudeConnectorInstallUrl(mcpUrl) && (
-          <Disclosure label={t('connect.connectionHelp')} className="mt-4 text-label leading-relaxed text-ink-soft">
+          <Disclosure label={t('connect.connectionHelp')} className="mt-4 text-label text-ink-soft">
             <p>
               {t('connect.helpBefore')}
               {/* Claude's own menu path */}

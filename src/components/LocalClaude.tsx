@@ -35,7 +35,7 @@ import { DOWNLOAD_URL } from '../lib/siteLinks'
 
 /* a path or command inside the panel's prose */
 const codeChip =
-  'inline-block rounded-tag bg-well px-[7px] py-px font-mono text-caption text-ink [overflow-wrap:anywhere]'
+  'inline-block rounded-tag bg-well px-[7px] py-px font-label text-caption text-ink [overflow-wrap:anywhere]'
 
 /** How the desktop found the Claude Code it runs, beside its version. */
 const CLI_SOURCE_NOTE: Record<'chosen' | 'shell' | 'found', PlainMessageKey> = {
@@ -195,7 +195,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
             </div>
             <code
               title={native.cliPath}
-              className="block truncate rounded-control bg-sub px-3 py-2 font-mono text-label text-ink shadow-ring"
+              className="block truncate rounded-control bg-sub px-3 py-2 font-label text-label text-ink shadow-ring"
             >
               {native.cliPath}
             </code>
@@ -219,7 +219,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
     <div className="flex items-center gap-2">
       <Input
         aria-label={t('models.pinAria')}
-        className="min-w-0 flex-1 font-mono"
+        className="min-w-0 flex-1"
         value={pin}
         onChange={(e) => setPin(e.target.value)}
         placeholder={t('models.pinPlaceholder')}

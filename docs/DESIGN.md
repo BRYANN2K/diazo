@@ -16,9 +16,9 @@ Until a screen is rebuilt, its places and its shapes follow **Abyss** (December 
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Two changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
-no blur, no gradient, no glow and no dots behind a canvas; and **the colours are the new ones, light
-first** (DIA-86).
+Three changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
+(DIA-86); and **the type is the new one** (DIA-87), with two new faces and four sizes.
 
 ## Palette
 
@@ -65,34 +65,52 @@ black everywhere, and a colour means that somebody is there.
 
 ## Typography
 
-- **Geist** (400 / 500 / 600) for the chrome and its headings (`--font-ui`, `--font-display`,
-  `--font-hero`), **Geist Mono** (400 / 500) for ids, sizes, key caps, code and the jellyfish's
-  ASCII (`--font-mono`); also the 11px meta written on the canvas (the zoom, a size, a count, a run card's meta line). Self-hosted variable woff2 (latin + latin-ext) in
-  `src/assets/fonts` with their OFL licences; no Google Fonts request for the UI's own faces. Every
-  stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
+The rules are in [interface.md, Type](design/interface.md#type).
+
+- **Geist** (400 / 500, `--font-ui`, also `--font-display` and `--font-hero`) for everything one reads or
+  clicks: also the name of a frame, a figure in a field, a size, a time, an ID, a commit, a web address, the
+  name of a model, and a shortcut (`Kbd`).
+- **Share Tech Mono** (400, `--font-label`, `font-label`) for two things. A tag: a name, a few words or a
+  distance on yellow, cyan, pink or black. And code, with secret keys: what one would type or paste in a
+  terminal, a file or a request (a command, a snippet, the HTML of a frame, the name of an event, a header).
+  A `<code>`, `<pre>`, `<kbd>` or `<samp>` starts in this face, so one that is neither says `font-ui`.
+- **Chivo Mono** (500, `--font-title`, `font-title`) for the title of a page, in capitals. No page wears it
+  yet: lots 5 and 6 give it to them.
+- **Geist Mono** is the ASCII of the jellyfish alone, and leaves with it. It has no token.
+- The files are woff2 in `src/assets/fonts`, each face with its OFL licence beside it, and the app asks no
+  other site for a font. Geist, Geist Mono and Chivo Mono come in latin and latin-ext. Share Tech Mono is one
+  whole file: its licence reserves the name "Share", so a cut file could not keep it. A letter it does not
+  have (the ř of Dvořák) is drawn by Geist, next in its stack.
+- Every stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
 - Rows and menu items stay 30px, chips 26px, and labels never wrap (`whitespace-nowrap` +
-  `truncate`). Numbers are `tabular-nums` everywhere (set on `body`).
-- **The scale** has five sizes, 11 / 12 / 13 / 15 / 36. The `--text-*` role tokens resolve onto them
-  (each carries its line height and tracking, so one class sets all three). `text-[Npx]` is for a
-  one-off the scale cannot name.
+  `truncate`). Numbers are `tabular-nums` everywhere (set on `body`), so figures have one width.
+- **The scale** has four sizes. The `--text-*` role tokens resolve onto them, and each carries its line height
+  and tracking, so one class sets all three. A `leading-*` or a `/n` beside one is not needed.
 
-  | class          | size | used for                                                    |
-  | -------------- | ---- | ----------------------------------------------------------- |
-  | `text-micro`   | 11px | key caps, mono meta                                         |
-  | `text-caption` | 11px | timestamps, counts, hints, badges, the line under a row     |
-  | `text-meta`    | 12px | the editor chrome's meta: frame names, a folded line        |
-  | `text-label`   | 13px | chrome labels, field labels, small buttons                  |
-  | `text-body`    | 13px | the chrome's voice: rail rows, buttons, chips, menus, lists |
-  | `text-copy`    | 13px | prose inside cards and dialogs (looser leading)             |
-  | `text-lead`    | 15px | a dialog's lede, the composer's placeholder                 |
-  | `text-heading` | 15px | card, panel and dialog titles                               |
-  | `text-title`   | 36px | page titles (`DashTitle`)                                   |
-  | `text-display` | 36px | the display line, the home greeting                         |
+  | class          | size / line | used for                                                    |
+  | -------------- | ----------- | ----------------------------------------------------------- |
+  | `text-micro`   | 12 / 17     | key caps, a count                                           |
+  | `text-caption` | 12 / 17     | timestamps, counts, hints, badges, the line under a row     |
+  | `text-meta`    | 12 / 17     | the editor chrome's meta: a size, the zoom, a folded line   |
+  | `text-label`   | 13 / 18     | chrome labels, field labels, small buttons                  |
+  | `text-body`    | 13 / 18     | the chrome's voice: rail rows, buttons, chips, menus, lists |
+  | `text-copy`    | 13 / 18     | prose inside cards and dialogs                              |
+  | `text-lead`    | 16 / 24     | a dialog's lede, the composer's placeholder                 |
+  | `text-heading` | 16 / 24     | card, panel and dialog titles                               |
+  | `text-title`   | 32 / 36     | page titles (`DashTitle`)                                   |
+  | `text-display` | 32 / 36     | the display line, the home greeting                         |
 
-- **Weights**: 400 for text, field labels and a panel's section headings, 500 for buttons, titles and
-  the display line, 600 for badges.
+  Three things have a size of their own: the content of a frame, the letters of a face (`Avatar`) and the
+  jellyfish. A field on a phone is `text-base` (16px, or iOS zooms the page) and goes back to 13px from `md`.
+
+- **Weights**: 500 for a button, a tab, a name and a title, 400 for the rest. There is no 600, and a `<b>`
+  or a `<th>` is 500 too.
+- No word of the interface is ever cut. A name somebody typed may end in "…"; a word of ours beside it stays
+  whole (`PersonRow`'s `tag`). `tests/cutWordsBrowser.test.ts` opens the screens in English and Portuguese at
+  1440, 1024 and 375px, and fails on a cut word or on anything that sticks out of its row or of the window. A
+  new screen is one more entry of its `SCREENS`.
 - Icons: `src/components/ui/icons.tsx` and nowhere else, stroke 1.6 (`ICON_STROKE`), 14 / 16 / 20px
   (18px on the editor bar's tools). The glyphs the Abyss mockups draw have their own paths there
   (`drawn`), the others come from Lucide (`icon`). No arrows in the UI (abyss.md, rule 4): no arrow icon in a button or link, no
@@ -225,8 +243,8 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
 Screens compose these; they do not draw their own buttons, fields, sizes, weights or colours (an
 ESLint `no-restricted-syntax` rule in `eslint.config.js` holds `src/pages/**`, `src/components/**`
 and `src/integrations/**` to it, banning raw elements and `role="button"` divs, arbitrary and
-stock Tailwind type sizes and radii, `leading-[…]` / `tracking-[…]`, weights past `font-semibold`
-and hex colours; only the not-yet-migrated editor chrome, listed in `LEGACY_CHROME`, is exempt).
+stock Tailwind type sizes and radii, `leading-[…]` / `tracking-[…]` and hex colours; the type rules, with
+`font-mono` and the weights past 500, hold all of `src`, and for the rest only the not-yet-migrated editor chrome, listed in `LEGACY_CHROME`, is exempt).
 Each has a story.
 
 - `Button` - a pill with a fill and no edge (`bg-fill-2`): `sm` 28px, `md` 32px, `lg` 36px for a
@@ -248,7 +266,7 @@ Each has a story.
   (`ToggleChipItem size="sm"` for the compact shelf filters).
 - `Input` / `Textarea` / `Field` / `Checkbox` / `Segmented` - form controls (a field is
   paper with a 1px `--edge` ring, 2px of ink once focused;
-  `Textarea variant="code"` is the HTML editor, ink on the ground colour, `hero` the borderless 22 / 36px composer
+  `Textarea variant="code"` is the HTML editor, ink on the ground colour, `hero` the borderless 32px composer
   line of Home, whose type `heroTextClass` repeats for the ghost suggestion over it); `Switch` - an on/off that applies at once
   (ink track once on, with an `--on-ink` thumb; `size` sm 26x16 / md 34x20); `Select` - one value from a short list
   (`SelectTrigger` `size` sm 32px / md 36px / auto, `variant` ring, a ring control like `Input`, or
@@ -258,14 +276,14 @@ Each has a story.
   `SearchField` - the leading-glyph search
   (`ring` 30px pill, `bar` the palette's 48px top line; `size="header"` puts the ring on its own
   40px row on a phone and caps it at 320px from md) wrapping a bare Input, with a `trailing` slot
-  for a `Kbd`; `Kbd` - a 16px key cap, 10px mono on a quiet fill, no edge.
+  for a `Kbd`; `Kbd` - an 18px key cap, 12px Geist on a quiet fill, no edge.
   `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a
   pill track filled to a round thumb, a dot per step, a native range input underneath.
   `variant="rail"` is a section of a menu: the label and the level on one line, a 4px rail, a word
   at each end (`ends`), a line on what the level changes (`hint`) or why there is none (`note`), as
   tall at every level, and ↑ ↓ left to the menu.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
-  `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 15px
+  `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
   space (`tone` is accepted and ignored); `CardRow` - its labelled row, which leaves no gap on a
   phone when it holds only an action, and whose
@@ -294,7 +312,7 @@ Each has a story.
   Admin draw the wide rail from the same parts: `DashSidebar variant="rail"` (borderless, `bg-sub`, 236px), `DashSidebarBrand`
   (the Diazo mark as the home button, with the rail's own controls as children), `DashSectionLabel
 density="rail"` (the group caption with its chevron) and `DashNavItem density="rail"` (the 31px
-  row; `as="div"` for a static row such as an agent, `count` for a mono number, `trailing` for
+  row; `as="div"` for a static row such as an agent, `count` for a number, `trailing` for
   anything else). `DashHeader variant="bare"` drops the fill and the rule on the rail pages.
   Home, Libraries, Automations, Integrations, Community and Workspace mount `AppRail`, passing
   their own group of glyphs as children.
@@ -318,7 +336,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   label. Add none of these from outside.
 - `Modal`, `Sheet`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Toast` - overlays.
   Every dialog speaks one language (abyss.md, Dialogs; Share is the reference, mockup 09):
-  `glass-strong shadow-modal` over the `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 15px
+  `glass-strong shadow-modal` over the `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 16px
   `ModalTitle` (its `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a
   price, never an eyebrow pill), 13px `ModalLede` and body in ink-2, the round × in the corner after
   the content in focus order, and `ModalActions` right-aligned with at most one
@@ -330,7 +348,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   `Toast` shows over an open sheet or dialog, and pressing it does not close them. What a phone's
   sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`): a
   `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around
-  `Command`: a 56px search line at 15px, ink-3 group captions, 32px rows and each chord as a `Kbd`
+  `Command`: a 56px search line at 16px, ink-3 group captions, 32px rows and each chord as a `Kbd`
   (`CommandShortcut`).
   A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px;
   unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
@@ -354,17 +372,17 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   alone: cyan only while an agent works, yellow only for a run that waits for an answer, danger for a
   failure. `RunMark` draws the mark and `runTone` gives the words their fill. A run opens in the list's place, not in a dialog over it, and its commands stay at the
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
-  a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of mono meta, one
+  a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
   action. Its time runs while an agent works, and any other age is told to the minute.
 - `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge,
   `who` you (yellow, also what waits for your answer), agent (cyan) or others (pink). Always beside a name or
   words.
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
   `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
-  (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 15px title
+  (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 16px title
   with the page's actions at the right edge (one `action` button at most), quiet text tabs for
   panes (the lit one on `bg-fill-3`, brought into view when the row is wider than a phone), and one calm full-page state for not found, no access and
-  nothing yet: a still jellyfish, a 15px title, one sentence, one action (`PageStateScreen` adds
+  nothing yet: a still jellyfish, a 16px title, one sentence, one action (`PageStateScreen` adds
   the wordmark when there is no rail, as for a canvas).
 - `AuthScreen` + `AuthCard` (`screen.tsx`) - every signed-out screen (sign-in, OAuth consent, the
   desktop hand-offs): the wordmark and a `DashTitle` on one card, with

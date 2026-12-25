@@ -80,7 +80,7 @@ export function LiveFrameSection({
           id="live-url"
           variant="well"
           inputSize="lg"
-          className="font-mono"
+
           autoFocus
           placeholder="http://localhost:4321/contact"
           value={url}

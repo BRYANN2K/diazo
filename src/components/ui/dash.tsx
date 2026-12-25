@@ -128,7 +128,7 @@ const dashNavItemVariants = cva(
       },
     },
     compoundVariants: [
-      { density: 'default', interactive: true, className: 'hover:bg-fill data-[active]:font-semibold' },
+      { density: 'default', interactive: true, className: 'hover:bg-fill data-[active]:font-medium' },
       { density: 'rail', interactive: true, className: 'hover:bg-paper-deep' },
     ],
     defaultVariants: { density: 'default', interactive: true },
@@ -137,7 +137,7 @@ const dashNavItemVariants = cva(
 
 type DashNavItemOwnProps = {
   icon?: React.ReactNode
-  /** a number at the right edge, in mono */
+  /** a number at the right edge */
   count?: React.ReactNode
   /** anything else at the right edge (a status dot, a timestamp), drawn as given */
   trailing?: React.ReactNode
@@ -158,9 +158,7 @@ function navItemBody({ icon, count, trailing, children }: DashNavItemOwnProps & 
       {icon}
       <span className="min-w-0 truncate [[data-rail=narrow]_&]:sr-only">{children}</span>
       {count !== undefined && count !== null ? (
-        <span className="ml-auto flex-none font-mono text-caption text-ink-faint [[data-rail=narrow]_&]:hidden">
-          {count}
-        </span>
+        <span className="ml-auto flex-none text-caption text-ink-faint [[data-rail=narrow]_&]:hidden">{count}</span>
       ) : null}
       {trailing !== undefined && trailing !== null ? (
         <span className="ml-auto flex flex-none items-center [[data-rail=narrow]_&]:hidden">{trailing}</span>
@@ -293,13 +291,7 @@ function DashTitle({ className, ...props }: React.ComponentProps<'h1'>) {
 }
 
 function DashSubtitle({ className, ...props }: React.ComponentProps<'p'>) {
-  return (
-    <p
-      data-slot="dash-subtitle"
-      className={cn('mt-[7px] text-body leading-[1.45] text-ink-soft md:leading-normal', className)}
-      {...props}
-    />
-  )
+  return <p data-slot="dash-subtitle" className={cn('mt-[7px] text-body text-ink-soft', className)} {...props} />
 }
 
 export {

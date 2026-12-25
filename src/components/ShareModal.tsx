@@ -230,7 +230,7 @@ export function ShareModal({
               ref={emailField}
               variant="well"
               inputSize="lg"
-              className="pr-[84px]"
+              className="sm:pr-[84px]"
               autoFocus
               aria-label={t('panels.shareInvitePlaceholder')}
               placeholder={t('panels.shareInvitePlaceholder')}
@@ -239,8 +239,9 @@ export function ShareModal({
               onChange={(event) => setEmail(event.target.value)}
               onKeyDown={(event) => event.key === 'Enter' && invite()}
             />
-            {/* what an invite grants, said where the address is typed */}
-            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-body text-ink-2">
+            {/* what an invite grants, said where the address is typed; a phone's
+                field has room for the address alone, so it is said under it */}
+            <span className="pointer-events-none mt-1.5 flex items-center px-3 text-body text-ink-2 sm:absolute sm:inset-y-0 sm:right-3 sm:mt-0 sm:px-0">
               {t('panels.shareCanEdit')}
             </span>
           </span>
@@ -269,15 +270,8 @@ export function ShareModal({
                 className="shadow-none"
               />
             }
-            name={
-              person.userId === meId ? (
-                <>
-                  {person.name} <span className="font-normal text-ink-3">{t('panels.shareYouTag')}</span>
-                </>
-              ) : (
-                person.name
-              )
-            }
+            name={person.name}
+            tag={person.userId === meId ? t('panels.shareYouTag') : undefined}
             detail={<span className="text-body text-ink-3">{person.email}</span>}
             trailing={
               person.owner ? (
@@ -329,7 +323,7 @@ export function ShareModal({
       <PersonRow
         className="gap-3"
         avatar={<ShareGlyph icon={<WebIcon width={16} height={16} />} />}
-        name={t('panels.shareAnyone')}
+        name={<span className="whitespace-normal">{t('panels.shareAnyone')}</span>}
         detail={
           isOwner ? linkSelect : <span className="text-body text-ink-2">{t(LINK_ACCESS_LABELS[linkAccess])}</span>
         }

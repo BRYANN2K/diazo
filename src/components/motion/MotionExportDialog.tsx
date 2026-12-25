@@ -178,7 +178,7 @@ export function MotionExportDialog({
             disabled={disabled}
             className={cn(target === value && 'bg-fill-2')}
             onClick={() => setTarget(value)}
-            trailing={target === value ? <span className="text-caption font-semibold text-ink">✓</span> : <span />}
+            trailing={target === value ? <span className="text-caption font-medium text-ink">✓</span> : <span />}
           />
         ))}
       </div>

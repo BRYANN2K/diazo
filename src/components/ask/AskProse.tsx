@@ -6,7 +6,7 @@ import { proseBlocks, type ProseSpan } from '../../lib/askText'
 export function AskProse({ text, streaming = false }: { text: string; streaming?: boolean }) {
   const blocks = useMemo(() => proseBlocks(text, { streaming }), [text, streaming])
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-body/[1.6] break-words text-ink-2">
+    <div className="flex min-w-0 flex-col gap-2 text-body break-words text-ink-2">
       {blocks.map((block, i) => {
         const caret = streaming && i === blocks.length - 1 && <Caret />
         if (block.kind === 'list') {
@@ -42,7 +42,7 @@ function Spans({ spans }: { spans: readonly ProseSpan[] }): ReactNode {
     if (span.kind === 'text') return span.text
     if (span.kind === 'code')
       return (
-        <code key={i} className="rounded-tag bg-fill-2 px-1 py-px font-mono text-meta text-ink">
+        <code key={i} className="rounded-tag bg-fill-2 px-1 py-px font-label text-meta text-ink">
           {span.text}
         </code>
       )

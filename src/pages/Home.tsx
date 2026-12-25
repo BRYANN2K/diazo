@@ -410,8 +410,7 @@ export function Home() {
             onSpace={setSpace}
             onCreateWorkspace={() => setCreatingWorkspace(true)}
           />
-          <span className="flex-1" />
-          <div className="flex flex-none items-center gap-2">
+          <div className="ml-auto flex flex-none items-center gap-2">
             {/* on a phone, Import lives in the composer's "+" menu while the composer shows */}
             <Button
               variant="clear"
@@ -422,7 +421,7 @@ export function Home() {
             >
               {t('home.import')}
             </Button>
-            <Button variant="primary" size="lg" className="gap-2" onClick={createCanvas}>
+            <Button variant="primary" size="lg" className="gap-2 max-md:px-3" onClick={createCanvas}>
               <PlusIcon size={16} />
               <span className="max-md:hidden">{t('home.newCanvas')}</span>
               <span className="hidden max-md:inline">{t('home.newShort')}</span>
@@ -745,7 +744,7 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
   return (
     <span
       title={t('home.agentsHere', { names: agents.map((a) => a.name).join(', ') })}
-      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-ink-2"
+      className="mt-px flex flex-none items-center gap-1.5 text-micro text-ink-2"
     >
       <RowMark who="agent" />
       {t('home.agentMarker')}

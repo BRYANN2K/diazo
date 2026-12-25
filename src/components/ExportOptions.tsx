@@ -86,7 +86,6 @@ export function ExportOptions({
         <Input
           /* a new committed scale resets what the field shows */
           key={value.scale}
-          variant="mono"
           inputSize="sm"
           inputMode="decimal"
           defaultValue={String(value.scale)}

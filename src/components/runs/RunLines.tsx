@@ -148,7 +148,7 @@ const Line = memo(
       <li
         data-run-line={line.icon}
         className={cn(
-          'relative flex min-h-8 flex-none items-start gap-2.5 py-1.5 text-body/5 [contain-intrinsic-size:auto_32px] [content-visibility:auto]',
+          'relative flex min-h-8 flex-none items-start gap-2.5 py-1.75 text-body [contain-intrinsic-size:auto_32px] [content-visibility:auto]',
           /* the thread between the marks */
           'before:absolute before:top-0 before:left-[calc(3.5rem+0.625rem+7.5px)] before:h-1 before:w-px before:bg-line first:before:hidden',
           'after:absolute after:top-7 after:bottom-0 after:left-[calc(3.5rem+0.625rem+7.5px)] after:w-px after:bg-line last:after:hidden',
@@ -157,11 +157,11 @@ const Line = memo(
         <time
           dateTime={new Date(line.at).toISOString()}
           title={fullDate(line.at)}
-          className="w-14 flex-none font-mono text-caption/5 text-ink-3 tabular-nums"
+          className="w-14 flex-none text-caption text-ink-3 tabular-nums"
         >
           {secondWords(line.at)}
         </time>
-        <span aria-hidden className="grid h-5 w-4 flex-none place-items-center">
+        <span aria-hidden className="grid h-4.5 w-4 flex-none place-items-center">
           <LineIcon line={line} />
         </span>
         {/* the figure and the frame go under the words where the panel is too narrow for both */}
@@ -183,7 +183,7 @@ const Line = memo(
           </span>
           {(line.note || chip || thread) && (
             <span className="flex max-w-full min-w-0 items-start gap-3">
-              {line.note && <span className="flex-none text-meta/5 text-ink-3 tabular-nums">{line.note}</span>}
+              {line.note && <span className="flex-none text-meta text-ink-3 tabular-nums">{line.note}</span>}
               {chip && <FrameChip {...chip} />}
               {thread && (
                 <AskChip

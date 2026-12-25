@@ -114,7 +114,7 @@ export function TokenSyncModal({ canvasId, onClose }: { canvasId: string; onClos
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <code className="truncate text-label text-ink">{e.name}</code>
+          <code className="truncate font-ui text-label text-ink">{e.name}</code>
           {/* token sync diff: changed in caution, new in ok, Diazo-only neutral */}
           <Badge tone={e.kind === 'add' ? 'ok' : 'default'}>
             {t(`panels.tokenSyncKind_${e.kind === 'doop-only' ? 'doopOnly' : e.kind}`)}

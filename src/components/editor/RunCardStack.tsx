@@ -162,7 +162,7 @@ function Cards({
           data-runs-more=""
           title={t('runs.moreTitle')}
           onClick={onShowAll}
-          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 font-mono text-caption text-ink-2 hover:over-fill-2 hover:text-ink"
+          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 text-caption text-ink-2 hover:over-fill-2 hover:text-ink"
         >
           <ClockIcon className="size-3" />
           {t('runs.more', { count: more })}
@@ -391,7 +391,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
             {/* one line: with no room for both the time goes under it, unseen */}
             <span
               data-run-card-meta=""
-              className="flex h-[1lh] flex-wrap overflow-hidden font-mono text-caption text-ink-3 tabular-nums"
+              className="flex h-[1lh] flex-wrap overflow-hidden text-caption text-ink-3 tabular-nums"
               title={time ? `${words} · ${time}` : words}
             >
               <span className={cn('max-w-full truncate', state === 'needs_input' && runTone(state))}>

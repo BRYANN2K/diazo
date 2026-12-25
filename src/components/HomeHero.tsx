@@ -131,7 +131,7 @@ const MAX_COMPOSER_LINES = 5
 function autosize(ta: HTMLTextAreaElement) {
   ta.style.height = 'auto'
   if (!ta.scrollHeight) return
-  const line = parseFloat(getComputedStyle(ta).lineHeight) || 40
+  const line = parseFloat(getComputedStyle(ta).lineHeight) || 36
   ta.style.height = `${Math.min(ta.scrollHeight, Math.round(line * MAX_COMPOSER_LINES))}px`
 }
 
@@ -345,9 +345,7 @@ export function HomeHero({
                 )}
               >
                 <span className="min-w-0 truncate">{ghost.shown}</span>
-                <Kbd className="h-[23px] rounded-tag bg-fill-2 px-2 font-sans text-micro max-md:hidden">
-                  {t('home.tabKey')}
-                </Kbd>
+                <Kbd className="h-[23px] rounded-tag bg-fill-2 px-2 max-md:hidden">{t('home.tabKey')}</Kbd>
               </div>
             ) : null}
             <Textarea
@@ -432,7 +430,7 @@ export function HomeHero({
                 <MenuButton
                   variant="quiet"
                   aria-label={t('home.draftsAria', { count: drafts })}
-                  className="whitespace-nowrap font-mono text-caption text-ink-3"
+                  className="whitespace-nowrap text-caption text-ink-3"
                 >
                   <span className="max-xs:hidden">{t('home.drafts', { count: drafts })}</span>
                   <span className="xs:hidden">{drafts}</span>
@@ -515,7 +513,7 @@ export function HomeHero({
                     <MenuOption key={o.id} id={o.id} active={activeOption?.id === o.id} onPick={() => pick(o)}>
                       <span className="flex-none text-ink-3">{o.command.icon}</span>
                       <span className="truncate">{t(o.command.label)}</span>
-                      <span className="ml-auto flex-none pl-3 font-mono text-micro text-ink-3">/{o.command.name}</span>
+                      <span className="ml-auto flex-none pl-3 text-micro text-ink-3">/{o.command.name}</span>
                     </MenuOption>
                   ) : null,
                 )}
