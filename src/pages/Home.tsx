@@ -390,8 +390,9 @@ export function Home() {
         }}
       />
       <DashMain className="relative overflow-y-auto bg-paper">
-        {/* the hero field: the jellies rise behind the header and the composer,
-            and stop before the list */}
+        {/* the hero field: the jellies rise behind the composer. The header and
+            the list are painted with the page, since their controls are bare
+            text and the field runs under both (the list, below md) */}
         {!promptHidden && (
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[440px] md:h-[600px]">
             <AsciiJellyfish
@@ -403,7 +404,10 @@ export function Home() {
             />
           </div>
         )}
-        <DashHeader variant="bare" className="relative z-[2] flex-none flex-nowrap md:h-[76px] md:pl-4 md:pr-6">
+        <DashHeader
+          variant="bare"
+          className="relative z-[2] flex-none flex-nowrap bg-paper md:h-[76px] md:pl-4 md:pr-6"
+        >
           <WorkspaceSwitcher
             space={space}
             workspaces={workspaces}
@@ -448,7 +452,7 @@ export function Home() {
           </section>
         )}
 
-        <section className="relative flex-none px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
+        <section className="relative flex-none bg-paper px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
           {currentWorkspace && !currentWorkspace.active && (
             <Callout
               className="mb-6 max-w-[760px]"
