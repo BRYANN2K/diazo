@@ -247,10 +247,16 @@ describe.skipIf(!findBrowserPath())('the edge of a frame that waits to be drawn'
         /* a place with no frame, at the three zooms */
         await page.mouse.move(1060, 600)
         await page.mouse.move(1065, 605)
-        /* the layout zoom follows 250ms after the camera stops */
-        await new Promise((r) => setTimeout(r, 450))
+        /* once the camera rests, the world is laid out at a whole zoom that covers it, then drawn again */
+        await page.waitForFunction(
+          (zoom) => Number(document.querySelector<HTMLElement>('.world')!.style.zoom || 1) >= zoom,
+          {},
+          zoom,
+        )
+        await expect
+          .poll(async () => kinds(await over('waits')), { message: `at ${zoom}`, timeout: 5000 })
+          .toEqual(['nothing', 'nothing', 'nothing', 'dashed'])
         const rest = await over('waits')
-        expect(kinds(rest), `at ${zoom}`).toEqual(['nothing', 'nothing', 'nothing', 'dashed'])
         const dashes = rest[3]!.map(light)
         const strongest = theme === 'light' ? Math.min(...dashes) : Math.max(...dashes)
         expect(Math.abs(strongest - light(edge)), `at ${zoom}`).toBeLessThan(14)
@@ -260,7 +266,10 @@ describe.skipIf(!findBrowserPath())('the edge of a frame that waits to be drawn'
         expect(starts, `at ${zoom}`).toBeGreaterThanOrEqual(12)
         expect(starts, `at ${zoom}`).toBeLessThanOrEqual(13)
         if (zoom === 1) {
-          expect(new Set(rest[3])).toEqual(new Set([edge, rest[0]![0]]))
+          /* on whole pixels each one is the edge or the ground. A machine that draws without a graphics
+             card rounds some of them by two levels; a line between two pixels is half way, over 20 off */
+          const off = dashes.map((one) => Math.min(Math.abs(one - light(edge)), Math.abs(one - ground)))
+          expect(Math.max(...off)).toBeLessThanOrEqual(3)
           expect(on.map((one) => (one ? '-' : ' ')).join('')).toContain('---  ---  ---')
         }
 

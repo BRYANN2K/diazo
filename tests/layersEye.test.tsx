@@ -10,6 +10,7 @@ vi.mock('../src/lib/api', () => ({
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 vi.mock('../src/lib/frameBridge', () => ({ requestFrame: vi.fn(async () => null) }))
 
 const { requestFrame } = await import('../src/lib/frameBridge')

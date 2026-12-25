@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, ElementComment } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 vi.mock('../src/components/TeamAllowance', () => ({ isResidentLimit: () => false }))
 
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
