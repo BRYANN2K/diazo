@@ -213,10 +213,10 @@ function PageState({
 
 /** A PageState that is the whole screen, for a page with no rail around it
  *  (a canvas that is not there): the wordmark top left, the state centred on
- *  the ground. */
+ *  Paper. */
 function PageStateScreen({ className, ...props }: React.ComponentProps<typeof PageState>) {
   return (
-    <main data-slot="page-state-screen" className="flex min-h-dvh flex-col [background:var(--ground)]">
+    <main data-slot="page-state-screen" className="flex min-h-dvh flex-col bg-paper">
       <div className="flex h-[72px] flex-none items-center px-6 max-md:h-14 max-md:px-4">
         <DiazoWordmark height={18} />
       </div>
