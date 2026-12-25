@@ -3,6 +3,7 @@ import express from 'express'
 import { and, eq, inArray } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from './db/index.ts'
+import { inOrder } from './db/writeLog.ts'
 import * as t from './db/schema.ts'
 import * as authSchema from './db/auth-schema.ts'
 import { store } from './store.ts'
@@ -73,8 +74,8 @@ const members = new Map<string, Map<string, Membership>>()
 
 const ORIGIN = env.BETTER_AUTH_URL
 
-function swallow(p: Promise<unknown>) {
-  p.catch((err) => console.error('[workspaces] write failed', err))
+function save(workspaceId: string, write: () => Promise<unknown>) {
+  inOrder(workspaceId, write).catch((err) => console.error('[workspaces] write failed', err))
 }
 
 export async function hydrateWorkspaces(): Promise<void> {
@@ -243,7 +244,7 @@ export function createWorkspace(name: string, ownerId: string): WorkspaceRecord 
   }
   records.set(ws.id, ws)
   membersOf(ws.id).set(ownerId, { role: 'owner', addedAt: now })
-  swallow(
+  save(ws.id, () =>
     db.transaction(async (tx) => {
       await tx.insert(t.workspaces).values(ws)
       await tx
@@ -271,7 +272,7 @@ export function setFrameStatuses(id: string, statuses: FrameStatus[] | null): Wo
   ws.frameStatuses = statuses
   ws.updatedAt = Date.now()
   rememberFrameStatuses(id, statuses)
-  swallow(
+  save(id, () =>
     db.update(t.workspaces).set({ frameStatuses: statuses, updatedAt: ws.updatedAt }).where(eq(t.workspaces.id, id)),
   )
   statusesChanged(id)
@@ -283,7 +284,7 @@ export function renameWorkspace(id: string, name: string): WorkspaceRecord | und
   if (!ws) return undefined
   ws.name = name
   ws.updatedAt = Date.now()
-  swallow(db.update(t.workspaces).set({ name, updatedAt: ws.updatedAt }).where(eq(t.workspaces.id, id)))
+  save(id, () => db.update(t.workspaces).set({ name, updatedAt: ws.updatedAt }).where(eq(t.workspaces.id, id)))
   return ws
 }
 
@@ -298,11 +299,13 @@ export async function deleteWorkspace(id: string): Promise<void> {
   const former = [...(members.get(id)?.keys() ?? [])]
   members.delete(id)
   notifyUsers(former, { type: 'canvases' })
-  await db.transaction(async (tx) => {
-    await tx.delete(t.workspaceMembers).where(eq(t.workspaceMembers.workspaceId, id))
-    await tx.delete(t.workspaceInvites).where(eq(t.workspaceInvites.workspaceId, id))
-    await tx.delete(t.workspaces).where(eq(t.workspaces.id, id))
-  })
+  await inOrder(id, () =>
+    db.transaction(async (tx) => {
+      await tx.delete(t.workspaceMembers).where(eq(t.workspaceMembers.workspaceId, id))
+      await tx.delete(t.workspaceInvites).where(eq(t.workspaceInvites.workspaceId, id))
+      await tx.delete(t.workspaces).where(eq(t.workspaces.id, id))
+    }),
+  )
   await dropWorkspaceFonts(id)
 }
 
@@ -366,7 +369,7 @@ export function setCustomer(id: string, stripeCustomerId: string): void {
   const ws = records.get(id)
   if (!ws || ws.stripeCustomerId === stripeCustomerId) return
   ws.stripeCustomerId = stripeCustomerId
-  swallow(db.update(t.workspaces).set({ stripeCustomerId }).where(eq(t.workspaces.id, id)))
+  save(id, () => db.update(t.workspaces).set({ stripeCustomerId }).where(eq(t.workspaces.id, id)))
 }
 
 /** Keep Stripe's quantity equal to the member count, in the background:
@@ -400,7 +403,9 @@ export function addMember(workspaceId: string, userId: string, role: WorkspaceRo
   if (map.has(userId)) return false
   const addedAt = Date.now()
   map.set(userId, { role, addedAt })
-  swallow(db.insert(t.workspaceMembers).values({ workspaceId, userId, role, addedBy, addedAt }).onConflictDoNothing())
+  save(workspaceId, () =>
+    db.insert(t.workspaceMembers).values({ workspaceId, userId, role, addedBy, addedAt }).onConflictDoNothing(),
+  )
   reconcileSeats(ws)
   notifyUsers([userId], { type: 'canvases' })
   return true
@@ -424,7 +429,7 @@ export function setRole(workspaceId: string, userId: string, role: WorkspaceRole
   const entry = members.get(workspaceId)?.get(userId)
   if (!entry) return false
   entry.role = role
-  swallow(
+  save(workspaceId, () =>
     db
       .update(t.workspaceMembers)
       .set({ role })
@@ -440,9 +445,11 @@ export async function removeMember(workspaceId: string, userId: string): Promise
   const ws = records.get(workspaceId)
   const map = members.get(workspaceId)
   if (!ws || !map?.has(userId)) return false
-  await db
-    .delete(t.workspaceMembers)
-    .where(and(eq(t.workspaceMembers.workspaceId, workspaceId), eq(t.workspaceMembers.userId, userId)))
+  await inOrder(workspaceId, () =>
+    db
+      .delete(t.workspaceMembers)
+      .where(and(eq(t.workspaceMembers.workspaceId, workspaceId), eq(t.workspaceMembers.userId, userId))),
+  )
   map.delete(userId)
   reconcileSeats(ws)
   notifyUsers([userId], { type: 'canvases' })
