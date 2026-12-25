@@ -26,7 +26,7 @@ function Entry({ entry }: { entry: ActivityItem }) {
   const who = useWhoIs()({ kind: entry.actorKind, name: entry.actorName })
   return (
     <div className="flex gap-2.5 px-4.5 py-2 text-body">
-      <RowMark who={who} className="mt-1.5" />
+      <RowMark who={who} className="mt-1" />
       <div className="min-w-0">
         <span className="font-medium text-ink">{entry.actorName}</span>{' '}
         <span className="text-meta text-ink-3">{entry.actorKind}</span>{' '}

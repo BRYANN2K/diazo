@@ -159,7 +159,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
         title: (el as HTMLElement).title,
         shown: el.getBoundingClientRect().width,
       }))
-      expect(mark).toEqual({ title: 'Rui Costa', shown: 8 })
+      expect(mark).toEqual({ title: 'Rui Costa', shown: 10 })
       expect(await page.$eval('[data-frame-holders] [data-slot=tag]', (el) => el.getBoundingClientRect().width)).toBe(0)
     })
 

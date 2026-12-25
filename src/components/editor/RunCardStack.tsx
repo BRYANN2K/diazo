@@ -212,7 +212,7 @@ const TILES: Record<Exclude<RunState, 'running'>, { tint: string; mark: ReactNod
     tint: 'bg-fill',
     mark: <span className="size-2.5 rounded-pill shadow-[inset_0_0_0_1.5px_var(--ink-3)]" />,
   },
-  needs_input: { tint: 'bg-fill', mark: <RowMark who="you" className="size-2.5" /> },
+  needs_input: { tint: 'bg-fill', mark: <RowMark who="you" /> },
   needs_review: { tint: 'bg-fill-2 text-ink', mark: <span className={DOT} /> },
   done: { tint: 'bg-fill-2 text-ink', mark: <CheckIcon className="size-4" /> },
   failed: { tint: 'bg-danger-wash text-danger', mark: <AlertIcon className="size-4" /> },

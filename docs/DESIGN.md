@@ -417,7 +417,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
   action. Its time runs while an agent works, and any other age is told to the minute.
-- `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge,
+- `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge (10px in all),
   `who` you (yellow, also what waits for your answer), agent (cyan) or others (pink). Always beside a name or
   words.
 - `Tag` (`tag.tsx`) - a name, a few words or a distance on a colour: 18px tall, 5px of air, no corners, Share

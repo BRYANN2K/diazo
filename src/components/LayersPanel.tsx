@@ -1288,8 +1288,8 @@ function Row({
   )
 }
 
-/* the squares of a row stand 4px apart, and 6px from what comes before them */
-const holderMarksWidth = (count: number) => count * 8 + (count - 1) * 4 + 6
+/* the squares of a row are 10px and stand 4px apart, and 6px from what comes before them */
+const holderMarksWidth = (count: number) => count * 10 + (count - 1) * 4 + 6
 
 /** Who holds the row, at its very end: a square each, with their name under
  *  the pointer. The eye and the lock show beside them, never over them. */

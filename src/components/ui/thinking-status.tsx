@@ -43,10 +43,10 @@ function ThinkingStatus({
       <span
         aria-hidden
         className={cn(
-          'size-2 flex-none',
+          'flex-none',
           done
-            ? 'rounded-full bg-ink-3'
-            : 'border border-on-mark bg-life animate-[agent-pulse_1.6s_ease-in-out_infinite]',
+            ? 'size-2 rounded-full bg-ink-3'
+            : 'size-2.5 border border-on-mark bg-life animate-[agent-pulse_1.6s_ease-in-out_infinite]',
         )}
       />
       {done ? (
