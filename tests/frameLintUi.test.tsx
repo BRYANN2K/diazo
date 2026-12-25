@@ -4,7 +4,6 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Frame } from '../shared/types'
 import type { FrameLint } from '../shared/slopRules'
-import { FrameLintBadge } from '../src/components/FrameLintBadge'
 import { Inspector } from '../src/components/Inspector'
 import { TooltipProvider } from '../src/components/ui/tooltip'
 import { useStore } from '../src/lib/store'
@@ -68,26 +67,6 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   vi.restoreAllMocks()
-})
-
-it('shows nothing before a first lint', () => {
-  mount(<FrameLintBadge frame={frame} />)
-  expect(container.textContent).toBe('')
-})
-
-it('shows a ✓ chip for a clean lint', () => {
-  mount(
-    <FrameLintBadge
-      frame={{ ...frame, lint: { ...lintWithIssues, score: 100, errors: 0, warnings: 0, issues: [] } }}
-    />,
-  )
-  expect(container.textContent).toBe('✓')
-})
-
-it('shows the issue count on a danger tag (its "!" is drawn by the tone)', () => {
-  mount(<FrameLintBadge frame={{ ...frame, lint: lintWithIssues }} />)
-  expect(container.textContent).toBe('2')
-  expect(container.querySelector('[data-slot="badge"]')?.className).toContain('text-danger')
 })
 
 it('lists issues in the Inspector quality section', () => {

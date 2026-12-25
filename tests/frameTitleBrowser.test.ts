@@ -66,6 +66,30 @@ const run = (id: string, more: Partial<Run>): Run => ({
 const room = (...all: Presence[]) => Object.fromEntries(all.map((who) => [who.clientId, who]))
 const DRAWS = { runs: [run('r', { frameIds: ['one'], progress: { index: 3, total: 5, label: 'Tiers' } })] }
 
+/** Two problems of design and one on a phone, an error among them. */
+const CHECKED: Partial<Frame> = {
+  lint: {
+    score: 78,
+    errors: 1,
+    warnings: 1,
+    checkedAt: 1,
+    version: 1,
+    engine: 'dom',
+    issues: [1, 2].map(() => ({ ruleId: 'AS-COL-02', severity: 'error', message: 'x' })),
+  },
+  checks: {
+    score: 90,
+    errors: 1,
+    warnings: 0,
+    issues: [{ ruleId: 'FC-OVERFLOW', severity: 'error', message: 'x', widths: [375] }],
+    viewports: [],
+    focus: null,
+    htmlHash: '',
+    checkedAt: 1,
+    version: 2,
+  },
+}
+
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
 
 /** A place of the canvas with nothing on it. */
@@ -278,23 +302,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
   })
 
   it('says what the checks found under the pointer, and their scores under it again', async () => {
-    const lint = { score: 78, errors: 1, warnings: 1, checkedAt: 1, version: 1, engine: 'dom' as const }
-    const issue = { severity: 'error' as const, message: 'x' }
-    const checked = frame('one', 0, {
-      lint: { ...lint, issues: [1, 2].map(() => ({ ...issue, ruleId: 'AS-COL-02' as const })) },
-      checks: {
-        score: 90,
-        errors: 1,
-        warnings: 0,
-        issues: [{ ...issue, ruleId: 'FC-OVERFLOW' as const, widths: [375] }],
-        viewports: [],
-        focus: null,
-        htmlHash: '',
-        checkedAt: 1,
-        version: 2,
-      },
-    })
-    await open([checked])
+    await open([frame('one', 0, CHECKED)])
     const words = () =>
       page.$eval('[data-frame-title] [data-checks]', (el) => (el as HTMLElement).checkVisibility() && el.textContent)
     await page.mouse.move(...NOWHERE)
@@ -307,6 +315,37 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     await page.mouse.move(box.x + 40, box.y + 8, { steps: 3 })
     const tip = await page.waitForSelector('[data-slot=tooltip]')
     expect(await tip!.evaluate((el) => el.textContent)).toBe('Design 78 out of 100, phone 90')
+  })
+
+  it('gives the name its whole width at rest, whatever the checks found', async () => {
+    const name = 'Customer stories of the year, with every quote and every portrait'
+    await open([frame('plain', 0, { name }), frame('checked', 450, { ...CHECKED, name })])
+    await page.mouse.move(...NOWHERE)
+    const read = await page.$$eval('[data-frame-title]', (titles) =>
+      titles.map((title) => ({
+        checked: !!title.querySelector('[data-checks]'),
+        name: title.querySelector('[data-frame-name]')!.getBoundingClientRect().width,
+      })),
+    )
+    const widthOf = (checked: boolean) => read.find((one) => one.checked === checked)!.name
+    /* all but the shape and the space before it */
+    expect(widthOf(false)).toBeCloseTo(400 - 12 - 8, 0)
+    expect(widthOf(true)).toBe(widthOf(false))
+  })
+
+  it('says what the checks found once the keyboard is on the frame, and leaves it to the settings once picked', async () => {
+    await open([frame('one', 0, { ...CHECKED, width: 700, html: liveFrameHtml('http://localhost:4321') })])
+    await page.mouse.move(...NOWHERE)
+    const words = () =>
+      page.$eval('[data-frame-title]', (title) => {
+        const checks = title.querySelector<HTMLElement>('[data-checks]')
+        return checks && (checks.checkVisibility() ? checks.textContent : 'hidden')
+      })
+    expect(await words()).toBe('hidden')
+    await page.focus('[data-frame-title] button[aria-haspopup=menu]')
+    expect(await words()).toBe('2 design problems, 1 on a phone')
+    await set({ selectedId: 'one', selectedIds: ['one'] })
+    expect(await words()).toBeNull()
   })
 
   describe('while one zooms out', () => {

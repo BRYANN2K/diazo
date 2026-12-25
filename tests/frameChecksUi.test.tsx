@@ -117,6 +117,11 @@ describe('the words of the checks', () => {
     expect(clean.className).toContain('text-ink')
   })
 
+  it('name the one check that ran when it is clean', () => {
+    expect(words('en', { lint: lint(0) })!.full).toBe('Design, all good')
+    expect(words('en', { checks: { ...found(), errors: 0 } })!.full).toBe('Phone, all good')
+  })
+
   it('count the problems, in the danger colour once one is an error', () => {
     const failed = line({ lint: lint(2, 1) })!
     expect(failed.textContent).toBe('2 design problems')
