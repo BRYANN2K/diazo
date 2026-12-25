@@ -16,9 +16,10 @@ Until a screen is rebuilt, its places and its shapes follow **Abyss** (December 
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Three changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+Four changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
-(DIA-86); and **the type is the new one** (DIA-87), with two new faces and four sizes.
+(DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; and **what is picked has a
+thin line and four squares** (DIA-89).
 
 ## Palette
 
@@ -46,9 +47,13 @@ black everywhere, and a colour means that somebody is there.
 - `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
   themes, under white figures (`--on-review`). Never the colour of a text.
 - `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
-- `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - **what is drawn
-  over the frames, and nothing else**: what is picked, moved or measured, the points of a path, a crop, the
-  links of a prototype. It keeps the blue from before until DIA-89 and lots 3 and 8 draw them again.
+- `--trace` `#0b0b0c` or `#ffffff`, with `--on-trace` for the words on it - **what is drawn over the frames**:
+  what is picked, pointed at, moved, measured or drawn. It follows what is behind it, not the theme: see
+  [Marks over the frames](#marks-over-the-frames). `--tag` `#0b0b0c` with `--on-tag` `#ffffff` is black in both
+  themes: the name of what is under the pointer, and the size of what is picked.
+- `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - the points of a
+  path and the links of a prototype, and nothing else. It keeps the blue from before until lots 3 and 8 draw
+  them again.
 - `--status-draft`, `--status-changes`, `--status-review`, `--status-approved`, `--status-done` - the dot of a
   frame's status, until DIA-91 gives each one a shape. The name beside it is ink.
 - A run that waits for an answer is black words on yellow wherever its state is written, and a yellow
@@ -153,6 +158,22 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
   Docked is an option (Settings → Appearance).
 
+## Marks over the frames
+
+The rules are in [interface.md, What is picked](design/interface.md#what-is-picked).
+
+- `trace-line` is the line: 1px just outside the box it is on, at every zoom. `pick-square` is the 7px yellow
+  square, its edge included, and `squareShift` (`src/lib/pickSquare.ts`) puts its middle on the line. Both divide
+  by the `--zoom` of the Stage.
+- `data-backdrop="light"` or `"dark"` says what is behind the marks inside it: black on light, white on dark, and
+  a white line stands 1px off (`--trace-gap`). The Stage sets it for the page. A mark over an element sets its
+  own, with `backdropTone` (`src/lib/backdrop.ts`).
+- The background of an element is read by its frame's runtime with each pick, hover or change of the document:
+  the first opaque one from its parent up. A see-through one is passed, and a picture or a filter means that it
+  cannot be known, so black. An element that covers its whole frame, or goes past it on its four sides, takes
+  the colour for the page: that is where its line falls.
+- A line that crosses several frames (a magnet, a guide, the box one drags) takes the colour for the page.
+
 ## Motion
 
 Tokens in `src/styles.css` and mirrored for script in `src/lib/motion.ts` (`DURATION`, `EASE`,
@@ -189,7 +210,8 @@ step.
   the account menu.
 - Words and marks on an ink or a danger fill are `text-on-ink`, never `text-white`, so they flip with the
   theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Figures on the three marks
-  of a review are `text-on-review`, and words over the frames' blue labels `text-on-overlay`. `text-white` is
+  of a review are `text-on-review`, words on a tag `text-on-tag`, words on a distance `text-on-trace`, and words
+  on the blue labels of a prototype `text-on-overlay`. `text-white` is
   for dark overlays, which stay dark in both themes, and for people's colours until DIA-90.
 - `Switch`, `Checkbox` and the dot of a live frame hold 3:1 on their fill in both themes, in the contrast test.
 
@@ -377,6 +399,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
 - `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge,
   `who` you (yellow, also what waits for your answer), agent (cyan) or others (pink). Always beside a name or
   words.
+- `Tag` (`tag.tsx`) - a name, a few words or a distance on a colour: 18px tall, 5px of air, no corners, Share
+  Tech Mono. `tone` you, agent, others, black (the name of what is under the pointer) or trace (a distance).
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
   `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
   (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 16px title

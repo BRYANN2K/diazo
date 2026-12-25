@@ -7,7 +7,10 @@ import { visibleGuides } from '../lib/guides'
 import { snapPointToGuides } from '../lib/snap'
 import { isTypingTarget } from '../lib/keys'
 import { useT } from '../lib/i18n'
+import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { frameBackdrop } from '../lib/frameBridge'
 import { usePaper } from '../lib/paper'
+import type { ResolvedTheme } from '../lib/theme'
 import {
   defaultDrawing,
   drawingBounds,
@@ -334,6 +337,25 @@ export function useCanvasDrawing(stage: RefObject<HTMLDivElement | null>) {
   }
 }
 
+/** What a shape being drawn in a frame stands on: the frame's own background, as
+ *  the shape goes into its body. On the page it inherits the page's. */
+function useDrawingBackdrop(frameId: string | undefined): ResolvedTheme | undefined {
+  const [answer, setAnswer] = useState<{ frameId: string; backdrop: Backdrop } | null>(null)
+  useEffect(() => {
+    if (!frameId) return
+    let gone = false
+    void frameBackdrop(frameId).then((backdrop) => {
+      if (!gone) setAnswer({ frameId, backdrop })
+    })
+    return () => {
+      gone = true
+    }
+  }, [frameId])
+  const frame = useStore((s) => (frameId ? s.canvas?.frames.find((f) => f.id === frameId) : undefined))
+  if (!frame) return undefined
+  return backdropTone(answer?.frameId === frameId ? answer?.backdrop : null, { frame })
+}
+
 function DrawingPreview({
   draft,
   hover,
@@ -350,10 +372,12 @@ function DrawingPreview({
   const paper = usePaper()
   const d = draft.drawing
   const ink = drawingInk(draft.target, paper.tone)
+  const backdrop = useDrawingBackdrop(draft.target.frameId)
   if (draft.typing)
     return (
       <textarea
         data-drawing-input
+        data-backdrop={backdrop}
         aria-label={t('stage.textInputLabel')}
         autoFocus
         placeholder={t('stage.textPlaceholder')}
@@ -362,9 +386,10 @@ function DrawingPreview({
         onBlur={onFinish}
         /* the box is see-through, like the text it becomes: the ring and the
            placeholder are all that mark it on the canvas */
-        className="absolute z-30 resize-none border-0 bg-transparent p-0 outline-2 outline-overlay placeholder:text-ink-faint"
+        className="absolute z-30 resize-none border-0 bg-transparent p-0 outline-solid outline-trace placeholder:text-ink-faint"
         style={{
           color: ink,
+          outlineWidth: 'calc(1px / var(--zoom, 1))',
           left: d.x,
           top: d.y,
           width: d.width,
@@ -439,7 +464,9 @@ function DrawingPreview({
   }
   return (
     <div
-      className="pointer-events-none absolute z-20 [box-shadow:0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+      data-drawing-preview={d.tool}
+      data-backdrop={backdrop}
+      className="trace-line pointer-events-none absolute z-20"
       style={{
         left: d.x,
         top: d.y,

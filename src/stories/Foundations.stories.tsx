@@ -37,7 +37,9 @@ const SIGNALS: Swatch[] = [
   { token: '--keep', cls: 'bg-keep', role: 'Review Ink: keep this' },
   { token: '--idea', cls: 'bg-idea', role: 'Review Ink: an idea' },
   { token: '--danger', cls: 'bg-danger', role: 'a failure, or what will be deleted, always with words' },
-  { token: '--overlay', cls: 'bg-overlay', role: 'what is drawn over the frames: picked, moved, measured' },
+  { token: '--overlay', cls: 'bg-overlay', role: 'the points of a path and the links of a prototype, for now' },
+  { token: '--trace', cls: 'bg-trace', role: 'what is drawn over the frames: black, or white on a dark page' },
+  { token: '--tag', cls: 'bg-tag', role: 'a tag and the size of what is picked, black in both themes' },
 ]
 
 function Swatches({ list }: { list: Swatch[] }) {

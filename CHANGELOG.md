@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- What you pick has a thin line and four yellow squares, the same size at every zoom, in place of a blue ring
+  and white grips. The line is black on a light background and white on a dark one, and so is what shows while
+  you move, measure or draw. Under the pointer, an element has a line and its name in Layers, and nothing
+  tints it any more. On the rulers, the stretch of what you picked is yellow.
+- A hidden frame that you pick in Layers says that it is hidden, in its place on the canvas, with a button to
+  show it.
 - The type is new. Text is 13px, with 12px for a second line, 16px for the title of a dialog and 32px
   for the title of a page, and nothing is bolder than medium. The smallest words, at 11px, are gone.
   Figures, sizes, times and shortcuts are in the same face as the rest. A new one, Share Tech Mono, is
@@ -18,7 +24,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   black, and white in the dark theme. Buttons, links, tabs, ticks and focus rings are no longer blue.
   A colour now means that somebody is there: yellow for you and for what waits for your answer, cyan
   for an agent. Red is only for what failed or will be deleted. Code is on light grey in the light
-  theme, no longer in a dark box. What is drawn over your frames keeps its blue for now.
+  theme, no longer in a dark box. The points of a path and the links of a prototype keep their blue for now.
 - Diazo opens in light. If you had chosen a theme, it stays, and System still follows your computer.
 - The counts of a review beside a frame's name are white figures on the colour of their mark.
 - First step of the new interface: every bar, panel, menu, dialog and button is opaque. Nothing shows

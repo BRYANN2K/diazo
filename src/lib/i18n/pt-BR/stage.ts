@@ -83,6 +83,9 @@ export const stage: Catalog['stage'] = {
   hide: 'Ocultar',
   lock: 'Bloquear',
   unlock: 'Desbloquear',
+  /* where a hidden frame picked in Layers stands */
+  frameHidden: '{name} está oculto',
+  showFrame: 'Mostrar',
   copyHtml: 'Copiar HTML',
   copySelector: 'Copiar seletor',
   copyLink: 'Copiar link',

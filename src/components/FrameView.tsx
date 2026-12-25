@@ -3,7 +3,11 @@ import { createPortal, flushSync } from 'react-dom'
 import type { ElementComment, Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
-import { isLayerLocked, standaloneSelector } from '../lib/layerEdits'
+import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { layerAt, layerName } from '../lib/layers'
+import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { usePaper } from '../lib/paper'
+import { MOD_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
 import { useElementMove } from './ElementMove'
 import { FrameLabelLayer } from './FrameLabelLayer'
@@ -69,6 +73,8 @@ import { FRAME_COMMENT_SELECTOR, isElementComment, isFrameComment, elementCommen
 import { elementIdSelector } from '../../shared/elementId'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
+import { Kbd } from './ui/kbd'
+import { Tag } from './ui/tag'
 import { Tooltip } from './ui/tooltip'
 import {
   CodeIcon,
@@ -138,14 +144,11 @@ function designOffset(e: React.PointerEvent<HTMLElement>, rotation = 0): { x: nu
   return designPoint(e, e.target instanceof HTMLElement ? e.target : e.currentTarget, rotation)
 }
 
-/* Counter-scale contract: chrome that keeps constant on-screen size divides
-   by the `--zoom` variable the Stage publishes (capped at 2.4× when zoomed
-   far out, so a pin or label never dwarfs the frame it sits on). Preserve
-   these expressions exactly. */
-const COUNTER_SCALE = '[transform:scale(min(calc(1/var(--zoom,1)),2.4))]'
-/* The element toolbar and the composer are not capped, like the rest of the
-   comment UI (CommentPopovers): screen UI the user reads and types in keeps
-   its size at every zoom, the way Figma's comment pins do. */
+/* Chrome that keeps its size on the screen divides by the `--zoom` variable the
+   Stage publishes. A tag or a pin stops growing at 2.4×, so it never dwarfs the
+   frame it sits on. The element toolbar and the composer have no such cap, like
+   the rest of the comment UI (CommentPopovers): what one reads and types in
+   keeps its size at every zoom, the way Figma's comment pins do. */
 const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_8px))]'
 /* the same popover over a selection wearing its grips: it sits clear of
    the rotate zones outside the top corners, which reach 25px above */
@@ -171,28 +174,68 @@ const EDITOR_CHIP_TEXT = '@max-[180px]/title:hidden'
 /* the element toolbar's buttons sit on ink and stay compact */
 const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-meta text-ink'
 
-/** A hidden frame's place on the stage: nothing, unless it is selected —
- *  then a dashed box with its name, so a pick from the Layers panel still
- *  shows where the frame sits. It takes no pointer events: there is nothing
- *  to drag, and the eye in the Layers panel is the way back. */
-export function HiddenFrameView({ frame, stack }: { frame: Frame; stack?: number }) {
+/** A hidden frame on the stage: nothing, unless it is picked. Then its place
+ *  shows, so a pick from the Layers panel says where the frame is. */
+export function HiddenFrameView({ frame }: { frame: Frame }) {
   const selected = useStore((s) => s.selectedIds.includes(frame.id))
-  if (!selected) return null
+  return selected ? <HiddenFramePlace frame={frame} /> : null
+}
+
+/** The place of a hidden frame that is picked: a dashed line, no squares since
+ *  there is nothing to pull, and in its middle what it is and the way back.
+ *  Only the button takes the pointer. */
+function HiddenFramePlace({ frame }: { frame: Frame }) {
+  const t = useT()
+  const paper = usePaper()
+  const canEdit = useStore(canEditOpenCanvas)
   return (
     <div
-      className="pointer-events-none absolute"
-      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, zIndex: stack }}
+      data-hidden-frame={frame.id}
+      className="pointer-events-none absolute text-trace"
+      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, zIndex: SELECTION_CHROME_Z }}
     >
       <div
-        className={cn(
-          'absolute -top-[26px] left-0 flex origin-bottom-left items-center gap-1.5 whitespace-nowrap text-meta font-medium text-ink-faint',
-          COUNTER_SCALE,
-        )}
+        className="absolute bottom-full left-0 origin-bottom-left whitespace-nowrap text-body"
+        style={{ transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)` }}
       >
-        <EyeClosedIcon width={11} height={11} />
-        <span>{frame.name}</span>
+        {frame.name}
       </div>
-      <div className="absolute inset-0 border border-dashed border-ink-faint bg-paper-deep/40 outline-2 outline-offset-1 outline-dashed outline-overlay" />
+      {/* the middle of a line that stands just outside the frame, like `trace-line` */}
+      <div className="absolute" style={{ inset: 'calc(-1 * (var(--trace-gap) + 0.5px) / var(--zoom, 1))' }}>
+        <svg aria-hidden data-hidden-frame-line="" className="block size-full overflow-visible">
+          <rect
+            width="100%"
+            height="100%"
+            fill="none"
+            stroke="var(--trace)"
+            style={{
+              strokeWidth: 'calc(1px / var(--zoom, 1))',
+              strokeDasharray: 'calc(4px / var(--zoom, 1)) calc(3px / var(--zoom, 1))',
+            }}
+          />
+        </svg>
+      </div>
+      <div
+        className="absolute top-1/2 left-1/2 flex flex-col items-center gap-2 whitespace-nowrap p-2 text-body [transform:translate(-50%,-50%)_scale(calc(1/var(--zoom,1)))]"
+        /* the page's own colour: the words read over a frame that lies there too */
+        style={{ background: paper.background ?? 'var(--ground)' }}
+      >
+        <EyeClosedIcon width={16} height={16} />
+        <span>{t('stage.frameHidden', { name: frame.name })}</span>
+        {canEdit && (
+          <Button
+            variant="clear"
+            size="sm"
+            className="pointer-events-auto"
+            /* a press on the Stage behind it would let go of the frame */
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setFrameHidden(frame, false)}
+          >
+            {t('stage.showFrame')}
+            <Kbd className="bg-transparent">{`${MOD_KEY}⇧H`}</Kbd>
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -255,6 +298,8 @@ interface ProbeHit {
   box?: { width: number; height: number }
   /** inside a locked layer: selectable, but it takes no edits */
   locked?: boolean
+  /** what is behind it in its frame: the colour of its line */
+  backdrop?: Backdrop
 }
 
 /* what a surface click's probe is for; see `probeIntent` */
@@ -291,6 +336,7 @@ interface HoverHit {
   /** the runtime's positional path to the element, the same language the picked element's `probe` speaks */
   selector: string
   rect: { x: number; y: number; width: number; height: number }
+  backdrop?: Backdrop
 }
 
 /* Counter-scaled overlays (labels, pins, popovers) get their scale from the
@@ -1571,14 +1617,32 @@ export const FrameView = memo(function FrameView({
     !frame.locked &&
     !readOnly
   /* the hover outline is for what the pointer could pick: an element already
-     picked wears its selection hairline, and the hover's blue wash on top of
-     it would tint a picked root wrapper's whole frame. A standalone element's
+     picked wears its own line, and needs no name under the pointer. A
+     standalone element's
      shape is its shell's selection, so a selected shell hides it too. */
   const hoverOnSelected =
     !!hover &&
     selected &&
     (picked.includes(hover.selector) || probe?.selector === hover.selector || hover.selector === shellSel)
-  const [pickRects, setPickRects] = useState<Record<string, ProbeHit['rect'] | null>>({})
+  const [pickRects, setPickRects] = useState<Record<string, Pick<ProbeHit, 'rect' | 'backdrop'> | null>>({})
+  /* the name Layers gives what is under the pointer: a component's own name, a
+     standalone element's frame's */
+  const hoverSel = hover?.selector
+  const hoverLayer = useMemo(
+    () => (hoverSel && !frame.htmlDeferred ? layerAt(frame.html, hoverSel) : null),
+    [frame, hoverSel],
+  )
+  const hoverComponent = useStore((s) =>
+    hoverLayer?.componentId ? s.canvas?.components?.find((c) => c.id === hoverLayer.componentId)?.name : undefined,
+  )
+  const hoverName =
+    hoverSel && hoverSel === shellSel
+      ? frame.name
+      : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* `data-backdrop` for what is drawn over one of its elements */
+  const seeThrough = isCanvasElement(frame.html)
+  const behind = (el: Pick<ProbeHit, 'rect' | 'backdrop'>) =>
+    backdropTone(el.backdrop, { seeThrough, box: el.rect, frame })
   useEffect(() => {
     if (!runtimeReady) return
     for (const selector of JSON.parse(pickedKey) as string[]) {
@@ -1665,7 +1729,7 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:hover-result' && ev.data.reqId === hoverReq.current) {
         const hit = (ev.data.hit ?? null) as HoverHit | null
         /* only re-render when the outlined element actually changes */
-        const key = hit ? hit.selector + JSON.stringify(hit.rect) : null
+        const key = hit ? hit.selector + JSON.stringify(hit.rect) + hit.backdrop : null
         if (key !== hoverKey.current) {
           hoverKey.current = key
           setHover(hit)
@@ -1704,13 +1768,14 @@ export const FrameView = memo(function FrameView({
           /* the tag of the selector's last step: "section:nth-of-type(2)" → "section" */
           const tag = (selector.split('>').at(-1) ?? '').trim().split(/[:.#[]/)[0] ?? ''
           hoverKey.current = null
-          setHover(rect ? { tag, selector, rect } : null)
+          setHover(rect ? { tag, selector, rect, backdrop: ev.data.backdrop as Backdrop } : null)
           return
         }
         if (ev.data.reqId.startsWith(PICK_REQ)) {
           const selector = ev.data.reqId.slice(PICK_REQ.length)
           const rect = ev.data.rect as ProbeHit['rect'] | null
-          setPickRects((m) => ({ ...m, [selector]: rect }))
+          const backdrop = ev.data.backdrop as Backdrop
+          setPickRects((m) => ({ ...m, [selector]: rect && { rect, backdrop } }))
           return
         }
         if (ev.data.reqId === '__probe__') {
@@ -1723,6 +1788,7 @@ export const FrameView = memo(function FrameView({
             return {
               ...p,
               rect,
+              backdrop: ev.data.backdrop as Backdrop,
               sizable: ev.data.sizable === true,
               rotation: typeof ev.data.rotation === 'number' ? ev.data.rotation : 0,
               ...(box ? { box } : {}),
@@ -2045,7 +2111,7 @@ export const FrameView = memo(function FrameView({
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 text-caption text-on-overlay tabular-nums"
+                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-tag px-2.5 py-1 text-caption text-on-tag tabular-nums"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2170,7 +2236,7 @@ export const FrameView = memo(function FrameView({
               <div className="pointer-events-none absolute inset-0 z-40">
                 <div
                   data-drawing-drop-target={dropTarget.frame.id}
-                  className="absolute bg-overlay/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--overlay)]"
+                  className="trace-line absolute [--trace-width:2px]"
                   style={{
                     left: dropTarget.frame.x,
                     top: dropTarget.frame.y,
@@ -2197,23 +2263,19 @@ export const FrameView = memo(function FrameView({
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
               /* a hairline of one screen pixel and barely rounded corners, the
-                 same at every zoom. The hairline turns blue under the pointer;
-                 a selected frame has its own ring instead, and a dragged one
-                 lifts on the shadow of a menu (--drop-menu, in screen pixels) */
+                 same at every zoom. A frame that is picked or under the pointer
+                 has its own line over it, and a dragged one lifts on the shadow
+                 of a menu (--drop-menu, in screen pixels) */
               !isCanvasElement(frame.html) && 'rounded-frame',
               !isCanvasElement(frame.html) &&
                 cn(
                   dragging
                     ? 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(12px/var(--zoom,1))_calc(32px/var(--zoom,1))_rgb(0_0_0/0.12)]'
                     : 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge)]',
-                  selected
-                    ? '[--frame-edge:transparent]'
-                    : '[--frame-edge:var(--line)] hover:[--frame-edge:color-mix(in_srgb,var(--overlay)_55%,transparent)]',
+                  selected ? '[--frame-edge:transparent]' : '[--frame-edge:var(--line)]',
                 ),
               editing && 'cursor-text',
-              !stream &&
-                remoteEditor &&
-                'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color,var(--overlay))]',
+              !stream && remoteEditor && 'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color)]',
               stream && 'outline-none',
             )}
             /* a remote editor's ring: two screen pixels straddling the
@@ -2374,18 +2436,25 @@ export const FrameView = memo(function FrameView({
             className="pointer-events-none absolute inset-0"
             style={{ zIndex: selected ? SELECTION_CHROME_Z : undefined }}
           >
-            {/* the frame's selection ring (not over an agent's stream, which has
-              its own): a line and a half on its edge, at every zoom */}
+            {/* under the pointer, a frame that can be picked has the line alone;
+              over one of its elements, that element has it */}
+            {!selected && !hover && !seeThrough && !frame.locked && tool !== 'hand' && tool !== 'zoom' && (
+              <div
+                data-frame-hover=""
+                className="trace-line pointer-events-none absolute inset-0 hidden rounded-frame group-hover:block"
+              />
+            )}
+            {/* the line round a picked frame (not over an agent's stream, which
+              has its own) */}
             {/* a picked element inside the frame is the selection: the frame
               keeps no ring of its own then, as its grips go too */}
             {selected && (!wantedSel || shellPicked) && !pathEdit && !stream && !shapeMoving && (
               <div
                 data-frame-selection=""
                 className={cn(
-                  'pointer-events-none absolute inset-0 outline-solid outline-overlay',
+                  'trace-line pointer-events-none absolute inset-0',
                   !isCanvasElement(frame.html) && 'rounded-frame',
                 )}
-                style={{ outlineWidth: 'calc(1.5px / var(--zoom, 1))', outlineOffset: 'calc(-0.5px / var(--zoom, 1))' }}
               />
             )}
             {/* the element's hover and selection furniture: outlines, grips and
@@ -2398,33 +2467,17 @@ export const FrameView = memo(function FrameView({
               {frameCommentHover && (
                 <div
                   data-frame-comment-hover=""
-                  className="pointer-events-none absolute inset-0 z-[4] bg-overlay/6 shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+                  className="trace-line pointer-events-none absolute inset-0 z-[4] rounded-frame"
                 />
               )}
               {/* above the selection outline (z-[3]), or that outline covers the
               hovered element's tag */}
               {hover && !hoverOnSelected && !editing && !pathEdit && !dragging && !elementMove.moving && !resizing && (
                 <>
-                  {/* the wash stays inside the frame: a root element taller or
-                    wider than its frame (a page whose content runs past the
-                    artboard) would otherwise tint the canvas around it, which
-                    reads as the whole canvas being selected. The hairline and
-                    tag below stay unclipped like the selection outline */}
-                  <div className="pointer-events-none absolute inset-0 z-[4] overflow-hidden">
-                    <div
-                      data-hover-wash=""
-                      className="absolute bg-overlay/6"
-                      style={{
-                        left: hover.rect.x,
-                        top: hover.rect.y,
-                        width: hover.rect.width,
-                        height: hover.rect.height,
-                      }}
-                    />
-                  </div>
                   <div
                     data-hover-outline=""
-                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+                    data-backdrop={behind(hover)}
+                    className="trace-line pointer-events-none absolute z-[4]"
                     style={{
                       left: hover.rect.x,
                       top: hover.rect.y,
@@ -2432,16 +2485,17 @@ export const FrameView = memo(function FrameView({
                       height: hover.rect.height,
                     }}
                   >
-                    <span
+                    {/* its name in Layers, over the line; inside when there is no room above */}
+                    <Tag
                       className={cn(
-                        'absolute top-0 left-0 whitespace-nowrap bg-overlay-tag px-1.5 font-label text-meta text-on-overlay',
+                        'absolute',
                         hover.rect.y < 18
-                          ? 'origin-top-left rounded-[0_0_4px_0] [transform:translateY(0)_scale(min(calc(1/var(--zoom,1)),2.4))]'
-                          : 'origin-bottom-left rounded-[4px_4px_4px_0] [transform:translateY(-100%)_scale(min(calc(1/var(--zoom,1)),2.4))]',
+                          ? 'top-0 left-0 origin-top-left [transform:scale(min(calc(1/var(--zoom,1)),2.4))]'
+                          : 'bottom-full left-[calc(-1*(1px+var(--trace-gap))/var(--zoom,1))] origin-bottom-left [transform:translateY(calc(-1*(1px+var(--trace-gap))/var(--zoom,1)))_scale(min(calc(1/var(--zoom,1)),2.4))]',
                       )}
                     >
-                      {hover.tag}
-                    </span>
+                      {hoverName}
+                    </Tag>
                   </div>
                 </>
               )}
@@ -2455,8 +2509,8 @@ export const FrameView = memo(function FrameView({
                 !elementMove.moving && (
                   <div
                     data-element-outline=""
-                    /* a one-pixel hairline, the way Paper outlines a selection */
-                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+                    data-backdrop={behind(probe)}
+                    className="trace-line pointer-events-none absolute z-[3]"
                     /* on the element's own box, turned with it */
                     style={selectionBox(probe.rect, probe.rotation, probe.box)}
                   />
@@ -2466,7 +2520,8 @@ export const FrameView = memo(function FrameView({
               {editing && activeHit && (
                 <div
                   data-editing-outline=""
-                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+                  data-backdrop={behind(activeHit)}
+                  className="trace-line pointer-events-none absolute z-[3]"
                   style={{
                     left: activeHit.rect.x,
                     top: activeHit.rect.y,
@@ -2483,14 +2538,15 @@ export const FrameView = memo(function FrameView({
                 picked
                   .filter((selector) => selector !== probe?.selector)
                   .map((selector) => {
-                    const rect = pickRects[selector]
+                    const at = pickRects[selector]
                     return (
-                      rect && (
+                      at && (
                         <div
                           key={selector}
                           data-picked-element=""
-                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
-                          style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+                          data-backdrop={behind(at)}
+                          className="trace-line pointer-events-none absolute z-[3]"
+                          style={{ left: at.rect.x, top: at.rect.y, width: at.rect.width, height: at.rect.height }}
                         />
                       )
                     )
@@ -2502,6 +2558,7 @@ export const FrameView = memo(function FrameView({
                 <ElementResizeHandles
                   frame={frame}
                   selector={probe.selector}
+                  backdrop={behind(probe)}
                   geometry={{ rect: probe.rect, rotation: probe.rotation ?? 0, box: probe.box ?? probe.rect }}
                   onGeometry={(g: ElementGeometry) =>
                     setProbe((p) => (p && p.selector === probe.selector ? { ...p, ...g } : p))

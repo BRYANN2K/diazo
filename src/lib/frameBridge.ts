@@ -4,6 +4,7 @@
  * page (the element properties panel) reaches the live document through
  * these calls instead of holding an iframe ref of its own.
  */
+import type { Backdrop } from './backdrop'
 import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
 import type { TextFormatCommand } from './richText'
@@ -16,6 +17,9 @@ export interface LayoutDrop {
   line: ElementInfo['rect']
   /** the drop leaves the element's parent: only then is the container marked */
   reparent?: boolean
+  /** what the line is drawn on, and what is behind the container */
+  backdrop: Backdrop
+  containerBackdrop: Backdrop
 }
 
 export async function elementMoveTarget(frameId: string, selector: string, x: number, y: number) {
@@ -320,6 +324,8 @@ export interface ElementMeasure {
   rects: ElementInfo['rect'][]
   parent: ElementInfo['rect']
   over: ElementInfo['rect'] | null
+  /** what is behind the first picked element */
+  backdrop: Backdrop
 }
 
 /** Null when the selector no longer resolves or the frame is not mounted. */
@@ -331,6 +337,12 @@ export async function measureElement(
 ): Promise<ElementMeasure | null> {
   const reply = await requestFrame(frameId, 'doop:measure', { selector, x: at.x, y: at.y, selected })
   return (reply?.measure as ElementMeasure | null | undefined) ?? null
+}
+
+/** What a layer added to the frame's body stands on; null when it cannot be known. */
+export async function frameBackdrop(frameId: string): Promise<Backdrop> {
+  const reply = await requestFrame(frameId, 'doop:behind', {})
+  return (reply?.backdrop as Backdrop | undefined) ?? null
 }
 
 /** Computed properties of the element, or null when the selector no longer resolves. */

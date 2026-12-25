@@ -82,6 +82,9 @@ export const stage = {
   hide: 'Hide',
   lock: 'Lock',
   unlock: 'Unlock',
+  /* where a hidden frame picked in Layers stands */
+  frameHidden: '{name} is hidden',
+  showFrame: 'Show it',
   copyHtml: 'Copy HTML',
   copySelector: 'Copy selector',
   copyLink: 'Copy link',

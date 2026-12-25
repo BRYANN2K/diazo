@@ -152,7 +152,7 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     expect((await state()).rulers).toBe(true)
   })
 
-  it('paints crisp at the device pixel ratio and highlights the selection', async () => {
+  it('paints crisp at the device pixel ratio, with the stretch of what is picked in yellow', async () => {
     await showRulers()
     const size = await page.$eval('[data-ruler="top"]', (el) => {
       const canvas = el as HTMLCanvasElement
@@ -169,7 +169,7 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
           const canvas = el as HTMLCanvasElement
           const left = canvas.getBoundingClientRect().left
           const px = Math.round((x - left) * 2)
-          return Array.from(canvas.getContext('2d')!.getImageData(px, 4, 1, 1).data)
+          return Array.from(canvas.getContext('2d')!.getImageData(px, canvas.height - 8, 1, 1).data)
         },
         screen(worldX, 0)[0],
       )
@@ -179,13 +179,14 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
       (x, initial) => {
         const canvas = document.querySelector<HTMLCanvasElement>('[data-ruler="top"]')!
         const px = Math.round((x - canvas.getBoundingClientRect().left) * 2)
-        const now = Array.from(canvas.getContext('2d')!.getImageData(px, 4, 1, 1).data)
+        const now = Array.from(canvas.getContext('2d')!.getImageData(px, canvas.height - 8, 1, 1).data)
         return now.join() !== initial.join()
       },
       {},
       screen(140, 0)[0],
       before,
     )
+    expect(await sample(140)).toEqual([255, 255, 45, 255])
     expect(await sample(600)).toEqual(before)
     await page.evaluate(() => window.rulersHarness.select([]))
   })

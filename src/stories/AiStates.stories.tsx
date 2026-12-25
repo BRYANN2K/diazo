@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { NumberRoll } from '@/components/ui/number-roll'
 import { RowMark } from '@/components/ui/row-mark'
+import { Tag } from '@/components/ui/tag'
 import { ThinkingStatus } from '@/components/ui/thinking-status'
 
 /**
@@ -55,6 +56,20 @@ export const RowMarks: Story = {
       <span className="flex items-center gap-2">
         <RowMark who="others" /> Mia Chen
       </span>
+    </div>
+  ),
+}
+
+/** A name, a few words or a distance, on the colour of who it is about. */
+export const NameTags: Story = {
+  name: 'Name tags',
+  render: () => (
+    <div className="flex items-center gap-3">
+      <Tag tone="you">Landing Hero</Tag>
+      <Tag tone="agent">Diazo</Tag>
+      <Tag tone="others">Mia Chen</Tag>
+      <Tag>Image</Tag>
+      <Tag tone="trace">120</Tag>
     </div>
   ),
 }

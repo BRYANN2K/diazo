@@ -72,6 +72,7 @@ import {
 import { Input } from './ui/input'
 import { Kbd } from './ui/kbd'
 import { MenuKeys } from './MainMenu'
+import { RowMark } from './ui/row-mark'
 import { Tooltip } from './ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { ElementContextMenu } from './ElementContextMenu'
@@ -799,7 +800,9 @@ export function LayersPanel({
               </Fragment>
             ))}
             {drop?.key === ROOT_KEY && (
-              <div aria-hidden className="pointer-events-none mx-1.5 h-0.5 rounded-full bg-ink" />
+              <div className="relative mx-1.5">
+                <DropLine />
+              </div>
             )}
           </PanelBody>
           <PagesFoot inSheet={surface === 'inline'} />
@@ -981,16 +984,26 @@ function FrameRow({
       {row.empty && (
         <div data-row-key={row.key} className="relative rounded-[8px] py-1 pl-[46px] text-caption text-ink-3">
           {drop === 'inside' && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute -top-px right-1 z-[1] h-0.5 rounded-full bg-ink"
-              style={{ left: ROW_START + INDENT }}
-            />
+            <DropLine className="absolute -top-px right-1 z-[1]" style={{ left: ROW_START + INDENT }} />
           )}
           {t('panels.layersEmptyFrame')}
         </div>
       )}
     </>
+  )
+}
+
+/** Where the dragged row will land: a line in ink that starts with your square. */
+function DropLine({ className, style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <span
+      aria-hidden
+      data-drop-line=""
+      className={cn('pointer-events-none flex h-0.5 items-center bg-ink', className)}
+      style={style}
+    >
+      <RowMark who="you" />
+    </span>
   )
 }
 
@@ -1201,12 +1214,8 @@ function Row({
       onClick={onClick}
     >
       {(drop === 'before' || drop === 'after' || drop === 'root') && (
-        <span
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute right-1 z-[1] h-0.5 rounded-full bg-ink',
-            drop === 'after' ? '-bottom-px' : '-top-px',
-          )}
+        <DropLine
+          className={cn('absolute right-1 z-[1]', drop === 'after' ? '-bottom-px' : '-top-px')}
           style={{ left: drop === 'root' ? ROW_START : ROW_START + depth * INDENT }}
         />
       )}

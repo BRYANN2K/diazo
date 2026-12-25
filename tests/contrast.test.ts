@@ -97,6 +97,8 @@ const WORDS: [words: string[], behind: string[]][] = [
   [['--on-action'], ['--action', '--action-hover']],
   [['--code-ink'], ['--code']],
   [['--on-overlay'], ['--overlay-tag']],
+  [['--on-trace'], ['--trace']],
+  [['--on-tag'], ['--tag']],
 ]
 
 /** A mark, then what is behind it. */
