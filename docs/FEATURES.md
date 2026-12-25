@@ -11,8 +11,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 ## Features added in this fork
 
 - **Diazo's own identity** — doop's name and logo are trademarks, so the fork is Diazo: its mark
-  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's face in the
-  agent's colour (animated while it works), Diazo in every interface string, email and agent guide,
+  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's mark, Diazo in every interface string, email and agent guide,
   `@diazo` mentions (`@doop` still routes), the desktop app `Diazo.app` (`dev.bryann2k.diazo`,
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
@@ -21,7 +20,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   everything one reads and Share Tech Mono for tags and code, both self-hosted, in four sizes, the radius scale 6 / 10 / 16 / 22 / 999, opaque surfaces (`glass`, `glass-strong`: a line, and a
   soft shadow under what floats), the slow Abyss easing. The main
   button is ink, and a colour means somebody: yellow you, cyan an agent, pink another person
-  ([design/interface.md](design/interface.md#colour)). The agent's living signature is an ASCII
+  ([design/interface.md](design/interface.md#colour)), on cursors, faces, comments and what each one holds. The agent's living signature is an ASCII
   jellyfish (`AsciiJellyfish`, `JellyGlyph`): 30 fps at most, paused when hidden, still under
   reduced motion ([design/abyss.md](design/abyss.md)).
 - **Abyss Home and sign-in** — signed-out screens (sign in, sign up, password reset, OAuth consent,
@@ -254,7 +253,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
   Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
   says after its name what a run is doing with it: drafting (with the step), waiting for an answer,
-  new or changed until somebody decides. The frame being drawn has a cyan ring with its agent beside it, and while it is empty the sketch of
+  new or changed until somebody decides. The frame being drawn has four cyan squares with its agent beside it, and while it is empty the sketch of
   a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
   same ([runs.md, On a frame](runs.md#on-a-frame)). See
   [runs.md, Questions and plans](runs.md#questions-and-plans) and [Review](runs.md#review).

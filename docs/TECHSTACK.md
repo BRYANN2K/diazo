@@ -391,7 +391,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   initials back. `avatarUrl` is the one rule for what a face may load: only such `/a/` uploads, never
   a social provider's picture or a URL set through the raw update-user call, so no account can make
   every viewer fetch an address it chose. The `Avatar` primitive takes `image` (a photo that fails to
-  load falls back to the initials); it rides `Presence` (set at `join`, re-announced to the person's
+  load falls back to the initials, and an agent has no photo); it rides `Presence` (set at `join`, re-announced to the person's
   rooms on a change), `/api/me`, the session, canvas `people`, the share list and workspace members.
   Tests: `avatar.test.ts`, `avatarFace.test.tsx`.
 - Outside a canvas room, `GET /api/me/events` (`server/userEvents.ts`, Server-Sent Events, one
@@ -519,8 +519,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   [runs.md](runs.md).
 - A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
-  only when its own note changes. The ring and the sketch of a frame being drawn sit in
-  elements of their own over it (`FrameDraft`), and the placeholder of an agent with no frame yet
+  only when its own note changes. The sketch of a frame being drawn sits in an
+  element of its own over it (`FrameDraft`), its line and squares are those of who holds it (`HolderMarks`), and the placeholder of an agent with no frame yet
   uses the same ones (`GhostFrames`). The sketch's jellyfish are the `sketch` variant of
   `AsciiJellyfish`: a field of 360 px or so scaled with its frame, whose bitmap follows the zoom by
   powers of two, and one of them moves at a time. Tests: `frameRuns.test.ts`,

@@ -223,9 +223,9 @@ A run that is done, failed or stopped puts no label. Someone who cannot edit rea
 answer". On a small frame only the first word is left, then a glyph. A screen reader hears the step in
 words, "drafting, 3 of 5".
 
-A frame being drawn also has a ring of one screen pixel in the agent's cyan
-(`DraftingEdge`), the same at every zoom, and its agent stands beside it (`Cursors.tsx`). An agent
-has no pointer: the client places it from the frame it draws. All three go when the drawing ends. The
+A frame being drawn also has a thin line and four cyan squares (`HolderMarks.tsx`), the same at every
+zoom, and its agent stands beside it, a cyan arrow with its name (`Cursors.tsx`). An agent has no
+pointer: the client places it from the frame it draws. All of it goes when the drawing ends. The
 other labels are words only.
 
 An empty frame about to be filled shows the sketch of a page with two small jellyfish
