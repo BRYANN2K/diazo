@@ -46,9 +46,9 @@ describe('countNotes', () => {
 
 describe('the words of a count', () => {
   it('agree with their number in both languages', () => {
-    expect(translateIn('en', 'ink.countFix', { count: 1 })).toBe('1 fix')
-    expect(translateIn('en', 'ink.countFix', { count: 2 })).toBe('2 fixes')
+    expect(translateIn('en', 'ink.countFix', { count: 1 })).toBe('1 to fix')
+    expect(translateIn('en', 'ink.countFix', { count: 2 })).toBe('2 to fix')
     expect(translateIn('pt-BR', 'ink.countIdea', { count: 1 })).toBe('1 ideia')
-    expect(translateIn('pt-BR', 'ink.countFix', { count: 3 })).toBe('3 correções')
+    expect(translateIn('pt-BR', 'ink.countFix', { count: 3 })).toBe('3 a corrigir')
   })
 })

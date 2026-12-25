@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Frame } from '../shared/types'
 import { FRAME_CHECKS_VERSION, htmlFingerprint, type FrameChecks } from '../shared/frameChecks'
-import { FrameChecksBadge } from '../src/components/FrameChecksBadge'
+import type { FrameLint } from '../shared/slopRules'
+import { checksWords, FrameChecksBadge } from '../src/components/FrameChecksBadge'
 import { Inspector } from '../src/components/Inspector'
 import { TooltipProvider } from '../src/components/ui/tooltip'
+import { translateIn } from '../src/lib/i18n'
 import { useStore } from '../src/lib/store'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -77,22 +79,73 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('shows no badge before a first check', () => {
-  mount(<FrameChecksBadge frame={frame} />)
-  expect(container.textContent).toBe('')
-})
+/* what the title line of a frame says under the pointer (230) */
+describe('the words of the checks', () => {
+  const issue = (widths: number[]): FrameChecks['issues'][number] => ({
+    ruleId: 'FC-TAP',
+    severity: 'warning',
+    message: 'small',
+    widths,
+  })
+  const found = (...widths: number[][]): FrameChecks => ({ ...checks, score: 90, issues: widths.map(issue) })
+  const lint = (count: number, errors = 0): FrameLint => ({
+    score: 78,
+    errors,
+    warnings: count - errors,
+    checkedAt: 20,
+    version: 1,
+    engine: 'dom',
+    issues: Array.from({ length: count }, () => ({
+      ruleId: 'AS-COPY-03' as const,
+      severity: 'warning' as const,
+      message: 'generic CTA',
+    })),
+  })
+  const line = (patch: Partial<Frame>) => {
+    mount(<FrameChecksBadge frame={{ ...frame, ...patch }} fit="full" />)
+    return container.querySelector('[data-checks]')
+  }
 
-it('shows the issue count, or a check when clean', () => {
-  mount(<FrameChecksBadge frame={{ ...frame, checks }} />)
-  expect(container.textContent).toBe('A11y 2')
-  act(() =>
-    root.render(
-      <TooltipProvider>
-        <FrameChecksBadge frame={{ ...frame, checks: { ...checks, issues: [] } }} />
-      </TooltipProvider>,
-    ),
-  )
-  expect(container.textContent).toBe('A11y ✓')
+  it('are not there before a first lint nor a first check', () => {
+    expect(line({})).toBeNull()
+    expect(container.textContent).toBe('')
+  })
+
+  it('say that a clean frame is all good, in ink', () => {
+    const clean = line({ lint: lint(0), checks: { ...found(), errors: 0 } })!
+    expect(clean.textContent).toBe('Design and phone, all good')
+    expect(clean.className).toContain('text-ink')
+  })
+
+  it('count the problems, in the danger colour once one is an error', () => {
+    const failed = line({ lint: lint(2, 1) })!
+    expect(failed.textContent).toBe('2 design problems')
+    expect(failed.className).toContain('text-danger')
+  })
+
+  it('keep ink for warnings alone', () => {
+    expect(line({ lint: lint(1) })!.className).not.toContain('text-danger')
+  })
+
+  const words = (locale: 'en' | 'pt-BR', patch: Partial<Frame>) =>
+    checksWords((key, ...vars) => translateIn(locale, key, ...vars), { ...frame, ...patch })
+
+  it('tell a phone from the rest, which is elsewhere', () => {
+    const phone = [375, 768]
+    expect(words('en', { lint: lint(2), checks: found(phone) })).toMatchObject({
+      full: '2 design problems, 1 on a phone',
+      short: '3 problems',
+      scores: 'Design 78 out of 100, phone 90',
+    })
+    expect(words('en', { lint: lint(2), checks: found(phone, [1440], []) })!.full).toBe(
+      '2 design problems, 1 on a phone, 2 elsewhere',
+    )
+    expect(words('en', { lint: lint(0), checks: found(phone) })!.full).toBe('1 problem on a phone')
+    expect(words('en', { checks: found([], []) })!.full).toBe('2 problems elsewhere')
+    expect(words('pt-BR', { lint: lint(2), checks: found(phone, [1440]) })!.full).toBe(
+      '2 problemas de design, 1 no celular, 1 em outro lugar',
+    )
+  })
 })
 
 it('summarises each width, the keyboard walk and the issues in the Inspector', () => {

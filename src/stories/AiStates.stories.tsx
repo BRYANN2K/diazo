@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { NumberRoll } from '@/components/ui/number-roll'
 import { RowMark } from '@/components/ui/row-mark'
+import { StatusShape } from '@/components/ui/status-shape'
+import { SizeTag } from '@/components/ui/size-tag'
 import { Tag } from '@/components/ui/tag'
 import { ThinkingStatus } from '@/components/ui/thinking-status'
 
@@ -71,6 +73,7 @@ export const NameTags: Story = {
       <Tag tone="others">Mia Chen</Tag>
       <Tag>Image</Tag>
       <Tag tone="trace">120</Tag>
+      <SizeTag>1440 × 900</SizeTag>
     </div>
   ),
 }
@@ -91,6 +94,29 @@ export const Tags: Story = {
   ),
 }
 
+/** Where a frame stands: its shape says it, not its colour. A status that a
+ *  workspace made has the shape of its category, in the colour it was given. */
+export const Statuses: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-6 text-body text-ink">
+      {(
+        [
+          ['ring', 'var(--ink-3)', 'Draft'],
+          ['disc', 'var(--fix)', 'Changes requested'],
+          ['half', 'var(--ink)', 'Ready for review'],
+          ['tick', 'var(--ink)', 'Approved'],
+          ['square', 'var(--ink)', 'Implemented'],
+          ['half', 'var(--idea)', 'Legal check, made by a workspace'],
+        ] as const
+      ).map(([kind, color, name]) => (
+        <span key={name} className="flex items-center gap-2">
+          <StatusShape kind={kind} color={color} /> {name}
+        </span>
+      ))}
+    </div>
+  ),
+}
+
 /** On the canvas: the empty frame an agent is about to fill, the next one it
  *  made (still: one sketch at most moves on a page), and one it draws again. */
 export const FrameBeingDrawn: Story = {
@@ -99,7 +125,7 @@ export const FrameBeingDrawn: Story = {
     <div className="flex flex-wrap gap-12 bg-ground p-10">
       {(['Pricing', 'Checkout', 'Landing'] as const).map((name, i) => (
         <div key={name} className="flex flex-col gap-1.5">
-          <div className="flex gap-1.5 text-meta text-ink-3">
+          <div className="flex justify-between gap-2 text-meta text-ink-2">
             {name}
             <RunLabel
               note={
@@ -107,6 +133,7 @@ export const FrameBeingDrawn: Story = {
                   ? { kind: 'created', agent: 'Diazo' }
                   : { kind: 'drafting', agent: 'Diazo', step: { index: 3, total: 5 } }
               }
+              folded={false}
             />
           </div>
           <div className="relative h-[225px] w-[360px] bg-surface">

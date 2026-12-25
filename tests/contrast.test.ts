@@ -106,6 +106,12 @@ const MARKS: [mark: string, behind: string][] = [
   ['--on-ink', '--ink'],
   ['--thumb', '--fill-3 --paper'],
   ['--ink', '--fill-2 --paper'],
+  /* the shape of a status: over the canvas and on a row of Layers. On the row that is
+     picked, in dark, fix has 2.94:1: there the disc is told by its shape and its name */
+  ...['--ink', '--ink-3', '--fix'].flatMap((mark) =>
+    ['--ground', '--paper', '--fill --paper'].map((behind): [string, string] => [mark, behind]),
+  ),
+  ['--ink-3', '--fill-2 --paper'],
 ]
 
 const light = tokensOf(':root')

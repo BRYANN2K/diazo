@@ -952,7 +952,9 @@ function FrameRow({
               if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
             }}
             onPointerDown={onPointerDown}
-            trailing={<FrameStatusMark frame={frame} />}
+            /* the agent that is on it goes by its name too (047) */
+            detail={holders.find((holder) => holder.who === 'agent')?.name}
+            status={<FrameStatusMark frame={frame} />}
             holders={holders}
           />
         </ContextMenuTrigger>
@@ -1134,12 +1136,14 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   onCaret?: () => void
   icon: ReactNode
   label: ReactNode
+  /** soft words at the row's right end, which give way to the lock and the eye */
   detail?: string
   selected: boolean
   /** where a dragged layer would land on this row; `root` is a line above
    *  it at the root, out of every frame */
   drop?: Drop['place']
-  trailing?: ReactNode
+  /** where a frame stands: a 12px shape at the row's right end, before the squares */
+  status?: ReactNode
   /** who holds what the row stands for: a square each, at its very end */
   holders?: readonly Holder[]
   /** switched off by its own eye: the crossed eye stays, hover or not */
@@ -1165,7 +1169,7 @@ function Row({
   selected,
   drop,
   className,
-  trailing,
+  status,
   holders = [],
   hidden,
   dimmed,
@@ -1177,6 +1181,7 @@ function Row({
 }: RowProps) {
   const ref = useRef<HTMLDivElement>(null)
   const t = useT()
+  const holdersWidth = holders.length > 0 ? holderMarksWidth(holders.length) : 0
   /* a selection made in the frame may sit far down the tree — bring it into view */
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -1191,8 +1196,8 @@ function Row({
         /* 2px between two rows, which still belong to the upper one: a drop
            dragged across them never lands on the list behind */
         "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-[8px] pr-[calc(8px+var(--marks,0px))] text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
-        /* room under the floating eye and lock, the strip's whole width, so
-           neither the name nor a trailing badge runs beneath them */
+        /* room under the floating lock and eye, the strip's whole width, so
+           the name never runs beneath them */
         (onToggleHidden || onToggleLocked) &&
           (hidden || locked
             ? 'pr-[calc(56px+var(--marks,0px))]'
@@ -1205,7 +1210,9 @@ function Row({
         {
           ...rest.style,
           paddingLeft: ROW_START + depth * INDENT,
-          ...(holders.length > 0 && { '--marks': `${holderMarksWidth(holders.length)}px` }),
+          ...((status || holders.length > 0) && {
+            '--marks': `${holdersWidth + (status ? STATUS_WIDTH : 0)}px`,
+          }),
         } as CSSProperties
       }
       onClick={onClick}
@@ -1243,15 +1250,15 @@ function Row({
       >
         {label}
       </span>
-      {/* the class or id that names the element, as a quiet right-hand tag */}
+      {/* the class or id that names the element, or the agent on a frame, in soft
+          words at the right */}
       {detail && (
         <span className="min-w-0 max-w-[45%] flex-none truncate text-caption text-ink-3 group-hover:hidden">
           {detail.replace(/^\./, '')}
         </span>
       )}
-      {trailing && <span className="flex flex-none items-center gap-1">{trailing}</span>}
       {(onToggleHidden || onToggleLocked) && (
-        /* the eye and lock float over the row's right end, outside the flex
+        /* the lock and eye float over the row's right end, outside the flex
            flow, so showing or hiding them never moves anything: the row keeps
            its layout and an open tooltip keeps its anchor while it closes.
            They toggle visibility rather than display, for the same reason;
@@ -1263,15 +1270,6 @@ function Row({
             !hidden && !locked && 'invisible group-focus-within:visible group-hover:visible',
           )}
         >
-          {onToggleHidden && (
-            <RowToggle
-              label={hidden ? t('panels.layersShow') : t('panels.layersHide')}
-              on={!!hidden}
-              selected={selected}
-              onToggle={onToggleHidden}
-              icon={hidden ? <EyeClosedIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
-            />
-          )}
           {onToggleLocked && (
             <RowToggle
               label={locked ? t('panels.layersUnlock') : t('panels.layersLock')}
@@ -1281,12 +1279,34 @@ function Row({
               icon={locked ? <LockIcon className="size-3" /> : <LockOpenIcon className="size-3" />}
             />
           )}
+          {onToggleHidden && (
+            <RowToggle
+              label={hidden ? t('panels.layersShow') : t('panels.layersHide')}
+              on={!!hidden}
+              selected={selected}
+              onToggle={onToggleHidden}
+              icon={hidden ? <EyeClosedIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
+            />
+          )}
+        </span>
+      )}
+      {status && (
+        <span
+          data-row-status=""
+          className="absolute top-0 flex h-full items-center"
+          style={{ right: ROW_END + holdersWidth }}
+        >
+          {status}
         </span>
       )}
       {holders.length > 0 && <HolderMarks holders={holders} />}
     </div>
   )
 }
+
+/* the shape of a status and the 6px before it */
+const STATUS_WIDTH = 12 + 6
+const ROW_END = 8
 
 /* the squares of a row are 10px and stand 4px apart, and 6px from what comes before them */
 const holderMarksWidth = (count: number) => count * 10 + (count - 1) * 4 + 6

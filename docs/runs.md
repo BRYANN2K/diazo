@@ -209,19 +209,22 @@ While Ask is closed a run has a card above the bar, whoever asked for it and whi
 
 ### On a frame
 
-A frame says after its name what an open run is doing with it (`src/lib/frameRuns.ts`,
-`FrameRunLabel`). The first line that applies wins, and the newest run before an older one:
+The line over a frame says what an open run is doing with it (`src/lib/frameRuns.ts`,
+`RunLabel`). The first line that applies wins, and the newest run before an older one:
 
-| Label                     | While                                                                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `drafting · 3/5`          | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
-| `waiting for your answer` | a run about it is in `needs_input`                                                                                                                |
-| `new, by Diazo`           | a run created it and nobody has decided on it                                                                                                     |
-| `changed by Diazo`        | a run changed it and nobody has decided on it                                                                                                     |
+| Label                   | While                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Diazo, 3 of 5`         | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
+| `waits for your answer` | a run about it is in `needs_input`                                                                                                                |
+| `new, by Diazo`         | a run created it and nobody has decided on it                                                                                                     |
+| `changed by Diazo`      | a run changed it and nobody has decided on it                                                                                                     |
 
-A run that is done, failed or stopped puts no label. Someone who cannot edit reads "waiting for an
-answer". On a small frame only the first word is left, then a glyph. A screen reader hears the step in
-words, "drafting, 3 of 5".
+The first is a cyan tag at the end of the line, in place of the status. The second is on yellow, the two
+others in soft ink, and the status stays after them. A run that is done, failed or stopped puts no label.
+Someone who cannot edit reads "waits for an answer". On a small frame each label becomes a square of 10px,
+cyan or yellow, with its words under the pointer.
+
+An agent with no frame yet keeps "drafting · 3/5" on its placeholder (`GhostFrames.tsx`).
 
 A frame being drawn also has a thin line and four cyan squares (`HolderMarks.tsx`), the same at every
 zoom, and its agent stands beside it, a cyan arrow with its name (`Cursors.tsx`). An agent has no

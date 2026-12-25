@@ -377,12 +377,6 @@
      words. What is picked, moved or measured is `--trace`. */
   --overlay: #2563eb;
   --overlay-tag: #1f5af0;
-  /* the dot of a frame's status, until DIA-91 gives each one a shape */
-  --status-draft: #5a6576;
-  --status-changes: #d93a3f;
-  --status-review: #a86206;
-  --status-approved: #13865a;
-  --status-done: #2563eb;
 
   /* The same in both themes from here on. */
   /* Yellow is you, cyan any agent, pink another person. Never decoration,
@@ -741,11 +735,6 @@
   --life-tile: #19282e;
   --overlay: #4c82ff;
   --overlay-tag: #2e64f5;
-  --status-draft: #8a95a8;
-  --status-changes: #ff6b6e;
-  --status-review: #f5b65b;
-  --status-approved: #3ddc97;
-  --status-done: #4c82ff;
 }
 
 /* What is behind the marks inside this element, whatever the theme. The Stage
@@ -760,6 +749,17 @@
   --trace: #ffffff;
   --on-trace: #0b0b0c;
   --trace-gap: 1px;
+}
+
+/* On a page with a colour of its own, the title line of a frame and its shapes
+   are black or white, whatever they mean elsewhere. Its tags and the counts of a
+   review stand on their own colour. */
+[data-page-colour] [data-frame-title] {
+  --ink: var(--trace);
+  --ink-2: var(--trace);
+  --ink-3: var(--trace);
+  --danger: var(--trace);
+  --status-color: var(--trace);
 }
 
 /* What resolves to the roles above. It is set on `.dark` too, so that a `.dark`

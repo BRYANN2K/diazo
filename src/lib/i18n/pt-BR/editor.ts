@@ -38,11 +38,10 @@ export const editor: Catalog['editor'] = {
 
   frameDrafting: 'rascunhando',
   frameDraftingStep: 'rascunhando, {index} de {total}',
-  frameWaiting: 'aguardando',
-  frameWaitingAnswer: 'aguardando sua resposta',
-  frameWaitingAnyAnswer: 'aguardando uma resposta',
-  frameCreated: 'novo',
+
+  frameDrawingStep: '{name}, {index} de {total}',
+  frameWaitingAnswer: 'espera sua resposta',
+  frameWaitingAnyAnswer: 'espera uma resposta',
   frameCreatedBy: 'novo, por {name}',
-  frameChanged: 'alterado',
   frameChangedBy: 'alterado por {name}',
 }

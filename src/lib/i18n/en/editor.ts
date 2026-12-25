@@ -39,14 +39,14 @@ export const editor = {
   reviewCount: { one: '{count} mark', other: '{count} marks' },
   reviewDelete: 'Delete mark',
 
-  /* the canvas labels */
+  /* the place where an agent will draw its first frame */
   frameDrafting: 'drafting',
   frameDraftingStep: 'drafting, {index} of {total}',
-  frameWaiting: 'waiting',
-  frameWaitingAnswer: 'waiting for your answer',
-  frameWaitingAnyAnswer: 'waiting for an answer',
-  frameCreated: 'new',
+
+  /* what an agent does with a frame, on its title line */
+  frameDrawingStep: '{name}, {index} of {total}',
+  frameWaitingAnswer: 'waits for your answer',
+  frameWaitingAnyAnswer: 'waits for an answer',
   frameCreatedBy: 'new, by {name}',
-  frameChanged: 'changed',
   frameChangedBy: 'changed by {name}',
 } as const

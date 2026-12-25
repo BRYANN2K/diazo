@@ -41,8 +41,8 @@ export const stage: Catalog['stage'] = {
   moveElementFailed: 'Não foi possível mover o elemento',
   elementGone: 'Este elemento não existe mais. Mostrando o frame dele.',
   lockedTip: 'Bloqueado — desbloqueie no painel Camadas ou no Inspetor',
-  syncedTip: 'Sincronizado de um app ao vivo',
-  githubPlaceholderTip: 'Encontrado no repositório — aguardando captura',
+  synced: 'Sincronizado do app ao vivo',
+  githubPlaceholderTip: 'Encontrado no repositório, espera ser desenhado',
   githubImportedTip: 'Importado de um repositório do GitHub',
   liveTip: 'Frame ao vivo do servidor de dev — recarregar, recarga automática e captura',
   liveTipWeb:
@@ -149,10 +149,10 @@ export const stage: Catalog['stage'] = {
   moveFramesToDraft: 'Voltar {count} para rascunho',
 
   /* approval */
-  needsReview: 'Precisa de revisão',
+  lookAgain: 'Revisar de novo',
   approvedByOn: 'Aprovado por {name} em {date}',
-  previouslyApprovedByOn: 'Aprovado anteriormente por {name} em {date}',
-  statusSetByOn: 'Definido por {name} em {date}',
+  approvedChangedSince: 'Aprovado por {name} em {date}, alterado desde então',
+  statusSetByOn: '{status}, definido por {name} em {date}',
   approverVia: '{name} via {agent}',
   status: 'Status',
   statusNameDraft: 'Rascunho',

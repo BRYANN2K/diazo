@@ -1,8 +1,9 @@
-import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import type { ElementComment, Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
+import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
@@ -52,19 +53,16 @@ import { gesture } from '../lib/gesture'
 import { setOpenTextEdit, setTextEditor } from '../lib/textToolTarget'
 import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
-import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
-import { FrameLintBadge } from './FrameLintBadge'
-import { FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
-import { FrameNoteCounts } from './FrameNoteCounts'
+import { FrameDraft } from './FrameRunLabel'
+import { FrameTitle } from './FrameTitle'
+import { SizeTag } from './ui/size-tag'
 import { scheduleFrameLint } from '../lib/frameLint'
-import { FrameChecksBadge } from './FrameChecksBadge'
 import { scheduleFrameChecks } from '../lib/frameChecks'
 import { ElementContextMenu, type LiveHit } from './ElementContextMenu'
 import { CodePanel } from './CodePanel'
 import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
-import { RowMark } from './ui/row-mark'
 import { DEFAULT_ROLE_ID, roleById, roleHandle } from '../../shared/agents'
 import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
@@ -76,22 +74,9 @@ import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Tag } from './ui/tag'
-import { Tooltip } from './ui/tooltip'
-import {
-  CodeIcon,
-  CommentIcon,
-  EditIcon,
-  EyeClosedIcon,
-  GithubIcon,
-  LockIcon,
-  RadioTowerIcon,
-  SparkIcon,
-} from './ui/icons'
-import { isSyncedFrame } from '../lib/sync'
-import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
+import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, SparkIcon } from './ui/icons'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
-import { LiveFrameBadge } from './LiveFrameBadge'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
@@ -167,12 +152,51 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
-/* a frame narrower on screen than a holder's name keeps only their square, so
-   neighbouring frames' names never run into each other */
-const HOLDER_TAG = '@max-[180px]/title:hidden'
-const HOLDER_MARK = 'hidden shrink-0 @max-[180px]/title:block'
 /* the element toolbar's buttons sit on ink and stay compact */
 const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-meta text-ink'
+
+/** A dashed line of one screen pixel just outside its parent. It is drawn, not
+ *  a border: a border comes out at a whole number of pixels, and its dashes
+ *  would change with the zoom. `gap` and `radius` are screen pixels too. */
+function DashedLine({
+  stroke,
+  dash,
+  gap = '0px',
+  radius = 0,
+  className,
+  ...marks
+}: {
+  stroke: string
+  dash: [on: number, off: number]
+  gap?: string
+  radius?: number
+  className?: string
+} & React.ComponentProps<'svg'>) {
+  return (
+    <div
+      className={cn('pointer-events-none absolute', className)}
+      style={{ inset: `calc(-1 * (${gap} + 1px) / var(--zoom, 1))` }}
+    >
+      <svg aria-hidden {...marks} className="block size-full overflow-visible">
+        {/* a stroke is half on each side of its path: the half pixel is given here, since the box of an
+            svg is put on whole pixels */}
+        <rect
+          fill="none"
+          stroke={stroke}
+          style={{
+            x: 'calc(0.5px / var(--zoom, 1))',
+            y: 'calc(0.5px / var(--zoom, 1))',
+            width: 'calc(100% - 1px / var(--zoom, 1))',
+            height: 'calc(100% - 1px / var(--zoom, 1))',
+            rx: radius && `calc(${radius + 0.5}px / var(--zoom, 1))`,
+            strokeWidth: 'calc(1px / var(--zoom, 1))',
+            strokeDasharray: dash.map((length) => `calc(${length}px / var(--zoom, 1))`).join(' '),
+          }}
+        />
+      </svg>
+    </div>
+  )
+}
 
 /** A hidden frame on the stage: nothing, unless it is picked. Then its place
  *  shows, so a pick from the Layers panel says where the frame is. */
@@ -200,21 +224,7 @@ function HiddenFramePlace({ frame }: { frame: Frame }) {
       >
         {frame.name}
       </div>
-      {/* the middle of a line that stands just outside the frame, like `trace-line` */}
-      <div className="absolute" style={{ inset: 'calc(-1 * (var(--trace-gap) + 0.5px) / var(--zoom, 1))' }}>
-        <svg aria-hidden data-hidden-frame-line="" className="block size-full overflow-visible">
-          <rect
-            width="100%"
-            height="100%"
-            fill="none"
-            stroke="var(--trace)"
-            style={{
-              strokeWidth: 'calc(1px / var(--zoom, 1))',
-              strokeDasharray: 'calc(4px / var(--zoom, 1)) calc(3px / var(--zoom, 1))',
-            }}
-          />
-        </svg>
-      </div>
+      <DashedLine data-hidden-frame-line="" stroke="var(--trace)" gap="var(--trace-gap)" dash={[4, 3]} />
       <div
         className="absolute top-1/2 left-1/2 flex flex-col items-center gap-2 whitespace-nowrap p-2 text-body [transform:translate(-50%,-50%)_scale(calc(1/var(--zoom,1)))]"
         /* the page's own colour: the words read over a frame that lies there too */
@@ -386,9 +396,8 @@ export const FrameView = memo(function FrameView({
   const select = useStore((s) => s.select)
   const flash = useStore((s) => s.flashes[frame.id])
   const stream = useStore((s) => s.streams[frame.id])
-  /* the agent the frame's label names, and whether it is drawing it now */
+  /* the agent the frame's title line names */
   const labelAgent = useStore((s) => frameNote(s, frame.id)?.agent)
-  const drafting = useStore((s) => frameNote(s, frame.id)?.kind === 'drafting')
   const [dragging, setDragging] = useState(false)
   /* a pasted image being resized: the picture as each move leaves it, drawn
      by a plain <img> over the frame while its document is hidden, so the
@@ -1649,6 +1658,8 @@ export const FrameView = memo(function FrameView({
       : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
+  const waiting = isGithubPlaceholder(frame.html)
+  const lineOnHover = !selected && !hover && !seeThrough && !frame.locked && tool !== 'hand' && tool !== 'zoom'
   const behind = (el: Pick<ProbeHit, 'rect' | 'backdrop'>) =>
     backdropTone(el.backdrop, { seeThrough, box: el.rect, frame })
   useEffect(() => {
@@ -2114,11 +2125,11 @@ export const FrameView = memo(function FrameView({
             !pathEdit &&
             (!wantedSel || shellPicked) &&
             createPortal(
-              <div
+              <SizeTag
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-tag px-2.5 py-1 text-caption text-on-tag tabular-nums"
+                className="absolute"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2128,25 +2139,25 @@ export const FrameView = memo(function FrameView({
                 }}
               >
                 {sizeLabel(frame)}
-              </div>,
+              </SizeTag>,
               labelLayer,
             )}
           {/* a standalone element wears no name on the canvas, as a shape in
               Figma does not; the Layers rail names it */}
           {!isCanvasElement(frame.html) && (
-            <div
+            <FrameTitle
+              frame={frame}
+              selected={selected}
+              strong={selected || holders.length > 0}
+              named={namedHolders}
               /* the Stage reads this off the press target */
               data-frame-locked={frame.locked ? '' : undefined}
-              data-frame-title=""
               /* inside the frame's box, so the name stacks with its own frame:
                a frame added later covers it, an earlier one never does. It is
                counter-scaled from its bottom-left corner to screen px, so it
-               sits a fixed gap above the frame's top-left corner and, its box
-               pre-widened by the zoom, never runs past the frame's right edge.
-               Below 180px on screen (a container query on that width) the
-               editor chips drop their words and move to the front, so on a
-               zoomed-out canvas it is the name and badges that get cut off */
-              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-ink"
+               sits a fixed gap above the frame's top edge and, its box
+               pre-widened by the zoom, is as wide as the frame */
+              className="bottom-full left-0 origin-bottom-left"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2157,78 +2168,7 @@ export const FrameView = memo(function FrameView({
               onPointerDown={(e) => startDrag(e, 'move', false, true)}
               onPointerEnter={() => setNameHovered(true)}
               onPointerLeave={() => setNameHovered(false)}
-            >
-              {frame.locked && (
-                <Tooltip label={t('stage.lockedTip')} side="top" align="start">
-                  <span className="flex shrink-0 items-center text-ink-faint">
-                    <LockIcon width={11} height={11} />
-                  </span>
-                </Tooltip>
-              )}
-              {isSyncedFrame(frame.html) && (
-                <Tooltip label={t('stage.syncedTip')} side="top" align="start">
-                  <span className="flex shrink-0 items-center text-ink">
-                    <RadioTowerIcon width={11} height={11} />
-                  </span>
-                </Tooltip>
-              )}
-              {isGithubFrame(frame.html) && (
-                <Tooltip
-                  label={
-                    isGithubPlaceholder(frame.html) ? t('stage.githubPlaceholderTip') : t('stage.githubImportedTip')
-                  }
-                  side="top"
-                  align="start"
-                >
-                  <span
-                    className={cn(
-                      'flex shrink-0 items-center',
-                      isGithubPlaceholder(frame.html) ? 'text-ink-faint' : 'text-ink',
-                    )}
-                  >
-                    <GithubIcon width={11} height={11} />
-                  </span>
-                </Tooltip>
-              )}
-              {isLive && <LiveFrameBadge frame={frame} />}
-              {/* the name and its status dot, then what an agent is doing with the frame */}
-              <FrameStatusDot frame={frame} drafting={drafting} />
-              <span
-                data-frame-name=""
-                className={cn('min-w-0 overflow-hidden text-ellipsis', labelAgent && LABELLED_NAME)}
-              >
-                {frame.name}
-              </span>
-              <FrameRunLabel frameId={frame.id} />
-              <FrameNoteCounts frameId={frame.id} />
-              {/* the status tag, lint and checks wait for a pointer, so the
-                  canvas reads as names. A selected frame shows its name alone
-                  (they are in the Inspector), one under review its counts */}
-              {!selected && tool !== 'mark' && (
-                <span
-                  data-frame-badges=""
-                  /* on a narrow frame the tags give way before the name */
-                  className="hidden min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex"
-                >
-                  <FrameApprovalBadge frame={frame} />
-                  <FrameLintBadge frame={frame} />
-                  <FrameChecksBadge frame={frame} />
-                </span>
-              )}
-              {/* everybody else who holds the frame, but the agent its label already names */}
-              {namedHolders.length > 0 && (
-                <span data-frame-holders="" className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
-                  {namedHolders.map((h) => (
-                    <Fragment key={h.key}>
-                      <Tag tone={h.who} className={HOLDER_TAG}>
-                        {h.name}
-                      </Tag>
-                      <RowMark who={h.who} role="img" aria-label={h.name} title={h.name} className={HOLDER_MARK} />
-                    </Fragment>
-                  ))}
-                </span>
-              )}
-            </div>
+            />
           )}
 
           {dropTarget &&
@@ -2272,7 +2212,7 @@ export const FrameView = memo(function FrameView({
                   dragging
                     ? 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(12px/var(--zoom,1))_calc(32px/var(--zoom,1))_rgb(0_0_0/0.12)]'
                     : 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge)]',
-                  selected ? '[--frame-edge:transparent]' : '[--frame-edge:var(--line)]',
+                  selected || waiting ? '[--frame-edge:transparent]' : '[--frame-edge:var(--line)]',
                 ),
               editing && 'cursor-text',
             )}
@@ -2430,9 +2370,19 @@ export const FrameView = memo(function FrameView({
             className="pointer-events-none absolute inset-0"
             style={{ zIndex: selected ? SELECTION_CHROME_Z : undefined }}
           >
+            {/* found in the code and not drawn yet: a dashed edge, until one of the lines below takes its place */}
+            {waiting && !selected && !heldElsewhere && !flash && (
+              <DashedLine
+                data-frame-waiting=""
+                stroke="var(--edge)"
+                dash={[3, 2]}
+                radius={3}
+                className={cn(lineOnHover && 'group-hover:hidden')}
+              />
+            )}
             {/* under the pointer, a frame that can be picked has the line alone;
               over one of its elements, that element has it */}
-            {!selected && !hover && !seeThrough && !frame.locked && tool !== 'hand' && tool !== 'zoom' && (
+            {lineOnHover && (
               <div
                 data-frame-hover=""
                 className="trace-line pointer-events-none absolute inset-0 hidden rounded-frame group-hover:block"

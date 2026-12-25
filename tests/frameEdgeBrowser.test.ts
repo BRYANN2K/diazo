@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import sharp from 'sharp'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
-import type { Canvas, Frame } from '../shared/types'
+import { fixtureUrl, nextFrames, pagePerTest } from './browser'
+import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { screenPixels } from './screenPixels'
+import type { Canvas, Frame, Presence } from '../shared/types'
 
 /* the part of the rulers fixture's harness used here (rulersBrowser.test.ts
    declares the whole of it on Window) */
@@ -175,4 +177,118 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
           )
     expect(brightness, `what paints there: ${painted}`).toBe(255)
   })
+})
+
+/** A frame found in the code and not drawn yet, beside one like any other. */
+const WAITS = {
+  ...canvasFrame({ id: 'waits', name: 'Waits', x: 0, y: 0, width: 400, height: 300 }),
+  html: '<!doctype html><html><head><meta name="doop-github-screen"><meta name="doop-github-placeholder"></head><body style="background:#fff"></body></html>',
+}
+const ANY = {
+  ...canvasFrame({ id: 'any', name: 'Any', x: 450, y: 0, width: 400, height: 300 }),
+  html: '<!doctype html><html><body style="background:#fff"></body></html>',
+}
+const holder = (activeFrameId: string): Presence => ({
+  clientId: 'ines',
+  userId: 'ines',
+  name: 'Inès',
+  kind: 'user',
+  color: '#123456',
+  activeFrameId,
+})
+
+describe.skipIf(!findBrowserPath())('the edge of a frame that waits to be drawn', { timeout: 60_000 }, () => {
+  const pages = pagePerTest()
+
+  for (const [theme, edge] of [
+    ['light', '#c9c9cf'],
+    ['dark', '#4a4a51'],
+  ] as const) {
+    it(`is one dashed pixel, and gives its place to the line of any frame, in ${theme}`, async () => {
+      const page = await pages.open()
+      await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
+      await prepareCanvasPage(page)
+      await page.evaluateOnNewDocument((theme) => localStorage.setItem('doop-theme', theme), theme)
+      await showCanvasPage(page, [WAITS, ANY])
+      await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), theme === 'dark')
+      const set = async (state: object) => {
+        await page.evaluate((state) => window.canvasPageHarness.set(state), state)
+        await nextFrames(page)
+      }
+      /* a small frame shows a picture and has no iframe; the two stand side by side */
+      const at = (id: string) =>
+        page.$$eval(
+          '[data-frame-surface]',
+          (all, second) => {
+            const boxes = all.map((el) => el.getBoundingClientRect()).sort((a, b) => a.x - b.x)
+            const { x, y } = boxes[second ? 1 : 0]!
+            return { x, y }
+          },
+          id === 'any',
+        )
+      /** The four rows of pixels over the top of a frame, from the outside in, clear of its corners. */
+      const over = async (id: string) => {
+        const { x, y } = await at(id)
+        return screenPixels(page, { x: Math.round(x) + 20, y: Math.round(y) - 4, width: 60, height: 4 })
+      }
+      const light = (colour: string) => parseInt(colour.slice(1, 3), 16)
+      /** What each row holds: nothing, a line from end to end, or a dashed one. Between two whole
+       *  zooms every line of the canvas is a little soft, so a shade is not compared to the unit. */
+      const kinds = (rows: string[][]) =>
+        rows.map((row) => {
+          const [low, high] = [Math.min(...row.map(light)), Math.max(...row.map(light))]
+          if (high - low > 30) return 'dashed'
+          return Math.max(Math.abs(high - ground), Math.abs(low - ground)) > 4 ? 'line' : 'nothing'
+        })
+      const ground = theme === 'light' ? 0xf5 : 0x11
+
+      for (const zoom of [0.3, 1, 2.37]) {
+        await set({ viewport: { x: 60, y: 250, zoom }, selectedIds: [], presences: {} })
+        /* a place with no frame, at the three zooms */
+        await page.mouse.move(1060, 600)
+        await page.mouse.move(1065, 605)
+        /* the layout zoom follows 250ms after the camera stops */
+        await new Promise((r) => setTimeout(r, 450))
+        const rest = await over('waits')
+        expect(kinds(rest), `at ${zoom}`).toEqual(['nothing', 'nothing', 'nothing', 'dashed'])
+        const dashes = rest[3]!.map(light)
+        const strongest = theme === 'light' ? Math.min(...dashes) : Math.max(...dashes)
+        expect(Math.abs(strongest - light(edge)), `at ${zoom}`).toBeLessThan(14)
+        /* a dash and its gap are five pixels, so there are twelve in sixty, whatever the zoom */
+        const on = dashes.map((one) => Math.abs(one - ground) > Math.abs(light(edge) - ground) * 0.7)
+        const starts = on.filter((one, i) => one && !on[i - 1]).length
+        expect(starts, `at ${zoom}`).toBeGreaterThanOrEqual(12)
+        expect(starts, `at ${zoom}`).toBeLessThanOrEqual(13)
+        if (zoom === 1) {
+          expect(new Set(rest[3])).toEqual(new Set([edge, rest[0]![0]]))
+          expect(on.map((one) => (one ? '-' : ' ')).join('')).toContain('---  ---  ---')
+        }
+
+        /** In this state the frame that waits has the line of any frame, in its place, and no dash.
+         *  On whole pixels that is one row: its own edge does not stay under the line. */
+        const likeAny = async (what: string, state: (id: string) => Promise<void>) => {
+          await state('any')
+          await expect.poll(async () => kinds(await over('any')), { message: `${what} at ${zoom}` }).toContain('line')
+          const place = kinds(await over('any')).indexOf('line')
+          await state('waits')
+          await expect
+            .poll(async () => kinds(await over('waits')).indexOf('line'), { message: `${what} at ${zoom}` })
+            .toBe(place)
+          const shown = kinds(await over('waits'))
+          expect(shown, `${what} at ${zoom}`).not.toContain('dashed')
+          if (zoom === 1) expect(shown.filter((kind) => kind === 'line')).toHaveLength(1)
+        }
+        await likeAny('picked', (id) => set({ selectedIds: [id] }))
+        await set({ selectedIds: [] })
+        await likeAny('held', (id) => set({ presences: { ines: holder(id) } }))
+        await set({ presences: {} })
+        /* a machine with no mouse, like the ones of CI, turns hover styles off */
+        if (await page.evaluate(() => matchMedia('(hover: hover)').matches))
+          await likeAny('under the pointer', async (id) => {
+            const box = await at(id)
+            await page.mouse.move(box.x + 50, box.y + 50, { steps: 3 })
+          })
+      }
+    })
+  }
 })

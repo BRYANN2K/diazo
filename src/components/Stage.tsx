@@ -1192,6 +1192,8 @@ export function Stage({
             )}
             /* what is drawn over the frames is black or white by the page's colour */
             data-backdrop={paper.tone}
+            /* a page with a colour of its own: the title lines are black or white too */
+            data-page-colour={paper.background ? '' : undefined}
             style={{ ...bounds, ...paperStyle(paper) }}
             onPointerDownCapture={(e) => {
               marking.onPointerDown(e)

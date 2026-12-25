@@ -20,7 +20,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | next  |
 | [DIA-89]  | What is picked has a thin line and four squares.                    | now   |
 | [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | now   |
-| [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | next  |
+| [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | now   |
 | [DIA-92]  | The name of the canvas and its layers share one column at the left. | next  |
 | [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | next  |
 | [DIA-94]  | Ask is in that column and never covers the canvas.                  | next  |
