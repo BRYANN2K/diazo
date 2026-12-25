@@ -162,7 +162,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
     return (
       <DashLayout className={railLayout}>
         <AppRail active={null} />
-        <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <DashMain className="overflow-y-auto">
           <PageState
             title={t('workspace.notFound')}
             description={t('workspace.notFoundBody')}
@@ -182,7 +182,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
       {/* the app rail, lit on Home: the workspace's panes are the page's own tabs */}
       <AppRail active={`ws:${workspaceId}`} workspaces={spaces} />
 
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={ws?.name ?? '…'}
           meta={

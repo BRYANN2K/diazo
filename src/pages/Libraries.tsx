@@ -41,7 +41,7 @@ export function Libraries() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="libraries" />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('rail.libraries')}
           actions={

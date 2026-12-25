@@ -359,9 +359,11 @@ describe.skipIf(!findBrowserPath())('the marks of what is picked', () => {
       const rest = await fillOf('[data-guide] > div')
       expect(rest.ink).toBe(ink)
       expect(rest.opacity).toBeCloseTo(0.6, 1)
+      /* a machine with no mouse, like the ones of CI, turns hover styles off */
+      const mouse = await page.evaluate(() => matchMedia('(hover: hover)').matches)
       const guide = await page.$eval('[data-guide]', (el) => el.getBoundingClientRect().toJSON() as DOMRect)
       await page.mouse.move(guide.left + guide.width / 2, 700, { steps: 3 })
-      await expect.poll(() => fillOf('[data-guide] > div')).toEqual({ ink, opacity: 1 })
+      await expect.poll(() => fillOf('[data-guide] > div')).toEqual({ ink, opacity: mouse ? 1 : rest.opacity })
     })
 
     it(`draws the frame a shape will land in, in ${ink}`, async () => {
