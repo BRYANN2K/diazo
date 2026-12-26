@@ -18,6 +18,7 @@ import { Disclosure } from './ui/collapsible'
 import { Dot } from './ui/dot'
 import { CheckIcon } from './ui/icons'
 import { Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
+import { Segmented, SegmentedItem } from './ui/segmented'
 import { cn } from '@/lib/utils'
 import { isDesktopShell } from '../lib/shell'
 
@@ -502,12 +503,12 @@ function AgentSteps({
               key={step.title}
               className={cn('grid grid-cols-[28px_1fr] gap-3.5', i > 0 && 'mt-3.5 border-t border-line-soft pt-3.5')}
             >
-              <span className="mt-px grid size-[26px] place-items-center rounded-full bg-well font-mono text-caption font-medium text-ink-2">
+              <span className="mt-px grid size-[26px] place-items-center rounded-row bg-well text-caption font-medium text-ink-2">
                 {i + 1}
               </span>
               <div>
                 <h4 className="text-copy font-medium text-ink">{step.title}</h4>
-                <p className="mt-0.5 text-copy text-ink-2 [&_code]:rounded-tag [&_code]:bg-well [&_code]:px-1 [&_code]:font-mono [&_code]:text-caption [&_code]:text-ink">
+                <p className="mt-0.5 text-copy text-ink-2 [&_code]:rounded-tag [&_code]:bg-well [&_code]:px-1 [&_code]:font-label [&_code]:text-caption [&_code]:text-ink">
                   {step.body}
                 </p>
                 {step.code && <CodeBlock text={step.code} className="mt-2.5" />}
@@ -518,7 +519,7 @@ function AgentSteps({
         </ol>
 
         {agent === 'claude' && claudeConnection === 'web' && claudeConnectorInstallUrl(mcpUrl) && (
-          <Disclosure label={t('connect.connectionHelp')} className="mt-4 text-label leading-relaxed text-ink-soft">
+          <Disclosure label={t('connect.connectionHelp')} className="mt-4 text-label text-ink-soft">
             <p>
               {t('connect.helpBefore')}
               {/* Claude's own menu path */}
@@ -550,7 +551,7 @@ function AgentSteps({
 const body = 'min-h-0 flex-1 overflow-y-auto p-5'
 const footer = 'mt-0 shrink-0 items-center border-t border-line-soft px-5 py-4'
 
-/** The pressed-button pair that picks how an agent connects (Claude's app
+/** The switch that picks how an agent connects (Claude's app
  *  or online; a generic client's browser sign-in or agent key). */
 function MethodSwitch<T extends string>({
   label,
@@ -564,19 +565,13 @@ function MethodSwitch<T extends string>({
   options: { id: T; label: string }[]
 }) {
   return (
-    <div className="mt-5 flex gap-2" role="group" aria-label={label}>
+    <Segmented className="mt-5 w-fit" aria-label={label} value={value} onValueChange={(next) => onChange(next as T)}>
       {options.map((option) => (
-        <Button
-          key={option.id}
-          size="sm"
-          variant={value === option.id ? 'solid' : 'ghost'}
-          aria-pressed={value === option.id}
-          onClick={() => onChange(option.id)}
-        >
+        <SegmentedItem key={option.id} value={option.id}>
           {option.label}
-        </Button>
+        </SegmentedItem>
       ))}
-    </div>
+    </Segmented>
   )
 }
 
@@ -591,13 +586,13 @@ export function AgentArrival({ name }: { name?: string }) {
     [presences],
   )
   return arrived ? (
-    <span className="mr-auto inline-flex items-center gap-[7px] text-body text-success-ink">
+    <span className="mr-auto inline-flex items-center gap-[7px] text-body text-ink">
       <CheckIcon size={14} />
       {t('connect.arrived', { name: arrived.name })}
     </span>
   ) : (
     <span className="mr-auto inline-flex items-center gap-[7px] text-body text-ink-faint">
-      <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-brand" />{' '}
+      <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-ink" />{' '}
       {t('connect.listening', { name: name ?? t('connect.yourAgent') })}
     </span>
   )

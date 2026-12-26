@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import type { Frame } from '../../shared/types'
 import { frameDesignPoint, frameWorldPoint } from '../../shared/frameRotation'
 import { clientToWorld, frameAtPoint } from '../lib/commentMove'
+import { backdropTone } from '../lib/backdrop'
+import { isCanvasElement } from '../lib/drawing'
 import { canInsertInto, type InsertTarget } from '../lib/findInsert'
 import { insertDropTarget, type LayoutDrop } from '../lib/frameBridge'
 import { useStore } from '../lib/store'
@@ -147,13 +149,17 @@ export function useFindDrag() {
           <div className="pointer-events-none absolute inset-0 z-40" style={{ left: origin.x, top: origin.y }}>
             <div
               data-find-drop-frame={hover.frame.id}
-              className="absolute bg-brand/5 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--brand)]"
+              className="trace-line absolute [--trace-width:2px]"
               style={{ left: 0, top: 0, width: hover.frame.width, height: hover.frame.height }}
             />
             {hover.drop && (
               <div
                 data-find-drop-line
-                className="absolute bg-brand"
+                data-backdrop={backdropTone(hover.drop.backdrop, {
+                  seeThrough: isCanvasElement(hover.frame.html),
+                  frame: hover.frame,
+                })}
+                className="absolute bg-trace"
                 style={{
                   left: hover.drop.line.x,
                   top: hover.drop.line.y,
@@ -168,7 +174,7 @@ export function useFindDrag() {
       {ghost &&
         createPortal(
           <div
-            className="pointer-events-none fixed z-50 rounded-tag bg-surface px-1.5 py-0.5 font-mono text-caption text-ink shadow-pop"
+            className="pointer-events-none fixed z-50 rounded-tag bg-surface px-1.5 py-0.5 text-caption text-ink shadow-pop"
             style={{ left: ghost.x + 12, top: ghost.y + 12 }}
           >
             {ghost.label}

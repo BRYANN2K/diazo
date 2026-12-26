@@ -415,7 +415,6 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
             <ModalTitle>{creating ? t('panels.memoryNewRule') : t('panels.memoryEditRule')}</ModalTitle>
             <div className="mt-3 flex flex-col gap-3">
               <Field
-                labelVariant="form"
                 label={t('panels.memoryName')}
                 hint={`${t('panels.memoryId')} ${creating ? slugify(titleDraft) || '…' : (doc?.name ?? '')}`}
               >
@@ -430,10 +429,10 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
                   onChange={(e) => setTitleDraft(e.target.value)}
                 />
               </Field>
-              <Field labelVariant="form" label={t('panels.memoryRule')}>
+              <Field label={t('panels.memoryRule')}>
                 <Textarea
                   variant="well"
-                  className="min-h-[38dvh] resize-y px-3.5 py-3 font-mono leading-[1.65] md:text-label md:leading-[1.65]"
+                  className="min-h-[38dvh] resize-y px-3.5 py-3 md:text-label"
                   aria-label={t('panels.memoryRule')}
                   autoFocus={!creating}
                   placeholder={t('panels.memoryRulePlaceholder')}

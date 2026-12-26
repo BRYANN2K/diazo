@@ -65,10 +65,9 @@ export function RunQuestion({
       {onAnswer && !hideField && (
         <div className="flex min-w-0 items-center gap-1.5">
           <Input
-            variant="bare"
-            inputSize="auto"
+            inputSize="sm"
             data-run-answer=""
-            className="h-7 min-w-0 flex-1 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus"
+            className="h-7 min-w-0 flex-1"
             aria-label={t('panels.runAnswerLabel')}
             placeholder={t('panels.runAnswerPlaceholder')}
             value={draft}

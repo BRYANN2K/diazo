@@ -55,7 +55,7 @@ export function FindTextList({
             >
               <span className="min-w-0 flex-1 truncate text-body text-ink-2">
                 {hit.match.before}
-                <mark className="rounded-tag bg-signal-wash font-medium text-ink">{hit.match.text}</mark>
+                <mark className="rounded-tag bg-fill-2 font-medium text-ink">{hit.match.text}</mark>
                 {hit.match.after}
               </span>
               {locked && (

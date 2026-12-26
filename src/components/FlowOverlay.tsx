@@ -99,7 +99,7 @@ export function FlowOverlay() {
     <svg
       /* pointer events pass through: this is a read-only overlay above the
          frames (z-6) that must never intercept a drag or a right-click */
-      className="pointer-events-none absolute z-[6] overflow-visible text-accent-ink"
+      className="pointer-events-none absolute z-[6] overflow-visible text-overlay"
       style={{ left: minX, top: minY, width: w, height: h }}
       viewBox={`${minX} ${minY} ${w} ${h}`}
     >
@@ -116,7 +116,7 @@ export function FlowOverlay() {
             width={c.box.w}
             height={c.box.h}
             rx={4}
-            className="fill-brand/[0.08] stroke-current [stroke-dasharray:4_3] [stroke-width:1.5]"
+            className="fill-overlay/[0.08] stroke-current [stroke-dasharray:4_3] [stroke-width:1.5]"
           />
           <path
             d={c.path}
@@ -127,7 +127,7 @@ export function FlowOverlay() {
             <text
               x={c.mx}
               y={c.my}
-              className="fill-current text-[13px] font-semibold [paint-order:stroke] [stroke-width:4] stroke-surface"
+              className="fill-current text-body font-medium [paint-order:stroke] [stroke-width:4] stroke-surface"
               textAnchor="middle"
             >
               {c.count}×

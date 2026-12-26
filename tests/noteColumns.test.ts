@@ -157,7 +157,7 @@ describe('layoutNotes', () => {
       const down = { from: top - NOTE_RISE, to: top - NOTE_RISE + NOTE_HEIGHT }
       expect(columns[0]!.x).toBeCloseTo(frameSpan(frame, down)!.from)
       /* the box starts at -136 */
-      expect(columns[0]!.x).toBeCloseTo(50.4, 0)
+      expect(columns[0]!.x).toBeCloseTo(53.4, 0)
     })
 
     it('covers the box it takes at a quarter turn', () => {

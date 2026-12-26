@@ -199,7 +199,7 @@ export function ComponentsPanel() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3" data-slot="components-panel">
       <SearchField
-        className="flex-none max-md:h-10"
+        className="flex-none max-md:h-10 max-md:rounded-control"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder={t('components.search')}
@@ -223,7 +223,7 @@ export function ComponentsPanel() {
           >
             <ComponentThumb def={def} canvasId={canvasId} />
             <span className="flex min-w-0 items-center gap-1.5 pl-1.5 text-body text-ink">
-              <ComponentIcon size="rail" className="flex-none text-signal" />
+              <ComponentIcon size="rail" className="flex-none text-ink" />
               {renaming === def.id ? (
                 <ComponentNameInput def={def} onDone={() => setRenaming(null)} />
               ) : (
@@ -321,7 +321,12 @@ export function ComponentsPanel() {
       />
       {canEdit && (
         <div className="flex flex-none flex-col gap-1.5 border-t border-line-soft pt-3">
-          <Button size="sm" className="max-md:h-10" disabled={asking === 'candidates'} onClick={() => void scan()}>
+          <Button
+            size="sm"
+            className="max-md:h-10 max-md:rounded-control"
+            disabled={asking === 'candidates'}
+            onClick={() => void scan()}
+          >
             <SearchIcon size="rail" /> {t('components.findRepeated')}
           </Button>
           {failed.candidates && <FailureLine className="px-1.5 py-1">{t('components.scanFailed')}</FailureLine>}
@@ -345,7 +350,12 @@ export function ComponentsPanel() {
               </Button>
             </div>
           ))}
-          <Button size="sm" className="max-md:h-10" disabled={asking === 'libraries'} onClick={() => void browse()}>
+          <Button
+            size="sm"
+            className="max-md:h-10 max-md:rounded-control"
+            disabled={asking === 'libraries'}
+            onClick={() => void browse()}
+          >
             <PlusIcon size="rail" /> {t('components.importFromCanvas')}
           </Button>
           {failed.libraries && <FailureLine className="px-1.5 py-1">{t('components.librariesFailed')}</FailureLine>}
@@ -373,7 +383,7 @@ export function ComponentsPanel() {
                       )
                   }}
                 >
-                  <ComponentIcon size="rail" className="flex-none text-signal" />
+                  <ComponentIcon size="rail" className="flex-none text-ink" />
                   <span className="truncate">{entry.name}</span>
                 </Pressable>
               ))}

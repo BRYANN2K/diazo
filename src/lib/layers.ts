@@ -120,7 +120,7 @@ export function findLayer(nodes: LayerNode[], selector: string): LayerNode | nul
 }
 
 /** The name a node shows for itself: "aside.rail", "#nav", or its text. */
-export function layerName(node: LayerNode): string {
+export function layerName(node: Pick<LayerNode, 'tag' | 'label' | 'detail'>): string {
   return node.detail ? `${node.tag}${node.detail}` : node.label
 }
 
@@ -148,12 +148,19 @@ function detailOf(el: Element): string {
 }
 
 function toNode(el: Element): LayerNode {
-  const node = defaultNode(el)
-  const name = el.getAttribute(NAME_ATTR)?.trim()
-  return name ? { ...node, label: name, detail: '' } : node
+  const layer = describeLayer(el)
+  /* an svg and an image are leaves, whatever is inside them */
+  return { ...layer, children: layer.kind === 'svg' || layer.kind === 'image' ? [] : layerChildren(el) }
 }
 
-function defaultNode(el: Element): LayerNode {
+/** A layer without what is inside it. */
+function describeLayer(el: Element): Omit<LayerNode, 'children'> {
+  const layer = defaultLayer(el)
+  const name = el.getAttribute(NAME_ATTR)?.trim()
+  return name ? { ...layer, label: name, detail: '' } : layer
+}
+
+function defaultLayer(el: Element): Omit<LayerNode, 'children'> {
   const tag = el.tagName.toLowerCase()
   const drawingName = el.hasAttribute('data-doop-drawing') ? el.getAttribute('data-name') : null
   const base = {
@@ -168,24 +175,22 @@ function defaultNode(el: Element): LayerNode {
         ? { component: 'instance' as const, componentId: el.getAttribute(INSTANCE_ATTR) ?? '' }
         : {}),
   }
-  if (el.namespaceURI === 'http://www.w3.org/2000/svg')
-    return { ...base, label: drawingName ?? 'svg', kind: 'svg', children: [] }
-  if (IMAGE_TAGS.has(el.tagName)) return { ...base, label: drawingName ?? tag, kind: 'image', children: [] }
-  const children = layerChildren(el)
+  if (el.namespaceURI === 'http://www.w3.org/2000/svg') return { ...base, label: drawingName ?? 'svg', kind: 'svg' }
+  if (IMAGE_TAGS.has(el.tagName)) return { ...base, label: drawingName ?? tag, kind: 'image' }
   const text = ownText(el)
-  if (children.length === 0 && text) {
-    return { ...base, label: text.length > 60 ? text.slice(0, 57) + '…' : text, detail: '', kind: 'text', children }
-  }
-  return { ...base, label: drawingName ?? tag, kind: 'box', children }
+  if (text && !layerElements(el).length)
+    return { ...base, label: text.length > 60 ? text.slice(0, 57) + '…' : text, detail: '', kind: 'text' }
+  return { ...base, label: drawingName ?? tag, kind: 'box' }
+}
+
+/** The children that are layers: an imported file's gradients and clips ride
+ *  in a hidden defs host. */
+function layerElements(el: Element): Element[] {
+  return [...el.children].filter((child) => !HIDDEN_TAGS.has(child.tagName) && !child.hasAttribute('data-doop-defs'))
 }
 
 function layerChildren(el: Element): LayerNode[] {
-  const out: LayerNode[] = []
-  for (const child of el.children) {
-    /* an imported file's gradients and clips ride in a hidden defs host */
-    if (!HIDDEN_TAGS.has(child.tagName) && !child.hasAttribute('data-doop-defs')) out.push(toNode(child))
-  }
-  return out
+  return layerElements(el).map(toNode)
 }
 
 /** The frame's layer tree: the body's children, in document order. */
@@ -193,6 +198,17 @@ export function buildLayerTree(html: string): LayerNode[] {
   if (!html) return []
   const doc = new DOMParser().parseFromString(html, 'text/html')
   return layerChildren(doc.body)
+}
+
+/* the document last read: the pointer asks for one name after another in the same frame */
+let lastRead: { html: string; doc: Document } | null = null
+
+/** The one layer a selector names, without what is inside it: a tree is a lot
+ *  to build for the name of what is under the pointer. */
+export function layerAt(html: string, selector: string): Omit<LayerNode, 'children'> | null {
+  if (lastRead?.html !== html) lastRead = { html, doc: parse(html) }
+  const el = find(lastRead.doc, selector)
+  return el && describeLayer(el)
 }
 
 /** Keep the nodes whose label or detail matches `query`, plus their ancestors. */

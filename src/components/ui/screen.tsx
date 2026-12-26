@@ -27,12 +27,11 @@ function AuthScreen({
   return (
     <div
       data-slot="auth-screen"
-      className={cn('relative isolate flex h-dvh min-h-dvh flex-col overflow-y-auto bg-ground', className)}
+      className={cn('relative isolate flex h-dvh min-h-dvh flex-col overflow-y-auto bg-paper', className)}
       {...props}
     >
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
         <AsciiJellyfish count={6} seed={5} size={118} violet={0.18} className="absolute inset-0" />
-        <div className="absolute inset-0 [background:radial-gradient(560px_460px_at_50%_50%,color-mix(in_srgb,var(--ground)_62%,transparent),transparent_72%)]" />
       </div>
       <div className="flex flex-none items-start justify-between gap-3 px-5 pt-5 sm:px-7 sm:pt-6">
         <Wordmark size="sm" className="text-ink" />
@@ -70,7 +69,7 @@ function AuthCard({
     <Element
       data-slot="auth-card"
       className={cn(
-        'glass flex w-[min(400px,100%)] flex-col gap-3.5 rounded-[24px] px-6 pb-6 pt-7 animate-enter sm:px-8 sm:pb-7 sm:pt-[34px]',
+        'glass shadow-panel flex w-[min(400px,100%)] flex-col gap-3.5 rounded-[24px] px-6 pb-6 pt-7 animate-enter sm:px-8 sm:pb-7 sm:pt-[34px]',
         align === 'center' && 'text-center',
         className,
       )}
@@ -79,7 +78,7 @@ function AuthCard({
       <JellyGlyph
         size={44}
         className={cn(
-          'mb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_30%,transparent),0_0_30px_-6px_color-mix(in_srgb,var(--life)_35%,transparent)]',
+          'mb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_30%,transparent)]',
           align === 'center' && 'self-center',
         )}
       />

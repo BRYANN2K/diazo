@@ -340,8 +340,7 @@ export type AppIconBrand =
   | 'svg'
 
 /* the tile's light: a hairline edge, a highlight along the top, a soft drop */
-const APP_TILE_SHADOW =
-  'inset 0 0 0 0.5px rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(0,0,0,.12), 0 4px 10px -4px rgba(0,0,0,.22)'
+const APP_TILE_SHADOW = 'inset 0 0 0 0.5px rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.28)'
 
 /** A tile's fill and what it carries: a `glyph` drawn on the 24 grid at 56%
  *  of the side, or `art` that sizes itself (a chrome glyph, a full-bleed mark). */

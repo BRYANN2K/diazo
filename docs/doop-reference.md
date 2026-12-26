@@ -252,11 +252,11 @@ Approved and done count as sign-off. Older data reads as before: `ready_for_dev`
 
 Select a frame and pick a status under **Development → Status** in the inspector, or turn on
 **Mark as approved**; right-click one or more frames and choose **Mark ready for dev** to approve
-them together. The status shows above the screen and in Layers. Hover the toggle row or a badge to
-see who set it and when.
+them together. The status is a shape, above the screen and in Layers. Point at the toggle row or
+at a shape to see who set it and when.
 
 Changing the HTML or frame dimensions moves a signed-off screen to **Ready for review**, marked
-**Needs review**; review it and approve it again. Moving, renaming, hiding, locking, or moving
+**Look again** with a clock; review it and approve it again. Moving, renaming, hiding, locking, or moving
 between pages keeps the status. Copies start as drafts. A sign-off checks the frame revision so a
 concurrent edit cannot accidentally be approved, and waits for live design streams to finish.
 

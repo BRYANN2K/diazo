@@ -58,7 +58,7 @@ export function PrototypePage({ canvasId }: { canvasId: string }) {
         }
       />
     )
-  if (canvas?.id !== canvasId) return <div className="fixed inset-0 bg-code" aria-busy />
+  if (canvas?.id !== canvasId) return <div className="fixed inset-0 bg-ground" aria-busy />
 
   const requested = query.get('frame')
   const pageId = query.get('page') ?? canvasPages(canvas)[0]!.id

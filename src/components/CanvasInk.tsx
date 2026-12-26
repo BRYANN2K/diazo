@@ -79,10 +79,6 @@ interface Pending {
 
 /* ink keeps a readable width at every zoom: 3 world px, never under 3 screen px */
 const INK_WIDTH = 'max(3px, calc(3px / var(--zoom, 1)))'
-/* the ink wears its intent's colour and glows a little, so it reads on a pale
-   frame as well as on the ground */
-const inkGlow = (color: MarkColor) =>
-  `drop-shadow(0 0 calc(5px / var(--zoom, 1)) color-mix(in srgb, ${INK_COLOR[color]} 50%, transparent))`
 const HEAD_SIZE = 14
 const MARK_KEYS: Record<string, MarkColor> = { '1': 'red', '2': 'green', '3': 'blue' }
 
@@ -377,7 +373,6 @@ function InkSvg({ color, strokes }: { color: MarkColor; strokes: readonly InkStr
         top: box.y,
         width: Math.max(1, box.width),
         height: Math.max(1, box.height),
-        filter: inkGlow(color),
       }}
       viewBox={`${box.x} ${box.y} ${Math.max(1, box.width)} ${Math.max(1, box.height)}`}
     >
@@ -390,7 +385,7 @@ function InkSvg({ color, strokes }: { color: MarkColor; strokes: readonly InkStr
 const COUNTER_SCALE = 'origin-top-left [transform:scale(calc(1/var(--zoom,1)))]'
 /* an outline, since a badge and a note have a shadow of their own, which a ring would fight */
 const FOCUS_OUTLINE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal focus-visible:outline-solid'
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid'
 
 function InkLayer({
   stage,
@@ -440,7 +435,7 @@ function InkLayer({
       {marks.map((m) => {
         const n = numbers.get(m.id) ?? 0
         return (
-          <div key={`badge-${m.id}`} className={`absolute ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
+          <div key={`badge-${m.id}`} className={`absolute flex ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
             <Pressable
               data-ink-ui=""
               layout="inline"
@@ -448,12 +443,12 @@ function InkLayer({
               aria-label={t('ink.markBadge', { n, intent: t(INTENT_LABEL[m.intent]) })}
               onClick={() => onOpenNote(m.id)}
               className={cn(
-                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-semibold text-white',
+                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-tick text-caption font-medium text-on-review',
                 FOCUS_OUTLINE,
               )}
               style={{
                 backgroundColor: MARK_FILL[m.ink.color],
-                boxShadow: `0 0 0 3px color-mix(in srgb, var(--ground) 80%, transparent), 0 0 18px ${MARK_FILL[m.ink.color]}`,
+                boxShadow: '0 0 0 3px var(--ground)',
                 minWidth: 22,
                 height: 22,
                 padding: '0 6px',
@@ -481,11 +476,11 @@ function InkLayer({
 
 const INTENT_LABEL = { fix: 'ink.intentFix', keep: 'ink.intentKeep', idea: 'ink.intentIdea' } as const
 const INTENT_DOT: Record<MarkIntent, string> = { fix: 'bg-fix', keep: 'bg-keep', idea: 'bg-idea' }
-/* the note being written wears a thin ring in its colour, over the glass's own shadow */
+/* the note being written wears a thin ring in its colour, over its menu's shadow */
 const INTENT_RING: Record<MarkIntent, string> = {
-  fix: 'shadow-[var(--shadow-glass),0_0_0_1.5px_var(--fix)]',
-  keep: 'shadow-[var(--shadow-glass),0_0_0_1.5px_var(--keep)]',
-  idea: 'shadow-[var(--shadow-glass),0_0_0_1.5px_var(--idea)]',
+  fix: 'shadow-[0_0_0_1.5px_var(--fix),var(--drop-menu)]',
+  keep: 'shadow-[0_0_0_1.5px_var(--keep),var(--drop-menu)]',
+  idea: 'shadow-[0_0_0_1.5px_var(--idea),var(--drop-menu)]',
 }
 
 /** A mark's note in review mode: the intent, who and when, the words. */
@@ -507,7 +502,7 @@ function MarkNotePreview({ mark, onOpen }: { mark: MarkComment; onOpen: () => vo
       <span className="flex items-center gap-[7px] text-label">
         <span className={cn('size-1.5 shrink-0 rounded-full', INTENT_DOT[mark.intent])} aria-hidden />
         <span className="font-medium text-ink">{t(INTENT_LABEL[mark.intent])}</span>
-        <span className="ml-auto truncate font-mono text-caption text-ink-3" title={meta}>
+        <span className="ml-auto truncate text-caption text-ink-3" title={meta}>
           <span className="sr-only">{meta}</span>
           <span data-mark-note-meta="" aria-hidden>
             {mark.from.trim().split(/\s+/)[0]} · {timeShort(mark.at)}
@@ -589,7 +584,7 @@ function MarkNote({
     >
       <div className="flex items-center gap-2 text-label font-medium text-ink">
         <span
-          className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-semibold text-white"
+          className="inline-flex h-5 min-w-5 items-center justify-center rounded-tick px-1.5 text-caption font-medium text-on-review"
           style={{ backgroundColor: MARK_FILL[mark.ink.color] }}
         >
           {n}

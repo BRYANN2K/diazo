@@ -17,6 +17,7 @@ import { posthog } from '../lib/posthog'
 import { useStore } from '../lib/store'
 import { CodeBlock } from './ui/code-block'
 import { Button } from './ui/button'
+import { Field } from './ui/field'
 import { Input } from './ui/input'
 import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { Dot } from './ui/dot'
@@ -176,14 +177,13 @@ const EFFORT_LABELS: Record<ReasoningEffort, { name: PlainMessageKey; blurb: Pla
   xhigh: { name: 'models.effortXhigh', blurb: 'models.effortXhighBlurb' },
 }
 
-const maSteps = 'mb-3 ml-[18px] mt-[10px] text-copy text-ink-2 [&_code]:font-mono [&_code]:text-label'
+const maSteps = 'mb-3 ml-[18px] mt-[10px] text-copy text-ink-2'
 const maWaiting = 'mt-[10px] flex items-center gap-[9px] text-body text-ink-soft'
 const maActions = 'mt-3 flex items-center gap-[10px] max-md:flex-col max-md:items-stretch'
 /* the "or paste the redirect instead" style link under a flow */
 const maToggle = 'mt-4 block px-0 py-0 text-left text-body font-normal text-ink-faint hover:bg-transparent'
-/* the paste-your-redirect field: ink-bordered so it reads as the live step */
-const maInput =
-  'rounded-control border-ink px-3 py-[10px] font-mono text-label focus:ring-0 aria-invalid:border-danger md:text-label'
+/* a key and a pasted address are code */
+const maInput = 'font-label'
 /* buttons in the responsive action rows centre their label once stacked */
 const rowBtn = 'max-md:justify-center'
 
@@ -450,23 +450,22 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     <>
       <p className="text-copy">{t('models.keyStoredNote')}</p>
       <div className="mt-[10px] flex gap-2 max-md:flex-col">
-        <Input
-          className={cn(maInput, 'flex-1')}
-          value={apiKey}
-          onChange={(e) => typeKey(e.target.value)}
-          aria-invalid={!!errorFor(kind)}
-          aria-describedby={errorFor(kind) ? `${kind}-key-error` : undefined}
-          placeholder={placeholder}
-          type="password"
-          aria-label={t('models.apiKeyAria')}
-          autoFocus
-          spellCheck={false}
-        />
+        <Field className="flex-1" error={errorFor(kind)}>
+          <Input
+            className={maInput}
+            value={apiKey}
+            onChange={(e) => typeKey(e.target.value)}
+            placeholder={placeholder}
+            type="password"
+            aria-label={t('models.apiKeyAria')}
+            autoFocus
+            spellCheck={false}
+          />
+        </Field>
         <Button variant="primary" className={rowBtn} onClick={() => void saveKey()} disabled={busy || !apiKey.trim()}>
           {busy ? t('models.saving') : t('models.saveKey')}
         </Button>
       </div>
-      <FieldError id={`${kind}-key-error`}>{errorFor(kind)}</FieldError>
     </>
   )
 
@@ -541,19 +540,18 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
             <Modal size="sm" onClose={() => setShowKey(false)}>
               <ModalTitle>{t('models.replaceKeyTitle', { name: cfg.title })}</ModalTitle>
               <ModalLede>{t('models.keyStoredNote')}</ModalLede>
-              <Input
-                className={cn(maInput, 'mt-5 w-full')}
-                value={apiKey}
-                onChange={(e) => typeKey(e.target.value)}
-                placeholder={cfg.placeholder}
-                type="password"
-                aria-label={t('models.apiKeyAria')}
-                aria-invalid={!!errorFor(cfg.kind)}
-                aria-describedby={errorFor(cfg.kind) ? `${cfg.kind}-replace-error` : undefined}
-                autoFocus
-                spellCheck={false}
-              />
-              <FieldError id={`${cfg.kind}-replace-error`}>{errorFor(cfg.kind)}</FieldError>
+              <Field className="mt-5" error={errorFor(cfg.kind)}>
+                <Input
+                  className={maInput}
+                  value={apiKey}
+                  onChange={(e) => typeKey(e.target.value)}
+                  placeholder={cfg.placeholder}
+                  type="password"
+                  aria-label={t('models.apiKeyAria')}
+                  autoFocus
+                  spellCheck={false}
+                />
+              </Field>
               <ModalActions>
                 <Button variant="ghost" onClick={() => setShowKey(false)}>
                   {t('common.cancel')}
@@ -589,7 +587,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       </ol>
       <CodeBlock text={device.userCode} />
       <p className={maWaiting}>
-        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-brand" /> {t('models.waitingApproval')}
+        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-ink" /> {t('models.waitingApproval')}
       </p>
       <div className={maActions}>
         <Button asChild variant="primary" className={rowBtn}>
@@ -607,7 +605,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       {/* Diazo holds the loopback port itself, so approving is the whole job —
           this row flips on its own. */}
       <p className={cn(maWaiting, 'mt-0')}>
-        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-brand" /> {t('models.waitingOtherTab')}
+        <Dot className="animate-[arrival-pulse_1.6s_ease-in-out_infinite] bg-ink" /> {t('models.waitingOtherTab')}
       </p>
       <div className={maActions}>
         <Button asChild variant="ghost" className={rowBtn}>

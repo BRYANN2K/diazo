@@ -3,7 +3,6 @@ import { authClient } from '../lib/auth'
 import { api } from '../lib/api'
 import type { NotificationSettings } from '../../shared/notifications'
 import { AVATAR_ACCEPT, MAX_AVATAR_BYTES, avatarUrl } from '../../shared/avatar'
-import { colorFor } from '../../shared/types'
 import { posthog } from '../lib/posthog'
 import { useT, type PlainMessageKey, type Translate } from '../lib/i18n'
 import { Avatar } from './ui/avatar'
@@ -189,7 +188,7 @@ export function AccountSettings() {
             </>
           }
         >
-          <Avatar name={user?.name ?? ''} image={photo} color={colorFor(user?.id ?? '')} size={48} />
+          <Avatar name={user?.name ?? ''} image={photo} who="you" size={48} />
           <Input
             ref={photoInput}
             type="file"

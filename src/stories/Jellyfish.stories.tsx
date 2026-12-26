@@ -64,7 +64,7 @@ export const Mini: Story = {
           <div className="rounded-card bg-well" style={{ width: px, height: px }}>
             <AsciiJellyfish {...args} />
           </div>
-          <span className="font-mono text-micro text-ink-3">{px}</span>
+          <span className="text-micro text-ink-3">{px}</span>
         </div>
       ))}
     </div>
@@ -81,7 +81,7 @@ export const WorkingGlyph: Story = {
         {([18, 20, 24, 32, 44] as const).map((size) => (
           <div key={size} className="flex flex-col items-center gap-2">
             <JellyGlyph size={size} />
-            <span className="font-mono text-micro text-ink-3">{size}</span>
+            <span className="text-micro text-ink-3">{size}</span>
           </div>
         ))}
       </div>
@@ -89,7 +89,7 @@ export const WorkingGlyph: Story = {
         <JellyGlyph size={32} label="Diazo is working" className="bg-fill shadow-none" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-body font-medium text-ink">Drafting Pricing — Toggle</span>
-          <span className="font-mono text-micro text-ink-3">Diazo · step 3 of 5 · 0:42</span>
+          <span className="text-micro text-ink-3">Diazo · step 3 of 5 · 0:42</span>
         </span>
       </div>
     </div>

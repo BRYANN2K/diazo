@@ -168,14 +168,9 @@ const sendViewport = throttle(
   50,
 )
 
-/** The stage's own paint when the page has a colour: the colour, and a dot
- *  grid that reads on it (the theme's dots are tuned to the theme paper). */
+/** The stage's own paint when the page has a colour. */
 function paperStyle(paper: Paper): CSSProperties {
-  if (!paper.background) return {}
-  return {
-    background: paper.background,
-    ['--dot' as string]: paper.tone === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.09)',
-  }
+  return paper.background ? { background: paper.background } : {}
 }
 
 export function Stage({
@@ -229,7 +224,6 @@ export function Stage({
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
   const worldRef = useRef<HTMLDivElement>(null)
-  const gridRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
@@ -299,7 +293,7 @@ export function Stage({
 
   /* Viewport → DOM without React: no component subscribes to the viewport, so
      pan/zoom never renders anything. A store subscription writes the world
-     transform, the grid layer, the --zoom variable (which counter-scales
+     transform, the pixel grid, the --zoom variable (which counter-scales
      labels/pins/cursors from CSS), and the zoom pill's % directly.
      The variables go on the only two subtrees that read them, the world and
      the label layer: a custom property changed on an element restyles
@@ -309,9 +303,8 @@ export function Stage({
     let zoomVar = ''
     function apply(vp: { x: number; y: number; zoom: number }) {
       const world = worldRef.current
-      const grid = gridRef.current
       const labels = labelLayerRef.current
-      if (!world || !grid || !labels) return
+      if (!world || !labels) return
       world.style.transform = worldTransform(vp, layoutZoomRef.current)
       if (zoomVar !== String(vp.zoom)) {
         zoomVar = String(vp.zoom)
@@ -322,18 +315,6 @@ export function Stage({
       /* the camera's offset, for chrome drawn in screen px (FrameLabelLayer) */
       labels.style.setProperty('--vx', `${vp.x}px`)
       labels.style.setProperty('--vy', `${vp.y}px`)
-      /* the dots keep their density: 24 screen px at 25, 50 and 100 %, and the
-         step doubles as the board shrinks or halves as it grows, so it stays
-         between 17 and 34. A film's camera can pass through zero or below, so
-         the zoom has a floor here */
-      const scale = Math.max(vp.zoom, 0.01)
-      const period = 24 * scale * 2 ** -Math.round(Math.log2(scale))
-      grid.style.backgroundSize = `${period}px ${period}px`
-      /* one period of overhang: the layer slides back by up to a period */
-      grid.style.width = grid.style.height = `calc(100% + ${period}px)`
-      const gx = (((vp.x % period) + period) % period) - period
-      const gy = (((vp.y % period) + period) % period) - period
-      grid.style.transform = `translate(${gx}px, ${gy}px)`
       const pixels = pixelGridRef.current
       if (pixels) {
         const opacity = useStore.getState().viewOptions.pixelGrid ? pixelGridOpacity(vp.zoom) : 0
@@ -1209,6 +1190,10 @@ export function Stage({
                               : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
                           : 'cursor-default',
             )}
+            /* what is drawn over the frames is black or white by the page's colour */
+            data-backdrop={paper.tone}
+            /* a page with a colour of its own: the title lines are black or white too */
+            data-page-colour={paper.background ? '' : undefined}
             style={{ ...bounds, ...paperStyle(paper) }}
             onPointerDownCapture={(e) => {
               marking.onPointerDown(e)
@@ -1231,12 +1216,6 @@ export function Stage({
               bgAt.current = { x: e.clientX, y: e.clientY }
             }}
           >
-            {/* dot grid on its own composited layer: panning is transform-only
-            (zero paint), zooming repaints just this layer's tiny tile */}
-            <div
-              className="pointer-events-none absolute left-0 top-0 origin-top-left will-change-transform [background-image:radial-gradient(circle,var(--dot)_1.2px,transparent_1.2px)]"
-              ref={gridRef}
-            />
             {/* the pixel grid over the bare paper. Each frame draws its own over
                 its document (FrameView's PixelGrid), under its pins, threads and
                 grips, so nothing the canvas puts over the frames is gridded;
@@ -1269,7 +1248,8 @@ export function Stage({
               {drawing.preview}
               {marquee && (
                 <div
-                  className="pointer-events-none absolute bg-brand/10 [box-shadow:inset_0_0_0_calc(1px/var(--zoom,1))_var(--brand)]"
+                  data-marquee=""
+                  className="trace-line pointer-events-none absolute bg-trace/8"
                   style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
                 />
               )}
@@ -1285,12 +1265,12 @@ export function Stage({
         <FollowFrame />
 
         {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
-            glass line under the top line; the tools themselves are in the
+            line of its own under the top line; the tools themselves are in the
             page's bottom bar (EditorBar) */}
         {isDrawingTool(tool) && !uiHidden && (
           <div
             data-drawing-hint
-            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-pill px-4 py-2 text-center text-[13px] text-ink-2"
+            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"
             style={{ top: 'calc(var(--chrome-top, 56px) + 8px)' }}
           >
             <span>
@@ -1306,7 +1286,7 @@ export function Stage({
               <>
                 <button
                   type="button"
-                  className="font-medium text-action-ink disabled:opacity-40"
+                  className="font-medium text-ink underline decoration-edge underline-offset-4 disabled:opacity-40"
                   disabled={!drawing.canFinishPath}
                   onClick={drawing.finish}
                 >
@@ -1374,7 +1354,7 @@ function FrameStack({
     <div className="absolute top-0 left-0 isolate">
       {mounted.map((f) =>
         f.hidden ? (
-          <HiddenFrameView key={f.id} frame={f} stack={rank.get(f.id)} />
+          <HiddenFrameView key={f.id} frame={f} />
         ) : (
           <FrameView
             key={f.id}

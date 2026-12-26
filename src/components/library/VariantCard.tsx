@@ -44,7 +44,7 @@ export function VariantCard({
     <div
       tabIndex={0}
       data-variant-id={item.id}
-      className="flex flex-col overflow-hidden rounded-card bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+      className="flex flex-col overflow-hidden rounded-card bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && e.currentTarget === e.target) {
           e.preventDefault()
@@ -74,7 +74,7 @@ export function VariantCard({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink-2" title={item.id}>
+        <span className="min-w-0 flex-1 truncate text-caption text-ink-2" title={item.id}>
           {item.id}
         </span>
         <IconButton size="sm" aria-label={t('library.copyId')} onClick={() => copyItemId(item.id, onCopied)}>

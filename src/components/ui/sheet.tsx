@@ -2,13 +2,15 @@ import * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 
 import { cn } from '@/lib/utils'
+import { ControlScale } from './control-scale'
 import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
+import { dialogCloseCls } from './modal'
 import { keepOpenForToast } from './toast'
 
 /* A dialog that slides from an edge: the phone's rail drawer, the editor's
-   sheets. Same Abyss material as Modal (glass-strong over a dimmed canvas,
-   22px corners on its open edge, the 30px round close), sliding on the Abyss
+   sheets. Same Abyss material as Modal (opaque over a dimmed canvas,
+   16px corners on its open edge, the same cross), sliding on the Abyss
    curve. */
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -31,7 +33,7 @@ function SheetOverlay({ className, ...props }: React.ComponentProps<typeof Sheet
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[3px] duration-slow ease-abyss data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-200',
+        'fixed inset-0 z-50 bg-[var(--scrim)] duration-slow ease-abyss data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-200',
         className,
       )}
       {...props}
@@ -69,7 +71,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'glass-strong fixed z-50 flex flex-col gap-4 text-body text-ink outline-none duration-slow ease-abyss data-closed:duration-200',
+          'glass-strong shadow-modal fixed z-50 flex flex-col gap-4 text-body text-ink outline-none duration-slow ease-abyss data-closed:duration-200',
           'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
           SHEET_SIDE[side],
           className,
@@ -80,13 +82,9 @@ function SheetContent({
         }}
         {...props}
       >
-        {children}
+        <ControlScale scale="page">{children}</ControlScale>
         {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            aria-label={t('common.close')}
-            className="absolute top-4 right-[18px] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-          >
+          <SheetPrimitive.Close data-slot="sheet-close" aria-label={t('common.close')} className={dialogCloseCls}>
             <XIcon className="size-4" />
           </SheetPrimitive.Close>
         )}
@@ -95,13 +93,13 @@ function SheetContent({
   )
 }
 
-/** The title and its line; the room at the right end is the round ×'s. */
+/** The title and its line; the room at the right end is the ×'s. */
 function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="sheet-header" className={cn('flex flex-col gap-0.5 p-4 pr-14', className)} {...props} />
+  return <div data-slot="sheet-header" className={cn('flex flex-col gap-0.5 p-5 pr-14', className)} {...props} />
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="sheet-footer" className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...props} />
+  return <div data-slot="sheet-footer" className={cn('mt-auto flex flex-col gap-2 p-5', className)} {...props} />
 }
 
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {

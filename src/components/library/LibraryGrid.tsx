@@ -38,7 +38,9 @@ export function LibraryGrid<T>({
     if (nearEnd && hasMore) onEnd()
   }, [nearEnd, hasMore, onEnd])
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" data-testid="library-grid">
+    /* a pixel of room on each side: a cover draws its line outside itself, and
+       this box would cut it */
+    <div ref={scrollRef} className="-m-px min-h-0 flex-1 overflow-y-auto p-px" data-testid="library-grid">
       <div style={{ height: slice.before }} aria-hidden />
       <div
         className="grid gap-4"

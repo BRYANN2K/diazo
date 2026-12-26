@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* the test runtime has no localStorage; the module only needs get and set */
 const store = new Map<string, string>()
@@ -28,15 +29,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('starts dark when nothing is stored, and ignores garbage', () => {
-  expect(theme.getTheme()).toBe('dark')
+it('starts light when nothing is stored, and ignores garbage', () => {
+  expect(theme.getTheme()).toBe('light')
   theme.initTheme()
-  expect(root().classList.contains('dark')).toBe(true)
-  expect(root().style.colorScheme).toBe('dark')
+  expect(root().classList.contains('dark')).toBe(false)
+  expect(root().style.colorScheme).toBe('light')
 
   storage.setItem(theme.THEME_STORAGE_KEY, 'blue')
   vi.resetModules()
-  return import('../src/lib/theme').then((fresh) => expect(fresh.getTheme()).toBe('dark'))
+  return import('../src/lib/theme').then((fresh) => expect(fresh.getTheme()).toBe('light'))
 })
 
 it('follows the system only once "system" is chosen', () => {
@@ -55,6 +56,41 @@ it('paints the stored preference before React mounts', () => {
   expect(root().style.colorScheme).toBe('dark')
 })
 
+/* index.html paints the theme before the bundle loads: the two must agree, or
+   the page flashes */
+describe('the script in index.html', () => {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync('index.html', 'utf8'))?.[1] ?? ''
+  const media = (dark: boolean) => vi.stubGlobal('matchMedia', () => ({ matches: dark, addEventListener: () => {} }))
+
+  it.each([
+    [null, false],
+    [null, true],
+    ['blue', true],
+    ['light', true],
+    ['dark', false],
+    ['system', false],
+    ['system', true],
+  ] as const)('paints what the app will, with %s stored and a dark computer: %s', (stored, dark) => {
+    media(dark)
+    if (stored) storage.setItem(theme.THEME_STORAGE_KEY, stored)
+    /* the page's own script, run as the browser runs it */
+    new Function(script)()
+    const early = { dark: root().classList.contains('dark'), scheme: root().style.colorScheme }
+    theme.initTheme()
+    expect(early).toEqual({ dark: root().classList.contains('dark'), scheme: root().style.colorScheme })
+    expect(early.dark).toBe(stored === 'dark' || (stored === 'system' && dark))
+  })
+
+  it('paints light when storage is off limits', () => {
+    vi.spyOn(storage, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError')
+    })
+    new Function(script)()
+    expect(root().classList.contains('dark')).toBe(false)
+    expect(root().style.colorScheme).toBe('light')
+  })
+})
+
 it('setTheme persists, repaints, and re-renders the hook', async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const container = document.createElement('div')
@@ -65,7 +101,7 @@ it('setTheme persists, repaints, and re-renders the hook', async () => {
   }
   const app = createRoot(container)
   await act(async () => app.render(<Probe />))
-  expect(container.textContent).toBe('dark/dark')
+  expect(container.textContent).toBe('light/light')
 
   await act(async () => theme.setTheme('system'))
   expect(container.textContent).toBe('system/light')

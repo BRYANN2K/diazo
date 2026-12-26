@@ -111,12 +111,7 @@ function DeleteAccountDialog({ askPassword, onClose }: { askPassword: boolean; o
         }}
       >
         {askPassword && (
-          <Field
-            className="mt-5"
-            label={t('account.deletePasswordLabel')}
-            labelVariant="form"
-            htmlFor="delete-password"
-          >
+          <Field className="mt-5" label={t('account.deletePasswordLabel')} htmlFor="delete-password">
             <Input
               id="delete-password"
               variant="well"
@@ -133,10 +128,10 @@ function DeleteAccountDialog({ askPassword, onClose }: { askPassword: boolean; o
         )}
         {error && <FailureLine className="mt-3">{error}</FailureLine>}
         <ModalActions>
-          <Button type="button" variant="ghost" disabled={deleting} onClick={onClose}>
+          <Button type="button" disabled={deleting} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" disabled={deleting || (askPassword && !password)}>
+          <Button type="submit" variant="danger" disabled={deleting || (askPassword && !password)}>
             {deleting ? t('account.deleting') : t('account.deleteConfirm')}
           </Button>
         </ModalActions>

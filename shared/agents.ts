@@ -3,16 +3,16 @@
  * roles; the card walks them in order, one stage at a time.
  *
  * A role IS an agent identity: `name` is what shows up in presence, in the
- * activity feed and in @mentions, and colorFor(name) gives it its colour, so
- * two roles never look like the same worker on the canvas. `color` is the
- * role's crew colour, used only to tint its Diazo mark.
+ * activity feed and in @mentions. The app paints every agent in cyan and tells
+ * them apart by their names; `color` is the role's crew colour, sent with it
+ * and painted nowhere.
  */
 
 export interface AgentRole {
   id: string
   /** the identity this agent works under — presence, tasks, @mentions */
   name: string
-  /** the crew colour — fills the role's badge (the Diazo role wears the agent orange) */
+  /** the crew colour: no screen paints it */
   color: string
   /** one line for the picker */
   blurb: string

@@ -3,13 +3,15 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
+import { TALL, useControlScale } from './control-scale'
+import { useFieldError } from './field-context'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 /* Pick one value from a short list: a role, a destination workspace, a day of
-   the week. The trigger is a field-height ring control (no border, like every
-   other control) and the list opens in the same surface as the dropdown
-   menus. Radix keeps the keyboard a native select has (arrows, typeahead,
-   Escape) and returns focus to the trigger on close.
+   the week. The trigger is a field, whose edge turns to ink under the pointer,
+   and the list opens in the same surface as the dropdown menus. Radix keeps the
+   keyboard a native select has (arrows, typeahead, Escape) and returns focus to
+   the trigger on close.
 
    Radix reserves the empty string for "nothing chosen": `value=""` shows the
    placeholder, and no SelectItem may use it. A caller whose "none" is a real
@@ -23,23 +25,29 @@ function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) 
 }
 
 const selectTriggerVariants = cva(
-  'flex min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-control text-left transition-[background-color,box-shadow,color] duration-fast outline-none select-none hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-60 data-[placeholder]:text-ink-3 *:data-[slot=select-value]:truncate',
+  'flex min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap text-left transition-[background-color,box-shadow,color] duration-fast outline-none select-none hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60 data-[placeholder]:text-ink-3 *:data-[slot=select-value]:truncate',
   {
     variants: {
       /* ring: the field-like control; quiet: the value as a line of
          secondary text with its chevron ("Can comment ⌄" under a row's title,
          Share 09), no box until focus */
       variant: {
-        ring: 'bg-fill pl-2.5 pr-2 text-ink shadow-field hover:bg-fill-2',
-        quiet: 'justify-start gap-1 rounded-tag bg-transparent px-0 text-ink-2 hover:text-ink',
+        ring: 'bg-paper text-ink shadow-field hover:shadow-field-hover data-[state=open]:shadow-field-hover aria-invalid:shadow-field-wrong aria-invalid:hover:shadow-field-wrong',
+        quiet: 'justify-start gap-1 rounded-row bg-transparent px-0 text-ink-2 hover:text-ink',
       },
       size: {
-        sm: 'h-[30px] text-body',
+        sm: 'h-[30px] rounded-row text-body md:h-7',
         md: 'h-8 text-body',
         auto: 'h-auto text-body',
       },
+      scale: { page: '', editor: '' },
     },
-    defaultVariants: { variant: 'ring', size: 'md' },
+    compoundVariants: [
+      { variant: 'ring', size: 'sm', class: 'px-2' },
+      { variant: 'ring', size: 'md', scale: 'page', class: `px-2.5 ${TALL.page}` },
+      { variant: 'ring', size: 'md', scale: 'editor', class: `px-2.5 md:px-2 ${TALL.editor}` },
+    ],
+    defaultVariants: { variant: 'ring', size: 'md', scale: 'page' },
   },
 )
 
@@ -49,13 +57,15 @@ function SelectTrigger({
   size,
   children,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Trigger> & VariantProps<typeof selectTriggerVariants>) {
+}: React.ComponentProps<typeof SelectPrimitive.Trigger> & Omit<VariantProps<typeof selectTriggerVariants>, 'scale'>) {
+  const scale = useControlScale()
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size ?? 'md'}
-      className={cn(selectTriggerVariants({ variant, size, className }))}
+      className={cn(selectTriggerVariants({ variant, size, scale }), className)}
       {...props}
+      {...useFieldError(props)}
     >
       {children}
       <SelectPrimitive.Icon asChild>
@@ -93,7 +103,7 @@ function SelectContent({
         <SelectPrimitive.ScrollUpButton className={scrollButtonClass}>
           <ChevronDownIcon width={12} height={12} className="rotate-180" />
         </SelectPrimitive.ScrollUpButton>
-        <SelectPrimitive.Viewport className="p-1.5">{children}</SelectPrimitive.Viewport>
+        <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
         <SelectPrimitive.ScrollDownButton className={scrollButtonClass}>
           <ChevronDownIcon width={12} height={12} />
         </SelectPrimitive.ScrollDownButton>
@@ -107,13 +117,13 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex min-h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-row py-1 pl-2.5 pr-8 text-body text-ink outline-none select-none data-[disabled]:pointer-events-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-signal-wash data-[disabled]:text-ink-3',
+        'relative flex min-h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-row py-1 pl-2 pr-8 md:min-h-7 text-body text-ink outline-none select-none data-[disabled]:pointer-events-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:text-ink-3',
         className,
       )}
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator className="absolute right-2.5 flex text-signal">
+      <SelectPrimitive.ItemIndicator className="absolute right-2 flex text-ink">
         <CheckIcon width={14} height={14} />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
@@ -124,7 +134,7 @@ function SelectSeparator({ className, ...props }: React.ComponentProps<typeof Se
   return (
     <SelectPrimitive.Separator
       data-slot="select-separator"
-      className={cn('my-0.5 h-px bg-line-soft', className)}
+      className={cn('my-1 h-px bg-line-soft', className)}
       {...props}
     />
   )

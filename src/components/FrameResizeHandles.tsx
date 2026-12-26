@@ -3,23 +3,22 @@ import { RESIZE_CORNERS, RESIZE_EDGES, handleAnchor, handleCursor, movesWidth } 
 import { ROTATE_CORNERS, ROTATE_ZONE_INSET_PX, ROTATE_ZONE_PX, rotateCursor, rotateZoneSide } from '../lib/frameRotate'
 import type { RotateCorner } from '../lib/frameRotate'
 import { useT } from '../lib/i18n'
+import { squareShift } from '../lib/pickSquare'
+import type { Who } from '../lib/presence'
 import { handleLabelKey } from './ElementResizeHandles'
+import { squareColor } from './HolderMarks'
 
 /* on-screen pixels, divided by the Stage's `--zoom` so a grip stays the
-   same size at every zoom, like the selection outline's hairline — the same
+   same size at every zoom, like the line round what is picked — the same
    furniture a selected element wears (ElementResizeHandles) */
-const GRIP_PX = 8
 const EDGE_PX = 8
 /* a corner's hit box is wider than the square it draws: a frame's corner is
-   the thing people grab most, and a six-pixel target is a hard catch */
+   the thing people grab most, and a seven-pixel target is a hard catch */
 const CORNER_HIT_PX = 14
-const GRIP_SIZE = `calc(${GRIP_PX}px / var(--zoom, 1))`
-const GRIP_RADIUS = 'calc(2px / var(--zoom, 1))'
 const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const CORNER_HIT_SIZE = `calc(${CORNER_HIT_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
-const GRIP_CLASS = 'pointer-events-none bg-white shadow-[0_0_0_calc(1.5px/var(--zoom,1))_var(--signal)]'
 
 /* ⌃-pressing a grip squishes an image on a Mac, where ⌃-click is also a
    right-click: the grip keeps the press rather than opening the frame's menu */
@@ -34,17 +33,20 @@ const keepGrip = (e: React.MouseEvent) => {
  *  the frame's own drag, which previews and saves the resize or the turn. */
 export function FrameResizeHandles({
   rotation = 0,
+  who,
   onStart,
   onRotateStart,
 }: {
   /** the frame's current rotation, which turns the rotate cursors with it */
   rotation?: number
+  /** whose colour the squares take: an agent that draws the frame goes before you */
+  who: Who
   onStart: (e: React.PointerEvent<HTMLDivElement>, handle: ResizeHandle) => void
   onRotateStart: (e: React.PointerEvent<HTMLDivElement>, corner: RotateCorner) => void
 }) {
   const t = useT()
   return (
-    <div data-frame-resize-handles="" className="pointer-events-none absolute inset-0 z-[5]">
+    <div data-frame-resize-handles="" className="pointer-events-none absolute inset-0 z-[5]" style={squareColor(who)}>
       {ROTATE_CORNERS.map((corner) => {
         const side = rotateZoneSide(corner)
         return (
@@ -109,7 +111,7 @@ export function FrameResizeHandles({
             onPointerDown={(e) => onStart(e, handle)}
             onContextMenu={keepGrip}
           >
-            <div className={GRIP_CLASS} style={{ width: GRIP_SIZE, height: GRIP_SIZE, borderRadius: GRIP_RADIUS }} />
+            <div className="pick-square pointer-events-none" style={{ transform: squareShift(anchor) }} />
           </div>
         )
       })}

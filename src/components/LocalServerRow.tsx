@@ -35,7 +35,7 @@ export function LocalServerRow() {
             {localServerLine(t, status)}
           </StatusLabel>
           {canChooseServer() && (
-            <Button variant="link" size="inline" className="text-brand" onClick={() => setChoosing(true)}>
+            <Button variant="link" size="inline" onClick={() => setChoosing(true)}>
               {t('updates.changeServer')}
             </Button>
           )}

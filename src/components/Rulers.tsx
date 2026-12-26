@@ -10,6 +10,7 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
+import { Tag } from './ui/tag'
 
 /* The rulers' thickness, in screen px. */
 export const RULER_PX = 20
@@ -22,6 +23,8 @@ const GUIDE_GRAB_PX = 3
 const GUIDE_REACH = 1_000_000
 /* a press that travels less than this is a click on the guide, not a drag */
 const DRAG_THRESHOLD_PX = 3
+/* the yellow stretch of what is picked, along the ruler's inner edge */
+const SELECTION_BAND_PX = 5
 
 type Axis = CanvasGuide['axis']
 
@@ -166,7 +169,10 @@ interface Palette {
   line: string
   tick: string
   label: string
-  brand: string
+  /** the numbers at the ends of what is picked */
+  ink: string
+  /** what you picked */
+  you: string
   font: string
 }
 
@@ -178,8 +184,9 @@ function readPalette(el: Element): Palette {
     line: token('--line', '#dcdcdc'),
     tick: token('--ink-faint', '#9c9b99'),
     label: token('--ink-soft', '#5f5e5b'),
-    brand: token('--brand', '#0177d3'),
-    font: token('--font-mono', 'ui-monospace, monospace'),
+    ink: token('--ink', '#0b0b0c'),
+    you: token('--you', '#ffff2d'),
+    font: token('--font-ui', 'ui-sans-serif, sans-serif'),
   }
 }
 
@@ -234,15 +241,20 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
 
   const start = view.worldStart - view.origin
   const ticks = rulerTicks(start, start + cssLength / view.zoom, view.zoom)
-  ctx.font = `${10 * dpr}px ${palette.font}`
+  ctx.font = `${12 * dpr}px ${palette.font}`
   ctx.textBaseline = 'top'
   const selection = view.selection?.map((world) => along(world)) as [number, number] | undefined
+  /* the hairline between the ruler and the canvas, then the stretch of what is
+     picked over it, and the ticks over both */
+  ctx.fillStyle = palette.line
+  if (side === 'top') ctx.fillRect(0, thick - hair, width, hair)
+  else ctx.fillRect(thick - hair, 0, hair, height)
   if (selection) {
-    ctx.fillStyle = palette.brand
-    ctx.globalAlpha = 0.12
-    if (side === 'top') ctx.fillRect(selection[0], 0, selection[1] - selection[0], thick)
-    else ctx.fillRect(0, selection[0], thick, selection[1] - selection[0])
-    ctx.globalAlpha = 1
+    const band = Math.round(SELECTION_BAND_PX * dpr)
+    const length = selection[1] - selection[0]
+    ctx.fillStyle = palette.you
+    if (side === 'top') ctx.fillRect(selection[0], thick - band, length, band)
+    else ctx.fillRect(thick - band, selection[0], band, length)
   }
   ctx.fillStyle = palette.tick
   for (const at of ticks.minor) tick(along(at + view.origin), MINOR_TICK_PX)
@@ -256,16 +268,12 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
     label(pos, formatRulerValue(at), 'after')
   }
   if (selection && view.selection) {
-    ctx.fillStyle = palette.brand
-    tick(selection[0], thick / dpr)
-    tick(selection[1], thick / dpr)
+    ctx.fillStyle = palette.ink
+    tick(selection[0], MAJOR_TICK_PX)
+    tick(selection[1], MAJOR_TICK_PX)
     label(selection[0], formatRulerValue(view.selection[0] - view.origin), 'before')
     label(selection[1], formatRulerValue(view.selection[1] - view.origin), 'after')
   }
-  /* the hairline between the ruler and the canvas */
-  ctx.fillStyle = palette.line
-  if (side === 'top') ctx.fillRect(0, thick - hair, width, hair)
-  else ctx.fillRect(thick - hair, 0, hair, height)
 }
 
 /** Rulers docked on the stage's top and left edges (⇧R), in world px, counting
@@ -388,16 +396,15 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
         />
       </div>
       {drag && (
-        <div
+        <Tag
+          tone="trace"
           data-guide-position=""
-          className={cn(
-            'pointer-events-none absolute z-[29] whitespace-nowrap rounded-tag px-1.5 py-0.5 font-mono text-micro tabular-nums shadow-pop',
-            drag.removing ? 'bg-surface text-ink-faint' : 'bg-action text-on-action',
-          )}
+          /* a sentence is read in the interface's own face */
+          className={cn('pointer-events-none absolute z-[29]', drag.removing && 'font-ui')}
           style={{ left: drag.x + 12, top: drag.y + 12 }}
         >
           {drag.removing ? t('stage.guideRemove') : `${drag.axis === 'v' ? 'X' : 'Y'} ${formatRulerValue(drag.value)}`}
-        </div>
+        </Tag>
       )}
     </>
   )
@@ -480,8 +487,8 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
           >
             <div
               className={cn(
-                'pointer-events-none shrink-0 group-hover/guide:bg-brand',
-                on ? 'bg-brand' : 'bg-brand/60',
+                'pointer-events-none shrink-0 group-hover/guide:bg-trace',
+                on ? 'bg-trace' : 'bg-trace/60',
                 vertical ? 'h-full w-[calc(1px/var(--zoom,1))]' : 'h-[calc(1px/var(--zoom,1))] w-full',
               )}
             />

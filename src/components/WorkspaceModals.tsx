@@ -76,7 +76,7 @@ export function CreateWorkspaceModal({
           onKeyDown={(event) => event.key === 'Enter' && create()}
           aria-label={t('home.workspaceNameAria')}
         />
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {error && <p className="mt-2 text-label text-danger">{error}</p>}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
@@ -173,7 +173,7 @@ export function UpgradeModal({
                   {t('home.monthly')}
                 </SegmentedItem>
                 <SegmentedItem value="year" disabled={!!plans && !plans.intervals.includes('year')}>
-                  {t('home.yearly')} <span className="ml-1 text-accent-ink">−20%</span>
+                  {t('home.yearly')} <span className="ml-1 text-ink">−20%</span>
                 </SegmentedItem>
               </Segmented>
               <span className="text-label text-ink-faint">
@@ -234,11 +234,11 @@ export function UpgradeModal({
                 </Button>
               )}
             </div>
-            {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+            {error && <p className="mt-2 text-label text-danger">{error}</p>}
             {session?.user.email && (
               <p className="mt-3 text-caption text-ink-faint">
                 {t('home.receipts', { email: session.user.email })}{' '}
-                <a className="font-semibold text-ink underline underline-offset-2" href={ENTERPRISE_CONTACT}>
+                <a className="font-medium text-ink underline underline-offset-2" href={ENTERPRISE_CONTACT}>
                   {t('home.talkToUs')}
                 </a>
                 {t('home.receiptsEnd')}
@@ -259,7 +259,7 @@ function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingIn
     <div
       className={cn(
         'flex flex-col rounded-card border px-4 py-4',
-        team ? 'border-action bg-fill-2' : 'border-line-soft bg-fill',
+        team ? 'border-ink bg-fill-2' : 'border-line-soft bg-fill',
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -288,14 +288,14 @@ function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingIn
       <ul className="mt-3.5 flex flex-col gap-[7px] text-body text-ink-soft">
         {plan.features.map((f) => (
           <li key={f} className="flex gap-2">
-            <CheckIcon className="mt-[2px] size-3.5 flex-none text-accent-ink" />
+            <CheckIcon className="mt-[2px] size-3.5 flex-none text-ink" />
             <span>{f}</span>
           </li>
         ))}
       </ul>
       {plan.id === 'enterprise' && (
         <a
-          className="mt-auto flex items-center gap-1 pt-4 text-body font-semibold text-ink underline underline-offset-2"
+          className="mt-auto flex items-center gap-1 pt-4 text-body font-medium text-ink underline underline-offset-2"
           href={ENTERPRISE_CONTACT}
         >
           {t('home.contactUs')}
@@ -370,7 +370,7 @@ export function MoveCanvasModal({
         {targetWs && !targetWs.active && (
           <p className="mt-2 text-label text-ink-faint">{t('home.targetNoPlan', { name: targetWs.name })}</p>
         )}
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {error && <p className="mt-2 text-label text-danger">{error}</p>}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}

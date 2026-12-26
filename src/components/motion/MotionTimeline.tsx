@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
+import { WHO_COLOR, useWhoIs } from '@/lib/presence'
 import { useStore } from '@/lib/store'
 import { currentRunnerPick } from '@/lib/runnerPick'
 import { useReducedMotion } from '@/lib/motion'
@@ -27,6 +28,7 @@ import { IconButton } from '../ui/icon-button'
 import { Skeleton } from '../ui/skeleton'
 import { Pressable } from '../ui/pressable'
 import { MinusIcon, PauseIcon, PlayIcon, PlusIcon, SaveIcon, SkipBackIcon, SparkIcon, XIcon } from '../ui/icons'
+import { RowMark } from '../ui/row-mark'
 import { Tooltip } from '../ui/tooltip'
 import { MotionExportDialog } from './MotionExportDialog'
 
@@ -212,19 +214,17 @@ export function MotionTimeline({
       aria-label={t('motion.timelineAria')}
       data-slot="motion-timeline"
       className={cn(
-        '@container glass-strong pointer-events-auto absolute z-[45] flex flex-col overflow-hidden rounded-panel text-label text-ink shadow-panel animate-enter',
+        '@container glass-panel pointer-events-auto absolute z-[45] flex flex-col overflow-hidden rounded-panel text-label text-ink animate-enter',
         className,
       )}
       style={{ height: MOTION_TIMELINE_H, ...style }}
     >
       <header className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap">
         <IconButton
-          variant="primary"
-          shape="round"
           aria-label={playing ? t('motion.pause') : t('motion.play')}
           disabled={!comp}
           onClick={() => setPlaying((p) => !p)}
-          className="press size-7"
+          className="press"
         >
           {playing ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
         </IconButton>
@@ -237,11 +237,11 @@ export function MotionTimeline({
         >
           <SkipBackIcon className="size-3.5" />
         </IconButton>
-        <span className="min-w-[68px] flex-none font-mono text-copy font-medium tabular-nums">
+        <span className="min-w-[68px] flex-none text-copy font-medium tabular-nums">
           {timecode(time, comp?.fps ?? NEW_COMPOSITION.fps)}
         </span>
         {comp && (
-          <span className="font-mono text-caption text-ink-3 @max-[820px]:hidden">
+          <span className="text-caption text-ink-3 @max-[820px]:hidden">
             {t('motion.length', {
               duration: comp.duration,
               fps: comp.fps,
@@ -346,9 +346,10 @@ function Lanes({
   onPickKey: (t: number) => void
 }) {
   const t = useT()
-  /* collaborators' playheads on this film, in their presence colour */
+  /* collaborators' playheads on this film, in the colour of who they are */
   const playheads = useMotionStore((s) => s.playheads)
   const presences = useStore((s) => s.presences)
+  const whoOf = useWhoIs()
   /* only people still in the room */
   const peers = Object.values(playheads).filter((p) => p.pageId === pageId && presences[p.clientId])
   const body = useRef<HTMLDivElement>(null)
@@ -385,14 +386,14 @@ function Lanes({
       onPointerCancel={() => (scrubbing.current = false)}
     >
       <div className="grid h-6 border-b border-line-soft" style={{ gridTemplateColumns: `${LABEL_W}px 1fr` }}>
-        <span className={cn(head, 'font-mono text-micro text-ink-3')}>{timecode(time, comp.fps)}</span>
+        <span className={cn(head, 'text-micro text-ink-3')}>{timecode(time, comp.fps)}</span>
         <div className="relative min-w-0">
           {seconds
             .filter((s) => s % step === 0)
             .map((s) => (
               <i
                 key={s}
-                className="absolute inset-y-0 border-l border-line pt-1 pl-1 font-mono text-micro not-italic text-ink-3"
+                className="absolute inset-y-0 border-l border-line pt-1 pl-1 text-micro not-italic text-ink-3"
                 style={{ left: pct(s) }}
               >
                 {s}s
@@ -411,7 +412,7 @@ function Lanes({
           {keys.length > 1 && (
             <span
               aria-hidden
-              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-signal opacity-50"
+              className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink opacity-50"
               style={{ left: pct(keys[0] ?? 0), width: pct((keys[keys.length - 1] ?? 0) - (keys[0] ?? 0)) }}
             />
           )}
@@ -426,7 +427,7 @@ function Lanes({
               onClick={() => onPickKey(k)}
               className={cn(
                 'absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-none p-0',
-                Math.abs(k - time) < 0.001 ? 'bg-signal' : 'bg-surface shadow-[inset_0_0_0_1.5px_var(--signal)]',
+                Math.abs(k - time) < 0.001 ? 'bg-ink' : 'bg-surface shadow-[inset_0_0_0_1.5px_var(--ink)]',
               )}
               style={{ left: pct(k) }}
             />
@@ -443,7 +444,7 @@ function Lanes({
             return (
               <span
                 key={k}
-                className="absolute inset-y-1 flex items-center overflow-hidden rounded-tag bg-surface px-1.5 font-mono text-micro whitespace-nowrap text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]"
+                className="absolute inset-y-1 flex items-center overflow-hidden rounded-tag bg-surface px-1.5 text-micro whitespace-nowrap text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]"
                 style={{ left: pct(k), width: `calc(${pct(next - k)} - 2px)` }}
               >
                 {i + 1}
@@ -462,7 +463,7 @@ function Lanes({
               <span
                 key={k.id}
                 aria-hidden
-                className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-none bg-signal"
+                className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-none bg-ink"
                 style={{ left: pct(k.t) }}
               />
             ))}
@@ -470,22 +471,33 @@ function Lanes({
         </div>
       ))}
       {peers.map((peer) => {
-        const who = presences[peer.clientId]
+        const presence = presences[peer.clientId]
+        if (!presence) return null
+        const who = whoOf(presence)
         return (
           <span
             key={peer.clientId}
-            title={who?.name}
-            className="pointer-events-none absolute top-0 bottom-0 z-[2] w-px opacity-70"
+            data-peer-playhead={who}
+            /* 1px of their colour between two black edges */
+            className="pointer-events-none absolute top-0 bottom-0 z-[2] -ml-px w-[3px] border-x border-on-mark"
             style={{
               left: `calc(${LABEL_W}px + (100% - ${LABEL_W}px) * ${Math.min(1, peer.t / comp.duration)})`,
-              background: who?.kind === 'agent' ? 'var(--agent)' : (who?.color ?? 'var(--ink-3)'),
+              background: WHO_COLOR[who],
             }}
-          />
+          >
+            <RowMark
+              who={who}
+              role="img"
+              aria-label={presence.name}
+              title={presence.name}
+              className="pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2"
+            />
+          </span>
         )
       })}
       <span
         aria-hidden
-        className="pointer-events-none absolute top-0 bottom-0 z-[3] w-px bg-signal before:absolute before:top-0 before:-left-[5px] before:h-[13px] before:w-[11px] before:rounded-b-tag before:bg-signal before:content-['']"
+        className="pointer-events-none absolute top-0 bottom-0 z-[3] w-px bg-ink before:absolute before:top-0 before:-left-[5px] before:h-[13px] before:w-[11px] before:rounded-b-tag before:bg-ink before:content-['']"
         style={{ left: `calc(${LABEL_W}px + (100% - ${LABEL_W}px) * ${time / comp.duration})` }}
       />
     </div>

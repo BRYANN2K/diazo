@@ -432,7 +432,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
     (oidc.enabled || oidc.google || oidc.microsoft || oidc.apple) && (mode === 'signin' || mode === 'signup')
   const providerLabel = (provider: string) => t(mode === 'signup' ? 'auth.signUpWith' : 'auth.signInWith', { provider })
   /* the providers sit under the form as the quiet alternative */
-  const providerButton = 'h-[42px] gap-2 rounded-field'
+  const providerButton = 'h-[42px] gap-2'
 
   return (
     <AuthScreen
@@ -459,7 +459,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
       >
         <div className="mt-3 flex flex-col gap-3.5">
           {mode === 'signup' && (
-            <Field label={t('auth.nameLabel')} labelVariant="form">
+            <Field label={t('auth.nameLabel')}>
               <Input
                 variant="well"
                 inputSize="lg"
@@ -471,7 +471,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
             </Field>
           )}
           {mode !== 'reset' && (
-            <Field label={t('auth.emailLabel')} labelVariant="form">
+            <Field label={t('auth.emailLabel')}>
               <Input
                 variant="well"
                 inputSize="lg"
@@ -488,7 +488,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
             /* "Forgot?" sits on the label's row but follows the field in the
                DOM, so Tab still goes from the email to the password */
             <div className="relative">
-              <Field label={t(mode === 'reset' ? 'auth.newPasswordLabel' : 'auth.passwordLabel')} labelVariant="form">
+              <Field label={t(mode === 'reset' ? 'auth.newPasswordLabel' : 'auth.passwordLabel')}>
                 <Input
                   variant="well"
                   inputSize="lg"
@@ -522,7 +522,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
               <Button
                 variant="link"
                 size="inline"
-                className="mt-1.5 flex text-action-ink underline"
+                className="mt-1.5 flex text-ink underline"
                 onClick={() => switchMode(suggestMode)}
               >
                 {t(suggestMode === 'signup' ? 'auth.createAccountInstead' : 'auth.signInInstead')}
@@ -532,7 +532,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
               <Button
                 variant="link"
                 size="inline"
-                className="mt-1.5 flex text-action-ink underline"
+                className="mt-1.5 flex text-ink underline"
                 onClick={resendVerification}
                 disabled={busy}
               >
@@ -545,7 +545,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
           variant="action"
           size="lg"
           block
-          className="mt-2 h-11 rounded-field text-lead"
+          className="mt-2 h-11 text-lead md:text-body"
           type="submit"
           disabled={busy}
         >
@@ -561,7 +561,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
         </Button>
         {providers && (
           <>
-            <div className="my-1 flex items-center gap-3 font-mono text-micro text-ink-3">
+            <div className="my-1 flex items-center gap-3 text-micro text-ink-3">
               <span className="h-px flex-1 bg-line-soft" />
               {t('auth.or')}
               <span className="h-px flex-1 bg-line-soft" />

@@ -6,11 +6,11 @@ import { cn } from '@/lib/utils'
 const STEP_MS = 2400
 
 /**
- * 01 Foundations · ThinkingStatus: the agent's live status line, always in
- * agent orange. A pulsing dot and a label that rolls up through the agent's
- * human-readable steps under a 2s shimmer; `done` folds it into a quiet line
- * ("Thought for 12s"). Under reduced motion the label still changes, but
- * without the roll, the shimmer or the pulse.
+ * 01 Foundations · ThinkingStatus: the agent's live status line, in ink beside
+ * the agent's square. A pulsing square and a label that rolls up through the agent's
+ * human-readable steps; `done` folds it into a quiet line ("Thought for 12s").
+ * Under reduced motion the label still changes, but without the roll or the
+ * pulse.
  */
 function ThinkingStatus({
   steps,
@@ -43,19 +43,19 @@ function ThinkingStatus({
       <span
         aria-hidden
         className={cn(
-          'size-2 flex-none rounded-full',
+          'flex-none',
           done
-            ? 'bg-ink-3'
-            : 'bg-agent shadow-[0_0_0_3px_var(--agent-wash)] animate-[agent-pulse_1.6s_ease-in-out_infinite]',
+            ? 'size-2 rounded-full bg-ink-3'
+            : 'size-2.5 border border-on-mark bg-life animate-[agent-pulse_1.6s_ease-in-out_infinite]',
         )}
       />
       {done ? (
         <span className="truncate text-ink-3">{done}</span>
       ) : (
-        <span className="block h-5 min-w-0 overflow-hidden">
+        <span className="block h-4.5 min-w-0 overflow-hidden">
           <span
             key={label}
-            className="block truncate font-medium leading-5 shimmer-text animate-[status-in_var(--dur-base)_var(--ease-out)_both,shimmer_2s_linear_infinite]"
+            className="block truncate font-medium text-ink animate-[status-in_var(--dur-base)_var(--ease-out)_both]"
           >
             {label}
           </span>

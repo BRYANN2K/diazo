@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Canvas, CanvasMeta, WorkspaceSummary } from '../../shared/types'
-import { colorFor } from '../../shared/types'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
 import { useUserEvents } from '../hooks/use-user-events'
 import { navigate } from '../App'
@@ -10,7 +9,6 @@ import { isResidentLimit } from '../components/TeamAllowance'
 import { canvasNameFromPrompt, draftsCardTitle, type DraftCount } from '../lib/homePrompt'
 import { usePromptBoxHidden } from '../lib/homePreferences'
 import { currentRunnerPick } from '../lib/runnerPick'
-import { AgentIcon } from '../components/AgentIcon'
 import { AsciiJellyfish } from '../components/abyss/AsciiJellyfish'
 import { AppRail, LIVE_WINDOW, railLayout } from '../components/AppRail'
 import { ConnectModal } from '../components/ConnectModal'
@@ -23,8 +21,9 @@ import { Modal } from '../components/ui/modal'
 import { ShareModal } from '../components/ShareModal'
 import { CreateWorkspaceModal, MoveCanvasModal, UpgradeModal } from '../components/WorkspaceModals'
 import { posthog } from '../lib/posthog'
+import { useWhoIs } from '../lib/presence'
 import { closeTab, openCanvasTab, pruneTabs } from '../lib/desktop'
-import { AvatarStack } from '../components/ui/avatar'
+import { Avatar, AvatarStack } from '../components/ui/avatar'
 import { Button } from '../components/ui/button'
 import { IconButton } from '../components/ui/icon-button'
 import { Kbd } from '../components/ui/kbd'
@@ -59,6 +58,7 @@ import { DashHeader, DashLayout, DashMain } from '../components/ui/dash'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { prefetchWorkspace } from '../lib/workspaceCache'
 import { cn } from '@/lib/utils'
+import { RowMark } from '../components/ui/row-mark'
 
 /** whose canvases: every one, the ones I own, or the ones shared with me */
 type Scope = 'all' | 'mine' | 'shared'
@@ -388,14 +388,12 @@ export function Home() {
           setScope(next)
         }}
       />
-      <DashMain className="relative overflow-y-auto [background:var(--ground)]">
-        {/* the hero field: the jellies rise behind the header and the composer,
-            and fade out before the list */}
+      <DashMain className="relative overflow-y-auto bg-paper">
+        {/* the hero field: the jellies rise behind the composer. The header and
+            the list are painted with the page, since their controls are bare
+            text and the field runs under both (the list, below md) */}
         {!promptHidden && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-[440px] [mask-image:linear-gradient(transparent,black_110px,black_60%,transparent)] md:h-[600px]"
-          >
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[440px] md:h-[600px]">
             <AsciiJellyfish
               count={5}
               seed={3}
@@ -403,18 +401,20 @@ export function Home() {
               jellies={HOME_JELLIES}
               className="absolute inset-0"
             />
-            <div className="absolute inset-0 [background:radial-gradient(620px_300px_at_50%_52%,color-mix(in_srgb,var(--ground)_90%,transparent),transparent_75%)]" />
           </div>
         )}
-        <DashHeader variant="bare" className="relative z-[2] flex-none flex-nowrap md:h-[76px] md:pl-4 md:pr-6">
+        <DashHeader
+          variant="bare"
+          brand="mark"
+          className="relative z-[2] flex-none flex-nowrap bg-paper md:h-[76px] md:pl-4 md:pr-6"
+        >
           <WorkspaceSwitcher
             space={space}
             workspaces={workspaces}
             onSpace={setSpace}
             onCreateWorkspace={() => setCreatingWorkspace(true)}
           />
-          <span className="flex-1" />
-          <div className="flex flex-none items-center gap-2">
+          <div className="ml-auto flex flex-none items-center gap-2">
             {/* on a phone, Import lives in the composer's "+" menu while the composer shows */}
             <Button
               variant="clear"
@@ -425,7 +425,7 @@ export function Home() {
             >
               {t('home.import')}
             </Button>
-            <Button variant="primary" size="lg" className="gap-2" onClick={createCanvas}>
+            <Button variant="primary" size="lg" className="gap-2 max-md:px-3" onClick={createCanvas}>
               <PlusIcon size={16} />
               <span className="max-md:hidden">{t('home.newCanvas')}</span>
               <span className="hidden max-md:inline">{t('home.newShort')}</span>
@@ -451,13 +451,13 @@ export function Home() {
           </section>
         )}
 
-        <section className="relative flex-none px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
+        <section className="relative flex-none bg-paper px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
           {currentWorkspace && !currentWorkspace.active && (
             <Callout
               className="mb-6 max-w-[760px]"
               action={
                 currentWorkspace.role === 'owner' && (
-                  <Button variant="primary" size="sm" onClick={() => setUpgrade({ workspaceId: currentWorkspace.id })}>
+                  <Button size="sm" onClick={() => setUpgrade({ workspaceId: currentWorkspace.id })}>
                     {t('home.choosePlan')}
                   </Button>
                 )
@@ -580,7 +580,14 @@ export function Home() {
                         </span>
                         <span className="hidden w-[62px] flex-none gap-[3px] xs:flex">
                           {(c.agents ?? []).slice(0, 3).map((a) => (
-                            <AgentIcon key={a.name} name={a.name} size={11} />
+                            <Avatar
+                              key={a.name}
+                              name={a.name}
+                              title={a.name}
+                              who="agent"
+                              size={18}
+                              className="shadow-none"
+                            />
                           ))}
                         </span>
                         <span className="w-auto flex-none text-right text-caption text-ink-3 md:w-[66px]">
@@ -722,7 +729,7 @@ function CanvasCard({
   return (
     <div data-slot="canvas-card" className="group relative min-w-0">
       <Pressable focus="ring" className="rounded-cover" onClick={onOpen}>
-        <div className="relative aspect-[16/10] overflow-hidden rounded-cover bg-well shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] transition-shadow duration-fast group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)] dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]">
+        <div className="relative aspect-[16/10] overflow-hidden rounded-cover bg-well shadow-ring transition-shadow duration-fast group-hover:shadow-ring-hover">
           <FramePreview frameId={c.previewFrameId} />
         </div>
         <div className="mt-3 flex items-start gap-2">
@@ -748,9 +755,9 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
   return (
     <span
       title={t('home.agentsHere', { names: agents.map((a) => a.name).join(', ') })}
-      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-life"
+      className="mt-px flex flex-none items-center gap-1.5 text-micro text-ink-2"
     >
-      <span aria-hidden className="size-1.5 rounded-full bg-life shadow-[0_0_8px_var(--life)]" />
+      <RowMark who="agent" />
       {t('home.agentMarker')}
     </span>
   )
@@ -759,10 +766,11 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
 /** the people on a canvas — owner first — as overlapping initial discs */
 function PeopleStack({ canvas }: { canvas: CanvasMeta }) {
   const people = canvas.people ?? []
+  const whoOf = useWhoIs()
   return (
     <AvatarStack
       size={18}
-      people={people.map((p) => ({ id: p.id, name: p.name, image: p.image, color: colorFor(p.id) }))}
+      people={people.map((p) => ({ id: p.id, name: p.name, image: p.image, who: whoOf({ userId: p.id }) }))}
     />
   )
 }
@@ -830,7 +838,7 @@ function CanvasActions({
           variant={compact ? 'quiet' : 'frosted'}
           className={
             compact
-              ? 'text-ink-faint focus-visible:ring-brand'
+              ? undefined
               : /* the frosted chip over the thumbnail, revealed by the card's hover */
                 'absolute right-2 top-2 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100'
           }

@@ -103,7 +103,7 @@ export function RunsFilters({
             size="sm"
             data-run-agent=""
             aria-label={t('runs.agentFilter', { agent: agent ?? t('runs.agentAll') })}
-            className="ml-auto h-6.5 min-w-0 flex-none gap-1 rounded-row font-normal"
+            className="ml-auto h-6.5 min-w-0 flex-none gap-1 md:h-7 font-normal"
           >
             {/* a narrow panel keeps the room for the counts */}
             <span className="hidden max-w-40 truncate @min-[460px]:block">{agent ?? t('runs.agentAll')}</span>

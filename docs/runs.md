@@ -160,7 +160,7 @@ Beside the agent's name stands where the run is:
 
 Runs (`src/components/ask/AskRuns.tsx`) is a view of the Ask sheet: every run of the canvas, whoever
 asked for it and whichever agent works it. The word Runs in the head of a conversation opens it, with
-an amber dot when a run waits on a person; the bar's "…" menu opens it too, for readers as well.
+a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
   and the room's `run` messages move a row at once. A burst of changes reads the first page again
@@ -209,23 +209,26 @@ While Ask is closed a run has a card above the bar, whoever asked for it and whi
 
 ### On a frame
 
-A frame says after its name what an open run is doing with it (`src/lib/frameRuns.ts`,
-`FrameRunLabel`). The first line that applies wins, and the newest run before an older one:
+The line over a frame says what an open run is doing with it (`src/lib/frameRuns.ts`,
+`RunLabel`). The first line that applies wins, and the newest run before an older one:
 
-| Label                     | While                                                                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `drafting · 3/5`          | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
-| `waiting for your answer` | a run about it is in `needs_input`                                                                                                                |
-| `new, by Diazo`           | a run created it and nobody has decided on it                                                                                                     |
-| `changed by Diazo`        | a run changed it and nobody has decided on it                                                                                                     |
+| Label                   | While                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Diazo, 3 of 5`         | a design streams into it, or it is the last frame a running run started on. The number is the run's `progress`; a run that says no steps has none |
+| `waits for your answer` | a run about it is in `needs_input`                                                                                                                |
+| `new, by Diazo`         | a run created it and nobody has decided on it                                                                                                     |
+| `changed by Diazo`      | a run changed it and nobody has decided on it                                                                                                     |
 
-A run that is done, failed or stopped puts no label. Someone who cannot edit reads "waiting for an
-answer". On a small frame only the first word is left, then a glyph. A screen reader hears the step in
-words, "drafting, 3 of 5".
+The first is a cyan tag at the end of the line, in place of the status. The second is on yellow, the two
+others in soft ink, and the status stays after them. A run that is done, failed or stopped puts no label.
+Someone who cannot edit reads "waits for an answer". On a small frame each label becomes a square of 10px,
+cyan or yellow, with its words under the pointer.
 
-A frame being drawn also has a ring of one screen pixel and a soft glow in the agent's cyan
-(`DraftingEdge`), the same at every zoom, and its agent stands beside it (`Cursors.tsx`). An agent
-has no pointer: the client places it from the frame it draws. All three go when the drawing ends. The
+An agent with no frame yet keeps "drafting · 3/5" on its placeholder (`GhostFrames.tsx`).
+
+A frame being drawn also has a thin line and four cyan squares (`HolderMarks.tsx`), the same at every
+zoom, and its agent stands beside it, a cyan arrow with its name (`Cursors.tsx`). An agent has no
+pointer: the client places it from the frame it draws. All of it goes when the drawing ends. The
 other labels are words only.
 
 An empty frame about to be filled shows the sketch of a page with two small jellyfish
@@ -235,7 +238,7 @@ starts on it. An agent that works without a run says nothing between creating a 
 into it, so the sketch waits for the stream.
 
 An agent that has taken a card and touched no frame yet gets a placeholder where the server would
-put its first frame, right of the last one (`GhostFrames`). It has the same sketch, ring and glow,
+put its first frame, right of the last one (`GhostFrames`). It has the same sketch and ring,
 under the agent's name and "drafting" with the step. It goes when the agent touches a real frame.
 
 One sketch at most moves at a time, the first on screen. The others hold still, and all of them do

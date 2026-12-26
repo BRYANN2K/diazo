@@ -55,7 +55,7 @@ export const ROW =
   'group/row relative flex w-full items-stretch rounded-row transition-colors duration-fast hover:bg-fill hover:duration-instant has-focus-visible:bg-fill data-on:bg-fill-2'
 /* the line fills, its control wears the ring */
 const CELL =
-  'rounded-row focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal'
+  'rounded-row focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink'
 /** What a line is pressed for, after the column of its star or glyph. */
 export const MAIN = `${CELL} flex min-h-7.5 min-w-0 flex-1 items-center gap-2 py-1 pr-2.5 text-body text-ink pointer-coarse:min-h-10`
 /** The star's column, which every name in the menu starts after. */

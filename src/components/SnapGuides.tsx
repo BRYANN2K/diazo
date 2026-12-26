@@ -11,7 +11,9 @@ export const SnapGuides = memo(function SnapGuides() {
       {guides.map((g, i) => (
         <div
           key={i}
-          className={`pointer-events-none absolute z-[25] bg-brand ${
+          data-snap-guide={g.axis}
+          data-backdrop={g.backdrop}
+          className={`pointer-events-none absolute z-[25] bg-trace ${
             g.axis === 'v' ? 'w-[calc(1px/var(--zoom,1))]' : 'h-[calc(1px/var(--zoom,1))]'
           }`}
           style={

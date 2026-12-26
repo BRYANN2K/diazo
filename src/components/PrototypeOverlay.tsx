@@ -134,7 +134,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
   return (
     <>
       <svg
-        className="pointer-events-none absolute top-0 left-0 z-[6] overflow-visible text-brand"
+        className="pointer-events-none absolute top-0 left-0 z-[6] overflow-visible text-overlay"
         width={1}
         height={1}
         data-prototype-overlay=""
@@ -181,7 +181,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
                 y={link.box.y + link.box.height / 2}
                 dominantBaseline="middle"
                 fill="currentColor"
-                fontSize={11 / zoom}
+                fontSize={12 / zoom}
                 stroke="var(--surface)"
                 strokeWidth={3 / zoom}
                 paintOrder="stroke"
@@ -194,7 +194,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
       </svg>
       {start && (
         <div
-          className="pointer-events-none absolute z-[7] flex origin-bottom-left items-center gap-1 rounded-tag bg-action px-1.5 py-0.5 text-caption font-medium text-on-action"
+          className="pointer-events-none absolute z-[7] flex origin-bottom-left items-center gap-1 rounded-tag bg-overlay-tag px-1.5 py-0.5 font-label text-caption text-on-overlay"
           style={{ left: start.x, top: start.y, transform: `translateY(-100%) translateY(-6px) scale(${1 / zoom})` }}
           data-flow-start={start.id}
         >
@@ -301,7 +301,7 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
     <>
       {drag && (
         <svg
-          className="pointer-events-none absolute top-0 left-0 z-[8] overflow-visible text-brand"
+          className="pointer-events-none absolute top-0 left-0 z-[8] overflow-visible text-overlay"
           width={1}
           height={1}
         >
@@ -327,7 +327,7 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
         </svg>
       )}
       <div
-        className="absolute z-[8] cursor-crosshair rounded-full border-2 border-white bg-brand shadow-pop"
+        className="absolute z-[8] cursor-crosshair rounded-full border-2 border-white bg-overlay shadow-panel"
         style={{ left: hx - size / 2, top: hy - size / 2, width: size, height: size, borderWidth: 2 / zoom }}
         title={t('panels.protoHandle')}
         aria-label={t('panels.protoHandle')}

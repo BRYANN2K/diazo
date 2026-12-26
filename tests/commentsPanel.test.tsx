@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, ElementComment } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 vi.mock('../src/components/TeamAllowance', () => ({ isResidentLimit: () => false }))
 
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
@@ -85,7 +86,7 @@ it('picks a person to @mention from the reply field and highlights mentions', as
     comments: [{ id: 'k', canvasId: 'c2', frameId: 'f', from: 'Bob', text: 'Ping @Ada Lovelace', at: 1, snippet: '' }],
   })
   await act(async () => root.render(<CommentsPanel />))
-  const mention = [...container.querySelectorAll('span.text-signal')].map((el) => el.textContent)
+  const mention = [...container.querySelectorAll('[data-mention]')].map((el) => el.textContent)
   expect(mention).toContain('@Ada Lovelace')
 
   const input = container.querySelector('input')!
@@ -129,7 +130,7 @@ it('offers a comment-only visitor people, not agents, and closes the list on blu
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
   const options = [...container.querySelectorAll('[role="option"]')].map((el) => el.textContent)
-  expect(options).toEqual(['DODora'])
+  expect(options).toEqual(['DDora'])
   expect(input.getAttribute('aria-activedescendant')).toBeTruthy()
   act(() => input.blur())
   expect(container.querySelector('[role="listbox"]')).toBeNull()

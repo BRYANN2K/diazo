@@ -3,16 +3,19 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
+import { ControlScale } from './control-scale'
 import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
 import { keepOpenForToast } from './toast'
 
 /* 01 Foundations · Dialog: the one modal shell (Share, Export, Import, Skill,
-   token diff…), in the Abyss dialog language (mockup 09, Share). A
-   glass-strong card with 22px corners over a dimmed, slightly blurred canvas;
-   a calm header, the 15px title with the context beside it in quiet text
-   (never an eyebrow above it); 13px body; at most one blue action, at the
-   right end of the foot. It enters over 280ms on the Abyss curve (fade, 6px
+   token diff…), in one dialog language (Share is the reference). An
+   opaque card with 16px corners and 20px of air over a dimmed canvas;
+   a calm header, the 16px title with the context beside it in quiet text
+   (never an eyebrow above it); 13px body; at most one black button, at the
+   right end of the foot. Four widths: 400px for a question (`confirm`), 520 for
+   a form, 720 for a form in two parts, 980 for code (`code`). What it holds has
+   the sizes of a page, also over the editor. It enters over 280ms on the Abyss curve (fade, 6px
    up, .98 to 1) and leaves at 70% of that on the exit curve; under reduced
    motion the global rule turns both into a short fade. Built on Radix so it
    brings a focus trap, Escape and scroll-locking with it. Call sites mount it
@@ -21,26 +24,34 @@ import { keepOpenForToast } from './toast'
 const modalVariants = cva(
   [
     'fixed left-1/2 top-1/2 z-[60] w-full -translate-x-1/2 -translate-y-1/2 overflow-y-auto',
-    'glass-strong rounded-sheet px-6 pt-[22px] pb-5 text-body text-ink',
+    'glass-strong shadow-modal rounded-sheet p-5 text-body text-ink',
     'outline-none motion-safe:data-[state=open]:animate-[dialog-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[dialog-out_200ms_var(--ease-exit)_forwards]',
     'max-h-[calc(100dvh-24px)] sm:max-h-[calc(100vh-96px)]',
   ],
   {
     variants: {
       size: {
-        sm: 'max-w-[min(480px,calc(100vw-24px))]',
-        md: 'max-w-[min(560px,calc(100vw-24px))]',
-        lg: 'max-w-[min(660px,calc(100vw-24px))]',
-        xl: 'max-w-[min(760px,calc(100vw-24px))]',
+        confirm: 'max-w-[min(400px,calc(100vw-24px))]',
+        sm: 'max-w-[min(520px,calc(100vw-24px))]',
+        md: 'max-w-[min(520px,calc(100vw-24px))]',
+        lg: 'max-w-[min(720px,calc(100vw-24px))]',
+        xl: 'max-w-[min(720px,calc(100vw-24px))]',
+        code: 'max-w-[min(980px,calc(100vw-24px))]',
       },
     },
     defaultVariants: { size: 'md' },
   },
 )
 
-/* the canvas stays in view behind a dialog, dimmed and softened (09) */
+/* the cross of a dialog and of a sheet: a plain 28px button, 30px on a phone. Its
+   glyph ends where the content ends, 20px from the edge, and its middle is the
+   middle of the title: a line of 24px, 20px from the top */
+const dialogCloseCls =
+  'absolute top-[17px] right-[13px] z-[1] grid size-[30px] place-items-center rounded-row text-ink transition-colors duration-fast hover:bg-fill-2 hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:top-4.5 md:right-3.5 md:size-7'
+
+/* the canvas stays in view behind a dialog, dimmed (09) */
 const overlayCls =
-  'fixed inset-0 z-[60] bg-[var(--scrim)] backdrop-blur-[3px] motion-safe:data-[state=open]:animate-[fade-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[fade-out_200ms_var(--ease-exit)_forwards]'
+  'fixed inset-0 z-[60] bg-[var(--scrim)] motion-safe:data-[state=open]:animate-[fade-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[fade-out_200ms_var(--ease-exit)_forwards]'
 
 /* Call sites mount a Modal while it is open and unmount it to close, so by
    the time Radix could play a closing animation the node is gone. Instead,
@@ -139,14 +150,11 @@ function Modal({
           }}
           {...props}
         >
-          {children}
+          <ControlScale scale="page">{children}</ControlScale>
           {/* after the content, so opening focuses the dialog's first control
               rather than its ×; drawn in the corner all the same */}
           {showClose && (
-            <DialogPrimitive.Close
-              aria-label={t('common.close')}
-              className="absolute top-[22px] right-6 z-[1] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-            >
+            <DialogPrimitive.Close aria-label={t('common.close')} className={dialogCloseCls}>
               <XIcon className="size-4" />
             </DialogPrimitive.Close>
           )}
@@ -160,16 +168,10 @@ function Modal({
  *  context beside the title with ModalTitle's `context` instead. Kept for
  *  the pages that still use it until their own pass. */
 function ModalEyebrow({ className, ...props }: React.ComponentProps<'span'>) {
-  return (
-    <span
-      data-slot="modal-eyebrow"
-      className={cn('text-caption font-medium leading-none text-ink-3', className)}
-      {...props}
-    />
-  )
+  return <span data-slot="modal-eyebrow" className={cn('text-caption font-medium text-ink-3', className)} {...props} />
 }
 
-/** The dialog's 15px title. `context` names what it acts on ("Share ·
+/** The dialog's 16px title. `context` names what it acts on ("Share ·
  *  Fieldnote — Marketing site"), in quiet text on the same line; it is part
  *  of the accessible name. */
 function ModalTitle({
@@ -181,7 +183,7 @@ function ModalTitle({
   return (
     <DialogPrimitive.Title
       data-slot="modal-title"
-      className={cn('min-h-[30px] py-[5px] pr-10 text-heading font-medium text-ink', className)}
+      className={cn('pr-10 text-heading font-medium text-ink', className)}
       {...props}
     >
       {children}
@@ -233,7 +235,7 @@ function MarkdownBlock({ className, ...props }: React.ComponentProps<'pre'>) {
     <pre
       data-slot="markdown-block"
       className={cn(
-        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-card bg-fill px-[18px] py-4 font-mono text-label leading-[1.65] text-ink [word-break:break-word]',
+        'mt-3.5 max-h-[52vh] overflow-auto whitespace-pre-wrap rounded-control bg-fill px-[18px] py-4 text-label text-ink [word-break:break-word]',
         className,
       )}
       {...props}
@@ -250,5 +252,6 @@ export {
   ModalSpacer,
   MarkdownBlock,
   modalVariants,
+  dialogCloseCls,
   overlayCls,
 }

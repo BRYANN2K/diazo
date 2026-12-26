@@ -411,11 +411,14 @@ describe('the state beside the agent’s name', () => {
     expect(state()).toBe('ready for review · 0:41')
   })
 
-  it('shows the jellyfish only while the agent works', async () => {
+  it('has a cyan face with one letter, ringed only while the agent works', async () => {
     await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
-    expect(find('[data-slot="jelly-glyph"]')).not.toBeNull()
+    const face = () => find('[data-slot="avatar"][data-who="agent"]')!
+    expect(face().textContent).toBe('D')
+    expect(face().className).toContain('var(--life)')
     await act(async () => useStore.getState().upsertRun(aRun('needs_input')))
-    expect(find('[data-slot="jelly-glyph"]')).toBeNull()
+    expect(face().textContent).toBe('D')
+    expect(face().className).not.toContain('var(--life)')
   })
 
   it('says who stopped it, and tries it again', async () => {

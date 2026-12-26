@@ -16,6 +16,7 @@ import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Pressable } from '../ui/pressable'
 import { RunStateMark, RunTile } from './RunMark'
+import { runTone } from '../../lib/runTone'
 
 export interface RunRowProps {
   run: ListedRun
@@ -68,14 +69,7 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
       <span className="flex max-w-[46%] flex-none flex-col items-end gap-px">
         <span className="flex max-w-full items-center gap-1 text-meta text-ink-2">
           <RunStateMark state={run.state} />
-          <span
-            title={standing}
-            className={cn(
-              'truncate tabular-nums',
-              run.state === 'running' && 'text-life-ink',
-              run.state === 'needs_input' && 'text-caution-ink',
-            )}
-          >
+          <span title={standing} className={cn('truncate tabular-nums', runTone(run.state))}>
             {standing}
           </span>
         </span>

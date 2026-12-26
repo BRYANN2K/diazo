@@ -131,7 +131,7 @@ const MAX_COMPOSER_LINES = 5
 function autosize(ta: HTMLTextAreaElement) {
   ta.style.height = 'auto'
   if (!ta.scrollHeight) return
-  const line = parseFloat(getComputedStyle(ta).lineHeight) || 40
+  const line = parseFloat(getComputedStyle(ta).lineHeight) || 36
   ta.style.height = `${Math.min(ta.scrollHeight, Math.round(line * MAX_COMPOSER_LINES))}px`
 }
 
@@ -320,14 +320,14 @@ export function HomeHero({
       <div
         ref={boxRef}
         className={cn(
-          'glass-strong relative rounded-hero px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
-          'focus-within:shadow-[var(--shadow-glass-strong),inset_0_0_0_1px_color-mix(in_srgb,var(--signal)_55%,transparent),0_0_0_4px_color-mix(in_srgb,var(--action)_14%,transparent)]',
+          'glass-strong shadow-panel relative rounded-hero px-4 pb-3 pt-4 transition-shadow duration-fast md:px-5 md:pb-3.5 md:pt-5',
+          'focus-within:shadow-field-focus',
         )}
       >
         <IconButton
           aria-label={t('home.hidePromptBox')}
           size="sm"
-          className="absolute right-3 top-3 z-[1] text-ink-3 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/composer:opacity-100"
+          className="absolute right-3 top-3 z-[1] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/composer:opacity-100"
           disabled={busy}
           onClick={() => setConfirmHide(true)}
         >
@@ -345,9 +345,7 @@ export function HomeHero({
                 )}
               >
                 <span className="min-w-0 truncate">{ghost.shown}</span>
-                <Kbd className="h-[23px] rounded-tag bg-fill-2 px-2 font-sans text-micro max-md:hidden">
-                  {t('home.tabKey')}
-                </Kbd>
+                <Kbd className="h-[23px] rounded-tag bg-fill-2 px-2 max-md:hidden">{t('home.tabKey')}</Kbd>
               </div>
             ) : null}
             <Textarea
@@ -374,7 +372,7 @@ export function HomeHero({
                 setSummoned(false)
                 setActiveIndex(-1)
               }}
-              className="relative block min-h-[28px] caret-signal md:min-h-[42px]"
+              className="relative block min-h-[28px] caret-ink md:min-h-[42px]"
             />
             <span id={`${id}-ghost`} className="sr-only">
               {t('home.ghostDescription', { text: ghost.full })}
@@ -432,7 +430,7 @@ export function HomeHero({
                 <MenuButton
                   variant="quiet"
                   aria-label={t('home.draftsAria', { count: drafts })}
-                  className="whitespace-nowrap font-mono text-caption text-ink-3"
+                  className="whitespace-nowrap text-caption text-ink-3"
                 >
                   <span className="max-xs:hidden">{t('home.drafts', { count: drafts })}</span>
                   <span className="xs:hidden">{drafts}</span>
@@ -454,7 +452,7 @@ export function HomeHero({
               aria-pressed={dictation.listening}
               on={dictation.listening}
               size="lg"
-              className={cn('ml-1', dictation.listening && 'text-signal data-[on]:text-signal')}
+              className={cn('ml-1', dictation.listening && 'text-ink data-[on]:text-ink')}
               disabled={busy}
               onClick={toggleDictation}
             >
@@ -486,7 +484,7 @@ export function HomeHero({
           id={`${id}-menu`}
           role="listbox"
           aria-label={t('home.composerAria')}
-          className="glass absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-menu p-1.5 animate-enter md:grid-cols-2"
+          className="glass-strong absolute inset-x-0 top-[calc(100%+8px)] z-20 grid gap-x-2 rounded-menu p-1.5 animate-enter md:grid-cols-2"
         >
           {menu.suggestions.length ? (
             <div role="group" aria-labelledby={`${id}-suggestions`} className="min-w-0">
@@ -515,7 +513,7 @@ export function HomeHero({
                     <MenuOption key={o.id} id={o.id} active={activeOption?.id === o.id} onPick={() => pick(o)}>
                       <span className="flex-none text-ink-3">{o.command.icon}</span>
                       <span className="truncate">{t(o.command.label)}</span>
-                      <span className="ml-auto flex-none pl-3 font-mono text-micro text-ink-3">/{o.command.name}</span>
+                      <span className="ml-auto flex-none pl-3 text-micro text-ink-3">/{o.command.name}</span>
                     </MenuOption>
                   ) : null,
                 )}

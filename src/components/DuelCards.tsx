@@ -118,7 +118,7 @@ function DuelCard({
             ) : (
               <span className="mt-1.5 flex h-7 max-w-full items-center gap-1 text-meta text-ink-2">
                 <RunStateMark state={entry.status} />
-                <span className={cn('truncate', entry.status === 'running' && 'text-life-ink')}>
+                <span className={cn('truncate', entry.status === 'running' && 'text-ink')}>
                   {t(STATUS[entry.status])}
                 </span>
               </span>

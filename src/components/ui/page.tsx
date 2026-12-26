@@ -3,12 +3,13 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { AsciiJellyfish } from '../abyss/AsciiJellyfish'
 import { DiazoWordmark } from '../Logo'
+import { ControlScale } from './control-scale'
 import { DashHeader } from './dash'
 import { Pressable } from './pressable'
 
 /* The secondary pages' language (Abyss, lot D2): Settings, Workspace,
    Libraries, Automations, Integrations, Community and Admin sit on the slim
-   rail like Home and speak the same way. A quiet 15px title in a bare header,
+   rail like Home and speak the same way. A quiet 16px title in a bare header,
    the page's actions at its right edge (one blue action at most), a row of
    quiet text tabs when the page has panes, and sections separated by space
    rather than boxes (SettingsCard). Nothing here draws a hero, an eyebrow or a
@@ -24,7 +25,7 @@ function PageHeader({
   className,
   children,
 }: {
-  /** the page title, drawn as a quiet 15px h1 */
+  /** the page title, drawn as a quiet 16px h1 */
   title: React.ReactNode
   /** a line of meta after the title ("3 people · Team plan") */
   meta?: React.ReactNode
@@ -179,7 +180,7 @@ function StillJelly({ size = 40, className }: { size?: number; className?: strin
 }
 
 /** One calm full-page state (not found, no access, nothing yet): a still
- *  jellyfish, a 15px title, one sentence and one action, centred in the
+ *  jellyfish, a 16px title, one sentence and one action, centred in the
  *  space it is given. */
 function PageState({
   title,
@@ -213,19 +214,22 @@ function PageState({
 
 /** A PageState that is the whole screen, for a page with no rail around it
  *  (a canvas that is not there): the wordmark top left, the state centred on
- *  the ground. */
+ *  Paper. */
 function PageStateScreen({ className, ...props }: React.ComponentProps<typeof PageState>) {
   return (
-    <main data-slot="page-state-screen" className="flex min-h-dvh flex-col [background:var(--ground)]">
+    <main data-slot="page-state-screen" className="flex min-h-dvh flex-col bg-paper">
       <div className="flex h-[72px] flex-none items-center px-6 max-md:h-14 max-md:px-4">
         <DiazoWordmark height={18} />
       </div>
-      <PageState className={cn('pb-[88px]', className)} {...props} />
+      {/* a page of its own, also when the editor shows it in its place */}
+      <ControlScale scale="page">
+        <PageState className={cn('pb-[88px]', className)} {...props} />
+      </ControlScale>
     </main>
   )
 }
 
-/** A list's or a pane's group heading inside the body: 15px, medium, with an
+/** A list's or a pane's group heading inside the body: 16px, medium, with an
  *  optional line of meta and actions on the right. */
 function PageSectionHeading({
   title,

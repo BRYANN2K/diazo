@@ -4,7 +4,7 @@ import { useStore } from '../lib/store'
 import { Avatar } from './ui/avatar'
 import { cn } from '@/lib/utils'
 import { useT, type Translate } from '../lib/i18n'
-import { presenceColor } from '../lib/presence'
+import { useWhoIs, type Who } from '../lib/presence'
 
 /** True for an agent that is working right now — it posted a status. */
 export function isActiveAgent(p: Presence): boolean {
@@ -16,10 +16,8 @@ export function isActiveAgent(p: Presence): boolean {
 export function PresenceFace(props: {
   name: string
   image?: string
-  color: string
-  kind: Presence['kind']
-  glaze?: boolean
-  glazeDelay?: number
+  who: Who
+  working?: boolean
   size?: number
   className?: string
   style?: CSSProperties
@@ -31,16 +29,13 @@ export function PresenceFace(props: {
  *  stack. Every face is a toggle: click to follow, click again to let go. A
  *  person is followed by their camera; an agent to the frame it works on, and
  *  on through its idle spells (FollowFrame keeps it named while it is out of
- *  the stack). The stack is a fixed roster — working agents glaze in place. */
+ *  the stack). The stack is a fixed roster — a working agent wears its ring in place. */
 export function PeerAvatars({ others }: { others: Presence[] }) {
-  /* the second, third… active agent offsets its sweep so they alternate */
-  let glazed = 0
   return (
     <>
-      {others.map((p) => {
-        const glazeDelay = isActiveAgent(p) ? (glazed++ % 2) * 1.3 : 0
-        return <FollowAvatar key={p.clientId} presence={p} glazeDelay={glazeDelay} />
-      })}
+      {others.map((p) => (
+        <FollowAvatar key={p.clientId} presence={p} />
+      ))}
     </>
   )
 }
@@ -59,11 +54,12 @@ function presenceLabel(p: Presence, t: Translate) {
   return `${p.name}${p.kind === 'agent' ? ` (${agent})` : ''}${p.status ? ` — ${p.status}` : ''}`
 }
 
-function FollowAvatar({ presence: p, glazeDelay }: { presence: Presence; glazeDelay: number }) {
+function FollowAvatar({ presence: p }: { presence: Presence }) {
   const t = useT()
   const followed = useStore((s) => s.following === p.clientId)
   const setFollowing = useStore((s) => s.setFollowing)
   const active = isActiveAgent(p)
+  const who = useWhoIs()(p)
   const title = followed
     ? t('canvas.stopFollowing', { name: p.name })
     : p.kind === 'agent'
@@ -73,7 +69,14 @@ function FollowAvatar({ presence: p, glazeDelay }: { presence: Presence; glazeDe
     <button
       type="button"
       /* lifted so the next avatar in the stack does not paint over the halo */
-      className={cn(stacked, clickable, 'relative', active && 'z-[2]', followed && 'z-10')}
+      className={cn(
+        stacked,
+        clickable,
+        'relative',
+        who === 'agent' && 'rounded-tag',
+        active && 'z-[2]',
+        followed && 'z-10',
+      )}
       aria-pressed={followed}
       title={title}
       onClick={() => setFollowing(followed ? null : p.clientId)}
@@ -81,12 +84,10 @@ function FollowAvatar({ presence: p, glazeDelay }: { presence: Presence; glazeDe
       <PresenceFace
         name={p.name}
         image={p.image}
-        color={p.color}
-        kind={p.kind}
-        glaze={active}
-        glazeDelay={glazeDelay}
-        /* a halo in their colour marks who we are following */
-        style={followed ? { boxShadow: `0 0 0 2px var(--surface), 0 0 0 3.5px ${presenceColor(p)}` } : undefined}
+        who={who}
+        working={active}
+        /* a ring in ink marks who we are following: the border of the canvas has their colour */
+        style={followed ? { boxShadow: '0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink)' } : undefined}
       />
     </button>
   )

@@ -120,42 +120,44 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
     expect(await page.$eval('[data-frame-size]', (el) => el.textContent)).toBe('600 × 500')
     const se = await handle('se')
     const surface = await page.$eval('[data-frame-surface]', (el) => el.getBoundingClientRect().toJSON() as DOMRect)
-    /* on the frame's edge, where the ring's centre line runs */
+    /* the grab zone is centred on the frame's corner, whatever is drawn in it */
     expect(se).toEqual({ x: surface.right, y: surface.bottom })
-    expect(await page.$eval('[data-frame-surface]', (el) => getComputedStyle(el).outlineOffset)).toBe('-1px')
     await page.screenshot({ path: '/tmp/doop-frame-resize-grips.png' })
   })
 
-  it('keeps the grips and the rings at screen size when zoomed in', async () => {
+  it('keeps the squares, the line and the grab zones at screen size when zoomed in', async () => {
     /* bounding rects are screen px: the fixture lays its world out at CSS
        zoom k and transforms by the rest, as the Stage does */
-    const gripAt = () => page.$eval('[data-frame-resize-handle="se"] > div', (el) => el.getBoundingClientRect().width)
+    const widthOf = (selector: string) => page.$eval(selector, (el) => el.getBoundingClientRect().width)
+    const squareAt = () => widthOf('[data-frame-resize-handle="se"] > div')
+    const zonesAt = async () => [
+      await widthOf('[data-frame-resize-handle="se"]'),
+      await widthOf('[data-frame-resize-handle="e"]'),
+    ]
     const frameAt = () => page.$eval('[data-frame-surface]', (el) => el.getBoundingClientRect().width)
-    /* a ring is an outline, which no rect measures: its computed width times
-       the zoom is its size on screen */
-    const ringAt = async (ring: string, zoom: number) =>
-      (await page.$eval(ring, (el) => parseFloat(getComputedStyle(el).outlineWidth))) * zoom
-    const SELECTION = '[data-frame-selection]'
-    /* somebody else at work in the frame */
-    const REMOTE = '[data-frame-surface]'
-    /* 1.5px, which the browser rounds down to whole pixels of the screen: 1
-       here, 1.5 on a dense one */
-    const selectionIsThin = async (zoom: number) => {
-      expect(await ringAt(SELECTION, zoom)).toBeGreaterThan(0.99)
-      expect(await ringAt(SELECTION, zoom)).toBeLessThan(1.51)
-    }
-    expect(await gripAt()).toBe(8)
-    await selectionIsThin(1)
-    expect(await ringAt(REMOTE, 1)).toBe(2)
+    /* the line is a shadow just outside the frame, which no rect measures: how
+       far it spreads, times the zoom, is its size on screen */
+    const lineAt = (zoom: number) =>
+      page.$eval(
+        '[data-frame-selection]',
+        (el, z) =>
+          parseFloat(/ 0px 0px 0px ([\d.]+)px/.exec(getComputedStyle(el, '::before').boxShadow)?.[1] ?? '0') * z,
+        zoom,
+      )
+    expect(await squareAt()).toBe(7)
+    expect(await zonesAt()).toEqual([14, 8])
+    expect(await lineAt(1)).toBe(1)
     for (const zoom of [3, 16]) {
       await page.evaluate((z) => window.elementPanelHarness.setZoom(z), zoom)
       expect(await frameAt()).toBe(600 * zoom)
-      expect(await gripAt()).toBeCloseTo(8, 3)
-      await selectionIsThin(zoom)
-      expect(await ringAt(REMOTE, zoom)).toBeCloseTo(2, 3)
+      expect(await squareAt()).toBeCloseTo(7, 1)
+      const [corner, side] = await zonesAt()
+      expect(corner).toBeCloseTo(14, 1)
+      expect(side).toBeCloseTo(8, 1)
+      expect(await lineAt(zoom)).toBeCloseTo(1, 2)
     }
     await page.evaluate(() => window.elementPanelHarness.setZoom(1))
-    expect(await gripAt()).toBe(8)
+    expect(await squareAt()).toBe(7)
   })
 
   it('drags the south-east grip, saving once and recording one undo step', async () => {

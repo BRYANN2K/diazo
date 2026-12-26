@@ -15,7 +15,7 @@ function isDark(): boolean {
   return document.documentElement.classList.contains('dark')
 }
 
-/** Abyss is dark first, so a server render assumes dark. */
+/** Light is the default theme, so a server render assumes light. */
 export function useDocumentDark(): boolean {
-  return useSyncExternalStore(subscribe, isDark, () => true)
+  return useSyncExternalStore(subscribe, isDark, () => false)
 }

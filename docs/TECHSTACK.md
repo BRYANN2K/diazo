@@ -391,7 +391,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   initials back. `avatarUrl` is the one rule for what a face may load: only such `/a/` uploads, never
   a social provider's picture or a URL set through the raw update-user call, so no account can make
   every viewer fetch an address it chose. The `Avatar` primitive takes `image` (a photo that fails to
-  load falls back to the initials); it rides `Presence` (set at `join`, re-announced to the person's
+  load falls back to the initials, and an agent has no photo); it rides `Presence` (set at `join`, re-announced to the person's
   rooms on a change), `/api/me`, the session, canvas `people`, the share list and workspace members.
   Tests: `avatar.test.ts`, `avatarFace.test.tsx`.
 - Outside a canvas room, `GET /api/me/events` (`server/userEvents.ts`, Server-Sent Events, one
@@ -517,10 +517,15 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
-- A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
+- The line over a frame (`FrameTitle`): its name, then what is said of it, then the shape of its status
+  (`FrameStatusMark`, `StatusShape`) or the tag of the agent that draws it. `src/lib/titleFit.ts` holds the
+  order in which things leave when the frame is small on the screen, and `useTitleFit` measures the line once per
+  content, so a zoom is arithmetic and reads no layout. Tests: `titleFit.test.ts`, `statusShape.test.tsx`,
+  `frameTitleBrowser.test.ts`.
+- A frame's run label (`src/lib/frameRuns.ts`, `RunLabel`): the notes of every frame are worked
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
-  only when its own note changes. The ring, the glow and the sketch of a frame being drawn sit in
-  elements of their own over it (`FrameDraft`), and the placeholder of an agent with no frame yet
+  only when its own note changes. The sketch of a frame being drawn sits in an
+  element of its own over it (`FrameDraft`), its line and squares are those of who holds it (`HolderMarks`), and the placeholder of an agent with no frame yet
   uses the same ones (`GhostFrames`). The sketch's jellyfish are the `sketch` variant of
   `AsciiJellyfish`: a field of 360 px or so scaled with its frame, whose bitmap follows the zoom by
   powers of two, and one of them moves at a time. Tests: `frameRuns.test.ts`,
@@ -840,8 +845,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`src/components/MeasureOverlay.tsx`, geometry in `src/lib/measure.ts`, key state in
   `src/lib/measureKey.ts`): from the selected frame or element to the frame, element or drawing
   under the pointer (`doop:measure` in the runtime, through `measureElement` in `frameBridge.ts`;
-  the parent when the pointer is over the selection itself), as red lines labelled with their
-  length. Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
+  the parent when the pointer is over the selection itself), as black or white lines labelled
+  with their length. Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
   pressed button (a drag owns ⌥) or a focused text field shows nothing. Tests:
   `measure.test.ts`, `measureBrowser.test.ts`.
 - ⌥-drag duplicates, as in Figma (it was ⌥⇧ before). On a frame (`FrameView` `startDrag`), the
@@ -876,7 +881,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   removing the source and use one undo entry; a failed prerequisite leaves the original intact.
   Rollback keeps a detached copy if its content, name, geometry, page, or flags changed after creation.
 - A selected element inside a frame is dressed the way Paper draws a selection: a one-pixel
-  outline, a square grip in each corner, grabbable unmarked edges, and a `W × H` badge underneath
+  line just outside it, a yellow square on each corner, grabbable unmarked edges, and a `W × H` badge underneath
   (`ElementResizeHandles.tsx`; geometry in `src/lib/elementResize.ts`). A drag opens the runtime's
   style gesture (`styleGesture` begin / commit / cancel in `frameBridge.ts`), previews inline
   `width` / `height` in the live document on every move and commits once on release as a discrete
@@ -890,8 +895,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   grips. `tests/elementResize.test.ts` covers the geometry and `tests/elementResizeBrowser.test.ts`
   drags the grips in Chromium.
 - A selected frame wears the same furniture as a selected element (`FrameResizeHandles.tsx`,
-  geometry in `src/lib/frameResize.ts`): a grip in each corner, grabbable edges, a two-pixel
-  ring, all in screen px at every zoom, and a `W × H` badge under the frame in the label layer.
+  geometry in `src/lib/frameResize.ts`): a square on each corner, grabbable edges, a one-pixel
+  line, all in screen px at every zoom, and a `W × H` badge under the frame in the label layer.
   A west or north pull moves that edge and keeps the far one still; Shift keeps the ratio; the
   dragged edges snap to neighbours and guides (`snapFrame` takes the handle). Frames go down to
   1×1 (`MIN_FRAME_SIZE`, also the Inspector's floor). `tests/frameResize.test.ts` covers the
@@ -959,7 +964,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   toggles `<canvas>` rulers docked on the stage's top and left edges (the top bar and the floating
   chrome step in by `RULER_PX`) (remembered under
   `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom; labels count from the
-  selected frames' top-left, whose extent is highlighted. Dragging out of a ruler adds a guide;
+  selected frames' top-left, whose extent is a yellow band. Dragging out of a ruler adds a guide;
   guides drag, drop back on their ruler or Delete to remove, and undo/redo (`history.ts` `guide`
   entries). Guides live in `canvases.guides` (jsonb, per page, client-generated ids), written one
   at a time through `PUT`/`DELETE /api/canvases/:id/guides/:guideId` behind `requireCanvas` and
@@ -1523,6 +1528,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Prettier 3.9.6 - formatting (no semicolons, single quotes, printWidth 120), config in
   `.prettierrc.json`.
 - Husky 9.1.7 + lint-staged 17.3.0 - pre-commit hook runs `lint-staged` (`.husky/pre-commit`).
+- `scripts/pull-request-rules.mjs` - the rules for branch names and pull request descriptions, run by the pre-push
+  hook (`.husky/pre-push`, on Node) and by `.github/workflows/pull-request.yml` (on Bun, whose `Bun.markdown.html`
+  turns the description into the page that is checked). It needs no package.
 - commitlint 21.2.2 (`@commitlint/config-conventional`) - conventional commit / PR title linting,
   config in `commitlint.config.js`.
 

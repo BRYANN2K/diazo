@@ -22,7 +22,7 @@ export const Catalogue: Story = {
         <div key={name} className="flex items-center gap-3 rounded-card bg-surface px-3 py-2.5 shadow-ring">
           <Icon />
           <Icon size="rail" className="text-ink-soft" />
-          <span className="truncate font-mono text-caption text-ink-soft">{name}</span>
+          <span className="truncate text-caption text-ink-soft">{name}</span>
         </div>
       ))}
     </div>

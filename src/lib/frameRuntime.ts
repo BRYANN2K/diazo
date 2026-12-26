@@ -768,6 +768,44 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return { x: w > 0 && rect.width > 0 ? rect.width / w : 1, y: h > 0 && rect.height > 0 ? rect.height / h : 1 }
   }
 
+  /* '#rrggbb' for an opaque colour, null for a see-through one. The canvas
+     reads what the pattern does not: oklch(), color(), color-mix(). */
+  var opaqueColours = {}
+  var colourProbe = null
+  function opaqueColour(value) {
+    if (value in opaqueColours) return opaqueColours[value]
+    var m = /^rgb\\((\\d+), (\\d+), (\\d+)\\)$/.exec(value)
+    var rgba = m ? [+m[1], +m[2], +m[3], 255] : null
+    if (!rgba && !/^rgba\\(/.test(value)) {
+      colourProbe = colourProbe || document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+      if (colourProbe) {
+        colourProbe.clearRect(0, 0, 1, 1)
+        colourProbe.fillStyle = 'transparent'
+        colourProbe.fillStyle = value
+        colourProbe.fillRect(0, 0, 1, 1)
+        rgba = colourProbe.getImageData(0, 0, 1, 1).data
+      }
+    }
+    var hex = rgba && rgba[3] === 255
+      ? '#' + [rgba[0], rgba[1], rgba[2]].map(function (c) { return (c < 16 ? '0' : '') + c.toString(16) }).join('')
+      : null
+    opaqueColours[value] = hex
+    return hex
+  }
+
+  /* the first opaque background from node up, for what the stage draws over it
+     (src/lib/backdrop.ts): 'open' when nothing is painted down to the
+     document's own canvas, null when a picture or a filter hides the answer */
+  function backdropFrom(node) {
+    for (; node && node.nodeType === 1; node = node.parentElement) {
+      var cs = getComputedStyle(node)
+      if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
+      var colour = opaqueColour(cs.backgroundColor)
+      if (colour) return colour
+    }
+    return 'open'
+  }
+
   /* the element's rendered box before its own turn: what the selection
      furniture is drawn around, turned by ownRotation about the centre of
      rect (its rendered bounds) */
@@ -797,6 +835,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       rotation: canSize ? ownRotation(el) || 0 : 0,
       box: renderedBox(el, designRect(el)),
       locked: isLocked(el),
+      backdrop: backdropFrom(el.parentElement),
     }
   }
 
@@ -861,7 +900,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       else el.setAttribute('style', originalStyle)
     }
     return {
-      selector: cssPath(el), rect: rect, snapRects: snapRects(el),
+      selector: cssPath(el), rect: rect, snapRects: snapRects(el), backdrop: backdropFrom(el.parentElement),
       geometry: { width: width, height: height, offsetX: rect.x - untransformed.x,
         offsetY: rect.y - untransformed.y, styles: styles },
     }
@@ -1031,14 +1070,21 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return hitInfo(el)
   }
 
+  function hoverInfo(el) {
+    return {
+      tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el),
+      backdrop: backdropFrom(el.parentElement),
+    }
+  }
+
   /* hover inspection: like probe but fired on every (throttled) pointer move,
-     so it skips the outerHTML/selector work and returns just tag + rect */
+     so it skips the outerHTML work */
   /* outlines what a click there would pick: a drawing is hovered as a
      whole, the way probe() picks it, so the hover and the pick agree */
   function hoverProbe(x, y) {
     var el = elementAt(x, y)
     if (el) el = el.closest('[data-doop-drawing]') || el
-    return el ? { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el) } : null
+    return el ? hoverInfo(el) : null
   }
 
   /* the Text tool's hover: the text layer under the point (the one a text
@@ -1046,7 +1092,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   function textHoverProbe(x, y) {
     var el = candidate(document.elementFromPoint(x, y))
     if (!el || el === document.body || el === document.documentElement) return null
-    return { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el) }
+    return hoverInfo(el)
   }
 
   /* ⌥ measuring: where the picked elements are, the box around the primary
@@ -1063,7 +1109,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var over = elementAt(x, y)
     if (over) over = over.closest('[data-doop-drawing]') || over
     return {
-      rects: picked.map(designRect), parent: parentBounds(el),
+      rects: picked.map(designRect), parent: parentBounds(el), backdrop: backdropFrom(el.parentElement),
       over: over && picked.indexOf(over) === -1 ? designRect(over) : null,
     }
   }
@@ -1837,6 +1883,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (d.type === 'doop:hover') {
       parent.postMessage({ type: 'doop:hover-result', reqId: d.reqId, hit: d.text ? textHoverProbe(d.x, d.y) : hoverProbe(d.x, d.y) }, '*')
     }
+    /* what a new layer of the frame's body would stand on */
+    if (d.type === 'doop:behind') {
+      parent.postMessage({ type: 'doop:behind-result', reqId: d.reqId, backdrop: backdropFrom(document.body) }, '*')
+    }
     if (d.type === 'doop:measure') {
       parent.postMessage({ type: 'doop:measure-result', reqId: d.reqId, measure: measure(d.selector, d.x, d.y, d.selected) }, '*')
     }
@@ -1877,6 +1927,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         sizable: canSize,
         rotation: canSize ? ownRotation(target) || 0 : 0,
         box: target && found ? renderedBox(target, found) : null,
+        backdrop: target ? backdropFrom(target.parentElement) : null,
       }, '*')
     }
   })

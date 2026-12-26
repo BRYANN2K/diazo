@@ -31,7 +31,7 @@ export function ComponentSection({ frame, selector }: { frame: Frame; selector: 
       className="mb-3 flex flex-col gap-2.5 border-b border-line-soft px-3.5 pt-1 pb-3.5"
     >
       <header className="flex min-w-0 items-center gap-1.5 text-body font-medium text-ink">
-        <ComponentIcon size="rail" className="flex-none text-brand" />
+        <ComponentIcon size="rail" className="flex-none text-ink" />
         <span className="truncate">{context.def.name}</span>
         <span className="ml-auto flex-none text-caption font-normal text-ink-faint">
           {context.kind === 'main' ? t('components.main') : t('components.instance')}
@@ -107,7 +107,6 @@ function PropField({
       <label className="flex items-center justify-between gap-2">
         {label}
         <Switch
-          size="sm"
           disabled={disabled}
           checked={shown !== 'false'}
           onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
@@ -193,8 +192,7 @@ function MainControls({ frame, context }: { frame: Frame; context: Extract<Compo
       />
       {def.props.length > 0 && (
         <p className="text-caption text-ink-soft">
-          {t('components.propsLabel')}{' '}
-          <span className="font-mono text-ink">{def.props.map((prop) => prop.name).join(', ')}</span>
+          {t('components.propsLabel')} <span className="text-ink">{def.props.map((prop) => prop.name).join(', ')}</span>
         </p>
       )}
       {!isRoot && (

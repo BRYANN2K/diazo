@@ -4,16 +4,17 @@ import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { Button } from './button'
-import { modalVariants, overlayCls } from './modal'
+import { ControlScale } from './control-scale'
+import { XIcon } from './icons'
+import { dialogCloseCls, modalVariants, overlayCls } from './modal'
 
 /* "Are you sure?" as a real dialog rather than window.confirm: it can be
    styled, it says what will happen in the app's own voice, and — the part
    window.confirm cannot do — it names its action ("Delete guide") instead of
    an anonymous OK. Radix gives it the alertdialog role, focus on the safe
    action, and Escape/outside-click that both mean cancel. It wears the
-   dialog's glass (modalVariants); the confirm is the one blue action, or the
-   ink button when it destroys something (Abyss: delete is ink plus a
-   confirm, red is for failures). */
+   dialog's surface (modalVariants); the confirm is the one black button, or an
+   outlined one with its words in danger when it deletes something. */
 function ConfirmDialog({
   open,
   onOpenChange,
@@ -40,24 +41,38 @@ function ConfirmDialog({
         <AlertDialogPrimitive.Overlay className={cn(overlayCls, 'z-[80]')} />
         <AlertDialogPrimitive.Content
           data-slot="confirm-dialog"
-          className={cn(modalVariants({ size: 'sm' }), 'z-[80]')}
+          className={cn(modalVariants({ size: 'confirm' }), 'z-[80]')}
         >
-          <AlertDialogPrimitive.Title className="text-heading font-medium text-ink">{title}</AlertDialogPrimitive.Title>
+          <AlertDialogPrimitive.Title className="pr-10 text-heading font-medium text-ink">
+            {title}
+          </AlertDialogPrimitive.Title>
           {description ? (
             <AlertDialogPrimitive.Description className="mt-1.5 text-copy text-ink-2">
               {description}
             </AlertDialogPrimitive.Description>
           ) : null}
-          <div className="mt-6 flex flex-wrap justify-end gap-2 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center">
-            <AlertDialogPrimitive.Cancel asChild>
-              <Button variant="ghost">{cancelLabel ?? t('common.cancel')}</Button>
-            </AlertDialogPrimitive.Cancel>
-            <AlertDialogPrimitive.Action asChild>
-              <Button variant={destructive ? 'primary' : 'action'} onClick={onConfirm}>
-                {confirmLabel ?? t('ui.confirm')}
-              </Button>
-            </AlertDialogPrimitive.Action>
-          </div>
+          <ControlScale scale="page">
+            <div className="mt-6 flex flex-wrap justify-end gap-2 [&>*]:max-xs:flex-1 [&>*]:max-xs:justify-center">
+              <AlertDialogPrimitive.Cancel asChild>
+                <Button>{cancelLabel ?? t('common.cancel')}</Button>
+              </AlertDialogPrimitive.Cancel>
+              <AlertDialogPrimitive.Action asChild>
+                <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
+                  {confirmLabel ?? t('ui.confirm')}
+                </Button>
+              </AlertDialogPrimitive.Action>
+            </div>
+          </ControlScale>
+          {/* after the buttons, so opening focuses Cancel; drawn in the corner */}
+          <button
+            type="button"
+            data-slot="confirm-dialog-close"
+            aria-label={t('common.close')}
+            onClick={() => onOpenChange(false)}
+            className={dialogCloseCls}
+          >
+            <XIcon className="size-4" />
+          </button>
         </AlertDialogPrimitive.Content>
       </AlertDialogPrimitive.Portal>
     </AlertDialogPrimitive.Root>

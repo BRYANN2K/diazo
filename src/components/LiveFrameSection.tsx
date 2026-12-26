@@ -75,12 +75,12 @@ export function LiveFrameSection({
         title={t('canvas.liveFrameTitle')}
         lede={t('canvas.liveFrameLede')}
       />
-      <Field className="mt-[22px]" label={t('canvas.liveFrameUrl')} labelVariant="form" htmlFor="live-url">
+      <Field className="mt-[22px]" label={t('canvas.liveFrameUrl')} htmlFor="live-url">
         <Input
           id="live-url"
           variant="well"
           inputSize="lg"
-          className="font-mono"
+
           autoFocus
           placeholder="http://localhost:4321/contact"
           value={url}
@@ -95,7 +95,7 @@ export function LiveFrameSection({
         />
       </Field>
       <div className="mt-3 flex gap-3">
-        <Field className="flex-1" label={t('canvas.liveFrameWidth')} labelVariant="form" htmlFor="live-width">
+        <Field className="flex-1" label={t('canvas.liveFrameWidth')} htmlFor="live-width">
           <Input
             id="live-width"
             variant="well"
@@ -106,7 +106,7 @@ export function LiveFrameSection({
             onChange={(e) => setWidth(e.target.value.replace(/[^\d]/g, ''))}
           />
         </Field>
-        <Field className="flex-1" label={t('canvas.liveFrameHeight')} labelVariant="form" htmlFor="live-height">
+        <Field className="flex-1" label={t('canvas.liveFrameHeight')} htmlFor="live-height">
           <Input
             id="live-height"
             variant="well"
@@ -118,7 +118,7 @@ export function LiveFrameSection({
           />
         </Field>
       </div>
-      {error && <p className="mt-2.5 text-body text-accent-ink">{error}</p>}
+      {error && <p className="mt-2.5 text-body text-danger">{error}</p>}
       <ImportStepFooter note={t('canvas.liveFrameNote')} onBack={onBack} backDisabled={busy}>
         <Button variant="action" disabled={busy || !parsed} onClick={() => void create()}>
           {busy ? t('canvas.liveFrameCreating') : t('canvas.liveFrameCreate')}

@@ -209,7 +209,7 @@ export function CustomProviderForm({
 
       <div className="mt-5 grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t('models.customName')} labelVariant="form" htmlFor={`${ids}-name`}>
+          <Field label={t('models.customName')} htmlFor={`${ids}-name`}>
             <Input
               id={`${ids}-name`}
               variant="well"
@@ -219,7 +219,7 @@ export function CustomProviderForm({
               autoFocus
             />
           </Field>
-          <Field label={t('models.customApiType')} labelVariant="form">
+          <Field label={t('models.customApiType')}>
             <Select value={apiType} onValueChange={(next) => setApiType(next as CustomApiType)}>
               <SelectTrigger aria-label={t('models.customApiType')} className="w-full">
                 <SelectValue />
@@ -233,14 +233,13 @@ export function CustomProviderForm({
         </div>
         <Field
           label={t('models.customBaseUrl')}
-          labelVariant="form"
           htmlFor={`${ids}-url`}
           hint={apiType === 'anthropic' ? t('models.customBaseUrlAnthropicHint') : t('models.customBaseUrlOpenaiHint')}
         >
           <Input
             id={`${ids}-url`}
             variant="well"
-            className="font-mono"
+
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder={apiType === 'anthropic' ? 'https://api.example.com' : 'https://api.example.com/v1'}
@@ -250,7 +249,6 @@ export function CustomProviderForm({
         </Field>
         <Field
           label={t('models.customApiKey')}
-          labelVariant="form"
           htmlFor={`${ids}-key`}
           hint={keySaved ? t('models.customKeySavedHint') : t('models.customKeyHint')}
         >
@@ -258,7 +256,7 @@ export function CustomProviderForm({
             <Input
               id={`${ids}-key`}
               variant="well"
-              className="flex-1 font-mono"
+              className="flex-1 font-label"
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
@@ -291,7 +289,7 @@ export function CustomProviderForm({
               <div role="listitem" key={m.key} className="flex flex-wrap items-center gap-2">
                 <Input
                   variant="well"
-                  className="min-w-[180px] flex-[2] font-mono"
+                  className="min-w-[180px] flex-[2]"
                   value={m.id}
                   onChange={(e) => updateRow(m.key, { id: e.target.value })}
                   placeholder={t('models.customModelIdPlaceholder')}
@@ -300,7 +298,7 @@ export function CustomProviderForm({
                 />
                 <Input
                   variant="well"
-                  className="w-[150px] flex-1 font-mono"
+                  className="w-[150px] flex-1"
                   value={m.maxOutputTokens}
                   onChange={(e) => updateRow(m.key, { maxOutputTokens: e.target.value.replace(/[^\d]/g, '') })}
                   placeholder={t('models.customMaxTokensPlaceholder')}
@@ -309,7 +307,6 @@ export function CustomProviderForm({
                 />
                 <label className="flex flex-none items-center gap-2 text-label text-ink-soft">
                   <Switch
-                    size="sm"
                     checked={m.vision}
                     onCheckedChange={(vision) => updateRow(m.key, { vision })}
                     aria-label={t('models.customVisionFor', { n: index + 1 })}
@@ -353,7 +350,6 @@ export function CustomProviderForm({
           <div className="grid gap-4">
             <Field
               label={t('models.customHeaders')}
-              labelVariant="form"
               htmlFor={`${ids}-headers`}
               hint={
                 savedHeaders.length
@@ -364,7 +360,7 @@ export function CustomProviderForm({
               <Textarea
                 id={`${ids}-headers`}
                 variant="well"
-                className="font-mono"
+                className="font-label"
                 rows={3}
                 value={headersText}
                 onChange={(e) => setHeadersText(e.target.value)}
@@ -379,7 +375,7 @@ export function CustomProviderForm({
             </Field>
             {apiType === 'openai-chat' && (
               <>
-                <Field label={t('models.customTokenParam')} labelVariant="form" hint={t('models.customTokenParamHint')}>
+                <Field label={t('models.customTokenParam')} hint={t('models.customTokenParamHint')}>
                   <Select value={tokenParam} onValueChange={(next) => setTokenParam(next as CustomTokenParam)}>
                     <SelectTrigger aria-label={t('models.customTokenParam')} className="w-full sm:w-[280px]">
                       <SelectValue />
@@ -391,7 +387,7 @@ export function CustomProviderForm({
                   </Select>
                 </Field>
                 <label className="flex items-start gap-3 text-label text-ink-soft">
-                  <Switch size="sm" checked={echoReasoning} onCheckedChange={setEchoReasoning} />
+                  <Switch checked={echoReasoning} onCheckedChange={setEchoReasoning} />
                   <span>
                     <span className="block font-medium text-ink">{t('models.customEchoReasoning')}</span>
                     {t('models.customEchoReasoningHint')}
@@ -404,7 +400,7 @@ export function CustomProviderForm({
       </div>
 
       <FieldError>{error}</FieldError>
-      {tested && !error && <p className="mt-1.5 text-label text-success-ink">{tested}</p>}
+      {tested && !error && <p className="mt-1.5 text-label text-ink">{tested}</p>}
 
       <ModalActions>
         <Button variant="ghost" onClick={() => void test()} disabled={busy !== null}>

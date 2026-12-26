@@ -31,6 +31,7 @@ import { Skeleton } from '../ui/skeleton'
 import { RunActions } from './RunActions'
 import { RunLines } from './RunLines'
 import { RunStateMark, RunTile } from './RunMark'
+import { runTone } from '../../lib/runTone'
 
 /**
  * One run, in the place of the list: who did it and on what, what it took,
@@ -69,7 +70,7 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
         <p role="alert" className="m-0 flex items-center gap-1 px-5 py-4 text-body text-ink-2">
           {t(story.gone ? 'runs.detailGone' : 'runs.detailFailed')}
           {!story.gone && (
-            <Button variant="bare" size="inline" className="text-body text-action-ink" onClick={story.retry}>
+            <Button variant="link" size="inline" className="text-body" onClick={story.retry}>
               {t('runs.tryAgain')}
             </Button>
           )}
@@ -137,15 +138,7 @@ function RunHead({
         className="m-0 mt-1.5 flex min-w-0 items-center gap-1 text-meta text-ink-2 @max-[460px]:col-start-2 @max-[460px]:mt-0.5"
       >
         <RunStateMark state={run.state} />
-        <span
-          data-run-standing=""
-          title={standing}
-          className={cn(
-            'truncate tabular-nums',
-            run.state === 'running' && 'text-life-ink',
-            run.state === 'needs_input' && 'text-caution-ink',
-          )}
-        >
+        <span data-run-standing="" title={standing} className={cn('truncate tabular-nums', runTone(run.state))}>
           {standing}
         </span>
       </p>
@@ -292,14 +285,14 @@ function RunStory({ run, story }: { run: Run; story: ReturnType<typeof useRunSto
         }}
         /* three lines stay in sight whatever stands under them */
         style={{ minHeight: Math.min(Math.max(lines.length, 1), 3) * 32 }}
-        className="flex-1 overflow-y-auto overscroll-contain px-5 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal"
+        className="flex-1 overflow-y-auto overscroll-contain px-5 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
       >
         <div>
           <RunLines lines={lines} names={names} canvasId={run.canvasId} writing={run.state === 'running'} />
           {story.failed ? (
             <p role="alert" className="m-0 flex items-center gap-1 py-1.5 text-body text-ink-2">
               {t('runs.timelineFailed')}
-              <Button variant="bare" size="inline" className="text-body text-action-ink" onClick={story.retry}>
+              <Button variant="link" size="inline" className="text-body" onClick={story.retry}>
                 {t('runs.tryAgain')}
               </Button>
             </p>

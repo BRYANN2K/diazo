@@ -74,7 +74,7 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
     >
       <div className="flex min-w-0 items-center gap-2">
         <h3 className={cn('m-0 text-body font-medium', past ? 'text-ink-2' : 'text-ink')}>{t('ask.planTitle')}</h3>
-        <span className="min-w-0 truncate font-mono text-caption text-ink-3">
+        <span className="min-w-0 truncate text-caption text-ink-3">
           {plan.launchedBy ? t('ask.planLaunchedBy', { name: plan.launchedBy }) : t(`ask.planStatus_${plan.status}`)}
         </span>
         {past && (
@@ -196,7 +196,7 @@ function PlanScreen({
       <span
         aria-hidden
         className={cn(
-          'flex w-3 flex-none items-center self-start font-mono text-caption text-ink-3 tabular-nums',
+          'flex w-3 flex-none items-center self-start text-caption text-ink-3 tabular-nums',
           run ? 'h-6' : 'h-[1lh]',
         )}
       >
@@ -208,7 +208,7 @@ function PlanScreen({
         ) : (
           <div className="flex min-w-0 items-baseline gap-2">
             <span className="min-w-0 truncate text-ink">{screen.name}</span>
-            <span className="ml-auto flex-none font-mono text-caption text-ink-3 tabular-nums">
+            <span className="ml-auto flex-none text-caption text-ink-3 tabular-nums">
               {screen.width} × {screen.height}
             </span>
           </div>
@@ -282,7 +282,7 @@ function PlanCard({
   const frame = own.length === 1 && own[0]!.name === name ? own[0] : undefined
   const outcome = frame || own.some(isPending) ? null : reviewOutcome(own.map(({ decision }) => decision))
   const keeps = run.state === 'needs_review'
-  const quiet = '-my-1 h-6 flex-none px-2 text-meta [&_svg]:size-3'
+  const quiet = '-my-1 h-6 flex-none px-2 md:h-7 text-meta [&_svg]:size-3'
   return (
     <>
       <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2" data-run-frame={frame?.decision}>
@@ -404,7 +404,7 @@ function PlanReference({
           className="block aspect-[4/3] w-full object-cover object-top"
         />
         <span className="block truncate px-1.5 pt-0.5 text-caption font-medium text-ink">{reference.label}</span>
-        <span className="block truncate px-1.5 pb-1 font-mono text-micro text-ink-3">{reference.frameId}</span>
+        <span className="block truncate px-1.5 pb-1 text-micro text-ink-3">{reference.frameId}</span>
       </a>
       {removable && (
         <IconButton

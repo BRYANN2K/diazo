@@ -47,7 +47,7 @@ export function AskStart({
         <AgentTile name="Diazo" />
         <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
           <h3 className="m-0 text-body font-medium text-ink">{title}</h3>
-          <p className="m-0 text-body/[1.6] text-ink-2">{body}</p>
+          <p className="m-0 text-body text-ink-2">{body}</p>
           {canEdit && <Suggestions canvasId={canvasId} onAsk={onAsk} />}
           {canEdit && <LocalProject canvasId={canvasId} />}
         </div>
@@ -173,7 +173,7 @@ function RecentThread({ thread, runs }: { thread: AskThread; runs: readonly Run[
       {open ? (
         <AskState state={open.state} run={open} plan={plan} className="flex-none" />
       ) : (
-        <span className="flex-none font-mono text-caption text-ink-3 tabular-nums">{age}</span>
+        <span className="flex-none text-caption text-ink-3 tabular-nums">{age}</span>
       )}
     </Pressable>
   )

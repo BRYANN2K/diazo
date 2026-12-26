@@ -130,7 +130,6 @@ export function InteractionsPanel({ frame, selector }: { frame: Frame; selector:
             <span className="flex flex-1 items-center justify-between gap-2 text-caption text-ink-soft">
               {page.startFrameId === frame.id ? t('inspector.startsHere') : t('inspector.startFlowHere')}
               <Switch
-                size="sm"
                 aria-label={t('inspector.startFlowHere')}
                 checked={page.startFrameId === frame.id}
                 onCheckedChange={(on) => setFlowStart(canvas.id, page.id, on ? frame.id : null)}

@@ -1,28 +1,29 @@
 import type { AgentRole } from '../../shared/agents'
-import { DiazoAgentMark } from './Logo'
-import { cn } from '@/lib/utils'
+import { Avatar } from './ui/avatar'
 
-/** A role's badge: the Diazo Agent's solid face, the two white Ds on a disc
- *  in the role's crew colour. `size` is the disc's diameter. An unknown role
- *  gets a neutral ink disc so a stale card still reads. */
+/** A role's badge: the face of an agent, with the first letter of the role and
+ *  its name under the pointer. A role that is gone keeps the face, without a
+ *  letter of its own, so a stale card still reads. */
 export function RoleMark({
   role,
   size = 14,
   className,
   style,
 }: {
-  role?: Pick<AgentRole, 'color'>
+  role?: Pick<AgentRole, 'name'>
   size?: number
   className?: string
   style?: React.CSSProperties
 }) {
   return (
-    <span
-      className={cn('inline-grid flex-none place-items-center rounded-full align-middle', className)}
-      style={{ width: size, height: size, ...style }}
+    <Avatar
       aria-hidden
-    >
-      <DiazoAgentMark solid size={size} color={role?.color ?? 'var(--ink-faint)'} className="block" />
-    </span>
+      name={role?.name ?? ''}
+      title={role?.name}
+      who="agent"
+      size={size}
+      className={['inline-grid align-middle shadow-none', className].filter(Boolean).join(' ')}
+      style={style}
+    />
   )
 }

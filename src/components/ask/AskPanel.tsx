@@ -4,7 +4,9 @@ import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from
 import { askThreads, threadToOpen, waitingAsk } from '../../lib/askThreads'
 import { authClient } from '../../lib/auth'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import type { Run } from '../../../shared/runs'
 import { waitsOnPerson } from '../../lib/runs'
+import { cn } from '@/lib/utils'
 import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
@@ -19,6 +21,7 @@ import { AskHeader, HeaderAction } from './AskParts'
 import { AskRuns } from './AskRuns'
 import { AskStart } from './AskStart'
 import { AskThread } from './AskThread'
+import { RowMark } from '../ui/row-mark'
 
 export interface AskPanelProps {
   canvasId: string
@@ -92,7 +95,7 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-auto flex-col" {...drop.handlers}>
       <AskHeader title={t('editor.askHeading')} onClose={onClose}>
-        <RunsAction canvasId={canvasId} waits={runs.some(waitsOnPerson)} canEdit={canEdit} />
+        <RunsAction canvasId={canvasId} runs={runs} canEdit={canEdit} />
         {thread && (
           <HeaderAction
             data-ask-new=""
@@ -130,18 +133,22 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   )
 }
 
-/** The way to every run of the canvas, whoever asked for it; its dot says that
- *  one of them waits for a person. */
-function RunsAction({ canvasId, waits, canEdit }: { canvasId: string; waits: boolean; canEdit: boolean }) {
+/** The way to every run of the canvas, whoever asked for it; its mark says that
+ *  one of them waits for a person: yellow for an answer, ink for a look at
+ *  finished work. */
+function RunsAction({ canvasId, runs, canEdit }: { canvasId: string; runs: readonly Run[]; canEdit: boolean }) {
   const t = useT()
+  const asks = runs.some((run) => run.state === 'needs_input')
+  const waits = asks || runs.some(waitsOnPerson)
   return (
     <HeaderAction data-ask-runs={waits ? 'waits' : ''} onClick={() => showRuns(canvasId)}>
       {t('runs.title')}
       {waits && (
-        <span
+        <RowMark
+          who="you"
           role="img"
           aria-label={t(canEdit ? 'runs.needsYou' : 'runs.needsAny')}
-          className="size-1.5 flex-none animate-enter rounded-pill bg-warn"
+          className={cn('animate-enter', !asks && 'size-2 rounded-full border-0 bg-ink')}
         />
       )}
     </HeaderAction>

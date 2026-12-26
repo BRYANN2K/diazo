@@ -43,7 +43,7 @@ import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
 import { pageFrames } from '../../shared/pages'
-import { colorFor, type Frame } from '../../shared/types'
+import type { Frame } from '../../shared/types'
 import type { DriftComparison } from '../../shared/drift'
 import { DriftModal } from '../components/DriftModal'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from '../components/ImportSources'
@@ -90,6 +90,7 @@ import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
+import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
 import { Pressable } from '../components/ui/pressable'
@@ -200,21 +201,28 @@ const STARTER_HTML = `<!doctype html>
 const PHONE_SHEET = 'h-[min(78svh,680px)] max-h-[calc(100svh-56px)] gap-0 p-0'
 
 /* Small captions the import flow repeats under its fields. */
-const importNoteCls = 'mt-2.5 text-[11.5px] leading-[1.4] text-ink-faint'
+const importNoteCls = 'mt-2.5 text-meta text-ink-faint'
 
-export function CanvasPage({
-  canvasId,
-  guest = false,
-  onSignUp,
-  onSignIn,
-}: {
+interface CanvasPageProps {
   canvasId: string
   /** a signed-out visitor on a link-shared canvas: view only, no account
    *  chrome, and a banner asking them to sign up (AccessBanner) */
   guest?: boolean
   onSignUp?: () => void
   onSignIn?: () => void
-}) {
+}
+
+/** The editor, where a button and a field are 28px; a dialog opened over it has
+ *  the sizes of a page. */
+export function CanvasPage(props: CanvasPageProps) {
+  return (
+    <ControlScale scale="editor">
+      <CanvasEditor {...props} />
+    </ControlScale>
+  )
+}
+
+function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPageProps) {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const connected = useStore((s) => s.connected)
@@ -892,8 +900,6 @@ export function CanvasPage({
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
-    /* the account's colour, as on every other page and as the others see it */
-    color: session ? colorFor(session.user.id) : 'var(--brand)',
   }
 
   function openConnect() {
@@ -992,10 +998,10 @@ export function CanvasPage({
             style={{ top: topH + 8 }}
           >
             {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
-              <div className="glass flex items-center rounded-pill">
+              <div className="glass flex items-center rounded-row">
                 <Button
                   variant="bare"
-                  className="h-8 pr-1 pl-3 text-label font-medium text-ink hover:bg-transparent hover:text-ink"
+                  className="pr-1 pl-3 text-ink hover:bg-transparent"
                   onClick={() => openAskView('memory')}
                 >
                   <DiazoMark size={12} /> {t('canvas.memorySuggestionReview')}
@@ -1003,7 +1009,6 @@ export function CanvasPage({
                 <Button
                   variant="bare"
                   size="icon-sm"
-                  className="mr-1 size-6 rounded-pill text-ink-faint"
                   title={t('canvas.hideForNow')}
                   aria-label={t('canvas.hideForNow')}
                   onClick={() => setMutedProposal(pendingProposal.id)}
@@ -1543,14 +1548,8 @@ function ImportModal({
     .filter(Boolean)
     .join(' + ')
 
-  const picking = !repoReview && !discovery && source === null
   return (
-    <Modal
-      /* the source list reads best narrow; every screen after it takes the review width */
-      size={picking ? 'lg' : 'xl'}
-      className={picking ? undefined : 'sm:max-w-[820px]'}
-      onClose={() => !busy && onClose()}
-    >
+    <Modal size="lg" onClose={() => !busy && onClose()}>
       <>
         {repoReview ? (
           <>
@@ -1606,19 +1605,19 @@ function ImportModal({
                     disabled={!!busy}
                     onChange={() => toggleScreen(screenKey(screen))}
                   />
-                  <span className="font-mono text-[9.5px] text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="text-meta text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
                   <span className="min-w-0">
-                    <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-[12.5px] text-ink">
+                    <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-body text-ink">
                       {screen.title}
                     </b>
-                    <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis font-mono text-[10px] text-ink-faint">
+                    <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis text-meta text-ink-faint">
                       {screen.route}
                     </span>
                   </span>
                   <span
                     className={cn(
-                      'rounded-full px-2 py-[3px] text-micro font-medium',
-                      screen.source === 'placeholder' ? 'bg-paper-deep text-ink-2' : 'bg-accent-ink/10 text-accent-ink',
+                      'rounded-row px-2 py-[3px] text-micro font-medium',
+                      screen.source === 'placeholder' ? 'bg-fill text-ink-2' : 'bg-fill-2 text-ink',
                     )}
                   >
                     {kindLabel(screen)}
@@ -1638,9 +1637,7 @@ function ImportModal({
               </Button>
             )}
             {repoReview.manifest.truncated && <p className={importNoteCls}>{t('canvas.repoTruncated')}</p>}
-            {busy === 'importing' && (
-              <p className={cn(importNoteCls, 'text-accent-ink')}>{t('canvas.repoImporting')}</p>
-            )}
+            {busy === 'importing' && <p className={cn(importNoteCls, 'text-ink')}>{t('canvas.repoImporting')}</p>}
             {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
               <Button
@@ -1679,12 +1676,12 @@ function ImportModal({
                   title={t('canvas.websiteTitle')}
                   lede={t('canvas.websiteLede')}
                 />
-                <Field className="mt-[22px]" label={t('canvas.websiteUrl')} labelVariant="form" htmlFor="import-url">
+                <Field className="mt-[22px]" label={t('canvas.websiteUrl')} htmlFor="import-url">
                   <Input
                     id="import-url"
                     variant="well"
                     inputSize="lg"
-                    className="font-mono"
+
                     autoFocus
                     placeholder="https://example.com"
                     value={url}
@@ -1797,12 +1794,12 @@ function ImportModal({
                       disabled={!!busy}
                       onChange={() => togglePage(page.url)}
                     />
-                    <span className="font-mono text-[9.5px] text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="text-meta text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
                     <span className="min-w-0">
-                      <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-[12.5px] text-ink">
+                      <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-body text-ink">
                         {page.title}
                       </b>
-                      <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis font-mono text-[10px] text-ink-faint">
+                      <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis text-meta text-ink-faint">
                         {path || '/'}
                       </span>
                     </span>
@@ -1812,9 +1809,7 @@ function ImportModal({
             </div>
             {discovery.truncated && <p className={importNoteCls}>{t('canvas.pagesTruncated')}</p>}
             {busy === 'importing' && (
-              <p className={cn(importNoteCls, 'text-accent-ink')}>
-                {t('canvas.capturingPages', { count: selectedCount })}
-              </p>
+              <p className={cn(importNoteCls, 'text-ink')}>{t('canvas.capturingPages', { count: selectedCount })}</p>
             )}
             {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
@@ -1869,7 +1864,7 @@ function RenameSelfModal({ current, onClose }: { current: string; onClose: () =>
       <>
         <ModalTitle>{t('canvas.displayNameTitle')}</ModalTitle>
         <ModalLede>{t('canvas.displayNameLede')}</ModalLede>
-        <Field className="mt-5" label={t('canvas.name')} labelVariant="form" htmlFor="display-name">
+        <Field className="mt-5" label={t('canvas.name')} htmlFor="display-name">
           <Input
             id="display-name"
             autoFocus
@@ -1967,8 +1962,8 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
       />
       {(keys ?? []).map((k) => (
         <div key={k.id} className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-[13px]">
-            <b className="font-semibold">{k.name}</b>
+          <div className="flex items-center gap-2 text-body">
+            <b className="font-medium">{k.name}</b>
             <Note className="mr-auto">
               {k.frames
                 ? t('canvas.screens', { count: k.frames })
@@ -1979,7 +1974,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             <Button
               variant="bare"
               size="icon-sm"
-              className="-mr-1.5 hover:bg-accent-ink/10 hover:text-accent-ink"
+              className="-mr-1.5 hover:text-danger"
               title={t('canvas.revokeKey')}
               aria-label={t('canvas.revokeKey')}
               onClick={() => revoke(k.id)}
@@ -1989,7 +1984,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           </div>
           <div className="relative">
             <Textarea
-              className="resize-none border-line-soft bg-ink/[0.04] py-2 pl-2.5 pr-[84px] font-mono text-[11px] leading-normal text-ink-faint focus:border-line focus:text-ink focus:ring-0 md:text-[11px] [word-break:break-all]"
+              className="resize-none pr-[84px] md:pr-[84px] font-label text-ink-faint focus:text-ink md:text-meta [word-break:break-all]"
               readOnly
               rows={4}
               value={snippetFor(k.secret)}
@@ -1997,7 +1992,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             />
             <Button
               size="sm"
-              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-xs"
+              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-meta"
               onClick={() => copySnippet(k)}
             >
               {copiedId === k.id ? (
@@ -2013,7 +2008,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </div>
       ))}
       <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row">
-        <Field className="flex-1" label={t('canvas.appName')} labelVariant="form" htmlFor="sync-app-name">
+        <Field className="flex-1" label={t('canvas.appName')} htmlFor="sync-app-name">
           <Input
             id="sync-app-name"
             variant="well"
@@ -2027,24 +2022,24 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </Field>
         <Button
           variant="action"
-          className="justify-center rounded-field self-end sm:h-12"
+          className="justify-center self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
         >
           {t('canvas.createKey')}
         </Button>
       </div>
-      <ol className="mt-3 flex flex-col divide-y divide-line-soft rounded-[10px] border border-line">
+      <ol className="mt-3 flex flex-col divide-y divide-line-soft rounded-control border border-line">
         {[
           [t('canvas.syncStep1Title'), t('canvas.syncStep1Detail')],
           [t('canvas.syncStep2Title'), t('canvas.syncStep2Detail')],
           [t('canvas.syncStep3Title'), t('canvas.syncStep3Detail')],
         ].map(([title, detail], i) => (
           <li key={title} className="flex gap-3.5 px-3.5 py-3">
-            <span className="font-mono text-[11px] leading-[1.6] text-ink-faint">0{i + 1}</span>
+            <span className="text-meta text-ink-faint">0{i + 1}</span>
             <span className="min-w-0">
-              <b className="block text-[13.5px] font-semibold tracking-[-0.012em]">{title}</b>
-              <span className="text-[12.5px] leading-[1.45] text-ink-soft">{detail}</span>
+              <b className="block text-body font-medium">{title}</b>
+              <span className="text-body text-ink-soft">{detail}</span>
             </span>
           </li>
         ))}
@@ -2207,21 +2202,21 @@ function GithubSection({
       <div className="mt-[22px] flex flex-col gap-2.5">
         {(connections ?? []).map((conn) => (
           <div key={conn.id} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 text-[13px]">
-              <b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold">
+            <div className="flex items-center gap-2 text-body">
+              <b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">
                 {conn.repo}
                 <span className="font-normal text-ink-faint">@{conn.branch}</span>
               </b>
               <Note className="mr-auto shrink-0">
                 {conn.frames ? t('canvas.screens', { count: conn.frames }) : t('canvas.nothingImported')}
               </Note>
-              <Button size="sm" className="px-2.5 text-xs" disabled={!!busy} onClick={() => analyze(conn)}>
+              <Button size="sm" className="px-2.5 text-meta" disabled={!!busy} onClick={() => analyze(conn)}>
                 {busy === conn.id ? t('canvas.analyzing') : t('canvas.analyze')}
               </Button>
               <Button
                 variant="bare"
                 size="icon-sm"
-                className="-mr-1.5 hover:bg-accent-ink/10 hover:text-accent-ink"
+                className="-mr-1.5 hover:text-danger"
                 title={t('canvas.disconnectRepo')}
                 aria-label={t('canvas.disconnectRepo')}
                 onClick={() => disconnect(conn.id)}
@@ -2233,17 +2228,17 @@ function GithubSection({
         ))}
         {unconnectedRepos && (
           <div className="flex flex-col gap-1.5 rounded-card bg-fill p-2.5">
-            <b className="text-[12px] text-ink-soft">{t('canvas.pickRepo')}</b>
+            <b className="text-meta text-ink-soft">{t('canvas.pickRepo')}</b>
             {unconnectedRepos.map((r) => (
-              <div key={r.fullName} className="flex items-center gap-2 text-[13px]">
+              <div key={r.fullName} className="flex items-center gap-2 text-body">
                 <GithubIcon width={13} height={13} className="shrink-0 text-ink-faint" />
-                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[12px]">
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-meta">
                   {r.fullName}
-                  {r.private && <span className="ml-1.5 text-[10px] text-ink-faint">{t('canvas.private')}</span>}
+                  {r.private && <span className="ml-1.5 text-meta text-ink-faint">{t('canvas.private')}</span>}
                 </span>
                 <Button
                   size="sm"
-                  className="px-2.5 text-xs"
+                  className="px-2.5 text-meta"
                   disabled={!!busy}
                   onClick={() => connectInstalledRepo(r.fullName)}
                 >
@@ -2286,7 +2281,7 @@ function GithubSection({
             <div className="flex flex-col items-stretch gap-2 sm:flex-row">
               <Input
                 variant="well"
-                className="flex-1 font-mono text-[12px]"
+                className="flex-1"
                 placeholder={t('canvas.repoPlaceholder')}
                 value={repo}
                 disabled={!!busy}
@@ -2297,7 +2292,7 @@ function GithubSection({
               />
               <Input
                 variant="well"
-                className="flex-1 font-mono text-[12px]"
+                className="flex-1 font-label"
                 type="password"
                 placeholder={t('canvas.tokenPlaceholder')}
                 value={token}

@@ -20,6 +20,7 @@ vi.mock('../src/lib/api', () => ({
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 vi.mock('../src/lib/frameBridge', () => ({
   requestFrame: () => Promise.resolve(null),
   inspectElement: () => Promise.resolve({ rect: { x: 5, y: 5, width: 40, height: 20 } }),
@@ -148,8 +149,9 @@ describe('LayersPanel drag between frames', () => {
     const outlined = (el: HTMLElement) => el.className.includes('inset_0_0_0')
     expect(outlined(row('f1'))).toBe(false)
     expect(outlined(caption('f1'))).toBe(false)
-    expect(caption('f1').querySelector('.bg-brand')).not.toBeNull()
-    expect(row('f1').querySelector('.bg-brand')).toBeNull()
+    /* a line that starts with your square */
+    expect(caption('f1').querySelector('[data-drop-line] [data-slot="row-mark"]')).not.toBeNull()
+    expect(row('f1').querySelector('[data-drop-line]')).toBeNull()
     act(() => {
       window.dispatchEvent(new PointerEvent('pointerup', { clientX: 10, clientY: 14 }))
     })

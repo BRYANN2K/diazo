@@ -19,7 +19,7 @@ export const NOTE_EDGE = 16
 /** between two notes of one column */
 export const NOTE_GAP = 8
 /** a margin note starts this far above its mark's corner, so its first line faces the badge */
-export const NOTE_RISE = 21.5
+export const NOTE_RISE = 24.5
 /** a note beside its mark starts here, from the mark's corner */
 export const NOTE_BESIDE = { x: 16, y: 12 }
 /** a note not measured yet: its heading and three lines */
