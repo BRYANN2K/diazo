@@ -5,6 +5,7 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types.ts'
 import { servedAssetResponse } from './assets.ts'
 import { guardPublicPageRequests, type fetchPinnedPublicUrl } from './publicUrl.ts'
+import { settleFonts } from './renderFonts.ts'
 import { renderedHeight } from './renderLimits.ts'
 import { LayerNotFoundError, layerBox, layerSvg } from './layerExport.ts'
 import {
@@ -236,6 +237,7 @@ async function loadFrameInto(page: Page, frame: Frame): Promise<void> {
   } catch {
     /* Slow external resources: inspect whatever has rendered. */
   }
+  await settleFonts(page.mainFrame())
   await new Promise((resolve) => setTimeout(resolve, 120))
 }
 
@@ -514,6 +516,7 @@ export function renderLayerSvg(frame: Frame, selector: string, opts: PageOptions
       const width = Math.max(1, Math.round(frame.width))
       const height = Math.max(1, Math.round(frame.height))
       await page.setViewport({ width, height, deviceScaleFactor: 1 })
+      await settleFonts(page.mainFrame())
       const clip = layerBox(selector, await layerRect(page, selector), frame)
       const xhtml = await page.evaluate(() => {
         const root = document.documentElement.cloneNode(true) as HTMLElement
@@ -551,6 +554,7 @@ async function screenshotOn(page: Page, frame: Frame, scale: number, opts: Rende
      queries and bottom-fixed elements lay out as they do on the canvas; the
      pixel budget bounds only the captured image below */
   await page.setViewport({ width, height: fullHeight, deviceScaleFactor: scale })
+  await settleFonts(page.mainFrame())
   const type = opts.type ?? 'png'
   const clip = opts.layer
     ? layerBox(opts.layer, await layerRect(page, opts.layer), frame, scale)
