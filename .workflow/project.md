@@ -30,7 +30,7 @@ A canvas holds frames that render real HTML. People edit in the browser or the d
 
 - TypeScript strict, Prettier (no semicolons, single quotes, 120 columns), oxlint plus a thin ESLint layer. Details in [CONTRIBUTING.md](../CONTRIBUTING.md).
 - Conventional Commits with lowercase subjects, enforced by commitlint. PR titles too.
-- Branches `feat/*`, `fix/*`, `docs/*`, `chore/*` → PR into `dev` → `staging` → `main` (ADR 0006).
+- A branch, named by [CONTRIBUTING.md](../CONTRIBUTING.md#branches) → PR into `dev` → `staging` → `main` (ADR 0006).
 - Internal identifiers keep the old name (`data-doop-*`, `DOOP_*`, `doop:` keys, tables, MCP tool names, `doop://`). Only what a user sees says Diazo (ADR 0002).
 - Code, commits and technical docs in English.
 - Work is planned in Linear (team `DIA`, project `diazo/dev`), one pull request per issue. A Stip change in `.workflow/changes/<id>/` comes first only when a spec is needed: the cases are in [CONTRIBUTING.md](../CONTRIBUTING.md#issue-or-spec) (ADR 0016, proposed).
