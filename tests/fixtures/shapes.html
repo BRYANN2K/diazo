@@ -184,6 +184,7 @@
               { ...p('menu'), width: 'md', align: 'start' },
               h(DropdownMenuItem, p('menu-line'), 'Rename', h(MenuHint, p('menu-key'), 'F2')),
               h(DropdownMenuItem, { ...p('menu-off'), disabled: true }, 'Paste'),
+              h(DropdownMenuItem, { description: 'A sentence that wraps at the width of its menu' }, 'Drafts'),
               h(DropdownMenuItem, { ...p('menu-delete'), tone: 'danger' }, 'Delete'),
             ),
           ),

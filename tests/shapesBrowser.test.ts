@@ -335,6 +335,8 @@ describe.skipIf(!findBrowserPath())('the shapes of the shared pieces', { timeout
     await entered(page, piece('menu'))
     await still()
     expect(await look(piece('menu'))).toMatchObject({ corner: 10, air: 4, fill: c.paper })
+    /* one of its lines carries a key, and only a label may widen it, not a sentence */
+    expect(await page.$eval(piece('menu'), (el) => (el as HTMLElement).offsetWidth)).toBe(220)
     expect(await look(piece('menu-line'))).toMatchObject({ height: 28, corner: 6, words: c.ink })
     expect(await look(piece('menu-key'))).toMatchObject({ size: 12, words: c.soft })
     expect((await look(piece('menu-off'))).words).toBe(c.soft)

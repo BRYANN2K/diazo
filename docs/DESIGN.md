@@ -441,10 +441,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   them. What a phone's sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`):
   a `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around `Command`:
   a 56px search line at 16px, ink-3 group captions, 32px rows and each chord as a `Kbd` (`CommandShortcut`).
-  A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px;
-  unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
-  group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn
-  for you), and `description` on an item or radio item for the caption sub-line under its label.
+  A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px, and up to
+  280px for a label its key leaves no room for; unset is the 340px reading width) instead of a `w-[…]` or a
+  re-skin, `DropdownMenuCaption` over a group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one
+  rows (the check is drawn for you), and `description` on an item or radio item for the caption sub-line under
+  its label. A menu with no key keeps its width, and a `description` never widens one.
   The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
   the same 28px rows, each a star then a name, with a second panel beside it for a connection's
   models, a sheet on a phone. A connection goes by its own name with its logo before it, in the
@@ -452,9 +453,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   said in Settings, never in brackets after the name. Its lists hold still while a search runs, and
   fade where they go on (`MenuScroll`). A popover that must not cover its own field takes a
   `PopoverAnchor` over that field.
-  A right-click menu is 220px wide, or up to 280px for a label its chord leaves no room for (off a
-  Mac, ⌘ is written Ctrl+). `ContextMenuContent` sets that. Its rows are `ContextMenuRow`s: the glyph,
-  the label, the chord, and `blocked`, the reason a command cannot run, told in a tooltip.
+  A right-click menu is 220px wide, or up to 280px, by the same rule: `menu-grow` in `src/styles.css`. In both,
+  a label that needs more goes on a second line, and its key stays whole at the right, level with its middle. Off a
+  Mac, ⌘ is written Ctrl+, so `tests/menuWidthsBrowser.test.ts` reads the dropdowns that carry keys as on both.
+  The rows of a right-click menu are `ContextMenuRow`s: the glyph, the label, the chord, and `blocked`, the
+  reason a command cannot run, told in a tooltip.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way

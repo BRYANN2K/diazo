@@ -265,7 +265,7 @@ function MoreRow({
   return (
     <DropdownMenuItem onSelect={onSelect}>
       <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">{label}</span>
       {keys && <MenuKeys>{keys}</MenuKeys>}
     </DropdownMenuItem>
   )
@@ -298,7 +298,7 @@ function MoreToggle({
       {...props}
     >
       <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">{label}</span>
     </DropdownMenuCheckboxItem>
   )
 }
@@ -427,7 +427,7 @@ function MoreMenu({
             <MenuGlyph>
               <InfoIcon />
             </MenuGlyph>
-            <span className="min-w-0 flex-1 truncate">{t('editor.canvasInfo')}</span>
+            <span className="min-w-0 flex-1">{t('editor.canvasInfo')}</span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-[min(260px,calc(100vw-24px))]">
             <MoreCaption>{t('editor.canvasIdCaption')}</MoreCaption>

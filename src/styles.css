@@ -567,6 +567,14 @@
 @utility duration-slower {
   transition-duration: var(--duration-slower);
 }
+/* The width of a menu that carries keys, right-click or dropdown: its own
+   (--menu-width), and up to 280px for a label its key leaves no room for. Past
+   that the label goes on a second line. Off a Mac, ⌘ is written Ctrl+. */
+@utility menu-grow {
+  width: max-content;
+  min-width: min(var(--menu-width), calc(100vw - 24px));
+  max-width: min(280px, calc(100vw - 24px));
+}
 @utility corner-squircle {
   corner-shape: superellipse(1.4);
 }

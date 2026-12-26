@@ -15,6 +15,10 @@ import { menuItemVariants } from './menu'
 const DropdownMenu = DropdownMenuPrimitive.Root
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
 
+/* A menu grows like a right-click one (`menu-grow`, src/styles.css) once a row
+   carries a key, and only then. */
+const growsForKeys = 'has-[[data-slot=kbd],[data-slot=menu-hint]]:menu-grow'
+
 /* Three menu widths: sm for a short list of verbs (sort, row actions), md for
    rows with a hint or a sub-line, lg for rows carrying a name and an email or
    a model blurb. Left unset, the menu sizes to the 340px reading width. Each
@@ -23,14 +27,14 @@ const dropdownMenuContentVariants = cva(
   /* never taller than the room Radix measured beside the trigger: a long menu
      (the model list, with its wrapping blurbs) scrolls instead of running off a
      short window */
-  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-menu glass-strong p-1 text-body text-ink animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
+  'z-[70] w-[min(var(--menu-width),calc(100vw-24px))] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-menu glass-strong p-1 text-body text-ink animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
   {
     variants: {
       width: {
-        auto: 'w-[min(340px,calc(100vw-24px))]',
-        sm: 'w-[min(160px,calc(100vw-24px))]',
-        md: 'w-[min(220px,calc(100vw-24px))]',
-        lg: 'w-[min(260px,calc(100vw-24px))]',
+        auto: '[--menu-width:340px]',
+        sm: ['[--menu-width:160px]', growsForKeys],
+        md: ['[--menu-width:220px]', growsForKeys],
+        lg: ['[--menu-width:260px]', growsForKeys],
       },
     },
     defaultVariants: { width: 'auto' },
@@ -58,9 +62,10 @@ function DropdownMenuContent({
   )
 }
 
-/* what every row in the menu shares, whichever primitive renders it */
+/* what every row in the menu shares, whichever primitive renders it. A label
+   with no room left goes on a second line, its key level with the middle */
 const itemClass =
-  'cursor-pointer gap-2.5 rounded-row px-2 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:pointer-events-none data-[disabled]:text-ink-2'
+  'cursor-pointer whitespace-normal gap-2.5 rounded-row px-2 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:pointer-events-none data-[disabled]:text-ink-2'
 
 /** The line under a row's label ("2 takes, side by side"). Children become the label. */
 type ItemDescription = {
@@ -72,7 +77,11 @@ function ItemText({ children, description }: { children: React.ReactNode; descri
   return (
     <span data-slot="dropdown-menu-item-text" className="flex min-w-0 flex-1 flex-col">
       <span className="truncate">{children}</span>
-      <span data-slot="dropdown-menu-item-description" className="whitespace-normal text-caption text-ink-faint">
+      {/* w-0 min-w-full: it wraps at the menu's width and never widens it */}
+      <span
+        data-slot="dropdown-menu-item-description"
+        className="w-0 min-w-full whitespace-normal text-caption text-ink-faint"
+      >
         {description}
       </span>
     </span>

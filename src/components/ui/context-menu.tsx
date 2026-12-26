@@ -24,10 +24,8 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
         data-slot="context-menu-content"
         collisionPadding={8}
         className={cn(
-          /* the width of a dropdown's `md`: every menu of the editor is one column.
-             It grows, to 280px, only for a label its chord leaves no room for:
-             off a Mac, ⌘ is written Ctrl+ */
-          'z-[70] w-max min-w-[min(220px,calc(100vw-24px))] max-w-[min(280px,calc(100vw-24px))] rounded-menu glass-strong p-1',
+          /* the width of a dropdown's `md`: every menu of the editor is one column */
+          'z-[70] menu-grow [--menu-width:220px] rounded-menu glass-strong p-1',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}
