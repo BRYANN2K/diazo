@@ -72,7 +72,7 @@ function DesktopOnlyClaudeRow({ active }: { active: boolean }) {
       sub={active ? t('models.waitingDesktop') : t('models.desktopOnly')}
       action={
         <a
-          className="inline-flex items-center gap-[6px] py-1 text-label font-medium text-action-ink hover:underline"
+          className="inline-flex items-center gap-[6px] py-1 text-label font-medium text-ink underline decoration-edge underline-offset-4 hover:decoration-current"
           href={DOWNLOAD_URL}
           target="_blank"
           rel="noreferrer"
@@ -319,7 +319,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
         <Disclosure
           label={running ? t('models.working') : t('models.lastTaskFailed')}
           className="text-ink-soft"
-          triggerClassName={cn(runnerError && 'text-accent-ink')}
+          triggerClassName={cn(runnerError && 'text-danger')}
         >
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans" aria-live="polite">
             {runnerError || progress}
@@ -327,7 +327,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
         </Disclosure>
       )}
       {error && (
-        <p role="alert" className="text-accent-ink">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}

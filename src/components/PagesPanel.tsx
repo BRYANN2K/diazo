@@ -256,7 +256,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
             >
               {drag?.targetId === page.id && (
                 <div
-                  className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-signal ${drag.after ? 'bottom-0' : 'top-0'}`}
+                  className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-ink ${drag.after ? 'bottom-0' : 'top-0'}`}
                 />
               )}
               <span
@@ -457,7 +457,7 @@ export function PagesFoot({ inSheet = false }: { inSheet?: boolean }) {
     </>
   )
   const foot =
-    'group/foot mx-2 mt-1 mb-2 flex h-[30px] flex-none items-center gap-2 rounded-[8px] px-2 text-left text-ink-2 outline-none hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-signal data-[state=open]:bg-fill max-md:h-10'
+    'group/foot mx-2 mt-1 mb-2 flex h-[30px] flex-none items-center gap-2 rounded-[8px] px-2 text-left text-ink-2 outline-none hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-ink data-[state=open]:bg-fill max-md:h-10'
   if (inSheet) {
     return (
       <>

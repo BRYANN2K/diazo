@@ -140,7 +140,7 @@ export function CommentPin({
             'pointer-events-auto absolute z-[4] cursor-pointer animate-[pin-pop_450ms_var(--spring-pop)_both]',
             PIN_SCALE,
             dragged && 'opacity-0',
-            agentItem?.failedAt && 'text-body font-bold text-white',
+            agentItem?.failedAt && 'text-body font-bold text-on-ink',
             working &&
               "after:absolute after:-inset-1 after:rounded-[17px_17px_17px_5px] after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
           )}
@@ -239,7 +239,7 @@ export function CommentComposer({
       )}
       <div className="flex items-center justify-end gap-2">
         {mentioned && (
-          <span className="mr-auto inline-flex items-center gap-1 text-[11px] font-semibold text-brand">
+          <span className="mr-auto inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
             <RoleMark role={mentioned} size={13} />
             {t('stage.willPickUp', { name: mentioned.name })}
           </span>
@@ -336,7 +336,7 @@ export function CommentThread({
                 <b className="truncate font-medium text-ink">{c.from}</b>
                 <span className="flex min-w-0 items-center gap-1">
                   {status && (
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-brand">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-ink">
                       {status}
                     </span>
                   )}
@@ -357,7 +357,7 @@ export function CommentThread({
                 <MentionText text={c.text} />
               </div>
               {c.failedAt ? (
-                <div className="mt-1 flex items-center gap-2 text-[11px] leading-[1.4] text-accent-ink">
+                <div className="mt-1 flex items-center gap-2 text-[11px] leading-[1.4] text-danger">
                   <span>{c.failureReason ?? t('stage.agentDidNotFinish')}</span>
                   {canEdit && (
                     <Button
@@ -435,7 +435,7 @@ function ThreadReply({
         />
         {mentions.list}
       </div>
-      {failed && <div className="mt-1 text-[11px] leading-[1.4] text-accent-ink">{t('stage.replyFailed')}</div>}
+      {failed && <div className="mt-1 text-[11px] leading-[1.4] text-danger">{t('stage.replyFailed')}</div>}
       <div className="mt-1.5 flex items-center gap-1.5">
         <Button variant="ghost" size="pill" className="px-2.5 text-ink-2 hover:text-ink" onClick={onResolve}>
           <CheckIcon size={12} />
@@ -443,7 +443,7 @@ function ThreadReply({
         </Button>
         {mentioned && (
           <span
-            className="ml-auto inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-brand"
+            className="ml-auto inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-ink"
             title={t('stage.willPickUp', { name: mentioned.name })}
           >
             <RoleMark role={mentioned} size={13} />

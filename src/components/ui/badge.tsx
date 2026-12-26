@@ -6,11 +6,14 @@ import { cn } from '@/lib/utils'
 
 /* 01 Foundations · Badge: a 20px status tag for counts, roles, states and
    model names, so the tones below are the vocabulary — nothing should invent
-   its own tag colour, and a state is never told by colour alone (agent and ok
-   carry a dot, danger a "!"). `shape="pill"` is the rounder, roomier tag a
+   its own tag colour, and a state is never told by colour alone (agent carries
+   its square, ok a dot, caution and danger a "!"). The words are ink, or danger
+   for a failure. `shape="pill"` is the rounder, roomier tag a
    review header names its source with (a repo, a site, a Figma file); it
    truncates. */
 const dot = "before:size-1.5 before:flex-none before:rounded-full before:content-['']"
+const agentSquare =
+  "before:size-2 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']"
 const badgeVariants = cva(
   'inline-flex items-center gap-1.25 whitespace-nowrap border border-transparent text-caption font-semibold tracking-normal',
   {
@@ -19,23 +22,23 @@ const badgeVariants = cva(
         /* neutral: counts, Default */
         default: 'bg-fill-2 text-ink-2',
         /* selected, You */
-        signal: 'bg-signal-wash text-action-ink',
+        signal: 'bg-fill-2 text-ink',
         /* Writing, Queued for Orca, agent-made */
-        agent: cn('bg-agent-wash text-agent-ink before:bg-agent', dot),
+        agent: cn('bg-fill-2 text-ink', agentSquare),
         /* Connected, Passed */
-        ok: cn('bg-ok-wash text-ok before:bg-ok', dot),
-        /* hover or selection only */
-        caution: 'bg-[color-mix(in_srgb,var(--caution)_14%,transparent)] text-caution-ink',
+        ok: cn('bg-fill-2 text-ink before:bg-ink', dot),
+        /* a warning that waits for no answer: ink with its glyph, never yellow */
+        caution: "bg-fill-2 text-ink before:font-extrabold before:content-['!']",
         /* Failed: always with its text */
         danger: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
-        admin: 'bg-signal-wash text-action-ink',
+        admin: 'bg-fill-2 text-ink',
         banned: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
-        accent: 'bg-danger-wash text-danger',
+        accent: 'bg-fill-2 text-ink',
         outline: 'bg-transparent text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]',
         /* the one highlighted option in a set ("Popular") */
-        brand: 'bg-action text-on-action',
+        brand: 'bg-ink text-on-ink',
         /* a confirmed state ("verified") */
-        success: cn('bg-ok-wash text-ok before:bg-ok', dot),
+        success: cn('bg-fill-2 text-ink before:bg-ink', dot),
       },
       shape: {
         tag: 'h-5 rounded-tag px-1.75',

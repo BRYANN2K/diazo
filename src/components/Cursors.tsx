@@ -50,7 +50,7 @@ function AgentCursor({ name, frame }: { name: string; frame: Frame }) {
           palette="dark"
           className="dark rounded-[7px]! bg-paper shadow-[0_0_0_1px_color-mix(in_srgb,var(--life)_50%,transparent)]"
         />
-        <span className={cn(TAG, 'left-6 top-0.5 bg-life text-on-ink')}>{name}</span>
+        <span className={cn(TAG, 'left-6 top-0.5 bg-life text-on-mark')}>{name}</span>
       </div>
     </div>
   )

@@ -385,7 +385,7 @@ function InkSvg({ color, strokes }: { color: MarkColor; strokes: readonly InkStr
 const COUNTER_SCALE = 'origin-top-left [transform:scale(calc(1/var(--zoom,1)))]'
 /* an outline, since a badge and a note have a shadow of their own, which a ring would fight */
 const FOCUS_OUTLINE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal focus-visible:outline-solid'
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid'
 
 function InkLayer({
   stage,
@@ -443,7 +443,7 @@ function InkLayer({
               aria-label={t('ink.markBadge', { n, intent: t(INTENT_LABEL[m.intent]) })}
               onClick={() => onOpenNote(m.id)}
               className={cn(
-                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-semibold text-white',
+                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-semibold text-on-review',
                 FOCUS_OUTLINE,
               )}
               style={{
@@ -584,7 +584,7 @@ function MarkNote({
     >
       <div className="flex items-center gap-2 text-label font-medium text-ink">
         <span
-          className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-semibold text-white"
+          className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-semibold text-on-review"
           style={{ backgroundColor: MARK_FILL[mark.ink.color] }}
         >
           {n}

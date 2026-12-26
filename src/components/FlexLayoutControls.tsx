@@ -205,7 +205,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
                     <span
                       className={cn(
                         'size-[3px] rounded-none bg-ink-faint group-hover:size-2',
-                        active && 'size-2 rounded-tag bg-brand',
+                        active && 'size-2 rounded-tag bg-ink',
                       )}
                     />
                   </Pressable>
@@ -236,7 +236,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
                     variant="bare"
                     inputSize="auto"
                     type="radio"
-                    className="size-3 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    className="size-3 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                     name={spacingName}
                     aria-label={t(label)}
                     checked={mode === value}

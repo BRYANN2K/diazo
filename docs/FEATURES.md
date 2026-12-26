@@ -17,10 +17,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
   ([DESIGN.md, Marks](DESIGN.md#marks-diazo)).
-- **Abyss, the look** — dark first (deep water) with a real light theme, Geist and Geist Mono
+- **The look** — white, grey and black, light first with a real dark theme, Geist and Geist Mono
   self-hosted, the radius scale 6 / 10 / 16 / 22 / 999, opaque surfaces (`glass`, `glass-strong`: a line, and a
-  soft shadow under what floats), the slow Abyss easing, one blue
-  action colour and cyan "life" for the agent only. The agent's living signature is an ASCII
+  soft shadow under what floats), the slow Abyss easing. The main
+  button is ink, and a colour means somebody: yellow you, cyan an agent, pink another person
+  ([design/interface.md](design/interface.md#colour)). The agent's living signature is an ASCII
   jellyfish (`AsciiJellyfish`, `JellyGlyph`): 30 fps at most, paused when hidden, still under
   reduced motion ([design/abyss.md](design/abyss.md)).
 - **Abyss Home and sign-in** — signed-out screens (sign in, sign up, password reset, OAuth consent,

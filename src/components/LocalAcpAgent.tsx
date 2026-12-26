@@ -196,7 +196,7 @@ export function AcpAgentRow({ agent, isDefault = false, onMakeDefault, onChange 
         <Disclosure
           label={running ? t('models.working') : t('models.lastTaskFailed')}
           className="text-ink-soft"
-          triggerClassName={cn(runnerError && 'text-accent-ink')}
+          triggerClassName={cn(runnerError && 'text-danger')}
         >
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans" aria-live="polite">
             {runnerError || progress}
@@ -204,7 +204,7 @@ export function AcpAgentRow({ agent, isDefault = false, onMakeDefault, onChange 
         </Disclosure>
       )}
       {shownError && (
-        <p role="alert" className="text-accent-ink">
+        <p role="alert" className="text-danger">
           {shownError}
         </p>
       )}

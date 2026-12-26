@@ -27,7 +27,7 @@ function AuthScreen({
   return (
     <div
       data-slot="auth-screen"
-      className={cn('relative isolate flex h-dvh min-h-dvh flex-col overflow-y-auto bg-ground', className)}
+      className={cn('relative isolate flex h-dvh min-h-dvh flex-col overflow-y-auto bg-paper', className)}
       {...props}
     >
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">

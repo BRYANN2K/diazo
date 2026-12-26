@@ -11,19 +11,18 @@ export const fieldVariants = cva(
   {
     variants: {
       variant: {
-        /* 01 Foundations · Field: the resting fill inside a hairline; on focus
-           it keeps its fill and takes a blue edge and a 4px halo */
+        /* paper inside a 1px edge, which turns to 2px of ink while one types */
         default:
-          'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-1 focus:ring-action md:text-body',
+          'rounded-control border border-edge bg-paper px-2.5 focus:border-ink focus:ring-1 focus:ring-ink md:text-body',
         /* the same field in a modal or form */
-        well: 'rounded-control border border-line-soft bg-fill px-2.5 focus:border-action focus:ring-1 focus:ring-action md:text-body',
+        well: 'rounded-control border border-edge bg-paper px-2.5 focus:border-ink focus:ring-1 focus:ring-ink md:text-body',
         /* ids, keys, URLs, sizes: the mono field */
-        mono: 'rounded-control border border-line-soft bg-fill px-2.25 font-mono focus:border-action focus:ring-1 focus:ring-action md:text-label',
+        mono: 'rounded-control border border-edge bg-paper px-2.25 font-mono focus:border-ink focus:ring-1 focus:ring-ink md:text-label',
         /* lives inside another bordered shell (search rows, the prompt bar) */
         bare: 'border-0 bg-transparent p-0 focus:ring-0 md:text-copy',
         /* an editable heading: invisible until you hover or focus it */
         title:
-          'rounded-control border border-transparent bg-transparent px-2 font-display font-semibold hover:border-line focus:border-action focus:bg-fill md:text-lead',
+          'rounded-control border border-transparent bg-transparent px-2 font-display font-semibold hover:border-line focus:border-ink focus:bg-paper md:text-lead',
       },
       inputSize: {
         sm: 'h-[30px] py-1',

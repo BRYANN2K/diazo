@@ -19,7 +19,7 @@ const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const CORNER_HIT_SIZE = `calc(${CORNER_HIT_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
-const GRIP_CLASS = 'pointer-events-none bg-white shadow-[0_0_0_calc(1.5px/var(--zoom,1))_var(--signal)]'
+const GRIP_CLASS = 'pointer-events-none bg-white shadow-[0_0_0_calc(1.5px/var(--zoom,1))_var(--overlay)]'
 
 /* ⌃-pressing a grip squishes an image on a Mac, where ⌃-click is also a
    right-click: the grip keeps the press rather than opening the frame's menu */

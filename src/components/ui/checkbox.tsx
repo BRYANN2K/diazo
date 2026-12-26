@@ -21,7 +21,7 @@ function Checkbox({ className, boxClassName, ...props }: React.ComponentProps<'i
       <span
         aria-hidden="true"
         className={cn(
-          'grid size-5 place-items-center rounded-tag border border-ink-3 bg-fill text-on-ink transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-signal peer-disabled:opacity-50',
+          'grid size-5 place-items-center rounded-tag border border-ink-3 bg-fill text-on-ink transition-colors peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:opacity-50',
           boxClassName,
         )}
       >

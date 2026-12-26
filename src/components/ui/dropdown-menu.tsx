@@ -60,7 +60,7 @@ function DropdownMenuContent({
 
 /* what every row in the menu shares, whichever primitive renders it */
 const itemClass =
-  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-signal-wash data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
+  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
 
 /** The line under a row's label ("2 takes, side by side"). Children become the label. */
 type ItemDescription = {
@@ -92,7 +92,7 @@ function DropdownMenuItem({
       className={cn(
         menuItemVariants({ tone }),
         itemClass,
-        tone === 'danger' && 'data-[highlighted]:bg-accent-ink/10',
+        tone === 'danger' && 'data-[highlighted]:bg-danger-wash',
         className,
       )}
       {...props}
@@ -118,7 +118,7 @@ function DropdownMenuRadioItem({
       {...props}
     >
       {description === undefined ? children : <ItemText description={description}>{children}</ItemText>}
-      <DropdownMenuPrimitive.ItemIndicator className="ml-auto flex flex-none text-signal">
+      <DropdownMenuPrimitive.ItemIndicator className="ml-auto flex flex-none text-ink">
         <CheckIcon width={14} height={14} aria-hidden />
       </DropdownMenuPrimitive.ItemIndicator>
     </DropdownMenuPrimitive.RadioItem>
@@ -173,13 +173,13 @@ function DropdownMenuCheckboxItem({
       {...props}
     >
       {indicator === 'start' && (
-        <DropdownMenuPrimitive.ItemIndicator className="absolute left-2 flex text-signal">
+        <DropdownMenuPrimitive.ItemIndicator className="absolute left-2 flex text-ink">
           {check}
         </DropdownMenuPrimitive.ItemIndicator>
       )}
       {children}
       {indicator === 'end' && (
-        <DropdownMenuPrimitive.ItemIndicator className="flex flex-none text-signal">
+        <DropdownMenuPrimitive.ItemIndicator className="flex flex-none text-ink">
           {check}
         </DropdownMenuPrimitive.ItemIndicator>
       )}

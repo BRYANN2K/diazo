@@ -1244,7 +1244,7 @@ export function Stage({
               {drawing.preview}
               {marquee && (
                 <div
-                  className="pointer-events-none absolute bg-brand/10 [box-shadow:inset_0_0_0_calc(1px/var(--zoom,1))_var(--brand)]"
+                  className="pointer-events-none absolute bg-overlay/10 [box-shadow:inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
                   style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
                 />
               )}
@@ -1281,7 +1281,7 @@ export function Stage({
               <>
                 <button
                   type="button"
-                  className="font-medium text-action-ink disabled:opacity-40"
+                  className="font-medium text-ink underline decoration-edge underline-offset-4 disabled:opacity-40"
                   disabled={!drawing.canFinishPath}
                   onClick={drawing.finish}
                 >

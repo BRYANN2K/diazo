@@ -5,12 +5,11 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 /* An on/off setting that applies the moment it flips: an automation running,
-   a notification on. The blue action fill when on, the lit fill when off, and
-   a light thumb in both themes (white on the blue), with no shadow
-   rather than a border. Radix gives it role="switch", aria-checked and
+   a notification on. Ink with an on-ink thumb when on, the lit fill with a soft
+   ink thumb when off, with no shadow rather than a border. Radix gives it role="switch", aria-checked and
    Space/Enter. */
 const switchVariants = cva(
-  'peer group/switch relative inline-flex flex-none cursor-pointer items-center rounded-full transition-colors duration-fast outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-action data-[state=unchecked]:bg-fill-3',
+  'peer group/switch relative inline-flex flex-none cursor-pointer items-center rounded-full transition-colors duration-fast outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-ink data-[state=unchecked]:bg-fill-3',
   {
     variants: {
       size: {
@@ -23,7 +22,7 @@ const switchVariants = cva(
 )
 
 const thumbVariants = cva(
-  'pointer-events-none block rounded-full bg-thumb transition-[transform,background-color] data-[state=checked]:bg-white duration-[320ms] ease-spring-snap data-[state=unchecked]:translate-x-0.5',
+  'pointer-events-none block rounded-full bg-thumb transition-[transform,background-color] data-[state=checked]:bg-on-ink duration-[320ms] ease-spring-snap data-[state=unchecked]:translate-x-0.5',
   {
     variants: {
       size: {

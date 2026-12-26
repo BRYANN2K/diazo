@@ -14,7 +14,7 @@ import type { Canvas } from '../../shared/types'
 /**
  * Every run of a canvas, in Ask's sheet (docs/runs.md, Runs in Ask): the list,
  * and one run in its place. The most pressing ones are on a card above the bar
- * while Ask is closed. Cyan is an agent at work and nothing else, amber a run
+ * while Ask is closed. Cyan is an agent at work and nothing else, yellow a run
  * that waits for an answer; a figure nobody gave is left out.
  */
 const meta = { title: 'Agent/Runs' } satisfies Meta

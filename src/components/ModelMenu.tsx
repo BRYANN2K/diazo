@@ -44,7 +44,7 @@ import {
   rowsOf,
 } from './ModelRows'
 import { ProviderMark } from './ProviderMark'
-import { ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
+import { AlertIcon, ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Pressable } from './ui/pressable'
 import { SearchField } from './ui/search-field'
@@ -484,7 +484,7 @@ function Providers({
                 {name}
               </span>
             </span>
-            <span className={cn(META, 'flex-none', offline ? 'text-caution-ink' : QUIET)}>
+            <span className={cn(META, 'flex-none', offline ? 'text-ink' : QUIET)}>
               {offline ? t('modelMenu.offline') : count}
             </span>
             <ChevronRightIcon size={14} className="flex-none text-ink-3" />
@@ -668,7 +668,10 @@ function ProviderModels({
         </MenuCaption>
       )}
       {runner.online === false && (
-        <p className="m-0 px-2.5 pb-1.5 text-meta text-caution-ink">{t('panels.modelOffline')}</p>
+        <p className="m-0 flex items-start gap-1.5 px-2.5 pb-1.5 text-meta text-ink">
+          <AlertIcon size={14} className="mt-px flex-none" aria-hidden />
+          <span className="min-w-0">{t('panels.modelOffline')}</span>
+        </p>
       )}
       {searchable && (
         <div data-row="" className="flex-none pb-1.5">

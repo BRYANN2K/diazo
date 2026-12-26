@@ -522,7 +522,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
               <Button
                 variant="link"
                 size="inline"
-                className="mt-1.5 flex text-action-ink underline"
+                className="mt-1.5 flex text-ink underline"
                 onClick={() => switchMode(suggestMode)}
               >
                 {t(suggestMode === 'signup' ? 'auth.createAccountInstead' : 'auth.signInInstead')}
@@ -532,7 +532,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
               <Button
                 variant="link"
                 size="inline"
-                className="mt-1.5 flex text-action-ink underline"
+                className="mt-1.5 flex text-ink underline"
                 onClick={resendVerification}
                 disabled={busy}
               >

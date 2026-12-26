@@ -13,7 +13,7 @@ const buttonVariants = cva(
     'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-pill',
     'font-medium transition-[background-color,color,box-shadow,transform]',
     'duration-fast ease-out hover:duration-instant active:scale-[0.97]',
-    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal',
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
     'disabled:pointer-events-none disabled:opacity-45',
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   ],
@@ -23,10 +23,9 @@ const buttonVariants = cva(
         /* secondary, the workhorse: the lifted fill, one step more under the pointer */
         default: 'bg-fill-2 text-ink hover:bg-fill-3',
         primary: 'bg-ink text-on-ink hover:bg-ink-2',
-        /* the one blue action of a screen (Sign in, Invite, Send review): white
-           on the action fill, never on signal. While it cannot run it is
-           grey, not a washed-out blue */
-        action: 'action-fill disabled:bg-fill-3 disabled:text-ink-2 disabled:opacity-100',
+        /* the main action of a screen (Sign in, Invite, Send review), in ink.
+           While it cannot run it is soft ink on fill 2, not a washed-out black */
+        action: 'action-fill disabled:bg-fill-2 disabled:text-ink-2 disabled:opacity-100',
         /* beside a hero (Import, Create an account): the same fill, opaque, with
            a line, so the hero does not show through */
         clear: 'over-fill-2 text-ink shadow-panel hover:over-fill-3',
@@ -35,17 +34,18 @@ const buttonVariants = cva(
         glass: 'glass over-fill-2 text-ink hover:over-fill-3 hover:text-ink',
         /* toolbars, menus, a dialog's Cancel: nothing until the pointer is on it */
         ghost: 'bg-transparent text-ink-2 hover:bg-fill-2 hover:text-ink',
-        /* an action an agent carries out (Ask Diazo): orange wash and the agent dot */
+        /* an action an agent carries out (Ask Diazo): the agent's square before its words */
         agent:
-          "bg-agent-wash text-agent-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--agent)_35%,transparent)] before:size-[7px] before:flex-none before:rounded-full before:bg-agent before:content-[''] hover:bg-[color-mix(in_srgb,var(--agent)_16%,transparent)]",
+          "bg-fill-2 text-ink hover:bg-fill-3 before:size-2 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']",
         /* the red on its own wash (01 · Delete), one step more under the pointer */
         danger: 'bg-danger-wash text-danger hover:bg-[color-mix(in_srgb,var(--danger)_20%,transparent)]',
         /* bare text action — menu rows, inline destructive links */
         bare: 'bg-transparent text-ink-2 hover:bg-fill-2 hover:text-ink',
         'bare-danger': 'bg-transparent text-danger hover:bg-danger-wash',
-        link: 'bg-transparent text-ink underline-offset-4 hover:underline active:scale-100',
+        /* ink like the words around it, so the line under it says that it is a link */
+        link: 'bg-transparent text-ink underline decoration-edge underline-offset-4 hover:decoration-current active:scale-100',
         /* filled destructive — the retry affordance on failed tasks */
-        'danger-solid': 'bg-danger text-white hover:bg-ink hover:text-on-ink',
+        'danger-solid': 'bg-danger text-on-ink hover:bg-ink hover:text-on-ink',
         /* flat ink fill: compact affordances inside cards */
         solid: 'bg-ink text-on-ink hover:bg-ink-2 disabled:opacity-40',
       },

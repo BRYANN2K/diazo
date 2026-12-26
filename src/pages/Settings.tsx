@@ -83,7 +83,7 @@ export function Settings() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="settings" />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('settings.sectionLabel')}
           actions={

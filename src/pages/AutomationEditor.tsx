@@ -1070,7 +1070,7 @@ function AgentNode({
               aria-checked={on}
               className={cn(
                 'h-[26px] gap-1 rounded-pill px-2 text-caption text-ink-2 hover:bg-well hover:text-ink',
-                on && 'bg-signal-wash text-ink shadow-[inset_0_0_0_1px_var(--signal)] hover:bg-signal-wash',
+                on && 'bg-fill-2 text-ink shadow-[inset_0_0_0_1px_var(--ink)] hover:bg-fill-2',
               )}
               title={roleBlurb(t, role.id, role.blurb)}
               onClick={() => onChange({ roles: [role.id] })}

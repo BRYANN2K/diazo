@@ -187,7 +187,7 @@ export function ConnectionRow({
 export function FieldError({ id, className, children }: { id?: string; className?: string; children?: string }) {
   if (!children) return null
   return (
-    <p id={id} role="alert" className={cn('mt-1.5 text-label text-accent-ink', className)}>
+    <p id={id} role="alert" className={cn('mt-1.5 text-label text-danger', className)}>
       {children}
     </p>
   )
@@ -281,7 +281,7 @@ export function ModelSelect({
           className="w-full min-w-0 justify-start text-ink [&>svg:last-child]:ml-auto"
         >
           <span className="truncate font-medium">{label}</span>
-          {effortName && <span className="flex-none text-ink-2">{effortName}</span>}
+          {effortName && <span className="flex-none font-normal text-ink">{effortName}</span>}
           {current?.vision === false && <NoVisionBadge />}
         </MenuButton>
       </DropdownMenuTrigger>

@@ -56,13 +56,7 @@ function LineIcon({ line }: { line: RunLine }) {
   if (isRunState(line.icon) && line.mark) return <RunStateMark state={line.icon} />
   const Icon = line.failed ? AlertIcon : (ICONS[line.icon] ?? AlertIcon)
   return (
-    <Icon
-      className={cn(
-        'size-3.5 text-ink-3',
-        line.icon === 'question' && 'text-caution-ink',
-        line.failed && 'text-danger',
-      )}
-    />
+    <Icon className={cn('size-3.5 text-ink-3', line.icon === 'question' && 'text-ink', line.failed && 'text-danger')} />
   )
 }
 

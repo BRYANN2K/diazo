@@ -108,7 +108,9 @@ describe.skipIf(!findBrowserPath())('the run label on a zoomed-out or large canv
             part.getBoundingClientRect().right > title.getBoundingClientRect().right + 0.5 ||
             (part instanceof HTMLElement && part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0),
         )
-        const words = parts.map((part) => (part.tagName === 'svg' ? '(glyph)' : part.textContent)).join(' ')
+        const words = parts
+          .map((part) => (part.matches('svg, [data-slot="row-mark"]') ? '(glyph)' : part.textContent))
+          .join(' ')
         return cut ? `${words} (cut)` : words
       }),
     )

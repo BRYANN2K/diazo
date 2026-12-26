@@ -5,24 +5,27 @@ import { agentBrandOf, isDiazoAgent } from '../AgentIcon'
 import { AgentTile } from '../ask/AskParts'
 import { initials } from '../ui/avatar'
 import { CheckIcon, PlugIcon } from '../ui/icons'
+import { RowMark } from '../ui/row-mark'
 
 /** Where a run stands as a small mark, always beside its words. Cyan is for an
- *  agent at work and nothing else. */
+ *  agent at work, yellow for what waits for an answer, and nothing else. */
 export function RunStateMark({ state, className }: { state: RunState; className?: string }) {
   return (
     <span aria-hidden data-run-mark={state} className={cn('grid size-4 flex-none place-items-center', className)}>
       {state === 'done' ? (
-        <CheckIcon className="size-3.5 text-keep" strokeWidth={2} />
+        <CheckIcon className="size-3.5 text-ink" strokeWidth={2} />
       ) : state === 'stopped' ? (
         <span className="size-2 bg-ink-3" style={{ borderRadius: 2 }} />
+      ) : state === 'running' ? (
+        <RowMark who="agent" className="animate-[agent-pulse_1.6s_ease-in-out_infinite]" />
+      ) : state === 'needs_input' ? (
+        <RowMark who="you" />
       ) : (
         <span
           className={cn(
             'size-2 rounded-pill',
             state === 'queued' && 'shadow-[inset_0_0_0_1.5px_var(--ink-3)]',
-            state === 'running' && 'size-1.5 animate-[agent-pulse_1.6s_ease-in-out_infinite] bg-life',
-            state === 'needs_input' && 'bg-warn',
-            state === 'needs_review' && 'bg-signal',
+            state === 'needs_review' && 'bg-ink',
             state === 'failed' && 'bg-danger',
           )}
         />

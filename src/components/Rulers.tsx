@@ -178,7 +178,7 @@ function readPalette(el: Element): Palette {
     line: token('--line', '#dcdcdc'),
     tick: token('--ink-faint', '#9c9b99'),
     label: token('--ink-soft', '#5f5e5b'),
-    brand: token('--brand', '#0177d3'),
+    brand: token('--overlay', '#2563eb'),
     font: token('--font-mono', 'ui-monospace, monospace'),
   }
 }
@@ -392,7 +392,7 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
           data-guide-position=""
           className={cn(
             'pointer-events-none absolute z-[29] whitespace-nowrap rounded-tag px-1.5 py-0.5 font-mono text-micro tabular-nums shadow-pop',
-            drag.removing ? 'bg-surface text-ink-faint' : 'bg-action text-on-action',
+            drag.removing ? 'bg-surface text-ink-faint' : 'bg-overlay-tag text-on-overlay',
           )}
           style={{ left: drag.x + 12, top: drag.y + 12 }}
         >
@@ -480,8 +480,8 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
           >
             <div
               className={cn(
-                'pointer-events-none shrink-0 group-hover/guide:bg-brand',
-                on ? 'bg-brand' : 'bg-brand/60',
+                'pointer-events-none shrink-0 group-hover/guide:bg-overlay',
+                on ? 'bg-overlay' : 'bg-overlay/60',
                 vertical ? 'h-full w-[calc(1px/var(--zoom,1))]' : 'h-[calc(1px/var(--zoom,1))] w-full',
               )}
             />

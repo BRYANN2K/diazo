@@ -42,7 +42,7 @@ export function CodePanel({ code }: { code: string }) {
         aria-label={copied ? t('inspector.codeCopied') : t('inspector.copyCode')}
         onClick={copy}
       >
-        {copied ? <CheckIcon className="text-ok" /> : <ClipboardIcon />}
+        {copied ? <CheckIcon className="text-ink" /> : <ClipboardIcon />}
       </Button>
       <span role="status" className="sr-only">
         {copied ? t('inspector.codeCopiedStatus') : ''}

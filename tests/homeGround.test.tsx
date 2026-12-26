@@ -56,5 +56,5 @@ it('paints the header and the list over the jellyfish field', () => {
   })
   const boxes = [...new Set(holders)]
   expect(boxes).toHaveLength(2)
-  for (const box of boxes) expect(box.classList).toContain('bg-ground')
+  for (const box of boxes) expect(box.classList).toContain('bg-paper')
 })

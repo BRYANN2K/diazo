@@ -34,7 +34,6 @@ import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWh
 import { useMe } from './lib/me'
 import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
-import { Dot } from './components/ui/dot'
 import { AuthScreen } from './components/ui/screen'
 import { DesktopTabs, ShellDragBar } from './components/DesktopTabs'
 import { setTabsUser } from './lib/desktop'
@@ -300,19 +299,20 @@ export function App() {
     page
   )
 }
+import { AlertIcon } from './components/ui/icons'
 
 function ImpersonationBanner({ name }: { name: string }) {
   const t = useT()
   const [leaving, setLeaving] = useState(false)
-  /* Abyss: a calm bar, but never one to miss — the warn colour (a risky
-     state), a still dot and the person's name, over every page */
+  /* a calm bar, but never one to miss: a warning in ink with its glyph and
+     the person's name, over every page */
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[900] flex min-h-14 items-center justify-between gap-2 border-b border-warn/40 px-3 py-[7px] text-label text-ink [background:color-mix(in_srgb,var(--warn)_16%,var(--ground))] sm:h-10 sm:min-h-0 sm:justify-center sm:gap-4 sm:text-body"
+      className="fixed inset-x-0 top-0 z-[900] flex min-h-14 items-center justify-between gap-2 border-b border-line px-3 py-[7px] text-label text-ink over-fill-2 sm:h-10 sm:min-h-0 sm:justify-center sm:gap-4 sm:text-body"
     >
       <span className="flex items-center gap-2">
-        <Dot size="sm" className="flex-none bg-warn" />
+        <AlertIcon size="rail" className="flex-none" />
         <span>
           {t('auth.viewingAsBefore')} <span className="font-medium">{name}</span> {t('auth.viewingAsAfter')}
         </span>

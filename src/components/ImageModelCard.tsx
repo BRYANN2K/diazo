@@ -108,7 +108,7 @@ export function ImageModelCard() {
                   {available ? blurbOf(option) : t(UNAVAILABLE_HINTS[option.provider])}
                 </span>
               </span>
-              {chosen && <CheckIcon size={16} strokeWidth={2.2} className="flex-none text-signal" aria-hidden />}
+              {chosen && <CheckIcon size={16} strokeWidth={2.2} className="flex-none text-ink" aria-hidden />}
             </Pressable>
           )
         })}

@@ -76,12 +76,12 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
               layout="inline"
               focus="none"
               className={cn(
-                'gap-1 rounded-pill bg-action px-1.5 py-0.5 text-micro font-medium text-on-action',
-                'data-[state=open]:bg-brand/80 animate-[chip-in_0.25s_ease]',
+                'gap-1 rounded-pill bg-ink px-1.5 py-0.5 text-micro font-medium text-on-ink',
+                'data-[state=open]:bg-ink-2 animate-[chip-in_0.25s_ease]',
               )}
               onPointerDown={(e) => e.stopPropagation()}
             >
-              <span className="size-1.5 rounded-full bg-white" />
+              <span className="size-1.5 rounded-full bg-on-ink" />
               <span className="@max-[180px]/title:hidden">LIVE · {host}</span>
               <ChevronDownIcon width={9} height={9} />
             </Pressable>

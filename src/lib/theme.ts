@@ -6,7 +6,7 @@ export type Theme = 'light' | 'dark' | 'system'
 export type ResolvedTheme = 'light' | 'dark'
 
 /* index.html reads this same key before the bundle loads, so a reload never
-   flashes the light theme — change one and change the other. The choice is
+   flashes the wrong theme — change one and change the other. The choice is
    per browser, not per account: it is how this device looks, like zoom. */
 export const THEME_STORAGE_KEY = 'doop-theme'
 
@@ -30,9 +30,9 @@ function readStored(): Theme | null {
   }
 }
 
-/* Abyss is dark first: a browser that never chose a theme starts in dark.
-   The OS setting only counts once the person picks "system". */
-export const DEFAULT_THEME: Theme = 'dark'
+/* Light first: a browser that never chose a theme starts in light. The OS
+   setting only counts once the person picks "system". */
+export const DEFAULT_THEME: Theme = 'light'
 
 export function getTheme(): Theme {
   if (!active) active = readStored() ?? DEFAULT_THEME

@@ -121,7 +121,7 @@ export function ItemDetails({
           {t('library.save')}
         </Button>
         {outcome === 'saved' && (
-          <span role="status" className="text-caption text-ok">
+          <span role="status" className="text-caption text-ink">
             {t('library.itemSaved')}
           </span>
         )}

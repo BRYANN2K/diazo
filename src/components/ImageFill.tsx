@@ -252,7 +252,7 @@ export function ImageFill({
               </PropertyRow>
             </fieldset>
             {error && (
-              <p role="alert" className="text-caption text-accent-ink">
+              <p role="alert" className="text-caption text-danger">
                 {error}
               </p>
             )}

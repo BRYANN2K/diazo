@@ -893,7 +893,7 @@ export function CanvasPage({
     name: me.name,
     image: avatarUrl(session?.user.image),
     /* the account's colour, as on every other page and as the others see it */
-    color: session ? colorFor(session.user.id) : 'var(--brand)',
+    color: session ? colorFor(session.user.id) : 'var(--overlay)',
   }
 
   function openConnect() {
@@ -1618,7 +1618,7 @@ function ImportModal({
                   <span
                     className={cn(
                       'rounded-full px-2 py-[3px] text-micro font-medium',
-                      screen.source === 'placeholder' ? 'bg-paper-deep text-ink-2' : 'bg-accent-ink/10 text-accent-ink',
+                      screen.source === 'placeholder' ? 'bg-fill text-ink-2' : 'bg-fill-2 text-ink',
                     )}
                   >
                     {kindLabel(screen)}
@@ -1638,9 +1638,7 @@ function ImportModal({
               </Button>
             )}
             {repoReview.manifest.truncated && <p className={importNoteCls}>{t('canvas.repoTruncated')}</p>}
-            {busy === 'importing' && (
-              <p className={cn(importNoteCls, 'text-accent-ink')}>{t('canvas.repoImporting')}</p>
-            )}
+            {busy === 'importing' && <p className={cn(importNoteCls, 'text-ink')}>{t('canvas.repoImporting')}</p>}
             {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
               <Button
@@ -1812,9 +1810,7 @@ function ImportModal({
             </div>
             {discovery.truncated && <p className={importNoteCls}>{t('canvas.pagesTruncated')}</p>}
             {busy === 'importing' && (
-              <p className={cn(importNoteCls, 'text-accent-ink')}>
-                {t('canvas.capturingPages', { count: selectedCount })}
-              </p>
+              <p className={cn(importNoteCls, 'text-ink')}>{t('canvas.capturingPages', { count: selectedCount })}</p>
             )}
             {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
@@ -1979,7 +1975,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             <Button
               variant="bare"
               size="icon-sm"
-              className="-mr-1.5 hover:bg-accent-ink/10 hover:text-accent-ink"
+              className="-mr-1.5 hover:bg-danger-wash hover:text-danger"
               title={t('canvas.revokeKey')}
               aria-label={t('canvas.revokeKey')}
               onClick={() => revoke(k.id)}
@@ -2221,7 +2217,7 @@ function GithubSection({
               <Button
                 variant="bare"
                 size="icon-sm"
-                className="-mr-1.5 hover:bg-accent-ink/10 hover:text-accent-ink"
+                className="-mr-1.5 hover:bg-danger-wash hover:text-danger"
                 title={t('canvas.disconnectRepo')}
                 aria-label={t('canvas.disconnectRepo')}
                 onClick={() => disconnect(conn.id)}

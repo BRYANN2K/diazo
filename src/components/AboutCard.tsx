@@ -41,7 +41,7 @@ export function AboutCardView({ info, status }: { info: BuildInfo; status?: Upda
             href={`${SOURCE_REPO_URL}/commit/${info.sha}`}
             target="_blank"
             rel="noreferrer"
-            className="font-mono text-body text-brand hover:underline"
+            className="font-mono text-body text-ink underline decoration-edge underline-offset-4 hover:decoration-current"
           >
             {shortSha(info.sha)}
           </a>
@@ -62,7 +62,7 @@ export function AboutCardView({ info, status }: { info: BuildInfo; status?: Upda
             {statusLine(t, status)}
           </StatusLabel>
           {status.compareUrl && status.state !== 'current' && (
-            <Button variant="link" size="inline" className="text-brand" asChild>
+            <Button variant="link" size="inline" asChild>
               <a href={status.compareUrl} target="_blank" rel="noreferrer">
                 {t('updates.seeChanges')}
               </a>

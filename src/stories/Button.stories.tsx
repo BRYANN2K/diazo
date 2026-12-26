@@ -113,7 +113,7 @@ export const MultiLine: Story = {
       <Button size="auto" className="flex-col gap-0.5">
         <span className="font-medium text-ink">Saved to Memory</span>
         <span className="font-normal text-label text-ink-soft">
-          Primary actions use the ink button; brand blue stays for selection and focus only.
+          The main button of a view is ink. There is one per view.
         </span>
       </Button>
     </div>
@@ -139,7 +139,7 @@ export const HeaderActions: Story = {
 export const OverAPicture: Story = {
   name: 'Over a picture',
   render: () => (
-    <div className="grid h-[160px] w-[320px] place-items-center rounded-cover [background:linear-gradient(120deg,var(--signal),var(--life))]">
+    <div className="grid h-[160px] w-[320px] place-items-center rounded-cover bg-fill-3">
       <Button variant="glass">Jump to the latest</Button>
     </div>
   ),

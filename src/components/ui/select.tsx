@@ -23,14 +23,14 @@ function SelectValue(props: React.ComponentProps<typeof SelectPrimitive.Value>) 
 }
 
 const selectTriggerVariants = cva(
-  'flex min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-control text-left transition-[background-color,box-shadow,color] duration-fast outline-none select-none hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-60 data-[placeholder]:text-ink-3 *:data-[slot=select-value]:truncate',
+  'flex min-w-0 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-control text-left transition-[background-color,box-shadow,color] duration-fast outline-none select-none hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60 data-[placeholder]:text-ink-3 *:data-[slot=select-value]:truncate',
   {
     variants: {
       /* ring: the field-like control; quiet: the value as a line of
          secondary text with its chevron ("Can comment ⌄" under a row's title,
          Share 09), no box until focus */
       variant: {
-        ring: 'bg-fill pl-2.5 pr-2 text-ink shadow-field hover:bg-fill-2',
+        ring: 'bg-paper pl-2.5 pr-2 text-ink shadow-field hover:shadow-[inset_0_0_0_1px_var(--ink)]',
         quiet: 'justify-start gap-1 rounded-tag bg-transparent px-0 text-ink-2 hover:text-ink',
       },
       size: {
@@ -107,13 +107,13 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex min-h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-row py-1 pl-2.5 pr-8 text-body text-ink outline-none select-none data-[disabled]:pointer-events-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-signal-wash data-[disabled]:text-ink-3',
+        'relative flex min-h-[30px] w-full cursor-pointer items-center gap-2.5 rounded-row py-1 pl-2.5 pr-8 text-body text-ink outline-none select-none data-[disabled]:pointer-events-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:text-ink-3',
         className,
       )}
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator className="absolute right-2.5 flex text-signal">
+      <SelectPrimitive.ItemIndicator className="absolute right-2.5 flex text-ink">
         <CheckIcon width={14} height={14} />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>

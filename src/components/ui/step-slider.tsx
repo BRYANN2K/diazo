@@ -131,21 +131,21 @@ function StepSlider({
               <span aria-hidden className={cn(RAIL, 'inset-x-1.75 rounded-full bg-fill-3')} />
               <span
                 aria-hidden
-                className={cn(RAIL, 'left-1.75 rounded-full bg-action transition-[width] duration-fast ease-out')}
+                className={cn(RAIL, 'left-1.75 rounded-full bg-ink transition-[width] duration-fast ease-out')}
                 style={{ width: `calc((100% - ${KNOB}px) * ${index / last})` }}
               />
               {steps.map((step, i) => (
                 <span
                   key={step.id}
                   aria-hidden
-                  className={cn(RAIL, 'w-1 -translate-x-1/2 rounded-full', i < index ? 'bg-white/70' : 'bg-ink-3')}
+                  className={cn(RAIL, 'w-1 -translate-x-1/2 rounded-full', i < index ? 'bg-on-ink/70' : 'bg-ink-3')}
                   style={{ left: at(i) }}
                 />
               ))}
               <span
                 aria-hidden
                 data-step-knob=""
-                className="pointer-events-none absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-white shadow-panel transition-[left] duration-fast ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-signal"
+                className="pointer-events-none absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-paper shadow-[inset_0_0_0_2px_var(--ink)] transition-[left] duration-fast ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
                 style={{ left: at(index) }}
               />
             </div>
@@ -167,7 +167,7 @@ function StepSlider({
   }
   return (
     <div data-slot="step-slider" className={cn('flex flex-col items-center gap-2', className)}>
-      <span className="text-body font-medium text-brand" aria-hidden title={current?.title}>
+      <span className="text-body font-medium text-ink" aria-hidden title={current?.title}>
         {current?.name}
       </span>
       <div className="relative w-full rounded-full bg-fill-3" style={{ height: TRACK }}>
@@ -176,7 +176,7 @@ function StepSlider({
         {index > 0 && (
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-full bg-brand transition-[width] duration-150"
+            className="absolute inset-y-0 left-0 rounded-full bg-ink transition-[width] duration-150"
             style={{ width: at(index) }}
           />
         )}
@@ -186,7 +186,7 @@ function StepSlider({
             aria-hidden
             className={cn(
               'absolute top-1/2 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full',
-              i < index ? 'bg-white/70' : 'bg-ink-faint',
+              i < index ? 'bg-on-ink/70' : 'bg-ink-faint',
               i === index && 'hidden',
             )}
             style={{ left: at(i) }}
@@ -194,7 +194,7 @@ function StepSlider({
         ))}
         <span
           aria-hidden
-          className="absolute top-1/2 rounded-full bg-white shadow-panel transition-[left] duration-150"
+          className="absolute top-1/2 rounded-full bg-paper shadow-[inset_0_0_0_2px_var(--ink)] transition-[left] duration-150"
           style={{ width: THUMB, height: THUMB, left: at(index), transform: 'translate(-50%, -50%)' }}
         />
         {input('disabled:cursor-progress', false)}

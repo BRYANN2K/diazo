@@ -176,9 +176,9 @@ export function MotionExportDialog({
             description={body}
             aria-pressed={target === value}
             disabled={disabled}
-            className={cn(target === value && 'bg-signal-wash')}
+            className={cn(target === value && 'bg-fill-2')}
             onClick={() => setTarget(value)}
-            trailing={target === value ? <span className="text-caption font-semibold text-signal">✓</span> : <span />}
+            trailing={target === value ? <span className="text-caption font-semibold text-ink">✓</span> : <span />}
           />
         ))}
       </div>
@@ -190,15 +190,15 @@ export function MotionExportDialog({
       {phase.kind === 'running' && (
         <div className="mt-4 flex flex-col gap-1.5" role="status" aria-live="polite">
           <Progress value={Math.round(phase.progress.progress * 100)} />
-          <span className="text-caption text-agent-ink">{progressLabel(phase.progress)}</span>
+          <span className="text-caption text-ink-2">{progressLabel(phase.progress)}</span>
         </div>
       )}
       {phase.kind === 'failed' && (
         <p className="mt-4 text-label text-danger">! {t('motion.failed', { error: phase.error })}</p>
       )}
       {phase.kind === 'done' && (
-        <p className="mt-4 flex items-center gap-2 text-label text-ok">
-          <span aria-hidden className="size-2 rounded-full bg-ok" />
+        <p className="mt-4 flex items-center gap-2 text-label text-ink">
+          <span aria-hidden className="size-2 rounded-full bg-ink" />
           {t('motion.done')}
         </p>
       )}

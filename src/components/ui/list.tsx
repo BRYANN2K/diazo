@@ -30,7 +30,7 @@ function ListRow({ className, ...props }: React.ComponentProps<'button'>) {
       type="button"
       data-slot="list-row"
       className={cn(
-        'mx-1.5 flex w-[calc(100%-0.75rem)] flex-none flex-col gap-0.5 rounded-row px-2.5 py-2 text-left text-ink transition-colors duration-fast hover:bg-fill-2 hover:duration-instant focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal',
+        'mx-1.5 flex w-[calc(100%-0.75rem)] flex-none flex-col gap-0.5 rounded-row px-2.5 py-2 text-left text-ink transition-colors duration-fast hover:bg-fill-2 hover:duration-instant focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
         className,
       )}
       {...props}

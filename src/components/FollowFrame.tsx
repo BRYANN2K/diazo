@@ -31,7 +31,7 @@ export function FollowFrame() {
       <div
         className={cn(
           'pointer-events-auto absolute left-1/2 top-[calc(var(--chrome-top,0px)+7px)] flex -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-2 pl-3.5 text-[12.5px] font-medium shadow-pop',
-          agent ? 'text-ground' : 'text-white',
+          agent ? 'text-on-mark' : 'text-white',
         )}
         style={{ background: presenceColor(leader) }}
       >

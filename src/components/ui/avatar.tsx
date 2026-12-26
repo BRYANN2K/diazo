@@ -83,7 +83,9 @@ function Avatar({
         labelClass(size),
         'shadow-[0_0_0_2px_var(--surface)]',
         working && 'z-[2]',
-        working && !diazoAgent && 'shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
+        working &&
+          !diazoAgent &&
+          'shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--life),0_0_0_4.5px_var(--on-mark)]',
         kind === 'user' && 'text-on-face',
         /* a gentle overlap: the collar still reads as a row, both initials stay legible */
         stacked && (size <= 20 ? '-ml-[3px] first:ml-0' : '-ml-1 first:ml-0'),

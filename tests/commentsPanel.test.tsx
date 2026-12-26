@@ -85,7 +85,7 @@ it('picks a person to @mention from the reply field and highlights mentions', as
     comments: [{ id: 'k', canvasId: 'c2', frameId: 'f', from: 'Bob', text: 'Ping @Ada Lovelace', at: 1, snippet: '' }],
   })
   await act(async () => root.render(<CommentsPanel />))
-  const mention = [...container.querySelectorAll('span.text-signal')].map((el) => el.textContent)
+  const mention = [...container.querySelectorAll('[data-mention]')].map((el) => el.textContent)
   expect(mention).toContain('@Ada Lovelace')
 
   const input = container.querySelector('input')!

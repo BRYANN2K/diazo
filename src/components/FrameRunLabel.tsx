@@ -5,7 +5,8 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { cn } from '@/lib/utils'
 import type { Frame } from '../../shared/types'
 import { AsciiJellyfish } from './abyss/AsciiJellyfish'
-import { EditIcon, HelpIcon, PlusIcon } from './ui/icons'
+import { EditIcon, PlusIcon } from './ui/icons'
+import { RowMark } from './ui/row-mark'
 
 /* How a frame looks while an agent has to do with it is decided in this file:
    the label after its name, the edge of a frame being drawn, and the sketch
@@ -14,7 +15,7 @@ import { EditIcon, HelpIcon, PlusIcon } from './ui/icons'
 /** The name of a frame with a label: on a small frame it leaves the label its place. */
 export const LABELLED_NAME = '@max-[112px]/title:hidden'
 
-const GLYPH = { drafting: EditIcon, changed: EditIcon, created: PlusIcon, waiting: HelpIcon } as const
+const GLYPH = { drafting: EditIcon, changed: EditIcon, created: PlusIcon } as const
 
 const SHORT = {
   drafting: 'editor.frameDrafting',
@@ -46,20 +47,22 @@ function shownOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
  * What an agent is doing with a frame, after its name: "drafting · 3/5",
  * "changed by Diazo", "new, by Diazo", "waiting for your answer". The title
  * row is as wide as the frame on screen, so a zoomed-out canvas gets the first
- * word alone, then a glyph. Cyan is the agent at work, and nothing else.
+ * word alone, then a glyph. What waits for an answer is black on yellow, and
+ * the yellow square where only a mark fits.
  */
 export function RunLabel({ note }: { note: FrameNote }) {
   const t = useT()
   const canAnswer = useStore(canEditOpenCanvas)
   const words = wordsOf(t, note, canAnswer)
-  const Glyph = GLYPH[note.kind]
+  const Glyph = note.kind === 'waiting' ? undefined : GLYPH[note.kind]
   return (
     <span
       data-frame-note={note.kind}
       title={note.kind === 'drafting' ? t('stage.isDesigning', { name: note.agent }) : words}
       className={cn(
         'flex max-w-[26ch] shrink-0 font-mono text-caption',
-        note.kind === 'drafting' ? 'text-life' : 'text-ink-3',
+        note.kind === 'drafting' ? 'text-ink' : 'text-ink-3',
+        note.kind === 'waiting' && 'bg-you px-1 text-on-mark @max-[88px]/title:bg-transparent @max-[88px]/title:px-0',
       )}
     >
       <span className="sr-only">{words}</span>
@@ -69,7 +72,11 @@ export function RunLabel({ note }: { note: FrameNote }) {
       <span aria-hidden className="hidden @max-[230px]/title:inline @max-[88px]/title:hidden">
         {t(SHORT[note.kind])}
       </span>
-      <Glyph className="hidden size-3 self-center @max-[88px]/title:block" />
+      {Glyph ? (
+        <Glyph className="hidden size-3 self-center @max-[88px]/title:block" />
+      ) : (
+        <RowMark who="you" className="hidden self-center @max-[88px]/title:block" />
+      )}
     </span>
   )
 }
@@ -81,8 +88,7 @@ export function FrameRunLabel({ frameId }: { frameId: string }) {
 
 /**
  * The edge of a frame being drawn: a ring of one screen pixel, the same at
- * every zoom, that holds still. The `dark` island is for the light theme, whose
- * ring keeps the bright cyan.
+ * every zoom, that holds still.
  */
 export function DraftingEdge({ style }: { style?: CSSProperties }) {
   return (
@@ -90,7 +96,7 @@ export function DraftingEdge({ style }: { style?: CSSProperties }) {
       aria-hidden
       data-drafting-edge=""
       className={cn(
-        'dark pointer-events-none absolute inset-0 rounded-frame',
+        'pointer-events-none absolute inset-0 rounded-frame',
         'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--life)]',
       )}
       style={style}
@@ -153,7 +159,7 @@ export function DraftSketch({
             <div className={BLOCK} />
             <div className={BLOCK}>
               <div
-                className="dark absolute inset-0 rounded-tag"
+                className="absolute inset-0 rounded-tag"
                 style={{
                   boxShadow: `inset 0 0 0 calc(1px / var(--zoom, 1) / ${box.scale}) color-mix(in srgb, var(--life) 40%, transparent)`,
                 }}

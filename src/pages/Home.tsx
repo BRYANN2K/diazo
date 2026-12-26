@@ -59,6 +59,7 @@ import { DashHeader, DashLayout, DashMain } from '../components/ui/dash'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { prefetchWorkspace } from '../lib/workspaceCache'
 import { cn } from '@/lib/utils'
+import { RowMark } from '../components/ui/row-mark'
 
 /** whose canvases: every one, the ones I own, or the ones shared with me */
 type Scope = 'all' | 'mine' | 'shared'
@@ -388,9 +389,9 @@ export function Home() {
           setScope(next)
         }}
       />
-      <DashMain className="relative overflow-y-auto bg-ground">
+      <DashMain className="relative overflow-y-auto bg-paper">
         {/* the hero field: the jellies rise behind the composer. The header and
-            the list are painted with the ground, since their controls are bare
+            the list are painted with the page, since their controls are bare
             text and the field runs under both (the list, below md) */}
         {!promptHidden && (
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[440px] md:h-[600px]">
@@ -405,7 +406,7 @@ export function Home() {
         )}
         <DashHeader
           variant="bare"
-          className="relative z-[2] flex-none flex-nowrap bg-ground md:h-[76px] md:pl-4 md:pr-6"
+          className="relative z-[2] flex-none flex-nowrap bg-paper md:h-[76px] md:pl-4 md:pr-6"
         >
           <WorkspaceSwitcher
             space={space}
@@ -451,7 +452,7 @@ export function Home() {
           </section>
         )}
 
-        <section className="relative flex-none bg-ground px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
+        <section className="relative flex-none bg-paper px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
           {currentWorkspace && !currentWorkspace.active && (
             <Callout
               className="mb-6 max-w-[760px]"
@@ -748,9 +749,9 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
   return (
     <span
       title={t('home.agentsHere', { names: agents.map((a) => a.name).join(', ') })}
-      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-life"
+      className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-ink-2"
     >
-      <span aria-hidden className="size-1.5 rounded-full bg-life" />
+      <RowMark who="agent" />
       {t('home.agentMarker')}
     </span>
   )
@@ -830,7 +831,7 @@ function CanvasActions({
           variant={compact ? 'quiet' : 'frosted'}
           className={
             compact
-              ? 'text-ink-faint focus-visible:ring-brand'
+              ? 'text-ink-faint focus-visible:ring-ink'
               : /* the frosted chip over the thumbnail, revealed by the card's hover */
                 'absolute right-2 top-2 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100'
           }

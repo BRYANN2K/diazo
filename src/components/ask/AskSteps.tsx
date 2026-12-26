@@ -91,7 +91,7 @@ function StepMark({ status }: { status: StepStatus }) {
   return (
     <span aria-hidden className="grid size-4.5 flex-none place-items-center">
       {status === 'done' && (
-        <span className="grid size-full place-items-center rounded-pill bg-keep/14 text-keep">
+        <span className="grid size-full place-items-center rounded-pill bg-fill-2 text-ink">
           <CheckIcon className="size-3" strokeWidth={2.2} />
         </span>
       )}

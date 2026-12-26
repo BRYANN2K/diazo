@@ -3,9 +3,9 @@ import { AsciiJellyfish } from '@/components/abyss/AsciiJellyfish'
 import { cn } from '@/lib/utils'
 
 /**
- * The tokens every component is built from (Abyss, docs/design/abyss.md),
+ * The tokens every component is built from (docs/design/interface.md),
  * read live from the stylesheet so a token change shows up here before
- * anyone touches a component. Dark is the default theme; the toolbar flips it.
+ * anyone touches a component. Light is the default theme; the toolbar flips it.
  */
 const meta = { title: 'Foundations' } satisfies Meta
 export default meta
@@ -15,28 +15,29 @@ type Story = StoryObj<typeof meta>
 type Swatch = { token: string; cls: string; role: string }
 
 const ROLES: Swatch[] = [
-  { token: '--ground', cls: 'bg-ground', role: 'the canvas and the app backdrop (the water)' },
-  { token: '--paper', cls: 'bg-paper', role: 'a page' },
-  { token: '--surface', cls: 'bg-surface', role: 'cards, notices' },
-  { token: '--fill', cls: 'bg-fill', role: 'at rest: a field, a track, a box, a key cap' },
-  { token: '--fill-2', cls: 'bg-fill-2', role: 'a button, a chip, a row under the pointer or chosen' },
-  { token: '--fill-3', cls: 'bg-fill-3', role: 'what is on: the active tool or tab' },
-  { token: '--line', cls: 'bg-line', role: 'a 1px ring or rule' },
-  { token: '--ink', cls: 'bg-ink', role: 'text, the inverse button' },
-  { token: '--ink-2', cls: 'bg-ink-2', role: 'secondary text, icons' },
-  { token: '--ink-3', cls: 'bg-ink-3', role: 'meta: captions, timestamps, counts' },
+  { token: '--ground', cls: 'bg-ground', role: 'the canvas around the frames, a block of code' },
+  { token: '--paper', cls: 'bg-paper', role: 'a page, a column, the bar, a menu, a dialog' },
+  { token: '--surface', cls: 'bg-surface', role: 'the same as paper' },
+  { token: '--fill', cls: 'bg-fill', role: 'at rest: a compact field, a key cap' },
+  { token: '--fill-2', cls: 'bg-fill-2', role: 'what is on or chosen, a button that is off' },
+  { token: '--fill-3', cls: 'bg-fill-3', role: 'under the pointer, on what already has fill 2' },
+  { token: '--line', cls: 'bg-line', role: 'a 1px rule, the edge of a column or a menu' },
+  { token: '--edge', cls: 'bg-edge', role: 'the 1px ring of a field and of an outlined button' },
+  { token: '--ink', cls: 'bg-ink', role: 'text, glyphs, focus, the main button of a view' },
+  { token: '--ink-2', cls: 'bg-ink-2', role: 'soft ink: a second line, a label, a placeholder' },
+  { token: '--on-ink', cls: 'bg-on-ink', role: 'words and marks on ink and on danger' },
 ]
 
 const SIGNALS: Swatch[] = [
-  { token: '--action', cls: 'bg-action', role: 'the one action colour: Talk, Invite, Send review' },
-  { token: '--signal', cls: 'bg-signal', role: 'people, selection, focus' },
-  { token: '--life', cls: 'bg-life', role: 'the agent only: working frame, cursor, tasks, jellyfish' },
+  { token: '--you', cls: 'bg-you', role: 'you, and what waits for your answer' },
+  { token: '--life', cls: 'bg-life', role: 'any agent: its cursor, its name, what it draws' },
+  { token: '--others', cls: 'bg-others', role: 'another person' },
+  { token: '--on-mark', cls: 'bg-on-mark', role: 'words and thin edges on the three, in both themes' },
   { token: '--fix', cls: 'bg-fix', role: 'Review Ink: fix this' },
   { token: '--keep', cls: 'bg-keep', role: 'Review Ink: keep this' },
   { token: '--idea', cls: 'bg-idea', role: 'Review Ink: an idea' },
-  { token: '--warn', cls: 'bg-warn', role: 'pending, risky, a hovered frame' },
-  { token: '--danger', cls: 'bg-danger', role: 'failure, always with an icon and text' },
-  { token: '--ok', cls: 'bg-ok', role: 'connected, passed, done' },
+  { token: '--danger', cls: 'bg-danger', role: 'a failure, or what will be deleted, always with words' },
+  { token: '--overlay', cls: 'bg-overlay', role: 'what is drawn over the frames: picked, moved, measured' },
 ]
 
 function Swatches({ list }: { list: Swatch[] }) {
@@ -77,16 +78,16 @@ function PaletteColumn({ name, note }: { name: string; note: string }) {
   )
 }
 
-/** Deep water and clear water side by side: the same structure, contrasts recomputed. */
+/** The two themes side by side. */
 export const Palette: Story = {
-  name: 'Palette, dark and light',
+  name: 'Palette, light and dark',
   globals: { theme: 'light' },
   render: () => (
     <div className="grid max-w-[1200px] grid-cols-1 gap-4 lg:grid-cols-2">
+      <PaletteColumn name="Light" note="the default" />
       <div className="dark rounded-sheet">
-        <PaletteColumn name="Dark" note="deep water, the default" />
+        <PaletteColumn name="Dark" note="chosen, or from the computer" />
       </div>
-      <PaletteColumn name="Light" note="clear water" />
     </div>
   ),
 }

@@ -5,12 +5,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { NumberRoll } from '@/components/ui/number-roll'
+import { RowMark } from '@/components/ui/row-mark'
 import { ThinkingStatus } from '@/components/ui/thinking-status'
 
 /**
- * Agent orange is for anything an agent does: the status line, the beam round
- * a frame being written, agent badges and chips. Signal blue stays with people
- * and selection. Every AI state has a reduced-motion fallback.
+ * Cyan is an agent at work: its square, the ring round a frame being written.
+ * The words beside it are ink. Every AI state has a reduced-motion fallback.
  */
 const meta = { title: 'Primitives/AI states' } satisfies Meta
 export default meta
@@ -40,6 +40,24 @@ function RollDemo() {
 }
 
 export const Numbers: Story = { name: 'Number roll', render: () => <RollDemo /> }
+
+/** Who is there, where only a mark fits. Its black edge is what shows it on white. */
+export const RowMarks: Story = {
+  name: 'Row marks',
+  render: () => (
+    <div className="flex items-center gap-5 text-body text-ink">
+      <span className="flex items-center gap-2">
+        <RowMark who="you" /> Waits for you
+      </span>
+      <span className="flex items-center gap-2">
+        <RowMark who="agent" /> Diazo Agent
+      </span>
+      <span className="flex items-center gap-2">
+        <RowMark who="others" /> Mia Chen
+      </span>
+    </div>
+  ),
+}
 
 export const Tags: Story = {
   render: () => (

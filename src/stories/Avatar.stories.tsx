@@ -5,7 +5,7 @@ import { colorFor } from '../../shared/types'
 /**
  * Who is here, as one face: a disc on a 2px surface collar. A person is
  * their dark initials on a pastel of their colour, the same in both themes; an
- * agent is its brand mark on the surface, and wears a cyan ring while it
+ * agent is its brand mark on the surface, and wears a cyan ring, edged in black, while it
  * works. The same face sits in the canvas's presence pill (24px), on a canvas
  * card (18px), in member rows (32px) and on the dashboard's account button (28px).
  */

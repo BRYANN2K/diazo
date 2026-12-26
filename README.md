@@ -78,7 +78,7 @@ The canvas holds frames that render real HTML. People edit them in the browser o
 
 ### Canvas and editor
 
-- The interface follows Abyss, the design of December 2026: the canvas first, one bar at the bottom, panels on demand, dark by default with a light theme, and one colour kept for agent work.
+- The interface follows Abyss, the design of December 2026: the canvas first, one bar at the bottom, panels on demand, light by default with a dark theme, and colour kept for who is there: you, an agent, another person.
 - Diazo has its own marks, wordmark and agent face; `@diazo` mentions reach the agent.
 - Sixteen upstream pull requests are merged ahead of doop, among them off-screen frame culling, level of detail when zoomed out, a self-healing renderer, frame cut and paste, image placement at native size and external stylesheets in frames.
 - Agents can add a font file to a font library over MCP.
