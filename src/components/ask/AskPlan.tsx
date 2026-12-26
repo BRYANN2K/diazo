@@ -282,7 +282,7 @@ function PlanCard({
   const frame = own.length === 1 && own[0]!.name === name ? own[0] : undefined
   const outcome = frame || own.some(isPending) ? null : reviewOutcome(own.map(({ decision }) => decision))
   const keeps = run.state === 'needs_review'
-  const quiet = '-my-1 h-6 flex-none px-2 text-meta [&_svg]:size-3'
+  const quiet = '-my-1 h-6 flex-none px-2 md:h-7 text-meta [&_svg]:size-3'
   return (
     <>
       <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2" data-run-frame={frame?.decision}>

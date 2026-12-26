@@ -58,8 +58,7 @@ export function AccountMenu({
           <IconButton
             aria-label={t('shell.account')}
             title={name}
-            shape="round"
-            className="hover:bg-transparent focus-visible:ring-ink-faint data-[state=open]:ring-2 data-[state=open]:ring-ink-faint"
+            className="rounded-full hover:bg-transparent data-[state=open]:ring-2 data-[state=open]:ring-ink-faint md:size-[30px]"
           >
             <Avatar name={name} image={image} who="you" size={30} className="shadow-none" />
           </IconButton>

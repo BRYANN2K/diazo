@@ -88,7 +88,7 @@ function TokenChip({ token }: { token: FieldToken }) {
         type="button"
         aria-label={t('inspector.tokenDetach', { name: token.name })}
         title={t('inspector.tokenDetach', { name: token.name })}
-        className="ml-auto grid size-5 flex-none place-items-center rounded-[5px] text-ink-faint hover:bg-fill-2 hover:text-ink"
+        className="ml-auto grid size-5 flex-none place-items-center rounded-[5px] text-ink hover:bg-fill-2"
         onClick={token.onDetach}
       >
         <UnlinkIcon size={11} />
@@ -213,7 +213,7 @@ export function NumberField({
         >
           <span className="absolute inset-y-0 left-0 bg-ink/10" style={{ width: `${fill * 100}%` }} />
           <span
-            className="absolute top-1/2 h-3.5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink"
+            className="absolute top-1/2 h-3.5 w-[3px] -translate-x-1/2 -translate-y-1/2 bg-ink"
             style={{ left: `clamp(5px, ${fill * 100}%, calc(100% - 5px))` }}
           />
         </span>

@@ -89,11 +89,11 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
         : null
 
   return (
-    <Modal size="xl" onClose={onClose}>
+    <Modal size="code" onClose={onClose}>
       <div className="flex flex-wrap items-baseline gap-2.5">
         <ModalTitle className="break-words">{t('panels.historyTitle', { name: live.name })}</ModalTitle>
         {shown && (
-          <Badge tone="outline" className="rounded-full px-2 py-px">
+          <Badge tone="outline" className="px-2">
             {Math.round(shown.width)}×{Math.round(shown.height)}
           </Badge>
         )}

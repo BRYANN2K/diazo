@@ -52,8 +52,8 @@ describe.skipIf(!findBrowserPath())('the shared pieces in Chromium', { timeout: 
   ])('ticks a checkbox pressed on its square, with no label, on $on', async ({ viewport }) => {
     await show('checkbox', viewport)
     const square = await box('[data-slot="checkbox-control"]')
-    expect([square.width, square.height]).toEqual([20, 20])
-    await page.mouse.click(square.x + 10, square.y + 10)
+    expect([square.width, square.height]).toEqual([18, 18])
+    await page.mouse.click(square.x + 9, square.y + 9)
     expect(await page.$eval('input[type=checkbox]', (el) => (el as HTMLInputElement).checked)).toBe(true)
   })
 

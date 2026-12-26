@@ -38,7 +38,6 @@ export function CodePanel({ code }: { code: string }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        className="rounded-pill"
         aria-label={copied ? t('inspector.codeCopied') : t('inspector.copyCode')}
         onClick={copy}
       >

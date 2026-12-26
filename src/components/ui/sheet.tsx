@@ -2,13 +2,15 @@ import * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 
 import { cn } from '@/lib/utils'
+import { ControlScale } from './control-scale'
 import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
+import { dialogCloseCls } from './modal'
 import { keepOpenForToast } from './toast'
 
 /* A dialog that slides from an edge: the phone's rail drawer, the editor's
    sheets. Same Abyss material as Modal (opaque over a dimmed canvas,
-   22px corners on its open edge, the 30px round close), sliding on the Abyss
+   16px corners on its open edge, the same cross), sliding on the Abyss
    curve. */
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -80,13 +82,9 @@ function SheetContent({
         }}
         {...props}
       >
-        {children}
+        <ControlScale scale="page">{children}</ControlScale>
         {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            aria-label={t('common.close')}
-            className="absolute top-4 right-[18px] grid size-[30px] place-items-center rounded-full text-ink-2 transition-colors duration-fast hover:bg-fill-2 hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
+          <SheetPrimitive.Close data-slot="sheet-close" aria-label={t('common.close')} className={dialogCloseCls}>
             <XIcon className="size-4" />
           </SheetPrimitive.Close>
         )}
@@ -95,13 +93,13 @@ function SheetContent({
   )
 }
 
-/** The title and its line; the room at the right end is the round ×'s. */
+/** The title and its line; the room at the right end is the ×'s. */
 function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="sheet-header" className={cn('flex flex-col gap-0.5 p-4 pr-14', className)} {...props} />
+  return <div data-slot="sheet-header" className={cn('flex flex-col gap-0.5 p-5 pr-14', className)} {...props} />
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="sheet-footer" className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...props} />
+  return <div data-slot="sheet-footer" className={cn('mt-auto flex flex-col gap-2 p-5', className)} {...props} />
 }
 
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {

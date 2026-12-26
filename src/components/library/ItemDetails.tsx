@@ -77,7 +77,7 @@ export function ItemDetails({
   }
   return (
     <div className="flex max-w-[560px] flex-col gap-4" data-testid="item-details-form">
-      <Field label={t('library.description')} labelVariant="form" htmlFor="item-description">
+      <Field label={t('library.description')} htmlFor="item-description">
         <Textarea
           id="item-description"
           variant="well"
@@ -86,7 +86,7 @@ export function ItemDetails({
           onChange={(e) => edit({ description: e.target.value })}
         />
       </Field>
-      <Field label={t('library.tags')} labelVariant="form" htmlFor="item-tags">
+      <Field label={t('library.tags')} htmlFor="item-tags">
         <Input
           id="item-tags"
           variant="well"
@@ -95,7 +95,7 @@ export function ItemDetails({
           onChange={(e) => edit({ tags: e.target.value })}
         />
       </Field>
-      <Field label={t('library.category')} labelVariant="form" htmlFor="item-category">
+      <Field label={t('library.category')} htmlFor="item-category">
         <Input
           id="item-category"
           variant="well"
@@ -103,7 +103,7 @@ export function ItemDetails({
           onChange={(e) => edit({ category: e.target.value })}
         />
       </Field>
-      <Field label={t('library.status')} labelVariant="form">
+      <Field label={t('library.status')}>
         <Select value={draft.status} onValueChange={(status) => edit({ status: status as Item['status'] })}>
           <SelectTrigger className="w-full sm:w-48" aria-label={t('library.status')}>
             <SelectValue />

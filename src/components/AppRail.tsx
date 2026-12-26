@@ -336,7 +336,7 @@ export function AppRail({
           <IconButton
             aria-label={t('ui.doopHome')}
             title=""
-            className="mb-3 size-10 rounded-field hover:bg-transparent"
+            className="mb-3 size-10 rounded-control md:size-10 hover:bg-transparent"
             onClick={() => go('/')}
           >
             <Logo size={24} />
@@ -487,7 +487,7 @@ function RailButton({
         title=""
         on={on}
         aria-current={on ? 'page' : undefined}
-        className="size-10 rounded-field data-[on]:shadow-none"
+        className="size-10 rounded-control md:size-10 data-[on]:shadow-none"
         onClick={onClick}
       >
         {children}

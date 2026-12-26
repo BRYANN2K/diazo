@@ -626,7 +626,7 @@ export function LayersPanel({
       data-layers-panel=""
       className={cn(
         /* summoned (Abyss): glass over the canvas, in from the left */
-        surface === 'floating' && 'top-16 bottom-24 left-3 w-[264px] animate-enter rounded-[18px]',
+        surface === 'floating' && 'top-16 bottom-24 left-3 w-[264px] animate-enter rounded-panel',
         surface === 'docked' && 'left-0 w-[264px] border-r',
       )}
       style={style}
@@ -686,7 +686,7 @@ export function LayersPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="rounded-pill text-ink-3 max-md:size-10"
+              className="max-md:size-10"
               aria-label={t('panels.layersSearch')}
               aria-expanded={searching}
               onClick={() => (searching ? closeSearch() : openSearch())}
@@ -702,7 +702,7 @@ export function LayersPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="-mx-[5px] rounded-tag"
+              className="-mx-[5px]"
               aria-label={t('panels.layersCollapsePanel')}
               onClick={() => setLayersOpen(false)}
             >
@@ -965,7 +965,7 @@ function FrameRow({
           drop is drawn as one line between the row and the caption, at the
           indent the layer will take */}
       {row.empty && (
-        <div data-row-key={row.key} className="relative rounded-[8px] py-1 pl-[46px] text-caption text-ink-3">
+        <div data-row-key={row.key} className="relative rounded-row py-1 pl-[46px] text-caption text-ink-3">
           {drop === 'inside' && (
             <DropLine className="absolute -top-px right-1 z-[1]" style={{ left: ROW_START + INDENT }} />
           )}
@@ -1195,7 +1195,7 @@ function Row({
       className={cn(
         /* 2px between two rows, which still belong to the upper one: a drop
            dragged across them never lands on the list behind */
-        "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-[8px] pr-[calc(8px+var(--marks,0px))] text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
+        "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-row pr-[calc(8px+var(--marks,0px))] text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
         /* room under the floating lock and eye, the strip's whole width, so
            the name never runs beneath them */
         (onToggleHidden || onToggleLocked) &&

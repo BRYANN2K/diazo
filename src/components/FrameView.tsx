@@ -153,7 +153,7 @@ function badgeBottom(frame: Frame): number {
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
 /* the element toolbar's buttons sit on ink and stay compact */
-const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-meta text-ink'
+const EL_TOOLBAR_BTN = 'px-2 text-ink'
 
 /** A dashed line of one screen pixel just outside its parent. It is drawn, not
  *  a border: a border comes out at a whole number of pixels, and its dashes
@@ -2206,7 +2206,6 @@ export const FrameView = memo(function FrameView({
                  same at every zoom. A frame that is picked or under the pointer
                  has its own line over it, and a dragged one lifts on the shadow
                  of a menu (--drop-menu, in screen pixels) */
-              !isCanvasElement(frame.html) && 'rounded-frame',
               !isCanvasElement(frame.html) &&
                 cn(
                   dragging
@@ -2385,18 +2384,14 @@ export const FrameView = memo(function FrameView({
             {lineOnHover && (
               <div
                 data-frame-hover=""
-                className="trace-line pointer-events-none absolute inset-0 hidden rounded-frame group-hover:block"
+                className="trace-line pointer-events-none absolute inset-0 hidden group-hover:block"
               />
             )}
             {/* the line round a frame that you picked, or that somebody else holds.
               A picked element inside the frame is the selection: the frame
               keeps no line of its own then, as its grips go too */}
             {(linePicked || heldElsewhere) && !shapeMoving && (
-              <HeldLine
-                data-frame-selection={linePicked ? '' : undefined}
-                data-frame-held={holder?.who}
-                className={cn(!isCanvasElement(frame.html) && 'rounded-frame')}
-              />
+              <HeldLine data-frame-selection={linePicked ? '' : undefined} data-frame-held={holder?.who} />
             )}
             {/* the element's hover and selection furniture: outlines, grips and
               the size badge sit outside the surface, whose overflow clips the
@@ -2406,10 +2401,7 @@ export const FrameView = memo(function FrameView({
               design px lands on the element it measures */}
             <div data-element-furniture="" className="pointer-events-none absolute inset-0">
               {frameCommentHover && (
-                <div
-                  data-frame-comment-hover=""
-                  className="trace-line pointer-events-none absolute inset-0 z-[4] rounded-frame"
-                />
+                <div data-frame-comment-hover="" className="trace-line pointer-events-none absolute inset-0 z-[4]" />
               )}
               {/* above the selection outline (z-[3]), or that outline covers the
               hovered element's tag */}
@@ -2518,7 +2510,7 @@ export const FrameView = memo(function FrameView({
                 data-frame-flash=""
                 className="pointer-events-none absolute inset-0 animate-[fade-out_1.2s_ease-out_forwards]"
               >
-                <HeldLine className={cn(!isCanvasElement(frame.html) && 'rounded-frame')} />
+                <HeldLine />
                 {flash.by.name && !holders.some((h) => h.name === flash.by.name) && (
                   <Tag
                     tone={whoOf(flash.by)}
@@ -2620,7 +2612,7 @@ export const FrameView = memo(function FrameView({
                               />
                             </div>
                           )}
-                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-[12px] px-[7px] py-[5px]">
+                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]">
                             <span className="rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
                               {anchor.tag}
                             </span>

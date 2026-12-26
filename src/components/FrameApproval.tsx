@@ -14,7 +14,6 @@ import { setFramesStatus, useFrameStatuses } from '../lib/frameApproval'
 import { useStore } from '../lib/store'
 import { getLocale, useT, type PlainMessageKey, type Translate } from '../lib/i18n'
 import { useFrameSaves } from '../lib/frameSaves'
-import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import {
   DropdownMenu,
@@ -188,11 +187,7 @@ export function FrameApprovalControl({
       <Tooltip label={setBy} side="bottom" align="start">
         <DropdownMenuTrigger asChild>
           <Button
-            variant="bare"
-            className={cn(
-              'h-7 max-w-full min-w-0 gap-1.5 rounded-row px-2.5 font-normal max-md:h-10',
-              'bg-fill-2 text-ink hover:bg-fill-3',
-            )}
+            className="max-w-full min-w-0 gap-1.5 px-2.5 font-normal max-md:h-10"
             disabled={saving}
             aria-busy={saving}
             aria-label={`${t('stage.status')}: ${name}`}

@@ -141,15 +141,7 @@ export function EditorBar({
         <AskButtons canvasId={canvasId} askOpen={askOpen} onToggleAsk={onToggleAsk} onDictate={onDictate} />
       )}
       {!guest && !canEdit && (
-        <Button
-          variant="bare"
-          aria-pressed={askOpen}
-          className={cn(
-            askPill,
-            'bg-fill-2 font-medium text-ink hover:bg-fill-3 aria-pressed:bg-fill-3 max-sm:w-auto max-sm:px-3',
-          )}
-          onClick={onToggleAsk}
-        >
+        <Button aria-pressed={askOpen} className={cn(askPill, 'max-sm:w-auto max-sm:px-3')} onClick={onToggleAsk}>
           <CommentIcon />
           {t('panels.activityComments')}
         </Button>
@@ -157,7 +149,7 @@ export function EditorBar({
       {!guest && <BarSeparator />}
       {/* one fill slides between the tools; the buttons stay transparent */}
       <div className="relative flex flex-none items-center">
-        <ToolbarHighlight activeKey={tool} className="rounded-pill" />
+        <ToolbarHighlight activeKey={tool} className="rounded-control bg-fill-2" />
         {tools.map((entry) => {
           const meta = toolMeta(entry.id)
           const label = t(meta.label)
@@ -224,15 +216,10 @@ function AskButtons({
       {dictation.supported && (
         <Tooltip label={listening ? t('editor.talkStop') : t('editor.talkTitle')} side="top">
           <Button
-            variant="action"
             data-talk=""
             aria-pressed={listening}
             aria-label={listening ? t('editor.talkStop') : t('editor.talk')}
-            className={cn(
-              askPill,
-              'font-medium',
-              listening && 'shadow-[0_0_0_1px_var(--glass),0_0_0_2px_var(--action)]',
-            )}
+            className={askPill}
             onClick={() => {
               if (!listening) fresh.current = true
               dictation.toggle()
@@ -246,15 +233,11 @@ function AskButtons({
       )}
       <Tooltip label={<ShortcutLabel label={t('editor.askTitle')} keys="/" />} side="top">
         <Button
-          variant="bare"
           data-ask=""
           data-canvas={canvasId}
           aria-pressed={askOpen}
           aria-expanded={askOpen}
-          className={cn(
-            askPill,
-            'bg-fill-2 font-medium text-ink hover:bg-fill-3 hover:text-ink aria-pressed:bg-fill-3 aria-pressed:shadow-[inset_0_0_0_1px_var(--line)]',
-          )}
+          className={askPill}
           onClick={onToggleAsk}
         >
           <SparkIcon />
@@ -282,7 +265,7 @@ function MoreRow({
   return (
     <DropdownMenuItem onSelect={onSelect}>
       <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">{label}</span>
       {keys && <MenuKeys>{keys}</MenuKeys>}
     </DropdownMenuItem>
   )
@@ -315,7 +298,7 @@ function MoreToggle({
       {...props}
     >
       <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">{label}</span>
     </DropdownMenuCheckboxItem>
   )
 }
@@ -363,7 +346,7 @@ function MoreMenu({
             aria-label={t('editor.more')}
             data-editor-more=""
             data-lit={lit ? '' : undefined}
-            className={cn(barButton, 'flex-none data-[lit]:bg-fill-3 data-[lit]:text-ink data-[state=open]:bg-fill-3')}
+            className={cn(barButton, 'flex-none data-[lit]:bg-fill-2 data-[lit]:text-ink data-[state=open]:bg-fill-2')}
           >
             <MoreHorizontalIcon />
           </ToolbarButton>
@@ -444,7 +427,7 @@ function MoreMenu({
             <MenuGlyph>
               <InfoIcon />
             </MenuGlyph>
-            <span className="min-w-0 flex-1 truncate">{t('editor.canvasInfo')}</span>
+            <span className="min-w-0 flex-1">{t('editor.canvasInfo')}</span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-[min(260px,calc(100vw-24px))]">
             <MoreCaption>{t('editor.canvasIdCaption')}</MoreCaption>

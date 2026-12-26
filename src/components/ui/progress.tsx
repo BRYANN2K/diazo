@@ -12,12 +12,12 @@ function Progress({ className, value = 0, max = 100, ...props }: React.Component
       data-slot="progress"
       value={value}
       max={max}
-      className={cn('h-[5px] w-full flex-none overflow-hidden rounded-full bg-fill-3', className)}
+      className={cn('h-[5px] w-full flex-none overflow-hidden bg-fill-3', className)}
       {...props}
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="h-full rounded-full bg-ink transition-[width] duration-300"
+        className="h-full bg-ink transition-[width] duration-300"
         style={{ width: `${pct}%` }}
       />
     </ProgressPrimitive.Root>

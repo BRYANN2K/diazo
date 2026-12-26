@@ -91,11 +91,11 @@ export function ReviewBar({ className }: { className?: string }) {
                   data-intent={intent}
                   onClick={() => useStore.getState().setMarkColor(COLOR_OF_INTENT[intent])}
                   className={cn(
-                    'press h-9 flex-none gap-2 rounded-pill px-3 text-body font-medium text-ink-2 transition-colors duration-fast hover:text-ink aria-checked:bg-fill-3 aria-checked:text-ink',
+                    'press h-9 flex-none gap-2 rounded-control px-3 text-body font-medium text-ink-2 transition-colors duration-fast hover:text-ink aria-checked:bg-fill-2 aria-checked:text-ink',
                     INTENT_RING[intent],
                   )}
                 >
-                  <span aria-hidden className={cn('size-2 rounded-pill', INTENT_DOT[intent])} />
+                  <span aria-hidden className={cn('size-2 rounded-full', INTENT_DOT[intent])} />
                   {t(INTENT_LABEL[intent])}
                   <span className="text-caption">{count(intent)}</span>
                 </Pressable>
@@ -109,7 +109,7 @@ export function ReviewBar({ className }: { className?: string }) {
             <ToolbarButton
               aria-label={t('editor.reviewErase')}
               disabled={!last}
-              className={cn(barButton, 'hover:bg-fill-2 disabled:opacity-45')}
+              className={cn(barButton, 'hover:bg-fill-2')}
               onClick={() => {
                 if (last) api.deleteMark(last.id).catch(() => setState('failed'))
               }}
@@ -123,7 +123,7 @@ export function ReviewBar({ className }: { className?: string }) {
           variant="action"
           data-send-review=""
           disabled={!draft || !canSend || marks.length === 0 || state === 'sending'}
-          className="press h-9 flex-none gap-2 px-3.5 font-medium"
+          className="press h-9 flex-none gap-2 px-3.5 md:h-9 md:rounded-control md:px-3.5"
           onClick={send}
         >
           {state === 'sending' ? t('ink.sending') : t('ink.sendReview')}
@@ -151,9 +151,9 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
   return (
     <p
       data-review-hint=""
-      className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-pill px-3 text-meta text-ink-2 max-sm:hidden"
+      className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-control px-3 text-meta text-ink-2 max-sm:hidden"
     >
-      <span aria-hidden className="size-1.5 flex-none rounded-pill bg-fix" />
+      <span aria-hidden className="size-1.5 flex-none rounded-full bg-fix" />
       {failed ? (
         <span className="text-danger">{t('ink.sendFailed')}</span>
       ) : needsEdit ? (
@@ -186,9 +186,9 @@ export function ReviewDraftChip() {
       focus="ring"
       data-review-chip=""
       onClick={() => useStore.getState().setTool('mark')}
-      className="glass press pointer-events-auto h-8 gap-2 whitespace-nowrap rounded-pill px-3.5 text-label font-medium text-ink hover:over-fill-2"
+      className="glass press pointer-events-auto h-8 gap-2 whitespace-nowrap rounded-control px-3.5 text-label font-medium text-ink hover:over-fill-2"
     >
-      <span aria-hidden className="size-2 rounded-pill bg-fix" />
+      <span aria-hidden className="size-2 rounded-full bg-fix" />
       {t('ink.draftChip', { count: marks.length })}
     </Pressable>
   )

@@ -21,7 +21,7 @@ export function RunStateMark({ state, className }: { state: RunState; className?
       ) : (
         <span
           className={cn(
-            'size-2 rounded-pill',
+            'size-2 rounded-full',
             state === 'queued' && 'shadow-[inset_0_0_0_1.5px_var(--ink-3)]',
             state === 'needs_review' && 'bg-ink',
             state === 'failed' && 'bg-danger',

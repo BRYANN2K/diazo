@@ -193,7 +193,7 @@ function Setting({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2.5">
-        <Switch id={id} size="sm" checked={checked} disabled={disabled} onCheckedChange={onChange} />
+        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
         <label htmlFor={id} className="text-body text-ink">
           {label}
         </label>

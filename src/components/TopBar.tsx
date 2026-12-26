@@ -52,13 +52,7 @@ export function TopBar({
 export function TopBarHome({ label, to }: { label: string; to: string }) {
   return (
     <Tooltip label={label} side="bottom" align="start">
-      <Button
-        variant="bare"
-        size="icon-sm"
-        className="size-9 hover:bg-paper-deep"
-        onClick={() => navigate(to)}
-        aria-label={label}
-      >
+      <Button variant="bare" size="icon-sm" className="size-9" onClick={() => navigate(to)} aria-label={label}>
         <Logo className="size-6" />
       </Button>
     </Tooltip>
@@ -93,10 +87,9 @@ export function TopBarTitle({
   const t = useT()
   const shownPlaceholder = placeholder ?? t('canvas.untitled')
   const [draft, setDraft] = useState<string | null>(null)
-  const pillCls =
-    'h-7 rounded-[6px] px-1.5 font-sans text-body font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body'
+  const pillCls = 'h-7 px-1.5 font-sans text-body font-medium hover:bg-fill-2 hover:shadow-none md:text-body'
   const editorCls =
-    'h-8 rounded-control px-1.5 pb-[5px] font-sans text-body font-medium text-ink hover:border-transparent hover:bg-fill-2 focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body sm:max-w-[280px]'
+    'h-8 rounded-control px-1.5 pb-px font-sans text-body font-medium text-ink hover:bg-fill-2 hover:shadow-none md:h-7 md:rounded-row md:text-body sm:max-w-[280px]'
   const staticCls = editor
     ? 'px-1.5 text-body font-medium text-ink sm:max-w-[280px]'
     : pill
@@ -142,38 +135,3 @@ export function TopBarTitle({
     </span>
   )
 }
-
-/** Hairline between the bar's clusters: actions | presence | sharing. */
-export function BarDivider({ className }: { className?: string }) {
-  return <span aria-hidden className={cn('mx-1 h-[18px] w-px bg-line-soft', className)} />
-}
-
-/** A 36px white pill on the canvas bar: the title, the presence line, a
- *  cluster of actions. The ring draws its edge; there is no border. */
-export function BarPill({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="bar-pill"
-      className={cn(
-        'flex h-9 min-w-0 items-center gap-0.5 rounded-panel bg-paper px-1 text-label text-ink-2 shadow-bar',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
-/** A quiet text-and-icon action inside a BarPill. */
-export const barPillBtn =
-  'h-[30px] gap-[7px] rounded-[8px] px-2.5 text-meta font-medium text-ink hover:bg-paper-deep hover:text-ink [&_svg]:text-ink-soft'
-/** An icon-only action inside a BarPill. */
-export const barPillIconBtn =
-  'size-[30px] rounded-[8px] p-0 text-ink-soft hover:bg-paper-deep hover:text-ink disabled:opacity-40'
-
-/* the bar's button sizes, so every screen's actions line up */
-export const barGhostBtn = 'h-9 rounded-[10px] bg-fill-2 px-3.5 text-body font-medium hover:bg-fill-3'
-export const barIconBtn = 'size-9 rounded-[10px] bg-fill-2 hover:bg-fill-3 disabled:opacity-40'
-export const barPrimaryBtn = 'h-9 rounded-[10px] px-3.5 text-body font-medium'
-/** The primary action in the docked bar, where the pills are flat: the
- *  same 30px as the actions beside it. */
-export const barPrimaryCompactBtn = 'h-[30px] gap-[7px] rounded-[8px] px-2.5 text-meta font-medium'

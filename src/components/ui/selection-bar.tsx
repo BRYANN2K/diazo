@@ -39,7 +39,7 @@ function SelectionBarAction({ className, ...props }: Omit<React.ComponentProps<t
   return (
     <Button
       variant="bare"
-      size="sm"
+      size="inline"
       className={cn('p-0 text-caption font-medium text-ink-soft hover:bg-transparent hover:text-ink', className)}
       {...props}
     />

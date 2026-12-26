@@ -78,7 +78,7 @@ export function DesktopTabs({ path }: { path: string }) {
                   <span className="min-w-0 flex-1 truncate">{tab.name}</span>
                   <button
                     className={cn(
-                      'grid size-[18px] flex-none place-items-center rounded-[5px] border-0 bg-transparent p-0 text-ink-faint opacity-0 transition-opacity hover:bg-ink/[0.08] hover:text-ink group-hover:opacity-100',
+                      'grid size-[18px] flex-none place-items-center rounded-[5px] border-0 bg-transparent p-0 text-ink opacity-0 transition-opacity hover:bg-ink/[0.08] group-hover:opacity-100',
                       on && 'opacity-100',
                     )}
                     onClick={(e) => {

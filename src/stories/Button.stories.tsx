@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button } from '@/components/ui/button'
+import { ControlScale } from '@/components/ui/control-scale'
 import { AddFileIcon, PlusIcon, SearchIcon } from '@/components/ui/icons'
 
 const meta = {
@@ -35,7 +36,8 @@ type Story = StoryObj<typeof meta>
 
 export const Playground: Story = {}
 
-/** One ink primary per screen; the filled button is the workhorse, ghost sits in toolbars, agent is an action an agent will run. */
+/** Three looks: the black one, once in a view; outlined; plain. `agent` is an outlined one that an agent will carry out,
+ *  and what deletes has its words in danger. Off, a button is soft ink on fill 2. */
 export const Variants: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3">
@@ -50,31 +52,43 @@ export const Variants: Story = {
       <Button variant="danger">Disconnect</Button>
       <Button variant="bare">Cancel</Button>
       <Button variant="link">Codex &amp; other clients</Button>
-      <Button variant="danger-solid">Retry</Button>
-      <Button variant="solid" size="sm">
-        Copy
+      <Button variant="bare-danger">Remove</Button>
+      <Button disabled>Not now</Button>
+      <Button variant="primary" disabled>
+        Not now
       </Button>
     </div>
   ),
 }
 
+const SizesRow = () => (
+  <div className="flex flex-wrap items-center gap-3">
+    <Button size="pill">pill</Button>
+    <Button size="sm">Small</Button>
+    <Button size="md">Medium</Button>
+    <Button size="lg">Large</Button>
+    <Button size="bar">Bar</Button>
+    <Button size="icon" aria-label="Search">
+      <SearchIcon />
+    </Button>
+    <Button size="icon-sm" aria-label="Search">
+      <SearchIcon width={14} height={14} />
+    </Button>
+    <Button variant="bare" size="inline">
+      inline
+    </Button>
+  </div>
+)
+
+/** Two heights. `md`, `lg`, `bar` and `icon` are 36px on a page and in a dialog, 28px in the editor (`ControlScale`);
+ *  the small ones are always 28px. */
 export const Sizes: Story = {
   render: () => (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button size="pill">pill</Button>
-      <Button size="sm">Small</Button>
-      <Button size="md">Medium</Button>
-      <Button size="lg">Large</Button>
-      <Button size="bar">Bar</Button>
-      <Button size="icon" aria-label="Search">
-        <SearchIcon />
-      </Button>
-      <Button size="icon-sm" aria-label="Search">
-        <SearchIcon width={14} height={14} />
-      </Button>
-      <Button variant="bare" size="inline">
-        inline
-      </Button>
+    <div className="flex flex-col gap-5">
+      <SizesRow />
+      <ControlScale scale="editor">
+        <SizesRow />
+      </ControlScale>
     </div>
   ),
 }
@@ -96,7 +110,7 @@ export const InlineActions: Story = {
           </Button>
         </span>
       </div>
-      <Button variant="link" size="inline" className="self-start text-accent-ink">
+      <Button variant="link" size="inline" className="self-start">
         Codex &amp; other clients
       </Button>
     </div>

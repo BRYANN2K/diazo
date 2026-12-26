@@ -127,7 +127,7 @@ export function CodeLinkSection({
 
   const label = link ? codeLinkLabel(link) : null
   const file = label ? label.lastIndexOf('/') + 1 : 0
-  const opener = 'h-7 rounded-pill max-md:h-10'
+  const opener = 'max-md:h-10'
   const openerLabel = (
     <>
       {!label && <LinkIcon className="size-3.5" />}
@@ -161,17 +161,22 @@ export function CodeLinkSection({
           onChange={(e) => setExportName(e.target.value)}
         />
         <div className="flex items-center gap-1.5">
-          <Button type="submit" className="rounded-pill max-md:h-10" disabled={busy || !path.trim()}>
+          <Button type="submit" className="max-md:h-10 max-md:rounded-control" disabled={busy || !path.trim()}>
             {t('inspector.codeLinkSave')}
           </Button>
           {link ? (
-            <Button variant="ghost" className="rounded-pill max-md:h-10" disabled={busy} onClick={() => void remove()}>
+            <Button
+              variant="ghost"
+              className="max-md:h-10 max-md:rounded-control"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
               {t('inspector.codeLinkRemove')}
             </Button>
           ) : (
             <Button
               variant="ghost"
-              className="rounded-pill max-md:h-10"
+              className="max-md:h-10 max-md:rounded-control"
               disabled={busy}
               title={t('inspector.codeLinkSuggestTitle')}
               onClick={() => void suggest()}
@@ -193,7 +198,7 @@ export function CodeLinkSection({
               </span>
               <Button
                 size="sm"
-                className="rounded-pill max-md:h-10"
+                className="max-md:h-10 max-md:rounded-control"
                 disabled={busy}
                 onClick={() => void save({ path: s.path, exportName: s.exportName, source: 'suggested' })}
               >

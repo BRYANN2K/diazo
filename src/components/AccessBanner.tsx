@@ -37,7 +37,7 @@ export function AccessBanner({
           <Button size="sm" onClick={onSignIn}>
             {t('auth.signIn')}
           </Button>
-          <Button size="sm" variant="primary" onClick={onSignUp}>
+          <Button size="sm" onClick={onSignUp}>
             {t('auth.signUp')}
           </Button>
         </span>

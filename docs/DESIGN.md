@@ -12,15 +12,16 @@ measures are in [docs/design/interface.md](design/interface.md), and the lots ar
 [ROADMAP.md](ROADMAP.md#the-new-interface). This page describes the app as it is today. Each issue of
 a lot updates here the part it changes.
 
-Until a screen is rebuilt, its places and its shapes follow **Abyss** (December 2026): the rules, motion
+Until a screen is rebuilt, its places follow **Abyss** (December 2026): the rules, motion
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Six changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+Seven changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
 (DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
 thin line and four squares** (DIA-89); **you are yellow, an agent is cyan, another person is pink**
-(DIA-90); and **a status is a shape** (DIA-91).
+(DIA-90); **a status is a shape** (DIA-91); and **the shared pieces have their new shapes** (DIA-88): two
+heights, small corners, one black button per view.
 
 ## Palette
 
@@ -91,7 +92,7 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - Every stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
-- Rows and menu items stay 30px, chips 26px, and labels never wrap (`whitespace-nowrap` +
+- Rows and menu items stay 28px (30px on a phone), chips 28px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`), so figures have one width.
 - **The scale** has four sizes. The `--text-*` role tokens resolve onto them, and each carries its line height
   and tracking, so one class sets all three. A `leading-*` or a `/n` beside one is not needed.
@@ -132,14 +133,24 @@ The rules are in [interface.md, Type](design/interface.md#type).
 
 ## Shape and depth
 
-- Named corners, one per kind of thing: `rounded-pill` (fully round: every button, the bar, the
-  islands, chips), `rounded-tag` (6px, badges, checkbox squares, key caps), `rounded-row` (8px,
-  list, menu and rail rows), `rounded-control` (10px, compact fields, a button of several lines),
-  `rounded-field` (12px, a 40px field and the wide button that goes with it, the rail's tiles),
-  `rounded-menu` (14px, menus, popovers, notes), `rounded-cover` (14px, a canvas's or a library's
-  picture), `rounded-card` (16px, cards), `rounded-panel` (18px, the editor's side panels),
-  `rounded-sheet` (22px, dialogs), `rounded-hero` (26px, Home's composer),
-  `rounded-frame` (3 screen pixels, a frame on the canvas). Use these, never a `rounded-[Npx]`; `cn()` knows them all, so a later one wins.
+- Two heights, from 900px up: **28px with corners of 6** in the editor and in a row, **36px with corners of 8**
+  on a page and in a dialog. `ControlScale` (`control-scale.tsx`) says which: the canvas page is `editor`, and a
+  dialog or a sheet opened over it is `page` again. A piece asks `useControlScale()`; a screen never writes a
+  height of its own. Under 900px a button and a field keep the height they had, with corners of 6 up to 30px and
+  of 8 above, until lot 9. The bar is 44px and what it holds 36px, at every width.
+- Named corners, one per kind of thing: `rounded-tick` (4px, a tick, a key cap), `rounded-tag` (6px, a badge, a
+  small well), `rounded-row` (6px, a row, a line of a menu, a button or a field up to 30px), `rounded-control`
+  (8px, a taller button or field, a tool, a notice, segments), `rounded-field` (8px, a callout, a box of a few
+  lines), `rounded-menu` (10px, menus and popovers), `rounded-bar` (12px, the bar and the islands),
+  `rounded-panel` (12px, whatever else floats over the canvas), `rounded-sheet` (16px, dialogs). Three belong to
+  the pages and wait for lots 5 and 6: `rounded-card` (16px), `rounded-cover` (14px, a canvas's or a library's
+  picture) and `rounded-hero` (26px, Home's composer). Use these, never a `rounded-[Npx]`; `cn()` knows them all,
+  so a later one wins.
+- **Nothing has round ends** except a person's face, a comment's pin, a radio and a dot. `rounded-full` is for
+  these four, and there is no `rounded-pill`. A frame, and what follows its edge, has square corners.
+  `tests/editorShapesBrowser.test.ts` looks for round ends on the screens.
+- **One black button per view**, plus the one that sends the field beside it. A dialog is a view, and so is a
+  panel one opened. What the app shows by itself (a banner, a card that starts, a new version) has none.
 - Elevation, no borders on controls: 1 a fill and no ring (`shadow-ring`, a 1px ring, is for a
   picture or a preview that needs an edge; a field has `shadow-field`, a thin inner line), 2
   `shadow-panel` (a side panel, a card over a picture: the line alone), 3 `shadow-bar` (the bar, the top
@@ -149,16 +160,17 @@ The rules are in [interface.md, Type](design/interface.md#type).
   `--drop-menu`, `--drop-dialog`). Nothing else casts a shadow, and a shadow never has a colour.
   Focus is a 2px ink outline offset 2px, or for a field a 2px ink ring.
 - Surfaces, all opaque: `glass` for the bar, the islands and the cards above the bar, `glass-panel` for
-  the side panels, `glass-strong` for menus, tips and popovers, and for a dialog with `shadow-modal`
-  beside it. On a `glass` control the lifted fills are `over-fill-2` and `over-fill-3`, opaque too. ESLint
-  refuses a `backdrop-` class anywhere in `src` (`tests/blurLint.test.ts`).
+  the side panels, `glass-strong` for menus and popovers, and for a dialog with `shadow-modal`
+  beside it, `on-black` for a tip and a notice. On a `glass` control the lifted fills are `over-fill-2`
+  and `over-fill-3`, opaque too. ESLint refuses a `backdrop-` class anywhere in `src`
+  (`tests/blurLint.test.ts`).
 - What keeps a gradient or a shadow of its own: what people draw, the logos of other companies, the
   colour picker, the looks of a film, the squares behind a see-through picture, the fade at the end of a
   list that scrolls (`MenuScroll`) and `Skeleton`. The pixel grid at high zoom draws its lines with one.
-- A frame on the canvas has a line of one screen pixel and no shadow; while it is dragged it has the
-  shadow of a menu, the same size at every zoom. One found in the code and not drawn yet has a dashed edge in
-  `--edge`, 3px on and 2 off, until a line takes its place: picked, held or under the pointer (`DashedLine` in
-  `FrameView.tsx`, also the place of a hidden frame).
+- A frame on the canvas has square corners, a line of one screen pixel and no shadow; while it is dragged it
+  has the shadow of a menu, the same size at every zoom. One found in the code and not drawn yet has a dashed
+  edge in `--edge`, 3px on and 2 off, until a line takes its place: picked, held or under the pointer
+  (`DashedLine` in `FrameView.tsx`, also the place of a hidden frame).
 - The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
   Docked is an option (Settings → Appearance).
 
@@ -232,7 +244,8 @@ step.
 - Curves: `ease-abyss` (`cubic-bezier(.23,1,.32,1)`, every chrome move; `ease-out`, the enter
   curve, is the same), `ease-in-out` (between two states), `ease-exit` (leave), and three
   springs as CSS `linear()`: `ease-spring-soft` (400ms: dialogs, toasts, shared expand),
-  `ease-spring-snap` (320ms: segmented pill, chips), `ease-spring-pop` (450ms: something landing).
+  `ease-spring-snap` (320ms: the sheet under a segment, the thumb of a switch), `ease-spring-pop` (450ms:
+  something landing).
 - Enter: opacity 0→1, 6px up, .98→1 (`animate-enter`). Exit at 70% of the time on `ease-exit`, 4px
   down, no overshoot (`animate-exit`). Stagger 30ms over the first eight items
   (`stagger-children`). Hover is colour only, 80ms in / 140ms out. Press scales to .97 over 160ms
@@ -313,41 +326,48 @@ stock Tailwind type sizes and radii, `leading-[…]` / `tracking-[…]` and hex 
 `font-mono` and the weights past 500, hold all of `src`, and for the rest only the not-yet-migrated editor chrome, listed in `LEGACY_CHROME`, is exempt).
 Each has a story.
 
-- `Button` - a pill with a fill and no edge (`bg-fill-2`): `sm` 28px, `md` 32px, `lg` 36px for a
-  page's header, `bar` 32px in a toolbar; `size="inline"` is a boxless text action at the caption
-  step (`bare` in a selection bar, `link` in a card or callout) and `size="auto"` grows with its
-  lines, on `rounded-control`. One ink `primary` per screen; `variant="action"` is the same
-  ink fill, the one action of a screen such as Sign in or Connect; `clear` the quiet
-  button beside a hero or a page title (Import, a second action), opaque with a line; `glass` the
-  same with the bar's shadow, for a button that floats over a picture, a frame or running text;
-  `IconButton` - a glyph on a disc (sm 24px / md 30px / lg 32px, `shape="square"` in a field or a
-  tiled row, `on` keeps the fill of an open panel's toggle, `aria-label` required;
-  `variant="primary"` is the ink send button, `frosted` the opaque chip over a preview image, `danger` a
-  row's remove ✕, and `frostedSurface` is that chip's surface for static marks beside it, which
-  bring their own corner); `Pressable` - the
-  chrome-less button a card tile, list row or inline text action is made of (focus ring only);
-  `MenuButton` - a dropdown trigger with a trailing chevron (`ring` in a header, `quiet` inside a
-  composer); `Chip` - the 32px suggestion pill with an 18px icon tile
-  (`ChipIcon`), faded until hovered, focused or `on`; `ToggleChip` - the chosen-one-of-many pills
-  (`ToggleChipItem size="sm"` for the compact shelf filters).
-- `Input` / `Textarea` / `Field` / `Checkbox` / `Segmented` - form controls (a field is
-  paper with a 1px `--edge` ring, 2px of ink once focused;
-  `Textarea variant="code"` is the HTML editor, ink on the ground colour, `hero` the borderless 32px composer
-  line of Home, whose type `heroTextClass` repeats for the ghost suggestion over it); `Switch` - an on/off that applies at once
-  (ink track once on, with an `--on-ink` thumb; `size` sm 26x16 / md 34x20); `Select` - one value from a short list
-  (`SelectTrigger` `size` sm 32px / md 36px / auto, `variant` ring, a ring control like `Input`, or
-  quiet, the bare ink-2 label and chevron of a row's detail line, as Share sets its link access;
-  `value=""` shows the
-  placeholder and no `SelectItem` may use the empty string, so a real "none" needs a sentinel);
-  `SearchField` - the leading-glyph search
-  (`ring` 30px pill, `bar` the palette's 48px top line; `size="header"` puts the ring on its own
-  40px row on a phone and caps it at 320px from md) wrapping a bare Input, with a `trailing` slot
-  for a `Kbd`; `Kbd` - an 18px key cap, 12px Geist on a quiet fill, no edge.
-  `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a
-  pill track filled to a round thumb, a dot per step, a native range input underneath.
-  `variant="rail"` is a section of a menu: the label and the level on one line, a 4px rail, a word
-  at each end (`ends`), a line on what the level changes (`hint`) or why there is none (`note`), as
-  tall at every level, and ↑ ↓ left to the menu.
+- `Button` - three looks. The black one, once in a view: `primary`, `action` and `solid` (an older name each).
+  Outlined, paper with 1px of `--edge` that turns to ink under the pointer: `default`, `clear`, `glass`, and
+  `agent`, which has a cyan square before its words. Plain, nothing behind it until the pointer is there:
+  `ghost`, `bare`. What deletes has its words in danger: `danger` and `danger-solid` outlined, `bare-danger`
+  plain. `link` is ink, underlined. Off, a button is soft ink on `bg-fill-2`. Sizes: `sm` and `pill` 28px; `md`,
+  `lg`, `bar` and `icon` 36px, or 28px in the editor; `icon-sm` 28px; `inset`, a glyph in something shorter than
+  a button, sized by its caller; `inline`, a text action with no box at the caption step (`bare` in a selection
+  bar, `link` in a card or a callout); `auto`, which grows with its lines.
+  `IconButton` - a glyph alone, 28px with corners of 6, plain (`on` keeps fill 2, for a toggle or an open menu;
+  `aria-label` required; `variant="primary"` the ink send button, `frosted` the opaque chip over a preview
+  image, `danger` a row's remove ✕, and `frostedSurface` is that chip's surface for static marks beside it). **A
+  glyph alone that is off has no fill**, only soft ink: on a glyph alone, fill 2 is what "on" looks like. The
+  same holds for a plain `Button` of a size with no words (`icon`, `icon-sm`, `inset`), for `ToolbarButton` and
+  for `inline`. **At rest a glyph alone is ink**, so one sees the difference: a screen writes no softer colour
+  on it. The words of a plain button stay in soft ink, and so does a chevron beside words.
+  `Pressable` - the chrome-less button a card tile, list row or inline text action is made of (focus line only);
+  `MenuButton` - a dropdown trigger with a trailing chevron (`ring` in a header, outlined, `size="sm"` for 28px;
+  `quiet` inside a composer, plain); `Chip` - a 28px suggestion on fill 2 with a 16px glyph (`ChipIcon`);
+  `ToggleChip` - the chosen-one-of-many choices, 28px.
+- `Input` / `Textarea` / `Field` / `Checkbox` / `Radio` / `Segmented` - form controls. A field is paper with a
+  1px `--edge` ring, 2px of ink while one types and 2px of danger when it is wrong: 36px, or 28px in the editor
+  and with `inputSize="sm"`. `Field` has a label in 500, 6px above, and `error`, **the reason a value is
+  refused**: it shows in danger 6px under the control, and the `Input`, `Textarea` or `SelectTrigger` inside
+  takes `aria-invalid` and `aria-describedby` by itself (`useFieldError`), so a screen reader reads both. Never
+  draw the red line without the words. `Textarea variant="code"` is the HTML editor, ink on the ground colour,
+  `hero` the borderless 32px composer line of Home, whose type `heroTextClass` repeats for the ghost suggestion
+  over it. `Checkbox` is an 18px square with corners of 4, ink with an on-ink tick once on; `Radio` is 18px and
+  round, a 5px ring of ink once chosen (`RadioMark` is the drawing alone, for a row that is itself the radio);
+  `Switch`, an on/off that applies at once, is 36 by 22px with a 16px thumb, paper with soft ink while off, ink
+  once on. `Segmented` lies on fill 2, 2px inside, with choices of 32px and 14px of air (24px and 10px in the
+  editor), in 500 chosen or not, the chosen one on paper with a 1px line. `Select` - one value from a short list
+  (`SelectTrigger` `size` sm 28px / md 36px or 28px in the editor / auto, `variant` ring, a field whose edge
+  turns to ink under the pointer, or quiet, the bare soft-ink label and chevron of a row's detail line;
+  `value=""` shows the placeholder and no `SelectItem` may use the empty string, so a real "none" needs a
+  sentinel); `SearchField` - the leading-glyph search (`ring` a field, `bar` the palette's 48px top line;
+  `size="header"` puts it on its own 40px row on a phone and caps it at 320px from md) wrapping a bare Input,
+  with a `trailing` slot for a `Kbd`; `Kbd` - an 18px key cap, 12px Geist on a quiet fill, corners of 4, no
+  edge.
+  `StepSlider` - one pick from a short ordered scale (reasoning effort): the level named above a track filled to a
+  square thumb, a dot per step, a native range input underneath. `variant="rail"` is a section of a menu: the
+  label and the level on one line, a 4px rail, a word at each end (`ends`), a line on what the level changes
+  (`hint`) or why there is none (`note`), as tall at every level, and ↑ ↓ left to the menu.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
@@ -402,35 +422,42 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   its own ground fill, edge and Copy button, ink on the ground colour in both themes; `Checkbox` takes a click on its square with or without a
   label. Add none of these from outside.
 - `Modal`, `Sheet`, `AlertDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Toast` - overlays.
-  Every dialog speaks one language (abyss.md, Dialogs; Share is the reference, mockup 09):
-  `glass-strong shadow-modal` over the `--scrim`, `rounded-sheet` (22px), 22 / 24px padding, a 16px
-  `ModalTitle` (its `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a
-  price, never an eyebrow pill), 13px `ModalLede` and body in ink-2, the round × in the corner after
-  the content in focus order, and `ModalActions` right-aligned with at most one
-  `variant="action"` button; Cancel and Close stay ghost or ring. It enters 6px up from .98 over
-  280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the ink action, also
-  for a destructive one (Delete is ink + confirm, not red). `Sheet` is the same surface on its
-  side's two corners; a plain width or height from its caller wins over its own. On a phone the
-  actions share the foot, but one placed before a `ModalSpacer` keeps its size at the left. A
-  `Toast` shows over an open sheet or dialog, and pressing it does not close them. What a phone's
-  sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`): a
-  `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around
-  `Command`: a 56px search line at 16px, ink-3 group captions, 32px rows and each chord as a `Kbd`
-  (`CommandShortcut`).
-  A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px;
-  unset is the 340px reading width) instead of a `w-[…]` or a re-skin, `DropdownMenuCaption` over a
-  group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one rows (the check is drawn
-  for you), and `description` on an item or radio item for the caption sub-line under its label.
+  Every dialog speaks one language (interface.md, The shared pieces; Share is the reference):
+  `glass-strong shadow-modal` over the `--scrim`, `rounded-sheet` (16px), 20px of padding, four widths
+  (`ConfirmDialog` 400px, `size` sm and md 520px, lg and xl 720px, code 980px), a 16px `ModalTitle` (its
+  `context` prop sets the quiet ink-3 words after it: the canvas name, a repo, a price, never an eyebrow), 13px
+  `ModalLede` and body in ink-2, the × at the right, level with the title, after the content in focus order (the
+  title is a line of 24px, 20px from the top; the glyph of the × ends 20px from the edge, where the content
+  ends), and `ModalActions` right-aligned with at most one `variant="action"` button, the last one; Cancel and
+  Close stay plain or outlined. What it holds has the sizes of a page, also over the editor. It enters 6px up
+  from .98 over 280ms on the Abyss curve and leaves in 200ms. `ConfirmDialog` confirms with the black button, or,
+  when it deletes (`destructive`), with an outlined one whose words are in danger. `Sheet` is the same surface on
+  its side's two corners; a plain width or height from its caller wins over its own. On a phone the actions share
+  the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
+  both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
+  (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
+  underlined in white (`ToastAction`). Both take their colours from the `on-black` utility, which turns the ink
+  tokens over for what is inside. A `Toast` shows over an open sheet or dialog, and pressing it does not close
+  them. What a phone's sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`):
+  a `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around `Command`:
+  a 56px search line at 16px, ink-3 group captions, 32px rows and each chord as a `Kbd` (`CommandShortcut`).
+  A dropdown is one menu everywhere: `DropdownMenuContent width="sm|md|lg"` (160 / 220 / 260px, and up to
+  280px for a label its key leaves no room for; unset is the 340px reading width) instead of a `w-[…]` or a
+  re-skin, `DropdownMenuCaption` over a group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one
+  rows (the check is drawn for you), and `description` on an item or radio item for the caption sub-line under
+  its label. A menu with no key keeps its width, and a `description` never widens one.
   The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
-  the same 30px rows, each a star then a name, with a second panel beside it for a connection's
+  the same 28px rows, each a star then a name, with a second panel beside it for a connection's
   models, a sheet on a phone. A connection goes by its own name with its logo before it, in the
   column of the stars (`ProviderMark`; a server for an endpoint the person added). Where it runs is
   said in Settings, never in brackets after the name. Its lists hold still while a search runs, and
   fade where they go on (`MenuScroll`). A popover that must not cover its own field takes a
   `PopoverAnchor` over that field.
-  A right-click menu is 220px wide, or up to 280px for a label its chord leaves no room for (off a
-  Mac, ⌘ is written Ctrl+). `ContextMenuContent` sets that. Its rows are `ContextMenuRow`s: the glyph,
-  the label, the chord, and `blocked`, the reason a command cannot run, told in a tooltip.
+  A right-click menu is 220px wide, or up to 280px, by the same rule: `menu-grow` in `src/styles.css`. In both,
+  a label that needs more goes on a second line, and its key stays whole at the right, level with its middle. Off a
+  Mac, ⌘ is written Ctrl+, so `tests/menuWidthsBrowser.test.ts` reads the dropdowns that carry keys as on both.
+  The rows of a right-click menu are `ContextMenuRow`s: the glyph, the label, the chord, and `blocked`, the
+  reason a command cannot run, told in a tooltip.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way

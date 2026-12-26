@@ -89,20 +89,20 @@ function StepMark({ status }: { status: StepStatus }) {
   return (
     <span aria-hidden className="grid size-4.5 flex-none place-items-center">
       {status === 'done' && (
-        <span className="grid size-full place-items-center rounded-pill bg-fill-2 text-ink">
+        <span className="grid size-full place-items-center rounded-tick bg-fill-2 text-ink">
           <CheckIcon className="size-3" strokeWidth={2.2} />
         </span>
       )}
       {(status === 'todo' || status === 'waiting') && (
         <span
           className={cn(
-            'size-[7px] rounded-pill shadow-[inset_0_0_0_1.5px_currentColor]',
+            'size-[7px] rounded-full shadow-[inset_0_0_0_1.5px_currentColor]',
             status === 'todo' ? 'text-ink-3' : 'text-ink',
           )}
         />
       )}
-      {status === 'failed' && <span className="size-[7px] rounded-pill bg-danger" />}
-      {status === 'stopped' && <span className="size-[7px] rounded-pill bg-ink-3" />}
+      {status === 'failed' && <span className="size-[7px] rounded-full bg-danger" />}
+      {status === 'stopped' && <span className="size-[7px] rounded-full bg-ink-3" />}
     </span>
   )
 }

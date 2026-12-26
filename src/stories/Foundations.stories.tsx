@@ -205,18 +205,18 @@ export const TypeScale: Story = {
 }
 
 const RADII = [
-  ['--radius-tag', '6', 'rounded-tag', 'badges, checkbox squares, key caps'],
-  ['--radius-row', '8', 'rounded-row', 'rows, menu items'],
-  ['--radius-control', '10', 'rounded-control', 'compact fields, a button of several lines'],
-  ['--radius-field', '12', 'rounded-field', '40px fields, the rail’s tiles'],
-  ['--radius-menu', '14', 'rounded-menu', 'menus, notes, popovers'],
+  ['--radius-tick', '4', 'rounded-tick', 'a tick, a count'],
+  ['--radius-tag', '6', 'rounded-tag', 'a badge, a small well'],
+  ['--radius-row', '6', 'rounded-row', 'a row, a menu line; a button or a field up to 30px'],
+  ['--radius-control', '8', 'rounded-control', 'a taller button or field, a tool, a notice, segments'],
+  ['--radius-field', '8', 'rounded-field', 'a callout, a box of a few lines'],
+  ['--radius-menu', '10', 'rounded-menu', 'a menu, a popover'],
+  ['--radius-bar', '12', 'rounded-bar', 'the bar, the islands'],
+  ['--radius-panel', '12', 'rounded-panel', 'a floating side panel'],
+  ['--radius-sheet', '16', 'rounded-sheet', 'a dialog'],
+  ['--radius-card', '16', 'rounded-card', 'a card in a page'],
   ['--radius-cover', '14', 'rounded-cover', 'a canvas’s picture'],
-  ['--radius-card', '16', 'rounded-card', 'cards, run cards'],
-  ['--radius-panel', '18', 'rounded-panel', 'the side panels'],
-  ['--radius-sheet', '22', 'rounded-sheet', 'dialogs'],
   ['--radius-hero', '26', 'rounded-hero', 'Home’s composer'],
-  ['--radius-frame', '3', 'rounded-frame', 'a frame on the canvas, at every zoom'],
-  ['--radius-pill', '999', 'rounded-pill', 'buttons, the bar, the islands'],
 ] as const
 
 const SPACE = [4, 8, 12, 16, 24, 32, 48] as const
@@ -301,7 +301,7 @@ const CURVES = [
   ['ease-in-out', 'move between two states'],
   ['ease-exit', 'leave, at 70% of the enter time'],
   ['ease-spring-soft', 'dialogs, toasts (400ms)'],
-  ['ease-spring-snap', 'segmented pill, chips (320ms)'],
+  ['ease-spring-snap', 'the sheet under a segment, the thumb of a switch (320ms)'],
 ] as const
 
 /** Hover a row to replay its curve; press the button. Under reduced motion every move becomes a short fade. */
@@ -321,10 +321,10 @@ export const Motion: Story = {
         {CURVES.map(([curve, role]) => (
           <div key={curve} className="group flex items-center gap-4 rounded-row px-2 py-1.5 hover:bg-fill-2">
             <span className="w-[140px] flex-none text-micro text-ink">{curve}</span>
-            <span className="relative h-2 flex-1 rounded-pill bg-fill">
+            <span className="relative h-2 flex-1 bg-fill">
               <span
                 className={cn(
-                  'absolute top-0 left-0 size-2 rounded-pill bg-signal transition-[left] duration-slower group-hover:left-[calc(100%-8px)]',
+                  'absolute top-0 left-0 size-2 rounded-full bg-signal transition-[left] duration-slower group-hover:left-[calc(100%-8px)]',
                   curve,
                 )}
               />
@@ -334,7 +334,7 @@ export const Motion: Story = {
         ))}
       </div>
       <div className="flex items-center gap-4">
-        <button type="button" className="press h-9 rounded-pill bg-action px-4 text-body font-medium text-on-action">
+        <button type="button" className="press h-9 rounded-control bg-action px-4 text-body font-medium text-on-action">
           Press me
         </button>
       </div>

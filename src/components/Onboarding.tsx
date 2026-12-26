@@ -11,8 +11,6 @@ import { ConnectModal } from './ConnectModal'
 import { useT } from '../lib/i18n'
 
 const obHint = 'text-body text-ink-2'
-/* the copy-this-command affordance inside a step */
-const obCopy = 'self-start rounded-tag bg-well px-[9px] py-1 font-label text-caption font-normal text-ink shadow-none'
 
 /**
  * Getting-started checklist, whose whole point is getting an agent of their
@@ -100,7 +98,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
         {!progress.connected && (
           <>
             <p className={obHint}>{t('canvas.stepConnectHint')}</p>
-            <Button variant="action" size="sm" className="mt-0.75 self-start" onClick={() => setShowConnect(true)}>
+            <Button size="sm" className="mt-0.75 self-start" onClick={() => setShowConnect(true)}>
               {t('canvas.connectAi')}
             </Button>
           </>
@@ -110,7 +108,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
       <Step done={!!progress.tasked} label={t('canvas.stepTask')}>
         {progress.connected && !progress.tasked && (
           <>
-            <Button size="sm" className={obCopy} onClick={() => copy(prompt)}>
+            <Button size="sm" className="self-start" onClick={() => copy(prompt)}>
               {copied ? (
                 <>
                   <CheckIcon size={12} />
@@ -145,24 +143,21 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
         {connect}
         <Sheet>
           <SheetTrigger asChild>
-            <Button
-              variant="glass"
-              className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2 rounded-full px-3.5 text-body font-medium text-ink"
-            >
+            <Button variant="glass" className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2">
               <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
               <span className="text-micro text-ink-3">{done}/2</span>
             </Button>
           </SheetTrigger>
           <SheetContent side="bottom" className="max-h-[min(78svh,620px)] gap-0 overflow-y-auto p-0">
-            <div className="px-6 pt-[22px] pb-1 pr-14">
+            <div className="px-5 pt-5 pb-1 pr-14">
               <SheetTitle>{t('canvas.gettingStarted')}</SheetTitle>
               <SheetDescription className="mt-1">{t('canvas.gettingStartedDescription')}</SheetDescription>
             </div>
-            <div className="flex flex-col gap-4 px-6 py-5">{checklist}</div>
+            <div className="flex flex-col gap-4 p-5">{checklist}</div>
             <Button
               variant="link"
               size="sm"
-              className="mx-6 mb-6 self-start px-0 text-label text-ink-3"
+              className="mx-5 mb-5 self-start px-0 text-label text-ink-3"
               onClick={dismiss}
             >
               {t('canvas.dismissChecklist')}

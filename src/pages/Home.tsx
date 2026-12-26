@@ -457,7 +457,7 @@ export function Home() {
               className="mb-6 max-w-[760px]"
               action={
                 currentWorkspace.role === 'owner' && (
-                  <Button variant="primary" size="sm" onClick={() => setUpgrade({ workspaceId: currentWorkspace.id })}>
+                  <Button size="sm" onClick={() => setUpgrade({ workspaceId: currentWorkspace.id })}>
                     {t('home.choosePlan')}
                   </Button>
                 )
@@ -838,7 +838,7 @@ function CanvasActions({
           variant={compact ? 'quiet' : 'frosted'}
           className={
             compact
-              ? 'text-ink-faint focus-visible:ring-ink'
+              ? undefined
               : /* the frosted chip over the thumbnail, revealed by the card's hover */
                 'absolute right-2 top-2 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100'
           }

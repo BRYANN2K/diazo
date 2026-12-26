@@ -209,7 +209,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
               className="mt-6"
               action={
                 isOwner && (
-                  <Button variant="action" size="sm" onClick={() => setUpgrade('')}>
+                  <Button size="sm" onClick={() => setUpgrade('')}>
                     {ws.status === 'canceled' ? t('workspace.reactivate') : t('workspace.choosePlan')}
                   </Button>
                 )

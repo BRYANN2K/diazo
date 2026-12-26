@@ -78,6 +78,8 @@ Weights are 400 for text, for a field's label (in ink-2) and for a panel's secti
 
 ## Shape and space
 
+Superseded by [interface.md, Shape, space and depth](interface.md#shape-space-and-depth) since DIA-88: no round ends, two heights, smaller corners. These are the values Abyss had. The names that stayed changed value, and `rounded-pill` and `rounded-frame` are gone.
+
 - **Radius**: each kind of thing has its named corner, and a box is a little rounder than what it holds.
   - 999: `rounded-pill`, for every button, the bar, the islands and chips.
   - 6: `rounded-tag`, for a badge, a checkbox square, a key cap.
@@ -107,7 +109,7 @@ Since DIA-85 nothing shows through. The three utilities keep their names until D
 A surface sets its own fill and shadow. `cn()` drops any `bg-*` or `shadow-*` written before it, and one written after it takes its place, so a control on `glass` takes `over-fill-2`, not `bg-fill-2`.
 
 ```tsx
-<div className="glass h-11 rounded-pill p-1">…the bar…</div>
+<div className="glass h-11 rounded-bar p-1">…the bar…</div>
 <div className="glass-strong shadow-modal rounded-sheet p-5">…a dialog…</div>
 ```
 
@@ -118,6 +120,8 @@ A surface sets its own fill and shadow. `cn()` drops any `bg-*` or `shadow-*` wr
 - 16px in a button, 14px in a row or a menu, 18px on the bar, 20px on the rail.
 
 ## Dialogs
+
+Superseded by [interface.md, The shared pieces](interface.md#the-shared-pieces) since DIA-88, except the focus, the motion and the command palette.
 
 Every modal, sheet and confirm is one dialog, built on `Modal` (`src/components/ui/modal.tsx`), `Sheet` or `ConfirmDialog`. Share (mockup 09) is the reference.
 

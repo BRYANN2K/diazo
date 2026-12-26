@@ -380,7 +380,7 @@ export function TurnAction({ className, ...props }: Omit<React.ComponentProps<ty
     <Button
       variant="ghost"
       size="sm"
-      className={cn('-my-1 ml-auto h-6 px-2 text-meta [&_svg]:size-3', className)}
+      className={cn('-my-1 ml-auto h-6 px-2 md:h-7 text-meta [&_svg]:size-3', className)}
       {...props}
     />
   )

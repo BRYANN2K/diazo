@@ -96,7 +96,7 @@ export function DraftSketch({
     <div
       aria-hidden
       data-draft-sketch=""
-      className="pointer-events-none absolute inset-0 overflow-hidden rounded-frame bg-paper"
+      className="pointer-events-none absolute inset-0 overflow-hidden bg-paper"
       style={style}
     >
       <div

@@ -20,6 +20,7 @@ import {
 } from '../lib/prototypePlayer'
 import { prototypePath } from '../lib/prototype'
 import { IconButton } from './ui/icon-button'
+import { Toast } from './ui/toast'
 import { ChevronLeftIcon, HotspotIcon, NewWindowIcon, ScalingIcon, SkipBackIcon, XIcon } from './ui/icons'
 import {
   DropdownMenu,
@@ -495,30 +496,31 @@ export function PrototypePlayer({
         )
       })}
 
-      <div className="glass absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-pill p-1 text-ink">
+      <div
+        data-proto-bar=""
+        className="glass absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-bar p-1 text-ink"
+      >
         <span className="max-w-[180px] truncate px-2.5 text-label text-ink-2" data-proto-current="">
           {shownFrame?.name ?? t('panels.protoMissing')}
         </span>
         <IconButton
           size="sm"
-          className={playerBtn}
           aria-label={t('common.back')}
           disabled={stack.length < 2 && !overlays.length}
           onClick={() => back()}
         >
           <ChevronLeftIcon size="rail" />
         </IconButton>
-        <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoRestart')} onClick={restart}>
+        <IconButton size="sm" aria-label={t('panels.protoRestart')} onClick={restart}>
           <SkipBackIcon size="rail" />
         </IconButton>
-        <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoHotspots')} onClick={flashHotspots}>
+        <IconButton size="sm" aria-label={t('panels.protoHotspots')} onClick={flashHotspots}>
           <HotspotIcon size="rail" />
         </IconButton>
         <ScalingMenu scaling={scaling} onChange={setScaling} />
         {onClose && canvasId && (
           <IconButton
             size="sm"
-            className={playerBtn}
             aria-label={t('panels.protoNewTab')}
             onClick={() => window.open(prototypePath(canvasId, current.frameId), '_blank', 'noopener')}
           >
@@ -526,27 +528,22 @@ export function PrototypePlayer({
           </IconButton>
         )}
         {onClose && (
-          <IconButton
-            size="sm"
-            className={playerBtn}
-            aria-label={t('panels.protoExit')}
-            title={t('panels.protoExitTitle')}
-            onClick={onClose}
-          >
+          <IconButton size="sm" aria-label={t('panels.protoExit')} title={t('panels.protoExitTitle')} onClick={onClose}>
             <XIcon size="rail" />
           </IconButton>
         )}
       </div>
       {notice && (
-        <div className="glass-strong absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill px-3.5 py-1.5 text-body text-ink">
+        <Toast
+          data-proto-notice=""
+          className="absolute bottom-5 z-10 sm:right-auto sm:bottom-5 sm:left-1/2 sm:-translate-x-1/2"
+        >
           {notice}
-        </div>
+        </Toast>
       )}
     </div>
   )
 }
-
-const playerBtn = 'rounded-pill text-ink-2 hover:bg-well hover:text-ink'
 
 /** How the player scales its screens: the two recommended choices, then
  *  the scaled ones. */
@@ -556,7 +553,7 @@ function ScalingMenu({ scaling, onChange }: { scaling: ProtoScaling; onChange: (
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild data-proto-menu-trigger="" onKeyDown={(e) => e.stopPropagation()}>
-        <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoScaling')}>
+        <IconButton size="sm" aria-label={t('panels.protoScaling')}>
           <ScalingIcon size="rail" />
         </IconButton>
       </DropdownMenuTrigger>

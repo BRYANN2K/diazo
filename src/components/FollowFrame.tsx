@@ -87,7 +87,7 @@ export function FollowFrame() {
         </span>
         <Button
           variant="bare"
-          className="dark h-6 flex-none gap-2 rounded-tag bg-tag px-2 text-body text-on-tag hover:bg-tag hover:text-on-tag"
+          className="dark h-6 flex-none gap-2 bg-tag px-2 text-on-tag hover:bg-tag hover:text-on-tag"
           aria-label={t('canvas.stopFollowing', { name: leader.name })}
           onClick={() => stop(null)}
         >

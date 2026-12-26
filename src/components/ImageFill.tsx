@@ -152,7 +152,7 @@ export function ImageFill({
         <PopoverTrigger asChild>
           <Button
             variant="bare"
-            className="h-8 w-full justify-start gap-2 rounded-row bg-sub px-1.5 text-label font-normal text-ink hover:bg-paper-deep data-[state=open]:bg-paper-deep"
+            className="h-8 w-full justify-start gap-2 bg-sub px-1.5 text-label font-normal text-ink hover:bg-paper-deep data-[state=open]:bg-paper-deep"
             aria-label={t('inspector.imageFill')}
             title={t('inspector.editImageFill')}
             disabled={locked}
@@ -173,12 +173,7 @@ export function ImageFill({
           <div className="flex h-10 items-center justify-between border-b border-line-soft px-3">
             <span className="text-body font-medium">{t('inspector.image')}</span>
             <PopoverClose asChild>
-              <Button
-                variant="bare"
-                size="icon-sm"
-                className="size-6 text-ink-faint"
-                aria-label={t('inspector.closeImageSettings')}
-              >
+              <Button variant="bare" size="icon-sm" className="size-6" aria-label={t('inspector.closeImageSettings')}>
                 <XIcon size="rail" />
               </Button>
             </PopoverClose>
@@ -206,9 +201,8 @@ export function ImageFill({
                 />
                 <Button
                   type="submit"
-                  variant="bare"
                   size="sm"
-                  className="h-8 flex-none rounded-row bg-sub px-2.5 text-ink"
+                  className="h-8 flex-none px-2.5 md:h-7"
                   aria-label={t('inspector.applyImageUrl')}
                   title={t('inspector.applyImageUrl')}
                   disabled={!!busy || locked || !draft.trim() || draft.trim() === image.src}
@@ -219,6 +213,7 @@ export function ImageFill({
             </form>
             <Button
               variant="bare"
+              size="auto"
               className="group relative flex h-44 w-full overflow-hidden rounded-control bg-sub p-0"
               style={{
                 backgroundImage:

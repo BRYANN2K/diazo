@@ -82,7 +82,7 @@ export function LiveFrameBadge({ frame, folded = false }: { frame: Frame; folded
               focus="none"
               aria-label={folded ? `LIVE · ${host}` : undefined}
               className={cn(
-                'group/live gap-1 rounded-pill bg-tag px-1.5 font-label text-micro text-on-tag',
+                'group/live gap-1 bg-tag px-1.5 font-label text-micro text-on-tag',
                 'animate-[chip-in_0.25s_ease]',
               )}
               onPointerDown={(e) => e.stopPropagation()}
@@ -135,10 +135,9 @@ export function LiveFrameBadge({ frame, folded = false }: { frame: Frame; folded
         <IconButton
           aria-label={t('stage.liveReload')}
           variant="quiet"
-          size="sm"
-          shape="round"
+          size="inset"
           disabled={!live}
-          className={cn('size-[18px] text-ink-3', reloading && 'animate-spin [animation-duration:0.9s]')}
+          className={cn('size-[18px]', reloading && 'animate-spin [animation-duration:0.9s]')}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={reload}
         >

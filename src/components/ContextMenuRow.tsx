@@ -39,7 +39,7 @@ export function ContextMenuRow({
       onSelect={onSelect}
     >
       <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">{label}</span>
       {keys && <MenuKeys>{keys}</MenuKeys>}
     </ContextMenuItem>
   )

@@ -115,7 +115,7 @@ const TOKEN_TYPE_ICON: Record<TokenType, typeof PaletteIcon> = {
   letterSpacing: SpaceIcon,
 }
 
-const sectionBtn = 'size-5 rounded-tag text-ink-3 hover:bg-fill-2 hover:text-ink max-md:size-10'
+const sectionBtn = 'max-md:size-10 max-md:rounded-control'
 
 /** The Tokens tab: the canvas's design tokens by type, shown under one
  *  theme at a time, with the theme picker and the add button on one line. */
@@ -692,7 +692,7 @@ function ValueInput({
           <Button
             variant="bare"
             size="icon-sm"
-            className="absolute top-1/2 right-1 size-6 -translate-y-1/2 rounded-tag text-ink-3 hover:text-ink"
+            className="absolute top-1/2 right-1 size-6 -translate-y-1/2 rounded-tag"
             aria-label={t('panels.tokensResetTheme')}
             title={t('panels.tokensResetTheme')}
             onClick={onReset}
@@ -740,7 +740,7 @@ function ValueInput({
         <Button
           variant="bare"
           size="icon-sm"
-          className="size-6 flex-none rounded-tag text-ink-3 hover:text-ink"
+          className="size-6 flex-none rounded-tag"
           aria-label={t('panels.tokensResetTheme')}
           title={t('panels.tokensResetTheme')}
           onClick={onReset}
@@ -899,7 +899,7 @@ function ValueInput({
         <Button
           variant="bare"
           size="icon-sm"
-          className="size-7 flex-none rounded-tag text-ink-3 hover:text-ink"
+          className="flex-none"
           aria-label={t('panels.tokensResetTheme')}
           title={t('panels.tokensResetTheme')}
           onClick={onReset}

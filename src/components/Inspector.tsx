@@ -228,7 +228,7 @@ export function Inspector({
       className={cn(
         /* as tall as its content; the page sets how far down it may go */
         surface === 'floating' &&
-          'top-2.5 max-h-[calc(100%-24px)] w-[288px] rounded-[18px] transition-[right] duration-150',
+          'top-2.5 max-h-[calc(100%-24px)] w-[288px] rounded-panel transition-[right] duration-150',
         surface === 'docked' && 'w-[288px] border-l',
         'max-md:overflow-y-auto max-md:overscroll-contain',
         className,
@@ -247,7 +247,7 @@ export function Inspector({
                 <Button
                   variant="bare"
                   size="icon-sm"
-                  className="rounded-pill max-md:size-10"
+                  className="max-md:size-10"
                   aria-label={t('inspector.moreActions')}
                 >
                   <MoreHorizontalIcon className="size-3.5" />
@@ -352,7 +352,7 @@ export function Inspector({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <PanelClose className="size-[26px] rounded-pill max-md:size-10" onClick={() => select(null)} />
+          <PanelClose className="size-[26px] max-md:size-10" onClick={() => select(null)} />
         </span>
       </PanelHeader>
       <div className="flex flex-none items-center justify-between gap-1.5 px-4 pt-3 pb-3">
@@ -444,7 +444,7 @@ export function Inspector({
                   key={width}
                   value={String(width)}
                   size="sm"
-                  className="h-6 px-[9px] py-0 font-normal max-md:h-10"
+                  className="h-6 px-[9px] py-0 font-normal max-md:h-10 max-md:rounded-control"
                   title={`${width}`}
                 >
                   {t(label)}
@@ -471,7 +471,7 @@ export function Inspector({
               <Button
                 variant="bare"
                 size="icon-sm"
-                className="-mr-1.5 rounded-pill"
+                className="-mr-1.5"
                 aria-label={t('inspector.hideHtmlEditor')}
                 title={t('inspector.hideHtmlEditor')}
                 onClick={() => toggleHtml(false)}
@@ -483,7 +483,7 @@ export function Inspector({
             <Textarea
               ref={textareaRef}
               variant="code"
-              className="h-[320px] rounded-control max-md:h-[240px]"
+              className="h-[320px] max-md:h-[240px]"
               value={draft}
               spellCheck={false}
               placeholder="<!doctype html>…"

@@ -217,10 +217,7 @@ export function LibraryItemView({
   if (!onClose) return <div data-testid="library-item-view">{body}</div>
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="w-[min(960px,100vw)] overflow-y-auto p-4 max-sm:rounded-none sm:max-w-none sm:p-5"
-      >
+      <SheetContent side="right" className="w-[min(960px,100vw)] overflow-y-auto p-5 max-sm:rounded-none sm:max-w-none">
         <div data-testid="library-item-view">{body}</div>
       </SheetContent>
     </Sheet>

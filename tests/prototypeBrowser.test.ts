@@ -419,6 +419,40 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       await page.waitForFunction(() => !document.querySelector('[data-proto-overlay]'))
     })
 
+    it('draws its bar with corners of 12, and what it says as a notice', async () => {
+      await start()
+      const shape = (selector: string) =>
+        page.$eval(selector, (el) => {
+          const css = getComputedStyle(el)
+          const { left, right, bottom, height } = el.getBoundingClientRect()
+          return {
+            corner: css.borderTopLeftRadius,
+            air: css.paddingLeft,
+            fill: css.backgroundColor,
+            words: css.color,
+            height,
+            middle: (left + right) / 2,
+            under: innerHeight - bottom,
+          }
+        })
+      expect((await shape('[data-proto-bar]')).corner).toBe('12px')
+      await clickUntil(await screen('home'), '#help', async () => !!(await page.$('[data-proto-overlay="menu"]')))
+      await screen('menu')
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[data-proto-notice]')
+      await page.$eval('[data-proto-notice]', (el) => Promise.all(el.getAnimations().map((one) => one.finished)))
+      expect(await shape('[data-proto-notice]')).toEqual({
+        corner: '8px',
+        air: '14px',
+        fill: 'rgb(11, 11, 12)',
+        words: 'rgb(255, 255, 255)',
+        height: 36,
+        middle: 500,
+        under: 20,
+      })
+    })
+
     it('scrolls on a press scroll-to', async () => {
       const home = await start()
       await pressUntil(home, '#jump', () => home.evaluate(() => window.scrollY > 0))

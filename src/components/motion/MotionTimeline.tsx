@@ -221,12 +221,10 @@ export function MotionTimeline({
     >
       <header className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap">
         <IconButton
-          variant="primary"
-          shape="round"
           aria-label={playing ? t('motion.pause') : t('motion.play')}
           disabled={!comp}
           onClick={() => setPlaying((p) => !p)}
-          className="press size-7"
+          className="press"
         >
           {playing ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
         </IconButton>
