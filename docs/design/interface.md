@@ -56,7 +56,7 @@ Colours are role tokens in [`src/styles.css`](../../src/styles.css). Write the T
 | Agent           | `--life`, `--agent`                 | `#10CBFF`                       | the same  | Any agent: its square, its cursor, its name tag, what it is drawing.                                                      |
 | Others          | `--others` (new)                    | `#F3C4D4`                       | the same  | Another person: cursor, name tag, initials, what they picked.                                                             |
 | On a mark       | `--on-mark` (new)                   | `#0B0B0C`                       | the same  | Words and thin edges on yellow, cyan and pink, in both themes.                                                            |
-| Fix, keep, idea | `--fix`, `--keep`, `--idea`         | `#E0084C`, `#00854A`, `#2B5BFF` | the same  | The three marks of a review, with white figures. Never the colour of a text.                                              |
+| Fix, keep, idea | `--fix`, `--keep`, `--idea`         | `#E0084C`, `#00854A`, `#2B5BFF` | the same  | Fix: the disc of Changes requested. Keep, idea: a chart, a line of a diff. Never a text, never a comment.                 |
 | Danger          | `--danger`                          | `#B4232C`                       | `#FF8A8F` | A failure, or a button that deletes. Always with words.                                                                   |
 | Scrim           | `--scrim`                           | `#0B0B0C` 28%                   | black 55% | Behind a dialog. No blur.                                                                                                 |
 
@@ -88,7 +88,7 @@ A test reads the values and fails when one of these pairs goes under 4.5:1.
 | White     | fix, keep, idea                    | 4.9, 4.7, 5.2    | the same   |
 
 - Soft ink goes under 4.5:1 on fill 3, and on fill 2 over the ground: words there are ink.
-- White on yellow is 1.1:1, on pink 1.5:1, on cyan 1.9:1: never. These three colours cannot be seen on white by themselves either, so a mark in one of them has a 1px black edge.
+- White on yellow is 1.1:1, on pink 1.5:1, on cyan 1.9:1: never. These three colours cannot be seen on white by themselves either, so a mark in one of them has a 1px black edge. Ink is the one exception ([Comments and the pen](#comments-and-the-pen)).
 - A state is never told by colour alone. A shape, a name or a word says it too.
 
 ## Type
@@ -139,7 +139,8 @@ They are in `src/components/ui`. When there are two numbers, the second is for a
 | Tag                                | 18px tall, 5px of air, no corners. A name or a few words in Share Tech Mono, on yellow, cyan, pink or black.                                                   |                                                                                                                                                                                                                                    |
 | Mark in a row                      | An 8px square with a 1px black edge, in yellow, cyan or pink.                                                                                                  |                                                                                                                                                                                                                                    |
 | Face                               | 24px, or 20, 36 and 56. A person is round, with one or two black letters or a photo. An agent is a square with corners of 4 and one letter.                    |                                                                                                                                                                                                                                    |
-| Pin                                | A comment: 24px, round except its bottom left corner (3px), a 1px black edge, one letter. A mark of a review: 20px, corners of 4, a white figure.              |                                                                                                                                                                                                                                    |
+| Pin                                | A comment: 24px, round except its bottom left corner (3px), a 1px black edge, one letter. Yellow is yours, pink somebody else's, cyan an agent's. No number.   | A square of 10px at its corner: white, an agent is asked; cyan, it is on it; danger, it could not. Solved by an agent: black, with a white tick.                                                                                   |
+| Slider                             | A row every 42px: a name, its value at the right, a line of 2px and on it a square of 11px with a 1px black edge. A tick of 1px where the agent had left it.   | Under the pointer: a ring of 2px round the square. With the keyboard: 2px of ink, 2px away. Past a value that breaks the page: the line and the value in danger, with one sentence.                                                |
 | Row                                | A layer, a page: 28px tall, 14px more for each level.                                                                                                          | Under the pointer: fill. Chosen: fill 2. Hidden: soft ink.                                                                                                                                                                         |
 
 ## The editor
@@ -155,7 +156,7 @@ Measures at 1440 by 900. On a phone (900px and under) the screens are 166 to 174
 | Tool line      | 32px tall, 12px above the bar.                                                                                                                                             | White on black, while a drawing tool is on: its name, its key on yellow, one sentence that says how it works (080 to 084, 087). A person who can only comment reads there what they can do (529).                                                                                                                                                                                                                                                                                                                                                            |
 | Agents at work | One line of 44px per agent, up to 420px wide, 16px from the left column and from the bottom. Where they would touch the bar, they sit above it.                            | Two at most, only while the tab Agent is not in view: who, what, how long, and one button. The one that waits for you has a 1.5px black ring and its question on yellow (055, 273, 285).                                                                                                                                                                                                                                                                                                                                                                     |
 
-- **Above the bar**, from the bar up: the tool line, the chip of a review, the agents at work, the notices. All centred like the bar, 12px apart, except the agents when there is room at the left.
+- **Above the bar**, from the bar up: the tool line, the agents at work, the notices. All centred like the bar, 12px apart, except the agents when there is room at the left.
 - **A head with no column under it** has no background. Each thing in it keeps the colour of the ground behind it, so that it reads over any page, and the empty part lets the pointer through.
 - **What is picked is named where one asks**: on the line beside it, and in the field of the tab Agent. Esc pressed in a field only gives the keyboard back to the canvas; pressed on the canvas, it lets go of what is picked, and the column shows the page.
 - **Picking never changes the tab.** Agent stays open until somebody goes back to Settings.
@@ -180,6 +181,25 @@ Measures at 1440 by 900. On a phone (900px and under) the screens are 166 to 174
 - In a list, the mark of who is there is at the end of the row (047).
 - While you follow somebody, the canvas has a 4px border in their colour with a thin black line inside, and a tab of the same colour that hangs from the middle of the top: their name, and Stop (044, 225).
 - What waits for you is black words on yellow. Where only a mark fits, it is the yellow square.
+
+## Comments and the pen
+
+- **One pen, Mark.** A click on a thing leaves a comment on it, a press that moves draws one (093, 097). There is no colour to choose, no eraser and nothing to send.
+- **A drawing is saved as soon as the pointer is lifted**, for everybody, as a comment. A click is saved with its first word. A window beside it takes a few words, and nothing is left to do afterwards (091, 094).
+- **Ink** is 6px wide with round ends, yellow when it is yours, pink when it is somebody else's. It is the only mark of these colours without an edge. On a light ground one reads the words under it, as under a highlighter; on a dark one it is plain (094, 097).
+- **The ink shows only when one looks at it**: while one draws it, while its comment is open, and while its pin or its row in the list is under the pointer or has the focus. The rest of the time there is the pin (095, 290).
+- **While a comment is open, what it is about has the thin line of the editor round it**, without the four squares: it is shown, not picked (303).
+- **A comment asks nobody.** An agent takes one only when somebody asks it to, on the comment or in the list. The small square of the pin then says where it is (096, 309).
+- An answer, a question or a refusal of an agent is in the thread, in words. Solved by an agent, the pin is black with a white tick until the people it concerns have opened it (304).
+
+## Sliders
+
+- An agent leaves three to five of them in each new frame. They are the first group of its settings, "Tune" (400, 401).
+- The thing that a slider moves has the same square, 11px at every zoom. Pull the row or pull the thing (402, 403).
+- The colour of the square says who set the value. A click on its tick goes back to what the agent had left.
+- What one pulls is kept when one lets go, and ⌘Z takes it back. No agent works meanwhile.
+- An agent asks before it changes a value that a person has set. Its question is under the row, black on yellow, with two buttons: "Move it" and "Keep mine" (408, 409).
+- With nothing picked, the group has what the frames of the page share: "Tune the whole app" (512).
 
 ## Statuses
 
@@ -220,6 +240,7 @@ A status is a 12px shape first. Its name is always one hover away (068, 230).
 | Ask is a sheet over the canvas                         | A tab of the right column, and one line right beside the thing        | [DIA-94], [DIA-95], [DIA-96] |
 | An inspector that comes and goes, the zoom in a corner | One column at the right that stays, under a head that never moves     | [DIA-97], [DIA-98], [DIA-99] |
 | Talk, Ask and "…" in the bar                           | The tools and one Ask button, and one line that says how a tool works | [DIA-100], [DIA-101]         |
+| Three colours of marks, an eraser, a review to send    | One pen, and a comment saved at once                                  | [DIA-131], [DIA-142]         |
 | Keep or revert what an agent drew                      | It stays, and ⌘Z takes it back                                        | [DIA-83], lot 2              |
 | The jellyfish                                          | It leaves with the last Abyss screen                                  | [DIA-83], lots 2 and 5       |
 
@@ -253,3 +274,5 @@ A status is a 12px shape first. Its name is always one hover away (068, 230).
 [DIA-99]: https://linear.app/bryann2k/issue/DIA-99
 [DIA-100]: https://linear.app/bryann2k/issue/DIA-100
 [DIA-101]: https://linear.app/bryann2k/issue/DIA-101
+[DIA-131]: https://linear.app/bryann2k/issue/DIA-131
+[DIA-142]: https://linear.app/bryann2k/issue/DIA-142
