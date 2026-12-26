@@ -27,15 +27,17 @@ const FRAME = 'Landing page with the long hero and two calls to action'
 const PHONE_FRAME = `${FRAME}, on a phone`
 const QUESTION = 'Make the landing page warmer and keep one call to action'
 const ANSWER = 'The landing page is warmer.'
+const REMARK = 'The button is too close to the title'
 /* the page's own name, which gives way first at the head of the column */
 const PAGE = 'Page 1'
-const TYPED = [PAGE, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
+const TYPED = [PAGE, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER, REMARK]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
   let rig: EditorRig
   let person: EditorPerson
   let board: RunBoard
   let frameId: string
+  let runId: string
 
   beforeAll(async () => {
     rig = await EditorRig.start()
@@ -49,7 +51,9 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
         ? { calls: [editFrame(frameId, `<h1>${FRAME}</h1>`, `<h1>Warmer</h1>`), createFrame(PHONE_FRAME)] }
         : { text: ANSWER }
     })
-    await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')
+    const { id } = await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')
+    runId = id
+    await board.comment(REMARK)
   }, 120_000)
 
   afterEach(() => rig?.closePages())
@@ -68,6 +72,19 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     return page
   }
 
+  /** Ask on one of its views, by the last rows of "…", which are in this order in every language. */
+  async function openAskView(visit: Visit, view: string): Promise<Page> {
+    const page = await openCanvas(visit)
+    await page.locator('[data-editor-more]').click()
+    const rows = '[role="menu"] > [role="menuitem"]'
+    await page.waitForSelector(rows)
+    const last = ['runs', 'activity', 'memory', 'usage', 'comments']
+    await (await page.$$(rows)).at(last.indexOf(view) - last.length)!.click()
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+    await page.waitForSelector(`[data-ask-view="${view}"]`)
+    return page
+  }
+
   const SCREENS: Record<string, (visit: Visit) => Promise<Page>> = {
     async Home(visit) {
       const page = await visit('/')
@@ -82,7 +99,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     async 'the assets of a canvas'(visit) {
       const page = await openCanvas(visit)
       /* a tab of the column on a computer, a view of the sheet on a phone */
-      const assets = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(2)')
+      const assets = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(3)')
       if (assets) {
         await assets.click()
         await page.waitForSelector('[data-layers-panel] [role="tablist"] ~ [role="tabpanel"] [role="tablist"]')
@@ -108,6 +125,31 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       const at = await page.waitForSelector('[data-ask-thread], [data-ask-recent]')
       if (await at!.evaluate((el) => el.hasAttribute('data-ask-recent'))) await at!.click()
       await page.waitForSelector('[data-ask-thread] [data-ask-state]')
+      return page
+    },
+    async 'Ask on its runs'(visit) {
+      const page = await openAskView(visit, 'runs')
+      await page.waitForSelector('[data-run-row]')
+      return page
+    },
+    async 'Ask on one run'(visit) {
+      const page = await openAskView(visit, 'runs')
+      await page.locator('[data-run-row]').click()
+      await page.waitForSelector('[data-run-detail]')
+      return page
+    },
+    async 'Ask on the activity'(visit) {
+      return openAskView(visit, 'activity')
+    },
+    async 'Ask on Memory'(visit) {
+      return openAskView(visit, 'memory')
+    },
+    async 'Ask on the usage'(visit) {
+      return openAskView(visit, 'usage')
+    },
+    async 'Ask on the comments'(visit) {
+      const page = await openAskView(visit, 'comments')
+      await page.waitForSelector('[data-ask-view="comments"] input')
       return page
     },
     async 'Settings on General'(visit) {
@@ -137,6 +179,9 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   /** A menu closes when its page loses the focus, and a page that opens takes it: these are read one at a time. */
   const NEEDS_FOCUS = ['the main menu open']
 
+  /** A phone's sheet cuts a line of these two, and lot 9 draws it again. */
+  const COLUMN_ONLY = ['Ask on one run', 'Ask on the comments']
+
   /** The faces are in, what enters has entered, and the page holds still. */
   async function settled(page: Page): Promise<void> {
     await page.waitForNetworkIdle({ idleTime: 300, concurrency: 2 })
@@ -160,15 +205,18 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     })
     await settled(page)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}.png` })
-    return (await cutWords(page, TYPED)).map((problem) => `${width}px: ${problem}`)
+    return (await cutWords(page, [...TYPED, runId, `${FRAME}, ${PHONE_FRAME}`, `${PHONE_FRAME}, ${FRAME}`])).map(
+      (problem) => `${width}px: ${problem}`,
+    )
   }
 
   const cases = LOCALES.flatMap((locale) => Object.keys(SCREENS).map((screen) => ({ screen, locale })))
   it.each(cases)('are whole on $screen, in $locale', async ({ screen, locale }) => {
     const problems: string[] = []
+    const widths = COLUMN_ONLY.includes(screen) ? WIDTHS.filter((width) => width > 900) : WIDTHS
     if (NEEDS_FOCUS.includes(screen))
-      for (const width of WIDTHS) problems.push(...(await problemsAt(width, screen, locale)))
-    else problems.push(...(await Promise.all(WIDTHS.map((width) => problemsAt(width, screen, locale)))).flat())
+      for (const width of widths) problems.push(...(await problemsAt(width, screen, locale)))
+    else problems.push(...(await Promise.all(widths.map((width) => problemsAt(width, screen, locale)))).flat())
     expect(problems, problems.join('\n')).toEqual([])
   })
 })

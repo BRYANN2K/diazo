@@ -1,7 +1,15 @@
 import { Fragment, type ReactNode } from 'react'
 import { useT } from '../lib/i18n'
 import { chordHint, firstChord } from '../lib/actions/chords'
-import { ACTIONS, MENUS, isEnabled, runAction, type CanvasAction, type MenuId } from '../lib/actions/registry'
+import {
+  ACTIONS,
+  MENUS,
+  actionLabel,
+  isEnabled,
+  runAction,
+  type CanvasAction,
+  type MenuId,
+} from '../lib/actions/registry'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -44,7 +52,7 @@ function MenuRows({ menu }: { menu: MenuId }) {
       {actions
         .filter((a) => a.section === section)
         .map((action) => (
-          <ActionRow key={action.id} action={action} label={t(action.label)} />
+          <ActionRow key={action.id} action={action} label={t(actionLabel(action))} />
         ))}
     </Fragment>
   ))

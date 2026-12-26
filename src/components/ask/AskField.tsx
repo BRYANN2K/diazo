@@ -20,6 +20,7 @@ import { useT } from '../../lib/i18n'
 import { isComposingEnter } from '../../lib/keys'
 import { showRuns } from '../../lib/runsView'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
+import { phoneLayout } from '@/hooks/use-mobile'
 import { useResolvedPick } from '@/hooks/use-model-pick'
 import { cn } from '@/lib/utils'
 import { DuelDialog } from '../DuelDialog'
@@ -85,8 +86,26 @@ export function AskField({
   useLayoutEffect(() => {
     if (inputRef.current) autosize(inputRef.current, MAX_LINES)
   }, [text])
+  /* the words wrap elsewhere once the column is dragged, and there is nothing to
+     measure while another tab hides the field */
   useEffect(() => {
-    if (focusAt && Date.now() - focusAt < FOCUS_REQUEST_TTL_MS) inputRef.current?.focus()
+    const box = boxRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    let width = box.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (box.clientWidth === width) return
+      width = box.clientWidth
+      if (inputRef.current) autosize(inputRef.current, MAX_LINES)
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!focusAt || Date.now() - focusAt >= FOCUS_REQUEST_TTL_MS) return
+    inputRef.current?.focus()
+    /* answered: a field that mounts right after, as the column closes and
+       opens, leaves the keyboard where it is */
+    if (document.activeElement === inputRef.current) useStore.setState({ composerFocusAt: 0 })
   }, [focusAt])
 
   const points = usePointEntries()
@@ -113,7 +132,8 @@ export function AskField({
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (menu.onKeyDown(e)) return
-    if (e.key === 'Escape' && selection) {
+    /* in the column, Esc leaves the field and what is picked stays in it */
+    if (e.key === 'Escape' && selection && phoneLayout()) {
       e.preventDefault()
       dropAskSelection(selectionKey(selection))
       return
@@ -133,7 +153,7 @@ export function AskField({
   const meter = canEdit ? meterText(allowance, t, model?.pick.provider, model?.runner.name) : null
 
   return (
-    <div className="flex flex-none flex-col px-3.5 pt-3 pb-3.5">
+    <div className="flex flex-none flex-col px-3.5 pt-3 pb-3.5 in-data-left-column:px-2.5 in-data-left-column:pb-2.5">
       {error && (
         <Note tone="error" size="sm" className="mx-1 mb-2 self-start">
           {error}
@@ -155,7 +175,7 @@ export function AskField({
         }}
       >
         {menu.list}
-        <div className="relative px-3.5 pt-3 pb-1.5">
+        <div className="relative px-3.5 pt-3 pb-1.5 in-data-left-column:px-2.5">
           <Textarea
             ref={inputRef}
             variant="bare"
@@ -164,7 +184,10 @@ export function AskField({
             aria-label={t(canEdit ? 'ask.label' : 'ask.labelRoom')}
             /* drawn over the field in its place, for the key in it */
             placeholder={placeholder}
-            className={cn('block placeholder:text-transparent', composerTextClass)}
+            className={cn(
+              'block placeholder:text-transparent in-data-left-column:placeholder:whitespace-nowrap',
+              composerTextClass,
+            )}
             value={text}
             onKeyDown={onKeyDown}
             onChange={(e) => {
@@ -181,7 +204,8 @@ export function AskField({
           />
           {!text && <Placeholder text={placeholder} />}
         </div>
-        <div className="flex items-end gap-1.5 px-2 pt-1.5 pb-2">
+        {/* in the column, what it points at has a line of its own */}
+        <div className="flex items-end gap-1.5 px-2 pt-1.5 pb-2 in-data-left-column:flex-wrap">
           {canEdit && (
             <>
               <Input
@@ -207,7 +231,7 @@ export function AskField({
             </>
           )}
           <FieldChips selection={selection} busy={busy} />
-          <span className="ml-auto flex min-w-0 flex-none items-center">
+          <span className="ml-auto flex min-w-0 flex-none items-center in-data-left-column:flex-1 in-data-left-column:justify-end">
             {canEdit && <ModelPicker disabled={busy} over={boxRef} onCompare={() => setDuel(true)} />}
             <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
               <Button
@@ -245,7 +269,10 @@ function Placeholder({ text }: { text: string }) {
     <span
       aria-hidden
       data-ask-placeholder=""
-      className={cn('pointer-events-none absolute inset-x-3.5 top-3 truncate text-ink-3', composerTextClass)}
+      className={cn(
+        'pointer-events-none absolute inset-x-3.5 top-3 truncate text-ink-3 in-data-left-column:inset-x-2.5',
+        composerTextClass,
+      )}
     >
       {before}
       {after !== undefined && (
@@ -294,7 +321,7 @@ function FieldChips({ selection, busy }: { selection: AskSelection | undefined; 
     onRemove,
   })
   return (
-    <span className="flex min-h-8 min-w-0 flex-wrap items-center gap-1.5">
+    <span className="flex min-h-8 min-w-0 flex-wrap items-center gap-1.5 in-data-left-column:order-first in-data-left-column:min-h-0 in-data-left-column:basis-full in-data-left-column:empty:hidden">
       {selection && (
         <AskChip
           {...chip(selectionName(selection, t), () => dropAskSelection(selectionKey(selection)))}

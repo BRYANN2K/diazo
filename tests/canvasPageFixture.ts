@@ -1,6 +1,8 @@
 import type { Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types'
 import type { useStore } from '../src/lib/store'
+import type { InsertedItem } from '../src/lib/findInsert'
+import type { ViewCommand } from '../src/lib/viewMenu'
 import { fixtureUrl } from './browser'
 
 type AppState = ReturnType<typeof useStore.getState>
@@ -12,6 +14,10 @@ declare global {
       frames: () => Frame[]
       /** sets app state the room, a person or the camera would have set */
       set: (state: Partial<AppState>) => void
+      /** the box beside a block that the search just added to a frame */
+      inserted: (item: InsertedItem) => void
+      /** an item of the desktop app's View menu */
+      viewCommand: (command: ViewCommand) => void
       /** resolves once the stage has done what the last camera move asked:
        *  level of detail applied, pictures asked for and landed */
       settled: () => Promise<void>

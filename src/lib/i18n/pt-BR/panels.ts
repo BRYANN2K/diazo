@@ -6,6 +6,7 @@ export const panels: Catalog['panels'] = {
   layersCollapseAll: 'Recolher tudo',
   layersNewFrame: 'Novo frame',
   layersEmpty: 'Nenhum frame ainda. Adicione um pelo menu Camadas acima ou peça um design ao agente.',
+  tabAsk: 'Perguntar',
   tabLayers: 'Camadas',
   tabAssets: 'Recursos',
   tabsLabel: 'Coluna da esquerda',

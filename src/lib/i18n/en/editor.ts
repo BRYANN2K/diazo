@@ -3,7 +3,8 @@
 export const editor = {
   /* the top line */
   layersToggle: 'Layers',
-  columnToggle: 'Layers, assets',
+  columnToggle: 'Ask, layers, assets',
+  columnToggleGuest: 'Layers, assets',
   pageSettings: 'Page settings',
 
   /* the bottom bar */

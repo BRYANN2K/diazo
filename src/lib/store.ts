@@ -137,6 +137,8 @@ interface State {
   columnOpen: boolean
   /** the Layers sheet is open (a phone); it starts closed */
   layersSheetOpen: boolean
+  /** the Ask sheet is open (a phone); it starts closed */
+  askSheetOpen: boolean
   /** the tab of the left column, and the part of Assets that was used last; the
    *  menu of a phone's Layers sheet picks among the same */
   leftTab: LeftTab
@@ -338,7 +340,10 @@ interface State {
   setElementPanelOpen(v: boolean): void
   setColumnOpen(v: boolean): void
   setLayersSheetOpen(v: boolean): void
-  setLeftTab(tab: LeftTab): void
+  setAskSheetOpen(v: boolean): void
+  /** kept for the next visit, but not what a guest does: they have no Ask, and
+   *  the day they sign in they start on it */
+  setLeftTab(tab: LeftTab, by?: { guest?: boolean }): void
   setAssetsPart(part: AssetsPart): void
   toggleUiHidden(): void
   setPrototypeMode(on: boolean): void
@@ -428,6 +433,7 @@ export const useStore = create<State>((set, get) => ({
   elementPanelOpen: false,
   columnOpen: readColumnOpen(),
   layersSheetOpen: false,
+  askSheetOpen: false,
   /* a phone's sheet opens on Layers, whatever the column of a computer had */
   leftTab: phoneLayout() ? 'layers' : readLeftTab(),
   assetsPart: readAssetsPart(),
@@ -911,8 +917,9 @@ export const useStore = create<State>((set, get) => ({
     set({ columnOpen })
   },
   setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
-  setLeftTab: (leftTab) => {
-    saveLeftTab(leftTab)
+  setAskSheetOpen: (askSheetOpen) => set({ askSheetOpen }),
+  setLeftTab: (leftTab, { guest = false } = {}) => {
+    if (!guest) saveLeftTab(leftTab)
     set({ leftTab })
   },
   setAssetsPart: (assetsPart) => {

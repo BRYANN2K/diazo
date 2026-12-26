@@ -42,7 +42,7 @@ export function RunFrames({ frames, all = frames, state, onDecide, busy = false 
         </ul>
       )}
       {onDecide && all.filter(isPending).length > 1 && (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1 in-data-left-column:flex-wrap">
           {keeps && (
             <Button size="sm" data-run-keep-all="" disabled={busy} onClick={() => onDecide('keep')}>
               {t('panels.runKeepAll')}

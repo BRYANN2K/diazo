@@ -136,7 +136,8 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     const page = await openEditor()
     expect(await shapes(page, '[data-share]')).toEqual(['28/6'])
     expect(await page.$eval('[data-share]', (el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
-    expect(await blackButtons(page)).toEqual([])
+    /* Ask is open the first time, with the button that sends its field */
+    expect(await blackButtons(page)).toEqual(['Send'])
     await page.click('[data-share]')
     await entered(page, '[data-slot="modal"]')
     await still(page)
@@ -206,9 +207,10 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         await page.waitForSelector('[role="menu"]')
         return page
       },
-      black: [],
+      /* Ask's, in the column */
+      black: ['Send'],
     },
-    'Ask over the canvas': {
+    'Ask beside the canvas': {
       async open(viewport) {
         const page = await openEditor(viewport)
         await page.locator('[data-ask]').click()

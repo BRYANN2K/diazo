@@ -54,7 +54,8 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     const card = await board.queueCard('Design the pricing')
     const asked = await board.runOf(card, 'needs_input')
 
-    /* the canvas says so, and its Answer opens the run on its question */
+    /* the canvas says so while Ask is not in view, and its Answer opens the run on its question */
+    await page.locator('::-p-xpath(//*[@data-layers-panel]//*[@role="tab"][.="Layers"])').click()
     await page.waitForSelector('[data-run-card="needs_input"]')
     await page.locator('[data-run-card="needs_input"] ::-p-text(Answer)').click()
     await page.waitForSelector('[data-run-detail="needs_input"] [data-run-option="Yearly"]')
@@ -76,27 +77,38 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     expect(frames.find((frame) => frame.id === hero.id)?.html).toContain('<h1>Hero</h1>')
   })
 
-  it('is as tall as its story, and gives the list its height back', async () => {
-    rig.stub.says(() => ({ text: 'The footer is fine.' }))
+  it('takes the height of the column, scrolls under its head and over its foot, and goes back to the list', async () => {
+    rig.stub.says(() => ({ text: Array.from({ length: 40 }, (_, i) => `Line ${i} is fine.`).join('\n\n') }))
     page = await ann.open(board.canvasId)
     const run = await board.runOf(await board.ask('Is the footer fine?'), 'done')
     await page.locator('[data-ask]').click()
     await page.locator('[data-ask-runs]').click()
-    await page.waitForSelector(`[data-run-row="${run.id}"]`)
-    const height = () =>
-      page.$eval('[data-ask-sheet]', async (sheet) => {
-        await Promise.allSettled(sheet.getAnimations().map((ease) => ease.finished))
-        return sheet.getBoundingClientRect().height
-      })
-    const list = await height()
+    const row = await page.waitForSelector(`[data-run-row="${run.id}"]`)
+    const listed = await row!.evaluate((el) => el.getBoundingClientRect().top)
 
     await page.locator(`[data-run-row="${run.id}"]`).click()
-    await page.waitForSelector('[data-run-detail="done"][data-run-read]')
-    expect(await height()).toBeLessThan(list)
-    await shot('short')
+    await page.waitForSelector('[data-run-detail="done"]')
+    /** Where the way back stands, how far the run goes down, and how far it was scrolled. */
+    const read = () =>
+      page.evaluate(() => {
+        const detail = document.querySelector('[data-run-detail]')!
+        const scrolled = [...detail.querySelectorAll('*')].map((el) => el.scrollTop)
+        return {
+          back: document.querySelector('[data-run-back]')!.getBoundingClientRect().top,
+          foot: Math.round(innerHeight - detail.getBoundingClientRect().bottom),
+          at: Math.max(0, ...scrolled),
+        }
+      })
+    const before = await read()
+    expect(before.foot).toBe(0)
+    await page.mouse.move(150, 500)
+    await page.mouse.wheel({ deltaY: before.at ? -200 : 200 })
+    await expect.poll(async () => (await read()).at).not.toBe(before.at)
+    expect(await read()).toMatchObject({ back: before.back, foot: 0 })
+    await shot('long')
 
     await page.locator('[data-run-back]').click()
-    await page.waitForSelector('[data-run-detail]', { hidden: true })
-    expect(await height()).toBe(list)
+    const again = await page.waitForSelector(`[data-run-row="${run.id}"]`)
+    expect(await again!.evaluate((el) => el.getBoundingClientRect().top)).toBe(listed)
   })
 })

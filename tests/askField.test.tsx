@@ -441,9 +441,22 @@ describe('the selection', () => {
 
     await select('f2')
     expect(chips()).toEqual(['Pricing'])
-    /* Escape does it from the keyboard */
+    /* Escape leaves it: in the column it gives the canvas the keyboard */
     await press('Escape')
-    expect(chips()).toEqual([])
+    expect(chips()).toEqual(['Pricing'])
+  })
+
+  it('is taken off by Escape on a phone', async () => {
+    const wide = window.matchMedia
+    window.matchMedia = () => Object.assign(new EventTarget(), { matches: true }) as MediaQueryList
+    try {
+      await render()
+      await select('f2')
+      await press('Escape')
+      expect(chips()).toEqual([])
+    } finally {
+      window.matchMedia = wide
+    }
   })
 
   it('says how many it takes when there are more than one ask carries', async () => {

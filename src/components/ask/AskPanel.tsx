@@ -14,6 +14,7 @@ import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
 import { useAllowance } from '../TeamAllowance'
 import { PlusIcon } from '../ui/icons'
+import { Tooltip } from '../ui/tooltip'
 import { UsagePanel } from '../UsagePanel'
 import { AskActivity } from './AskActivity'
 import { AskField } from './AskField'
@@ -25,7 +26,8 @@ import { RowMark } from '../ui/row-mark'
 
 export interface AskPanelProps {
   canvasId: string
-  onClose: () => void
+  /** a sheet's only: in the column, Ask closes with the column */
+  onClose?: () => void
   /** opens Connect AI (an editor's only) */
   onConnect?: () => void
 }
@@ -33,7 +35,7 @@ export interface AskPanelProps {
 /** What people who cannot edit may read; anything else is the comments. */
 const READ: readonly AskView[] = ['ask', 'runs', 'comments']
 
-export function useAskView(): AskView {
+function useAskView(): AskView {
   return useStore((s) => (canEditOpenCanvas(s) || READ.includes(s.askView) ? s.askView : 'comments'))
 }
 
@@ -41,14 +43,14 @@ export function useAskView(): AskView {
  * Ask (mockup 06): one conversation with the agent and the one field under
  * it. The runs, the comments, the activity, Memory and the usage are views of
  * the same panel, opened from the bar's "…" menu, each with its way back. Its
- * host gives it a surface: the sheet above the bar, or a phone's.
+ * host gives it a surface: a tab of the left column, or a phone's sheet.
  */
 export function AskPanel({ canvasId, onClose, onConnect }: AskPanelProps) {
   const view = useAskView()
-  if (view === 'ask')
-    return <Conversation canvasId={canvasId} onClose={onClose} {...(onConnect ? { onConnect } : {})} />
-  if (view === 'runs') return <AskRuns canvasId={canvasId} onClose={onClose} onAsk={backToAsk} />
-  return <OtherView view={view} canvasId={canvasId} onClose={onClose} />
+  const close = onClose ? { onClose } : {}
+  if (view === 'ask') return <Conversation canvasId={canvasId} {...close} {...(onConnect ? { onConnect } : {})} />
+  if (view === 'runs') return <AskRuns canvasId={canvasId} {...close} onAsk={backToAsk} />
+  return <OtherView view={view} canvasId={canvasId} {...close} />
 }
 
 /* ---- the conversation ---- */
@@ -63,6 +65,8 @@ function backToAsk() {
 function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   const t = useT()
   const loaded = useStore((s) => s.canvas?.id === canvasId)
+  /* the column is there before the canvas: a start that a thread replaces at once would flash */
+  const drawn = loaded || !!onClose
   const chat = useStore((s) => s.chat)
   const runs = useStore((s) => s.runs)
   const canComment = useStore(canCommentOpenCanvas)
@@ -92,24 +96,27 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   useKeepFocus(boxRef, focusField)
   const drop = useImageDrop(canEdit)
+  const fresh = (
+    <HeaderAction
+      data-ask-new=""
+      icon={<PlusIcon className="size-[15px]" />}
+      onClick={() => {
+        showAskThread(null)
+        focusField()
+      }}
+    >
+      {t('ask.newThread')}
+    </HeaderAction>
+  )
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-auto flex-col" {...drop.handlers}>
-      <AskHeader title={t('editor.askHeading')} onClose={onClose}>
+      <AskHeader {...(onClose ? { title: t('editor.askHeading'), onClose } : {})}>
         <RunsAction canvasId={canvasId} runs={runs} canEdit={canEdit} />
-        {thread && (
-          <HeaderAction
-            data-ask-new=""
-            icon={<PlusIcon className="size-[15px]" />}
-            onClick={() => {
-              showAskThread(null)
-              focusField()
-            }}
-          >
-            {t('ask.newThread')}
-          </HeaderAction>
-        )}
+        {thread && (onClose ? fresh : <Tooltip label={t('ask.newThread')}>{fresh}</Tooltip>)}
       </AskHeader>
-      {thread ? (
+      {!drawn ? (
+        <div className="flex-auto" />
+      ) : thread ? (
         <AskThread key={thread.id} thread={thread} runs={runs} meId={session?.user.id} />
       ) : (
         <AskStart
@@ -119,7 +126,7 @@ function Conversation({ canvasId, onClose, onConnect }: AskPanelProps) {
           onAsk={(text) => void sendAsk({ canvasId, text, allowance, suggested: true })}
         />
       )}
-      {canComment ? (
+      {canComment && drawn ? (
         <AskField canvasId={canvasId} allowance={allowance} waiting={waiting} {...(onConnect ? { onConnect } : {})} />
       ) : (
         <div className="h-4 flex-none" />
@@ -196,17 +203,20 @@ const TITLE: Record<Other, PlainMessageKey> = {
   usage: 'usage.tab',
 }
 
-function OtherView({ view, canvasId, onClose }: { view: Other; canvasId: string; onClose: () => void }) {
+function OtherView({ view, canvasId, onClose }: { view: Other; canvasId: string; onClose?: () => void }) {
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   return (
     <>
-      <AskHeader title={t(TITLE[view])} onClose={onClose}>
+      <AskHeader title={t(TITLE[view])} {...(onClose ? { onClose } : {})}>
         <HeaderAction data-ask-back="" onClick={backToAsk}>
           {t(canEdit ? 'ask.back' : 'ask.log')}
         </HeaderAction>
       </AskHeader>
-      <div data-ask-view={view} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-sheet">
+      <div
+        data-ask-view={view}
+        className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', onClose && 'rounded-b-sheet')}
+      >
         {view === 'comments' && <CommentsPanel />}
         {view === 'activity' && <AskActivity />}
         {view === 'memory' && <MemoryPanel />}

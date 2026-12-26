@@ -204,7 +204,6 @@ export const actions: Catalog['actions'] = {
   findAdaptClose: 'Manter como está',
   findAdaptLabel: 'Adaptar {ref}',
   findAdaptPlaceholder: 'Como adaptar (vazio: aos tokens deste frame)',
-  findAdaptSent: 'Enviado ao Perguntar: o plano volta por lá',
   findAdaptFailed: 'Não foi possível enviar ao chat',
   matchCase: 'Diferenciar maiúsculas',
   previousMatch: 'Resultado anterior',

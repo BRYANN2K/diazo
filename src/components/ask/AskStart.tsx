@@ -71,7 +71,9 @@ function Suggestions({ canvasId, onAsk }: { canvasId: string; onAsk: (text: stri
     return (onPage.find((f) => f.id === selectedId) ?? onPage[0])?.name
   }, [frames, firstPage, pageId, selectedId])
   const chip =
-    'h-6.5 max-w-full min-w-0 rounded-row bg-fill-2 px-2.25 text-body text-ink-2 transition-colors duration-fast hover:bg-fill-3 hover:text-ink hover:duration-instant'
+    'h-6.5 max-w-full min-w-0 in-data-left-column:h-auto in-data-left-column:min-h-6.5 in-data-left-column:py-1 in-data-left-column:text-left rounded-row bg-fill-2 px-2.25 text-body text-ink-2 transition-colors duration-fast hover:bg-fill-3 hover:text-ink hover:duration-instant'
+  /* the column has no room for the longest on one line */
+  const words = 'min-w-0 truncate in-data-left-column:break-words in-data-left-column:whitespace-normal'
   return (
     <div className="flex flex-wrap gap-1.5 pt-1">
       {name !== undefined && (
@@ -81,14 +83,14 @@ function Suggestions({ canvasId, onAsk }: { canvasId: string; onAsk: (text: stri
           className={chip}
           onClick={() => onAsk(t('ask.suggestReviewPrompt', { name }))}
         >
-          <span className="min-w-0 truncate">{t('ask.suggestReview', { name })}</span>
+          <span className={words}>{t('ask.suggestReview', { name })}</span>
         </Pressable>
       )}
       <Pressable layout="inline" focus="ring" className={chip} onClick={() => onAsk(t('ask.suggestPricingPrompt'))}>
-        <span className="min-w-0 truncate">{t('ask.suggestPricing')}</span>
+        <span className={words}>{t('ask.suggestPricing')}</span>
       </Pressable>
       <Pressable layout="inline" focus="ring" className={chip} onClick={() => onAsk(t('ask.suggestLandingPrompt'))}>
-        <span className="min-w-0 truncate">{t('ask.suggestLanding')}</span>
+        <span className={words}>{t('ask.suggestLanding')}</span>
       </Pressable>
       {skill && (
         /* a skill is a start, not an ask: it waits in the field for the rest */
@@ -102,7 +104,7 @@ function Suggestions({ canvasId, onAsk }: { canvasId: string; onAsk: (text: stri
             s.requestComposerFocus()
           }}
         >
-          <span className="min-w-0 truncate">{t('ask.suggestSkill', { name: skill })}</span>
+          <span className={words}>{t('ask.suggestSkill', { name: skill })}</span>
         </Pressable>
       )}
     </div>
@@ -119,10 +121,12 @@ function LocalProject({ canvasId }: { canvasId: string }) {
   }, [canvasId])
   if (!status?.link) return null
   return (
-    <p className="m-0 flex min-w-0 items-center gap-1.5 pt-1 text-meta text-ink-3">
+    <p className="m-0 flex min-w-0 items-center gap-1.5 pt-1 text-meta text-ink-3 in-data-left-column:flex-wrap in-data-left-column:gap-y-0">
       <FolderIcon className="size-3.5 flex-none" />
       <span className="flex-none text-ink-2">{status.link.name}</span>
-      <span className="min-w-0 truncate">{t(status.online ? 'ask.projectRead' : 'ask.projectClosed')}</span>
+      <span className="min-w-0 truncate in-data-left-column:whitespace-normal">
+        {t(status.online ? 'ask.projectRead' : 'ask.projectClosed')}
+      </span>
     </p>
   )
 }
@@ -169,7 +173,9 @@ function RecentThread({ thread, runs }: { thread: AskThread; runs: readonly Run[
       className="flex h-8 items-center gap-3 rounded-control px-2 text-body hover:bg-fill-2 focus-visible:bg-fill-2"
       onClick={() => showAskThread(thread.id)}
     >
-      <span className="min-w-0 flex-1 truncate text-ink">{thread.title}</span>
+      <span title={thread.title} className="min-w-0 flex-1 truncate text-ink">
+        {thread.title}
+      </span>
       {open ? (
         <AskState state={open.state} run={open} plan={plan} className="flex-none" />
       ) : (

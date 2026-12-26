@@ -2,14 +2,18 @@ import type { CSSProperties, ReactNode } from 'react'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { useT } from '../../lib/i18n'
 import { usePaper } from '../../lib/paper'
+import { shownTab } from '../../lib/leftTabs'
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { COLUMN_MIN } from '../../lib/panelWidths'
+import { AskPanel } from '../ask/AskPanel'
 import { LayersPanel } from '../LayersPanel'
 import { Button } from '../ui/button'
 import { PanelLeftIcon } from '../ui/icons'
+import { Panel } from '../ui/panel'
 import { Tooltip } from '../ui/tooltip'
 import { CanvasName, MarkMenu, PagePicker, Reconnecting, RoleBadge } from './CanvasTitle'
+import { ColumnTabs } from './ColumnTabs'
 import { ShortcutLabel } from './EditorBar'
 
 interface HeadProps {
@@ -25,34 +29,48 @@ interface HeadProps {
  * stays where it is, over the canvas, and its button opens the column again.
  */
 export function LeftColumn({
+  canvasId,
   place,
   docked,
   hidden,
   onAddFrame,
   onResize,
+  onConnect,
   ...head
 }: HeadProps & {
+  canvasId: string
   place: EditorShell['column']
   docked: boolean
   /** ⌘. has hidden the chrome: display:none, so what the column holds is kept */
   hidden: boolean
   onAddFrame: () => void
   onResize: (width: number) => void
+  /** opens Connect AI (an editor's only) */
+  onConnect?: () => void
 }) {
   const t = useT()
   const open = useStore((s) => s.columnOpen)
+  const tab = useStore((s) => shownTab(s.leftTab, head.guest))
   const { left, top, bottom, width, max } = place
   return (
     <div data-left-column={open ? 'open' : 'closed'} className={cn(hidden && 'hidden')}>
       <ColumnHead {...head} open={open} style={{ left, top, maxWidth: width, ...(open && { width }) }} />
       {open && (
-        <LayersPanel
-          guest={head.guest}
-          onAddFrame={onAddFrame}
+        /* it does not move in: the head over it stays at its place */
+        <Panel
           surface={docked ? 'docked' : 'floating'}
-          style={{ left, top, bottom, paddingTop: HEAD_H }}
           resize={{ label: t('canvas.resizeLayers'), edge: 'right', width, min: COLUMN_MIN, max, onResize }}
-        />
+          data-layers-panel=""
+          className={cn(docked && 'border-r')}
+          style={{ left, top, bottom, paddingTop: HEAD_H }}
+        >
+          <ColumnTabs
+            guest={head.guest}
+            tab={tab}
+            ask={<AskPanel canvasId={canvasId} {...(onConnect ? { onConnect } : {})} />}
+            layers={<LayersPanel guest={head.guest} shown={tab === 'layers'} onAddFrame={onAddFrame} />}
+          />
+        </Panel>
       )}
     </div>
   )
@@ -75,6 +93,7 @@ function ColumnHead({
   const paper = usePaper()
   const setColumnOpen = useStore((s) => s.setColumnOpen)
   const over = !open && paper.background
+  const toggle = t(guest ? 'editor.columnToggleGuest' : 'editor.columnToggle')
   return (
     <div
       data-canvas-head=""
@@ -107,12 +126,12 @@ function ColumnHead({
         )
       )}
       <Ground className={cn('flex-none', open && 'ml-auto')}>
-        <Tooltip label={<ShortcutLabel label={t('editor.columnToggle')} keys="L" />} side="bottom">
+        <Tooltip label={<ShortcutLabel label={toggle} keys="L" />} side="bottom">
           <Button
             variant="bare"
             size="icon"
             data-column-toggle=""
-            aria-label={t('editor.columnToggle')}
+            aria-label={toggle}
             aria-expanded={open}
             className="press"
             onClick={() => setColumnOpen(!open)}

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { canEditOpenCanvas, roleOf, toolAllowed, useStore, type AskView } from '../../lib/store'
 import { useOpenThreadCount } from '../../lib/comments'
 import { TOOLS, type Tool } from '../../lib/tools'
-import { ACTIONS } from '../../lib/actions/registry'
+import { ACTIONS, actionLabel } from '../../lib/actions/registry'
+import { phoneLayout } from '../../hooks/use-mobile'
 import { useDictation } from '../../hooks/useDictation'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
@@ -109,16 +110,21 @@ export interface EditorBarMenu {
 export function EditorBar({
   canvasId,
   guest,
-  askOpen,
-  onToggleAsk,
+  composerOpen,
+  askPressed,
+  onAsk,
   onDictate,
   menu,
   className,
 }: {
   canvasId: string
   guest: boolean
-  askOpen: boolean
-  onToggleAsk: () => void
+  /** what holds the field of Ask is open: the left column, or a phone's sheet */
+  composerOpen: boolean
+  /** whether Ask is open, where its button also closes it (a phone) */
+  askPressed?: boolean
+  /** Ask, or the comments of a person who cannot edit */
+  onAsk: () => void
   /** Talk heard something: the page opens Ask and writes it into the composer */
   onDictate: (text: string, start: boolean) => void
   menu: EditorBarMenu
@@ -138,10 +144,16 @@ export function EditorBar({
   return (
     <Toolbar aria-label={t('stage.canvasTools')} data-editor-bar="" className={cn(barSurface, className)}>
       {!guest && canEdit && (
-        <AskButtons canvasId={canvasId} askOpen={askOpen} onToggleAsk={onToggleAsk} onDictate={onDictate} />
+        <AskButtons
+          canvasId={canvasId}
+          composerOpen={composerOpen}
+          askPressed={askPressed}
+          onAsk={onAsk}
+          onDictate={onDictate}
+        />
       )}
       {!guest && !canEdit && (
-        <Button aria-pressed={askOpen} className={cn(askPill, 'max-sm:w-auto max-sm:px-3')} onClick={onToggleAsk}>
+        <Button aria-pressed={askPressed} className={cn(askPill, 'max-sm:w-auto max-sm:px-3')} onClick={onAsk}>
           <CommentIcon />
           {t('panels.activityComments')}
         </Button>
@@ -175,16 +187,18 @@ export function EditorBar({
   )
 }
 
-/** Talk (dictation, where the browser can) and Ask (the composer sheet). */
+/** Talk (dictation, where the browser can) and Ask. */
 function AskButtons({
   canvasId,
-  askOpen,
-  onToggleAsk,
+  composerOpen,
+  askPressed,
+  onAsk,
   onDictate,
 }: {
   canvasId: string
-  askOpen: boolean
-  onToggleAsk: () => void
+  composerOpen: boolean
+  askPressed: boolean | undefined
+  onAsk: () => void
   onDictate: (text: string, start: boolean) => void
 }) {
   const t = useT()
@@ -200,10 +214,11 @@ function AskButtons({
   )
   const dictation = useDictation({ onTranscript })
   const { listening, stop } = dictation
-  /* a closed composer must not keep the microphone */
+  /* a closed composer must not keep the microphone. Behind another tab of the
+     column it is still there, and so is what one says */
   useEffect(() => {
-    if (!askOpen && listening && !fresh.current) stop()
-  }, [askOpen, listening, stop])
+    if (!composerOpen && listening && !fresh.current) stop()
+  }, [composerOpen, listening, stop])
   const reported = useRef<string | null>(null)
   useEffect(() => {
     if (!dictation.error || reported.current === dictation.error) return
@@ -235,10 +250,10 @@ function AskButtons({
         <Button
           data-ask=""
           data-canvas={canvasId}
-          aria-pressed={askOpen}
-          aria-expanded={askOpen}
+          aria-pressed={askPressed}
+          aria-expanded={askPressed}
           className={askPill}
-          onClick={onToggleAsk}
+          onClick={onAsk}
         >
           <SparkIcon />
           <span className="max-sm:sr-only">{t('editor.ask')}</span>
@@ -405,7 +420,7 @@ function MoreMenu({
         />
         <DropdownMenuSeparator />
         <MoreCaption>{t('editor.moreCanvas')}</MoreCaption>
-        {row('layers-panel', 'canvas.layers', <LayersIcon />)}
+        {row('layers-panel', phoneLayout() ? 'canvas.layers' : actionLabel(action('layers-panel')), <LayersIcon />)}
         {menu.onPresent && <MoreRow icon={<PlayIcon />} label={t('actions.present')} onSelect={menu.onPresent} />}
         {!guest && canEdit && row('import', 'actions.import', <AddFileIcon />)}
         {!guest && row('export', 'actions.export', <ImagesIcon />)}

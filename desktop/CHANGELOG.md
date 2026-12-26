@@ -5,6 +5,7 @@
 ### Features
 
 * **desktop:** ask the installed Claude Code which models it has, so the menu shows each one by name and version and a new one as soon as Claude Code knows it
+* **desktop:** in the View menu, the column at the left is "Ask, layers, assets", and Ask opens its tab there
 
 ### Bug Fixes
 

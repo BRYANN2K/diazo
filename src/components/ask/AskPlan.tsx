@@ -207,7 +207,9 @@ function PlanScreen({
           <PlanCard index={index} name={screen.name} run={run} screenOf={screenOf} />
         ) : (
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-ink">{screen.name}</span>
+            <span className="min-w-0 truncate text-ink in-data-left-column:break-words in-data-left-column:whitespace-normal">
+              {screen.name}
+            </span>
             <span className="ml-auto flex-none text-caption text-ink-3 tabular-nums">
               {screen.width} × {screen.height}
             </span>
@@ -215,7 +217,9 @@ function PlanScreen({
         )}
         {!launched && (
           <>
-            <p className="m-0 line-clamp-2 break-words text-ink-2">{screen.outline}</p>
+            <p className="m-0 line-clamp-2 break-words text-ink-2 in-data-left-column:line-clamp-none">
+              {screen.outline}
+            </p>
             {screen.reuse && screen.reuse.length > 0 && (
               <p className="m-0 truncate text-meta text-ink-3" title={screen.reuse.join(', ')}>
                 {t('ask.planReuse', { items: screen.reuse.join(', ') })}

@@ -539,14 +539,17 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `askContextHttp.test.ts`, `askContextMigration.test.ts`, `askDesignHttp.test.ts`,
   `askDesignStagesHttp.test.ts`, `chatActions.test.ts`; `tests/stubModel.ts` plays the model over
   HTTP, as a person's own provider or as the server's tier.
-- Ask on the client (`src/components/ask/`, on the sheet of `src/components/editor/AskSheet.tsx`):
+- Ask on the client (`src/components/ask/`, a tab of the left column, `ColumnTabs.tsx`, or a phone's sheet).
+  `src/lib/askOpen.ts` is the one truth for "Ask is in view" and the one way to open it; what the tab
+  does with the keys is `keepAskKeys` in `ColumnTabs.tsx`.
   `src/lib/askThreads.ts` cuts the chat log into threads, `askRun.ts` a run's events into steps, words
   and time, `askMenu.ts` finds the `@` or the `/` being typed and `askText.ts` reads the agent's words
   (never as HTML); all four are pure. `askField.ts` holds what the next ask carries and sends it.
   `use-stick-to-end.ts` follows the end of a thread, `use-keep-focus.ts` gives the keyboard back to the
   field when the control it was on goes away. Tests: one file for each of these in `tests/`,
   `askField.test.tsx`, `askPanel.test.tsx`, and `askPanelBrowser.test.ts` on the real server and a stub
-  model (the keyboard alone, two people, a guest).
+  model (the keyboard alone, two people, a guest), `askTabBrowser.test.ts` (the tab, each way to it, the
+  keys, what it keeps) and `askTabRolesBrowser.test.ts` (who has it).
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
@@ -559,7 +562,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
   key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Client:
   `src/lib/runList.ts` (one list per canvas), `runsView.ts` (the filters, the scroll and the open run,
-  kept while Ask is closed), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
+  kept while Ask is not in view), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
   `runWords.ts` (what a row and a run's page both say). Rows have a fixed height and use
   `content-visibility`, so a thousand scroll without a virtual list. Tests: `runList.test.ts` and
   `runListHttp.test.ts` (the server's), `runListView.test.ts`, `runLines.test.ts`,

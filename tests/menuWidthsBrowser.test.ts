@@ -27,7 +27,8 @@ const MENUS = [
     grows: ['Linux x86_64'],
     submenus: 300,
   },
-  { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: [], submenus: 260 },
+  /* "Perguntar, camadas, recursos" and its key take a little more */
+  { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: ['pt-BR'], submenus: 260 },
   {
     name: 'zoom',
     trigger: '[data-zoom-controls] [aria-haspopup="menu"]',
@@ -100,7 +101,7 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
 
     for (const { name, trigger, width, grows, submenus } of MENUS) {
       await page.locator(trigger).click()
-      const tall = await read(name, MENU, width, grows.includes(platform) ? GROWS_TO : width)
+      const tall = await read(name, MENU, width, grows.includes(platform) || grows.includes(locale) ? GROWS_TO : width)
       expect(tall, `${name}, the rows on two lines`).toEqual(name === 'zoom' ? (LONG[locale] ?? []) : [])
       const rows = await page.$$(`${MENU} [data-slot="dropdown-menu-sub-trigger"]`)
       expect(rows.length > 0, `${name} has submenus`).toBe(submenus !== undefined)

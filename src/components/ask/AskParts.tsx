@@ -8,23 +8,44 @@ import { ChevronDownIcon, XIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 
-/** The head of every view of Ask: its name, what it is about (the canvas,
- *  unless the view says otherwise), then what the view offers and the chevron
- *  that puts the panel away. Without room for all of it, what the view is about
- *  goes first. */
+/** The head of every view of Ask. In a phone's sheet: its name, what it is about
+ *  (the canvas, unless the view says otherwise), then what the view offers and
+ *  the chevron that puts the panel away. Without room for all of it, what the
+ *  view is about goes first. In the column, whose tab already says Ask, it is one
+ *  line: what the view offers, after the name of a view that is not the
+ *  conversation. */
 export function AskHeader({
   title,
   about,
   onClose,
   children,
 }: {
-  title: string
+  /** the conversation has none in the column */
+  title?: string
   about?: ReactNode
-  onClose: () => void
+  /** a sheet's only: in the column, Ask closes with the column */
+  onClose?: () => void
   children?: ReactNode
 }) {
   const t = useT()
   const canvas = useStore((s) => s.canvas?.name)
+  if (!onClose)
+    return (
+      <header
+        data-ask-line=""
+        className="@container/head mb-1 flex min-h-7 flex-none items-center justify-between gap-1 px-2.5"
+      >
+        {title && (
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 pl-2">
+            <h2 data-ask-heading="" className="m-0 flex-none text-body font-medium text-ink">
+              {title}
+            </h2>
+            {about && <span className="min-w-0 truncate text-ink-3">{about}</span>}
+          </span>
+        )}
+        {children}
+      </header>
+    )
   return (
     <header className="@container/head flex flex-none items-center gap-2.5 border-b border-line-soft px-4.5 py-3.5">
       <h2

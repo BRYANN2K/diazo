@@ -130,6 +130,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     frameId = seeded.frameId
     await page.goto(`${origin}/c/${canvasId}`)
     await page.waitForSelector('[data-layers-panel] [role="tab"]')
+    await switchTab('Layers')
   }, 60_000)
 
   afterAll(async () => {

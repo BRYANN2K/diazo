@@ -64,7 +64,7 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
       </ListSection>
       <ListItem>
         {/* the total rolls its changed digits (NumberRoll) as runs land, on the
-            editor chrome's 13px like every row of the Ask sheet */}
+            editor chrome's 13px like every row of Ask */}
         <ListTitle>
           <span className="sr-only">{t('usage.totalCost', { cost: formatCost(total.costUsd) })}</span>
           <NumberRoll value={formatCost(total.costUsd)} aria-hidden />
@@ -127,7 +127,7 @@ function RunRow({ run, onOpen }: { run: AgentRunRecord; onOpen: () => void }) {
         {run.kind === 'chat' && ` · ${t('usage.kindChat')}`}
       </ListTitle>
       <ListSummary>{run.label}</ListSummary>
-      <ListMeta>
+      <ListMeta className="in-data-left-column:whitespace-normal">
         {[
           formatCost(run.costUsd),
           t('usage.tokensInOut', {

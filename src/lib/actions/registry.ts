@@ -4,8 +4,9 @@
    the registry what only it holds (its modals and panels) as the host. */
 
 import type { PlainMessageKey } from '../i18n'
+import { phoneLayout } from '../../hooks/use-mobile'
 import { layersOpen, toggleLayers } from '../layersOpen'
-import { useStore } from '../store'
+import { canCommentOpenCanvas, useStore } from '../store'
 import { currentPageCanvas } from '../pages'
 import { readingOrder } from '../../../shared/frameOrder'
 import { redo, undo } from '../history'
@@ -122,6 +123,8 @@ export const MENUS: { id: Exclude<MenuId, 'general'>; label: PlainMessageKey }[]
 export interface CanvasAction {
   id: string
   label: PlainMessageKey
+  /** what this window calls it, where that is not one name for all */
+  labelHere?: () => PlainMessageKey
   menu: MenuId
   /** rows sharing a section number sit between the same separators */
   section: number
@@ -143,7 +146,6 @@ const store = () => useStore.getState()
 const h = () => host
 const hasSelection = () => store().selectedIds.length > 0 || !!store().selectedElement
 const picked = () => !!pickedLayers()
-const editing = () => canEdit()
 const pasteable = () => hasFrameClip() || hasElementClip()
 
 /* the frames a PDF export takes: the selection, else the whole page, in reading order */
@@ -183,6 +185,9 @@ function duplicate(): boolean {
 const mod = (key: string, extra: Partial<Chord> = {}): Chord => ({ key, mod: true, ...extra })
 const code = (c: string, extra: Partial<Chord> = {}): Chord => ({ code: c, ...extra })
 
+/** The name of a command in the menus of the page. */
+export const actionLabel = (action: CanvasAction): PlainMessageKey => action.labelHere?.() ?? action.label
+
 export const ACTIONS: readonly CanvasAction[] = [
   /* ---- the way out, the palette's own line and the agent ---- */
   {
@@ -207,7 +212,7 @@ export const ACTIONS: readonly CanvasAction[] = [
     menu: 'general',
     section: 0,
     keys: [mod('/', { global: true }), { key: '/' }],
-    enabled: () => !h()?.guest && editing(),
+    enabled: () => !h()?.guest && !!store().canvas && canCommentOpenCanvas(store()),
     run: () => h()?.openAgent(),
   },
 
@@ -484,7 +489,9 @@ export const ACTIONS: readonly CanvasAction[] = [
   },
   {
     id: 'layers-panel',
-    label: 'actions.layersPanel',
+    label: 'editor.columnToggle',
+    labelHere: () =>
+      phoneLayout() ? 'actions.layersPanel' : h()?.guest ? 'editor.columnToggleGuest' : 'editor.columnToggle',
     menu: 'view',
     section: 1,
     keys: [{ key: 'l' }],

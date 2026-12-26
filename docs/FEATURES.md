@@ -30,15 +30,15 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
-- **Editor shell** — one column at the left has two tabs, Layers (the pages, then the layers) and Assets
-  (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
+- **Editor shell** — one column at the left has three tabs, Ask, Layers (the pages, then the layers) and
+  Assets (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
   that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top
   right has presence, Play and Share, and one 44px bar at the bottom centre: Talk and Ask, Select, Hand,
   Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
   tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
   info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
-  into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
+  into Ask, a tab of the left column. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the Inspector follows the selection. Both lie on the
   window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
@@ -139,8 +139,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   20 canvases; the workspace's design libraries come along without being picked. On a design
   library `find_references` answers from its index (families, with `item_id`), and a plan may name
   the item, which is checked and shown with its own image.
-- **Ask** — one conversation with the agent and one field, on a sheet above the bar (on a phone, a
-  sheet from the bottom). The canvas stays live behind it: what you select attaches itself to the
+- **Ask** — one conversation with the agent and one field, in the left column (on a phone, a
+  sheet from the bottom). It never covers the canvas: what you select attaches itself to the
   next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
   images, compare models, connect AI), and images come by the paperclip, a paste or a drop. Everyone
   on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
@@ -279,7 +279,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   scroll. A run opens in the list's place: its model, time, tokens, cost (editors only) and effort,
   a timeline in plain words that leads to each frame, the question to answer or the frames to keep or
   revert, and Stop, Cancel, Retry or Open. See [runs.md, Runs in Ask](runs.md#runs-in-ask).
-- **Run cards** — the same runs above the bar while Ask is closed, one card each: queued, working with
+- **Run cards** — the same runs above the bar while Ask is not in view, one card each: queued, working with
   its step and its time, a question, a plan, frames to review, done, failed and why, stopped and by
   whom, with the one action that fits. What waits on a person comes first; two show, then "n more",
   which opens Runs. A finished one leaves after 8 seconds, a failed one stays until it is retried or

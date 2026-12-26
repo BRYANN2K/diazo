@@ -111,8 +111,10 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     await onField(page)
     await shot(page, 'keyboard-4-kept')
 
+    /* and Esc gives the canvas the keyboard, the conversation still in view */
     await keyboard.press('Escape')
-    await page.waitForSelector('[data-ask-sheet]', { hidden: true })
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    expect(await page.$eval('[data-ask-thread]', (el) => el.checkVisibility())).toBe(true)
     expect((await board.frame(checkout.id))?.html).toContain('Warm checkout')
   })
 
@@ -336,7 +338,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     expect(await page.$('[data-ask-latest]')).toBeNull()
 
     /* a small step up is enough to be left where they are */
-    await page.mouse.move(700, 500)
+    await page.mouse.move(150, 500)
     await page.mouse.wheel({ deltaY: -20 })
     expect((await rest()).under).toBe(20)
     await say()

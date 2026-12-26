@@ -58,9 +58,8 @@ import { LibraryPanel } from './library/LibraryPanel'
 import { useHasLibraries } from '../lib/findLibrary'
 import { FrameContextMenu } from './FrameContextMenu'
 import { FrameStatusMark } from './FrameApproval'
-import { ColumnTabs } from './editor/ColumnTabs'
 import { ShortcutLabel } from './editor/EditorBar'
-import { Panel, PanelBody, PanelClose, PanelHeader, type PanelResize, type PanelSurface } from './ui/panel'
+import { Panel, PanelBody, PanelClose, PanelHeader } from './ui/panel'
 import { TokensSection } from './TokensPanel'
 import { Button } from './ui/button'
 import {
@@ -263,40 +262,37 @@ function withSelection(
   return next
 }
 
-/** What the left column of a computer and the Layers sheet of a phone hold: every
- *  frame on the page, opening into the element tree of its HTML, with the pages
- *  and the assets. Selection runs both ways — a row selects the element in the
- *  frame, a click in the frame highlights its row. In the column they are in two
- *  tabs; in the sheet, behind the menu of its head, with the pages at the foot. */
+/** The Layers of a computer's left column, and of a phone's sheet: every frame on
+ *  the page, opening into the element tree of its HTML, with the pages. Selection
+ *  runs both ways — a row selects the element in the frame, a click in the frame
+ *  highlights its row. In the column this is one tab; in the sheet, the assets
+ *  are behind the menu of its head, and the pages at the foot. */
 export function LayersPanel({
   guest = false,
+  shown = true,
   onAddFrame,
-  surface = 'floating',
+  inSheet = false,
   onClose,
-  resize,
-  style,
 }: {
   /** somebody with a link and no account, who has no library */
   guest?: boolean
+  /** in the column, whether its tab is the open one: it is kept behind the others */
+  shown?: boolean
   onAddFrame: () => void
-  /** the panel's place in the window, and the room of the head over it */
-  style?: CSSProperties
-  /* 'inline' when the panel is filling a mobile Sheet rather than floating */
-  surface?: PanelSurface
-  /** inline only: the sheet's close, in the collapse control's place */
+  /** a phone's sheet, which it fills, with its own head */
+  inSheet?: boolean
+  /** the sheet's close */
   onClose?: () => void
-  resize?: PanelResize
 }) {
   /* a row's pointerleave never fires if the panel goes away under it */
   useEffect(() => () => useStore.getState().setHoveredLayer(null), [])
-  const inSheet = surface === 'inline'
   /* the tab of the column, or the part of Assets, is the face of the sheet: a
-     window that gets narrow keeps its place. The last library gone, the sheet is
-     on the tree again */
+     window that gets narrow keeps its place. Ask is not in it, and the last
+     library may go: the sheet is on the tree then */
   const hasLibraries = useHasLibraries(guest)
-  const view = useStore((s): View => (s.leftTab === 'layers' ? 'layers' : s.assetsPart))
-  const tab: View = inSheet && view === 'library' && !hasLibraries ? 'layers' : view
-  const treeShown = tab === 'layers'
+  const view = useStore((s): View => (s.leftTab === 'assets' ? s.assetsPart : 'layers'))
+  const tab: View = view === 'library' && !hasLibraries ? 'layers' : view
+  const treeShown = inSheet ? tab === 'layers' : shown
   /* view and comment links browse the tree; nothing in it moves or changes */
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
   const pageCanvas = usePageCanvas()
@@ -400,7 +396,7 @@ export function LayersPanel({
   }
   function show(next: View) {
     const s = useStore.getState()
-    s.setLeftTab(next === 'layers' ? 'layers' : 'assets')
+    s.setLeftTab(next === 'layers' ? 'layers' : 'assets', { guest })
     if (next === 'layers') return
     closeSearch()
     s.setAssetsPart(next)
@@ -713,68 +709,49 @@ export function LayersPanel({
 
   if (!inSheet)
     return (
-      /* it does not move in: the head over it stays at its place */
-      <Panel
-        surface={surface}
-        resize={resize}
-        data-layers-panel=""
-        className={cn(surface === 'docked' && 'border-r')}
-        style={style}
-      >
-        <ColumnTabs
-          guest={guest}
-          layers={
-            <>
-              <PagesPanel shown={treeShown} />
-              <section className="mt-3 flex min-h-0 flex-1 flex-col" onKeyDown={onSearchKey}>
-                <div className={cn('flex h-7 flex-none items-center pr-2 pl-4.5', sectionHeading)}>
-                  <span className="mr-auto">{t('panels.layersTitle')}</span>
-                  {!readOnly && (
-                    <Tooltip label={t('panels.layersNewFrame')} side="bottom">
-                      <Button
-                        variant="bare"
-                        size="icon-sm"
-                        aria-label={t('panels.layersNewFrame')}
-                        onClick={onAddFrame}
-                      >
-                        <FrameIcon className="size-3.5" />
-                      </Button>
-                    </Tooltip>
-                  )}
-                  <Tooltip
-                    label={<ShortcutLabel label={t('panels.layersCollapseAll')} keys={COLLAPSE_KEYS} />}
-                    side="bottom"
-                    align="end"
-                  >
-                    <Button
-                      variant="bare"
-                      size="icon-sm"
-                      aria-label={t('panels.layersCollapseAll')}
-                      onClick={() => setExpanded(new Set())}
-                    >
-                      <CollapseAllIcon className="size-3.5" />
-                    </Button>
-                  </Tooltip>
-                </div>
-                <SearchField
-                  ref={searchField}
-                  className="mx-2.5 mb-1.5 flex-none"
-                  aria-label={t('panels.layersSearch')}
-                  placeholder={t('panels.layersSearch')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={searchKeys}
-                />
-                {tree}
-              </section>
-            </>
-          }
-        />
-      </Panel>
+      <>
+        <PagesPanel shown={treeShown} />
+        <section className="mt-3 flex min-h-0 flex-1 flex-col" onKeyDown={onSearchKey}>
+          <div className={cn('flex h-7 flex-none items-center pr-2 pl-4.5', sectionHeading)}>
+            <span className="mr-auto">{t('panels.layersTitle')}</span>
+            {!readOnly && (
+              <Tooltip label={t('panels.layersNewFrame')} side="bottom">
+                <Button variant="bare" size="icon-sm" aria-label={t('panels.layersNewFrame')} onClick={onAddFrame}>
+                  <FrameIcon className="size-3.5" />
+                </Button>
+              </Tooltip>
+            )}
+            <Tooltip
+              label={<ShortcutLabel label={t('panels.layersCollapseAll')} keys={COLLAPSE_KEYS} />}
+              side="bottom"
+              align="end"
+            >
+              <Button
+                variant="bare"
+                size="icon-sm"
+                aria-label={t('panels.layersCollapseAll')}
+                onClick={() => setExpanded(new Set())}
+              >
+                <CollapseAllIcon className="size-3.5" />
+              </Button>
+            </Tooltip>
+          </div>
+          <SearchField
+            ref={searchField}
+            className="mx-2.5 mb-1.5 flex-none"
+            aria-label={t('panels.layersSearch')}
+            placeholder={t('panels.layersSearch')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={searchKeys}
+          />
+          {tree}
+        </section>
+      </>
     )
 
   return (
-    <Panel surface={surface} data-layers-panel="" style={style} onKeyDown={onSearchKey}>
+    <Panel surface="inline" data-layers-panel="" onKeyDown={onSearchKey}>
       <SheetHead
         view={tab}
         hasLibraries={!!hasLibraries}

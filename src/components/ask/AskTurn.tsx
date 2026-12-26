@@ -178,10 +178,10 @@ function Turn({
     <div data-ask-turn="agent" className="flex gap-3">
       <AgentTile name={name} working={working} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 in-data-left-column:flex-wrap in-data-left-column:gap-y-1">
           <span
             title={at === undefined ? undefined : new Date(at).toLocaleString()}
-            className="max-w-[50%] flex-none truncate text-body font-medium text-ink"
+            className="max-w-[50%] flex-none truncate in-data-left-column:max-w-full text-body font-medium text-ink"
           >
             {name}
           </span>

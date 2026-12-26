@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
+import { cn } from '@/lib/utils'
 import { useT } from '../../lib/i18n'
 import { closeRun, openRun, useRunsPlace } from '../../lib/runsView'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
@@ -12,7 +13,7 @@ import { AskHeader, HeaderAction } from './AskParts'
  * stays behind it, so going back (the word in the head, or Esc) finds the
  * filter, the scroll and the keyboard where they were.
  */
-export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClose: () => void; onAsk: () => void }) {
+export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClose?: () => void; onAsk: () => void }) {
   const t = useT()
   const { runId } = useRunsPlace(canvasId)
   const canEdit = useStore(canEditOpenCanvas)
@@ -62,7 +63,7 @@ export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClos
               ),
             }
           : {})}
-        onClose={onClose}
+        {...(onClose ? { onClose } : {})}
       >
         {runId ? (
           <HeaderAction key="list" ref={backRef} data-run-back="" onClick={back}>
@@ -76,7 +77,7 @@ export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClos
       </AskHeader>
       <div
         data-ask-view="runs"
-        className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-sheet"
+        className={cn('@container relative flex min-h-0 flex-1 flex-col overflow-hidden', onClose && 'rounded-b-sheet')}
       >
         <RunsList ref={listRef} canvasId={canvasId} away={!!runId} onOpen={open} />
         {runId && <RunDetail key={runId} canvasId={canvasId} runId={runId} />}

@@ -64,8 +64,8 @@ pub fn submenu(app: &AppHandle) -> tauri::Result<Submenu<ShellRuntime>> {
     let menu = ViewMenu {
         rulers: check(app, "rulers", "Rulers", None)?,
         ui: check(app, "ui", "Show/Hide UI", Some("Cmd+."))?,
-        layers: check(app, "layers", "Layers Panel", None)?,
-        agents: check(app, "agents", "Agents Panel", None)?,
+        layers: check(app, "layers", "Ask, layers, assets", None)?,
+        agents: check(app, "agents", "Ask", None)?,
         zoom: vec![
             item(app, "zoom-in", "Zoom In", Some("Cmd+="))?,
             item(app, "zoom-out", "Zoom Out", Some("Cmd+-"))?,

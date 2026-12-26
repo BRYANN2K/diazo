@@ -237,8 +237,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         </Disclosure>
       )}
       {!resolved && canComment && (
-        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px]">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-left-column:flex-wrap in-data-left-column:pl-1.5 in-data-left-column:justify-end">
+          <div className="relative min-w-0 flex-1 in-data-left-column:basis-full">
             <Input
               ref={fieldRef}
               inputSize="sm"

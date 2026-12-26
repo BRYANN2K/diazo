@@ -11,9 +11,11 @@
       import { CanvasPage } from '/src/pages/CanvasPage.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import { framePreviews } from '/src/lib/framePreviews.ts'
+      import { useInsertedBox } from '/src/lib/insertedBox.ts'
       import { CAMERA_SETTLE_MS } from '/src/lib/layoutZoom.ts'
       import { useStore } from '/src/lib/store.ts'
       import { thumbLoaderStats } from '/src/lib/thumbLoader.ts'
+      import { runViewCommand } from '/src/lib/viewMenu.ts'
       import '/src/styles.css'
 
       /* one turn of the page's task queue: React commits a render a fired
@@ -42,6 +44,10 @@
         /* what else the room would have sent (presences, runs, cards, comments, reviews),
            a tool, a camera */
         set: (state) => useStore.setState(state),
+        /* a block that the search just added to a frame, with its box beside it */
+        inserted: (item) => useInsertedBox.getState().open(item),
+        /* an item of the desktop app's View menu */
+        viewCommand: (command) => runViewCommand(command),
         /* Resolves once the stage has done everything the last camera move
            asked of it: the level of detail and every picture request wait
            out the camera's settle (CAMERA_SETTLE_MS) before they act, the

@@ -10,6 +10,7 @@
       import { createRoot } from 'react-dom/client'
       import { FrameView } from '/src/components/FrameView.tsx'
       import { FrameLabelLayer } from '/src/components/FrameLabelLayer.ts'
+      import { Panel } from '/src/components/ui/panel.tsx'
       import { LayersPanel } from '/src/components/LayersPanel.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import {
@@ -90,7 +91,11 @@
           React.createElement(
             'div',
             { style: { position: 'absolute', right: 0, top: 0, width: 290, height: 800 } },
-            React.createElement(LayersPanel, { onAddFrame: () => {} }),
+            React.createElement(
+              Panel,
+              { 'data-layers-panel': '', className: 'inset-0' },
+              React.createElement(LayersPanel, { onAddFrame: () => {} }),
+            ),
           ),
         )
       }

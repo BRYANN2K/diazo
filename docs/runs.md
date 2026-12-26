@@ -158,8 +158,8 @@ Beside the agent's name stands where the run is:
 
 ### Runs in Ask
 
-Runs (`src/components/ask/AskRuns.tsx`) is a view of the Ask sheet: every run of the canvas, whoever
-asked for it and whichever agent works it. The word Runs in the head of a conversation opens it, with
+Runs (`src/components/ask/AskRuns.tsx`) is a view of Ask: every run of the canvas, whoever
+asked for it and whichever agent works it. The word Runs over a conversation opens it, with
 a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
@@ -180,7 +180,7 @@ a yellow square when a run waits for an answer, or an ink dot when one only wait
 
 ### The cards above the bar
 
-While Ask is closed a run has a card above the bar, whoever asked for it and whichever agent works it
+While Ask is not in view a run has a card above the bar, whoever asked for it and whichever agent works it
 (`src/components/editor/RunCardStack.tsx`). Which runs have one, in what order and for how long is in
 `src/lib/runCards.ts`.
 

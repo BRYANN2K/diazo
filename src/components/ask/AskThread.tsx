@@ -41,7 +41,15 @@ export function AskThread({
 
   return (
     <div className="relative flex min-h-0 flex-auto flex-col">
-      <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        /* the arrows and the page keys read on, wherever it was pressed */
+        tabIndex={0}
+        role="region"
+        aria-label={t('ask.log')}
+        className="min-h-0 flex-auto overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+      >
         <div
           ref={contentRef}
           role="log"

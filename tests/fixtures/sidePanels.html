@@ -8,8 +8,10 @@
     <script type="module">
       import React from 'react'
       import { createRoot } from 'react-dom/client'
+      import { ColumnTabs } from '/src/components/editor/ColumnTabs.tsx'
       import { Inspector } from '/src/components/Inspector.tsx'
       import { LayersPanel } from '/src/components/LayersPanel.tsx'
+      import { Panel } from '/src/components/ui/panel.tsx'
       import { Sheet, SheetContent, SheetTitle } from '/src/components/ui/sheet.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import { useStore } from '/src/lib/store.ts'
@@ -39,7 +41,7 @@
               React.createElement(SheetTitle, { className: 'sr-only' }, frame ? 'Inspector' : 'Layers'),
               frame
                 ? React.createElement(Inspector, { key: frame.id, frame, surface: 'inline' })
-                : React.createElement(LayersPanel, { onAddFrame: () => {}, surface: 'inline' }),
+                : React.createElement(LayersPanel, { onAddFrame: () => {}, inSheet: true }),
             ),
           ),
         )
@@ -57,10 +59,20 @@
           React.createElement(
             'div',
             { style: { position: 'fixed', inset: 0 } },
-            React.createElement(LayersPanel, {
-              onAddFrame: () => {},
-              style: { left: 12, top: 12, bottom: 12, width: 292 },
-            }),
+            React.createElement(
+              Panel,
+              {
+                'data-layers-panel': '',
+                'data-left-column': '',
+                style: { left: 12, top: 12, bottom: 12, width: 292 },
+              },
+              React.createElement(ColumnTabs, {
+                guest: false,
+                tab: 'layers',
+                ask: null,
+                layers: React.createElement(LayersPanel, { onAddFrame: () => {} }),
+              }),
+            ),
             frame && React.createElement(Inspector, { key: frame.id, frame, style, className: 'w-[272px]' }),
           ),
         )

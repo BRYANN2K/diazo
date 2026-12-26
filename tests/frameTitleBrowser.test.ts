@@ -484,6 +484,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
         await open([frame('one', 500, { locked }), frame('two', 950)], {
           presences: room({ ...INES, activeFrameId: 'one' }),
           columnOpen: true,
+          leftTab: 'layers',
         })
         await entered(page, row)
         await page.mouse.move(...NOWHERE)
@@ -509,6 +510,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
         ...DRAWS,
         presences: room(agentOn('one')),
         columnOpen: true,
+        leftTab: 'layers',
       })
       await entered(page, row)
       await page.mouse.move(...NOWHERE)
@@ -526,7 +528,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     })
 
     it('has the clock alone for a frame changed since its approval', async () => {
-      await open([frame('one', 500, { approval: REOPENED })], { columnOpen: true })
+      await open([frame('one', 500, { approval: REOPENED })], { columnOpen: true, leftTab: 'layers' })
       await entered(page, row)
       const read = await page.$eval(`${row} [data-status]`, (el) => [
         el.textContent,

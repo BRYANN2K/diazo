@@ -107,7 +107,7 @@ describe.skipIf(!findBrowserPath())('the model menu, in the editor', { timeout: 
     const { canvasId } = await RunBoard.open(ann.client, 'Model menu')
     const page = await openAsk(ann, canvasId)
     await page.click(CHIP)
-    await page.click('[data-provider] [data-cell="main"]')
+    await page.locator('[data-provider] [data-cell="main"]').click()
     await still(page, LIST)
     const edges = () =>
       page.$eval(LIST, (panel) => {

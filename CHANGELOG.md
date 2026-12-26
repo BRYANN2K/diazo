@@ -9,10 +9,16 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
-- The column at the left of the editor has two tabs. Layers holds the pages, with a plus that adds one, then the
-  layers, with their search, a new frame and collapse all. Assets holds the components, the tokens, and the
-  libraries once you have one. Your browser opens the tab you used last. The menu that switched views stays on
-  a phone.
+- Ask is a tab of the column at the left, and nothing covers the canvas any more. It is open the first time, then
+  your browser opens the tab you used last. Runs, the activity, the comments, Memory and Usage open there too.
+- What you picked stays picked, and its settings stay open, while you read, type or send in Ask. Esc in Ask gives
+  the keyboard back to the canvas, and closes nothing.
+- The keys you press in Ask no longer move or delete what is picked on the canvas.
+- `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
+- Adapt, on a block you just added, opens the plan that comes back.
+- The column at the left of the editor has three tabs: Ask, Layers and Assets. Layers holds the pages, with a
+  plus that adds one, then the layers, with their search, a new frame and collapse all. Assets holds the
+  components, the tokens, and the libraries once you have one. The menu that switched views stays on a phone.
 - While a page of the list has the focus, ⌫, Delete and the arrows stay in the list: they no longer delete or
   move what is picked on the canvas.
 - A guest is no longer offered the libraries, which only an account can open.

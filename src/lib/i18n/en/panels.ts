@@ -6,6 +6,7 @@ export const panels = {
   layersCollapseAll: 'Collapse all',
   layersNewFrame: 'New frame',
   layersEmpty: 'No frames yet. Add one from the Layers menu above, or ask the agent for a design.',
+  tabAsk: 'Ask',
   tabLayers: 'Layers',
   tabAssets: 'Assets',
   tabsLabel: 'Left column',

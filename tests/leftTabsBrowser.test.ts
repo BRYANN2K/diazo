@@ -8,8 +8,8 @@ import { EditorRig, type EditorPerson } from './editorRig'
 import { RunBoard } from './runRig'
 
 /* The tabs of the left column (docs/design/interface.md, "The editor"): the
-   pages and the layers in one, the components, the tokens and the libraries in
-   the other. */
+   conversation with the agent in one, the pages and the layers in the next, the
+   components, the tokens and the libraries in the last. */
 
 const COLUMN = '[data-layers-panel]'
 const YELLOW = 'rgb(255, 255, 45)'
@@ -17,6 +17,8 @@ const CLEAR = 'rgba(0, 0, 0, 0)'
 const TREE = `${COLUMN} [role="tree"]`
 const PAGES = `${COLUMN} [data-testid="pages-list"]`
 const SEARCH = `${COLUMN} input[aria-label="Search layers"]`
+/* Ask is open until somebody picks another tab (tests/askTabBrowser.test.ts) */
+const LAST_ON_LAYERS = { 'doop:column-tab': 'layers' }
 const HTML =
   '<body><main data-doop-id="m"><section data-doop-id="s"><h1 data-doop-id="h">Title</h1></section></main></body>'
 
@@ -78,7 +80,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
   async function open({
     width = 1440,
     height = 900,
-    storage = {} as Record<string, string>,
+    storage = LAST_ON_LAYERS as Record<string, string>,
     frames = FRAMES,
     pageCount = 3,
     canvas = {},
@@ -120,13 +122,14 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
   }
   const hidden = (selector: string) => page.$eval(selector, (el) => !el.checkVisibility())
 
-  it('are two, Layers first, 28px under the head, the open one on a fill', async () => {
+  it('are three, Ask first, 28px under the head, the open one on a fill', async () => {
     await open()
-    expect(await tabs(page)).toEqual(['Layers (open)', 'Assets'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers (open)', 'Assets'])
     expect(
       await page.$$eval(`${COLUMN} [role="tablist"]`, (all) => all.map((el) => el.getAttribute('aria-label'))),
     ).toEqual(['Left column'])
-    expect(await boxOf(page, tab('Layers'))).toMatchObject({ left: 10, top: 48, bottom: 76 })
+    expect(await boxOf(page, tab('Ask'))).toMatchObject({ left: 10, top: 48, bottom: 76 })
+    expect(await boxOf(page, tab('Layers'))).toMatchObject({ top: 48, bottom: 76 })
     expect(await boxOf(page, tab('Assets'))).toMatchObject({ top: 48, bottom: 76 })
     const under = (name: string) =>
       page.$eval(tab(name), (el) => {
@@ -138,7 +141,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
         })
       })
     await expect.poll(() => under('Layers')).toBe(true)
-    expect(await under('Assets')).toBe(false)
+    for (const other of ['Ask', 'Assets']) expect(await under(other), other).toBe(false)
     /* the menu of views is a phone's */
     expect(await page.$('[data-layers-view]')).toBeNull()
   })
@@ -146,15 +149,15 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
   it('open on the one used last in this browser, and Assets on its own part', async () => {
     await open()
     await choose('Assets')
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
     await choose('Tokens')
     await show()
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
     await choose('Layers')
     await show()
-    expect(await tabs(page)).toEqual(['Layers (open)', 'Assets'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers (open)', 'Assets'])
     await choose('Assets')
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
   })
 
   it('change with the arrows, Home and End, which leave the canvas alone', async () => {
@@ -163,20 +166,20 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
     const before = await places()
     await page.focus(tab('Layers'))
     await press(page, 'ArrowRight')
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
     for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'] as const)
       await press(page, key)
-    expect((await tabs(page)).slice(0, 2)).toEqual(['Layers', 'Assets (open)'])
+    expect((await tabs(page)).slice(0, 3)).toEqual(['Ask', 'Layers', 'Assets (open)'])
     await press(page, 'ArrowRight', 'Shift')
 
     /* the parts of Assets the same */
     await page.focus(tab('Components'))
     await press(page, 'ArrowRight')
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
     await press(page, 'ArrowDown')
     await press(page, 'ArrowLeft', 'Shift')
     await press(page, 'Home')
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
     expect(await places()).toEqual(before)
     expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Components')
   })
@@ -288,6 +291,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
       await press(page, '/')
       expect(await page.$eval(SEARCH, (el) => el === document.activeElement)).toBe(false)
       await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA')
+      await choose('Layers')
       await page.focus(TREE)
       await press(page, '/')
       expect(await page.$eval(SEARCH, (el) => el === document.activeElement)).toBe(true)
@@ -335,7 +339,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
   })
 
   it('leave Esc and ⌫ to the menu of the new token', async () => {
-    await open({ storage: { 'doop:left-tab': 'assets', 'doop:assets-part': 'tokens' } })
+    await open({ storage: { 'doop:column-tab': 'assets', 'doop:assets-part': 'tokens' } })
     await pick('two')
     await page.click(`${COLUMN} button[aria-label="New token"]`)
     await page.waitForSelector('[role="menuitem"]')
@@ -433,7 +437,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
 
   describe.each([900, 390])('in a window of %ipx', (width) => {
     it('are not there: the sheet keeps its menu of views, and its pages at the foot', async () => {
-      await open({ width, storage: { 'doop:left-tab': 'assets', 'doop:assets-part': 'tokens' } })
+      await open({ width, storage: { 'doop:column-tab': 'assets', 'doop:assets-part': 'tokens' } })
       await press(page, 'l')
       await page.waitForSelector(`[role="dialog"] ${COLUMN}`)
       /* it opens on Layers after a reload, whatever tab is remembered */
@@ -462,24 +466,29 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
     await press(page, 'Escape')
     await page.setViewport({ width: 1440, height: 900 })
     await page.waitForSelector(tab('Assets'))
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
   })
 
-  it('fit the narrowest column in Portuguese, with room for a third', async () => {
+  it('fit the narrowest column in Portuguese', async () => {
     await open({
-      storage: { 'doop-locale': 'pt-BR', 'doop:canvas-panel-widths': '{"layers":264}' },
+      storage: { ...LAST_ON_LAYERS, 'doop-locale': 'pt-BR', 'doop:canvas-panel-widths': '{"layers":264}' },
       canvas: { library: {} },
     })
     await choose('Recursos')
-    expect(await tabs(page)).toEqual(['Camadas', 'Recursos (open)', 'Componentes (open)', 'Tokens', 'Bibliotecas'])
+    expect(await tabs(page)).toEqual([
+      'Perguntar',
+      'Camadas',
+      'Recursos (open)',
+      'Componentes (open)',
+      'Tokens',
+      'Bibliotecas',
+    ])
     const right = Math.max(
       ...(await page.$$eval(`${COLUMN} [role="tab"]`, (all) => all.map((one) => one.getBoundingClientRect().right))),
     )
     const column = await boxOf(page, COLUMN)
     expect(column.right).toBe(264)
     expect(right).toBeLessThanOrEqual(column.right - 10)
-    /* Ask comes before them (DIA-94): "Perguntar" is 60px of words and 20px of air */
-    expect((await boxOf(page, tab('Recursos'))).right + 80 + 4).toBeLessThanOrEqual(column.right - 10)
   })
 })
 
@@ -529,7 +538,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column and who looks',
     await open(page, 'Assets')
     await page.waitForSelector(tab('Tokens'))
     await new Promise((done) => setTimeout(done, 500))
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components (open)', 'Tokens'])
     const before = [await boxOf(page, tab('Components')), await boxOf(page, tab('Tokens'))]
 
     const kit = await RunBoard.open(maya.client, 'Kit')
@@ -540,7 +549,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column and who looks',
     expect([await boxOf(page, tab('Components')), await boxOf(page, tab('Tokens'))]).toEqual(before)
     await page.reload()
     await page.waitForSelector(tab('Libraries').replace('][.=', '][@aria-selected="true"][.='))
-    expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components', 'Tokens', 'Libraries (open)'])
+    expect(await tabs(page)).toEqual(['Ask', 'Layers', 'Assets (open)', 'Components', 'Tokens', 'Libraries (open)'])
 
     /* a guest of the library itself has no view the server would refuse */
     await maya.client.patch(`/api/canvases/${kit.canvasId}`, { linkAccess: 'view' })

@@ -55,7 +55,7 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
       onClick={() => onOpen(run.id)}
       onPointerEnter={() => outline(true)}
       onPointerLeave={() => outline(false)}
-      className="group/run flex h-12 flex-none items-center gap-3 rounded-control px-3 transition-colors duration-fast [contain-intrinsic-size:auto_48px] [content-visibility:auto] hover:bg-fill hover:duration-instant focus-visible:bg-fill"
+      className="group/run flex h-12 flex-none items-center gap-3 rounded-control px-3 transition-colors duration-fast [contain-intrinsic-size:auto_48px] [content-visibility:auto] hover:bg-fill hover:duration-instant focus-visible:bg-fill in-data-left-column:@max-[420px]:h-auto in-data-left-column:@max-[420px]:flex-wrap in-data-left-column:@max-[420px]:gap-y-px in-data-left-column:@max-[420px]:py-1.5 in-data-left-column:@max-[420px]:[contain-intrinsic-size:auto_66px]"
     >
       <RunTile run={run} />
       <span className="flex min-w-0 flex-1 flex-col">
@@ -66,7 +66,9 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
           {about}
         </span>
       </span>
-      <span className="flex max-w-[46%] flex-none flex-col items-end gap-px">
+      {/* in a narrow column, a line of its own under the two others: no word of
+          a state is cut */}
+      <span className="flex max-w-[46%] flex-none flex-col items-end gap-px in-data-left-column:@max-[420px]:max-w-full in-data-left-column:@max-[420px]:basis-full in-data-left-column:@max-[420px]:flex-row in-data-left-column:@max-[420px]:items-center in-data-left-column:@max-[420px]:justify-between in-data-left-column:@max-[420px]:flex-wrap in-data-left-column:@max-[420px]:gap-x-2 in-data-left-column:@max-[420px]:pl-10">
         <span className="flex max-w-full items-center gap-1 text-meta text-ink-2">
           <RunStateMark state={run.state} />
           <span title={standing} className={cn('truncate tabular-nums', runTone(run.state))}>

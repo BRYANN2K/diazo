@@ -62,13 +62,13 @@ export function RunsFilters({
   const { filter, agent } = shown
 
   return (
-    <div className="flex h-11 flex-none items-center gap-1 px-2.5 pt-1">
+    <div className="flex h-11 flex-none items-center gap-1 px-2.5 pt-1 in-data-left-column:h-auto in-data-left-column:items-start in-data-left-column:pb-1.5">
       {held || failed ? (
         <ToggleChipGroup
           aria-label={t('runs.filters')}
           value={filter ?? 'all'}
           onValueChange={(next) => onShow({ agent, filter: next === 'all' ? undefined : (next as RunFilter) })}
-          className="min-w-0 flex-nowrap gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="min-w-0 flex-nowrap gap-0.5 overflow-x-auto [scrollbar-width:none] in-data-left-column:flex-wrap [&::-webkit-scrollbar]:hidden"
         >
           {FILTERS.map(({ id, label }) => (
             <ToggleChipItem

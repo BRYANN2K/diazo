@@ -55,8 +55,6 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
     <section
       aria-label={t('runs.detail', { title: run ? runTitle(run, t) : runId })}
       data-run-detail={run?.state ?? ''}
-      /* until then the sheet keeps the list's height (AskSheet) */
-      data-run-read={story.read || story.failed || story.gone ? '' : undefined}
       className="flex min-h-0 flex-1 flex-col"
     >
       {run && told ? (
@@ -127,7 +125,7 @@ function RunHead({
         <p
           title={about}
           data-run-about=""
-          className="m-0 line-clamp-1 text-meta break-words text-ink-3 tabular-nums @max-[460px]:line-clamp-2"
+          className="m-0 line-clamp-1 text-meta break-words text-ink-3 tabular-nums @max-[460px]:line-clamp-2 in-data-left-column:@max-[460px]:line-clamp-none"
         >
           {about}
         </p>
@@ -197,14 +195,17 @@ function RunFigures({ figures }: { figures: readonly Figure[] }) {
       className={cn(
         'mx-5 mt-0 mb-3 flex flex-none flex-wrap gap-x-5 gap-y-2 rounded-field bg-fill px-3 py-2.5',
         /* five do not fit a narrow panel: two lines, in columns */
-        figures.length > 4 && '@max-[460px]:grid @max-[460px]:grid-cols-3',
+        figures.length > 4 && '@max-[460px]:grid @max-[460px]:grid-cols-3 in-data-left-column:@max-[460px]:grid-cols-2',
       )}
     >
       {figures.map(({ what, value }) => (
         /* they share the room left, so five or two fill the box alike */
         <div key={what} className="flex max-w-full min-w-0 flex-auto flex-col gap-0.5">
           <dt className="text-meta text-ink-3">{t(`runs.${what}`)}</dt>
-          <dd title={value} className="m-0 truncate text-body text-ink tabular-nums">
+          <dd
+            title={value}
+            className="m-0 truncate text-body text-ink tabular-nums in-data-left-column:whitespace-normal"
+          >
             {value}
           </dd>
         </div>

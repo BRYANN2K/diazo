@@ -16,8 +16,8 @@ Until a screen is rebuilt, its places follow **Abyss** (December 2026): the rule
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Seven changes of the new interface are in everywhere, and the editor has its left column (DIA-92,
-[The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
+Seven changes of the new interface are in everywhere, and the editor has its left column, with Ask in it (DIA-92 to
+DIA-94, [The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
 (DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
 thin line and four squares** (DIA-89); **you are yellow, an agent is cyan, another person is pink**
@@ -185,10 +185,23 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - Its head is 48px: the mark, the canvas, the page, one state ("View only", "Can comment" or
   "Reconnecting…") and the button of the column. The page is cut first, then the canvas, never the state.
   Closed, the head keeps its place with no background, and each thing in it lies on the colour of the ground.
-- Under the head, `ColumnTabs` is two tabs, **Layers and Assets**, 28px tall (`TabsList variant="plain"`). The one
-  used last in this browser opens next time, and so does the part of Assets (`src/lib/leftTabs.ts`). The strips
-  stay in place and the lists scroll under them. Layers stays mounted while Assets is open, so its open rows, its
-  scroll and its search are kept; a part of Assets starts again.
+- Under the head, `ColumnTabs` is three tabs, **Ask, Layers and Assets**, 28px tall (`TabsList variant="plain"`). Ask
+  is open the first time, then the one used last in this browser, and so is the part of Assets
+  (`src/lib/leftTabs.ts`). A guest has no Ask, starts on Layers, and what they open is not remembered. The strips
+  stay in place and the lists scroll under them. Ask and Layers stay mounted while another tab is open, so a
+  scroll, a search, a filter and words half typed are kept; a part of Assets starts again.
+- **Ask never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
+  thread. Runs, one run, the activity, the comments, Memory and Usage open in the same tab, and that line then has
+  their name and the way back. The conversation scrolls under it, and the field stays at the foot.
+- `src/lib/askOpen.ts` says whether Ask is in view: the column is open, on that tab, and ⌘. hides nothing.
+  Every way to Ask goes through `openAsk()`, which brings it back from each of these, and used twice closes nothing.
+  Ask in the View menu alone closes the column again (`toggleAsk()`). While Ask is not in view, the cards above the
+  bar tell what an agent does.
+- Ask takes the keyboard only when somebody asks for it: a click, `/`, ⌘/, Ask in the bar. In its tab ⌫, Delete,
+  Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the canvas. Esc closes an
+  open menu, then gives the canvas the keyboard; what is picked stays picked, and its settings stay open.
+- What Ask holds was drawn for 680px. What has to change to fit the column is behind `in-data-left-column:`, so a
+  phone's sheet stays as it is until lot 9.
 - Layers is the pages, then the layers, each under a heading of 28px with its own actions. The pages take 40% of
   the tab at most and the layers the rest, and each list scrolls by itself, so neither hides the other. "Move
   selection…" is in the heading of the pages: nothing moves when something is picked.
@@ -204,12 +217,12 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`src/lib/stageRoom.ts`), never the middle of the window.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
-  on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
+  on it is at most `--bar-room` wide, so nothing goes over a column.
 - The settings go up to the top of the window when docked, and their first row starts at 60px, under the
   island at the right.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
-  Layers.
+  Layers. Ask is a sheet of its own, closed on arrival, and its button in the bar closes it too.
 
 ## Marks over the frames
 

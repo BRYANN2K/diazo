@@ -36,6 +36,9 @@ beforeEach(() => {
   root = createRoot(container)
   vi.clearAllMocks()
   useStore.setState({
+    leftTab: 'layers',
+    columnOpen: false,
+    notice: null,
     canvas: {
       id: 'c1',
       name: 'Portal',
@@ -81,7 +84,7 @@ it('Adapt sends the instruction to the chat with the block’s reference and lin
   })
   expect(useInsertedBox.getState().item).toBeNull()
   /* Ask opens on the conversation that line started */
-  expect(useStore.getState().askView).toBe('ask')
+  expect(useStore.getState()).toMatchObject({ askView: 'ask', leftTab: 'ask', columnOpen: true, notice: null })
   expect(useAskField.getState()).toMatchObject({ canvasId: 'c1', threadId: 'line' })
 })
 
