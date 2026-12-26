@@ -122,7 +122,6 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
     const surface = await page.$eval('[data-frame-surface]', (el) => el.getBoundingClientRect().toJSON() as DOMRect)
     /* the grab zone is centred on the frame's corner, whatever is drawn in it */
     expect(se).toEqual({ x: surface.right, y: surface.bottom })
-    expect(await page.$eval('[data-frame-surface]', (el) => getComputedStyle(el).outlineOffset)).toBe('-1px')
     await page.screenshot({ path: '/tmp/doop-frame-resize-grips.png' })
   })
 
@@ -145,15 +144,9 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
           parseFloat(/ 0px 0px 0px ([\d.]+)px/.exec(getComputedStyle(el, '::before').boxShadow)?.[1] ?? '0') * z,
         zoom,
       )
-    /* somebody else's ring is an outline */
-    const ringAt = async (ring: string, zoom: number) =>
-      (await page.$eval(ring, (el) => parseFloat(getComputedStyle(el).outlineWidth))) * zoom
-    /* somebody else at work in the frame */
-    const REMOTE = '[data-frame-surface]'
     expect(await squareAt()).toBe(7)
     expect(await zonesAt()).toEqual([14, 8])
     expect(await lineAt(1)).toBe(1)
-    expect(await ringAt(REMOTE, 1)).toBe(2)
     for (const zoom of [3, 16]) {
       await page.evaluate((z) => window.elementPanelHarness.setZoom(z), zoom)
       expect(await frameAt()).toBe(600 * zoom)
@@ -162,7 +155,6 @@ describe.skipIf(!findBrowserPath())('frame resize handles', () => {
       expect(corner).toBeCloseTo(14, 1)
       expect(side).toBeCloseTo(8, 1)
       expect(await lineAt(zoom)).toBeCloseTo(1, 2)
-      expect(await ringAt(REMOTE, zoom)).toBeCloseTo(2, 3)
     }
     await page.evaluate(() => window.elementPanelHarness.setZoom(1))
     expect(await squareAt()).toBe(7)

@@ -43,7 +43,7 @@ import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
 import { pageFrames } from '../../shared/pages'
-import { colorFor, type Frame } from '../../shared/types'
+import type { Frame } from '../../shared/types'
 import type { DriftComparison } from '../../shared/drift'
 import { DriftModal } from '../components/DriftModal'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from '../components/ImportSources'
@@ -892,8 +892,6 @@ export function CanvasPage({
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
-    /* the account's colour, as on every other page and as the others see it */
-    color: session ? colorFor(session.user.id) : 'var(--overlay)',
   }
 
   function openConnect() {

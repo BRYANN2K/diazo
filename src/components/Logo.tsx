@@ -118,23 +118,15 @@ const AGENT_PRINT = 'M22.5 19H28A9.5 9.5 0 0 1 28 38H22.5A1 1 0 0 1 21.5 37V20A1
 /** The Diazo Agent's face: two black Ds on a disc of the agent's cyan
  *  (`--diazo-agent`), with a thin black ring, in both themes. `working`
  *  animates it (the ring is chased, the original redrawn, the print pulses),
- *  still under reduced motion.
- *  `solid` is the badge of a role: the same Ds with no ring, in `ink`, on a
- *  disc of `color` (the agent's cyan by default). */
+ *  still under reduced motion. It is a mark of the brand: where the agent is
+ *  somebody on a canvas it has the face of every agent (`Avatar`). */
 export function DiazoAgentMark({
   size = 24,
   working = false,
-  solid = false,
-  color = 'var(--diazo-agent)',
-  ink = 'var(--on-mark)',
   className,
 }: {
   size?: number | 'fill'
   working?: boolean
-  solid?: boolean
-  color?: string
-  /** what the two Ds are drawn in */
-  ink?: string
   className?: string
 }) {
   const mask = useSvgId('diazo-a')
@@ -144,34 +136,17 @@ export function DiazoAgentMark({
       <path d={AGENT_PRINT} stroke="#000" strokeWidth="5" />
     </mask>
   )
-  if (solid) {
-    return (
-      <svg className={className} style={sizeStyle(size)} viewBox="0 0 48 48" data-mark="diazo-agent" aria-hidden>
-        {knockout}
-        <circle cx="24" cy="24" r="24" fill={color} />
-        <path
-          d={AGENT_ORIGINAL}
-          fill="none"
-          stroke={ink}
-          strokeWidth="4"
-          strokeLinejoin="round"
-          mask={`url(#${mask})`}
-        />
-        <path d={AGENT_PRINT} fill={ink} />
-      </svg>
-    )
-  }
   return (
     <svg
       className={cn(working && 'diazo-agent-working', className)}
-      style={{ ...sizeStyle(size), color: ink }}
+      style={{ ...sizeStyle(size), color: 'var(--on-mark)' }}
       viewBox="0 0 48 48"
       data-mark="diazo-agent"
       data-working={working || undefined}
       aria-hidden
     >
       {knockout}
-      <circle cx="24" cy="24" r="23" fill={color} />
+      <circle cx="24" cy="24" r="23" fill="var(--diazo-agent)" />
       <circle className="diazo-agent-ring" cx="24" cy="24" r="22" fill="none" stroke="currentColor" strokeWidth="2" />
       <g mask={`url(#${mask})`}>
         <path

@@ -127,7 +127,7 @@ it('shows needs review after a remote edit and disables approval during streamin
   expect(document.querySelector('[role="menu"]')!.textContent).toContain('Previously approved by Reviewer')
   expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')).toBeNull()
   expect(signOffWaits()).toBe(false)
-  act(() => useStore.setState({ streams: { f: { name: 'Agent', color: '#000' } } }))
+  act(() => useStore.setState({ streams: { f: { name: 'Agent' } } }))
   expect(signOffWaits()).toBe(true)
   act(() => {
     useStore.setState({ streams: {} })

@@ -32,7 +32,7 @@ const Chip = React.forwardRef<HTMLButtonElement, ChipProps>(function Chip(
         'animate-[pop-in_320ms_var(--spring-snap)_both] transition-[background-color,color,box-shadow] duration-fast hover:bg-fill-3 hover:text-ink hover:duration-instant',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
         tone === 'agent' &&
-          "text-ink before:size-2 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']",
+          "text-ink before:size-2.5 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']",
         on && 'bg-fill-3 text-ink',
         className,
       )}

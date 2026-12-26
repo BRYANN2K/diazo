@@ -16,10 +16,11 @@ Until a screen is rebuilt, its places and its shapes follow **Abyss** (December 
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Four changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+Five changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
-(DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; and **what is picked has a
-thin line and four squares** (DIA-89).
+(DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
+thin line and four squares** (DIA-89); and **you are yellow, an agent is cyan, another person is pink**
+(DIA-90).
 
 ## Palette
 
@@ -176,6 +177,25 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
 
+## Who is there
+
+The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
+
+- `useWhoIs()` (`src/lib/presence.ts`) says who somebody is: `you`, `agent` or `others`. It is the only thing
+  that picks a colour for a person or an agent. You are your account, in every browser; a guest is the tab; a
+  line of the activity has no account, so there it is the name. `useWhoWrote()` says it for a comment, which is
+  an agent's when it has no account or when the canvas knows an agent of that name. The colour that the server
+  sends is not read (`tests/whoIs.test.ts`).
+- The three are `bg-you`, `bg-life` and `bg-others`, or `WHO_COLOR` for what cannot take a class. Words on them
+  are `text-on-mark`. They are never mixed with white.
+- `useFrameHolders` (`src/lib/frameHolders.ts`) says who holds a frame: the agent that draws it, you, then the
+  others. Its line is `HeldLine`, and its squares take the colour of the first one. `FrameResizeHandles` are the
+  squares of a frame you picked, which can be pulled; `HolderSquares` only say who.
+- A name is always beside the mark or under the pointer: a `Tag` on the title line, which becomes a `RowMark` on
+  a narrow frame, and a `RowMark` at the end of a row in Layers.
+- `FollowFrame` is the 4px border while you follow somebody, with a black line inside it and a tab that names
+  them and stops. The tab hangs lower when it would run into the top line.
+
 ## Motion
 
 Tokens in `src/styles.css` and mirrored for script in `src/lib/motion.ts` (`DURATION`, `EASE`,
@@ -195,7 +215,7 @@ step.
   (`press`).
 - AI states have a cyan mark (life) beside ink words: the status label rolls through steps beside a
   square that pulses, and folds to "Thought for 12s"; streamed words fade in (`word-in`); a frame being written has a
-  still ring of one screen pixel.
+  still line and four cyan squares.
 - Never animate zoom, pan, arrow nudges, undo/redo, typing or Tab selection.
 - Reduced motion: transforms become 120ms opacity fades; the pulse holds still. A
   global rule in `src/styles.css` enforces it; script animation goes through `animate()`.
@@ -214,7 +234,7 @@ step.
   theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Figures on the three marks
   of a review are `text-on-review`, words on a tag `text-on-tag`, words on a distance `text-on-trace`, and words
   on the blue labels of a prototype `text-on-overlay`. `text-white` is
-  for dark overlays, which stay dark in both themes, and for people's colours until DIA-90.
+  for dark overlays, which stay dark in both themes.
 - `Switch`, `Checkbox` and the dot of a live frame hold 3:1 on their fill in both themes, in the contrast test.
 
 ## Marks (Diazo)
@@ -234,13 +254,11 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
   the auth card). It reads as "Diazo" to assistive tech; prose writes "Diazo" capitalised.
 - **The reveal** (`DiazoMark animated`, the home greeting): the original draws its outline, then the
   print lands on it from the top left. Once, never looped; a plain fade under reduced motion.
-- **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes): its own face,
-  `DiazoAgentMark`, the two Ds, smaller and black, on a disc of the agent's cyan (`--diazo-agent`) with a thin
-  black ring, the same in both themes. `working` animates it (an arc chases the ring, the original is
-  redrawn, the print pulses); at rest under reduced motion.
-  In the presence pill the working agent is its jellyfish instead (`Avatar`).
-  `solid` has no ring: `RoleMark` uses it with white Ds (`ink`) on each role's crew colour. An outside
-  agent never wears it: a known brand gets its `BrandMark`, an unknown MCP client the mono mark.
+- **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes) has a mark of its own,
+  `DiazoAgentMark`: the two Ds, smaller and black, on a disc of the agent's cyan (`--diazo-agent`) with a thin
+  black ring, the same in both themes, and an animated `working` state. No screen draws it since DIA-90: where
+  the agent is somebody, at the top of a canvas, in Ask, on a run or on a role (`RoleMark`), it has the face of
+  every agent (`Avatar`). An outside agent has that face too, and keeps its `BrandMark` where one connects it.
 - **Colours**: the print is `--diazo-signal` (ink), the agent `--diazo-agent` (life).
 - **The jellyfish** (`src/components/abyss/`): `AsciiJellyfish` is the agent's living signature, an
   ASCII field for the Sign in and Home heroes (`variant="hero"`) or one pulsing jelly of dots
@@ -399,7 +417,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
   action. Its time runs while an agent works, and any other age is told to the minute.
-- `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge,
+- `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge (10px in all),
   `who` you (yellow, also what waits for your answer), agent (cyan) or others (pink). Always beside a name or
   words.
 - `Tag` (`tag.tsx`) - a name, a few words or a distance on a colour: 18px tall, 5px of air, no corners, Share
@@ -416,13 +434,12 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   `AuthCardText` for its prose and `align="center"` for a centred card. `InstallBlock` - an agent's
   one-click install in Connect AI (Codex, Claude Desktop, Cursor): `action`, a `status` line, an
   `error`, and the `manual` steps in a `Disclosure`.
-- `Avatar` - the one presence face: a disc on a 2px surface collar, any px `size` (24 in the
-  presence pill, 18 on a canvas card, 28-32 in menus and rows); a person is dark initials on a
-  pastel of their colour, the same in both themes, an agent its brand mark on the surface (the
-  built-in Diazo Agent: its own ringed face filling the disc), `working` for an agent at work, a cyan ring edged in black (the
-  Diazo Agent shows its jellyfish instead), `stacked`
-  to overlap, `children` replaces the initials. `PresenceFace` in `PeerAvatars.tsx` is the same
-  component under the canvas chrome's name. `AvatarStack` (the first `max` people plus a "+N"
+- `Avatar` - the one face, any px `size` (24 at the top of a canvas, 18 on a canvas card, 28-32 in menus and
+  rows), its colour from `who`: you are yellow, an agent cyan, another person pink, with black letters in both
+  themes. A person is a disc with their initials (one letter for a single name), or their photo. An agent is a square with corners of 4 and
+  one letter; `working` gives it a cyan ring edged in black. `stacked` to overlap, `children` replaces the
+  letters. Without `who` it stands for nobody (the "+N" disc). `faceLetters` gives a pin the same letters.
+  `PresenceFace` in `PeerAvatars.tsx` is the same component under the canvas chrome's name. `AvatarStack` (the first `max` people plus a "+N"
   disc), `tone="ink"` (the account's own face: initials on an ink disc, no collar), `initials()`
   (the one first-and-last-letter rule), `BrandMark` - every third-party logo (`<BrandMark brand="figma" size={16} />`; figma, github,
   canva, photoshop, meta, claude, openai, cursor, gemini, google, apple, microsoft, slack, linear, openrouter,

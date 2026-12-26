@@ -8,10 +8,10 @@ import {
   nameMatches,
   resolvePersonMentions,
 } from '../../shared/personMentions'
-import { colorFor } from '../../shared/types'
 import type { CanvasPerson } from '../lib/api'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useT } from '../lib/i18n'
+import { useWhoIs } from '../lib/presence'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
@@ -78,6 +78,7 @@ export function useMentionPicker({
   agents?: boolean
 }): MentionPicker {
   const t = useT()
+  const whoOf = useWhoIs()
   const id = useId()
   const people = useMentionPeople()
   /* asking an agent takes edit access (the server refuses it otherwise) */
@@ -200,7 +201,7 @@ export function useMentionPicker({
                 <Avatar
                   name={option.person.name}
                   image={option.person.image}
-                  color={colorFor(option.person.id)}
+                  who={whoOf({ userId: option.person.id })}
                   size={18}
                 />
               ) : (

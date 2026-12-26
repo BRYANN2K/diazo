@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
    truncates. */
 const dot = "before:size-1.5 before:flex-none before:rounded-full before:content-['']"
 const agentSquare =
-  "before:size-2 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']"
+  "before:size-2.5 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']"
 const badgeVariants = cva(
   'inline-flex items-center gap-1.25 whitespace-nowrap border border-transparent text-caption font-medium tracking-normal',
   {

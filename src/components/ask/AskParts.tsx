@@ -2,8 +2,7 @@ import type { ReactNode } from 'react'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
-import { JellyGlyph } from '../abyss/JellyGlyph'
-import { AgentIcon, isDiazoAgent } from '../AgentIcon'
+import { Avatar } from '../ui/avatar'
 import { Button } from '../ui/button'
 import { ChevronDownIcon, XIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
@@ -73,8 +72,8 @@ export function HeaderAction({
   )
 }
 
-/** Who speaks, on a 28px tile: the jellyfish while the agent works, its still
- *  mark otherwise, or the given sign of an agent that has none. */
+/** Who speaks: the 28px face of the agent, ringed while it works, or the given
+ *  sign on a tile of its size when there is no agent yet. */
 export function AgentTile({
   name,
   working = false,
@@ -84,15 +83,20 @@ export function AgentTile({
   working?: boolean
   children?: ReactNode
 }) {
-  if (working && isDiazoAgent(name)) return <JellyGlyph size={28} className="bg-fill shadow-none" />
+  if (!children)
+    return (
+      <Avatar
+        aria-hidden
+        name={name}
+        who="agent"
+        size={28}
+        working={working}
+        className={working ? '' : 'shadow-none'}
+      />
+    )
   return (
-    <span
-      aria-hidden
-      className="grid size-7 flex-none place-items-center bg-fill text-ink-2"
-      /* the jellyfish's corner, so the tile holds still when it settles */
-      style={{ borderRadius: 9 }}
-    >
-      {children ?? <AgentIcon name={name} size={16} working={working} />}
+    <span aria-hidden className="grid size-7 flex-none place-items-center rounded-tag bg-fill text-ink-2">
+      {children}
     </span>
   )
 }

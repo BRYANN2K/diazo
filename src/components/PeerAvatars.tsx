@@ -4,7 +4,7 @@ import { useStore } from '../lib/store'
 import { Avatar } from './ui/avatar'
 import { cn } from '@/lib/utils'
 import { useT, type Translate } from '../lib/i18n'
-import { presenceColor } from '../lib/presence'
+import { useWhoIs, type Who } from '../lib/presence'
 
 /** True for an agent that is working right now — it posted a status. */
 export function isActiveAgent(p: Presence): boolean {
@@ -16,8 +16,7 @@ export function isActiveAgent(p: Presence): boolean {
 export function PresenceFace(props: {
   name: string
   image?: string
-  color: string
-  kind: Presence['kind']
+  who: Who
   working?: boolean
   size?: number
   className?: string
@@ -60,6 +59,7 @@ function FollowAvatar({ presence: p }: { presence: Presence }) {
   const followed = useStore((s) => s.following === p.clientId)
   const setFollowing = useStore((s) => s.setFollowing)
   const active = isActiveAgent(p)
+  const who = useWhoIs()(p)
   const title = followed
     ? t('canvas.stopFollowing', { name: p.name })
     : p.kind === 'agent'
@@ -69,7 +69,14 @@ function FollowAvatar({ presence: p }: { presence: Presence }) {
     <button
       type="button"
       /* lifted so the next avatar in the stack does not paint over the halo */
-      className={cn(stacked, clickable, 'relative', active && 'z-[2]', followed && 'z-10')}
+      className={cn(
+        stacked,
+        clickable,
+        'relative',
+        who === 'agent' && 'rounded-tag',
+        active && 'z-[2]',
+        followed && 'z-10',
+      )}
       aria-pressed={followed}
       title={title}
       onClick={() => setFollowing(followed ? null : p.clientId)}
@@ -77,11 +84,10 @@ function FollowAvatar({ presence: p }: { presence: Presence }) {
       <PresenceFace
         name={p.name}
         image={p.image}
-        color={p.color}
-        kind={p.kind}
+        who={who}
         working={active}
-        /* a halo in their colour marks who we are following */
-        style={followed ? { boxShadow: `0 0 0 2px var(--surface), 0 0 0 3.5px ${presenceColor(p)}` } : undefined}
+        /* a ring in ink marks who we are following: the border of the canvas has their colour */
+        style={followed ? { boxShadow: '0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink)' } : undefined}
       />
     </button>
   )

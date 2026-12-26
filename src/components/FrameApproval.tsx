@@ -124,25 +124,12 @@ export function FrameApprovalBadge({ frame }: { frame: Frame }) {
   )
 }
 
-/** The frame's status at the end of its layer row: a dot, or a clock once an
- *  edit reopened a sign-off. While an agent works on the frame, `agent` is its
- *  name and the dot is the agent's life. */
-export function FrameStatusMark({ frame, agent }: { frame: Frame; agent?: string }) {
+/** The frame's status in its layer row: a dot, or a clock once an edit
+ *  reopened a sign-off. Who holds the frame is said after it (LayersPanel). */
+export function FrameStatusMark({ frame }: { frame: Frame }) {
   const t = useT()
   const statuses = useFrameStatuses()
   const approval = frame.approval
-  if (agent)
-    return (
-      <span
-        role="img"
-        aria-label={t('panels.layersDesigning')}
-        title={`${agent} · ${t('panels.layersDesigning')}`}
-        data-status="drafting"
-        className="grid size-3 flex-none items-center justify-items-end"
-      >
-        <RowMark who="agent" />
-      </span>
-    )
   if (!approval) return null
   const status = frameStatusOf(approval, statuses)
   const reopened = isReopened(approval)

@@ -129,7 +129,7 @@ it('offers a comment-only visitor people, not agents, and closes the list on blu
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
   const options = [...container.querySelectorAll('[role="option"]')].map((el) => el.textContent)
-  expect(options).toEqual(['DODora'])
+  expect(options).toEqual(['DDora'])
   expect(input.getAttribute('aria-activedescendant')).toBeTruthy()
   act(() => input.blur())
   expect(container.querySelector('[role="listbox"]')).toBeNull()

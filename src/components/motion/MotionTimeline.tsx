@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
+import { WHO_COLOR, useWhoIs } from '@/lib/presence'
 import { useStore } from '@/lib/store'
 import { currentRunnerPick } from '@/lib/runnerPick'
 import { useReducedMotion } from '@/lib/motion'
@@ -27,6 +28,7 @@ import { IconButton } from '../ui/icon-button'
 import { Skeleton } from '../ui/skeleton'
 import { Pressable } from '../ui/pressable'
 import { MinusIcon, PauseIcon, PlayIcon, PlusIcon, SaveIcon, SkipBackIcon, SparkIcon, XIcon } from '../ui/icons'
+import { RowMark } from '../ui/row-mark'
 import { Tooltip } from '../ui/tooltip'
 import { MotionExportDialog } from './MotionExportDialog'
 
@@ -346,9 +348,10 @@ function Lanes({
   onPickKey: (t: number) => void
 }) {
   const t = useT()
-  /* collaborators' playheads on this film, in their presence colour */
+  /* collaborators' playheads on this film, in the colour of who they are */
   const playheads = useMotionStore((s) => s.playheads)
   const presences = useStore((s) => s.presences)
+  const whoOf = useWhoIs()
   /* only people still in the room */
   const peers = Object.values(playheads).filter((p) => p.pageId === pageId && presences[p.clientId])
   const body = useRef<HTMLDivElement>(null)
@@ -470,17 +473,28 @@ function Lanes({
         </div>
       ))}
       {peers.map((peer) => {
-        const who = presences[peer.clientId]
+        const presence = presences[peer.clientId]
+        if (!presence) return null
+        const who = whoOf(presence)
         return (
           <span
             key={peer.clientId}
-            title={who?.name}
-            className="pointer-events-none absolute top-0 bottom-0 z-[2] w-px opacity-70"
+            data-peer-playhead={who}
+            /* 1px of their colour between two black edges */
+            className="pointer-events-none absolute top-0 bottom-0 z-[2] -ml-px w-[3px] border-x border-on-mark"
             style={{
               left: `calc(${LABEL_W}px + (100% - ${LABEL_W}px) * ${Math.min(1, peer.t / comp.duration)})`,
-              background: who?.kind === 'agent' ? 'var(--agent)' : (who?.color ?? 'var(--ink-3)'),
+              background: WHO_COLOR[who],
             }}
-          />
+          >
+            <RowMark
+              who={who}
+              role="img"
+              aria-label={presence.name}
+              title={presence.name}
+              className="pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2"
+            />
+          </span>
         )
       })}
       <span

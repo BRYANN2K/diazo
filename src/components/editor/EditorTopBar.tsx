@@ -66,7 +66,7 @@ export function EditorTopBar({
   connected: boolean
   docked: boolean
   hidden: boolean
-  me: { name: string; image?: string; color: string }
+  me: { name: string; image?: string }
   others: Presence[]
   /** the frame Play starts on, if any */
   playFrom: string | null
@@ -150,7 +150,7 @@ export function EditorTopBar({
               aria-label={t('canvas.changeDisplayName')}
               onClick={onRenameSelf}
             >
-              <PresenceFace name={me.name} image={me.image} color={me.color} kind="user" size={24} />
+              <PresenceFace name={me.name} image={me.image} who="you" size={24} />
             </Button>
           )}
           {others.length > 0 && (

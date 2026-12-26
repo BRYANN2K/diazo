@@ -12,8 +12,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/contex
 import { ContextMenuRow } from './ContextMenuRow'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
-import { authorColor } from '../lib/comments'
-import { faceTint, initials } from './ui/avatar'
+import { WHO_COLOR, useWhoWrote } from '../lib/presence'
+import { faceLetters } from './ui/avatar'
 import { RoleMark } from './RoleMark'
 import { useT, type Translate } from '../lib/i18n'
 
@@ -26,9 +26,9 @@ export const PIN_SCALE = '[transform:translate(-50%,-50%)_scale(calc(1/var(--zoo
 
 /** A pin is its author's face with one square corner, on the point it is about */
 export const PIN_FACE =
-  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] text-micro font-medium text-on-face shadow-bar'
+  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] border border-on-mark text-micro font-medium text-on-mark shadow-bar'
 
-/** A thread's pin: its author's initials on their pastel, and the newest agent
+/** A thread's pin: its author's letters on the colour of who they are, and the newest agent
  *  request in the thread (a cyan ring while an agent is on it, ! when it failed). The
  *  open thread popover renders as its child, so it inherits the pin's
  *  counter-scale. `left`/`top` are in the parent's coordinate space.
@@ -58,6 +58,7 @@ export function CommentPin({
   const [root] = thread
   const agentItem = [...thread].reverse().find((x) => x.forAgent && !x.resolvedAt)
   const working = agentItem?.claimedBy && !agentItem.failedAt
+  const who = useWhoWrote()(root)
   const movable = useStore(canCommentOpenCanvas)
   const dragged = useStore((s) => s.commentDrag?.id === root.id)
   /* the click after a drag's release must not toggle the thread */
@@ -144,7 +145,8 @@ export function CommentPin({
             working &&
               "after:absolute after:-inset-1 after:rounded-[17px_17px_17px_5px] after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
           )}
-          style={{ left, top, background: agentItem?.failedAt ? 'var(--danger)' : faceTint(authorColor(root)) }}
+          data-who={who}
+          style={{ left, top, background: agentItem?.failedAt ? 'var(--danger)' : WHO_COLOR[who] }}
           onPointerDown={onPointerDown}
           /* the pin's own menu: stopped here so the frame's or the canvas's
              menu, whose triggers wrap this one, does not open behind it */
@@ -158,7 +160,7 @@ export function CommentPin({
           }}
           title={`${root.from}: ${root.text}${thread.length > 1 ? t('stage.pinReplies', { count: thread.length - 1 }) : ''}`}
         >
-          {agentItem?.failedAt ? '!' : initials(root.from)}
+          {agentItem?.failedAt ? '!' : faceLetters(root.from, who)}
           {open && !dragged && children}
         </div>
       </ContextMenuTrigger>

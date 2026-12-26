@@ -36,7 +36,7 @@ const buttonVariants = cva(
         ghost: 'bg-transparent text-ink-2 hover:bg-fill-2 hover:text-ink',
         /* an action an agent carries out (Ask Diazo): the agent's square before its words */
         agent:
-          "bg-fill-2 text-ink hover:bg-fill-3 before:size-2 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']",
+          "bg-fill-2 text-ink hover:bg-fill-3 before:size-2.5 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']",
         /* the red on its own wash (01 · Delete), one step more under the pointer */
         danger: 'bg-danger-wash text-danger hover:bg-[color-mix(in_srgb,var(--danger)_20%,transparent)]',
         /* bare text action — menu rows, inline destructive links */

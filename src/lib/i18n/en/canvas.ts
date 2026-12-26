@@ -138,7 +138,7 @@ export const canvas = {
   agent: 'agent',
   followAround: 'Follow {name} around the canvas',
   stopFollowing: 'Stop following {name}',
-  stopFollowingEsc: 'Stop following (Esc)',
+  followStop: 'Stop',
   followAgent: '{label} — click to follow it as it works',
   online: '{online} online',
   following: 'Following',

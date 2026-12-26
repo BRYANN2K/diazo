@@ -195,8 +195,8 @@ export const Tiles: Story = {
           <AvatarStack
             size={18}
             people={[
-              { id: 'a', name: 'Ada Lovelace', color: '#0177d3' },
-              { id: 'b', name: 'Grace Hopper', color: '#c2410c' },
+              { id: 'a', name: 'Ada Lovelace', who: 'you' },
+              { id: 'b', name: 'Grace Hopper', who: 'others' },
             ]}
           />
         </TileBody>

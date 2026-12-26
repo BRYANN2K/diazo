@@ -16,8 +16,8 @@ import type { ComponentDef } from '../../shared/components'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
 import { PagesFoot } from './PagesPanel'
-import { getIdentity } from '../lib/identity'
-import { presenceColor } from '../lib/presence'
+import { useFrameHolders, type Holder } from '../lib/frameHolders'
+import { useMyself } from '../lib/presence'
 import { deleteFramesTracked } from '../lib/history'
 import { api } from '../lib/api'
 import { renameComponent } from '../lib/components'
@@ -918,13 +918,7 @@ function FrameRow({
   const { label, startRename } = useItemRename(frame.name, !readOnly && !frame.locked, (value) =>
     renameFrame(frame.id, value),
   )
-  const stream = useStore((s) => s.streams[frame.id])
-  const presences = useStore((s) => s.presences)
-  const me = getIdentity().clientId
-  const here = Object.values(presences).filter((p) => p.activeFrameId === frame.id && p.clientId !== me)
-  /* an agent in the frame turns its dot to life; a person is a dot of their own */
-  const agent = stream?.name ?? here.find((p) => p.kind === 'agent')?.name
-  const editors = here.filter((p) => p.kind !== 'agent' && p.name !== stream?.name)
+  const holders = useFrameHolders(frame.id, selected)
   /* Paste from this menu lands mid-stage rather than under the rail */
   const pasteAt = useRef({ x: 0, y: 0 })
   const t = useT()
@@ -958,21 +952,8 @@ function FrameRow({
               if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
             }}
             onPointerDown={onPointerDown}
-            trailing={
-              <>
-                <FrameStatusMark frame={frame} agent={agent} />
-                {/* who else is in the frame right now: a colour dot each, no
-                    names — the presence pill in the bar says who is who */}
-                {editors.map((p) => (
-                  <span
-                    key={p.clientId}
-                    title={p.name}
-                    className="size-2 flex-none rounded-full"
-                    style={{ background: presenceColor(p) }}
-                  />
-                ))}
-              </>
-            }
+            trailing={<FrameStatusMark frame={frame} />}
+            holders={holders}
           />
         </ContextMenuTrigger>
         <FrameContextMenu frame={frame} at={pasteAt} onRename={startRename} />
@@ -1052,12 +1033,17 @@ function NodeRow({
     },
   )
   const pasteAt = useRef({ x: 0, y: 0 })
+  const me = useMyself()
+  /* a standalone element has no frame row: its own says who holds its frame */
+  const frameHeldBy = useFrameHolders(frame.id, selected)
+  const picked: Holder[] = selected ? [{ key: 'you', who: 'you', name: me.name, here: true }] : []
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={readOnly}>
         <Row
           data-row-key={row.key}
           depth={row.depth}
+          holders={standalone ? frameHeldBy : picked}
           drop={drop}
           caret={<Caret open={row.open} present={hasChildren} />}
           onCaret={hasChildren ? onToggle : undefined}
@@ -1154,6 +1140,8 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
    *  it at the root, out of every frame */
   drop?: Drop['place']
   trailing?: ReactNode
+  /** who holds what the row stands for: a square each, at its very end */
+  holders?: readonly Holder[]
   /** switched off by its own eye: the crossed eye stays, hover or not */
   hidden?: boolean
   /** quiet, its icon faded: this row, or something above it, is hidden */
@@ -1178,6 +1166,7 @@ function Row({
   drop,
   className,
   trailing,
+  holders = [],
   hidden,
   dimmed,
   onToggleHidden,
@@ -1201,16 +1190,24 @@ function Row({
       className={cn(
         /* 2px between two rows, which still belong to the upper one: a drop
            dragged across them never lands on the list behind */
-        "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-[8px] pr-2 text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
+        "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-[8px] pr-[calc(8px+var(--marks,0px))] text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
         /* room under the floating eye and lock, the strip's whole width, so
            neither the name nor a trailing badge runs beneath them */
         (onToggleHidden || onToggleLocked) &&
-          (hidden || locked ? 'pr-[56px]' : 'focus-within:pr-[56px] hover:pr-[56px]'),
+          (hidden || locked
+            ? 'pr-[calc(56px+var(--marks,0px))]'
+            : 'focus-within:pr-[calc(56px+var(--marks,0px))] hover:pr-[calc(56px+var(--marks,0px))]'),
         drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--ink)]',
         className,
         selected && 'bg-fill-2 text-ink hover:bg-fill-2',
       )}
-      style={{ ...rest.style, paddingLeft: ROW_START + depth * INDENT }}
+      style={
+        {
+          ...rest.style,
+          paddingLeft: ROW_START + depth * INDENT,
+          ...(holders.length > 0 && { '--marks': `${holderMarksWidth(holders.length)}px` }),
+        } as CSSProperties
+      }
       onClick={onClick}
     >
       {(drop === 'before' || drop === 'after' || drop === 'root') && (
@@ -1262,7 +1259,7 @@ function Row({
         <span
           className={cn(
             /* 56px: 8 + 20 + 2 + 20 + 6, the row's reserved padding above */
-            'absolute top-0 right-0 flex h-full flex-none items-center gap-0.5 rounded-r-[8px] pr-1.5 pl-2',
+            'absolute top-0 right-[var(--marks,0px)] flex h-full flex-none items-center gap-0.5 rounded-r-[8px] pr-1.5 pl-2',
             !hidden && !locked && 'invisible group-focus-within:visible group-hover:visible',
           )}
         >
@@ -1286,7 +1283,25 @@ function Row({
           )}
         </span>
       )}
+      {holders.length > 0 && <HolderMarks holders={holders} />}
     </div>
+  )
+}
+
+/* the squares of a row are 10px and stand 4px apart, and 6px from what comes before them */
+const holderMarksWidth = (count: number) => count * 10 + (count - 1) * 4 + 6
+
+/** Who holds the row, at its very end: a square each, with their name under
+ *  the pointer. The eye and the lock show beside them, never over them. */
+function HolderMarks({ holders }: { holders: readonly Holder[] }) {
+  const t = useT()
+  return (
+    <span data-row-holders="" className="absolute top-0 right-2 flex h-full items-center gap-1">
+      {holders.map(({ key, who, name }) => {
+        const words = who === 'agent' ? `${name} · ${t('panels.layersDesigning')}` : name
+        return <RowMark key={key} who={who} role="img" aria-label={words} title={words} />
+      })}
+    </span>
   )
 }
 

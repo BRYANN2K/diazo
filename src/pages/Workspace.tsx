@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { colorFor, type WorkspaceDetail, type WorkspaceRole, type WorkspaceSummary } from '../../shared/types'
+import type { WorkspaceDetail, WorkspaceRole, WorkspaceSummary } from '../../shared/types'
 import { formatUsd, TEAM_SEAT_PRICE, type WorkspaceStatus } from '../../shared/billing'
 import { navigate } from '../App'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
+import { useWhoIs } from '../lib/presence'
 import { cachedWorkspace, fetchWorkspace } from '../lib/workspaceCache'
 import { WorkspaceLibraries } from '../components/library/WorkspaceLibraries'
 import { AppRail, railLayout, workspacePanesFor, type WorkspacePane } from '../components/AppRail'
@@ -278,6 +279,7 @@ function MembersPane({
   onToast: (message: string) => void
 }) {
   const t = useT()
+  const whoOf = useWhoIs()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<WorkspaceRole>('member')
   const [busy, setBusy] = useState(false)
@@ -416,7 +418,13 @@ function MembersPane({
               <PersonRow
                 className="flex-1"
                 avatar={
-                  <Avatar name={m.name} image={m.image} color={colorFor(m.userId)} size={32} className="shadow-none" />
+                  <Avatar
+                    name={m.name}
+                    image={m.image}
+                    who={whoOf({ userId: m.userId })}
+                    size={32}
+                    className="shadow-none"
+                  />
                 }
                 name={self ? t('workspace.you', { name: m.name }) : m.name}
                 detail={t('workspace.emailJoined', { email: m.email, time: timeAgo(m.addedAt) })}

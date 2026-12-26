@@ -9,6 +9,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- You are yellow, an agent is cyan and another person is pink, everywhere: cursors, faces, comments, the
+  activity, the timeline of a film, Home, Share and Settings. You stay yellow in your other browsers too.
+  Another person's cursor is a pink arrow with their name, and an agent has the same one in cyan beside the
+  frame it draws, in place of the jellyfish. An agent's face is a square with one letter, a person's is round.
+- A frame that somebody else picked, or that an agent draws, has four squares in their colour, with their
+  name. In Layers, a square at the end of the row says who is on it, with the name under the pointer.
+- While you follow somebody, a border in their colour goes round the canvas. A tab at its top says who, with
+  a Stop button. Esc stops too.
 - What you pick has a thin line and four yellow squares, the same size at every zoom, in place of a blue ring
   and white grips. The line is black on a light background and white on a dark one, and so is what shows while
   you move, measure or draw. Under the pointer, an element has a line and its name in Layers, and nothing

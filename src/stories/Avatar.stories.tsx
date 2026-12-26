@@ -1,22 +1,21 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Avatar, AvatarStack, initials } from '@/components/ui/avatar'
-import { colorFor } from '../../shared/types'
+import { Avatar, AvatarStack, initials, type AvatarPerson } from '@/components/ui/avatar'
 
 /**
- * Who is here, as one face: a disc on a 2px surface collar. A person is
- * their dark initials on a pastel of their colour, the same in both themes; an
- * agent is its brand mark on the surface, and wears a cyan ring, edged in black, while it
- * works. The same face sits in the canvas's presence pill (24px), on a canvas
- * card (18px), in member rows (32px) and on the dashboard's account button (28px).
+ * Who is here, as one face on a 2px surface collar. A person is a disc with
+ * their initials, yellow for you and pink for another; an agent is a cyan
+ * square with corners of 4 and one letter, and wears a cyan ring, edged in
+ * black, while it works. The colours are the same in both themes. The same face
+ * sits in the canvas's presence pill (24px), on a canvas card (18px), in member
+ * rows (32px) and on the dashboard's account button (30px).
  */
 const meta = {
   title: 'Primitives/Avatar',
   component: Avatar,
-  args: { name: 'Kevin Goedecke', kind: 'user', size: 24, color: colorFor('kevin'), working: false },
+  args: { name: 'Kevin Goedecke', who: 'you', size: 24, working: false },
   argTypes: {
-    kind: { control: 'radio', options: ['user', 'agent'] },
+    who: { control: 'radio', options: ['you', 'agent', 'others'] },
     size: { control: { type: 'range', min: 16, max: 48, step: 2 } },
-    color: { control: 'color' },
     working: { control: 'boolean' },
     stacked: { table: { disable: true } },
   },
@@ -27,24 +26,24 @@ type Story = StoryObj<typeof meta>
 
 export const Playground: Story = {}
 
-const PEOPLE = [
-  { id: 'u1', name: 'Kevin Goedecke' },
-  { id: 'u2', name: 'Mia Chen' },
-  { id: 'u3', name: 'Sam Ortiz' },
-  { id: 'u4', name: 'Jo Park' },
-  { id: 'u5', name: 'Lee Wong' },
-].map((p) => ({ ...p, color: colorFor(p.id) }))
+const PEOPLE: AvatarPerson[] = [
+  { id: 'u1', name: 'Kevin Goedecke', who: 'you' },
+  { id: 'u2', name: 'Mia Chen', who: 'others' },
+  { id: 'u3', name: 'Sam Ortiz', who: 'others' },
+  { id: 'u4', name: 'Jo Park', who: 'others' },
+  { id: 'u5', name: 'Lee Wong', who: 'others' },
+]
 
-/** One rule for the letters: first and last initial, two letters of a lone name, a dot for none. */
+/** One rule for the letters: first and last initial, one letter of a lone name, a dot for none. */
 export const People: Story = {
   render: () => (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-4">
         {PEOPLE.slice(0, 3).map((p) => (
-          <Avatar key={p.id} name={p.name} color={p.color} />
+          <Avatar key={p.id} name={p.name} who={p.who} />
         ))}
-        <Avatar name="Madonna" color={colorFor('madonna')} />
-        <Avatar name="" />
+        <Avatar name="Madonna" who="others" />
+        <Avatar name="" who="others" />
       </div>
       <div className="flex items-center gap-4 text-caption text-ink-faint">
         {['Kevin Goedecke', 'Mary Jane Watson', 'Madonna', ''].map((n) => (
@@ -70,7 +69,7 @@ export const Photo: Story = {
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-5">
         {[18, 24, 28, 32].map((size) => (
-          <Avatar key={size} name="Kevin Goedecke" image={PHOTO} color={colorFor('kevin')} size={size} />
+          <Avatar key={size} name="Kevin Goedecke" image={PHOTO} who="you" size={size} />
         ))}
       </div>
       <AvatarStack people={PEOPLE.map((p, i) => (i === 1 ? { ...p, image: PHOTO } : p))} />
@@ -78,17 +77,17 @@ export const Photo: Story = {
   ),
 }
 
-/** Agents: the brand mark on the surface; a ringed face is one that is working right now. The
- *  Diazo Agent shows its jellyfish while it works, its two Ds at rest. */
+/** Agents: one letter on a cyan square, the built-in one and the ones from outside alike; a
+ *  ringed face is one that is working right now. */
 export const Agents: Story = {
   render: () => (
     <div className="flex items-center gap-5">
-      <Avatar name="Claude Code" kind="agent" working />
-      <Avatar name="Codex" kind="agent" working />
-      <Avatar name="Cursor" kind="agent" />
-      <Avatar name="Diazo" kind="agent" />
-      <Avatar name="Diazo" kind="agent" working />
-      <Avatar name="Diazo Reviewer" kind="agent" />
+      <Avatar name="Claude Code" who="agent" working />
+      <Avatar name="Codex" who="agent" working />
+      <Avatar name="Cursor" who="agent" />
+      <Avatar name="Diazo" who="agent" />
+      <Avatar name="Diazo" who="agent" working />
+      <Avatar name="Diazo Reviewer" who="agent" />
     </div>
   ),
 }
@@ -97,7 +96,7 @@ export const Sizes: Story = {
   render: () => (
     <div className="flex items-center gap-5">
       {[18, 24, 28, 32].map((size) => (
-        <Avatar key={size} name="Kevin Goedecke" color={colorFor('kevin')} size={size} />
+        <Avatar key={size} name="Kevin Goedecke" who="you" size={size} />
       ))}
       <span className="text-caption text-ink-faint">
         18 on a canvas card · 24 in the presence pill · 28–32 in menus and rows
@@ -114,9 +113,9 @@ export const Stack: Story = {
       <AvatarStack people={PEOPLE} size={18} />
       <AvatarStack people={PEOPLE.slice(0, 2)} size={18} />
       <div className="flex">
-        <Avatar name="Kevin Goedecke" color={colorFor('kevin')} stacked />
-        <Avatar name="Mia Chen" color={colorFor('mia')} stacked />
-        <Avatar name="Claude Code" kind="agent" working stacked />
+        <Avatar name="Kevin Goedecke" who="you" stacked />
+        <Avatar name="Mia Chen" who="others" stacked />
+        <Avatar name="Claude Code" who="agent" working stacked />
       </div>
     </div>
   ),
