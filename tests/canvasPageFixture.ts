@@ -12,6 +12,7 @@ declare global {
       frames: () => Frame[]
       /** sets app state the room, a person or the camera would have set */
       set: (state: Partial<AppState>) => void
+      get: () => AppState
       /** resolves once the stage has done what the last camera move asked:
        *  level of detail applied, pictures asked for and landed */
       settled: () => Promise<void>

@@ -230,13 +230,11 @@ export function deleteLayers(frame: Frame, selectors: string[]): boolean {
   const standalone = standaloneSelector(frame)
   if (standalone && selectors.includes(standalone)) {
     store.setSelectedElement(null)
-    store.setElementPanelOpen(false)
     deleteFramesTracked([frame])
     return true
   }
   const html = removeElements(frame.html, selectors)
   store.setSelectedElement(null)
-  store.setElementPanelOpen(false)
   if (html === null) return false
   saveFrameHtml(frame, html)
   return true

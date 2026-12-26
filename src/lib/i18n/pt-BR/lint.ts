@@ -1,7 +1,7 @@
 /** O lint anti-slop: a seção Qualidade do Inspector. */
 export const lint = {
   groupQuality: 'Qualidade',
-  summary: { one: '{count} problema · visível na revisão', other: '{count} problemas · visíveis na revisão' },
+  summary: { one: '{count} problema · na revisão', other: '{count} problemas · na revisão' },
   summaryClean: 'sem problemas',
   summaryNone: 'ainda não verificado',
   noIssues: 'Sem problemas de lint — o design passa em todas as verificações.',

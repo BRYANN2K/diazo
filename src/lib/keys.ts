@@ -45,6 +45,12 @@ export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctr
   return e.key === '.' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey
 }
 
+/** Esc in a field that keeps its value when one leaves it: the old value comes
+ *  back and the focus stays. One that only ends a composition is the IME's. */
+export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: boolean } }): boolean {
+  return e.key === 'Escape' && !e.nativeEvent.isComposing
+}
+
 /** An Enter that only confirms an IME composition (Chinese, Japanese,
  *  Korean input) — the text is not committed yet, so an Enter-to-send field
  *  must let it through instead of posting. Safari ends the composition

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorShell, HEAD_H, SETTINGS_W, type ShellState } from '../src/lib/editorShell'
+import { editorShell, HEAD_H, RIGHT_W, type ShellState } from '../src/lib/editorShell'
 
 const DOCKED: ShellState = {
   ...{ viewport: 1440, docked: true, leftOpen: true, leftWidth: 292, rightOpen: false },
@@ -54,7 +54,7 @@ describe('the room left', () => {
   it('starts beside the column, and past the ruler that lies there', () => {
     expect(shell().insets.left).toBe(292)
     expect(shell({ rulers: true }).insets).toMatchObject({ left: 312, top: 52 })
-    expect(shell({ rightOpen: true }).insets.right).toBe(SETTINGS_W)
+    expect(shell({ rightOpen: true }).insets.right).toBe(RIGHT_W)
     expect(shell({ docked: false }).insets.left).toBe(12 + 292 + 12)
     expect(shell({ docked: false, rulers: true }).insets).toMatchObject({ left: 20 + 12 + 292 + 12, top: 84 })
   })
@@ -88,7 +88,7 @@ describe('the bar', () => {
   it('holds still whichever column is open, where it fits between the two', () => {
     for (const docked of [true, false])
       expect(new Set(OPEN.map((open) => shell({ ...open, docked }).bar.middle)).size).toBe(1)
-    expect(shell().bar.middle).toBe((292 + 1440 - SETTINGS_W) / 2)
+    expect(shell().bar.middle).toBe((292 + 1440 - RIGHT_W) / 2)
   })
 
   it('stands in the middle of the room there is where it does not', () => {

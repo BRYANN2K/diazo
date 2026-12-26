@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   clearHistory()
   useStore.getState().setCanvas(structuredClone(canvas))
-  useStore.getState().setPagePanelOpen(true)
+  useStore.getState().showPageSettings()
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -82,10 +82,4 @@ it('paints the page from a typed hex, clears it from an empty field, and undoes'
   })
   expect(setPageBackground).toHaveBeenLastCalledWith('c1', 'p2', null)
   expect(background('p2')).toBeUndefined()
-})
-
-it('closes from its header', async () => {
-  await render()
-  await act(async () => host.querySelector<HTMLButtonElement>('header button')!.click())
-  expect(useStore.getState().pagePanelOpen).toBe(false)
 })

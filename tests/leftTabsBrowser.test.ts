@@ -303,6 +303,18 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
       await page.keyboard.type('Else')
       await press(page, 'Escape')
       expect(await focused()).toBe('Page 1')
+      /* the click before the name showed the settings of the page; Esc ends the name alone */
+      expect(await page.$('[data-right-column="page"]')).not.toBeNull()
+    })
+
+    it('lets go of nothing on Esc in a name asked for from the menu', async () => {
+      await onPage()
+      await page.click(`${PAGES} [aria-current="page"]`, { button: 'right' })
+      await page.locator('::-p-xpath(//*[@role="menuitem"][contains(.,"Rename")])').click()
+      await page.waitForSelector('input[aria-label="Page name"]')
+      await page.keyboard.type('Else')
+      await press(page, 'Escape')
+      expect(await focused()).toBe('Page 1')
       expect(await pickedRow()).toEqual(['two'])
     })
 

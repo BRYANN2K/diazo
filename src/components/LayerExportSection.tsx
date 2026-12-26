@@ -24,7 +24,7 @@ export function LayerExportSection({ frame, target }: { frame: Frame; target: El
         <Button
           variant="bare"
           className={cn(actionClass, 'min-w-0 gap-1.5')}
-          title={t('inspector.exportLayerTitle')}
+          title={`${target.name}: ${t('inspector.exportLayerTitle')}`}
           onClick={() => void downloadElementExport(frame, target, settings.format, settings.scale)}
         >
           <SaveIcon className="size-3.5 flex-none" />

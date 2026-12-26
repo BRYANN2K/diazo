@@ -358,6 +358,8 @@ function MoreMenu({
         width="lg"
         sideOffset={10}
         data-editor-menu=""
+        /* Esc closes the menu alone: what is picked keeps its settings */
+        onEscapeKeyDown={(e) => e.stopPropagation()}
         onPointerUp={() => {
           pointerPick.current = true
         }}

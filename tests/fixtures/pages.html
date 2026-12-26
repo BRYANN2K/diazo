@@ -52,13 +52,11 @@
         if (
           s.selectedElement !== p.selectedElement ||
           s.inspectorOpen !== p.inspectorOpen ||
-          s.elementPanelOpen !== p.elementPanelOpen ||
           s.selectedId !== p.selectedId
         )
           mark({
             selectedElement: s.selectedElement?.selector ?? null,
             inspectorOpen: s.inspectorOpen,
-            elementPanelOpen: s.elementPanelOpen,
             selectedId: s.selectedId,
           })
       })
@@ -73,7 +71,6 @@
         viewport: useStore.getState().viewport,
         selectedId: useStore.getState().selectedId,
         selectedElement: useStore.getState().selectedElement,
-        elementPanelOpen: useStore.getState().elementPanelOpen,
         inspectorOpen: useStore.getState().inspectorOpen,
         notice: useStore.getState().notice?.text,
       })

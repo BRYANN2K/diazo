@@ -12,6 +12,7 @@ import {
 import { colorAlpha, colorWithAlpha, rgbToHex } from '../lib/cssValues'
 import { BODY_SELECTOR, fillToken, paintsBackground, rootSelector } from '../lib/frameRoot'
 import { isLayerLocked } from '../lib/layerEdits'
+import { givesValueBack } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
@@ -235,7 +236,10 @@ function FrameFill({
         spellCheck={false}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (givesValueBack(e)) setDraft(shown)
+        }}
       />
       {token && (
         <span

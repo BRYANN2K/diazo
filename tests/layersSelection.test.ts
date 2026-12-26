@@ -14,7 +14,6 @@ describe('selectedElement', () => {
       selectedIds: [],
       selectedElement: null,
       inspectorOpen: false,
-      elementPanelOpen: false,
     })
   })
 
@@ -47,46 +46,27 @@ describe('selectedElement', () => {
     useStore.getState().setSelectedElement({ ...el })
     expect(useStore.getState().selectedElement).toBe(before)
   })
-
-  it('closes the element panel when the selection leaves the frame', () => {
-    useStore.getState().select('a')
-    useStore.getState().setSelectedElement({ frameId: 'a', selector: '#hero' })
-    useStore.getState().setElementPanelOpen(true)
-    useStore.getState().select('a')
-    expect(useStore.getState().elementPanelOpen).toBe(true)
-    useStore.getState().select('b')
-    expect(useStore.getState().elementPanelOpen).toBe(false)
-  })
 })
 
 /* a pick is what a click on an element does — on the frame surface and on a
-   Layers row alike: the element is selected and its properties panel opens */
+   Layers row alike */
 describe('pickElement', () => {
   beforeEach(() => {
-    useStore.setState({ selectedId: 'a', selectedIds: ['a'], selectedElement: null, elementPanelOpen: false })
+    useStore.setState({ selectedId: 'a', selectedIds: ['a'], selectedElement: null })
   })
 
-  it('selects the element and opens the panel', () => {
+  it('selects the element', () => {
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
     expect(useStore.getState().selectedElement).toEqual({ frameId: 'a', selector: '#hero' })
-    expect(useStore.getState().elementPanelOpen).toBe(true)
   })
 
-  it('picking nothing (a click on empty frame space) clears the selection and closes the panel', () => {
+  it('picking nothing (a click on empty frame space) clears the selection', () => {
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
     useStore.getState().pickElement(null)
     expect(useStore.getState().selectedElement).toBeNull()
-    expect(useStore.getState().elementPanelOpen).toBe(false)
   })
 
-  it('reopens a closed panel when the same element is picked again', () => {
-    useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
-    useStore.getState().setElementPanelOpen(false)
-    useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
-    expect(useStore.getState().elementPanelOpen).toBe(true)
-  })
-
-  it('does not produce a new state object for a repeat pick of the open element', () => {
+  it('does not produce a new state object for a repeat pick of the same element', () => {
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
     const before = useStore.getState()
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
@@ -95,5 +75,30 @@ describe('pickElement', () => {
     const cleared = useStore.getState()
     useStore.getState().pickElement(null)
     expect(useStore.getState()).toBe(cleared)
+  })
+})
+
+/* the settings of the page are asked for, and end with the next pick or with none */
+describe('showPageSettings', () => {
+  const shown = () => useStore.getState().pagePanelOpen
+  beforeEach(() => useStore.setState({ selectedId: 'a', selectedIds: ['a'], selectedElement: null }))
+
+  it('lets go of what is picked', () => {
+    useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
+    useStore.getState().showPageSettings()
+    expect(useStore.getState()).toMatchObject({ selectedIds: [], selectedElement: null, pagePanelOpen: true })
+  })
+
+  it.each([
+    ['nothing', () => useStore.getState().select(null)],
+    ['a frame', () => useStore.getState().select('b')],
+    ['one more frame', () => useStore.getState().toggleSelect('b')],
+    ['several frames', () => useStore.getState().selectMany(['a', 'b'])],
+  ])('ends when one picks %s, and does not come back', (_what, pick) => {
+    useStore.getState().showPageSettings()
+    pick()
+    expect(shown()).toBe(false)
+    useStore.getState().select(null)
+    expect(shown()).toBe(false)
   })
 })

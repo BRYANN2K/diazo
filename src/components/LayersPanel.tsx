@@ -417,8 +417,7 @@ export function LayersPanel({
     openSearch()
   }
 
-  /* a layer row opens the element properties panel; a frame row closes it
-     and leaves the frame's own inspector to the frame-name click */
+  /* a layer row picks its element, a frame row the frame itself */
   function activate(row: VisibleRow, toggle = false) {
     const s = useStore.getState()
     /* ⇧/⌘-click adds a layer to the frame's picked set, or drops it */

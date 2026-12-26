@@ -46,7 +46,7 @@ import {
   resizedImage,
   type ImageBox,
 } from '../lib/imageCrop'
-import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { isTypingTarget, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
 import { snapFrame } from '../lib/snap'
 import { visibleGuides } from '../lib/guides'
 import { gesture } from '../lib/gesture'
@@ -1539,8 +1539,8 @@ export const FrameView = memo(function FrameView({
   }, [requestedThread])
 
   /* the outlined element is shared with the Layers panel through the store:
-     what is probed here is picked (which also opens its properties panel,
-     the same as a click on its Layers row), and a row picked there is
+     what is probed here is picked (which also shows its settings, the same as a click
+     on its Layers row), and a row picked there is
      resolved into a probe by asking the runtime for the element behind the
      selector */
   const previousProbe = useRef<string | null>(null)
@@ -1563,10 +1563,7 @@ export const FrameView = memo(function FrameView({
          frame's entire document */
       if (cur?.frameId === frame.id) useStore.getState().setSelectedElement(null)
     } else if (probeSel) {
-      const el = { frameId: frame.id, selector: probeSel }
-      /* the Comment tool outlines the element without sliding its properties panel in */
-      if (useStore.getState().tool === 'comment') useStore.getState().setSelectedElement(el)
-      else useStore.getState().pickElement(el)
+      useStore.getState().pickElement({ frameId: frame.id, selector: probeSel })
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can
          select an element before this frame has mounted its runtime. */
@@ -1823,11 +1820,13 @@ export const FrameView = memo(function FrameView({
     return () => window.removeEventListener('message', onMsg)
   }, [frame.id])
 
-  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe) */
+  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe). In a
+     field Esc is the field's own, but for the comment one writes, which it drops */
   useEffect(() => {
     if (!probe && !openThread) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closePopovers()
+      if (e.key !== 'Escape' || (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui]'))) return
+      closePopovers()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -1902,7 +1901,7 @@ export const FrameView = memo(function FrameView({
     closeElementPopovers()
     clearHover()
     /* A fast double-click can precede the delayed single-click probe.
-       Resolve its element now so the properties panel opens in that case too. */
+       Resolve its element now so its settings show in that case too. */
     if (at) {
       probeIntent.current = 'toolbar'
       probeReq.current += 1
@@ -2054,7 +2053,7 @@ export const FrameView = memo(function FrameView({
           return store.closeCtxMenu()
         }
         /* deferPanel: when this right-click is what selects the frame, the
-           Inspector waits until the menu closes — it must not slide in
+           settings wait until the menu closes — the column must not open
            underneath the menu the user just opened */
         const alreadySelected = store.selectedIds.includes(frame.id)
         /* a right-click inside a group keeps the group, so Delete takes all */

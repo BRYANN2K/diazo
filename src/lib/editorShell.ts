@@ -12,11 +12,10 @@ import type { StageInsets } from './viewFit'
 export const EDGE = 12
 /** the head of each column */
 export const HEAD_H = 48
-/** the head at the right, always this wide */
-export const HEAD_W = 268
+/** the column at the right and its head, always this wide */
+export const RIGHT_W = 268
 /** what the canvas keeps free under the heads */
 const HEAD_AIR = 4
-export const SETTINGS_W = 288
 export const RULER_PX = 20
 /* the bar: 44px tall, 16px off the bottom; what stands on it starts 12px higher */
 export const BAR_BOTTOM = 16
@@ -47,6 +46,8 @@ export interface EditorShell {
   column: { left: number; top: number; bottom: number; width: number; max: number }
   /** the head at the right, which nothing moves */
   head: { top: number; right: number }
+  /** the column at the right, under that head: its paper goes up behind it */
+  rightColumn: { right: number; top: number; bottom: number; width: number }
   /** how far the floating chrome steps in past the rulers */
   step: number
   /** what the columns take of the canvas at each side, rulers left out */
@@ -70,15 +71,15 @@ export function editorShell(state: ShellState): EditorShell {
     return open ? EDGE + width + EDGE : EDGE
   }
   const fitLeft = (right: boolean) =>
-    fitColumn(leftWidth, viewport, side(true, 0) + side(right, SETTINGS_W) + ruler + CANVAS_MIN)
+    fitColumn(leftWidth, viewport, side(true, 0) + side(right, RIGHT_W) + ruler + CANVAS_MIN)
 
   const column = fitLeft(rightOpen)
-  const sides = { left: step + side(leftOpen, column.width), right: side(rightOpen, SETTINGS_W) }
+  const sides = { left: step + side(leftOpen, column.width), right: side(rightOpen, RIGHT_W) }
   const between = { from: sides.left, to: viewport - sides.right }
   /* with the two columns open, whatever is open now */
   const bothOpen = {
     from: step + side(true, fitLeft(true).width),
-    to: viewport - side(true, SETTINGS_W),
+    to: viewport - side(true, RIGHT_W),
   }
   const bar = placeBar(state.barWidth, bothOpen, between)
   const air = docked ? 0 : EDGE
@@ -91,6 +92,7 @@ export function editorShell(state: ShellState): EditorShell {
       ...column,
     },
     head: { top: step + air, right: air },
+    rightColumn: { right: air, top: step + air, bottom: air, width: RIGHT_W },
     step,
     sides,
     canvas: docked ? sides : { left: 0, right: 0 },

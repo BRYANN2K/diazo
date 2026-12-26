@@ -214,7 +214,18 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   place of 24px never goes: your face when you are alone, else the number of people here. The number opens the list
   of everybody. The zoom, the comments, Play and Share are never cut: the figure always keeps the room of "1600%",
   over 99 comments is "99+", and with a long word in Share the air inside the buttons is 3px instead of 6.
-- The settings go up to the top of the window, behind that head, and their first row starts right under it.
+- `RightColumn` is the one column at the right: 268px, from the top to the bottom of the window, on paper, behind
+  that head, with a 1px line at its left. Its first row starts right under the head. Floating, it has 12px of air
+  and corners of 12. It shows one thing at a time, `RightView`: the settings of the frame that is picked
+  (`Inspector`), those of the element (`ElementPanel`), or those of the page (`PagePanel`).
+- What is picked says what it shows, so it has no cross: Esc or a click on the empty canvas lets go, and closes it.
+  Several frames picked close it too. A click on the open page in Layers, or "Page settings" in "…", shows the
+  settings of the page, until something is picked. Somebody who cannot edit never has the column.
+- Esc in one of its fields gives the old value back and lets go of nothing (`givesValueBack`, `src/lib/keys.ts`). Esc
+  in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
+  (`ColumnAnchor`). A typed name that is cut shows whole under the pointer.
+- The canvas keeps 320px between the two columns down to 901px. The left one gives way, down to 264px, and takes
+  its width back; the width somebody chose is never written over.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
   Layers.
@@ -556,7 +567,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
 - Editor chrome (`PropertyField`, `Toolbar`, `Panel`, `Menu`) - the canvas page's own set, still on
   exact pixel sizes until its pass. `Panel` has three surfaces: `floating` (a `glass-panel`
   island over the board), `docked` (a flush column with a hairline on its canvas side, the Appearance setting's
-  docked layout) and `inline` (filling a phone sheet, whose paper and corners show).
+  docked layout) and `inline` (filling a phone sheet, whose paper and corners show). On a computer the
+  settings have theirs from `RightColumn`, and draw none.
 - Sizing a primitive: a named step (`text-body`) where the box height is fixed or a `leading-*` sits
   beside it; a step with a leading modifier (`text-body/4`) where the box came from padding plus the
   browser's default leading, so putting it on the scale did not grow it.

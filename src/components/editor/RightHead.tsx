@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type Ref } from 'react'
 import type { Presence } from '../../../shared/types'
 import { useOpenThreadCount } from '../../lib/comments'
-import { HEAD_W, type EditorShell } from '../../lib/editorShell'
+import { RIGHT_W, type EditorShell } from '../../lib/editorShell'
 import { upTo99 } from '../../lib/headFaces'
 import { useT } from '../../lib/i18n'
 import { PRESENT_SHORTCUT_HINT } from '../../lib/keys'
@@ -13,7 +13,7 @@ import { Ground, useHeadGround } from './HeadGround'
 import { HeadFaces, type Me } from './HeadFaces'
 
 /* 16px of air at the left, 12 at the right: 240px for everything */
-const ROOM = HEAD_W - 16 - 12
+const ROOM = RIGHT_W - 16 - 12
 /* With a word longer than this in Share ("Compartilhar" is 80px), one face, 1600%
    and 99 comments would not fit in 240px: the air inside the buttons gives way,
    whatever the zoom and the comments say, so that nothing slides when they change */
@@ -100,7 +100,7 @@ export function RightHead({
         onColumn ? '[--surface:var(--paper)]' : '[--surface:var(--head-ground)]',
         hidden && 'hidden',
       )}
-      style={{ ...place, width: HEAD_W, ...ground.style }}
+      style={{ ...place, width: RIGHT_W, ...ground.style }}
     >
       <HeadFaces me={guest ? null : me} others={others} room={ROOM - restWidth} onRenameSelf={onRenameSelf} />
       <span ref={rest} className="ml-auto flex flex-none items-center">

@@ -686,8 +686,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `thumbs.test.ts`, `previews.test.ts`, `framePreviewHttp.test.ts`, `framePreviewsBrowser.test.ts`,
   `frameLodBrowser.test.ts`, `framePreviewPerformance.test.ts`.
 - Canvas panel layout (Settings → Appearance → Canvas panels, `src/lib/panelLayout.ts`, per
-  browser under `doop:panel-layout`): `docked` (the default) lays the left column and the Inspector /
-  element panel flush on the window's edges (`Panel surface="docked"`), `floating` gives them 12px of
+  browser under `doop:panel-layout`): `docked` (the default) lays the left column and the right one
+  (`RightColumn.tsx`: a frame's, an element's or the page's settings) flush on the window's edges (`Panel surface="docked"`), `floating` gives them 12px of
   air. The stage fills the window in both, so the camera never changes when a column does. Phones
   and ⌘. ignore the setting. `editorShell()` (`src/lib/editorShell.ts`) holds both geometries: the column,
   the insets, the bar's middle and room, the edges the rulers lie on.
@@ -714,9 +714,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   kept across page-list saves the way `startFrameId` is and copied with the page and the
   canvas; `PUT /api/canvases/:id/pages/:pageId/background { color | null }` (edit role) and MCP
   `set_page_background` set it, peers get the page list. `PagePanel.tsx` is the page's own
-  settings in the properties slot: with nothing selected, the rail's sliders icon opens it
-  (`pagePanelOpen`, kept until closed) in place of the frame Inspector, as Figma's Design panel
-  shows "Page" then; its Background `ColorField` edits the active page, one undo step
+  settings in the right column (`RightColumn.tsx`): a click on the open page in Layers or "Page settings"
+  in "…" lets go of what is picked and shows them (`showPageSettings`), until something is picked
+  or let go of; its Background `ColorField` edits the active page, one undo step
   (`page-background` history entry).
   `src/lib/paper.ts` resolves the paper a page shows (its colour, else the theme) and its tone;
   `Stage` paints it with contrast dots and a standalone drawing takes its ink from that tone.

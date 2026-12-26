@@ -1,8 +1,9 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { codeLinkLabel, type CodeLink, type CodeLinkKind } from '../../shared/codeLinks'
 import type { CodeSuggestion } from '../../shared/codeSuggest'
 import { api, errorMessage } from '../lib/api'
 import { t as translate, useT } from '../lib/i18n'
+import { ColumnAnchor } from './ColumnAnchor'
 import { Button } from './ui/button'
 import { LinkIcon } from './ui/icons'
 import { Input } from './ui/input'
@@ -72,6 +73,8 @@ export function CodeLinkSection({
       live = false
     }
   }, [canvasId, target.kind, target.id])
+
+  const trigger = useRef<HTMLButtonElement>(null)
 
   async function save(next: { path: string; exportName: string | null; source: CodeLink['source'] }) {
     setBusy(true)
@@ -235,11 +238,15 @@ export function CodeLinkSection({
         )}
         {canEdit && !inSheet && (
           <Popover open={open} onOpenChange={toggle}>
+            <ColumnAnchor from={trigger} open={open} />
             <PopoverTrigger asChild>
-              <Button className={opener}>{openerLabel}</Button>
+              <Button ref={trigger} className={opener}>
+                {openerLabel}
+              </Button>
             </PopoverTrigger>
             <PopoverContent
-              align="end"
+              side="left"
+              align="start"
               className="flex flex-col gap-2 p-3"
               data-testid="code-link-choices"
               onKeyDown={keepKeys}

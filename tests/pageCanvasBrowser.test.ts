@@ -15,7 +15,6 @@ declare global {
       viewport: { x: number; y: number; zoom: number }
       selectedId: string
       selectedElement: { frameId: string; selector: string } | null
-      elementPanelOpen: boolean
       inspectorOpen: boolean
       notice?: string
     }
@@ -110,7 +109,6 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
       activePageId: pageId,
       selectedId: target.id,
       selectedElement: { frameId: target.id, selector },
-      elementPanelOpen: true,
       inspectorOpen: false,
       viewport: { x: -2500, y: 300, zoom: 1 },
     })
@@ -131,7 +129,6 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     // Deselecting still removes the probe and its panel after a deep link.
     await page.mouse.click(100, 100)
     await page.waitForFunction(() => window.pageState().selectedElement === null)
-    expect(await page.evaluate(() => window.pageState().elementPanelOpen)).toBe(false)
   })
 
   it('stamps an element that has no id yet when its link is copied', async () => {
@@ -162,7 +159,6 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
       activePageId: 'second',
       selectedId: 'target',
       selectedElement: null,
-      elementPanelOpen: false,
       inspectorOpen: true,
       notice: 'This element no longer exists. Showing its frame instead.',
     })
@@ -177,7 +173,6 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     expect(await page.evaluate(() => window.pageState())).toMatchObject({
       selectedId: 'target',
       selectedElement: null,
-      elementPanelOpen: false,
       inspectorOpen: true,
     })
     expect(await page.evaluate(() => window.pageState().notice)).toBeUndefined()
@@ -201,7 +196,6 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
       activePageId: pageId,
       selectedId: target.id,
       selectedElement: { frameId: target.id, selector: '#chart' },
-      elementPanelOpen: true,
       inspectorOpen: false,
     })
     expect(await page.evaluate(() => window.pageState().notice)).toBeUndefined()
@@ -227,7 +221,6 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
       activePageId: 'second',
       selectedId: target.id,
       selectedElement: null,
-      elementPanelOpen: false,
       inspectorOpen: true,
       notice: 'This element no longer exists. Showing its frame instead.',
     })

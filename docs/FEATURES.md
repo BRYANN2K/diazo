@@ -39,7 +39,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
   into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
-  "n more"); L closes and opens the column, and the Inspector follows the selection. Both lie on the
+  "n more"); L closes and opens the column, and the settings, in one column at the right, follow the selection. Both lie on the
   window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).

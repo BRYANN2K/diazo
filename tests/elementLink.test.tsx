@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText)
   writeText.mockClear()
-  useStore.setState({ notice: null, selectedId: null, selectedIds: [], selectedElement: null, elementPanelOpen: false })
+  useStore.setState({ notice: null, selectedId: null, selectedIds: [], selectedElement: null })
 })
 
 afterEach(() => {

@@ -271,6 +271,7 @@ export const inspector = {
   rowUrl: 'URL',
   linkN: 'Link {n}',
   rowMotion: 'Motion',
+  rowDuration: 'Duration',
   transitionN: 'Transition {n}',
   durationN: 'Duration {n}',
 

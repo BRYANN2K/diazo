@@ -586,7 +586,7 @@ describe.skipIf(!findBrowserPath())('the left column and the others', { timeout:
     const page = await maya.visit(`/c/${board.canvasId}?frame=${frameId}`, { width: 1440, height: 900 }, 'en')
     await page.waitForSelector('[data-frame-surface]')
     await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length === 2)
-    await expect.poll(async () => Math.round(middle(await frameAt(page))), SOON).toBe((292 + 1440 - 288) / 2)
+    await expect.poll(async () => Math.round(middle(await frameAt(page))), SOON).toBe((292 + 1440 - 268) / 2)
   })
 
   it('moves nothing for who follows you when yours closes; when theirs does, the follow goes on, fitted again', async () => {

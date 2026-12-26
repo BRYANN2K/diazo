@@ -71,7 +71,7 @@ function openQuality() {
 
 beforeEach(() => {
   useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames: [frame], createdAt: 1, updatedAt: 10 })
-  useStore.setState({ selectedElement: null, selectedElements: [], elementPanelOpen: false })
+  useStore.setState({ selectedElement: null, selectedElements: [] })
 })
 afterEach(() => {
   act(() => root.unmount())

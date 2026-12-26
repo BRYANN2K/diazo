@@ -85,8 +85,8 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
     })
 
     it.each([
-      ['docked', {}, { left: 1152, top: 0, right: 1440, bottom: 900 }],
-      ['floating', FLOATING, { left: 1140, top: 12, right: 1428 }],
+      ['docked', {}, { left: 1172, top: 0, right: 1440, bottom: 900 }],
+      ['floating', FLOATING, { left: 1160, top: 12, right: 1428, bottom: 888 }],
     ] as [string, Record<string, string>, Partial<Box>][])(
       'has the paper of the settings behind it, and their first row under it, %s',
       async (_, storage, paper) => {

@@ -44,6 +44,7 @@
         /* what else the room would have sent (presences, runs, cards, comments, reviews),
            a tool, a camera */
         set: (state) => useStore.setState(state),
+        get: () => useStore.getState(),
         /* Resolves once the stage has done everything the last camera move
            asked of it: the level of detail and every picture request wait
            out the camera's settle (CAMERA_SETTLE_MS) before they act, the
