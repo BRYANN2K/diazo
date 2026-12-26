@@ -36,6 +36,7 @@ export const canvas: Catalog['canvas'] = {
   exportTitle: 'Exportar frames como PDF',
   export: 'Exportar',
   share: 'Compartilhar',
+  play: 'Apresentar',
   presentFromFrame: 'Apresentar a partir deste frame',
   presentPrototype: 'Apresentar o protótipo',
   addFrameToPresent: 'Adicione um frame para apresentar',
@@ -133,6 +134,9 @@ export const canvas: Catalog['canvas'] = {
 
   agentOf: 'agente de {owner}',
   agent: 'agente',
+  everybodyHere: 'Todos aqui: {count}',
+  everybodyHereFollowing: 'Todos aqui: {count}. Você segue {name}',
+  follow: 'Seguir {name}',
   followAround: 'Seguir {name} pelo canvas',
   stopFollowing: 'Parar de seguir {name}',
   followStop: 'Parar',

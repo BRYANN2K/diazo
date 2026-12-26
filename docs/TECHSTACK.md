@@ -639,8 +639,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`src/lib/viewFit.ts`) centres there. A paste, a new frame, a film's camera and a follow ask the
   same module (`stageMiddle`, `stageRoom`).
   Tests: `viewFit.test.ts`, `fitSelectionBrowser.test.ts`.
-- View options (`src/lib/viewOptions.ts`, per browser under `doop:view-options`): the zoom pill's
-  menu opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
+- View options (`src/lib/viewOptions.ts`, per browser under `doop:view-options`): the menu of the
+  zoom (in the head at the right, or in a phone's pill above the bar) opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
   pixel grid (⇧'), other people's cursors (⌘⌥\ / Ctrl+Alt+\) and the comment pins (⇧C), each read
   by `code` (registry actions `pixel-grid`, `comments`, `cursors`). Hidden pins still show under
   the Comment tool and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.

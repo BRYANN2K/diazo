@@ -1,6 +1,4 @@
-import type { CSSProperties } from 'react'
 import type { Presence } from '../../../shared/types'
-import { useIsMobile } from '../../hooks/use-mobile'
 import { PRESENT_SHORTCUT_HINT } from '../../lib/keys'
 import { toggleLayers, useLayersOpen } from '../../lib/layersOpen'
 import { useT } from '../../lib/i18n'
@@ -20,12 +18,11 @@ const lineButton = 'press aria-pressed:bg-fill-2 aria-pressed:text-ink'
 const island = 'glass pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-bar p-1 md:px-1.5'
 
 /**
- * The islands over the top of the canvas. At the right, 12px from the top and
- * the side: who is here (the agents too), Play and Share. On a phone there is
- * one at the left too: the Diazo mark (the main menu), the canvas name and,
- * where there is room, its page and Layers. On a computer the head of the left
- * column holds these (LeftColumn). The gap between the islands is canvas: it
- * pans and selects.
+ * The islands over the top of the canvas, on a phone. At the left: the Diazo mark
+ * (the main menu), the canvas name and, where there is room, its page and Layers.
+ * At the right: who is here (the agents too), Play and Share. On a computer the
+ * heads of the two columns hold these (LeftColumn, RightHead). The gap between
+ * the islands is canvas: it pans and selects.
  */
 export function EditorTopBar({
   guest,
@@ -40,7 +37,6 @@ export function EditorTopBar({
   onRenameSelf,
   onPlay,
   onShare,
-  style,
 }: {
   guest: boolean
   readOnly: boolean
@@ -56,10 +52,8 @@ export function EditorTopBar({
   onRenameSelf: () => void
   onPlay: () => void
   onShare: () => void
-  style?: CSSProperties
 }) {
   const t = useT()
-  const isMobile = useIsMobile()
   return (
     <header
       data-editor-top=""
@@ -67,9 +61,8 @@ export function EditorTopBar({
         'pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-3 p-3 max-md:gap-2 max-md:p-2',
         hidden && 'hidden',
       )}
-      style={style}
     >
-      {isMobile && <PhoneTitle guest={guest} readOnly={readOnly} role={role} connected={connected} />}
+      <PhoneTitle guest={guest} readOnly={readOnly} role={role} connected={connected} />
       {/* a guest has neither Share nor a face: on a phone, nothing would be left in it */}
       <div data-top-island="right" className={cn(island, 'ml-auto flex-none gap-1', guest && 'max-sm:hidden')}>
         <span

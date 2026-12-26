@@ -62,7 +62,7 @@ describe.skipIf(!findBrowserPath())('zoom to selection with the panels open', ()
 
   it('fits a linked frame beside the Inspector the link opens', async () => {
     await showCanvasPage(page, [WIDE], '?frame=wide', 'stored')
-    await page.waitForSelector('[data-editor-top]')
+    await page.waitForSelector('[data-people-head]')
     /* the link opens the Inspector beside the column */
     await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length >= 2)
     await new Promise((r) => setTimeout(r, 300))
@@ -85,7 +85,7 @@ describe.skipIf(!findBrowserPath())('zoom to selection with the panels open', ()
   it('floating: fits a linked frame beside the Inspector', async () => {
     await page.evaluate(() => localStorage.setItem('doop:panel-layout', 'floating'))
     await showCanvasPage(page, [WIDE], '?frame=wide', 'stored')
-    await page.waitForSelector('[data-editor-top]')
+    await page.waitForSelector('[data-people-head]')
     await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length >= 2)
     await new Promise((r) => setTimeout(r, 300))
     const frame = await page.$eval('[data-frame-surface]', (el) => el.getBoundingClientRect().right)

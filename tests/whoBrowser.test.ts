@@ -212,7 +212,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
   })
 
   describe('following somebody', () => {
-    const face = (name: string) => `[data-presence] button[title*="${name}"]`
+    const face = (name: string) => `[data-presence] button[aria-label*="${name}"]`
     const tab = () =>
       page.$eval('[data-follow-frame]', (el) => {
         const border = getComputedStyle(el)
@@ -233,7 +233,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
 
     it('puts a border in their colour round the canvas, and a tab that Esc or Stop takes away', async () => {
       await open([frame('one', 0)])
-      await set(room(RUI, CLAUDE))
+      await set(room(RUI))
       await page.click(face('Rui Costa'))
       await page.waitForSelector('[data-follow-frame]')
       expect(await tab()).toEqual({
@@ -275,7 +275,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
         const box = (el: Element) => el.getBoundingClientRect().toJSON() as DOMRect
         return {
           tab: box(document.querySelector('[data-follow-tab]')!),
-          islands: [...document.querySelectorAll('[data-top-island], [data-canvas-head]')].map(box),
+          islands: [...document.querySelectorAll('[data-top-island], [data-canvas-head], [data-people-head]')].map(box),
         }
       })
       expect(boxes.tab.left).toBeGreaterThanOrEqual(0)

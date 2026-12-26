@@ -179,6 +179,7 @@ export function Stage({
   insets = NO_INSETS,
   edges = NO_EDGES,
   cover,
+  zoomSlot = null,
 }: {
   onAddFrame: () => void
   /** px the columns, the head and the bar cover at each of the stage's edges:
@@ -192,6 +193,8 @@ export function Stage({
   /** what lies over the middle of the stage while it is open (the Ask
    *  sheet): a frame the camera flies to lands beside it */
   cover?: RefObject<HTMLElement | null>
+  /** where the zoom is on a computer: in the head at the right */
+  zoomSlot?: HTMLElement | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
   /* a follow under way, fitted again in the room a column leaves or gives back */
@@ -1266,7 +1269,7 @@ export function Stage({
             </div>
           </div>
         </ContextMenuTrigger>
-        <FollowFrame edges={edges} insets={insets} />
+        <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
 
         {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
             line of its own under the top line, over the bar; the tools themselves are in the
@@ -1312,6 +1315,7 @@ export function Stage({
           onZoomTo={(zoom) => ref.current && zoomCentered(ref.current, zoom)}
           onFit={fit}
           onFitSelection={fitSelection}
+          slot={zoomSlot}
         />
 
         {canvas && (

@@ -19,6 +19,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The editor has one column at the left, from the top to the bottom of the window. At its head are the Diazo
   mark, the name of the canvas, its page and the button that closes the column. The layers are under it. It is
   open the first time, and your browser remembers when you close it (L, or the button).
+- Who is here, the zoom, the comments, Play and Share are together at the top right, and never move. The faces
+  that do not fit become a number, which opens the list of everybody: follow somebody there, or change your own
+  name. The zoom has left the bottom right corner. The comments have a button with how many are open.
 - What is on the page stays where it is when the column opens, closes or changes width, and when ⌘. hides the
   interface. Zoom to fit, links, pastes and new frames aim at the middle of the room that is left.
 - The columns lie on the edges of the window by default. A browser that chose Floating in Settings,

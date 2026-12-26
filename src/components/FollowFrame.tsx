@@ -11,14 +11,14 @@ import { useT } from '../lib/i18n'
 const ISLAND_GAP = 8
 
 /** Whether the tab, hung from the top of the canvas, would run into the head of
- *  the left column or the island at the right: a narrow window, a long name. Then it hangs below them. */
-function useMeetsTopIsland(tab: RefObject<HTMLDivElement | null>, shown: boolean): boolean {
+ *  a column or an island of a phone: a narrow window, a long name. Then it hangs below them. */
+function useMeetsTopIsland(tab: RefObject<HTMLDivElement | null>, shown: boolean, heads: boolean): boolean {
   const [meets, setMeets] = useState(false)
   useLayoutEffect(() => {
     const el = tab.current
     const border = el?.parentElement
     if (!shown || !el || !border) return
-    const islands = [...document.querySelectorAll('[data-top-island], [data-canvas-head]')]
+    const islands = [...document.querySelectorAll('[data-top-island], [data-canvas-head], [data-people-head]')]
     const measure = () => {
       const { top } = border.getBoundingClientRect()
       const { left, right } = el.getBoundingClientRect()
@@ -39,7 +39,7 @@ function useMeetsTopIsland(tab: RefObject<HTMLDivElement | null>, shown: boolean
     const observer = new ResizeObserver(measure)
     for (const watched of [border, el, ...islands]) observer.observe(watched)
     return () => observer.disconnect()
-  }, [tab, shown])
+  }, [tab, shown, heads])
   return meets
 }
 
@@ -50,11 +50,14 @@ function useMeetsTopIsland(tab: RefObject<HTMLDivElement | null>, shown: boolean
 export function FollowFrame({
   edges,
   insets,
+  heads,
 }: {
   /** where the canvas starts at each side */
   edges: { left: number; right: number }
   /** what the chrome covers of the window: the tab hangs in the middle of the rest */
   insets: Pick<StageInsets, 'left' | 'right'>
+  /** whether the heads of the columns are there: a phone has islands in their place */
+  heads: boolean
 }) {
   const t = useT()
   const whoOf = useWhoIs()
@@ -66,7 +69,7 @@ export function FollowFrame({
   })
   const stop = useStore((s) => s.setFollowing)
   const tab = useRef<HTMLDivElement>(null)
-  const low = useMeetsTopIsland(tab, !!leader)
+  const low = useMeetsTopIsland(tab, !!leader, heads)
   if (!leader) return null
   const who = whoOf(leader)
   const color = WHO_COLOR[who]

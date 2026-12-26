@@ -1,7 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { useT } from '../../lib/i18n'
-import { usePaper } from '../../lib/paper'
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { COLUMN_MIN } from '../../lib/panelWidths'
@@ -11,6 +10,7 @@ import { PanelLeftIcon } from '../ui/icons'
 import { Tooltip } from '../ui/tooltip'
 import { CanvasName, MarkMenu, PagePicker, Reconnecting, RoleBadge } from './CanvasTitle'
 import { ShortcutLabel } from './EditorBar'
+import { Ground, useHeadGround } from './HeadGround'
 
 interface HeadProps {
   guest: boolean
@@ -72,18 +72,15 @@ function ColumnHead({
   style,
 }: HeadProps & { open: boolean; style: CSSProperties }) {
   const t = useT()
-  const paper = usePaper()
+  const ground = useHeadGround(open)
   const setColumnOpen = useStore((s) => s.setColumnOpen)
-  const over = !open && paper.background
   return (
     <div
       data-canvas-head=""
       data-canvas-title=""
-      {...(over && { 'data-page-colour': '', 'data-backdrop': paper.tone })}
+      {...ground.backdrop}
       className="pointer-events-none absolute z-40 flex h-12 items-center gap-0.5 px-3"
-      style={
-        { ...style, '--head-ground': open ? 'transparent' : (paper.background ?? 'var(--ground)') } as CSSProperties
-      }
+      style={{ ...style, ...ground.style }}
     >
       <Ground className="flex-none">
         <MarkMenu guest={guest} />
@@ -122,14 +119,5 @@ function ColumnHead({
         </Tooltip>
       </Ground>
     </div>
-  )
-}
-
-/** One thing of the head, on the colour of what is behind the head. */
-function Ground({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <span className={cn('pointer-events-auto flex h-7 min-w-0 items-center rounded-row bg-(--head-ground)', className)}>
-      {children}
-    </span>
   )
 }
