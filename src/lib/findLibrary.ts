@@ -29,11 +29,13 @@ export function resetHasLibrariesForTest(): void {
   hasLibraries = null
 }
 
-/** True once this person is known to have a library (or the canvas is one). */
-export function useHasLibraries(): boolean {
+/** Whether this person has a library, or the canvas is one; null until the
+ *  answer comes. A guest has none, and the server, which refuses them, is not asked. */
+export function useHasLibraries(guest: boolean): boolean | null {
   const isLibrary = useStore((s) => !!s.canvas?.library)
-  const [has, setHas] = useState(false)
+  const [has, setHas] = useState<boolean | null>(null)
   useEffect(() => {
+    if (guest) return
     let stale = false
     void personHasLibraries().then((yes) => {
       if (!stale) setHas(yes)
@@ -41,7 +43,8 @@ export function useHasLibraries(): boolean {
     return () => {
       stale = true
     }
-  }, [])
+  }, [guest])
+  if (guest) return false
   return isLibrary || has
 }
 

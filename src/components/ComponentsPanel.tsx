@@ -248,6 +248,10 @@ export function ComponentsPanel() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="end"
+                  /* the canvas listens on window: ⌫ would delete what is picked
+                     there, and Esc closes the menu alone */
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onEscapeKeyDown={(e) => e.stopPropagation()}
                   width="md"
                   onCloseAutoFocus={(event) => {
                     if (!renameFromMenu.current) return

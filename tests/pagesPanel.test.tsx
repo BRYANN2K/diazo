@@ -88,7 +88,7 @@ it('says a failed save in a message, which shows over a phone’s sheet too', as
 })
 
 it('unfolds the pages inside a phone’s sheet, and folds them from the foot', async () => {
-  await act(async () => root.render(<PagesFoot inSheet />))
+  await act(async () => root.render(<PagesFoot />))
   const foot = container.querySelector<HTMLButtonElement>('[data-testid="pages-foot"]')!
   expect(foot.getAttribute('aria-expanded')).toBe('false')
   expect(rows()).toHaveLength(0)

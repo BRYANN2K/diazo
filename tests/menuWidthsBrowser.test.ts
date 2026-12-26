@@ -34,8 +34,9 @@ const MENUS = [
     width: 220,
     grows: ['MacIntel', 'Linux x86_64'],
   },
-  { name: 'head of Layers', trigger: '[data-layers-view]', width: 220, grows: [] },
 ]
+/* and the one at the head of the Layers sheet, in a window of 900px */
+const SHEET_MENU = { name: 'head of Layers', trigger: '[data-layers-view]', width: 220 }
 
 /* the one label that needs more than 280px, in the menu of the zoom */
 const LONG: Record<string, object[]> = {
@@ -113,6 +114,13 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
       await page.keyboard.press('Escape')
       await page.waitForSelector(MENU, { hidden: true })
     }
+
+    await page.setViewport({ width: 900, height: 1000 })
+    await page.waitForSelector('[data-top-island="left"]')
+    await page.waitForSelector('[data-layers-panel]', { hidden: true })
+    await page.keyboard.press('l')
+    await page.locator(SHEET_MENU.trigger).click()
+    expect(await read(SHEET_MENU.name, MENU, SHEET_MENU.width), 'its rows on two lines').toEqual([])
     expect(problems, problems.join('\n')).toEqual([])
   })
 })

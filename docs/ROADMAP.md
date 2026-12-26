@@ -22,7 +22,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | done  |
 | [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | done  |
 | [DIA-92]  | The name of the canvas and its layers share one column at the left. | now   |
-| [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | next  |
+| [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | now   |
 | [DIA-94]  | Ask is in that column and never covers the canvas.                  | next  |
 | [DIA-95]  | The field of Ask stands under every tab of that column.             | next  |
 | [DIA-96]  | Everything in Ask fits its narrow column.                           | next  |

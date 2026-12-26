@@ -2,6 +2,7 @@ import type { Catalog } from '..'
 
 export const editor: Catalog['editor'] = {
   layersToggle: 'Camadas',
+  columnToggle: 'Camadas, recursos',
   pageSettings: 'Configurações da página',
 
   barLabel: 'Ferramentas do canvas',
