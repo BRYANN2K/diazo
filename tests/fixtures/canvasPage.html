@@ -9,6 +9,7 @@
       import React from 'react'
       import { createRoot } from 'react-dom/client'
       import { CanvasPage } from '/src/pages/CanvasPage.tsx'
+      import { UpdateCard } from '/src/components/UpdateCard.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import { framePreviews } from '/src/lib/framePreviews.ts'
       import { CAMERA_SETTLE_MS } from '/src/lib/layoutZoom.ts'
@@ -84,7 +85,13 @@
           }),
       }
       createRoot(document.getElementById('root')).render(
-        React.createElement(TooltipProvider, null, React.createElement(CanvasPage, { canvasId: 'c', guest })),
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(CanvasPage, { canvasId: 'c', guest }),
+          /* beside every page, as in src/main.tsx */
+          React.createElement(UpdateCard),
+        ),
       )
     </script>
   </body>

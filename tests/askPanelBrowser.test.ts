@@ -213,16 +213,21 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
   })
 
   it.each([
-    { on: 'a computer', width: 1400, height: 900 },
-    { on: 'a phone', width: 390, height: 844 },
-  ])('asks a guest to sign up just above the bar, on $on', async ({ on, ...viewport }) => {
+    { on: 'a computer', width: 1400, height: 900, note: '[data-access-note="bar"]', buttons: ['Sign up', 'Sign in'] },
+    { on: 'a phone', width: 390, height: 844, note: '[role="status"]', buttons: ['Sign in', 'Sign up'] },
+  ])('asks a guest to sign up just above the bar, on $on', async ({ on, note, buttons, ...viewport }) => {
     await ann.client.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'view' })
     const guest = await rig.guest()
     const page = await guest.open(board.canvasId, viewport)
-    await page.waitForSelector('[data-bar-dock] [role="status"] button')
+    /* it is at the foot of the left column while that is open */
+    if (on === 'a computer') {
+      await page.waitForSelector('[data-access-note="column"] button')
+      await page.keyboard.press('l')
+    }
+    await page.waitForSelector(`[data-bar-dock] ${note} button`)
     await shot(page, `guest-${on.split(' ')[1]}`)
-    const seen = await page.evaluate(() => {
-      const note = document.querySelector('[data-bar-dock] [role="status"]')!
+    const seen = await page.evaluate((selector) => {
+      const note = document.querySelector(`[data-bar-dock] ${selector}`)!
       const { left, right, bottom } = note.getBoundingClientRect()
       const inReach = [...note.querySelectorAll('button')].filter((button) => {
         const { x, y, width, height } = button.getBoundingClientRect()
@@ -237,8 +242,11 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
         ].filter((island) => island.checkVisibility() && ![...island.children].some((child) => child.checkVisibility()))
           .length,
       }
-    })
-    expect(seen).toEqual({ inReach: ['Sign in', 'Sign up'], inWindow: true, aboveBar: true, emptyIslands: 0 })
+    }, note)
+    expect(seen).toEqual({ inReach: buttons, inWindow: true, aboveBar: true, emptyIslands: 0 })
+    /* the button asks for an account */
+    await page.click(`[data-bar-dock] ${note} button::-p-text(Sign up)`)
+    await page.waitForSelector('input[type="email"]')
   })
 
   it('shows two people an ask that waits, stops, starts again and fails', async () => {

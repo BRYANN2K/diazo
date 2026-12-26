@@ -41,6 +41,8 @@ import { LeftColumn } from '../components/editor/LeftColumn'
 import { LayersPanel } from '../components/LayersPanel'
 import { Onboarding } from '../components/Onboarding'
 import { AccessBanner } from '../components/AccessBanner'
+import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
+import { CommentLine } from '../components/editor/ToolLine'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
@@ -81,6 +83,7 @@ import { authClient } from '../lib/auth'
 import { avatarUrl } from '../../shared/avatar'
 import { openSupportChat, posthog } from '../lib/posthog'
 import { useBarWidth } from '../hooks/use-bar-width'
+import { useNoticeLift } from '../hooks/use-notice-lift'
 import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
@@ -102,7 +105,8 @@ import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/mod
 import { createCenteredFrame } from '../lib/framePlacement'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
-import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, SETTINGS_W, editorShell } from '../lib/editorShell'
+import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, SETTINGS_W, TOOL_LINE, editorShell } from '../lib/editorShell'
+import { isDrawingTool } from '../lib/tools'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -810,22 +814,34 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--notices-right': `${shell.sides.right + (docked ? EDGE : 0)}px`,
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
+        '--under-ask': `${chromeBottom + (isDrawingTool(tool) ? TOOL_LINE : 0)}px`,
       }
+  /* the line of the tool in use, which the Stage draws in the stack above the bar */
+  const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null)
+  /* what a commenter may do, in the same place, until they put it away or a tool says
+     how it works: a drawing tool there, Mark over its own bar */
+  const [accessRead, setAccessRead] = useState(false)
+  const limited = useLimitedTo(guest)
+  const commentLine = limited === 'comment' && !accessRead && !askShown && tool !== 'mark' && !isDrawingTool(tool)
   /* toasts and the update card are mounted outside this page's layers
      (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
-     the top of the bar up */
+     the top of the bar up, or higher where they would lie on what stands above it */
   const floatRight = isMobile ? 8 : 24
   const floatBottom = chromeBottom + ABOVE_BAR - 12
   useEffect(() => {
     if (isMobile || uiHidden) return
     const root = document.documentElement.style
     root.setProperty('--float-right', `${floatRight}px`)
-    root.setProperty('--float-bottom', `${floatBottom}px`)
     return () => {
       root.removeProperty('--float-right')
-      root.removeProperty('--float-bottom')
     }
-  }, [isMobile, uiHidden, floatRight, floatBottom])
+  }, [isMobile, uiHidden, floatRight])
+  useNoticeLift(dock, {
+    on: !isMobile && !uiHidden,
+    base: floatBottom,
+    right: floatRight,
+    shown: `${storeNotice?.text ?? ''}|${toast ?? ''}|${updateReady}`,
+  })
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
@@ -890,6 +906,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             setColumnWidth(width)
             saveColumnWidth(width)
           }}
+          onSignUp={onSignUp}
+          onSignIn={onSignIn}
         />
       )}
       {isMobile ? (
@@ -934,6 +952,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           insets={isMobile || uiHidden ? NO_INSETS : shell.insets}
           {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
           zoomSlot={zoomSlot}
+          toolSlot={toolSlot}
           {...(askShown && !uiHidden ? { cover: askSheet } : {})}
         />
         {/* the canvas steps back under Ask, still live */}
@@ -1035,13 +1054,17 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               style={docked ? DOCKED_SETTINGS : { ...FLOATING_SETTINGS, bottom: chromeBottom + ABOVE_BAR }}
             />
           )}
-          {/* the bar, and what rises from it: the agents' run cards, a review
-              draft's chip, the note of a canvas one can only look at, or the
-              Ask sheet */}
+          {!isMobile && <AccessNoteSaid guest={guest} />}
+          {/* the bar, and what stands on it, 12px apart. On a computer, from the bar
+              up: a note, the line of a tool or of a commenter, the chip of a review, the
+              agents' run cards or the Ask sheet */}
           <div
             data-bar-dock=""
             ref={dock}
-            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
+            className={cn(
+              'pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]',
+              isMobile ? 'gap-2' : 'gap-3',
+            )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
             {askShown && (
@@ -1052,7 +1075,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {...(readOnly ? {} : { onConnect: openConnect })}
               />
             )}
-            {!askShown && <ReviewDraftChip />}
+            {isMobile && <ReviewDraftChip />}
             {!guest && (
               <RunCardStack
                 key={canvasId}
@@ -1064,13 +1087,23 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 onOpenRun={openOneRun}
               />
             )}
-            {/* put away for the sheet, not unmounted: once dismissed it stays so */}
-            <AccessBanner
-              guest={guest}
-              onSignUp={onSignUp}
-              onSignIn={onSignIn}
-              className={askShown ? 'hidden' : undefined}
-            />
+            {!isMobile && (
+              <>
+                {!askShown && <ReviewDraftChip />}
+                <div ref={setToolSlot} className="contents" />
+                {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
+                {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
+              </>
+            )}
+            {isMobile && (
+              <AccessBanner
+                guest={guest}
+                away={accessRead}
+                onDismiss={() => setAccessRead(true)}
+                onSignUp={onSignUp}
+                onSignIn={onSignIn}
+              />
+            )}
             <EditorBar
               canvasId={canvasId}
               guest={guest}

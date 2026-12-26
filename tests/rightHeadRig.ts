@@ -51,8 +51,8 @@ export const thread = (at: number, patch: Partial<ElementComment> = {}) =>
   }) as ElementComment
 export const threads = (count: number) => Array.from({ length: count }, (_, at) => thread(at))
 
-/** What a test does with the head of a page of its own. */
-export function headOf(page: Page) {
+/** What a test does with the head of a page of its own. `api`: answers of the API, by path. */
+export function headOf(page: Page, api?: Record<string, unknown>) {
   let prepared = false
   async function open({
     width = 1440,
@@ -68,7 +68,7 @@ export function headOf(page: Page) {
     guest?: boolean
   } = {}) {
     await page.setViewport({ width, height })
-    if (!prepared) await prepareCanvasPage(page)
+    if (!prepared) await prepareCanvasPage(page, undefined, api)
     prepared = true
     await page.goto(fixtureUrl('canvasPage.html'))
     await page.evaluate(

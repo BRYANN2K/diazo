@@ -22,6 +22,8 @@ export const RULER_PX = 20
 export const BAR_BOTTOM = 16
 const BAR_H = 44
 export const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
+/** the line of a tool, with the air under it */
+export const TOOL_LINE = 32 + 12
 /** what the bar and what stands on it keep from a column or the window's edge */
 const BAR_AIR = 8
 /* the narrowest canvas the left column squeezes, while its minimum allows */

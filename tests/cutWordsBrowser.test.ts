@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
+import { en } from '../src/lib/i18n/en/index.ts'
+import { ptBR } from '../src/lib/i18n/pt-BR/index.ts'
 import type { Locale } from '../src/lib/i18n/locale.ts'
 import { nextFrames, pagePerTest } from './browser.ts'
 import { cutWords } from './cutWords.ts'
@@ -31,7 +33,10 @@ const ANSWER = 'The landing page is warmer.'
 const PAGE = 'Page 1'
 /* a second canvas, with 99 comments */
 const BUSY = 'Ninety-nine notes'
-const TYPED = [PAGE, BUSY, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
+/* the sentence of a tool's line, the one text of ours that ends in "…" when the room is
+   short: its own words alone are let be, so the name, the key and the buttons are not */
+const TOOL_SENTENCES = [en.stage.howPathDrawn, ptBR.stage.howPathDrawn]
+const TYPED = [...TOOL_SENTENCES, PAGE, BUSY, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -124,6 +129,23 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
           (el) => el.textContent === '1600%' && el.checkVisibility({ visibilityProperty: true }),
         ),
       )
+      return page
+    },
+    /* on a computer a frame is picked, so the settings take their room at 1024 */
+    async 'a path being drawn'(visit) {
+      const page = await openCanvas(visit)
+      if (page.viewport()!.width > 900) {
+        await page.locator('[data-frame-title]').click()
+        await page.waitForSelector('[data-frame-touched]')
+      }
+      await page.keyboard.press('p')
+      const middle = await page.$eval('[data-editor-bar]', (el) => {
+        const { left, right } = el.getBoundingClientRect()
+        return (left + right) / 2
+      })
+      await page.mouse.click(middle - 30, 200)
+      await page.mouse.click(middle + 30, 240)
+      await page.waitForSelector('[data-tool-line] button:enabled, [data-drawing-hint] button:enabled')
       return page
     },
     async 'Ask on a thread'(visit) {
