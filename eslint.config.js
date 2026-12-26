@@ -196,6 +196,20 @@ const ARROW_STRING_SELECTORS = [
   { selector: `TemplateElement[value.cooked=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
 ]
 
+/* No blur behind anything (DIA-85, docs/design/interface.md rule 1): a surface
+   is opaque. Refused in a class name, whatever variant is before it
+   (`md:backdrop-blur-sm`, `[backdrop-filter:blur(4px)]`), and in an inline
+   style. The bare property name passes: the editor lists it among what a
+   design may carry (src/lib/actions/edits.ts). */
+const BLUR_MESSAGE =
+  'No backdrop- class in the UI (docs/design/interface.md, rule 1): a surface is opaque. Use glass, glass-strong or bg-surface, with a line.'
+const BLUR_CLASS = '/(^|[\\s:!\\[])(-webkit-)?backdrop-(?!filter$)/'
+const BLUR_SELECTORS = [
+  { selector: `Literal[value=${BLUR_CLASS}]`, message: BLUR_MESSAGE },
+  { selector: `TemplateElement[value.cooked=${BLUR_CLASS}]`, message: BLUR_MESSAGE },
+  { selector: 'JSXAttribute Property[key.name=/^(backdropFilter|WebkitBackdropFilter)$/]', message: BLUR_MESSAGE },
+]
+
 /* The arrow rules reach every file under src, and a few of those silence an
    oxlint React rule with an `eslint-disable` comment (oxlint reads them).
    ESLint must know a rule to read a comment naming it, so it gets these
@@ -295,7 +309,13 @@ export default tseslint.config(
        replaces an earlier one rather than adding to it)… */
     files: ['src/**/*.tsx'],
     languageOptions: { parser: tseslint.parser },
-    rules: { 'no-restricted-syntax': ['error', ...ARROW_JSX_SELECTORS] },
+    rules: { 'no-restricted-syntax': ['error', ...ARROW_JSX_SELECTORS, ...BLUR_SELECTORS] },
+  },
+  {
+    /* a class name can sit in plain TypeScript too */
+    files: ['src/**/*.ts'],
+    languageOptions: { parser: tseslint.parser },
+    rules: { 'no-restricted-syntax': ['error', ...BLUR_SELECTORS] },
   },
   {
     /* …and in every UI string of both catalogues */
@@ -316,6 +336,8 @@ export default tseslint.config(
     files: ['src/pages/**/*.tsx', 'src/components/**/*.tsx', 'src/integrations/**/*.tsx'],
     ignores: ['src/components/ui/**', ...LEGACY_CHROME],
     languageOptions: { parser: tseslint.parser },
-    rules: { 'no-restricted-syntax': ['error', ...COMPONENT_LAYER_SELECTORS, ...ARROW_JSX_SELECTORS] },
+    rules: {
+      'no-restricted-syntax': ['error', ...COMPONENT_LAYER_SELECTORS, ...ARROW_JSX_SELECTORS, ...BLUR_SELECTORS],
+    },
   },
 )

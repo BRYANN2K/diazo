@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- First step of the new interface: every bar, panel, menu, dialog and button is opaque. Nothing shows
+  through or blurs what is behind it, and the gradients, the glows and the dots behind a canvas are
+  gone. A thin line draws each edge, with a soft shadow under what floats. A frame has a line alone,
+  and lifts while you drag it. Colours and places have not changed.
 - Ask is rebuilt as one conversation with one field, in place of the Chat and Agents tabs. The same
   field asks a question, asks for a change, answers the agent and changes its plan. What you select
   on the canvas attaches itself, "@" points at a frame or a page, "/" names a skill or runs an
@@ -65,7 +69,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   ends with "Add page".
 - On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and
   your drafts are in the "+" menu. The jellyfish no longer leave the water empty after a while.
-- A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
+- A frame on the canvas has a thin edge, so a white frame stands out in light.
 - The Diazo Agent shows its jellyfish among the people on the canvas while it works.
 - Small texts that were too pale in light are darker: units, status tags, counts, error messages.
 - Each frame tells what the agent is doing with it, next to its name: "drafting · 3/5" while it is

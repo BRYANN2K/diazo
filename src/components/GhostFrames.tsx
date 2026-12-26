@@ -55,13 +55,13 @@ export function GhostFrames() {
         >
           {/* the title row of a frame (FrameView): in screen px, as wide as the frame on screen */}
           <div
-            className="@container/title absolute bottom-full left-0 flex origin-bottom-left select-none items-center gap-1.5 overflow-clip whitespace-nowrap text-body text-ink-3 [overflow-clip-margin:8px]"
+            className="@container/title absolute bottom-full left-0 flex origin-bottom-left select-none items-center gap-1.5 overflow-hidden whitespace-nowrap text-body text-ink-3"
             style={{
               width: 'calc(100% * var(--zoom, 1))',
               transform: 'scale(calc(1 / var(--zoom, 1))) translateY(-6px)',
             }}
           >
-            <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" />
+            <Dot size="sm" className="bg-life" />
             <span className={LABELLED_NAME}>{agent.name}</span>
             <RunLabel note={drafting(agent.name, run)} />
           </div>

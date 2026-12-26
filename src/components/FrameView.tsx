@@ -50,7 +50,7 @@ import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
 import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
 import { FrameLintBadge } from './FrameLintBadge'
-import { DRAFTING_TITLE, FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
+import { FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
 import { FrameNoteCounts } from './FrameNoteCounts'
 import { scheduleFrameLint } from '../lib/frameLint'
 import { FrameChecksBadge } from './FrameChecksBadge'
@@ -2073,10 +2073,7 @@ export const FrameView = memo(function FrameView({
                Below 180px on screen (a container query on that width) the
                editor chips drop their words and move to the front, so on a
                zoomed-out canvas it is the name and badges that get cut off */
-              className={cn(
-                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
-                drafting && DRAFTING_TITLE,
-              )}
+              className="@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2199,20 +2196,20 @@ export const FrameView = memo(function FrameView({
                  tool's bubble come from the Stage, which overrides every
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
-              /* a hairline of one screen pixel, barely rounded corners and a
-                 soft shade under the frame, the same at every zoom. The hairline
-                 turns brand under the pointer; a selected frame has its own ring
-                 instead, and a dragged one lifts */
+              /* a hairline of one screen pixel and barely rounded corners, the
+                 same at every zoom. The hairline turns brand under the pointer;
+                 a selected frame has its own ring instead, and a dragged one
+                 lifts on the shadow of a menu (--drop-menu, in screen pixels) */
               !isCanvasElement(frame.html) && 'rounded-frame',
               !isCanvasElement(frame.html) &&
-                (dragging
-                  ? 'shadow-pop'
-                  : cn(
-                      'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(18px/var(--zoom,1))_calc(40px/var(--zoom,1))_calc(-22px/var(--zoom,1))_var(--frame-shade)]',
-                      selected
-                        ? '[--frame-edge:transparent]'
-                        : '[--frame-edge:var(--frame-line)] hover:[--frame-edge:color-mix(in_srgb,var(--brand)_55%,transparent)]',
-                    )),
+                cn(
+                  dragging
+                    ? 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(12px/var(--zoom,1))_calc(32px/var(--zoom,1))_rgb(0_0_0/0.12)]'
+                    : 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge)]',
+                  selected
+                    ? '[--frame-edge:transparent]'
+                    : '[--frame-edge:var(--line)] hover:[--frame-edge:color-mix(in_srgb,var(--brand)_55%,transparent)]',
+                ),
               editing && 'cursor-text',
               !stream &&
                 remoteEditor &&
@@ -2357,7 +2354,7 @@ export const FrameView = memo(function FrameView({
                 not over a live frame, whose placeholder is not artwork */}
             {mounted && !isLive && !isCanvasElement(frame.html) && <PixelGrid layoutZoom={layoutZoom} />}
             {!frame.html && !frame.htmlDeferred && (
-              <div className="absolute inset-0 grid place-items-center bg-[repeating-linear-gradient(45deg,transparent_0_10px,rgba(28,26,21,0.025)_10px_20px)] text-[13px] text-ink-faint">
+              <div className="absolute inset-0 grid place-items-center text-[13px] text-ink-faint">
                 empty frame — add HTML
               </div>
             )}

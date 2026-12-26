@@ -32,11 +32,6 @@ function recorder(): { ctx: JellyContext; log: string[] } {
     beginPath: note('beginPath'),
     arc: note('arc'),
     fill: note('fill'),
-    drawImage: note('drawImage'),
-    createRadialGradient: (...args: number[]) => {
-      note('gradient')(...args)
-      return { addColorStop: note('stop') }
-    },
     set fillStyle(value: unknown) {
       log.push(`fillStyle=${String(value)}`)
     },
@@ -147,10 +142,9 @@ describe('the options', () => {
 describe('the sketch of a frame to come', () => {
   const sketch = () => new JellyField(jellyOptions({ variant: 'sketch', palette: 'dark', width: 360 }))
 
-  it('has two small jellies and no grid or snow', () => {
+  it('has two small jellies and no snow', () => {
     const options = jellyOptions({ variant: 'sketch', palette: 'light', width: 360 })
     expect(options).toMatchObject({ palette: 'light', cell: [5, 8], count: 2, size: 34, speed: 1.6, snow: 0 })
-    expect(options.grid).toBe(false)
   })
 
   it('is drawn sharper on a closer zoom, the same scene, up to four pixels each way', () => {

@@ -199,15 +199,12 @@ function DashNavItem(props: DashNavItemProps) {
   )
 }
 
-/** The working area: dot grid with the brand's glow in the corner. */
+/** The working area: the page's paper, bare. */
 function DashMain({ className, ...props }: React.ComponentProps<'section'>) {
   return (
     <section
       data-slot="dash-main"
-      className={cn(
-        'flex min-w-0 flex-col overflow-hidden [background:radial-gradient(circle,var(--dot)_1px,transparent_1px)_0_0/26px_26px,var(--paper)]',
-        className,
-      )}
+      className={cn('flex min-w-0 flex-col overflow-hidden bg-paper', className)}
       {...props}
     />
   )
@@ -246,8 +243,8 @@ const dashHeaderVariants = cva(
   {
     variants: {
       variant: {
-        /* frosted, with a hairline under it */
-        default: 'border-b border-line bg-surface/80 backdrop-blur-sm',
+        /* the surface, with a hairline under it */
+        default: 'border-b border-line bg-surface',
         /* no fill and no rule: the bar sits on the page, as on the rail pages */
         bare: 'bg-transparent',
       },

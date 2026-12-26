@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 
 /* An on/off setting that applies the moment it flips: an automation running,
    a notification on. The blue action fill when on, the lit fill when off, and
-   a light thumb in both themes (white on the blue), lifted by a soft shadow
+   a light thumb in both themes (white on the blue), with no shadow
    rather than a border. Radix gives it role="switch", aria-checked and
    Space/Enter. */
 const switchVariants = cva(
@@ -23,7 +23,7 @@ const switchVariants = cva(
 )
 
 const thumbVariants = cva(
-  'pointer-events-none block rounded-full bg-thumb shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-[transform,background-color] data-[state=checked]:bg-white duration-[320ms] ease-spring-snap data-[state=unchecked]:translate-x-0.5',
+  'pointer-events-none block rounded-full bg-thumb transition-[transform,background-color] data-[state=checked]:bg-white duration-[320ms] ease-spring-snap data-[state=unchecked]:translate-x-0.5',
   {
     variants: {
       size: {

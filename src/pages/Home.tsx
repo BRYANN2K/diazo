@@ -388,14 +388,12 @@ export function Home() {
           setScope(next)
         }}
       />
-      <DashMain className="relative overflow-y-auto [background:var(--ground)]">
-        {/* the hero field: the jellies rise behind the header and the composer,
-            and fade out before the list */}
+      <DashMain className="relative overflow-y-auto bg-ground">
+        {/* the hero field: the jellies rise behind the composer. The header and
+            the list are painted with the ground, since their controls are bare
+            text and the field runs under both (the list, below md) */}
         {!promptHidden && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-[440px] [mask-image:linear-gradient(transparent,black_110px,black_60%,transparent)] md:h-[600px]"
-          >
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[440px] md:h-[600px]">
             <AsciiJellyfish
               count={5}
               seed={3}
@@ -403,10 +401,12 @@ export function Home() {
               jellies={HOME_JELLIES}
               className="absolute inset-0"
             />
-            <div className="absolute inset-0 [background:radial-gradient(620px_300px_at_50%_52%,color-mix(in_srgb,var(--ground)_90%,transparent),transparent_75%)]" />
           </div>
         )}
-        <DashHeader variant="bare" className="relative z-[2] flex-none flex-nowrap md:h-[76px] md:pl-4 md:pr-6">
+        <DashHeader
+          variant="bare"
+          className="relative z-[2] flex-none flex-nowrap bg-ground md:h-[76px] md:pl-4 md:pr-6"
+        >
           <WorkspaceSwitcher
             space={space}
             workspaces={workspaces}
@@ -451,7 +451,7 @@ export function Home() {
           </section>
         )}
 
-        <section className="relative flex-none px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
+        <section className="relative flex-none bg-ground px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
           {currentWorkspace && !currentWorkspace.active && (
             <Callout
               className="mb-6 max-w-[760px]"
@@ -722,7 +722,7 @@ function CanvasCard({
   return (
     <div data-slot="canvas-card" className="group relative min-w-0">
       <Pressable focus="ring" className="rounded-cover" onClick={onOpen}>
-        <div className="relative aspect-[16/10] overflow-hidden rounded-cover bg-well shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(16,32,60,0.3)] transition-shadow duration-fast group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(16,32,60,0.36)] dark:shadow-[0_0_0_1px_var(--line-soft),0_18px_40px_-24px_rgba(0,0,0,0.8)] dark:group-hover:shadow-[0_0_0_1px_var(--line),0_18px_40px_-20px_rgba(0,0,0,0.85)]">
+        <div className="relative aspect-[16/10] overflow-hidden rounded-cover bg-well shadow-ring transition-shadow duration-fast group-hover:shadow-ring-hover">
           <FramePreview frameId={c.previewFrameId} />
         </div>
         <div className="mt-3 flex items-start gap-2">
@@ -750,7 +750,7 @@ function AgentMarker({ canvas, now }: { canvas: CanvasMeta; now: number }) {
       title={t('home.agentsHere', { names: agents.map((a) => a.name).join(', ') })}
       className="mt-px flex flex-none items-center gap-1.5 font-mono text-micro text-life"
     >
-      <span aria-hidden className="size-1.5 rounded-full bg-life shadow-[0_0_8px_var(--life)]" />
+      <span aria-hidden className="size-1.5 rounded-full bg-life" />
       {t('home.agentMarker')}
     </span>
   )

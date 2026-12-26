@@ -5,20 +5,19 @@ import { colorFor } from '../../shared/types'
 /**
  * Who is here, as one face: a disc on a 2px surface collar. A person is
  * their dark initials on a pastel of their colour, the same in both themes; an
- * agent is its brand mark on the surface, and wears the silver glaze while it
+ * agent is its brand mark on the surface, and wears a cyan ring while it
  * works. The same face sits in the canvas's presence pill (24px), on a canvas
  * card (18px), in member rows (32px) and on the dashboard's account button (28px).
  */
 const meta = {
   title: 'Primitives/Avatar',
   component: Avatar,
-  args: { name: 'Kevin Goedecke', kind: 'user', size: 24, color: colorFor('kevin'), glaze: false },
+  args: { name: 'Kevin Goedecke', kind: 'user', size: 24, color: colorFor('kevin'), working: false },
   argTypes: {
     kind: { control: 'radio', options: ['user', 'agent'] },
     size: { control: { type: 'range', min: 16, max: 48, step: 2 } },
     color: { control: 'color' },
-    glaze: { control: 'boolean' },
-    glazeDelay: { table: { disable: true } },
+    working: { control: 'boolean' },
     stacked: { table: { disable: true } },
   },
 } satisfies Meta<typeof Avatar>
@@ -79,16 +78,16 @@ export const Photo: Story = {
   ),
 }
 
-/** Agents: the brand mark on the surface; a glazed face is one that is working right now. The
+/** Agents: the brand mark on the surface; a ringed face is one that is working right now. The
  *  Diazo Agent shows its jellyfish while it works, its two Ds at rest. */
 export const Agents: Story = {
   render: () => (
     <div className="flex items-center gap-5">
-      <Avatar name="Claude Code" kind="agent" glaze />
-      <Avatar name="Codex" kind="agent" glaze glazeDelay={1.3} />
+      <Avatar name="Claude Code" kind="agent" working />
+      <Avatar name="Codex" kind="agent" working />
       <Avatar name="Cursor" kind="agent" />
       <Avatar name="Diazo" kind="agent" />
-      <Avatar name="Diazo" kind="agent" glaze />
+      <Avatar name="Diazo" kind="agent" working />
       <Avatar name="Diazo Reviewer" kind="agent" />
     </div>
   ),
@@ -117,7 +116,7 @@ export const Stack: Story = {
       <div className="flex">
         <Avatar name="Kevin Goedecke" color={colorFor('kevin')} stacked />
         <Avatar name="Mia Chen" color={colorFor('mia')} stacked />
-        <Avatar name="Claude Code" kind="agent" glaze stacked />
+        <Avatar name="Claude Code" kind="agent" working stacked />
       </div>
     </div>
   ),

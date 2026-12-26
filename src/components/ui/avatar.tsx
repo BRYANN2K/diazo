@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 
 import { cn } from '@/lib/utils'
 import { AgentIcon, isDiazoAgent } from '../AgentIcon'
@@ -40,11 +40,9 @@ export interface AvatarProps extends Omit<React.ComponentProps<'span'>, 'color' 
   kind?: 'user' | 'agent'
   /** the disc's diameter in px: 24 in the presence pill, 18 on a canvas card, 28–32 in menus and rows */
   size?: number
-  /** an agent at work: the silver ring and the sweeping glaze (the Diazo
-   *  Agent shows its jellyfish instead) */
-  glaze?: boolean
-  /** seconds — a second glazed face alternates with the first */
-  glazeDelay?: number
+  /** an agent at work: a ring in the agent's cyan (the Diazo Agent shows its
+   *  jellyfish instead) */
+  working?: boolean
   /** one of an overlapping row */
   stacked?: boolean
   /** replaces the initials (the "+2" overflow disc) */
@@ -65,8 +63,7 @@ function Avatar({
   color = 'var(--ink)',
   kind = 'user',
   size = 24,
-  glaze = false,
-  glazeDelay = 0,
+  working = false,
   stacked = false,
   className,
   style,
@@ -78,7 +75,6 @@ function Avatar({
   const [failed, setFailed] = useState<string | null>(null)
   const photo = image && failed !== image && kind === 'user' && !children ? image : undefined
   const diazoAgent = kind === 'agent' && !children && isDiazoAgent(name)
-  const sweep = glaze && !diazoAgent
   return (
     <span
       data-slot="avatar"
@@ -86,8 +82,8 @@ function Avatar({
         'relative z-[1] grid flex-none place-items-center overflow-hidden rounded-full bg-surface font-semibold tracking-normal text-ink',
         labelClass(size),
         'shadow-[0_0_0_2px_var(--surface)]',
-        glaze && 'z-[2]',
-        sweep && 'glaze-sweep shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
+        working && 'z-[2]',
+        working && !diazoAgent && 'shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--agent)]',
         kind === 'user' && 'text-on-face',
         /* a gentle overlap: the collar still reads as a row, both initials stay legible */
         stacked && (size <= 20 ? '-ml-[3px] first:ml-0' : '-ml-1 first:ml-0'),
@@ -100,7 +96,6 @@ function Avatar({
            a line box no taller than the type keeps the letter centred in the disc */
         lineHeight: 1,
         ...(kind === 'user' && !photo ? { background: faceTint(color) } : {}),
-        ...(sweep ? ({ '--glaze-delay': `${glazeDelay}s` } as CSSProperties) : {}),
         ...style,
       }}
       {...props}
@@ -108,7 +103,7 @@ function Avatar({
       {photo ? (
         <img src={photo} alt="" draggable={false} className="size-full object-cover" onError={() => setFailed(photo)} />
       ) : diazoAgent ? (
-        glaze ? (
+        working ? (
           <span
             data-agent-face="working"
             className="relative block size-full bg-life-deep after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--life)_40%,transparent)] after:content-['']"

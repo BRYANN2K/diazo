@@ -14,7 +14,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | Issue     | Outcome                                                             | State |
 | --------- | ------------------------------------------------------------------- | ----- |
 | [DIA-84]  | The rules of the new interface are in the repository.               | now   |
-| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | next  |
+| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | now   |
 | [DIA-86]  | The app has its new colours, light first.                           | next  |
 | [DIA-87]  | Two new faces, and four sizes of text.                              | next  |
 | [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | next  |

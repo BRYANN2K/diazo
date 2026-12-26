@@ -22,9 +22,9 @@ import { BarSeparator, barButton, barSurface } from './barParts'
 
 const INTENT_LABEL = { fix: 'ink.intentFix', keep: 'ink.intentKeep', idea: 'ink.intentIdea' } as const
 const INTENT_DOT: Record<MarkIntent, string> = {
-  fix: 'bg-fix shadow-[0_0_10px_var(--fix)]',
-  keep: 'bg-keep shadow-[0_0_10px_var(--keep)]',
-  idea: 'bg-idea shadow-[0_0_10px_var(--idea)]',
+  fix: 'bg-fix',
+  keep: 'bg-keep',
+  idea: 'bg-idea',
 }
 const INTENT_RING: Record<MarkIntent, string> = {
   fix: 'aria-checked:shadow-[inset_0_0_0_1.5px_var(--fix)]',
@@ -153,7 +153,7 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
       data-review-hint=""
       className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-pill px-3 text-meta text-ink-2 max-sm:hidden"
     >
-      <span aria-hidden className="size-1.5 flex-none rounded-pill bg-fix shadow-[0_0_8px_var(--fix)]" />
+      <span aria-hidden className="size-1.5 flex-none rounded-pill bg-fix" />
       {failed ? (
         <span className="text-danger">{t('ink.sendFailed')}</span>
       ) : needsEdit ? (
@@ -188,7 +188,7 @@ export function ReviewDraftChip() {
       onClick={() => useStore.getState().setTool('mark')}
       className="glass press pointer-events-auto h-8 gap-2 whitespace-nowrap rounded-pill px-3.5 text-label font-medium text-ink hover:over-fill-2"
     >
-      <span aria-hidden className="size-2 rounded-pill bg-fix shadow-[0_0_8px_var(--fix)]" />
+      <span aria-hidden className="size-2 rounded-pill bg-fix" />
       {t('ink.draftChip', { count: marks.length })}
     </Pressable>
   )

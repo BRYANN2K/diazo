@@ -11,7 +11,7 @@ import { modalVariants, overlayCls } from './modal'
    window.confirm cannot do — it names its action ("Delete guide") instead of
    an anonymous OK. Radix gives it the alertdialog role, focus on the safe
    action, and Escape/outside-click that both mean cancel. It wears the
-   dialog's glass (modalVariants); the confirm is the one blue action, or the
+   dialog's surface (modalVariants); the confirm is the one blue action, or the
    ink button when it destroys something (Abyss: delete is ink plus a
    confirm, red is for failures). */
 function ConfirmDialog({

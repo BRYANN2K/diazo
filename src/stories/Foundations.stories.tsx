@@ -17,7 +17,7 @@ type Swatch = { token: string; cls: string; role: string }
 const ROLES: Swatch[] = [
   { token: '--ground', cls: 'bg-ground', role: 'the canvas and the app backdrop (the water)' },
   { token: '--paper', cls: 'bg-paper', role: 'a page' },
-  { token: '--surface', cls: 'bg-surface', role: 'islands, cards, menus (solid glass)' },
+  { token: '--surface', cls: 'bg-surface', role: 'cards, notices' },
   { token: '--fill', cls: 'bg-fill', role: 'at rest: a field, a track, a box, a key cap' },
   { token: '--fill-2', cls: 'bg-fill-2', role: 'a button, a chip, a row under the pointer or chosen' },
   { token: '--fill-3', cls: 'bg-fill-3', role: 'what is on: the active tool or tab' },
@@ -218,8 +218,10 @@ const SPACE = [4, 8, 12, 16, 24, 32, 48] as const
 
 const SHADOWS = [
   ['shadow-ring', 'a picture or a preview that needs an edge'],
-  ['shadow-panel', 'an island, a menu (glass)'],
-  ['shadow-modal', 'a dialog (strong glass)'],
+  ['shadow-panel', 'a side panel: a line, no shadow'],
+  ['shadow-bar', 'the bar, an island, a card above the bar'],
+  ['shadow-pop', 'a menu, a tip, a notice'],
+  ['shadow-modal', 'a dialog'],
 ] as const
 
 export const ShapeAndDepth: Story = {
@@ -259,20 +261,21 @@ export const ShapeAndDepth: Story = {
   ),
 }
 
-/** One material for the chrome. Without backdrop-filter, or under reduced transparency, it turns solid. */
+/** What the chrome is painted with: opaque, whatever is behind it. The names are Abyss's. */
 export const Glass: Story = {
+  name: 'Surfaces of the chrome',
   render: () => (
     <div className="relative h-[420px] max-w-[860px] overflow-hidden rounded-sheet bg-ground">
       <AsciiJellyfish count={4} className="absolute inset-0" />
       <div className="absolute top-10 left-10 flex w-[300px] flex-col gap-2 rounded-card p-5 glass">
         <p className="text-heading font-medium text-ink">glass</p>
-        <p className="text-body text-ink-2">Bars, menus, run cards, notes. One surface, no borders.</p>
-        <p className="font-mono text-micro text-ink-3">blur 24 · saturate 165% · inner 1px 7% · 0 16 44 -12</p>
+        <p className="text-body text-ink-2">The bar, the top islands, the cards above the bar.</p>
+        <p className="font-mono text-micro text-ink-3">opaque · 1px line · 0 4 14 at 6%</p>
       </div>
       <div className="absolute right-10 bottom-10 flex w-[300px] flex-col gap-2 rounded-sheet p-5 glass-strong">
         <p className="text-heading font-medium text-ink">glass-strong</p>
-        <p className="text-body text-ink-2">Dialogs: denser, so a form never fights what is behind it.</p>
-        <p className="font-mono text-micro text-ink-3">blur 30 · saturate 170% · 92%</p>
+        <p className="text-body text-ink-2">Menus and tips, and dialogs with shadow-modal.</p>
+        <p className="font-mono text-micro text-ink-3">opaque · 1px line · 0 12 32 at 12%</p>
       </div>
     </div>
   ),
@@ -329,8 +332,6 @@ export const Motion: Story = {
         <button type="button" className="press h-9 rounded-pill bg-action px-4 text-body font-medium text-on-action">
           Press me
         </button>
-        <span className="shimmer-text text-body font-medium">Reading the Pricing frame…</span>
-        <span className="agent-beam relative h-10 w-24 rounded-row bg-surface shadow-ring" />
       </div>
     </div>
   ),

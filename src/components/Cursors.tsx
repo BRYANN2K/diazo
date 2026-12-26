@@ -21,12 +21,7 @@ function PersonCursor({ name, color, x, y }: { name: string; color: string; x: n
   return (
     <div data-cursor="person" className={CURSOR} style={at(x, y)}>
       {/* the arrow's tip is 5, 3.5 into its 24-unit box: the margins put it on the spot */}
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        className="-mt-[2.625px] -ml-[3.75px] block [filter:drop-shadow(0_2px_4px_rgb(0_0_0/0.35))]"
-      >
+      <svg width="18" height="18" viewBox="0 0 24 24" className="-mt-[2.625px] -ml-[3.75px] block">
         <path d="M5 3.5l13.5 6.4-6 1.9-2.1 6z" fill={color} stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
       </svg>
       <span className={cn(TAG, 'left-3 top-[13px] text-white')} style={{ background: color }}>
@@ -53,7 +48,7 @@ function AgentCursor({ name, frame }: { name: string; frame: Frame }) {
         <JellyGlyph
           size={20}
           palette="dark"
-          className="dark rounded-[7px]! bg-paper/85 shadow-[0_0_0_1px_color-mix(in_srgb,var(--life)_50%,transparent),0_0_16px_color-mix(in_srgb,var(--life)_40%,transparent)]"
+          className="dark rounded-[7px]! bg-paper shadow-[0_0_0_1px_color-mix(in_srgb,var(--life)_50%,transparent)]"
         />
         <span className={cn(TAG, 'left-6 top-0.5 bg-life text-on-ink')}>{name}</span>
       </div>

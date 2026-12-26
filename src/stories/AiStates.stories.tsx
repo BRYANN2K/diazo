@@ -57,15 +57,6 @@ export const Tags: Story = {
   ),
 }
 
-export const Beam: Story = {
-  name: 'Agent writing beam',
-  render: () => (
-    <div className="agent-beam relative grid h-[180px] w-[280px] place-items-center rounded-row bg-surface shadow-ring">
-      <span className="text-caption text-ink-3">Diazo is writing this frame</span>
-    </div>
-  ),
-}
-
 /** On the canvas: the empty frame an agent is about to fill, the next one it
  *  made (still: one sketch at most moves on a page), and one it draws again. */
 export const FrameBeingDrawn: Story = {

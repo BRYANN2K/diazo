@@ -14,9 +14,6 @@ import { EditIcon, HelpIcon, PlusIcon } from './ui/icons'
 /** The name of a frame with a label: on a small frame it leaves the label its place. */
 export const LABELLED_NAME = '@max-[112px]/title:hidden'
 
-/** The title row of a frame being drawn: the glow of its dot is not cut at the frame's edge. */
-export const DRAFTING_TITLE = 'overflow-clip [overflow-clip-margin:8px]'
-
 const GLYPH = { drafting: EditIcon, changed: EditIcon, created: PlusIcon, waiting: HelpIcon } as const
 
 const SHORT = {
@@ -83,9 +80,8 @@ export function FrameRunLabel({ frameId }: { frameId: string }) {
 }
 
 /**
- * The edge of a frame being drawn: a ring of one screen pixel and a soft glow,
- * the same at every zoom, and a beam that travels round the ring (it holds
- * still under reduced motion). The `dark` island is for the light theme, whose
+ * The edge of a frame being drawn: a ring of one screen pixel, the same at
+ * every zoom, that holds still. The `dark` island is for the light theme, whose
  * ring keeps the bright cyan.
  */
 export function DraftingEdge({ style }: { style?: CSSProperties }) {
@@ -95,8 +91,7 @@ export function DraftingEdge({ style }: { style?: CSSProperties }) {
       data-drafting-edge=""
       className={cn(
         'dark pointer-events-none absolute inset-0 rounded-frame',
-        'shadow-[0_0_0_calc(1px/var(--zoom,1))_color-mix(in_srgb,var(--life)_35%,transparent),0_0_calc(40px/var(--zoom,1))_calc(-8px/var(--zoom,1))_color-mix(in_srgb,var(--life)_25%,transparent)]',
-        'agent-beam before:-inset-[calc(1px/var(--zoom,1))] before:p-[calc(1px/var(--zoom,1))]',
+        'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--life)]',
       )}
       style={style}
     />

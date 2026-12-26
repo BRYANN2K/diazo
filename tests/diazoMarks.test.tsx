@@ -91,8 +91,8 @@ it('gives the built-in agent its own face in the presence pill, and its jellyfis
   render(
     <>
       <Avatar name="Diazo" kind="agent" />
-      <Avatar name="Diazo" kind="agent" glaze />
-      <Avatar name="Claude Code" kind="agent" glaze />
+      <Avatar name="Diazo" kind="agent" working />
+      <Avatar name="Claude Code" kind="agent" working />
     </>,
   )
   const [idle, busy, claude] = [...container.querySelectorAll('[data-slot="avatar"]')]
@@ -100,9 +100,9 @@ it('gives the built-in agent its own face in the presence pill, and its jellyfis
   expect(idle!.querySelector('canvas')).toBeNull()
   expect(busy!.querySelector('[data-agent-face="working"] canvas')).not.toBeNull()
   expect(busy!.querySelector('svg[data-mark="diazo-agent"]')).toBeNull()
-  /* the agent's own animation replaces the silver sweep */
-  expect(busy!.classList.contains('glaze-sweep')).toBe(false)
-  expect(claude!.classList.contains('glaze-sweep')).toBe(true)
+  /* another agent wears a ring; the Diazo Agent's jellyfish says it already */
+  expect(busy!.className).not.toContain('var(--agent)')
+  expect(claude!.className).toContain('0_0_0_3.5px_var(--agent)')
   expect(claude!.querySelector('svg[data-mark="diazo-agent"]')).toBeNull()
 })
 

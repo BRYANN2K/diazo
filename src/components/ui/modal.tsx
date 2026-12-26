@@ -9,7 +9,7 @@ import { keepOpenForToast } from './toast'
 
 /* 01 Foundations · Dialog: the one modal shell (Share, Export, Import, Skill,
    token diff…), in the Abyss dialog language (mockup 09, Share). A
-   glass-strong card with 22px corners over a dimmed, slightly blurred canvas;
+   opaque card with 22px corners over a dimmed canvas;
    a calm header, the 15px title with the context beside it in quiet text
    (never an eyebrow above it); 13px body; at most one blue action, at the
    right end of the foot. It enters over 280ms on the Abyss curve (fade, 6px
@@ -21,7 +21,7 @@ import { keepOpenForToast } from './toast'
 const modalVariants = cva(
   [
     'fixed left-1/2 top-1/2 z-[60] w-full -translate-x-1/2 -translate-y-1/2 overflow-y-auto',
-    'glass-strong rounded-sheet px-6 pt-[22px] pb-5 text-body text-ink',
+    'glass-strong shadow-modal rounded-sheet px-6 pt-[22px] pb-5 text-body text-ink',
     'outline-none motion-safe:data-[state=open]:animate-[dialog-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[dialog-out_200ms_var(--ease-exit)_forwards]',
     'max-h-[calc(100dvh-24px)] sm:max-h-[calc(100vh-96px)]',
   ],
@@ -38,9 +38,9 @@ const modalVariants = cva(
   },
 )
 
-/* the canvas stays in view behind a dialog, dimmed and softened (09) */
+/* the canvas stays in view behind a dialog, dimmed (09) */
 const overlayCls =
-  'fixed inset-0 z-[60] bg-[var(--scrim)] backdrop-blur-[3px] motion-safe:data-[state=open]:animate-[fade-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[fade-out_200ms_var(--ease-exit)_forwards]'
+  'fixed inset-0 z-[60] bg-[var(--scrim)] motion-safe:data-[state=open]:animate-[fade-in_var(--dur-slow)_var(--ease-abyss)] motion-safe:data-[state=closed]:animate-[fade-out_200ms_var(--ease-exit)_forwards]'
 
 /* Call sites mount a Modal while it is open and unmount it to close, so by
    the time Radix could play a closing animation the node is gone. Instead,

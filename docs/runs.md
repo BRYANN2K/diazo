@@ -223,7 +223,7 @@ A run that is done, failed or stopped puts no label. Someone who cannot edit rea
 answer". On a small frame only the first word is left, then a glyph. A screen reader hears the step in
 words, "drafting, 3 of 5".
 
-A frame being drawn also has a ring of one screen pixel and a soft glow in the agent's cyan
+A frame being drawn also has a ring of one screen pixel in the agent's cyan
 (`DraftingEdge`), the same at every zoom, and its agent stands beside it (`Cursors.tsx`). An agent
 has no pointer: the client places it from the frame it draws. All three go when the drawing ends. The
 other labels are words only.
@@ -235,7 +235,7 @@ starts on it. An agent that works without a run says nothing between creating a 
 into it, so the sketch waits for the stream.
 
 An agent that has taken a card and touched no frame yet gets a placeholder where the server would
-put its first frame, right of the last one (`GhostFrames`). It has the same sketch, ring and glow,
+put its first frame, right of the last one (`GhostFrames`). It has the same sketch and ring,
 under the agent's name and "drafting" with the step. It goes when the agent touches a real frame.
 
 One sketch at most moves at a time, the first on screen. The others hold still, and all of them do
