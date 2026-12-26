@@ -77,6 +77,20 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     const y = id === 'title' ? 80 : 240
     await page.mouse.click(box.x + box.width * (100 / 800), box.y + box.height * (y / 500))
   }
+  /** Resolves when the next click on a frame is over. The page waits a quarter of a
+   *  second for a second click, then asks the frame what is under the first one and
+   *  picks it: what a key let go of in between is picked again. */
+  const clickOver = () =>
+    page.evaluate(
+      () =>
+        new Promise<void>((over) => {
+          window.addEventListener('message', function heard({ data }) {
+            if (data?.type !== 'doop:probe-result') return
+            window.removeEventListener('message', heard)
+            over()
+          })
+        }),
+    )
   const titles = () => page.$$('[data-frame-name]')
   const pickFrame = async () => (await titles())[0]!.click()
   const letGo = () => page.mouse.click(EMPTY.x, EMPTY.y)
@@ -91,9 +105,12 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     frames: pickBoth,
     async element() {
       await pickFrame()
+      const over = clickOver()
       await clickOn('title')
       await shows('element')
       await page.waitForSelector(`${COLUMN} input[aria-label="Width"]`)
+      await over
+      await nextFrames(page)
     },
     page: () => page.click(OPEN_PAGE),
   }
