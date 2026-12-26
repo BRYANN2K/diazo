@@ -1,7 +1,7 @@
 # Diazo's interface: the design rules
 
 How every screen of Diazo looks and where each thing is, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: approved 2026-12-24, being built lot by lot ([DIA-83]). A screen that is not rebuilt yet still follows [abyss.md](abyss.md).
+Status: approved 2026-12-24, and its editor again on 2026-12-26. Being built lot by lot ([DIA-83]). A screen that is not rebuilt yet still follows [abyss.md](abyss.md).
 
 People do three things in Diazo: look at pages, change them by hand, and ask an agent to change them. Each of the three has its own place, and everything stays quiet around the design.
 
@@ -11,8 +11,8 @@ These rules are Bryan's. They are not open to debate in a pull request; change t
 
 1. **The design comes first.** Around it there is white, grey, black and thin lines. No glass, no blur, no gradient, no glow, no pile of cards.
 2. **Colour means somebody.** Yellow is you, cyan is an agent, pink is another person. They are never decoration, and never the colour of a text.
-3. **One place for each thing.** Ask, the layers and the assets are at the left. What you picked, and its settings, are at the right. The bar at the bottom holds the tools, and only the tools.
-4. **Ask never covers the page.** It lives in the left column. The same field speaks to the Diazo Agent and to the agents connected from outside.
+3. **One place for each thing.** The layers and the assets are at the left. What you picked, or the page when nothing is, is at the right, beside the conversation with the agent. The bar at the bottom holds the tools and one Ask button.
+4. **Ask never covers what you talk about.** A small change is asked on one line right beside the thing. The long conversation has a tab at the right. Both speak to the Diazo Agent and to the agents connected from outside.
 5. **What an agent draws stays.** Nobody has to keep it. A name says who changed what, and ⌘Z takes it back.
 6. **One click less.** What people use every day is never behind "…".
 7. **No arrows.** No button, link, glyph or sentence of the interface carries one. The glyphs that are allowed and banned are listed in [abyss.md, rule 4](abyss.md#the-rules); that list stays true.
@@ -21,9 +21,10 @@ These rules are Bryan's. They are not open to debate in a pull request; change t
 
 ## The approved screens
 
-They are in Diazo, on the canvas "Diazo · Refonte frontend", pages "Nouvelle DA · 00" to "Nouvelle DA · 08". Each screen has a number, written like 028 here and in the issues. Page 00 says, function by function, which screen shows it. The product and the people drawn on them are invented.
+They are in Diazo, on the canvas "Diazo · Refonte frontend", pages "Nouvelle DA · 00" to "Nouvelle DA · 09". Each screen has a number, written like 028 here and in the issues. Page 00 says, function by function, which screen shows it. The product and the people drawn on them are invented.
 
 - **This document wins** on a colour, a size or a rule. **The screen wins** on what is there and in which order. **An issue wins** on what is built now and what waits.
+- **Page 09 is the editor, version 2** (511 to 531). It wins over the older screens of the editor on where Ask is, on the right column and on the bar.
 - **A function nobody drew is not a function to remove.** Keep it, put it where its neighbours are, and say so in the pull request.
 - The canvas is on the team's own instance. From outside the team, ask for a picture in the issue or in the pull request.
 
@@ -112,7 +113,7 @@ A test reads the values and fails when one of these pairs goes under 4.5:1.
 ## Shape, space and depth
 
 - **Two heights** for buttons and fields: 28px with corners of 6 in the editor and in a row, 36px with corners of 8 on a page and in a dialog. On a phone and at the front door, 44px with corners of 10, when their lots come.
-- **One black button per view**, plus the one that sends the field beside it. The others are outlined or plain. A button that deletes has its words in danger, and says what goes.
+- **One black button per view**, plus the one that sends the field beside it. In the editor, the Ask button of the bar is black, and outlined while another black button waits for a yes. The others are outlined or plain. A button that deletes has its words in danger, and says what goes.
 - **Corners**: 4 for a tick, 6 for a row, 8 for a tool or a notice, 10 for a menu, 12 for the bar, 16 for a dialog. A tag has none. Nothing has round ends except a person's face, a comment's pin, a radio and a dot.
 - **A frame** on the canvas has square corners, a 1px line and no shadow. The canvas has no dots.
 - **Space** follows 4, 8, 12, 16, 24 and 32.
@@ -145,18 +146,20 @@ They are in `src/components/ui`. When there are two numbers, the second is for a
 
 Measures at 1440 by 900. On a phone (900px and under) the screens are 166 to 174 and 350 to 370.
 
-| Part           | Measure                                                                                                                                                                    | What it holds                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Left column    | 292px wide, the full height of the window. Its edge can be dragged, from 264 to 480px.                                                                                     | A 48px head: the Diazo mark (the main menu), the name of the canvas, the page and its menu, the button that closes the column. Then the tabs Ask, Layers, Assets, and "…": Memory, Usage, everything that happened, Connect an agent, the linked folder, the link and the ID of the canvas. The field of Ask stays at the foot, whatever the tab. L closes the column; its head stays (047, 055, 059). |
-| Right column   | 268px wide, the full height of the window.                                                                                                                                 | A 48px head that never moves: who is here (up to four faces, then a number that opens the list), the zoom, the comments and their count, Play, Share. Under it, one thing at a time: the settings of what is picked, those of the page, or Comments, Memory, Usage. With nothing to show the column closes; its head stays (028, 060 to 062, 065, 076).                                                |
-| Bar            | 44px tall, 16px from the bottom. Tools of 36px, glyphs of 18px. Its middle is the middle of the room there is when both columns are open, so it stays put when one closes. | Select, Hand, Mark, then Frame, Rectangle, Circle, Vector path, Text, then Comment, Prototype mode. A person who can only comment has Select, Hand, Mark and Comment. A person who can only look has Select and Hand (027, 041, 042).                                                                                                                                                                  |
-| Tool line      | 32px tall, 12px above the bar.                                                                                                                                             | White on black, while a drawing tool is on: its name, its key on yellow, one sentence that says how it works (080 to 084, 087).                                                                                                                                                                                                                                                                        |
-| Agents at work | One line of 44px per agent, up to 420px wide, 16px from the left column and from the bottom. Where they would touch the bar, they sit above it.                            | Two at most, only while Ask is not in view: who, what, how long, and one button. The one that waits for you has a 1.5px black ring and its question on yellow (055, 273, 285).                                                                                                                                                                                                                         |
+| Part           | Measure                                                                                                                                                                    | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Left column    | 292px wide, the full height of the window. Its edge can be dragged, from 264 to 480px.                                                                                     | A 48px head: the Diazo mark (the main menu), the name of the canvas, the page and its menu, the button that closes the column. Then the tabs Layers, Assets, and "…": Memory, Usage, everything that happened, Connect an agent, the linked folder, the link and the ID of the canvas. L closes the column; its head stays (512, 514, 059).                                                                                                                                                                                                                  |
+| Right column   | 320px wide, down to 268px in a small window, the full height of the window.                                                                                                | A 48px head that never moves: the button that folds the column, who is here (up to four faces, then a number that opens the list), the zoom, the comments and their count, Play, Share. Under it two tabs. Settings: what is picked, or the page when nothing is. Agent: the conversation, its field at the foot. Comments, Memory and Usage take the place of the tabs, one at a time, with a cross. It is open until somebody folds it; its head stays (512 to 514, 521, 060 to 062). A person who cannot edit has the comments there, without tabs (529). |
+| Bar            | 44px tall, 16px from the bottom. Tools of 36px, glyphs of 18px. Its middle is the middle of the room there is when both columns are open, so it stays put when one closes. | Select, Hand, Mark, then Frame, Rectangle, Circle, Vector path, Text, then Prototype mode, then Ask, in black, its key on yellow. A person who can only comment has Select, Hand and Mark. A person who can only look has Select and Hand (512, 529, 041).                                                                                                                                                                                                                                                                                                   |
+| Ask line       | 440px wide, 12px from the thing, always whole between the columns.                                                                                                         | `/` or the Ask button opens it: a yellow tag that names the thing, the field, Send, then "+" and the model. It stands under the thing, above it when there is no room, or just above the bar. Enter sends and closes it; Esc closes it and keeps the words for the same thing (515, 516, 530).                                                                                                                                                                                                                                                               |
+| Tool line      | 32px tall, 12px above the bar.                                                                                                                                             | White on black, while a drawing tool is on: its name, its key on yellow, one sentence that says how it works (080 to 084, 087). A person who can only comment reads there what they can do (529).                                                                                                                                                                                                                                                                                                                                                            |
+| Agents at work | One line of 44px per agent, up to 420px wide, 16px from the left column and from the bottom. Where they would touch the bar, they sit above it.                            | Two at most, only while the tab Agent is not in view: who, what, how long, and one button. The one that waits for you has a 1.5px black ring and its question on yellow (055, 273, 285).                                                                                                                                                                                                                                                                                                                                                                     |
 
 - **Above the bar**, from the bar up: the tool line, the chip of a review, the agents at work, the notices. All centred like the bar, 12px apart, except the agents when there is room at the left.
 - **A head with no column under it** has no background. Each thing in it keeps the colour of the ground behind it, so that it reads over any page, and the empty part lets the pointer through.
-- **What is picked is in the field of Ask**, with a cross that lets it go. Esc pressed in the field only gives the keyboard back to the canvas; pressed on the canvas, it lets go of what is picked.
-- **The canvas never jumps.** What is on the page stays at its place on the screen when a column opens, closes or is dragged. The canvas keeps at least 320px between the columns.
+- **What is picked is named where one asks**: on the line beside it, and in the field of the tab Agent. Esc pressed in a field only gives the keyboard back to the canvas; pressed on the canvas, it lets go of what is picked, and the column shows the page.
+- **Picking never changes the tab.** Agent stays open until somebody goes back to Settings.
+- **The canvas never jumps.** What is on the page stays at its place on the screen when a column opens, closes or is dragged. The canvas keeps at least 320px between the columns: the left one gives way first, down to 264px, then the right one, down to 268px.
 - **Two layouts**, in Settings, Appearance (148). Docked, flush with the window, is the default. Floating gives the same columns 12px of air and corners of 12.
 
 ## What is picked
@@ -204,21 +207,21 @@ A status is a 12px shape first. Its name is always one hover away (068, 230).
 
 ## From Abyss to here
 
-| Abyss                                                  | Now                                                             | Issue                        |
-| ------------------------------------------------------ | --------------------------------------------------------------- | ---------------------------- |
-| Glass, blur, a glow round the agent                    | Paper, a line, a soft shadow                                    | [DIA-85]                     |
-| Dark by default, and blue for the action               | Light by default, and ink for the action                        | [DIA-86]                     |
-| Five sizes of text, a mono face for every figure       | Two sizes for almost everything, a mono face for tags and code  | [DIA-87]                     |
-| Pills                                                  | Two heights, corners of 6 and 8                                 | [DIA-88]                     |
-| A blue ring and eight grips                            | A thin line and four yellow squares                             | [DIA-89]                     |
-| Eight colours for people                               | Yellow for you, cyan for an agent, pink for the others          | [DIA-90]                     |
-| A status is a coloured dot                             | A status is a shape                                             | [DIA-91]                     |
-| Islands over the page, Layers summoned                 | One column at the left, with the name of the canvas at its head | [DIA-92], [DIA-93]           |
-| Ask is a sheet over the canvas                         | Ask is a tab of the left column                                 | [DIA-94], [DIA-95], [DIA-96] |
-| An inspector that comes and goes, the zoom in a corner | One column at the right, under a head that never moves          | [DIA-97], [DIA-98], [DIA-99] |
-| Talk, Ask and "…" in the bar                           | Tools alone in the bar, and one line that says how a tool works | [DIA-100], [DIA-101]         |
-| Keep or revert what an agent drew                      | It stays, and ⌘Z takes it back                                  | [DIA-83], lot 2              |
-| The jellyfish                                          | It leaves with the last Abyss screen                            | [DIA-83], lots 2 and 5       |
+| Abyss                                                  | Now                                                                   | Issue                        |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------- |
+| Glass, blur, a glow round the agent                    | Paper, a line, a soft shadow                                          | [DIA-85]                     |
+| Dark by default, and blue for the action               | Light by default, and ink for the action                              | [DIA-86]                     |
+| Five sizes of text, a mono face for every figure       | Two sizes for almost everything, a mono face for tags and code        | [DIA-87]                     |
+| Pills                                                  | Two heights, corners of 6 and 8                                       | [DIA-88]                     |
+| A blue ring and eight grips                            | A thin line and four yellow squares                                   | [DIA-89]                     |
+| Eight colours for people                               | Yellow for you, cyan for an agent, pink for the others                | [DIA-90]                     |
+| A status is a coloured dot                             | A status is a shape                                                   | [DIA-91]                     |
+| Islands over the page, Layers summoned                 | One column at the left, with the name of the canvas at its head       | [DIA-92], [DIA-93]           |
+| Ask is a sheet over the canvas                         | A tab of the right column, and one line right beside the thing        | [DIA-94], [DIA-95], [DIA-96] |
+| An inspector that comes and goes, the zoom in a corner | One column at the right that stays, under a head that never moves     | [DIA-97], [DIA-98], [DIA-99] |
+| Talk, Ask and "…" in the bar                           | The tools and one Ask button, and one line that says how a tool works | [DIA-100], [DIA-101]         |
+| Keep or revert what an agent drew                      | It stays, and ⌘Z takes it back                                        | [DIA-83], lot 2              |
+| The jellyfish                                          | It leaves with the last Abyss screen                                  | [DIA-83], lots 2 and 5       |
 
 ## Do and don't
 
