@@ -8,7 +8,8 @@ export const FRAME_CANVAS_RUNTIME = `
      sets them on the element and the frame's HTML knows nothing of it, so a
      render must not clear them as it clears our own marks. Kept for each
      canvas: the sizes the HTML gives (html), what the script made of them
-     (script, filed under the HTML's value so that an undo finds it again),
+     (script, filed under the HTML's value so that an undo finds it again:
+     see scriptSizeKey),
      and what a style edit wrote last (edited), which is not the script's.
      Then its element in the last HTML (source), the scripts that draw in it
      (drawnBy), whether one we could not name does (late), its 3D context
@@ -32,6 +33,15 @@ export const FRAME_CANVAS_RUNTIME = `
     } else if (value === null) el.removeAttribute(part)
     else el.setAttribute(part, value)
   }
+  /* An inline size goes with the attribute it was made from: when the HTML
+     gives another width, the box the script made of the old one is not the
+     HTML's any more. The attribute is filed alone: a new inline size in the
+     HTML must not wipe the drawing. */
+  function scriptSizeKey(part, html) {
+    if (part === 'cssWidth') return part + ' ' + html.width + ' ' + html.cssWidth
+    if (part === 'cssHeight') return part + ' ' + html.height + ' ' + html.cssHeight
+    return part + ' ' + html[part]
+  }
   /* called before anything writes over the sizes a script may have set, and on
      a new canvas before any script has seen it */
   function noteCanvasSize(el) {
@@ -43,7 +53,7 @@ export const FRAME_CANVAS_RUNTIME = `
     }
     for (var part in live) {
       if (live[part] === known.edited[part]) continue
-      var under = part + ' ' + known.html[part]
+      var under = scriptSizeKey(part, known.html)
       if (live[part] === known.html[part]) delete known.script[under]
       else known.script[under] = live[part]
     }
@@ -52,14 +62,25 @@ export const FRAME_CANVAS_RUNTIME = `
   /* the new HTML's canvas with the sizes the script set, unless the HTML's own changed */
   function keepCanvasSize(from, to) {
     var known = noteCanvasSize(from)
+    var before = known.html
     known.html = readCanvasSize(to)
     known.edited = {}
     known.source = to
     var sized = to.cloneNode(false)
     for (var part in known.html) {
-      var kept = known.script[part + ' ' + known.html[part]]
+      var kept = known.script[scriptSizeKey(part, known.html)]
       if (kept !== undefined) writeCanvasSize(sized, part, kept)
     }
+    /* Where the HTML's width or height changed, its number takes the place of
+       the inline size the script had made of the old one. Without any, the
+       browser would work that side out from the other one and the pixels,
+       which may still be the script's: 300 x 110 for a height of 220. */
+    ;[['width', 'cssWidth'], ['height', 'cssHeight']].forEach(function (pair) {
+      var css = pair[1]
+      if (known.html[pair[0]] === before[pair[0]] || known.html[css]) return
+      if (known.script[scriptSizeKey(css, known.html)] !== undefined) return
+      if (known.script[scriptSizeKey(css, before)]) writeCanvasSize(sized, css, to[pair[0]] + 'px')
+    })
     return sized
   }
   /* a document to save has the HTML's sizes and a person's edit of them, never the script's */

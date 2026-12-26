@@ -1120,7 +1120,9 @@ no reach into the app. Each iframe loads a small bootstrap once; new HTML is `po
 **DOM-morphed in place** (`src/lib/frameRuntime.ts`), so updates and streaming ticks never white-flash
 the frame with a full document reload. Changed `<script>`s re-execute; unchanged styles/fonts are
 untouched. A `<canvas>` keeps the size its script gave it (`width`, `height`, and the same two inline
-styles), and so its drawing, until the HTML's own value changes. It follows its own element when the page
+styles), and so its drawing, until the HTML's own value changes. A new `width` or `height` in the HTML also
+takes the place of the inline one its script had set, and the canvas is empty until a reload; a new inline
+size alone keeps the pixels and the drawing. It follows its own element when the page
 around it changes (by its `id`, else by the HTML, the text or the script of the box it is in, else by its
 order); when nothing tells which one it was, it is a new, empty canvas. When a script that draws in it
 changes or goes, the canvas is replaced by the one of the HTML, the old one gives up its WebGL context (a

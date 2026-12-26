@@ -388,6 +388,41 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
     },
   )
 
+  /* the script does not run again: a new size in the HTML leaves the canvas empty until a reload */
+  it.each([
+    ['its width and its height', ' width="400" height="200"', { box: [400, 200], pixels: [400, 200], colour: '' }],
+    ['its width alone', ' width="400" height="150"', { box: [400, 150], pixels: [400, 300], colour: '' }],
+    ['its height alone', ' width="300" height="220"', { box: [300, 220], pixels: [600, 220], colour: '' }],
+  ])('shows the box the HTML says when it changes %s, and finds the script’s when undone', async (_, size, wanted) => {
+    const script = inScript(chartScript(byId('a'), 'blue'))
+    const before = chartPage(' width="300" height="150"', script)
+    const after = chartPage(size, script)
+    await rig.render(before)
+    expect((await shown())[0]).toMatchObject({ box: [300, 150], pixels: [600, 300], colour: 'blue' })
+    for (let time = 0; time < 2; time++) {
+      await rig.render(after)
+      const [now] = await shown()
+      expect(now).toMatchObject(wanted)
+      expect(now!.box).toEqual((await rig.fresh(after))[0]!.box)
+      await rig.render(before)
+      expect((await shown())[0]).toMatchObject({ box: [300, 150], pixels: [600, 300] })
+    }
+  })
+
+  it('keeps the pixels and the drawing when the HTML changes the inline width alone', async () => {
+    const script = inScript(chartScript(byId('a'), 'blue'))
+    const size = ' width="300" height="150"'
+    await rig.render(chartPage(size, script))
+    const [before] = await shown()
+    expect(before).toMatchObject({ box: [300, 150], pixels: [600, 300], colour: 'blue' })
+    for (let time = 0; time < 2; time++) {
+      await rig.render(chartPage(`${size} style="width:250px"`, script))
+      expect((await shown())[0]).toEqual({ ...before, box: [250, 150] })
+      await rig.render(chartPage(size, script))
+      expect((await shown())[0]).toEqual(before)
+    }
+  })
+
   it('stops a loop that looks its canvas up at every frame, once its script changed or went', async () => {
     const loop = (colour: Colour, top: number) =>
       inScript(`(function again() { var c = ${byId('a')}
