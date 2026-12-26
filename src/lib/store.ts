@@ -131,8 +131,10 @@ interface State {
    *  the frame surface or a Layers row), it then follows whatever element is
    *  selected until it is closed */
   elementPanelOpen: boolean
-  /** the Layers rail is showing (desktop); the choice sticks across visits */
-  layersOpen: boolean
+  /** the left column is open (a computer); the choice sticks across visits */
+  columnOpen: boolean
+  /** the Layers sheet is open (a phone); it starts closed */
+  layersSheetOpen: boolean
   /** which face the Layers panel shows: the layer tree, or the design tokens */
   layersTab: 'layers' | 'components' | 'tokens' | 'library'
   /** ⌘. — every panel and toolbar is off screen, leaving only the canvas.
@@ -330,7 +332,8 @@ interface State {
    *  the primary (⌘A inside a frame, a keyboard walk of the tree) */
   pickElements(frameId: string, selectors: string[]): void
   setElementPanelOpen(v: boolean): void
-  setLayersOpen(v: boolean): void
+  setColumnOpen(v: boolean): void
+  setLayersSheetOpen(v: boolean): void
   setLayersTab(tab: 'layers' | 'components' | 'tokens' | 'library'): void
   toggleUiHidden(): void
   setPrototypeMode(on: boolean): void
@@ -350,17 +353,17 @@ interface State {
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
 }
 
-const LAYERS_OPEN_KEY = 'doop:layers-open'
+const LEFT_COLUMN_KEY = 'doop:left-column'
 const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
-/* canvas first: Layers is summoned, so it starts closed unless it was left open */
-function readLayersOpen(): boolean {
+/* the left column is there when a canvas opens, unless somebody closed it here */
+function readColumnOpen(): boolean {
   try {
-    return localStorage.getItem(LAYERS_OPEN_KEY) === '1'
+    return localStorage.getItem(LEFT_COLUMN_KEY) !== 'closed'
   } catch {
-    return false
+    return true
   }
 }
 
@@ -418,7 +421,8 @@ export const useStore = create<State>((set, get) => ({
   hoveredLayer: null,
   commentDrag: null,
   elementPanelOpen: false,
-  layersOpen: readLayersOpen(),
+  columnOpen: readColumnOpen(),
+  layersSheetOpen: false,
   layersTab: 'layers',
   uiHidden: false,
   prototypeMode: false,
@@ -891,14 +895,15 @@ export const useStore = create<State>((set, get) => ({
     set({ selectedElement: { frameId, selector: primary }, selectedElements: selectors, elementPanelOpen: true })
   },
   setElementPanelOpen: (elementPanelOpen) => set({ elementPanelOpen }),
-  setLayersOpen: (layersOpen) => {
+  setColumnOpen: (columnOpen) => {
     try {
-      localStorage.setItem(LAYERS_OPEN_KEY, layersOpen ? '1' : '0')
+      localStorage.setItem(LEFT_COLUMN_KEY, columnOpen ? 'open' : 'closed')
     } catch {
       /* private mode: the choice just doesn't stick */
     }
-    set({ layersOpen })
+    set({ columnOpen })
   },
+  setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
   setLayersTab: (layersTab) => set({ layersTab }),
   /* hidden guides cannot stay selected: Delete would remove one unseen */
   toggleUiHidden: () => set((s) => ({ uiHidden: !s.uiHidden, ...(s.uiHidden ? {} : { selectedGuideId: null }) })),

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLayersOpen } from '../lib/layersOpen'
 import { useStore } from '../lib/store'
 import { roleByAgentName } from '../../shared/agents'
 import { useIsMobile } from '../hooks/use-mobile'
@@ -43,7 +44,7 @@ function save(p: Progress) {
 export function Onboarding({ canvasId }: { canvasId: string }) {
   const t = useT()
   const isMobile = useIsMobile()
-  const layersOpen = useStore((s) => s.layersOpen)
+  const layersOpen = useLayersOpen()
   const tasks = useStore((s) => s.tasks)
   const presences = useStore((s) => s.presences)
   const [progress, setProgress] = useState<Progress>(load)
@@ -168,7 +169,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
     )
   }
 
-  /* Layers opens in this same corner, down to its pages: the card waits for it to close */
+  /* the left column is in this same corner: the card waits for it to close */
   if (layersOpen) return null
 
   return (

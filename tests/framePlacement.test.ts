@@ -23,6 +23,8 @@ function frame(id: string, x = 0, y = 0, width = 100, height = 100): Frame {
 }
 
 const { useStore } = await import('../src/lib/store')
+const { setStageInsets } = await import('../src/lib/stageRoom')
+const { NO_INSETS } = await import('../src/lib/viewFit')
 const history = await import('../src/lib/history')
 const { frameCenterPosition, createCenteredFrame, DEFAULT_FRAME_SIZE } = await import('../src/lib/framePlacement')
 
@@ -31,7 +33,7 @@ describe('frameCenterPosition', () => {
     // 1000x800 view, origin at the top-left, no zoom: the world-space
     // center of the view is (500, 400). A 640x480 frame centered there has
     // its top-left at (500 - 320, 400 - 240).
-    const pos = frameCenterPosition({ x: 0, y: 0, zoom: 1 }, { width: 1000, height: 800 }, { width: 640, height: 480 })
+    const pos = frameCenterPosition({ x: 0, y: 0, zoom: 1 }, { x: 500, y: 400 }, { width: 640, height: 480 })
 
     expect(pos).toEqual({ x: 180, y: 160 })
   })
@@ -40,18 +42,14 @@ describe('frameCenterPosition', () => {
     // panning the camera right/down by (200, 100) moves the world under a
     // fixed screen point left/up by the same amount, so the frame should
     // land 200/100 world-units further left/up than the unpanned case.
-    const pos = frameCenterPosition(
-      { x: 200, y: 100, zoom: 1 },
-      { width: 1000, height: 800 },
-      { width: 640, height: 480 },
-    )
+    const pos = frameCenterPosition({ x: 200, y: 100, zoom: 1 }, { x: 500, y: 400 }, { width: 640, height: 480 })
 
     expect(pos).toEqual({ x: -20, y: 60 })
   })
 
   it('accounts for zoom, matching what pasteFrameCentered already does for paste', () => {
     // at 2x zoom, the same screen center covers half the world distance
-    const pos = frameCenterPosition({ x: 0, y: 0, zoom: 2 }, { width: 1000, height: 800 }, { width: 640, height: 480 })
+    const pos = frameCenterPosition({ x: 0, y: 0, zoom: 2 }, { x: 500, y: 400 }, { width: 640, height: 480 })
 
     expect(pos).toEqual({ x: 250 - 320, y: 200 - 240 })
   })
@@ -61,16 +59,8 @@ describe('frameCenterPosition', () => {
     // right-most one), which drifts further off-screen the more frames
     // exist. The fix only depends on the current view, so the same
     // viewport always yields the same placement.
-    const withNoFrames = frameCenterPosition(
-      { x: 0, y: 0, zoom: 1 },
-      { width: 1000, height: 800 },
-      { width: 640, height: 480 },
-    )
-    const withManyFrames = frameCenterPosition(
-      { x: 0, y: 0, zoom: 1 },
-      { width: 1000, height: 800 },
-      { width: 640, height: 480 },
-    )
+    const withNoFrames = frameCenterPosition({ x: 0, y: 0, zoom: 1 }, { x: 500, y: 400 }, { width: 640, height: 480 })
+    const withManyFrames = frameCenterPosition({ x: 0, y: 0, zoom: 1 }, { x: 500, y: 400 }, { width: 640, height: 480 })
 
     expect(withManyFrames).toEqual(withNoFrames)
   })
@@ -97,14 +87,25 @@ describe('createCenteredFrame', () => {
     // below the visible area.
     vi.stubGlobal('window', { innerWidth: 3000, innerHeight: 3000 })
     vi.stubGlobal('document', {
-      querySelector: (sel: string) =>
-        sel === '.stage' ? { getBoundingClientRect: () => ({ width: 1000, height: 800, left: 0, top: 0 }) } : null,
+      querySelector: (sel: string) => (sel === '.stage' ? { clientWidth: 1000, clientHeight: 800 } : null),
     })
 
     await createCenteredFrame('c1', 'Frame 1', '<p>hi</p>')
 
     const [, request] = api.createFrame.mock.calls[0]!
     expect(request).toMatchObject({ x: 180, y: 160 })
+  })
+
+  it('centers in the room the chrome leaves, not under a column', async () => {
+    vi.stubGlobal('document', { querySelector: () => ({ clientWidth: 1000, clientHeight: 800 }) })
+    setStageInsets({ top: 50, right: 0, bottom: 70, left: 300 })
+    try {
+      await createCenteredFrame('c1', 'Frame 1', '<p>hi</p>')
+    } finally {
+      setStageInsets(NO_INSETS)
+    }
+    const [, request] = api.createFrame.mock.calls[0]!
+    expect(request).toMatchObject({ x: 650 - 320, y: 390 - 240 })
   })
 
   it('falls back to the window size when the Stage element is not mounted', async () => {

@@ -235,7 +235,7 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
   it('leaves room for the Layers panel', async () => {
     await review([{ id: 'a', x: 100, y: 200 }], [FRAME], { ...ROOMY, x: 300 })
     expect((await notes()).a?.place).toBe('left')
-    await page.evaluate(() => window.canvasPageHarness.set({ layersOpen: true }))
+    await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: true }))
     await rest()
     expect((await notes()).a?.place).toBe('beside')
   })

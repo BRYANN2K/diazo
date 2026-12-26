@@ -7,7 +7,7 @@ import { IconButton } from './ui/icon-button'
 import { EyeIcon, XIcon } from './ui/icons'
 
 const bannerClass =
-  'pointer-events-auto flex w-max max-w-[calc(100vw-16px)] items-center gap-3 rounded-panel glass py-1.5 pr-1.5 pl-3.5 text-body text-ink'
+  'pointer-events-auto flex w-max max-w-[var(--bar-room,calc(100vw-16px))] items-center gap-3 rounded-panel glass py-1.5 pr-1.5 pl-3.5 text-body text-ink'
 
 /** The note above the bar of a canvas someone can only look at, as Figma
  *  shows it: a signed-out guest is asked to sign up, a signed-in viewer or

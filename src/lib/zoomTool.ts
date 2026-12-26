@@ -2,7 +2,7 @@
    pointer, an ⌥-click zooms out from it, and a drag zooms onto the box it
    draws. Points here are stage px (the stage's top-left is 0, 0). */
 
-import type { Camera, StageInsets } from './viewFit'
+import { roomIn, type Camera, type StageInsets } from './viewFit'
 
 export interface ZoomLimits {
   min: number
@@ -32,16 +32,15 @@ export function zoomToBox(
   insets: StageInsets,
   limits: ZoomLimits,
 ): Camera {
-  const width = Math.max(1, stage.width - insets.left - insets.right)
-  const height = Math.max(1, stage.height - insets.top - insets.bottom)
+  const { left, top, width, height } = roomIn(stage, insets)
   const factor = Math.min(width / Math.max(1, box.width), height / Math.max(1, box.height))
   const zoom = Math.min(limits.max, Math.max(limits.min, vp.zoom * factor))
   /* the box's centre, in world units, lands on the open area's centre */
   const cx = (box.x + box.width / 2 - vp.x) / vp.zoom
   const cy = (box.y + box.height / 2 - vp.y) / vp.zoom
   return {
-    x: insets.left + width / 2 - cx * zoom,
-    y: insets.top + height / 2 - cy * zoom,
+    x: left + width / 2 - cx * zoom,
+    y: top + height / 2 - cy * zoom,
     zoom,
   }
 }

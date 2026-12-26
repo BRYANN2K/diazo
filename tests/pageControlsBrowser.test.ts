@@ -44,8 +44,6 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
       ).json()
       return canvas.id
     }, `page-controls-${++accounts}@test.dev`)
-    /* Layers is summoned, closed by default: these tests work in it */
-    await page.evaluate(() => localStorage.setItem('doop:layers-open', '1'))
     await page.goto(`${origin}/c/${canvasId}`)
     await page.waitForSelector('[data-testid="pages-foot"]')
   }, 60_000)

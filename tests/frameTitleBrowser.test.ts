@@ -483,7 +483,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
       const show = async (locked: boolean) => {
         await open([frame('one', 500, { locked }), frame('two', 950)], {
           presences: room({ ...INES, activeFrameId: 'one' }),
-          layersOpen: true,
+          columnOpen: true,
         })
         await entered(page, row)
         await page.mouse.move(...NOWHERE)
@@ -508,7 +508,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
       await open([frame('one', 500, { approval: given('changes', 'draft') })], {
         ...DRAWS,
         presences: room(agentOn('one')),
-        layersOpen: true,
+        columnOpen: true,
       })
       await entered(page, row)
       await page.mouse.move(...NOWHERE)
@@ -526,7 +526,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     })
 
     it('has the clock alone for a frame changed since its approval', async () => {
-      await open([frame('one', 500, { approval: REOPENED })], { layersOpen: true })
+      await open([frame('one', 500, { approval: REOPENED })], { columnOpen: true })
       await entered(page, row)
       const read = await page.$eval(`${row} [data-status]`, (el) => [
         el.textContent,
@@ -612,6 +612,11 @@ describe.skipIf(!findBrowserPath())('a status somebody gives', { timeout: 60_000
       await expect.poll(shapes, SOON).toEqual([shape, shape, shape])
     }
     await page.waitForSelector('[role=menu]', { hidden: true })
+
+    /* the settings lie over the end of the title until the frame is fitted beside them */
+    await page.keyboard.down('Shift')
+    await page.keyboard.press('Digit2')
+    await page.keyboard.up('Shift')
 
     const day = new Date().toLocaleDateString('en', { month: 'short', day: 'numeric' })
     const tip = async () => {

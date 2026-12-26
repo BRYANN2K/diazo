@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
-/** How the canvas editor lays out its side panels: islands floating over
- *  the board, or columns docked to the window's edges with the board
- *  between them. */
+/** How the canvas editor lays out its columns: docked, flush with the
+ *  window's edges, or floating, the same columns with air around them. Docked
+ *  unless somebody picked Floating: only a pick is ever stored. */
 export type PanelLayout = 'floating' | 'docked'
 
 /* Per browser, like the theme: it is how this device's editor looks. */
@@ -27,7 +27,7 @@ export function getPanelLayout(): PanelLayout {
   } catch {
     /* storage unavailable: the default stands */
   }
-  return 'floating'
+  return 'docked'
 }
 
 export function setPanelLayout(layout: PanelLayout): void {

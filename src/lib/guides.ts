@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid'
 import type { CanvasGuide } from '../../shared/types'
 import { roundGuidePosition, sameGuide } from '../../shared/guides'
-import { MOBILE_QUERY } from '../hooks/use-mobile'
+import { phoneLayout } from '../hooks/use-mobile'
 import { api } from './api'
 import { historyEpoch, recordGuide, trackSave } from './history'
 import { useStore } from './store'
@@ -9,14 +9,6 @@ import { useStore } from './store'
 type GuideState = Pick<ReturnType<typeof useStore.getState>, 'canvas' | 'activePageId' | 'rulers' | 'uiHidden'> & {
   /** the phone breakpoint, for a component that subscribes to it; read live otherwise */
   phone?: boolean
-}
-
-function phoneLayout(): boolean {
-  try {
-    return window.matchMedia(MOBILE_QUERY).matches
-  } catch {
-    return false
-  }
 }
 
 /** The ruler guides on the page in view. Guides show with the rulers, and

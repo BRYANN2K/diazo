@@ -91,7 +91,7 @@ export class EditorPerson {
     await page.goto(`${this.origin}/c/${canvasId}`)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(() => {
-      const name = document.querySelector('[data-top-island="left"]')?.textContent
+      const name = document.querySelector('[data-canvas-title]')?.textContent
       return !!name && !name.includes('…')
     })
     return page

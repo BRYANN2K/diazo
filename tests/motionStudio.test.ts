@@ -77,7 +77,7 @@ describe('Motion Studio client contract', () => {
 
   it('round-trips the camera through the stage view', () => {
     const comp = film([])
-    const box = { width: 1200, height: 800 }
+    const box = { left: 292, top: 52, width: 1200, height: 800 }
     const camera = { x: 340, y: -120, zoom: 1.75, rotation: 0 }
     const back = viewportToCamera(cameraToViewport(camera, comp, box), comp, box)
     expect(back.x).toBeCloseTo(camera.x)

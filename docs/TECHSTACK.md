@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-22
+Status: current, updated 2026-12-26
 
 ## 1. Language and Runtime
 
@@ -634,8 +634,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   zoom and stack with their own frame (a later frame covers an earlier frame's name, never the
   reverse). The selected frame's size badge lives in a screen-space layer (`FrameLabelLayer`),
   placed from `--vx`/`--vy`/`--zoom`. ⇧1 / ⇧2 (fit all / fit selection), frame deep links and
-  fly-tos fit into the stage area the top bar and floating panels leave open: `CanvasPage` passes
-  `Stage` the `insets` its chrome covers and `fitBox` (`src/lib/viewFit.ts`) centres there.
+  fly-tos fit into the stage area the chrome leaves open: `CanvasPage` passes `Stage` the `insets`
+  that `editorShell()` works out, `Stage` keeps them in `src/lib/stageRoom.ts`, and `fitBox`
+  (`src/lib/viewFit.ts`) centres there. A paste, a new frame, a film's camera and a follow ask the
+  same module (`stageMiddle`, `stageRoom`).
   Tests: `viewFit.test.ts`, `fitSelectionBrowser.test.ts`.
 - View options (`src/lib/viewOptions.ts`, per browser under `doop:view-options`): the zoom pill's
   menu opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
@@ -684,13 +686,16 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `thumbs.test.ts`, `previews.test.ts`, `framePreviewHttp.test.ts`, `framePreviewsBrowser.test.ts`,
   `frameLodBrowser.test.ts`, `framePreviewPerformance.test.ts`.
 - Canvas panel layout (Settings → Appearance → Canvas panels, `src/lib/panelLayout.ts`, per
-  browser under `doop:panel-layout`): `floating` (the default) keeps the islands over a
-  full-window stage; `docked` makes Layers, the tool rail, the icon islands, the Inspector /
-  element panel and Agents flush columns (`Panel surface="docked"`), the bar a solid strip
-  (`TopBar variant="docked"`), and the stage itself the gap between them (`Stage bounds`), so its
-  rulers sit on its own edges and fits need no insets. Phones and ⌘. ignore it. `chromeLayout` in
-  `CanvasPage.tsx` holds both geometries; docked panels keep the stage at least 320px wide as far as their minimums allow, and ⌘V / image drops centre on the stage (`stageViewportSize`), not the window. Tests: `panelLayout.test.ts`, the docked case in
-  `fitSelectionBrowser.test.ts`.
+  browser under `doop:panel-layout`): `docked` (the default) lays the left column and the Inspector /
+  element panel flush on the window's edges (`Panel surface="docked"`), `floating` gives them 12px of
+  air. The stage fills the window in both, so the camera never changes when a column does. Phones
+  and ⌘. ignore the setting. `editorShell()` (`src/lib/editorShell.ts`) holds both geometries: the column,
+  the insets, the bar's middle and room, the edges the rulers lie on.
+  The left column (`src/components/editor/LeftColumn.tsx`) is open unless this browser closed it
+  (`doop:left-column`, `open` or `closed`; `doop:layers-open` is not read any more). Its width is `layers` in
+  `doop:canvas-panel-widths`, written by a drag alone; 252, which every browser used to save, counts as
+  no choice (`src/lib/panelWidths.ts`). Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`,
+  `leftColumnBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
   (nullable double, migration `0043_frame_stack`; unset stacks by `createdAt`), and `canvas.frames` is kept in that order, back
   to front, on the server and in the client store, so "topmost under a point" walks it backwards.
@@ -961,8 +966,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   selection wearing furniture, clear of the top zones. Tests: `elementRotate.test.ts`,
   `elementRotateBrowser.test.ts`, the turned cases in `elementResizeBrowser.test.ts`.
 - Rulers and guides (`src/components/Rulers.tsx`, math in `src/lib/rulers.ts`): ⇧R or the zoom menu
-  toggles `<canvas>` rulers docked on the stage's top and left edges (the top bar and the floating
-  chrome step in by `RULER_PX`) (remembered under
+  toggles `<canvas>` rulers on the canvas's top and left edges: beside the docked column, or on the
+  window's edges, where the floating chrome steps in by `RULER_PX` (remembered under
   `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom; labels count from the
   selected frames' top-left, whose extent is a yellow band. Dragging out of a ruler adds a guide;
   guides drag, drop back on their ruler or Delete to remove, and undo/redo (`history.ts` `guide`
