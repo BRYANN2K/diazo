@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { frameDesignPoint, frameWorldPoint, rotateVector, turnedDropRect } from '../../shared/frameRotation'
 import { createPortal } from 'react-dom'
 import type { Frame } from '../../shared/types'
+import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { isCanvasElement } from '../lib/drawing'
 import { elementPath } from '../lib/layers'
 import {
@@ -74,12 +75,16 @@ export interface ElementMoveHit {
   locked?: boolean
   /** the parent box and siblings, in design px, for snapping */
   snapRects?: DrawingRect[]
+  /** what is behind it in its frame */
+  backdrop?: Backdrop
 }
 
 /** Hit testing happens inside the iframe. Buffer pointer events while it
  * answers so even a fast drag follows the visible element under the press. */
 export function useElementMove(frame: Frame, layoutZoom: number) {
   const t = useT()
+  const over = (backdrop: Backdrop | undefined, box?: DrawingRect) =>
+    backdropTone(backdrop, { seeThrough: isCanvasElement(frame.html), box, frame })
   const [preview, setPreview] = useState<Preview | null>(null)
   const [originCopy, setOriginCopy] = useState<OriginCopy | null>(null)
   /* the gesture under way: its element's outline, grips and size badge stay
@@ -519,7 +524,14 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
         : snapFrame('move', rect, targets, useStore.getState().viewport.zoom, visibleGuides())
       if (snapped) {
         rect = { ...rect, x: locked === 'x' ? rect.x : snapped.x, y: locked === 'y' ? rect.y : snapped.y }
-        useStore.getState().setSnapGuides(snapped.guides.filter((g) => (g.axis === 'v' ? 'x' : 'y') !== locked))
+        const drawnOn = outside ? undefined : over((layer ?? hit)?.backdrop)
+        useStore
+          .getState()
+          .setSnapGuides(
+            snapped.guides
+              .filter((g) => (g.axis === 'v' ? 'x' : 'y') !== locked)
+              .map((g) => ({ ...g, backdrop: drawnOn })),
+          )
       } else useStore.getState().setSnapGuides([])
       if (layer && outside) {
         const planned = planCopy()
@@ -779,7 +791,8 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               {layoutDrop.drop.reparent && (
                 <div
                   data-element-drop-target
-                  className="absolute bg-overlay/10 [box-shadow:0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+                  data-backdrop={over(layoutDrop.drop.containerBackdrop, layoutDrop.drop.container)}
+                  className="trace-line absolute"
                   style={{
                     left: layoutDrop.drop.container.x,
                     top: layoutDrop.drop.container.y,
@@ -790,7 +803,8 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               )}
               <div
                 data-element-drop-indicator
-                className="absolute bg-overlay"
+                data-backdrop={over(layoutDrop.drop.backdrop)}
+                className="absolute bg-trace"
                 style={{
                   left: layoutDrop.drop.line.x,
                   top: layoutDrop.drop.line.y,
@@ -807,7 +821,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               {preview.target && (
                 <div
                   data-drawing-drop-target={preview.target.id}
-                  className="absolute bg-overlay/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--overlay)]"
+                  className="trace-line absolute [--trace-width:2px]"
                   style={{
                     left: preview.target.x,
                     top: preview.target.y,

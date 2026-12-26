@@ -1,3 +1,4 @@
+import type { Backdrop } from './backdrop'
 import type { Frame } from '../../shared/types'
 import { framePageId } from '../../shared/pages'
 import { api, ApiError } from './api'
@@ -28,6 +29,8 @@ export interface DrawingHit {
   geometry: DrawingGeometry
   /** the parent box and siblings, in design px, for snapping */
   snapRects?: DrawingRect[]
+  /** what is behind it in its frame */
+  backdrop?: Backdrop
 }
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')

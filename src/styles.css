@@ -138,10 +138,13 @@
   --color-you: var(--you);
   --color-others: var(--others);
   --color-on-mark: var(--on-mark);
+  /* what is drawn over the frames, and the words on it (`trace-line`, below) */
+  --color-trace: var(--trace);
+  --color-on-trace: var(--on-trace);
   /* what is black in both themes: a tag, the size under what is picked */
   --color-tag: var(--tag);
   --color-on-tag: var(--on-tag);
-  /* what is drawn over the frames, its labels, and the dot of a status */
+  /* the points of a path and the links of a prototype, until they are drawn again */
   --color-overlay: var(--overlay);
   --color-overlay-tag: var(--overlay-tag);
   --color-on-overlay: var(--on-overlay);
@@ -371,10 +374,9 @@
   --veil: rgba(11, 11, 12, 0.12);
   /* the still water behind the jellyfish, opaque on any fill */
   --life-tile: #ecfaff;
-  /* What is drawn over the frames: what is picked, moved or measured, the
-     points of a path, the links of a prototype. Blue, not ink: ink is white in
-     the dark theme and most frames are white. DIA-89 and lots 3 and 8 draw it
-     again. `--overlay-tag` is the fill of its labels, under white words. */
+  /* The points of a path and the links of a prototype, in blue until lots 3 and
+     8 draw them again. `--overlay-tag` is the fill of its labels, under white
+     words. What is picked, moved or measured is `--trace`. */
   --overlay: #2563eb;
   --overlay-tag: #1f5af0;
   /* the dot of a frame's status, until DIA-91 gives each one a shape */
@@ -401,6 +403,13 @@
   --keep-wash: rgba(0, 133, 74, 0.1);
   --idea-wash: rgba(43, 91, 255, 0.1);
   --on-overlay: #ffffff;
+  /* What is drawn over the frames: what is picked, pointed at, moved, measured
+     or drawn. Black on a light background, white on a dark one, whatever the
+     theme: `data-backdrop` below says which. A white line stands off what it
+     goes round by `--trace-gap`. */
+  --trace: #0b0b0c;
+  --on-trace: #ffffff;
+  --trace-gap: 0px;
   /* black in both themes, under white words: a tag, the size of what is picked */
   --tag: #0b0b0c;
   --on-tag: #ffffff;
@@ -574,6 +583,28 @@
 @utility corner-squircle {
   corner-shape: superellipse(1.4);
 }
+/* A line just outside the box it is on, one screen pixel at every zoom (or
+   `--trace-width`). It is a shadow, not an outline: the world is laid out at a
+   whole zoom and scaled down, and a browser rounds the width of an outline
+   before that scale. */
+@utility trace-line {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--trace-gap) / var(--zoom, 1));
+    border-radius: inherit;
+    box-shadow: 0 0 0 calc(var(--trace-width, 1px) / var(--zoom, 1)) var(--trace);
+    pointer-events: none;
+  }
+}
+/* The square at a corner of what you picked: 7 screen pixels, its edge included. */
+@utility pick-square {
+  width: calc(7px / var(--zoom, 1));
+  height: calc(7px / var(--zoom, 1));
+  background: var(--you);
+  box-shadow: inset 0 0 0 calc(1px / var(--zoom, 1)) var(--trace);
+  forced-color-adjust: none;
+}
 /* The Comment tool's cursor: the same round bubble as the Comment icon
    (Lucide message-circle) with a + inside, its hotspot on the bubble's tail.
    Ink fill with a paper outline so it reads on both the light and the dark
@@ -720,6 +751,20 @@
   --status-review: #f5b65b;
   --status-approved: #3ddc97;
   --status-done: #4c82ff;
+}
+
+/* What is behind the marks inside this element, whatever the theme. The Stage
+   says it for the page, and what is drawn over an element for that element
+   (src/lib/backdrop.ts). */
+[data-backdrop='light'] {
+  --trace: #0b0b0c;
+  --on-trace: #ffffff;
+  --trace-gap: 0px;
+}
+[data-backdrop='dark'] {
+  --trace: #ffffff;
+  --on-trace: #0b0b0c;
+  --trace-gap: 1px;
 }
 
 /* What resolves to the roles above. It is set on `.dark` too, so that a `.dark`

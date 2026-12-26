@@ -1,6 +1,7 @@
 import type { CanvasGuide } from '../../shared/types'
 import type { ResizeHandle } from './elementResize'
 import { MIN_FRAME_SIZE, movingEdges } from './frameResize'
+import type { ResolvedTheme } from './theme'
 
 /**
  * Alignment snapping: while a frame moves or resizes, its edges and centers
@@ -20,6 +21,8 @@ export interface SnapGuide {
   at: number
   from: number
   to: number
+  /** what it is drawn on, when that is not the page */
+  backdrop?: ResolvedTheme
 }
 
 export interface Rect {

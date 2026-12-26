@@ -1190,6 +1190,8 @@ export function Stage({
                               : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
                           : 'cursor-default',
             )}
+            /* what is drawn over the frames is black or white by the page's colour */
+            data-backdrop={paper.tone}
             style={{ ...bounds, ...paperStyle(paper) }}
             onPointerDownCapture={(e) => {
               marking.onPointerDown(e)
@@ -1244,7 +1246,8 @@ export function Stage({
               {drawing.preview}
               {marquee && (
                 <div
-                  className="pointer-events-none absolute bg-overlay/10 [box-shadow:inset_0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]"
+                  data-marquee=""
+                  className="trace-line pointer-events-none absolute bg-trace/8"
                   style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
                 />
               )}
@@ -1349,7 +1352,7 @@ function FrameStack({
     <div className="absolute top-0 left-0 isolate">
       {mounted.map((f) =>
         f.hidden ? (
-          <HiddenFrameView key={f.id} frame={f} stack={rank.get(f.id)} />
+          <HiddenFrameView key={f.id} frame={f} />
         ) : (
           <FrameView
             key={f.id}

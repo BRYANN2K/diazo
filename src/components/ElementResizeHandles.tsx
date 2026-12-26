@@ -23,6 +23,8 @@ import {
 import { derotateDelta, selectionBox, type Box } from '../lib/elementRotate'
 import { ROTATE_CORNERS, ROTATE_ZONE_INSET_PX, ROTATE_ZONE_PX, rotateCursor, rotateZoneSide } from '../lib/frameRotate'
 import { useT, type PlainMessageKey } from '../lib/i18n'
+import { squareShift } from '../lib/pickSquare'
+import type { ResolvedTheme } from '../lib/theme'
 
 export interface ElementRect {
   x: number
@@ -41,20 +43,13 @@ export interface ElementGeometry {
 
 /* on-screen pixels, divided by the Stage's `--zoom` so a grip stays the
    same size at every zoom, like the outline's hairline */
-const GRIP_PX = 6
 const EDGE_PX = 6
-const GRIP_SIZE = `calc(${GRIP_PX}px / var(--zoom, 1))`
 const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
-/* a corner grip: a white square on a one-pixel ring of the selection blue,
-   the outline's own (FrameView). Tailwind only emits classes it finds spelled
-   out, so these stay literal strings. */
-const CORNER_CLASS =
-  'pointer-events-auto absolute touch-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--overlay)]'
 /* the size badge under the element: centred, counter-scaled, never in the way */
 const BADGE_CLASS =
-  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 text-caption text-on-overlay tabular-nums'
+  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-tag px-2.5 py-1 text-caption text-on-tag tabular-nums'
 /* a press that travels less than this is a click, not a resize */
 const MOVE_THRESHOLD_PX = 2
 
@@ -85,6 +80,7 @@ export function ElementResizeHandles({
   selector,
   geometry,
   sizable = true,
+  backdrop,
   onGeometry,
   onResizing,
 }: {
@@ -94,6 +90,8 @@ export function ElementResizeHandles({
   geometry: ElementGeometry
   /** whether a width/height applies to the box: the resize grips show only then */
   sizable?: boolean
+  /** what is behind the element, when that is not the page */
+  backdrop?: ResolvedTheme
   /** the geometry after each applied move, so the outline follows the element */
   onGeometry: (geometry: ElementGeometry) => void
   onResizing: (resizing: boolean) => void
@@ -417,6 +415,7 @@ export function ElementResizeHandles({
     <div
       ref={furniture}
       data-resize-handles=""
+      data-backdrop={backdrop}
       data-element-rotation={rotation || undefined}
       className="pointer-events-none absolute z-[4]"
       style={place}
@@ -474,13 +473,11 @@ export function ElementResizeHandles({
               key={handle}
               data-resize-handle={handle}
               aria-label={t(handleLabelKey(handle))}
-              className={CORNER_CLASS}
+              className="pick-square pointer-events-auto absolute touch-none"
               style={{
                 left: `${anchor.x * 100}%`,
                 top: `${anchor.y * 100}%`,
-                width: GRIP_SIZE,
-                height: GRIP_SIZE,
-                transform: 'translate(-50%, -50%)',
+                transform: `translate(-50%, -50%) ${squareShift(anchor)}`,
                 cursor: handleCursor(handle),
               }}
               onPointerDown={(e) => start(e, handle)}

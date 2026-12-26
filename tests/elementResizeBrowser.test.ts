@@ -706,8 +706,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     /* the element itself is still clipped to the frame */
     expect(await page.$eval('[data-frame-surface]', (el) => getComputedStyle(el).overflow)).toBe('hidden')
 
-    /* a hover over the picked element adds nothing: its selection hairline
-       is already there, and the hover's wash would tint it */
+    /* a hover over the picked element adds nothing: its line is already there */
     await page.mouse.move(surface.left + 300, surface.top + 70)
     await page.mouse.move(surface.left + 310, surface.top + 70, { steps: 3 })
     await new Promise((r) => setTimeout(r, 200))
@@ -726,11 +725,11 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     expect(hover.right).toBeCloseTo(outline.right, 0)
     expect(hover.right).toBeGreaterThan(surface.right + 250)
     expect(await clipper('[data-hover-outline]')).toBeNull()
-    /* its blue wash, though, stops at the frame: spilling onto the canvas
-       around it read as the whole canvas being selected */
-    const wash = await box('[data-hover-wash]')
-    expect(wash.right).toBeCloseTo(hover.right, 0)
-    expect(await clipper('[data-hover-wash]')).not.toBeNull()
+    /* the line and the name alone: nothing is laid over the element */
+    expect(await page.$eval('[data-hover-outline]', (el) => getComputedStyle(el).backgroundColor)).toBe(
+      'rgba(0, 0, 0, 0)',
+    )
+    expect(await page.$eval('[data-hover-outline]', (el) => el.textContent)).toBe('div#box')
 
     /* leaving the frame clears the hover */
     await page.mouse.move(surface.left - 20, surface.top - 20)

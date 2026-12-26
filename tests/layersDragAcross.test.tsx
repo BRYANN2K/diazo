@@ -148,8 +148,9 @@ describe('LayersPanel drag between frames', () => {
     const outlined = (el: HTMLElement) => el.className.includes('inset_0_0_0')
     expect(outlined(row('f1'))).toBe(false)
     expect(outlined(caption('f1'))).toBe(false)
-    expect(caption('f1').querySelector('.rounded-full.bg-ink')).not.toBeNull()
-    expect(row('f1').querySelector('.rounded-full.bg-ink')).toBeNull()
+    /* a line that starts with your square */
+    expect(caption('f1').querySelector('[data-drop-line] [data-slot="row-mark"]')).not.toBeNull()
+    expect(row('f1').querySelector('[data-drop-line]')).toBeNull()
     act(() => {
       window.dispatchEvent(new PointerEvent('pointerup', { clientX: 10, clientY: 14 }))
     })
