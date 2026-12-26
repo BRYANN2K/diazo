@@ -1,65 +1,42 @@
-import { describe, expect, it } from 'vitest'
-import { AGENTS_MIN, LAYERS_MIN, fitPanelWidths } from '../src/lib/panelWidths'
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest'
+import { COLUMN_MIN, COLUMN_W, fitColumn, readColumnWidth, saveColumnWidth } from '../src/lib/panelWidths'
 
-/* the chrome left at 1000px with the Inspector open: tool rail, islands, gaps */
-const reserved = 82 + 326
+const KEY = 'doop:canvas-panel-widths'
 
-describe('fitPanelWidths', () => {
-  it('keeps both open panels and the fixed chrome inside the window', () => {
-    const fit = fitPanelWidths({
-      saved: { layers: 350, agents: 350 },
-      viewport: 1000,
-      reserved,
-      layersOpen: true,
-      agentsOpen: true,
-    })
-    expect(fit.layers + fit.agents).toBeLessThanOrEqual(1000 - reserved)
-    expect(fit.layers).toBeGreaterThanOrEqual(LAYERS_MIN)
-    expect(fit.agents).toBeGreaterThanOrEqual(AGENTS_MIN)
+describe('the width somebody chose', () => {
+  beforeEach(() => localStorage.clear())
+
+  it.each([
+    ['nothing saved', null, COLUMN_W],
+    ['the old default, which every browser saved', '{"layers":252,"agents":360}', COLUMN_W],
+    ['a width dragged before', '{"layers":310,"agents":360}', 310],
+    ['a width under the new minimum', '{"layers":230,"agents":360}', COLUMN_MIN],
+    ['a width over the maximum', '{"layers":900}', 480],
+    ['something that is not a width', '{"layers":"wide"}', COLUMN_W],
+    ['something that is not JSON', 'wide', COLUMN_W],
+  ])('reads %s', (_, saved, width) => {
+    if (saved !== null) localStorage.setItem(KEY, saved)
+    expect(readColumnWidth()).toBe(width)
   })
 
-  it('stops each resize handle where it would meet the other panel', () => {
-    const fit = fitPanelWidths({
-      saved: { layers: 260, agents: 320 },
-      viewport: 1000,
-      reserved,
-      layersOpen: true,
-      agentsOpen: true,
-    })
-    expect(fit.layersMax).toBe(1000 - reserved - fit.agents)
-    expect(fit.agentsMax).toBe(1000 - reserved - fit.layers)
+  it('is read back as it was saved', () => {
+    saveColumnWidth(333)
+    expect(readColumnWidth()).toBe(333)
+  })
+})
+
+describe('fitColumn', () => {
+  it('leaves a chosen width alone when it fits', () => {
+    expect(fitColumn(400, 1600, 320)).toEqual({ width: 400, max: 480 })
   })
 
-  it('leaves saved widths alone when they fit', () => {
-    expect(
-      fitPanelWidths({
-        saved: { layers: 300, agents: 320 },
-        viewport: 1600,
-        reserved,
-        layersOpen: true,
-        agentsOpen: true,
-      }),
-    ).toMatchObject({ layers: 300, agents: 320 })
+  it('stops at 35% of the window', () => {
+    expect(fitColumn(480, 1200, 320)).toEqual({ width: 420, max: 420 })
   })
 
-  it('lets a lone panel use the room a closed one would take', () => {
-    const fit = fitPanelWidths({
-      saved: { layers: 350, agents: 350 },
-      viewport: 1000,
-      reserved,
-      layersOpen: true,
-      agentsOpen: false,
-    })
-    expect(fit.layers).toBe(350)
-    expect(fit.layersMax).toBe(350)
-  })
-
-  it('reaches the advertised maximum without moving the other panel', () => {
-    const base = { viewport: 1000, reserved: 408, layersOpen: true, agentsOpen: true }
-    const squeezed = fitPanelWidths({ ...base, saved: { layers: 350, agents: 350 } })
-    expect(squeezed).toMatchObject({ layers: 286, agents: 306, layersMax: 286 })
-    /* the page saves the resized panel with the other at its fitted width */
-    const resized = fitPanelWidths({ ...base, saved: { layers: squeezed.layersMax, agents: squeezed.agents } })
-    expect(resized).toMatchObject({ layers: 286, agents: 306 })
+  it('gives way to what the rest needs, and never goes under its minimum', () => {
+    expect(fitColumn(400, 1000, 700)).toEqual({ width: 300, max: 300 })
+    expect(fitColumn(400, 901, 700)).toEqual({ width: COLUMN_MIN, max: COLUMN_MIN })
   })
 })

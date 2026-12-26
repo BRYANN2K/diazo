@@ -19,7 +19,7 @@
           clearHistory()
           useStore.getState().setCanvas({ id: 'c', name: 'Clipboard', frames, role, createdAt: 0, updatedAt: 0 })
           useStore.getState().select(null)
-          useStore.getState().setLayersOpen(false)
+          useStore.getState().setColumnOpen(false)
           useStore.setState({ uiHidden: true })
         },
         pick: (...selectors) => {

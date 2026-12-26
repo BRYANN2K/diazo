@@ -67,15 +67,16 @@ export function ZoomControls({
       data-zoom-controls=""
       className={cn(
         /* quiet text in the bottom right corner, level with the bar's middle:
-           above the Motion timeline while it is open (--chrome-bottom), under
-           the floating Inspector, which stops above the bar, and beside the
-           docked one (--zoom-right), all set by the page. A phone has no room
+           above the Motion timeline while it is open, and above the bar where the
+           bar comes up to it (--zoom-bottom), under the floating Inspector, which
+           stops above the bar, and beside the docked one (--zoom-right), all set
+           by the page. A phone has no room
            beside the bar, so there it sits 8px above the bar's right end, and
            the run cards leave it room (RunCardStack). */
         'absolute z-[35] transition-[right,bottom] duration-slow ease-abyss',
         isMobile
           ? 'right-3 bottom-[calc(60px+env(safe-area-inset-bottom))]'
-          : 'right-[calc(var(--zoom-right,0px)+14px)] bottom-[calc(var(--chrome-bottom,0px)+24px)]',
+          : 'right-[calc(var(--zoom-right,0px)+14px)] bottom-(--zoom-bottom,24px)',
         hidden && 'hidden',
       )}
     >

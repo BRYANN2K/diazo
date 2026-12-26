@@ -66,9 +66,8 @@ class NoteCameraSource {
     const next = {
       x: viewport.x,
       zoom: viewport.zoom,
-      /* docked, the stage already starts where the panels end */
-      left: Math.max(0, covered('left') - stage.offsetLeft),
-      right: Math.min(width, (chrome?.clientWidth ?? width) - covered('right') - stage.offsetLeft),
+      left: covered('left'),
+      right: width - covered('right'),
     }
     const last = this.snapshot
     if (next.x === last.x && next.zoom === last.zoom && next.left === last.left && next.right === last.right) return

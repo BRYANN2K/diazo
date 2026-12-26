@@ -1,7 +1,7 @@
 # Diazo roadmap
 
 What is being built, what comes after, and what is not decided. Read by anyone who wants to follow the project or help.
-Status: current, updated 2026-12-24
+Status: current, updated 2026-12-26
 
 The team plans its work in Linear (team `DIA`, project `diazo/dev`). **The state of an issue lives there.** This page is the short version: if the two disagree, Linear is right. The issue links open for team members only. To propose something from outside, read [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -13,15 +13,15 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 
 | Issue     | Outcome                                                             | State |
 | --------- | ------------------------------------------------------------------- | ----- |
-| [DIA-84]  | The rules of the new interface are in the repository.               | now   |
-| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | now   |
-| [DIA-86]  | The app has its new colours, light first.                           | now   |
-| [DIA-87]  | Two new faces, and four sizes of text.                              | now   |
-| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | now   |
-| [DIA-89]  | What is picked has a thin line and four squares.                    | now   |
-| [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | now   |
-| [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | now   |
-| [DIA-92]  | The name of the canvas and its layers share one column at the left. | next  |
+| [DIA-84]  | The rules of the new interface are in the repository.               | done  |
+| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | done  |
+| [DIA-86]  | The app has its new colours, light first.                           | done  |
+| [DIA-87]  | Two new faces, and four sizes of text.                              | done  |
+| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | done  |
+| [DIA-89]  | What is picked has a thin line and four squares.                    | done  |
+| [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | done  |
+| [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | done  |
+| [DIA-92]  | The name of the canvas and its layers share one column at the left. | now   |
 | [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | next  |
 | [DIA-94]  | Ask is in that column and never covers the canvas.                  | next  |
 | [DIA-95]  | The field of Ask stands under every tab of that column.             | next  |

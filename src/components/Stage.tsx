@@ -57,10 +57,12 @@ import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
 import { useT } from '../lib/i18n'
 import { NO_INSETS, fitBeside, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
 import { spaceWouldScroll } from '../lib/spaceScroll'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
 
 const MIN_ZOOM = 0.08
+const NO_EDGES = { left: 0, right: 0 }
 const NO_FRAMES: Frame[] = []
 /* The settled world is laid out at up to this zoom too (settledLayoutZoom), so
    the desktop app stays sharp all the way in. That costs little: WebKit and
@@ -137,11 +139,10 @@ function lockTextSelection(): () => void {
   }
 }
 
-/* zoom to an absolute level pivoting on the view center — the world point in
-   the middle of the stage stays in the middle */
+/* zoom to an absolute level pivoting on the middle of the open part of the
+   stage: the world point there stays there */
 function zoomCentered(el: HTMLElement, next: number) {
-  const cx = el.clientWidth / 2
-  const cy = el.clientHeight / 2
+  const { x: cx, y: cy } = stageMiddle(el)
   const vp = useStore.getState().viewport
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next))
   const scale = zoom / vp.zoom
@@ -176,46 +177,48 @@ function paperStyle(paper: Paper): CSSProperties {
 export function Stage({
   onAddFrame,
   insets = NO_INSETS,
-  bounds,
+  edges = NO_EDGES,
   cover,
 }: {
   onAddFrame: () => void
-  /** px the top bar, floating panels and islands cover at each of the
-   *  stage's edges — fits centre in what is left, and there is no room
-   *  under them for a comment composer */
+  /** px the columns, the head and the bar cover at each of the stage's edges:
+   *  whatever aims at the middle aims at what is left, and there is no room
+   *  under them for a comment composer. The stage itself fills the window, so
+   *  a change here moves nothing on the screen */
   insets?: StageInsets
-  /** where the stage sits inside the page when it is not the whole of it:
-   *  docked panels leave it the gap between their columns */
-  bounds?: StageInsets
+  /** where the canvas starts at the left and at the right: docked, beside the
+   *  columns. The rulers and the border of a follow lie on these edges */
+  edges?: { left: number; right: number }
   /** what lies over the middle of the stage while it is open (the Ask
    *  sheet): a frame the camera flies to lands beside it */
   cover?: RefObject<HTMLElement | null>
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  /* read by the fit callbacks, which outlive a render */
-  const insetsRef = useRef(insets)
+  /* a follow under way, fitted again in the room a column leaves or gives back */
+  const refollow = useRef<() => void>(() => {})
   /* a fit that opens a panel (a frame link opens the Inspector) runs once
-     more when that panel arrives, so the panel can't cover it: floating, it
-     changes the insets; docked, it narrows the stage itself */
+     more when that panel arrives, so the panel can't cover it */
   const refitRef = useRef<(() => void) | null>(null)
   const stageSizeRef = useRef({ width: 0, height: 0 })
   useLayoutEffect(() => {
     const el = ref.current
     const size = { width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0 }
-    const changed =
-      (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== insetsRef.current[k]) ||
-      size.width !== stageSizeRef.current.width ||
-      size.height !== stageSizeRef.current.height
-    insetsRef.current = insets
+    const before = getStageInsets()
+    const covered = (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== before[k])
+    const resized = size.width !== stageSizeRef.current.width || size.height !== stageSizeRef.current.height
+    setStageInsets(insets)
     stageSizeRef.current = size
     const refit = refitRef.current
     refitRef.current = null
-    if (refit && changed) refit()
+    if (refit && (covered || resized)) refit()
+    if (covered) refollow.current()
   })
+  /* the next page's stage starts with nothing over it */
+  useEffect(() => () => setStageInsets(NO_INSETS), [])
   /* the camera that fits a world box into the open part of the stage */
   const fitView = useCallback(
     (el: HTMLElement, box: { x: number; y: number; width: number; height: number }, maxZoom: number) =>
-      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, insetsRef.current, {
+      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, getStageInsets(), {
         min: MIN_ZOOM,
         max: Math.min(MAX_ZOOM, maxZoom),
       }),
@@ -417,11 +420,11 @@ export function Stage({
       }
       const leaderViewport = s.peerViewports[s.following]
       const cursor = s.cursors[s.following]
-      const stage = { width: el.clientWidth, height: el.clientHeight }
+      const room = stageRoom(el)
       if (leaderViewport?.pageId && leaderViewport.pageId !== s.activePageId)
         s.setActivePage(leaderViewport.pageId, { keepFollow: true })
-      if (leaderViewport) target = cameraToFollow(leaderViewport, stage)
-      else if (cursor) target = cameraOnCursor(cursor, stage, s.viewport.zoom)
+      if (leaderViewport) target = cameraToFollow(leaderViewport, room)
+      else if (cursor) target = cameraOnCursor(cursor, room, s.viewport.zoom)
       else return
       if (!raf) raf = requestAnimationFrame(step)
     }
@@ -442,9 +445,11 @@ export function Stage({
         s.cursors[s.following] !== prev.cursors[s.following]
       if (started || moved) retarget()
     })
-    /* the stage growing or shrinking changes what we can see: followers of
+    refollow.current = retarget
+    /* the window growing or shrinking changes what we can see: followers of
        ours need the new size, and if we are following, the leader's view
-       has to be refitted to it */
+       has to be refitted to it. A column of ours that opens tells them
+       nothing: the stage they follow is the same, and so is their view */
     const el = ref.current
     const ro = new ResizeObserver(() => {
       if (!el) return
@@ -455,6 +460,7 @@ export function Stage({
     return () => {
       unsub()
       ro.disconnect()
+      refollow.current = () => {}
       if (raf) cancelAnimationFrame(raf)
     }
   }, [fitView])
@@ -472,7 +478,7 @@ export function Stage({
     return fitBeside(
       frame,
       { width: el.clientWidth, height: el.clientHeight },
-      insetsRef.current,
+      getStageInsets(),
       { min: MIN_ZOOM, max: 1 },
       { left: over.left - left, top: over.top - top, right: over.right - left },
     )
@@ -482,11 +488,8 @@ export function Stage({
    *  point centred at the zoom we already have (a peer's cursor) */
   function flyTargetFor(req: NonNullable<typeof flyTo>, el: HTMLDivElement, from: Camera): Camera | undefined {
     if ('point' in req) {
-      return {
-        x: el.clientWidth / 2 - req.point.x * from.zoom,
-        y: el.clientHeight / 2 - req.point.y * from.zoom,
-        zoom: from.zoom,
-      }
+      const middle = stageMiddle(el)
+      return { x: middle.x - req.point.x * from.zoom, y: middle.y - req.point.y * from.zoom, zoom: from.zoom }
     }
     const f = currentPageCanvas()?.frames.find((x) => x.id === req.frameId)
     if (!f) return undefined
@@ -569,7 +572,8 @@ export function Stage({
       const s = useStore.getState()
       focusedPage.current = c.pageId
       s.setActivePage(c.pageId)
-      setViewport({ x: el.clientWidth / 2 - c.x, y: el.clientHeight / 2 - c.y, zoom: 1 })
+      const middle = stageMiddle(el)
+      setViewport({ x: middle.x - c.x, y: middle.y - c.y, zoom: 1 })
       s.requestOpenThread(c.id)
     },
     [setViewport],
@@ -582,7 +586,7 @@ export function Stage({
       const el = ref.current
       if (!el) return
       if (!frames.length) {
-        const { left, top } = insetsRef.current
+        const { left, top } = getStageInsets()
         setViewport({ x: left + 80, y: top + 80, zoom: 1 })
         return
       }
@@ -975,9 +979,9 @@ export function Stage({
     const origin = { x: e.clientX, y: e.clientY }
     const point = toWorld(e.clientX, e.clientY)
     /* the composer hangs beside the pin on whichever side keeps it on the
-       visible stage (the side panel overlays the stage's right edge) */
+       open part of the stage (the columns lie over its edges) */
     const rect = e.currentTarget.getBoundingClientRect()
-    const placement = placeComposer(e.clientX, rect.left, rect.right - insets.right)
+    const placement = placeComposer(e.clientX, rect.left + insets.left, rect.right - insets.right)
     function onUp(ev: PointerEvent) {
       window.removeEventListener('pointerup', onUp)
       if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) > 3) return
@@ -1088,7 +1092,7 @@ export function Stage({
         .getState()
         .setViewport(
           box
-            ? zoomToBox(vp, box, stage, insetsRef.current, limits)
+            ? zoomToBox(vp, box, stage, getStageInsets(), limits)
             : zoomAtPoint(vp, origin, ev.altKey ? 1 / ZOOM_TOOL_STEP : ZOOM_TOOL_STEP, limits),
         )
     }
@@ -1194,7 +1198,7 @@ export function Stage({
             data-backdrop={paper.tone}
             /* a page with a colour of its own: the title lines are black or white too */
             data-page-colour={paper.background ? '' : undefined}
-            style={{ ...bounds, ...paperStyle(paper) }}
+            style={paperStyle(paper)}
             onPointerDownCapture={(e) => {
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
@@ -1258,19 +1262,19 @@ export function Stage({
                 the world so no frame, however it stacks, covers it */}
             <div className="pointer-events-none absolute inset-0" ref={attachLabelLayer} />
             <div className="contents" ref={guidesLayerRef}>
-              {showRulers && <Rulers stage={ref} />}
+              {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
           </div>
         </ContextMenuTrigger>
-        <FollowFrame />
+        <FollowFrame edges={edges} insets={insets} />
 
         {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
-            line of its own under the top line; the tools themselves are in the
+            line of its own under the top line, over the bar; the tools themselves are in the
             page's bottom bar (EditorBar) */}
         {isDrawingTool(tool) && !uiHidden && (
           <div
             data-drawing-hint
-            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"
+            className="glass absolute left-(--bar-middle,50%) z-[35] flex w-max max-w-[min(420px,var(--bar-room,calc(100vw-16px)))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"
             style={{ top: 'calc(var(--chrome-top, 56px) + 8px)' }}
           >
             <span>

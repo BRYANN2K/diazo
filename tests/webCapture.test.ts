@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/lib/api', () => ({ api: { createFrame: vi.fn() } }))
 vi.mock('../src/lib/store', () => ({ useStore: { getState: vi.fn() } }))
 vi.mock('../src/lib/history', () => ({ recordCreate: vi.fn() }))
-vi.mock('../src/lib/framePlacement', () => ({ frameCenterPosition: vi.fn(), stageViewportSize: vi.fn() }))
+vi.mock('../src/lib/framePlacement', () => ({ frameCenterPosition: vi.fn() }))
 import { api } from '../src/lib/api'
 import { useStore } from '../src/lib/store'
 import { recordCreate } from '../src/lib/history'
-import { frameCenterPosition, stageViewportSize } from '../src/lib/framePlacement'
+import { frameCenterPosition } from '../src/lib/framePlacement'
 import { CAPTURE_PREFIX, parseWebCapture, pasteWebCapture } from '../src/lib/webCapture'
 const payload = (html: string, width = 800) =>
   CAPTURE_PREFIX + JSON.stringify({ name: 'Example', html, width, height: 600 })
@@ -46,7 +46,6 @@ describe('capture import', () => {
       viewport: { x: 0, y: 0, zoom: 1 },
       selectMany,
     } as unknown as ReturnType<typeof useStore.getState>)
-    vi.mocked(stageViewportSize).mockReturnValue({ width: 1200, height: 900 })
     vi.mocked(frameCenterPosition).mockReturnValue({ x: 200, y: 150 })
     const frame = { id: 'imported-frame' } as Awaited<ReturnType<typeof api.createFrame>>
     vi.mocked(api.createFrame).mockResolvedValue(frame)

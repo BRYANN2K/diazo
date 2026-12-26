@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The editor has one column at the left, from the top to the bottom of the window. At its head are the Diazo
+  mark, the name of the canvas, its page and the button that closes the column. The layers are under it. It is
+  open the first time, and your browser remembers when you close it (L, or the button).
+- What is on the page stays where it is when the column opens, closes or changes width, and when ⌘. hides the
+  interface. Zoom to fit, links, pastes and new frames aim at the middle of the room that is left.
+- The columns lie on the edges of the window by default. A browser that chose Floating in Settings,
+  Appearance keeps it.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What

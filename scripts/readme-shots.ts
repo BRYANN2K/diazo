@@ -284,7 +284,7 @@ async function main(): Promise<void> {
       await page.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 2 })
       await page.evaluateOnNewDocument(() => {
         localStorage.setItem('doop-theme', 'light')
-        localStorage.setItem('doop:canvas-panel-widths', JSON.stringify({ layers: 264, agents: 340 }))
+        localStorage.setItem('doop:canvas-panel-widths', JSON.stringify({ layers: 264 }))
         localStorage.setItem('doop:onboarding', JSON.stringify({ connected: true, tasked: true, dismissed: true }))
       })
       try {

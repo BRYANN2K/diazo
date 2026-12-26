@@ -151,7 +151,7 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
   return (
     <p
       data-review-hint=""
-      className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-control px-3 text-meta text-ink-2 max-sm:hidden"
+      className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[var(--bar-room,calc(100vw-16px))] items-center gap-1.5 rounded-control px-3 text-meta text-ink-2 max-sm:hidden"
     >
       <span aria-hidden className="size-1.5 flex-none rounded-full bg-fix" />
       {failed ? (

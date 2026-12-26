@@ -27,7 +27,9 @@ const FRAME = 'Landing page with the long hero and two calls to action'
 const PHONE_FRAME = `${FRAME}, on a phone`
 const QUESTION = 'Make the landing page warmer and keep one call to action'
 const ANSWER = 'The landing page is warmer.'
-const TYPED = [PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
+/* the page's own name, which gives way first at the head of the column */
+const PAGE = 'Page 1'
+const TYPED = [PAGE, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -59,7 +61,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     const page = await visit(`/c/${board.canvasId}${query}`)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(
-      (name) => document.querySelector('[data-top-island="left"]')?.textContent?.includes(name),
+      (name) => document.querySelector('[data-canvas-title]')?.textContent?.includes(name),
       {},
       CANVAS,
     )
@@ -80,7 +82,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     /* with nothing picked: on a phone, the sheet of what is picked lies over the menu */
     async 'the main menu open'(visit) {
       const page = await openCanvas(visit)
-      await page.locator('[data-top-island="left"] [aria-haspopup="menu"]').click()
+      await page.locator('[data-canvas-title] [aria-haspopup="menu"]').click()
       await page.waitForSelector('[role="menu"]')
       return page
     },

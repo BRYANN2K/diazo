@@ -1,6 +1,6 @@
 import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
@@ -36,6 +36,7 @@ import { ElementPanel } from '../components/ElementPanel'
 import { AskPanel } from '../components/ask/AskPanel'
 import { ConnectModal } from '../components/ConnectModal'
 import { LimitWall, isResidentLimit } from '../components/TeamAllowance'
+import { LeftColumn } from '../components/editor/LeftColumn'
 import { LayersPanel } from '../components/LayersPanel'
 import { Onboarding } from '../components/Onboarding'
 import { AccessBanner } from '../components/AccessBanner'
@@ -78,6 +79,7 @@ import { isCanvasClipboard } from '../lib/canvasClipboard'
 import { authClient } from '../lib/auth'
 import { avatarUrl } from '../../shared/avatar'
 import { openSupportChat, posthog } from '../lib/posthog'
+import { useBarWidth } from '../hooks/use-bar-width'
 import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
@@ -97,85 +99,30 @@ import { Pressable } from '../components/ui/pressable'
 import { Textarea } from '../components/ui/textarea'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
-import { RULER_PX } from '../components/Rulers'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
-import { LAYERS_MIN, fitPanelWidths } from '../lib/panelWidths'
+import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
+import { ABOVE_BAR, BAR_BOTTOM, EDGE, PANEL_TOP, SETTINGS_W, editorShell } from '../lib/editorShell'
+import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
-import { NO_INSETS, type StageInsets } from '../lib/viewFit'
+import { NO_INSETS } from '../lib/viewFit'
 import { usePanelLayout } from '../lib/panelLayout'
 
-/* The Abyss shell's geometry, in px from the window's edges (docs/design/abyss.md).
-   The canvas takes the whole window; over it float two glass islands at the
-   top (the canvas and its page on the left, presence and Share on the right),
-   the bar at the bottom centre (with the agents' run cards or the Ask sheet just
-   above it), and two summoned panels: Layers on the left when someone opens
-   it, the Inspector on the right while a frame is selected. --chrome-left /
-   --chrome-right mark where the open canvas begins and ends, for the find
-   bar and toasts. With rulers on, the chrome layer starts RULER_PX further in
-   on the top and left. Docked (Settings → Appearance → Canvas panels), the
-   same two panels are columns flush with the window's edges under a solid
-   top line, and the stage fills the gap between them. */
-const EDGE = 12
 const ARROW_NUDGE: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 }
-const LAYERS_W = 252
-const INSPECTOR_W = 288
-/* the top line on desktop: two 40px islands 12px from the top; panels hang
-   8px under them */
-const TOP_H = 52
-const PANEL_TOP = 60
-/* the docked top line is a flat strip */
-const DOCKED_TOP_H = 56
-/* the bar: 44px tall, 16px off the bottom; what floats above it starts 12px higher */
-const BAR_BOTTOM = 16
-const BAR_H = 44
-const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
-/* the narrowest stage docked panels squeeze it to, while their minimums allow */
-const DOCKED_STAGE_MIN = 320
-const AGENTS_W = 360
 /* the Motion timeline sits this far above the canvas area's bottom edge */
 const TIMELINE_GAP = 12
-const PANEL_WIDTH_KEY = 'doop:canvas-panel-widths'
-
-function readPanelWidths(): { layers: number; agents: number } {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PANEL_WIDTH_KEY) ?? 'null')
-    if (saved && typeof saved === 'object' && 'layers' in saved && 'agents' in saved) {
-      return {
-        layers: typeof saved.layers === 'number' && Number.isFinite(saved.layers) ? saved.layers : LAYERS_W,
-        agents: typeof saved.agents === 'number' && Number.isFinite(saved.agents) ? saved.agents : AGENTS_W,
-      }
-    }
-  } catch {
-    /* Unavailable or invalid storage must not prevent opening a canvas. */
-  }
-  return { layers: LAYERS_W, agents: AGENTS_W }
-}
-
-/** Where the open canvas begins and ends left and right: past Layers when it
- *  is summoned, before the Inspector while it shows. */
-function chromeLayout({
-  layersOpen,
-  propertiesShown,
-  layersWidth,
-  docked,
-}: {
-  layersOpen: boolean
-  propertiesShown: boolean
-  layersWidth: number
-  docked: boolean
-}) {
-  if (docked) return { left: layersOpen ? layersWidth : 0, right: propertiesShown ? INSPECTOR_W : 0 }
-  return {
-    left: layersOpen ? EDGE + layersWidth + EDGE : EDGE,
-    right: propertiesShown ? EDGE + INSPECTOR_W + EDGE : EDGE,
-  }
-}
+/* a phone's top line, its islands and their air */
+const PHONE_TOP = 56
+/* the zoom figure, level with the bar's middle */
+const ZOOM_BOTTOM = 24
+/* docked, the settings' paper goes up to the top of the window, and their first
+   row starts under the island */
+const DOCKED_SETTINGS = { right: 0, top: 0, paddingTop: PANEL_TOP }
 
 const STARTER_HTML = `<!doctype html>
 <html>
@@ -238,20 +185,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const readOnly = useStore((s) => guest || !canEditOpenCanvas(s))
   const editorReady = useStore((s) => !guest && s.canvas?.id === canvasId && canEditOpenCanvas(s))
   const isMobile = useIsMobile()
-  const [panelWidths, setPanelWidths] = useState(readPanelWidths)
+  const [columnWidth, setColumnWidth] = useState(readColumnWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   useEffect(() => {
     const updateWidth = () => setViewportWidth(window.innerWidth)
     window.addEventListener('resize', updateWidth)
     return () => window.removeEventListener('resize', updateWidth)
   }, [])
-  useEffect(() => {
-    try {
-      localStorage.setItem(PANEL_WIDTH_KEY, JSON.stringify(panelWidths))
-    } catch {
-      /* Resizing still works when preferences cannot be saved. */
-    }
-  }, [panelWidths])
   /* Ask: the composer sheet over the bar (the old right-hand panel, now
      summoned). Closed on arrival: the canvas comes first. A guest has none —
      the team's conversation is not sent to them. */
@@ -774,7 +714,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   /* a right-click that selected the frame keeps the Inspector out until the
      context menu closes — it would slide in right under the open menu */
   const deferPanel = useStore((s) => !!s.ctxMenu?.deferPanel)
-  const layersOpen = useStore((s) => s.layersOpen)
+  const columnOpen = useStore((s) => s.columnOpen)
+  const layersOpen = useLayersOpen()
   /* ⌘. — the canvas view with nothing over it; the board and PresentMode keep their chrome */
   const uiHidden = useStore((s) => s.uiHidden) && hideUiActive
   /* the element panel takes the frame inspector's spot while an element is
@@ -782,7 +723,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const selectedElement = useStore((s) => s.selectedElement)
   const elementPanelOpen = useStore((s) => s.elementPanelOpen)
   const panelElement = elementPanelOpen && selectedElement?.frameId === selectedFrame?.id ? selectedElement : null
-  /* docked panels: the stage sits between the columns, under a solid top line */
+  /* docked: the columns lie on the window's edges, and the canvas is between them */
   const docked = usePanelLayout() === 'docked' && !isMobile
   /* the Ask sheet and the run cards share the room above the bar; review
      mode keeps it for its own line */
@@ -798,34 +739,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const inspectorShown = !propertiesOut && !!selectedFrame && (!!panelElement || singleSelection)
   /* the frame Inspector, the element panel or the Page panel, whichever has the slot */
   const propertiesShown = inspectorShown || pageShown
-  /* ⇧R docks the rulers on the canvas's top and left edges; the floating
+  /* ⇧R puts the rulers on the canvas's top and left edges; the floating
      chrome steps in past them (the same test Stage draws them by) */
   const rulers = useStore((s) => s.rulers)
   const chromeHidden = useStore((s) => s.uiHidden)
   const rulersShown = rulers && !chromeHidden && !isMobile
   const panelSurface = docked ? 'docked' : 'floating'
-  /* docked, the rulers sit on the stage's own edges inside the columns, so
-     nothing steps in past them */
-  const rulerInset = rulersShown && !docked ? RULER_PX : 0
   const hasSelection = useStore((s) => s.selectedIds.length > 0)
   const tool = useStore((s) => s.tool)
-
-  const panels = fitPanelWidths({
-    saved: panelWidths,
-    viewport: viewportWidth,
-    /* what the open canvas keeps beside Layers: the Inspector and the gaps,
-       and docked, a usable stage */
-    reserved:
-      chromeLayout({ layersOpen, propertiesShown, layersWidth: 0, docked }).left +
-      chromeLayout({ layersOpen, propertiesShown, layersWidth: 0, docked }).right +
-      rulerInset +
-      (docked ? DOCKED_STAGE_MIN : 240),
-    layersOpen,
-    agentsOpen: false,
-  })
-  const layersWidth = panels.layers
-  const chrome = chromeLayout({ layersOpen, propertiesShown, layersWidth, docked })
-  const topH = isMobile ? 56 : docked ? DOCKED_TOP_H : TOP_H
 
   /* the desktop shell's View menu: its toggles act here, and it mirrors
      their state; leaving the canvas disables its canvas items */
@@ -835,7 +756,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         const s = useStore.getState()
         if (command === 'rulers') s.toggleRulers()
         else if (command === 'ui' && hideUiActive) toggleHideUi()
-        else if (command === 'layers') s.setLayersOpen(!s.layersOpen)
+        else if (command === 'layers') toggleLayers()
         else if (command === 'agents') setAskOpen((open) => !open)
       }),
     [hideUiActive], // eslint-disable-line react-hooks/exhaustive-deps
@@ -856,33 +777,48 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   /* what the Motion timeline takes off the bottom of the canvas area: the
      bar, the zoom label, the toasts and the stage's fit area sit above it */
   const chromeBottom = timelineShown && !uiHidden ? MOTION_TIMELINE_H + TIMELINE_GAP : 0
-  const chromeVars = {
-    '--chrome-bottom': `${chromeBottom}px`,
-    '--chrome-top': `${topH + rulerInset}px`,
-    '--chrome-left': `${chrome.left}px`,
-    '--chrome-right': `${chrome.right}px`,
-    /* the zoom keeps its corner under a floating Inspector, and steps aside
-       for a docked one, which goes down to the window's edge */
-    '--zoom-right': docked ? `${chrome.right}px` : '0px',
-  } as CSSProperties
-  /* what the top line, the bar and the summoned panels cover of the stage,
-     which spans the whole window; phones open their panels as sheets */
-  const stageInsets: StageInsets =
-    isMobile || uiHidden
-      ? NO_INSETS
-      : docked
-        ? { ...NO_INSETS, bottom: chromeBottom + ABOVE_BAR }
-        : {
-            top: TOP_H + rulerInset,
-            right: chrome.right,
-            bottom: chromeBottom + ABOVE_BAR,
-            left: chrome.left + rulerInset,
-          }
+  /* one place says what the chrome covers and what is left of the canvas */
+  const dock = useRef<HTMLDivElement>(null)
+  const barWidth = useBarWidth(dock)
+  const shell = editorShell({
+    viewport: viewportWidth,
+    docked,
+    leftOpen: columnOpen,
+    leftWidth: columnWidth,
+    rightOpen: propertiesShown,
+    rulers: rulersShown,
+    bottom: chromeBottom,
+    barWidth,
+  })
+  /* the floating chrome lies in a layer that starts past the rulers */
+  const layerStart = shell.step ? { top: shell.step, left: shell.step } : undefined
+  const chromeVars: Record<`--${string}`, string> = isMobile
+    ? {
+        '--chrome-bottom': '0px',
+        '--chrome-top': `${PHONE_TOP}px`,
+        /* a phone's panels are sheets */
+        '--chrome-left': `${EDGE}px`,
+        '--chrome-right': `${propertiesShown ? EDGE + SETTINGS_W + EDGE : EDGE}px`,
+      }
+    : {
+        '--chrome-bottom': `${chromeBottom}px`,
+        '--chrome-top': `${shell.insets.top}px`,
+        '--chrome-left': `${shell.sides.left}px`,
+        '--chrome-right': `${shell.sides.right}px`,
+        '--notices-right': `${shell.sides.right + (docked ? EDGE : 0)}px`,
+        '--bar-middle': `${shell.bar.middle}px`,
+        '--bar-room': `${shell.bar.room}px`,
+        /* the zoom keeps its corner under the floating settings, and steps aside
+           for the docked ones, which go down to the window's edge. Where the bar
+           comes up to it, it goes above */
+        '--zoom-right': `${shell.canvas.right}px`,
+        '--zoom-bottom': `${chromeBottom + (shell.zoomRaised ? ABOVE_BAR : ZOOM_BOTTOM)}px`,
+      }
   /* toasts and the update card are mounted outside this page's layers
      (ToastStack, UpdateCard in main.tsx): they float above the zoom label at
      the bottom right, clear of the Inspector */
   const floatRight = isMobile ? 8 : 24
-  const floatBottom = chromeBottom + ABOVE_BAR - 12
+  const floatBottom = chromeBottom + ABOVE_BAR - 12 + (shell.zoomRaised ? ABOVE_BAR - ZOOM_BOTTOM : 0)
   useEffect(() => {
     if (isMobile || uiHidden) return
     const root = document.documentElement.style
@@ -893,10 +829,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       root.removeProperty('--float-bottom')
     }
   }, [isMobile, uiHidden, floatRight, floatBottom])
-  /* docked, the stage is the gap between the top line and the columns; ⌘.
-     gives it the whole window back */
-  const stageBounds: StageInsets | undefined =
-    docked && !uiHidden ? { top: DOCKED_TOP_H, right: chrome.right, bottom: 0, left: chrome.left } : undefined
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
@@ -943,18 +875,31 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     /* --app-inset is 0 normally; the impersonation shell raises it so this
        fixed layer starts below the banner instead of under it */
     <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] bg-canvas">
-      {/* The top line over the canvas. ⌘. hides the chrome (this line, the
-          bar, the panels) with display:none rather than unmounting it, so
-          what it holds — a composer draft, the expanded layers, a scroll
-          position — is exactly as it was when ⌘. brings it back. With rulers
-          on, the top ruler takes the window's top edge and the line sits
-          below it. */}
+      {/* ⌘. hides the chrome (the column, the islands, the bar, the settings)
+          with display:none rather than unmounting it, so what it holds — a
+          composer draft, the expanded layers, a scroll position — is exactly
+          as it was when ⌘. brings it back. */}
+      {!isMobile && (
+        <LeftColumn
+          guest={guest}
+          readOnly={readOnly}
+          role={role}
+          connected={connected}
+          place={shell.column}
+          docked={docked}
+          hidden={uiHidden}
+          onAddFrame={addFrame}
+          onResize={(width) => {
+            setColumnWidth(width)
+            saveColumnWidth(width)
+          }}
+        />
+      )}
       <EditorTopBar
         guest={guest}
         readOnly={readOnly}
         role={role}
         connected={connected}
-        docked={docked}
         hidden={uiHidden}
         me={meFace}
         others={others}
@@ -963,19 +908,18 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         onRenameSelf={() => setRenaming(true)}
         onPlay={() => setPresenting(playFrom)}
         onShare={() => setShowShare(true)}
-        style={rulerInset ? { top: rulerInset, left: rulerInset } : undefined}
+        style={isMobile ? undefined : layerStart}
       />
 
-      {/* the canvas runs under the transparent top line to the window's top
-          edge; the floating chrome gets its own layer, so every offset below
-          is measured from the window */}
+      {/* the canvas fills the window, whatever lies over it; the floating chrome
+          gets its own layer, so every offset below is measured from the window */}
       <div className="absolute inset-0 overflow-hidden" style={chromeVars}>
         {find && !presenting && !uiHidden && <FindBar mode={find} step={findStep} onClose={() => setFind(null)} />}
         {!presenting && !uiHidden && <InsertedBlockBox />}
         <Stage
           onAddFrame={addFrame}
-          insets={stageInsets}
-          bounds={stageBounds}
+          insets={isMobile || uiHidden ? NO_INSETS : shell.insets}
+          {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
           {...(askShown && !uiHidden ? { cover: askSheet } : {})}
         />
         {/* the canvas steps back under Ask, still live */}
@@ -990,12 +934,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           data-chrome-layer=""
           className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
           /* moving this layer past the rulers moves every panel with it */
-          style={rulerInset ? { top: rulerInset, left: rulerInset } : undefined}
+          style={isMobile ? undefined : layerStart}
         >
           {/* Memory's suggestions and decisions, top right under the line */}
           <div
-            className="pointer-events-none absolute right-[var(--chrome-right)] z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
-            style={{ top: topH + 8 }}
+            className="pointer-events-none absolute right-(--notices-right,var(--chrome-right)) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
+            style={{ top: isMobile ? PHONE_TOP + 8 : PANEL_TOP }}
           >
             {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
               <div className="glass flex items-center rounded-row">
@@ -1042,25 +986,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               pageName={activePageName}
               onClose={() => setMotionOpen(false)}
               onToast={showToast}
-              style={{ left: chrome.left, right: chrome.right, bottom: TIMELINE_GAP }}
+              style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
             />
           )}
           {!readOnly && <Onboarding canvasId={canvasId} />}
-          {!isMobile && layersOpen && (
-            <LayersPanel
-              onAddFrame={addFrame}
-              surface={panelSurface}
-              style={docked ? { top: DOCKED_TOP_H } : { top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }}
-              resize={{
-                label: t('canvas.resizeLayers'),
-                edge: 'right',
-                width: layersWidth,
-                min: LAYERS_MIN,
-                max: panels.layersMax,
-                onResize: (layers) => setPanelWidths((widths) => ({ ...widths, layers })),
-              }}
-            />
-          )}
           {!isMobile && inspectorShown && selectedFrame && panelElement && (
             <ElementPanel
               /* keyed by frame, not element: picking the next element swaps
@@ -1070,11 +999,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               selector={panelElement.selector}
               surface={panelSurface}
               className="w-[288px]"
-              style={
-                docked
-                  ? { right: 0, top: DOCKED_TOP_H }
-                  : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }
-              }
+              style={docked ? DOCKED_SETTINGS : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }}
             />
           )}
           {!isMobile && inspectorShown && selectedFrame && !panelElement && (
@@ -1084,7 +1009,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               className="w-[288px]"
               style={
                 docked
-                  ? { right: 0, top: DOCKED_TOP_H }
+                  ? DOCKED_SETTINGS
                   : { right: EDGE, top: PANEL_TOP, maxHeight: `calc(100% - ${PANEL_TOP + chromeBottom + ABOVE_BAR}px)` }
               }
             />
@@ -1093,11 +1018,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             <PagePanel
               surface={panelSurface}
               className="w-[288px]"
-              style={
-                docked
-                  ? { right: 0, top: DOCKED_TOP_H }
-                  : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }
-              }
+              style={docked ? DOCKED_SETTINGS : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }}
             />
           )}
           {/* the bar, and what rises from it: the agents' run cards, a review
@@ -1105,8 +1026,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               Ask sheet */}
           <div
             data-bar-dock=""
+            data-zoom-raised={!isMobile && shell.zoomRaised ? '' : undefined}
+            ref={dock}
             className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
-            style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM }}
+            style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
             {askShown && (
               <AskSheet
@@ -1168,7 +1091,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
       {isMobile && (
         <>
-          <Sheet open={layersOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setLayersOpen(open)}>
+          <Sheet open={layersOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}>
             <SheetContent
               side="bottom"
               showCloseButton={false}
@@ -1182,7 +1105,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               <LayersPanel
                 onAddFrame={addFrame}
                 surface="inline"
-                onClose={() => useStore.getState().setLayersOpen(false)}
+                onClose={() => useStore.getState().setLayersSheetOpen(false)}
               />
             </SheetContent>
           </Sheet>
