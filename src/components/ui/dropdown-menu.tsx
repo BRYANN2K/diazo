@@ -23,7 +23,7 @@ const dropdownMenuContentVariants = cva(
   /* never taller than the room Radix measured beside the trigger: a long menu
      (the model list, with its wrapping blurbs) scrolls instead of running off a
      short window */
-  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-menu glass-strong p-1.5 text-body text-ink animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
+  'z-[70] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-menu glass-strong p-1 text-body text-ink animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
   {
     variants: {
       width: {
@@ -60,7 +60,7 @@ function DropdownMenuContent({
 
 /* what every row in the menu shares, whichever primitive renders it */
 const itemClass =
-  'cursor-pointer gap-2.5 rounded-row px-2.5 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:pointer-events-none data-[disabled]:text-ink-3'
+  'cursor-pointer gap-2.5 rounded-row px-2 py-1 text-body outline-none data-[highlighted]:bg-fill-2 data-[state=checked]:bg-fill-2 data-[state=checked]:data-[highlighted]:bg-fill-3 data-[disabled]:pointer-events-none data-[disabled]:text-ink-2'
 
 /** The line under a row's label ("2 takes, side by side"). Children become the label. */
 type ItemDescription = {
@@ -89,12 +89,7 @@ function DropdownMenuItem({
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      className={cn(
-        menuItemVariants({ tone }),
-        itemClass,
-        tone === 'danger' && 'data-[highlighted]:bg-danger-wash',
-        className,
-      )}
+      className={cn(menuItemVariants({ tone }), itemClass, className)}
       {...props}
     >
       {description === undefined ? children : <ItemText description={description}>{children}</ItemText>}
@@ -129,7 +124,7 @@ function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typ
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn('mx-1.5 my-1.5 h-px bg-line-soft', className)}
+      className={cn('mx-1 my-1 h-px bg-line-soft', className)}
       {...props}
     />
   )
@@ -145,7 +140,7 @@ function DropdownMenuCaption({ className, ...props }: React.ComponentProps<typeo
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-caption"
-      className={cn('truncate px-2.5 pt-2 pb-0.75 text-caption font-medium text-ink-2', className)}
+      className={cn('truncate px-2 pt-2 pb-0.75 text-caption font-medium text-ink-2', className)}
       {...props}
     />
   )

@@ -20,7 +20,7 @@ function Toolbar({
       role="toolbar"
       aria-orientation={orientation}
       className={cn(
-        'glass relative flex items-center gap-0.5 rounded-[12px] p-[5px]',
+        'glass relative flex items-center gap-0.5 rounded-bar p-[5px]',
         orientation === 'vertical' && 'w-10 flex-col',
         className,
       )}
@@ -41,7 +41,7 @@ const ToolbarButton = React.forwardRef<HTMLButtonElement, React.ComponentProps<'
       type="button"
       data-slot="toolbar-button"
       className={cn(
-        'grid min-h-10 min-w-10 place-items-center rounded-[7px] border-0 bg-transparent px-1.5 text-meta text-ink-soft transition-[color,background-color,scale] duration-150 ease-out-quint hover:bg-fill-2 hover:text-ink active:scale-95 motion-reduce:transition-none sm:size-7 sm:min-h-0 sm:min-w-0 sm:px-0 [&_svg]:size-3.5',
+        'grid min-h-10 min-w-10 place-items-center rounded-control border-0 bg-transparent px-1.5 text-meta text-ink transition-[color,background-color,scale] duration-150 ease-out-quint hover:bg-fill-2 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:pointer-events-none disabled:text-ink-2 motion-reduce:transition-none sm:size-7 sm:min-h-0 sm:rounded-row sm:min-w-0 sm:px-0 [&_svg]:size-3.5',
         className,
       )}
       {...props}
@@ -125,7 +125,7 @@ function ToolbarHighlight({ activeKey, className }: { activeKey: string; classNa
       aria-hidden
       data-slot="toolbar-highlight"
       className={cn(
-        'pointer-events-none absolute top-0 left-0 rounded-[7px] bg-fill-3 opacity-0',
+        'pointer-events-none absolute top-0 left-0 rounded-row bg-fill-3 opacity-0',
         ready &&
           'transition-[translate,width,height,opacity] duration-250 ease-out-quint motion-reduce:transition-none',
         className,

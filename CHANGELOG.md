@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
+  and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
+  A view has one black button at most. The others have a thin line, or nothing until you point at them. What
+  deletes has red words.
+- A form says in words, under the field, why a value is refused, and a screen reader reads it with the field.
+- The names under the pointer and the notices at the bottom are white on black in both themes. Frames have
+  square corners.
 - The status of a frame is a shape: a ring for Draft, a full disc for Changes requested, a half disc for Ready
   for review, a disc with a tick for Approved, a square for Implemented. It is at the right end of the line
   over the frame, at the end of its row in Layers and before its name in the settings. Point at it to read who

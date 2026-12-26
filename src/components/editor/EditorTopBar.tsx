@@ -27,13 +27,12 @@ import {
 import { ChevronDownIcon, LayersIcon, PlayIcon, PlusIcon } from '../ui/icons'
 import { ShortcutLabel } from './EditorBar'
 
-/** A 32px round icon button inside a top island: the glyph at 16px. */
-const lineButton =
-  'press size-8 rounded-pill p-0 text-ink-2 hover:bg-well hover:text-ink aria-pressed:bg-well aria-pressed:text-ink [&_svg]:size-4'
+/** A glyph inside a top island; it takes fill 2 while what it opens is open. */
+const lineButton = 'press aria-pressed:bg-fill-2 aria-pressed:text-ink'
 
-/** A top island: 40px of glass with the bar's round ends, 4px round its 32px
- *  controls. Docked, the islands are flat inside the solid strip. */
-const island = 'pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-pill p-1'
+/** A top island: 40px with the bar's corners, 6px round its 28px controls (4px
+ *  round the 32px ones of a phone). Docked, the islands are flat inside the solid strip. */
+const island = 'pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-bar p-1 md:px-1.5'
 
 /**
  * The editor's top line (Abyss): two glass islands over the canvas, 12px in
@@ -96,7 +95,8 @@ export function EditorTopBar({
           trigger={
             <Button
               variant="bare"
-              className="press size-8 flex-none p-0 text-ink hover:bg-well data-[state=open]:bg-well"
+              size="icon"
+              className="press flex-none text-ink data-[state=open]:bg-fill-2"
               aria-label={t('actions.mainMenu')}
               title={t('actions.mainMenu')}
             >
@@ -112,6 +112,7 @@ export function EditorTopBar({
         <Tooltip label={<ShortcutLabel label={t('editor.layersToggle')} keys="L" />} side="bottom">
           <Button
             variant="bare"
+            size="icon"
             data-layers-toggle=""
             aria-label={t('editor.layersToggle')}
             aria-pressed={layersOpen}
@@ -145,7 +146,8 @@ export function EditorTopBar({
           {!guest && (
             <Button
               variant="bare"
-              className="relative z-[1] size-auto rounded-pill p-0 hover:bg-transparent"
+              size="inline"
+              className="relative z-[1] rounded-full"
               title={t('canvas.youAre', { name: me.name })}
               aria-label={t('canvas.changeDisplayName')}
               onClick={onRenameSelf}
@@ -171,6 +173,7 @@ export function EditorTopBar({
           <span className="inline-flex max-sm:hidden">
             <Button
               variant="bare"
+              size="icon"
               aria-label={t('canvas.presentPrototypeLabel')}
               disabled={!playFrom}
               className={lineButton}
@@ -181,7 +184,7 @@ export function EditorTopBar({
           </span>
         </Tooltip>
         {!guest && (
-          <Button variant="primary" data-share="" className="press px-3.5" onClick={onShare}>
+          <Button data-share="" className="press" onClick={onShare}>
             {t('canvas.share')}
           </Button>
         )}
@@ -242,7 +245,7 @@ function PagePicker() {
           <Button
             variant="bare"
             data-page-picker=""
-            className="min-w-0 max-w-[200px] gap-1 px-1.5 font-normal text-ink-2 hover:bg-well hover:text-ink max-sm:hidden"
+            className="min-w-0 max-w-[200px] gap-1 px-1.5 font-normal max-sm:hidden"
             aria-label={t('canvas.pagePickerAria', { page: name })}
           >
             <span className="min-w-0 truncate">{name}</span>

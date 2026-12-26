@@ -97,7 +97,7 @@ export const ListPage: Story = {
           title="Automations"
           meta="2 running"
           actions={
-            <Button variant="action" className="h-9 gap-2 rounded-pill pl-3 pr-3.5">
+            <Button variant="action" size="lg" className="gap-2">
               <PlusIcon size={16} /> New automation
             </Button>
           }
@@ -120,7 +120,7 @@ export const States: Story = {
           title="Library not found"
           description="It may have been deleted, or the link may be wrong."
           action={
-            <Button variant="glass" className="h-9 rounded-pill px-3.5">
+            <Button variant="glass" size="lg">
               Back to libraries
             </Button>
           }
@@ -131,7 +131,7 @@ export const States: Story = {
         title="Canvas not found"
         description="“c1x9” doesn’t match a canvas we know about."
         action={
-          <Button variant="glass" className="h-9 rounded-pill px-3.5">
+          <Button variant="glass" size="lg">
             Back to your canvases
           </Button>
         }

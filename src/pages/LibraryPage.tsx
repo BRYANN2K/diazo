@@ -209,7 +209,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
           actions={
             <>
               <Select value={query.sort} onValueChange={(sort) => set({ sort: sort as GallerySort })}>
-                <SelectTrigger size="sm" className="w-36 max-md:hidden" aria-label={t('library.sort')}>
+                <SelectTrigger className="w-36 max-md:hidden" aria-label={t('library.sort')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -317,7 +317,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
             <Sheet open onOpenChange={(open) => !open && setPanel(null)}>
               <SheetContent
                 side="right"
-                className="w-[min(1100px,100vw)] overflow-y-auto p-4 max-sm:rounded-none sm:max-w-none sm:p-5"
+                className="w-[min(1100px,100vw)] overflow-y-auto p-5 max-sm:rounded-none sm:max-w-none"
               >
                 <SheetTitle className="pr-10">
                   {panel === 'settings' ? t('library.settings') : t('library.inbox')}

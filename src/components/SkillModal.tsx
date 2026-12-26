@@ -64,7 +64,7 @@ export function SkillModal({
         <ModalTitle>{creating ? t('panels.skillNew') : t('panels.skillEdit', { name: slug })}</ModalTitle>
         <div className="mt-3 flex flex-col gap-3">
           {creating && (
-            <Field labelVariant="form" label={t('panels.skillName')} hint={`/${slug || '…'}`}>
+            <Field label={t('panels.skillName')} hint={`/${slug || '…'}`}>
               <Input
                 autoFocus
                 value={nameDraft}
@@ -75,7 +75,7 @@ export function SkillModal({
               />
             </Field>
           )}
-          <Field labelVariant="form" label={t('panels.skillDescription')} hint={t('panels.skillDescriptionHint')}>
+          <Field label={t('panels.skillDescription')} hint={t('panels.skillDescriptionHint')}>
             <Input
               variant="well"
               autoFocus={!creating}
@@ -86,11 +86,11 @@ export function SkillModal({
               onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
-          <Field labelVariant="form" label={t('panels.skillBody')}>
+          <Field label={t('panels.skillBody')}>
             {/* Skill dialog: the body is written in the dark code well */}
             <Textarea
               variant="code"
-              className="min-h-[38dvh] resize-y rounded-card px-3.5 py-3"
+              className="min-h-[38dvh] resize-y px-3.5 py-3"
               value={markdown}
               maxLength={MAX_SKILL_CHARS}
               disabled={busy}

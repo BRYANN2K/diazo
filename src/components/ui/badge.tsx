@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
    model names, so the tones below are the vocabulary — nothing should invent
    its own tag colour, and a state is never told by colour alone (agent carries
    its square, ok a dot, caution and danger a "!"). The words are ink, or danger
-   for a failure. `shape="pill"` is the rounder, roomier tag a
+   for a failure. `shape="pill"` is the roomier tag a
    review header names its source with (a repo, a site, a Figma file); it
    truncates. */
 const dot = "before:size-1.5 before:flex-none before:rounded-full before:content-['']"
@@ -43,7 +43,7 @@ const badgeVariants = cva(
       shape: {
         tag: 'h-5 rounded-tag px-1.75',
         /* inline-block, not flex: an ellipsis only applies to a block's own text */
-        pill: 'inline-block max-w-full truncate rounded-pill px-[9px] py-[5px] sm:max-w-[240px]',
+        pill: 'inline-block max-w-full truncate rounded-row px-[9px] py-[5px] sm:max-w-[240px]',
       },
       interactive: {
         true: 'cursor-pointer transition-colors hover:bg-current/10',

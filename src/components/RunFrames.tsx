@@ -11,7 +11,7 @@ import { Button } from './ui/button'
    them at once. A run that was stopped or failed asks nothing: its frames can
    only be put back. Presentational: useRunReview reads and decides. */
 
-const QUIET = 'press h-6 flex-none rounded-control px-2 text-meta hover:bg-fill-2'
+const QUIET = 'press h-6 flex-none px-2 text-meta md:h-7'
 
 export interface RunFramesProps {
   /** the ones shown here */

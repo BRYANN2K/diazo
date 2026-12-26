@@ -102,7 +102,7 @@ function Panel({
           aria-valuemax={resizing.max}
           aria-valuenow={resizing.width}
           className={cn(
-            'absolute inset-y-2 z-10 w-1.5 touch-none cursor-col-resize rounded-full focus-visible:bg-ink/20 focus-visible:outline-none',
+            'absolute inset-y-2 z-10 w-1.5 touch-none cursor-col-resize focus-visible:bg-ink/20 focus-visible:outline-none',
             resizing.edge === 'right' ? 'right-0' : 'left-0',
           )}
           onPointerDown={(e) => {
@@ -308,13 +308,7 @@ function PanelClose({
   const text = label ?? t('common.close')
   return (
     <Tooltip label={text} side="bottom" align="end">
-      <Button
-        variant="bare"
-        size="icon-sm"
-        aria-label={text}
-        className={cn('size-7 shrink-0 text-ink-2 hover:bg-fill-2 hover:text-ink', className)}
-        {...props}
-      >
+      <Button variant="bare" size="icon-sm" aria-label={text} className={cn('size-7 shrink-0', className)} {...props}>
         <XIcon className="size-3.5" />
       </Button>
     </Tooltip>

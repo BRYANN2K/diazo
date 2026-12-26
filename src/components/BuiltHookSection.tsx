@@ -121,14 +121,14 @@ export function BuiltHookSection({ canvasId, onBack }: { canvasId: string; onBac
   return (
     <>
       {header}
-      <Field className="mt-4" label={t('built.endpoint')} labelVariant="form" htmlFor="built-endpoint">
+      <Field className="mt-4" label={t('built.endpoint')} htmlFor="built-endpoint">
         <div className="flex items-center gap-2">
           <Input id="built-endpoint" variant="well" readOnly value={hook.endpoint} />
           {copyButton('endpoint', hook.endpoint)}
         </div>
       </Field>
       {secret && (
-        <Field className="mt-3" label={t('built.secret')} labelVariant="form" htmlFor="built-secret">
+        <Field className="mt-3" label={t('built.secret')} htmlFor="built-secret">
           <div className="flex items-center gap-2">
             <Input id="built-secret" variant="well" className="font-label" readOnly value={secret} />
             {copyButton('secret', secret)}
@@ -136,7 +136,7 @@ export function BuiltHookSection({ canvasId, onBack }: { canvasId: string; onBac
           <Note>{t('built.secretOnce')}</Note>
         </Field>
       )}
-      <Field className="mt-3" label={t('built.mappings')} labelVariant="form" htmlFor="built-mappings">
+      <Field className="mt-3" label={t('built.mappings')} htmlFor="built-mappings">
         <Textarea
           id="built-mappings"
           rows={3}

@@ -77,6 +77,13 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[data-frame-touched]')
       return page
     },
+    /* with nothing picked: on a phone, the sheet of what is picked lies over the menu */
+    async 'the main menu open'(visit) {
+      const page = await openCanvas(visit)
+      await page.locator('[data-top-island="left"] [aria-haspopup="menu"]').click()
+      await page.waitForSelector('[role="menu"]')
+      return page
+    },
     async 'Ask on a thread'(visit) {
       const page = await openCanvas(visit)
       await page.locator('[data-ask]').click()
@@ -110,6 +117,9 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     },
   }
 
+  /** A menu closes when its page loses the focus, and a page that opens takes it: these are read one at a time. */
+  const NEEDS_FOCUS = ['the main menu open']
+
   /** The faces are in, what enters has entered, and the page holds still. */
   async function settled(page: Page): Promise<void> {
     await page.waitForNetworkIdle({ idleTime: 300, concurrency: 2 })
@@ -138,7 +148,10 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
 
   const cases = LOCALES.flatMap((locale) => Object.keys(SCREENS).map((screen) => ({ screen, locale })))
   it.each(cases)('are whole on $screen, in $locale', async ({ screen, locale }) => {
-    const problems = (await Promise.all(WIDTHS.map((width) => problemsAt(width, screen, locale)))).flat()
+    const problems: string[] = []
+    if (NEEDS_FOCUS.includes(screen))
+      for (const width of WIDTHS) problems.push(...(await problemsAt(width, screen, locale)))
+    else problems.push(...(await Promise.all(WIDTHS.map((width) => problemsAt(width, screen, locale)))).flat())
     expect(problems, problems.join('\n')).toEqual([])
   })
 })

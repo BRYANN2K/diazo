@@ -61,7 +61,7 @@ export function WorkspaceSwitcher({
         <MenuButton
           variant="quiet"
           aria-label={t('rail.switchWorkspace', { name: label })}
-          className="h-9 min-w-0 shrink gap-1.5 px-1 md:px-2 text-body font-medium text-ink [&>svg:last-child]:text-ink-3"
+          className="h-9 min-w-0 md:h-7 shrink gap-1.5 px-1 md:px-2 text-body font-medium text-ink [&>svg:last-child]:text-ink-3"
         >
           <span className="truncate">{label}</span>
         </MenuButton>

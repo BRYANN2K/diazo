@@ -391,7 +391,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           <Tooltip label={t('rail.automations')} side="bottom" align="start">
             <Button
               variant="bare"
-              className="press size-9 flex-none p-0 hover:bg-well"
+              className="press size-9 flex-none p-0"
               onClick={() => navigate('/automations')}
               aria-label={t('rail.automations')}
             >
@@ -435,7 +435,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
             </span>
             <Button
               variant="ghost"
-              className="press h-8 gap-1.5 rounded-pill px-3 text-body text-ink-2 hover:bg-well hover:text-ink"
+              className="press"
               disabled={runningNow || !!incomplete || !automation.enabled}
               onClick={runNow}
               title={incomplete ? t('automations.reasonFirst', { reason: incomplete }) : t('automations.runNowTitle')}
@@ -443,12 +443,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
               <PlayIcon size={14} />
               {runningNow ? t('automations.runningEllipsis') : t('automations.runNow')}
             </Button>
-            <Button
-              variant="action"
-              className="press h-8 rounded-pill px-3.5 text-body"
-              disabled={!dirty || saving}
-              onClick={() => void save()}
-            >
+            <Button variant="action" className="press" disabled={!dirty || saving} onClick={() => void save()}>
               {saving ? t('automations.saving') : t('common.save')}
             </Button>
           </div>
@@ -531,7 +526,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                   <Button
                     variant="bare"
                     disabled={draft.steps.length >= MAX_STEPS}
-                    className="mx-auto mt-5 h-8 justify-center rounded-pill px-3 text-body font-medium text-ink-2 hover:bg-well hover:text-ink"
+                    className="mx-auto mt-5"
                     onClick={() => setAdding(true)}
                   >
                     {t('automations.addStep')}
@@ -851,7 +846,7 @@ function DeliveryNode({
         <RemoveStep onRemove={onRemove} />
       </div>
       {integrations && !connected && (
-        <Button className="mt-2" variant="solid" size="sm" onClick={() => navigate('/integrations')}>
+        <Button className="mt-2" size="sm" onClick={() => navigate('/integrations')}>
           {t('automations.connectProvider', { name: integration?.name ?? step.type })}
         </Button>
       )}
@@ -928,7 +923,7 @@ function RemoveStep({ onRemove }: { onRemove: () => void }) {
       <Button
         variant="bare"
         size="icon-sm"
-        className="ml-auto size-6 text-ink-3 hover:text-danger"
+        className="ml-auto size-6 hover:text-danger"
         aria-label={t('automations.removeStep')}
         onClick={onRemove}
       >
@@ -976,7 +971,7 @@ function PullNode({
       ) : !meta.connected ? (
         <div className="mt-2.5 flex items-center gap-3">
           <span className="text-body text-ink-2">{t('automations.notConnectedYet')}</span>
-          <Button variant="solid" size="sm" className="ml-auto h-8" onClick={() => navigate('/integrations')}>
+          <Button size="sm" className="ml-auto" onClick={() => navigate('/integrations')}>
             {t('automations.connectMeta')}
           </Button>
         </div>
@@ -1052,7 +1047,7 @@ function AgentNode({
         <RemoveStep onRemove={onRemove} />
       </div>
       <Textarea
-        className="mt-2.5 min-h-[74px] w-full rounded-control px-[11px] py-2.5 text-copy md:text-copy"
+        className="mt-2.5 min-h-[74px] w-full text-copy md:text-copy"
         value={step.prompt}
         maxLength={MAX_PROMPT}
         placeholder={t('automations.agentPromptPlaceholder')}
@@ -1068,10 +1063,7 @@ function AgentNode({
               size="sm"
               role="radio"
               aria-checked={on}
-              className={cn(
-                'h-[26px] gap-1 rounded-pill px-2 text-caption text-ink-2 hover:bg-well hover:text-ink',
-                on && 'bg-fill-2 text-ink shadow-[inset_0_0_0_1px_var(--ink)] hover:bg-fill-2',
-              )}
+              className={cn('h-[26px] gap-1 px-2 text-caption md:h-7', on && 'bg-fill-2 text-ink')}
               title={roleBlurb(t, role.id, role.blurb)}
               onClick={() => onChange({ roles: [role.id] })}
             >
@@ -1111,7 +1103,7 @@ function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCa
           <Button
             variant="bare"
             size="icon-sm"
-            className="absolute right-2 top-2 size-6 text-ink-3 hover:text-ink"
+            className="absolute right-2 top-2 size-6"
             aria-label={t('common.cancel')}
             onClick={onCancel}
           >
@@ -1226,7 +1218,7 @@ function RunsPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="shrink-0 text-ink-3 hover:bg-well hover:text-ink"
+              className="shrink-0"
               aria-label={t('automations.collapsePanel')}
               onClick={onClose}
             >

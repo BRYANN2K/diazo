@@ -90,6 +90,7 @@ import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
+import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
 import { Pressable } from '../components/ui/pressable'
@@ -202,19 +203,26 @@ const PHONE_SHEET = 'h-[min(78svh,680px)] max-h-[calc(100svh-56px)] gap-0 p-0'
 /* Small captions the import flow repeats under its fields. */
 const importNoteCls = 'mt-2.5 text-meta text-ink-faint'
 
-export function CanvasPage({
-  canvasId,
-  guest = false,
-  onSignUp,
-  onSignIn,
-}: {
+interface CanvasPageProps {
   canvasId: string
   /** a signed-out visitor on a link-shared canvas: view only, no account
    *  chrome, and a banner asking them to sign up (AccessBanner) */
   guest?: boolean
   onSignUp?: () => void
   onSignIn?: () => void
-}) {
+}
+
+/** The editor, where a button and a field are 28px; a dialog opened over it has
+ *  the sizes of a page. */
+export function CanvasPage(props: CanvasPageProps) {
+  return (
+    <ControlScale scale="editor">
+      <CanvasEditor {...props} />
+    </ControlScale>
+  )
+}
+
+function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPageProps) {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const connected = useStore((s) => s.connected)
@@ -990,10 +998,10 @@ export function CanvasPage({
             style={{ top: topH + 8 }}
           >
             {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
-              <div className="glass flex items-center rounded-pill">
+              <div className="glass flex items-center rounded-row">
                 <Button
                   variant="bare"
-                  className="h-8 pr-1 pl-3 text-label font-medium text-ink hover:bg-transparent hover:text-ink"
+                  className="pr-1 pl-3 text-ink hover:bg-transparent"
                   onClick={() => openAskView('memory')}
                 >
                   <DiazoMark size={12} /> {t('canvas.memorySuggestionReview')}
@@ -1001,7 +1009,6 @@ export function CanvasPage({
                 <Button
                   variant="bare"
                   size="icon-sm"
-                  className="mr-1 size-6 rounded-pill text-ink-faint"
                   title={t('canvas.hideForNow')}
                   aria-label={t('canvas.hideForNow')}
                   onClick={() => setMutedProposal(pendingProposal.id)}
@@ -1541,14 +1548,8 @@ function ImportModal({
     .filter(Boolean)
     .join(' + ')
 
-  const picking = !repoReview && !discovery && source === null
   return (
-    <Modal
-      /* the source list reads best narrow; every screen after it takes the review width */
-      size={picking ? 'lg' : 'xl'}
-      className={picking ? undefined : 'sm:max-w-[820px]'}
-      onClose={() => !busy && onClose()}
-    >
+    <Modal size="lg" onClose={() => !busy && onClose()}>
       <>
         {repoReview ? (
           <>
@@ -1615,7 +1616,7 @@ function ImportModal({
                   </span>
                   <span
                     className={cn(
-                      'rounded-full px-2 py-[3px] text-micro font-medium',
+                      'rounded-row px-2 py-[3px] text-micro font-medium',
                       screen.source === 'placeholder' ? 'bg-fill text-ink-2' : 'bg-fill-2 text-ink',
                     )}
                   >
@@ -1675,7 +1676,7 @@ function ImportModal({
                   title={t('canvas.websiteTitle')}
                   lede={t('canvas.websiteLede')}
                 />
-                <Field className="mt-[22px]" label={t('canvas.websiteUrl')} labelVariant="form" htmlFor="import-url">
+                <Field className="mt-[22px]" label={t('canvas.websiteUrl')} htmlFor="import-url">
                   <Input
                     id="import-url"
                     variant="well"
@@ -1863,7 +1864,7 @@ function RenameSelfModal({ current, onClose }: { current: string; onClose: () =>
       <>
         <ModalTitle>{t('canvas.displayNameTitle')}</ModalTitle>
         <ModalLede>{t('canvas.displayNameLede')}</ModalLede>
-        <Field className="mt-5" label={t('canvas.name')} labelVariant="form" htmlFor="display-name">
+        <Field className="mt-5" label={t('canvas.name')} htmlFor="display-name">
           <Input
             id="display-name"
             autoFocus
@@ -1973,7 +1974,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             <Button
               variant="bare"
               size="icon-sm"
-              className="-mr-1.5 hover:bg-danger-wash hover:text-danger"
+              className="-mr-1.5 hover:text-danger"
               title={t('canvas.revokeKey')}
               aria-label={t('canvas.revokeKey')}
               onClick={() => revoke(k.id)}
@@ -1983,7 +1984,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           </div>
           <div className="relative">
             <Textarea
-              className="resize-none border-line-soft bg-ink/[0.04] py-2 pl-2.5 pr-[84px] font-label text-ink-faint focus:border-line focus:text-ink focus:ring-0 md:text-meta [word-break:break-all]"
+              className="resize-none pr-[84px] md:pr-[84px] font-label text-ink-faint focus:text-ink md:text-meta [word-break:break-all]"
               readOnly
               rows={4}
               value={snippetFor(k.secret)}
@@ -2007,7 +2008,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </div>
       ))}
       <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row">
-        <Field className="flex-1" label={t('canvas.appName')} labelVariant="form" htmlFor="sync-app-name">
+        <Field className="flex-1" label={t('canvas.appName')} htmlFor="sync-app-name">
           <Input
             id="sync-app-name"
             variant="well"
@@ -2021,14 +2022,14 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </Field>
         <Button
           variant="action"
-          className="justify-center rounded-field self-end sm:h-12"
+          className="justify-center self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
         >
           {t('canvas.createKey')}
         </Button>
       </div>
-      <ol className="mt-3 flex flex-col divide-y divide-line-soft rounded-[10px] border border-line">
+      <ol className="mt-3 flex flex-col divide-y divide-line-soft rounded-control border border-line">
         {[
           [t('canvas.syncStep1Title'), t('canvas.syncStep1Detail')],
           [t('canvas.syncStep2Title'), t('canvas.syncStep2Detail')],
@@ -2215,7 +2216,7 @@ function GithubSection({
               <Button
                 variant="bare"
                 size="icon-sm"
-                className="-mr-1.5 hover:bg-danger-wash hover:text-danger"
+                className="-mr-1.5 hover:text-danger"
                 title={t('canvas.disconnectRepo')}
                 aria-label={t('canvas.disconnectRepo')}
                 onClick={() => disconnect(conn.id)}

@@ -6,6 +6,7 @@ import { type PlainMessageKey, useT } from '../../lib/i18n'
 import { FailureLine } from '../FailureLine'
 import { Button } from '../ui/button'
 import { CardHeader, CardRow, CardTitle, SettingsCard } from '../ui/card'
+import { Field } from '../ui/field'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Segmented, SegmentedItem } from '../ui/segmented'
@@ -133,14 +134,9 @@ export function LibraryRulesForm({
     }
   }
 
-  const error = (path: string, expected = EXPECTED[path]): ReactNode =>
-    expected && refused(path) ? (
-      <Note tone="error" data-error-for={path}>
-        {t(expected)}
-      </Note>
-    ) : null
-  /** the red line a field takes while its rule is wrong */
-  const invalid = (path: string) => refused(path) || undefined
+  /** what is expected, under a field whose rule is wrong */
+  const reason = (path: string, expected = EXPECTED[path]): ReactNode =>
+    expected && refused(path) ? <span data-error-for={path}>{t(expected)}</span> : null
 
   const v = rules.detect.variants
   return (
@@ -173,17 +169,16 @@ export function LibraryRulesForm({
           <CardRow
             label={t('library.rulesDefaultKind')}
             control={
-              <Input
-                variant="well"
-                aria-label={t('library.rulesDefaultKind')}
-                aria-invalid={invalid('ids.defaultKind')}
-                value={rules.ids.defaultKind}
-                onChange={(e) => set((r) => ({ ...r, ids: { ...r.ids, defaultKind: e.target.value } }))}
-              />
+              <Field error={reason('ids.defaultKind')}>
+                <Input
+                  variant="well"
+                  aria-label={t('library.rulesDefaultKind')}
+                  value={rules.ids.defaultKind}
+                  onChange={(e) => set((r) => ({ ...r, ids: { ...r.ids, defaultKind: e.target.value } }))}
+                />
+              </Field>
             }
-          >
-            {error('ids.defaultKind')}
-          </CardRow>
+          />
           <CardRow
             label={t('library.rulesNaming')}
             control={
@@ -207,36 +202,34 @@ export function LibraryRulesForm({
           <CardRow
             label={t('library.rulesIgnore')}
             control={
-              <Input
-                variant="well"
-                aria-label={t('library.rulesIgnore')}
-                aria-invalid={invalid('detect.ignore')}
-                value={rules.detect.ignore.join(', ')}
-                onChange={(e) => set((r) => ({ ...r, detect: { ...r.detect, ignore: list(e.target.value) } }))}
-              />
+              <Field error={reason('detect.ignore')}>
+                <Input
+                  variant="well"
+                  aria-label={t('library.rulesIgnore')}
+                  value={rules.detect.ignore.join(', ')}
+                  onChange={(e) => set((r) => ({ ...r, detect: { ...r.detect, ignore: list(e.target.value) } }))}
+                />
+              </Field>
             }
-          >
-            {error('detect.ignore')}
-          </CardRow>
+          />
           <CardRow
             label={t('library.rulesSection')}
             control={
-              <Input
-                variant="well"
-                aria-label={t('library.rulesSection')}
-                aria-invalid={invalid('detect.section')}
-                value={rules.detect.section ?? ''}
-                onChange={(e) =>
-                  set((r) => ({
-                    ...r,
-                    detect: { ...r.detect, section: e.target.value.trim() ? e.target.value : null },
-                  }))
-                }
-              />
+              <Field error={reason('detect.section')}>
+                <Input
+                  variant="well"
+                  aria-label={t('library.rulesSection')}
+                  value={rules.detect.section ?? ''}
+                  onChange={(e) =>
+                    set((r) => ({
+                      ...r,
+                      detect: { ...r.detect, section: e.target.value.trim() ? e.target.value : null },
+                    }))
+                  }
+                />
+              </Field>
             }
-          >
-            {error('detect.section')}
-          </CardRow>
+          />
           <CardRow
             label={t('library.rulesVariants')}
             control={
@@ -265,25 +258,24 @@ export function LibraryRulesForm({
                 key={key}
                 label={t(`library.rulesSelector_${key}`)}
                 control={
-                  <Input
-                    variant="well"
-                    aria-label={t(`library.rulesSelector_${key}`)}
-                    aria-invalid={invalid(`detect.variants.${key}`)}
-                    value={v[key] ?? ''}
-                    onChange={(e) =>
-                      set((r) => ({
-                        ...r,
-                        detect: {
-                          ...r.detect,
-                          variants: { ...r.detect.variants, [key]: e.target.value || undefined },
-                        },
-                      }))
-                    }
-                  />
+                  <Field error={reason(`detect.variants.${key}`, EXPECTED['detect.variants'])}>
+                    <Input
+                      variant="well"
+                      aria-label={t(`library.rulesSelector_${key}`)}
+                      value={v[key] ?? ''}
+                      onChange={(e) =>
+                        set((r) => ({
+                          ...r,
+                          detect: {
+                            ...r.detect,
+                            variants: { ...r.detect.variants, [key]: e.target.value || undefined },
+                          },
+                        }))
+                      }
+                    />
+                  </Field>
                 }
-              >
-                {error(`detect.variants.${key}`, EXPECTED['detect.variants'])}
-              </CardRow>
+              />
             ))}
         </SettingsCard>
 
@@ -294,36 +286,34 @@ export function LibraryRulesForm({
           <CardRow
             label={t('library.rulesCategoriseBy')}
             control={
-              <Input
-                variant="well"
-                aria-label={t('library.rulesCategoriseBy')}
-                aria-invalid={invalid('categorise.by')}
-                value={rules.categorise.by.join(', ')}
-                onChange={(e) =>
-                  set((r) => ({
-                    ...r,
-                    categorise: { ...r.categorise, by: list(e.target.value) as LibraryRules['categorise']['by'] },
-                  }))
-                }
-              />
+              <Field error={reason('categorise.by')}>
+                <Input
+                  variant="well"
+                  aria-label={t('library.rulesCategoriseBy')}
+                  value={rules.categorise.by.join(', ')}
+                  onChange={(e) =>
+                    set((r) => ({
+                      ...r,
+                      categorise: { ...r.categorise, by: list(e.target.value) as LibraryRules['categorise']['by'] },
+                    }))
+                  }
+                />
+              </Field>
             }
-          >
-            {error('categorise.by')}
-          </CardRow>
+          />
           <CardRow
             label={t('library.rulesFallback')}
             control={
-              <Input
-                variant="well"
-                aria-label={t('library.rulesFallback')}
-                aria-invalid={invalid('categorise.fallback')}
-                value={rules.categorise.fallback}
-                onChange={(e) => set((r) => ({ ...r, categorise: { ...r.categorise, fallback: e.target.value } }))}
-              />
+              <Field error={reason('categorise.fallback')}>
+                <Input
+                  variant="well"
+                  aria-label={t('library.rulesFallback')}
+                  value={rules.categorise.fallback}
+                  onChange={(e) => set((r) => ({ ...r, categorise: { ...r.categorise, fallback: e.target.value } }))}
+                />
+              </Field>
             }
-          >
-            {error('categorise.fallback')}
-          </CardRow>
+          />
         </SettingsCard>
 
         <SettingsCard>
@@ -374,18 +364,17 @@ export function LibraryRulesForm({
           <CardRow
             label={t('library.rulesMinScore')}
             control={
-              <Input
-                variant="well"
-                inputMode="numeric"
-                aria-label={t('library.rulesMinScore')}
-                aria-invalid={invalid('lint.minScore')}
-                value={String(rules.lint.minScore)}
-                onChange={(e) => set((r) => ({ ...r, lint: { ...r.lint, minScore: Number(e.target.value) } }))}
-              />
+              <Field error={reason('lint.minScore')}>
+                <Input
+                  variant="well"
+                  inputMode="numeric"
+                  aria-label={t('library.rulesMinScore')}
+                  value={String(rules.lint.minScore)}
+                  onChange={(e) => set((r) => ({ ...r, lint: { ...r.lint, minScore: Number(e.target.value) } }))}
+                />
+              </Field>
             }
-          >
-            {error('lint.minScore')}
-          </CardRow>
+          />
           <CardRow
             label={t('library.rulesDuplicates')}
             control={
@@ -415,20 +404,19 @@ export function LibraryRulesForm({
           <CardRow
             controlWidth="lg"
             control={
-              <Textarea
-                variant="well"
-                aria-label={t('library.rulesSynonyms')}
-                aria-invalid={invalid('search.synonyms')}
-                value={synonyms}
-                onChange={(e) => {
-                  setOutcome(null)
-                  setSynonyms(e.target.value)
-                }}
-              />
+              <Field error={reason('search.synonyms')}>
+                <Textarea
+                  variant="well"
+                  aria-label={t('library.rulesSynonyms')}
+                  value={synonyms}
+                  onChange={(e) => {
+                    setOutcome(null)
+                    setSynonyms(e.target.value)
+                  }}
+                />
+              </Field>
             }
-          >
-            {error('search.synonyms')}
-          </CardRow>
+          />
         </SettingsCard>
       </div>
       <aside

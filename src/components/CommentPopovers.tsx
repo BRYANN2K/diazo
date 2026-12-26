@@ -246,13 +246,7 @@ export function CommentComposer({
             {t('stage.willPickUp', { name: mentioned.name })}
           </span>
         )}
-        <Button
-          variant="solid"
-          size="pill"
-          className="px-3.5 py-[5px] text-meta"
-          disabled={!text.trim()}
-          onClick={send}
-        >
+        <Button variant="solid" size="pill" disabled={!text.trim()} onClick={send}>
           {t('stage.post')}
         </Button>
       </div>
@@ -351,7 +345,7 @@ export function CommentThread({
                   {i === 0 && (
                     <IconButton
                       size="sm"
-                      className="-my-1 size-[22px] text-ink-faint hover:text-ink"
+                      className="-my-1 size-[22px]"
                       aria-label={t('stage.copyCommentLink')}
                       title={t('stage.copyCommentLink')}
                       onClick={() => void copyCommentLink(c)}
@@ -461,7 +455,7 @@ function ThreadReply({
         <Button
           variant="solid"
           size="pill"
-          className={cn('px-3 py-[4px] text-meta', !mentioned && 'ml-auto')}
+          className={cn(!mentioned && 'ml-auto')}
           disabled={!reply.trim() || sending}
           onClick={() => onSend(mentions.picked(reply))}
         >

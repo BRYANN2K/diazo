@@ -27,7 +27,7 @@ import {
 
 /**
  * The small controls the dashboard chrome is assembled from. Each exists so
- * a screen never draws its own icon square, ring pill or key cap again.
+ * a screen never draws its own icon square, field or key cap again.
  */
 const meta = { title: 'Primitives/Controls' } satisfies Meta
 export default meta
@@ -45,7 +45,9 @@ function IconButtonDemo() {
         <IconButton size="sm" aria-label="Hide sidebar">
           <PanelCollapseIcon width={15} height={15} />
         </IconButton>
-        <span className="text-caption text-ink-faint">sm · 24px, the rail's header row</span>
+        <span className="text-caption text-ink-faint">
+          sm, md and lg are all 28px, corners of 6; under 900px they are 24, 30 and 32px
+        </span>
       </div>
       <div className="flex items-center gap-2.5">
         <IconButton aria-label="All canvases" on={on === 'grid'} onClick={() => setOn('grid')}>
@@ -54,29 +56,27 @@ function IconButtonDemo() {
         <IconButton aria-label="Owned by me" on={on === 'user'} onClick={() => setOn('user')}>
           <UserIcon width={14} height={14} />
         </IconButton>
-        <IconButton aria-label="Actions" shape="round" className="text-ink-faint">
+        <IconButton aria-label="Actions">
           <MoreHorizontalIcon className="size-4" />
         </IconButton>
         <IconButton aria-label="Disabled" disabled>
           <GridIcon width={14} height={14} />
         </IconButton>
         <span className="text-caption text-ink-faint">
-          md · 32px; `on` keeps the paper-deep fill; round for row actions
+          ink at rest; `on` keeps fill 2; one that is off is soft ink with no fill, since a fill says “on”
         </span>
       </div>
       <div className="flex items-center gap-2.5">
-        <IconButton variant="primary" size="lg" shape="round" aria-label="Stop">
+        <IconButton variant="primary" size="lg" aria-label="Stop">
           <XIcon width={14} height={14} strokeWidth={1.75} />
         </IconButton>
-        <IconButton variant="primary" size="lg" shape="round" aria-label="Stop" disabled>
+        <IconButton variant="primary" size="lg" aria-label="Stop" disabled>
           <XIcon width={14} height={14} strokeWidth={1.75} />
         </IconButton>
         <IconButton variant="danger" size="sm" aria-label="Remove Mia Chen">
           <XIcon width={14} height={14} />
         </IconButton>
-        <span className="text-caption text-ink-faint">
-          lg · 34px primary, the composer's send; danger for a row's remove
-        </span>
+        <span className="text-caption text-ink-faint">primary, what sends a composer; danger, a row's remove</span>
       </div>
       <div className="flex items-center gap-2.5">
         <div className="relative grid h-[120px] w-[200px] place-items-center rounded-card bg-[linear-gradient(135deg,#c7d7f5,#f5d0c7)]">
@@ -154,7 +154,7 @@ export const SearchFields: Story = {
         />
       </div>
       <span className="text-caption text-ink-faint">
-        size header: its own 40px row on a phone, the 30px pill (max 320px) from md
+        size header: its own 40px row on a phone, 36px (max 320px) from md
       </span>
       <div className="overflow-hidden rounded-panel bg-surface shadow-float">
         <SearchField
@@ -227,18 +227,17 @@ export const Pressables: Story = {
 
 function SwitchDemo() {
   const [on, setOn] = useState(true)
-  const [small, setSmall] = useState(false)
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-2.5">
         <span className="text-caption text-ink-soft">{on ? 'On' : 'Off'}</span>
         <Switch checked={on} onCheckedChange={setOn} aria-label="Weekly pull on or off" />
-        <span className="text-caption text-ink-faint">md · 34×20, an automation's on/off</span>
+        <span className="text-caption text-ink-faint">36 by 22px, corners of 6</span>
       </div>
       <div className="flex items-center gap-2.5">
-        <Switch size="sm" checked={small} onCheckedChange={setSmall} aria-label="Small switch" />
-        <Switch size="sm" checked disabled aria-label="Disabled switch" />
-        <span className="text-caption text-ink-faint">sm · 26×16, inside a dense row; disabled</span>
+        <Switch disabled aria-label="Disabled switch, off" />
+        <Switch checked disabled aria-label="Disabled switch, on" />
+        <span className="text-caption text-ink-faint">not available</span>
       </div>
     </div>
   )
@@ -285,7 +284,7 @@ function SelectDemo() {
             <SelectItem value="member">Member</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-caption text-ink-faint">sm · 32px, a node sentence; placeholder; disabled</span>
+        <span className="text-caption text-ink-faint">sm · 28px, in a row; placeholder; disabled</span>
       </div>
     </div>
   )

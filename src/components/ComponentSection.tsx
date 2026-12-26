@@ -107,7 +107,6 @@ function PropField({
       <label className="flex items-center justify-between gap-2">
         {label}
         <Switch
-          size="sm"
           disabled={disabled}
           checked={shown !== 'false'}
           onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}

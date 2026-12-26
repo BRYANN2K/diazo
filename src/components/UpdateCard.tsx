@@ -91,7 +91,7 @@ export function UpdateCardView({ version, restarting = false, onRestart, onLater
         </p>
         <p className="text-pretty text-caption text-ink-faint">{t('shell.updateAgentNote')}</p>
       </div>
-      <Button variant="primary" size="sm" className="self-start" disabled={restarting} onClick={onRestart}>
+      <Button size="sm" className="self-start" disabled={restarting} onClick={onRestart}>
         {restarting ? t('shell.updateRestarting') : t('shell.updateRestart')}
       </Button>
     </section>

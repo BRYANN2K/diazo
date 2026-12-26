@@ -17,7 +17,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | now   |
 | [DIA-86]  | The app has its new colours, light first.                           | now   |
 | [DIA-87]  | Two new faces, and four sizes of text.                              | now   |
-| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | next  |
+| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | now   |
 | [DIA-89]  | What is picked has a thin line and four squares.                    | now   |
 | [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | now   |
 | [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | now   |

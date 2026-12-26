@@ -189,7 +189,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             {(frame || resolved) && (
               <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint">
                 {resolved && (
-                  <span className="grid size-3 flex-none place-items-center rounded-full bg-ink text-paper">
+                  <span className="grid size-3 flex-none place-items-center rounded-tick bg-ink text-paper">
                     <CheckIcon className="size-[8px]" strokeWidth={2.4} />
                   </span>
                 )}
@@ -241,9 +241,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           <div className="relative min-w-0 flex-1">
             <Input
               ref={fieldRef}
-              variant="bare"
-              inputSize="auto"
-              className="h-7 w-full min-w-0 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus md:text-label"
+              inputSize="sm"
+              className="h-7"
               placeholder={t('stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
               value={draft}
@@ -262,7 +261,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </div>
           <Button
             variant="bare"
-            className="h-7 flex-none gap-1 rounded-row px-2 text-label font-normal"
+            className="flex-none gap-1 font-normal"
             title={t('stage.markResolved')}
             onClick={resolve}
           >
@@ -284,7 +283,7 @@ function MarkTitle({ root }: { root: ElementComment }) {
   return (
     <>
       <span
-        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-medium text-on-review"
+        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-tick px-1 text-micro font-medium text-on-review"
         style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
       >
         {n}

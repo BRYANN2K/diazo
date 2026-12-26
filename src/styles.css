@@ -204,9 +204,13 @@
      bar, pop (menus, notices) and modal (dialogs) float, so they add a shadow */
   --shadow-ring: var(--shadow-ring);
   --shadow-ring-hover: var(--shadow-ring-hover);
-  /* a field's 1px ring, and its ink ring while it is focused */
+  /* the 1px edge of a field and of an outlined button, in ink under the pointer
+     (in danger when it deletes); 2px while one types, or when it is wrong */
   --shadow-field: var(--shadow-field);
+  --shadow-field-hover: var(--shadow-field-hover);
+  --shadow-field-danger: var(--shadow-field-danger);
   --shadow-field-focus: var(--shadow-field-focus);
+  --shadow-field-wrong: var(--shadow-field-wrong);
   --shadow-panel: var(--shadow-panel);
   --shadow-bar: var(--shadow-bar);
   --shadow-float: var(--shadow-float);
@@ -275,8 +279,8 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* the Abyss radius scale: 6 / 10 / 16 / 22 / 999 */
-  --radius-xs: var(--r-xs);
+  /* shadcn's own steps, for what it generates */
+  --radius-xs: calc(var(--radius) * 0.6);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -284,22 +288,22 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /* Named corners, by what they sit on. A button is a pill. The steps of the
-     Abyss scale (6 / 10 / 16 / 22 / 999) carry the common cases; the values
-     between them are the mockups' own, for one kind of thing each.
-     `rounded-[Npx]` is for a one-off. */
-  --radius-tag: var(--r-xs); /* a badge, a checkbox square, a key cap */
-  --radius-row: 8px; /* a row of a list, menu or panel, a chip */
-  --radius-control: var(--r-sm); /* a compact field, a 32px tile */
-  --radius-field: 12px; /* a 40px field, the wide button beside or under it, a rail tile */
-  --radius-menu: 14px; /* a menu, a popover, a note */
+  /* Named corners, by what they sit on (docs/design/interface.md, Shape, space
+     and depth). A frame has none, and neither has a tag of names (`Tag`).
+     `rounded-full` is for a face, a pin, a radio and a dot, and nothing else. */
+  --radius-tick: 4px; /* a tick, a count */
+  --radius-tag: 6px; /* a badge, a small well */
+  --radius-row: 6px; /* a line of a menu, a list or a panel; a button or a field up to 30px */
+  --radius-control: 8px; /* a taller button or field, a tool, a notice, segments */
+  --radius-field: 8px; /* a callout, a box of a few lines */
+  --radius-menu: 10px; /* a menu, a popover */
+  --radius-bar: 12px; /* the bar, the islands */
+  --radius-panel: 12px; /* a floating side panel */
+  --radius-sheet: 16px; /* a dialog */
+  /* the pages' own boxes, until lots 5 and 6 */
+  --radius-card: 16px; /* a card, a box in a page */
   --radius-cover: 14px; /* the picture of a canvas or a library */
-  --radius-card: var(--r-md); /* a card, a box in a page */
-  --radius-panel: 18px; /* a side panel of the editor */
-  --radius-sheet: var(--r-lg); /* a dialog */
   --radius-hero: 26px; /* the composer on Home */
-  --radius-frame: calc(3px / var(--zoom, 1)); /* a frame on the canvas, 3 screen pixels at every zoom */
-  --radius-pill: var(--r-full);
   /* The type scale: four sizes (docs/design/interface.md, Type). 13 is for
      everything, 12 for a second line, a time, a count or a group heading, 16
      for the title of a dialog, 32 for the title of a page. The role names stay
@@ -417,14 +421,9 @@
   /* the title of a page of the house and the front door (lots 5 and 6), in
      capitals at -0.03em */
   --font-title: 'Chivo Mono', 'Doop Keys', 'Geist', ui-sans-serif, system-ui, sans-serif;
-  /* The Abyss scales, theme-independent. Radius 6 / 10 / 16 / 22 / 999;
-     space 4 / 8 / 12 / 16 / 24 / 32 / 48 (Tailwind's p-1 … p-12 are the same
-     steps, so prefer those classes; these are for CSS and inline styles). */
-  --r-xs: 6px;
-  --r-sm: 10px;
-  --r-md: 16px;
-  --r-lg: 22px;
-  --r-full: 999px;
+  /* Space 4 / 8 / 12 / 16 / 24 / 32 / 48, theme-independent (Tailwind's
+     p-1 … p-12 are the same steps, so prefer those classes; these are for CSS
+     and inline styles). */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -822,7 +821,10 @@
   --shadow-ring: 0 0 0 1px var(--line);
   --shadow-ring-hover: 0 0 0 1px var(--edge);
   --shadow-field: inset 0 0 0 1px var(--edge);
+  --shadow-field-hover: inset 0 0 0 1px var(--ink);
+  --shadow-field-danger: inset 0 0 0 1px var(--danger);
   --shadow-field-focus: inset 0 0 0 2px var(--ink);
+  --shadow-field-wrong: inset 0 0 0 2px var(--danger);
   --shadow-panel: 0 0 0 1px var(--line);
   --shadow-bar: 0 0 0 1px var(--line), var(--drop-bar);
   --shadow-pop: 0 0 0 1px var(--line), var(--drop-menu);
@@ -1361,6 +1363,21 @@ body[data-panel-resizing] * {
 @utility glass-panel {
   background-color: var(--glass);
   box-shadow: var(--shadow-panel);
+}
+/* A tip and a notice: white on black in both themes, with the line and the
+   shadow of what floats. What they hold reads the roles below, so a second
+   word or a key is grey, a mark white, and a failure light red. */
+@utility on-black {
+  --ink: var(--on-tag);
+  --ink-2: #a4a4ab;
+  --ink-3: #a4a4ab;
+  --ink-soft: #a4a4ab;
+  --ink-faint: #a4a4ab;
+  --on-ink: var(--tag);
+  --danger: #ff8a8f;
+  background-color: var(--tag);
+  color: var(--on-tag);
+  box-shadow: var(--shadow-pop);
 }
 
 /* Reduced motion: transforms become short opacity fades. Nothing that conveys

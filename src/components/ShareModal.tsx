@@ -203,8 +203,8 @@ export function ShareModal({
   const linkSelect = (
     <Select value={linkAccess} disabled={busy} onValueChange={(value) => void setLink(toLinkAccess(value))}>
       <SelectTrigger
-        variant="quiet"
-        size="auto"
+        size="sm"
+        className="mt-1 w-fit"
         aria-label={t('panels.shareLinkAria')}
         title={t('panels.shareLinkTitle')}
       >
@@ -247,12 +247,7 @@ export function ShareModal({
               {t('panels.shareCanEdit')}
             </span>
           </span>
-          <Button
-            variant="action"
-            className="h-10 rounded-field px-3.5"
-            disabled={busy || people === null}
-            onClick={() => void invite()}
-          >
+          <Button variant="action" className="h-10" disabled={busy || people === null} onClick={() => void invite()}>
             {t('panels.shareInvite')}
           </Button>
         </div>
@@ -282,8 +277,7 @@ export function ShareModal({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <MenuButton
-                      variant="quiet"
-                      className="text-body text-ink-2"
+                      size="sm"
                       disabled={busy}
                       aria-label={t('panels.shareAccessFor', { name: person.name })}
                     >
@@ -321,7 +315,7 @@ export function ShareModal({
           />
         )}
       </div>
-      <div className="-mx-6 mt-3 mb-3.5 h-px bg-line-soft" aria-hidden />
+      <div className="-mx-5 mt-3 mb-3.5 h-px bg-line-soft" aria-hidden />
       <PersonRow
         className="gap-3"
         avatar={<ShareGlyph icon={<WebIcon width={16} height={16} />} />}
@@ -330,7 +324,7 @@ export function ShareModal({
           isOwner ? linkSelect : <span className="text-body text-ink-2">{t(LINK_ACCESS_LABELS[linkAccess])}</span>
         }
         trailing={
-          <Button size="lg" className="gap-2 rounded-field" onClick={copy}>
+          <Button size="lg" className="gap-2" onClick={copy}>
             <LinkIcon className="size-[15px]" />
             {t('panels.shareCopyLink')}
           </Button>
@@ -349,7 +343,7 @@ export function ShareModal({
               disabled={busy}
               onValueChange={(value) => void move(value === PERSONAL_WORKSPACE ? '' : value)}
             >
-              <SelectTrigger variant="quiet" size="auto" aria-label={t('panels.shareWorkspaceAria')}>
+              <SelectTrigger size="sm" className="mt-1 w-fit" aria-label={t('panels.shareWorkspaceAria')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -463,7 +457,7 @@ function CommunityListing({
           <div className="flex items-center gap-3">
             <span className="text-body text-ink-2">{t('panels.shareShelf')}</span>
             <Select value={category} disabled={busy} onValueChange={(next) => setCategory(next as CommunityCategory)}>
-              <SelectTrigger variant="quiet" size="auto" className="text-ink" aria-label={t('panels.shareShelf')}>
+              <SelectTrigger size="sm" aria-label={t('panels.shareShelf')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

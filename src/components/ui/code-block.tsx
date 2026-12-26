@@ -42,7 +42,7 @@ function CodeBlock({
       {text}
       <Button
         size={rail ? 'icon-sm' : 'sm'}
-        className={cn('absolute font-ui', rail ? 'top-1 right-1 size-6' : 'top-2 right-2 max-xs:px-2')}
+        className={cn('absolute font-ui', rail ? 'inset-y-0 right-0.5 my-auto size-6' : 'top-2 right-2 max-xs:px-2')}
         onClick={copy}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}

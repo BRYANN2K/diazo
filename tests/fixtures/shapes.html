@@ -1,0 +1,238 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { flushSync } from 'react-dom'
+      import { ConfirmDialog } from '/src/components/ui/alert-dialog.tsx'
+      import { Button } from '/src/components/ui/button.tsx'
+      import { Checkbox } from '/src/components/ui/checkbox.tsx'
+      import { ControlScale } from '/src/components/ui/control-scale.tsx'
+      import {
+        DropdownMenu,
+        DropdownMenuContent,
+        DropdownMenuItem,
+        DropdownMenuTrigger,
+      } from '/src/components/ui/dropdown-menu.tsx'
+      import { Field } from '/src/components/ui/field.tsx'
+      import { IconButton } from '/src/components/ui/icon-button.tsx'
+      import { XIcon } from '/src/components/ui/icons.tsx'
+      import { Input } from '/src/components/ui/input.tsx'
+      import { Kbd } from '/src/components/ui/kbd.tsx'
+      import { MenuHint } from '/src/components/ui/menu.tsx'
+      import { Modal, ModalActions, ModalTitle } from '/src/components/ui/modal.tsx'
+      import { Radio } from '/src/components/ui/radio.tsx'
+      import { Segmented, SegmentedItem } from '/src/components/ui/segmented.tsx'
+      import { Select, SelectTrigger, SelectValue } from '/src/components/ui/select.tsx'
+      import { Switch } from '/src/components/ui/switch.tsx'
+      import { Toast, ToastAction } from '/src/components/ui/toast.tsx'
+      import { ToolbarButton } from '/src/components/ui/toolbar.tsx'
+      import { Tooltip, TooltipProvider } from '/src/components/ui/tooltip.tsx'
+      import { barButton } from '/src/components/editor/barParts.tsx'
+      import '/src/styles.css'
+
+      const h = React.createElement
+      /* `data-p` names the piece for the test; most pieces pass it to their own element */
+      const p = (name) => ({ 'data-p': name })
+
+      const LOOKS = [
+        'primary',
+        'solid',
+        'action',
+        'default',
+        'clear',
+        'glass',
+        'agent',
+        'ghost',
+        'bare',
+        'danger',
+        'danger-solid',
+        'bare-danger',
+        'link',
+      ]
+      const SIZES = ['pill', 'sm', 'md', 'bar', 'lg', 'icon', 'icon-sm', 'inline', 'auto']
+
+      function Switches() {
+        const [on, setOn] = React.useState(false)
+        const [ticked, setTicked] = React.useState(false)
+        const [picked, setPicked] = React.useState('one')
+        const [part, setPart] = React.useState('left')
+        return h(
+          'div',
+          { style: { display: 'flex', gap: 12, alignItems: 'center' } },
+          h(Switch, { ...p('switch'), 'aria-label': 'Switch', checked: on, onCheckedChange: setOn }),
+          h(
+            'span',
+            p('tick'),
+            h(Checkbox, { 'aria-label': 'Tick', checked: ticked, onChange: (e) => setTicked(e.target.checked) }),
+          ),
+          ['one', 'two'].map((name) =>
+            h(
+              'span',
+              { key: name, ...p(`radio-${name}`) },
+              h(Radio, {
+                name: 'radio',
+                'aria-label': name,
+                checked: picked === name,
+                onChange: () => setPicked(name),
+              }),
+            ),
+          ),
+          h(
+            Segmented,
+            { ...p('segments'), value: part, onValueChange: setPart },
+            h(SegmentedItem, { ...p('segment-left'), value: 'left' }, 'Left'),
+            h(SegmentedItem, { ...p('segment-right'), value: 'right' }, 'Right'),
+          ),
+        )
+      }
+
+      function Refused() {
+        const [error, setError] = React.useState()
+        return h(
+          'form',
+          {
+            onSubmit: (e) => {
+              e.preventDefault()
+              setError('This key has expired.')
+            },
+          },
+          h(
+            Field,
+            { ...p('field'), label: 'Key', htmlFor: 'key', error },
+            h(Input, { ...p('key'), id: 'key', 'aria-describedby': 'help' }),
+          ),
+          h('p', { id: 'help' }, 'You find it in your account.'),
+          h(Button, { ...p('send'), type: 'submit' }, 'Send'),
+        )
+      }
+
+      /* every button that is a glyph alone, at rest and off */
+      const Glyphs = () =>
+        ['rest', 'off'].map((state) => {
+          const shared = (name) => ({
+            key: name,
+            ...p(`${name}-${state}`),
+            'aria-label': name,
+            disabled: state === 'off',
+          })
+          return h(
+            'div',
+            { key: state, style: { display: 'flex', gap: 12 } },
+            ['ghost', 'bare'].flatMap((variant) =>
+              ['icon', 'icon-sm', 'inset'].map((size) =>
+                h(Button, { ...shared(`${variant}-${size}`), variant, size }, h(XIcon)),
+              ),
+            ),
+            ['quiet', 'danger'].map((variant) => h(IconButton, { ...shared(variant), variant }, h(XIcon))),
+            h(ToolbarButton, shared('toolbar'), h(XIcon)),
+            h(ToolbarButton, { ...shared('bar'), className: barButton }, h(XIcon)),
+          )
+        })
+
+      const Pieces = () =>
+        h(
+          'div',
+          { style: { display: 'grid', gap: 16, padding: 24, justifyItems: 'start' } },
+          h(
+            'div',
+            { style: { display: 'flex', gap: 12, flexWrap: 'wrap' } },
+            LOOKS.map((variant) => h(Button, { key: variant, ...p(`look-${variant}`), variant }, 'Words')),
+            h(Button, { ...p('off'), disabled: true }, 'Words'),
+            h(Button, { ...p('off-primary'), variant: 'primary', disabled: true }, 'Words'),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 12, alignItems: 'start' } },
+            SIZES.map((size) => h(Button, { key: size, ...p(`size-${size}`), size }, 'Aa')),
+            ['sm', 'md', 'lg'].map((size) =>
+              h(IconButton, { key: size, ...p(`glyph-${size}`), size, 'aria-label': size }, 'x'),
+            ),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 12 } },
+            h(Input, { ...p('input'), 'aria-label': 'Input' }),
+            h(Input, { ...p('input-sm'), inputSize: 'sm', 'aria-label': 'Small input' }),
+            ['md', 'sm'].map((size) =>
+              h(
+                Select,
+                { key: size },
+                h(
+                  SelectTrigger,
+                  { ...p(`select-${size}`), size, 'aria-label': 'Select' },
+                  h(SelectValue, { placeholder: 'Pick' }),
+                ),
+              ),
+            ),
+          ),
+          h(Glyphs),
+          h(Switches),
+          h(Refused),
+          h(
+            DropdownMenu,
+            null,
+            h(DropdownMenuTrigger, { asChild: true }, h(Button, p('menu-trigger'), 'Menu')),
+            h(
+              DropdownMenuContent,
+              { ...p('menu'), width: 'md', align: 'start' },
+              h(DropdownMenuItem, p('menu-line'), 'Rename', h(MenuHint, p('menu-key'), 'F2')),
+              h(DropdownMenuItem, { ...p('menu-off'), disabled: true }, 'Paste'),
+              h(DropdownMenuItem, { ...p('menu-delete'), tone: 'danger' }, 'Delete'),
+            ),
+          ),
+          h(
+            Tooltip,
+            { label: h('span', null, 'Move ', h(Kbd, null, 'V')), side: 'right' },
+            h(Button, p('tip-trigger'), 'Tip'),
+          ),
+          h(Toast, { ...p('notice'), tone: 'danger' }, 'Not saved', h(ToastAction, p('notice-action'), 'Retry')),
+        )
+
+      const DIALOGS = {
+        ...Object.fromEntries(
+          ['sm', 'md', 'lg', 'xl', 'code'].map((size) => [
+            size,
+            () =>
+              h(
+                Modal,
+                { size, onClose: () => {} },
+                h(ModalTitle, p('title'), 'Title'),
+                h('p', { style: { height: 80 } }, 'Words'),
+                h(
+                  ModalActions,
+                  null,
+                  h(Button, null, 'Cancel'),
+                  h(Button, { ...p('main'), variant: 'action' }, 'Save'),
+                ),
+              ),
+          ]),
+        ),
+        confirm: () =>
+          h(ConfirmDialog, {
+            open: true,
+            onOpenChange: () => {},
+            title: 'Delete it?',
+            description: 'It will be gone.',
+            confirmLabel: 'Delete',
+            destructive: true,
+            onConfirm: () => {},
+          }),
+      }
+
+      const root = createRoot(document.getElementById('root'))
+      const show = (scale, what) =>
+        flushSync(() => root.render(h(TooltipProvider, null, h(ControlScale, { key: scale, scale }, h(what)))))
+      window.shapes = {
+        pieces: (scale) => show(scale, Pieces),
+        dialog: (size) => show('editor', DIALOGS[size]),
+      }
+    </script>
+  </body>
+</html>

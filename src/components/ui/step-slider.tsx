@@ -3,7 +3,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /* A pick from a short ordered scale (reasoning effort): the chosen step
-   named above, a pill track filled up to a round thumb, a dot at every step.
+   named above, a track filled up to a square thumb, a dot at every step.
    A native range input lies over the track, so dragging, clicking a step,
    the arrow keys and screen readers all work as for any slider; its keys are
    kept from a surrounding menu, which would otherwise take the arrows. While
@@ -128,10 +128,10 @@ function StepSlider({
               {input('peer disabled:cursor-default', true)}
               {/* from the first step to the last: at either end the knob
                   stands half outside it, level with the words */}
-              <span aria-hidden className={cn(RAIL, 'inset-x-1.75 rounded-full bg-fill-3')} />
+              <span aria-hidden className={cn(RAIL, 'inset-x-1.75 bg-fill-3')} />
               <span
                 aria-hidden
-                className={cn(RAIL, 'left-1.75 rounded-full bg-ink transition-[width] duration-fast ease-out')}
+                className={cn(RAIL, 'left-1.75 bg-ink transition-[width] duration-fast ease-out')}
                 style={{ width: `calc((100% - ${KNOB}px) * ${index / last})` }}
               />
               {steps.map((step, i) => (
@@ -145,7 +145,7 @@ function StepSlider({
               <span
                 aria-hidden
                 data-step-knob=""
-                className="pointer-events-none absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-paper shadow-[inset_0_0_0_2px_var(--ink)] transition-[left] duration-fast ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
+                className="pointer-events-none absolute top-1/2 size-3.5 -translate-1/2 rounded-[3px] bg-paper shadow-[inset_0_0_0_2px_var(--ink)] transition-[left] duration-fast ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
                 style={{ left: at(index) }}
               />
             </div>
@@ -170,13 +170,13 @@ function StepSlider({
       <span className="text-body font-medium text-ink" aria-hidden title={current?.title}>
         {current?.name}
       </span>
-      <div className="relative w-full rounded-full bg-fill-3" style={{ height: TRACK }}>
+      <div className="relative w-full rounded-row bg-fill-3" style={{ height: TRACK }}>
         {/* to the thumb's centre, the thumb covering its end; the first step
             has nothing to fill, and a fill there peeked round the thumb */}
         {index > 0 && (
           <span
             aria-hidden
-            className="absolute inset-y-0 left-0 rounded-full bg-ink transition-[width] duration-150"
+            className="absolute inset-y-0 left-0 rounded-l-row bg-ink transition-[width] duration-150"
             style={{ width: at(index) }}
           />
         )}
@@ -194,7 +194,7 @@ function StepSlider({
         ))}
         <span
           aria-hidden
-          className="absolute top-1/2 rounded-full bg-paper shadow-[inset_0_0_0_2px_var(--ink)] transition-[left] duration-150"
+          className="absolute top-1/2 rounded-row bg-paper shadow-[inset_0_0_0_2px_var(--ink)] transition-[left] duration-150"
           style={{ width: THUMB, height: THUMB, left: at(index), transform: 'translate(-50%, -50%)' }}
         />
         {input('disabled:cursor-progress', false)}

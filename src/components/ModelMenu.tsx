@@ -314,7 +314,7 @@ export function ModelMenu({
             event.preventDefault()
             setOpened(undefined)
           }}
-          className="mx-auto max-h-[85dvh] max-w-[480px] gap-0 px-2 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]"
+          className="mx-auto max-h-[85dvh] max-w-[480px] gap-0 px-2 pt-2.5 pb-[max(8px,env(safe-area-inset-bottom))]"
         >
           <SheetTitle className="flex h-11 flex-none items-center px-2.5">{t('modelMenu.title')}</SheetTitle>
           {content}

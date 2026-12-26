@@ -159,7 +159,7 @@ export function AskChip({
           disabled={disabled}
           aria-label={removeLabel ?? label}
           /* 18px to press, the 12px glyph where the chip's rhythm puts it */
-          className="-mx-0.75 size-4.5 text-ink-2 opacity-60 hover:opacity-100 focus-visible:opacity-100"
+          className="-mx-0.75 size-4.5"
           onClick={onRemove}
         >
           <XIcon className="size-3" />

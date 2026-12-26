@@ -148,7 +148,7 @@ function RunsAction({ canvasId, runs, canEdit }: { canvasId: string; runs: reado
           who="you"
           role="img"
           aria-label={t(canEdit ? 'runs.needsYou' : 'runs.needsAny')}
-          className={cn('animate-enter', !asks && 'size-2 rounded-pill border-0 bg-ink')}
+          className={cn('animate-enter', !asks && 'size-2 rounded-full border-0 bg-ink')}
         />
       )}
     </HeaderAction>

@@ -327,7 +327,7 @@ export function HomeHero({
         <IconButton
           aria-label={t('home.hidePromptBox')}
           size="sm"
-          className="absolute right-3 top-3 z-[1] text-ink-3 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/composer:opacity-100"
+          className="absolute right-3 top-3 z-[1] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/composer:opacity-100"
           disabled={busy}
           onClick={() => setConfirmHide(true)}
         >

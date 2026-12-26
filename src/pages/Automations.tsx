@@ -298,8 +298,6 @@ export function Automations() {
                         <DropdownMenuTrigger asChild>
                           <IconButton
                             aria-label={t('automations.actionsFor', { name: a.name })}
-                            shape="round"
-                            className="text-ink-3"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <MoreHorizontalIcon className="size-4" />

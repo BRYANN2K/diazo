@@ -443,7 +443,7 @@ function InkLayer({
               aria-label={t('ink.markBadge', { n, intent: t(INTENT_LABEL[m.intent]) })}
               onClick={() => onOpenNote(m.id)}
               className={cn(
-                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-pill text-caption font-medium text-on-review',
+                'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-tick text-caption font-medium text-on-review',
                 FOCUS_OUTLINE,
               )}
               style={{
@@ -584,7 +584,7 @@ function MarkNote({
     >
       <div className="flex items-center gap-2 text-label font-medium text-ink">
         <span
-          className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5 text-caption font-medium text-on-review"
+          className="inline-flex h-5 min-w-5 items-center justify-center rounded-tick px-1.5 text-caption font-medium text-on-review"
           style={{ backgroundColor: MARK_FILL[mark.ink.color] }}
         >
           {n}

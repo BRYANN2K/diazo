@@ -140,7 +140,11 @@ export function LibraryPanel() {
           setResult(null)
         }}
       >
-        <SelectTrigger size="sm" className="w-full max-md:h-10" aria-label={t('library.panelLibrary')}>
+        <SelectTrigger
+          size="sm"
+          className="w-full max-md:h-10 max-md:rounded-control"
+          aria-label={t('library.panelLibrary')}
+        >
           <SelectValue placeholder={t('library.panelLibrary')} />
         </SelectTrigger>
         <SelectContent>
@@ -152,7 +156,7 @@ export function LibraryPanel() {
         </SelectContent>
       </Select>
       <SearchField
-        className="max-md:h-10"
+        className="max-md:h-10 max-md:rounded-control"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder={t('library.searchPlaceholder')}

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Radio } from '@/components/ui/radio'
 import { Field } from '@/components/ui/field'
 import { Checkbox, CheckboxCard } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
@@ -20,10 +21,10 @@ export const Inputs: Story = {
       <Field label="Canvas name" hint="Shown in the tab and on the home tiles." htmlFor="f1">
         <Input id="f1" placeholder="Untitled canvas" />
       </Field>
-      <Field label="Website URL" labelVariant="form" htmlFor="f2">
+      <Field label="Website URL" htmlFor="f2">
         <Input id="f2" inputSize="lg" placeholder="https://example.com" />
       </Field>
-      <Field label="Plain label" labelVariant="plain" htmlFor="f3">
+      <Field label="Plain label" htmlFor="f3">
         <Input id="f3" inputSize="sm" placeholder="Small field" />
       </Field>
       <Field label="Brief" htmlFor="f4">
@@ -33,18 +34,32 @@ export const Inputs: Story = {
   ),
 }
 
-/** `variant="well"`: the field of a modal or form, on the resting fill like every other one. */
+/** `error` says why a value is refused: 2px of danger round the field, the reason 6px under it. A screen reader reads
+ *  both. */
+export const Wrong: Story = {
+  name: 'A wrong field',
+  render: function Wrong() {
+    const [port, setPort] = useState('99999')
+    const wrong = !/^\d+$/.test(port) || Number(port) > 65535
+    return (
+      <div className="flex max-w-[420px] flex-col gap-5">
+        <Field label="Port" htmlFor="w1" error={wrong ? 'A number from 0 to 65535.' : undefined}>
+          <Input id="w1" value={port} onChange={(e) => setPort(e.target.value)} />
+        </Field>
+        <Field label="Notes" htmlFor="w2" error="Two lines at most.">
+          <Textarea id="w2" rows={3} defaultValue={'One\nTwo\nThree'} />
+        </Field>
+      </div>
+    )
+  },
+}
+
+/** `variant="well"`: the same field, by its older name. */
 export const Wells: Story = {
   render: () => (
     <div className="flex max-w-[420px] flex-col gap-5">
       <Input variant="well" placeholder="Invite by email (doop account)" aria-label="Invite by email" />
-      <Input
-        variant="well"
-        inputSize="lg"
-
-        placeholder="https://figma.com/design/…"
-        aria-label="Figma link"
-      />
+      <Input variant="well" inputSize="lg" placeholder="https://figma.com/design/…" aria-label="Figma link" />
       <Textarea
         variant="well"
         rows={2}
@@ -55,7 +70,7 @@ export const Wells: Story = {
   ),
 }
 
-/** `variant="code"`: the HTML editor's dark well, the same in both themes. */
+/** `variant="code"`: the HTML editor, ink on the ground colour. */
 export const CodeEditor: Story = {
   name: 'Textarea (code)',
   render: () => (
@@ -69,9 +84,9 @@ export const CodeEditor: Story = {
   ),
 }
 
-/** The ring field the home list uses: no border, a 1px ring. Variants under Primitives/Controls. */
+/** The field of a list. Variants under Primitives/Controls. */
 export const Search: Story = {
-  name: 'Search field (ring)',
+  name: 'Search field',
   render: () => <SearchField className="w-[220px]" placeholder="Search canvases" aria-label="Search canvases" />,
 }
 
@@ -104,6 +119,25 @@ function CheckboxDemo() {
 }
 
 export const Checkboxes: Story = { render: () => <CheckboxDemo /> }
+
+export const Radios: Story = {
+  name: 'Radio',
+  render: function Radios() {
+    const [mode, setMode] = useState('fixed')
+    return (
+      <div className="flex flex-col gap-3">
+        {['fixed', 'hug', 'fill'].map((one) => (
+          <label key={one} className="flex items-center gap-2.5 text-body">
+            <Radio name="mode" checked={mode === one} onChange={() => setMode(one)} /> {one}
+          </label>
+        ))}
+        <label className="flex items-center gap-2.5 text-body text-ink-2">
+          <Radio name="off" checked readOnly disabled /> not available
+        </label>
+      </div>
+    )
+  },
+}
 
 export const ProgressBar: Story = {
   name: 'Progress',

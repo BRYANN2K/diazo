@@ -90,7 +90,7 @@ export function GhostFrames() {
             <GhostLabel run={run} />
           </div>
           <DraftSketch width={WIDTH} height={HEIGHT} moving />
-          <HeldLine className="rounded-frame" />
+          <HeldLine />
           <HolderSquares who="agent" />
         </div>
       ))}

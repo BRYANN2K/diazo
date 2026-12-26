@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { AskRuns } from '@/components/ask/AskRuns'
 import { RunCardStack, RunCardView } from '@/components/editor/RunCardStack'
 import { RunRow } from '@/components/runs/RunRow'
+import { ControlScale } from '@/components/ui/control-scale'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { closeRun, openRun } from '@/lib/runsView'
@@ -17,7 +18,15 @@ import type { Canvas } from '../../shared/types'
  * while Ask is closed. Cyan is an agent at work and nothing else, yellow a run
  * that waits for an answer; a figure nobody gave is left out.
  */
-const meta = { title: 'Agent/Runs' } satisfies Meta
+const meta = {
+  title: 'Agent/Runs',
+  /* they live in the editor, so they have its sizes */
+  decorators: (Story) => (
+    <ControlScale scale="editor">
+      <Story />
+    </ControlScale>
+  ),
+} satisfies Meta
 export default meta
 
 type Story = StoryObj<typeof meta>
