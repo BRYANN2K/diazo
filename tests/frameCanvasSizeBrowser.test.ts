@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import type { Frame, Page } from 'puppeteer-core'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import puppeteer, { type Browser, type Frame, type Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { fixtureUrl, pagePerTest, type TestPages } from './browser'
 
 type Message = { type: string; reqId?: string; html?: string }
 /* the replay fixture collects every frame message on window.messages; the
    cast is inlined because puppeteer serialises each callback's source */
-type Fixture = { messages: Message[]; testReady: boolean }
+type Fixture = { messages: Message[]; testReady: boolean; addFrame(): void }
 /* what the test pages below put on their own window */
 type Art = { size(width: number, height: number): void; paint(): void; painted: number }
 
@@ -43,6 +43,85 @@ function artPage({
 </script></body></html>`
 }
 
+type Rig = Awaited<ReturnType<typeof openRig>>
+
+/** A page with one frame in it, on a screen of this density, and the ways to talk to the frame. */
+async function openRig(pages: TestPages, density: number) {
+  const page = await pages.open()
+  await page.setViewport({ width: 900, height: 700, deviceScaleFactor: density })
+  await page.goto(fixtureUrl('frameReplay.html'))
+  await frameReady(page, 1)
+  const frame = page.frames().find((one) => one !== page.mainFrame())!
+  let seq = 0
+  /* index 0 is the frame under test, 1 the fresh one beside it */
+  async function send(message: Record<string, unknown>, index = 0) {
+    await page.evaluate(
+      (message, index) => document.querySelectorAll('iframe')[index]!.contentWindow!.postMessage(message, '*'),
+      message,
+      index,
+    )
+  }
+  async function ask(message: Record<string, unknown>, index = 0) {
+    const reqId = `canvas-${++seq}`
+    await send({ ...message, reqId }, index)
+    await page.waitForFunction((id) => (window as unknown as Fixture).messages.some((m) => m.reqId === id), {}, reqId)
+  }
+  /** Shows a version of the page, as an edit, an undo and a redo all do. */
+  const render = (html: string) => ask({ type: 'doop:html', html })
+  /** What a frame that opens on this HTML shows; an undo asks for the same one again. */
+  const loaded = new Map<string, Awaited<ReturnType<typeof look>>>()
+  async function fresh(html: string) {
+    const seen = loaded.get(html)
+    if (seen) return seen
+    await page.evaluate(() => {
+      const fixture = window as unknown as Fixture
+      fixture.messages = []
+      fixture.addFrame()
+    })
+    await frameReady(page, 1)
+    const second = page.frames().at(-1)!
+    await ask({ type: 'doop:html', html }, 1)
+    await settle(second)
+    const canvases = await look(second)
+    await page.evaluate(() => document.querySelectorAll('iframe')[1]!.remove())
+    loaded.set(html, canvases)
+    return canvases
+  }
+  return { page, frame, send, ask, render, fresh }
+}
+
+const frameReady = (page: Page, count: number) =>
+  page.waitForFunction(
+    (count) =>
+      (window as unknown as Fixture).testReady &&
+      (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:frame-ready').length >= count,
+    { timeout: 60_000 },
+    count,
+  )
+
+/** Lets the scripts that wait for a timer or a frame draw. */
+const settle = (frame: Frame) =>
+  frame.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())), 10),
+      ),
+  )
+
+/** Every canvas of a frame as a person sees it, and the colour at its middle ('' when it is empty). */
+const look = (frame: Frame) =>
+  frame.$$eval('canvas', (all) =>
+    all.map((canvas) => {
+      const { width, height } = canvas.getBoundingClientRect()
+      /* read through a copy: to ask the canvas for its context is what a script does */
+      const copy = document.createElement('canvas').getContext('2d')!
+      copy.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 0, 1, 1)
+      const [red = 0, green = 0, blue = 0, alpha = 0] = copy.getImageData(0, 0, 1, 1).data
+      const colour = !alpha ? '' : red > 150 ? 'red' : green > 150 ? 'green' : blue > 150 ? 'blue' : 'black'
+      return { box: [width, height], pixels: [canvas.width, canvas.height], picture: canvas.toDataURL(), colour }
+    }),
+  )
+
 /* A script that draws in a canvas sets its size on the element, where the
    frame's HTML has none. A change to the page is applied to the live
    document, and used to take that size away with the drawing: the canvas
@@ -51,35 +130,13 @@ describe.skipIf(!findBrowserPath())('a canvas sized by the page’s own script',
   const pages = pagePerTest()
   let page: Page
   let frame: Frame
-  let seq = 0
+  let send: Rig['send']
+  let ask: Rig['ask']
+  let render: Rig['render']
   beforeEach(async () => {
-    seq = 0
-    page = await pages.open()
     /* two pixels a point, where the canvas's pixels and its box differ */
-    await page.setViewport({ width: 900, height: 700, deviceScaleFactor: 2 })
-    await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(
-      () =>
-        (window as unknown as Fixture).testReady &&
-        (window as unknown as Fixture).messages.some((m) => m.type === 'doop:frame-ready'),
-      { timeout: 60_000 },
-    )
-    frame = page.frames().find((one) => one !== page.mainFrame())!
+    ;({ page, frame, send, ask, render } = await openRig(pages, 2))
   }, 60_000)
-
-  async function send(message: Record<string, unknown>) {
-    await page.evaluate(
-      (message) => document.querySelector('iframe')!.contentWindow!.postMessage(message, '*'),
-      message,
-    )
-  }
-  async function ask(message: Record<string, unknown>) {
-    const reqId = `canvas-${++seq}`
-    await send({ ...message, reqId })
-    await page.waitForFunction((id) => (window as unknown as Fixture).messages.some((m) => m.reqId === id), {}, reqId)
-  }
-  /** Shows a version of the page, as an edit, an undo and a redo all do. */
-  const render = (html: string) => ask({ type: 'doop:html', html })
 
   /** What the person sees of the canvas: its box, its pixels, its picture. */
   const shown = () =>
@@ -216,4 +273,395 @@ describe.skipIf(!findBrowserPath())('a canvas sized by the page’s own script',
     await render(artPage({ box: true, canvas: ' height="40"' }))
     expect(await box()).toEqual([200, 100])
   })
+})
+
+type When = 'at once' | 'at every frame' | 'later'
+const COLOUR = { red: 'rgb(220, 20, 20)', green: 'rgb(20, 180, 20)', blue: 'rgb(20, 20, 220)', black: 'rgb(9, 9, 9)' }
+type Colour = keyof typeof COLOUR
+
+/** A script that starts from the size it finds and draws at two pixels a point
+ *  at least, as chart libraries do: run twice on one canvas, it doubles it. */
+function chartScript(find: string, colour: Colour, when: When = 'at once'): string {
+  const draw = `var r = Math.max(2, devicePixelRatio), w = c.width, h = c.height
+    c.width = w * r; c.height = h * r; c.style.width = w + 'px'; c.style.height = h + 'px'
+    var g = c.getContext('2d'); g.scale(r, r)
+    function paint() { g.fillStyle = '${COLOUR[colour]}'; g.fillRect(10, 10, w - 20, h - 20) }
+    paint()${when === 'at every frame' ? '; requestAnimationFrame(function again() { paint(); requestAnimationFrame(again) })' : ''}`
+  return `(function () { var c = ${find}; if (!c) return
+    ${when === 'later' ? `setTimeout(function () { ${draw} }, 5)` : draw} })()`
+}
+const inScript = (text: string) => `<script>${text}</script>`
+const byId = (id: string) => `document.getElementById('${id}')`
+
+type Card = { name: string; colour: Colour; title?: string }
+const RED: Card = { name: 'rouge', colour: 'red' }
+const GREEN: Card = { name: 'vert', colour: 'green' }
+const BLUE: Card = { name: 'bleu', colour: 'blue' }
+const NEW: Card = { name: 'noir', colour: 'black' }
+/** how a canvas is told from the others: its id, its own class, or nothing of its own */
+type Mark = 'id' | 'class' | 'none'
+/** one script for all the cards, one in each card, or one for each card at the end of the page */
+type Scripts = 'one' | 'inside' | 'end'
+
+/** Cards with a chart each. The one script knows every card there can be, so it never changes. */
+function cardPage(cards: Card[], mark: Mark, scripts: Scripts): string {
+  const find = (card: Card) =>
+    mark === 'id'
+      ? byId(card.name)
+      : mark === 'class'
+        ? `document.querySelector('canvas.${card.name}')`
+        : `[].map.call(document.querySelectorAll('h2'), function (h) { return h.textContent === '${card.name}' && h.nextSibling }).find(Boolean)`
+  const own = (card: Card) => chartScript("document.currentScript.parentNode.querySelector('canvas')", card.colour)
+  const html = cards.map((card) => {
+    const attribute = mark === 'id' ? ` id="${card.name}"` : mark === 'class' ? ` class="chart ${card.name}"` : ''
+    return `<section class="card"><h2>${card.title ?? card.name}</h2><canvas${attribute} width="120" height="60"></canvas>${
+      scripts === 'inside' ? inScript(own(card)) : ''
+    }</section>`
+  })
+  const after =
+    scripts === 'one'
+      ? inScript([RED, GREEN, BLUE, NEW].map((card) => chartScript(find(card), card.colour)).join(';'))
+      : scripts === 'end'
+        ? cards.map((card) => inScript(chartScript(find(card), card.colour))).join('\n')
+        : ''
+  return `<h1>Cards</h1>\n<main>\n${html.join('\n')}\n</main>\n<p>End</p>\n${after}`
+}
+
+describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which canvas, at density %i', (density) => {
+  /* one page plays many edits: a busy machine needs more than the usual five seconds */
+  vi.setConfig({ testTimeout: 30_000 })
+  const pages = pagePerTest()
+  let rig: Rig
+  beforeEach(async () => {
+    rig = await openRig(pages, density)
+  }, 60_000)
+
+  const shown = async () => {
+    await settle(rig.frame)
+    return look(rig.frame)
+  }
+  const colours = async () => (await look(rig.frame)).map((canvas) => canvas.colour)
+  /** Marks the canvases on screen, to know them again after an edit. */
+  const mark = () =>
+    rig.frame.$$eval('canvas', (all) => all.forEach((canvas, k) => Object.assign(canvas, { mark: k + 1 })))
+  const marks = () => rig.frame.$$eval('canvas', (all) => all.map((el) => (el as { mark?: number }).mark ?? 0))
+  /** Nothing of the last case stays. */
+  const empty = () => rig.render('<p>Empty</p>')
+
+  const CHART_SIZES = [
+    ['the HTML', ' width="200" height="100"'],
+    ['the script', ''],
+  ] as const
+  const WHENS: When[] = ['at once', 'at every frame', 'later']
+  const chartPage = (size: string, script: string) => `<h1>Sales</h1><canvas id="a"${size}></canvas><p>End</p>${script}`
+
+  it.each(CHART_SIZES)(
+    'gives the canvas of a fresh load when its script changes, twice, and back: sized by %s',
+    async (_, size) => {
+      for (const when of WHENS) {
+        const version = (colour: Colour) => chartPage(size, inScript(chartScript(byId('a'), colour, when)))
+        for (const colour of ['blue', 'red', 'green', 'red', 'blue'] as const) {
+          await rig.render(version(colour))
+          const now = await shown()
+          expect(now, `${when}, ${colour}`).toEqual(await rig.fresh(version(colour)))
+          expect(now[0]!.colour).toBe(colour)
+        }
+        await empty()
+      }
+    },
+  )
+
+  it.each(CHART_SIZES)(
+    'takes the drawing and the size away with the script, and gives them back: sized by %s',
+    async (_, size) => {
+      for (const when of WHENS) {
+        const drawn = chartPage(size, inScript(chartScript(byId('a'), 'blue', when)))
+        const bare = chartPage(size, '')
+        for (const version of [drawn, bare, drawn, bare]) {
+          await rig.render(version)
+          const now = await shown()
+          expect(now, when).toEqual(await rig.fresh(version))
+          expect(now[0]!.colour).toBe(version === drawn ? 'blue' : '')
+        }
+        await empty()
+      }
+    },
+  )
+
+  it('stops a loop that looks its canvas up at every frame, once its script changed or went', async () => {
+    const loop = (colour: Colour, top: number) =>
+      inScript(`(function again() { var c = ${byId('a')}
+        if (c) { var g = c.getContext('2d'); g.fillStyle = '${COLOUR[colour]}'; g.fillRect(0, ${top}, 300, 100) }
+        requestAnimationFrame(again) })()`)
+    for (const script of [loop('red', 0), loop('blue', 50), '']) {
+      const version = chartPage('', script)
+      await rig.render(version)
+      expect(await shown()).toEqual(await rig.fresh(version))
+    }
+  })
+
+  it('leaves the other canvas as it was when one of two scripts changes', async () => {
+    for (const mark_ of ['id', 'class'] as const) {
+      for (const when of WHENS) {
+        const attribute = (name: string) => (mark_ === 'id' ? `id="${name}"` : `class="${name}"`)
+        const find = (name: string) => (mark_ === 'id' ? byId(name) : `document.querySelector('.${name}')`)
+        const version = (colour: Colour) =>
+          `<canvas ${attribute('a')}></canvas><canvas ${attribute('b')}></canvas>` +
+          inScript(chartScript(find('a'), colour, when)) +
+          inScript(chartScript(find('b'), 'blue', when))
+        await rig.render(version('red'))
+        const before = await shown()
+        await mark()
+        for (const colour of ['green', 'black', 'red'] as const) {
+          await rig.render(version(colour))
+          const now = await shown()
+          expect(now, `${mark_}, ${when}`).toEqual(await rig.fresh(version(colour)))
+          expect(now[1]).toEqual(before[1])
+          /* the very element: its script did not have to run again */
+          expect(await marks()).toEqual([0, 2])
+        }
+        await empty()
+      }
+    }
+  })
+
+  /* before, after, and the cards that end empty: a new card has no drawing
+     when the one script of the page did not change, as nothing runs it */
+  const EDITS: [string, Card[], Card[]][] = [
+    ['the first of two removed', [RED, BLUE], [BLUE]],
+    ['the last of two removed', [RED, BLUE], [RED]],
+    ['one added before two', [RED, BLUE], [NEW, RED, BLUE]],
+    ['two swapped', [RED, BLUE], [BLUE, RED]],
+    ['the first of three removed', [RED, GREEN, BLUE], [GREEN, BLUE]],
+    ['the last of three removed', [RED, GREEN, BLUE], [RED, GREEN]],
+    ['one added before three', [RED, GREEN, BLUE], [NEW, RED, GREEN, BLUE]],
+    ['two of three swapped', [RED, GREEN, BLUE], [BLUE, GREEN, RED]],
+    ['the first of two removed while the other changes', [RED, BLUE], [{ ...BLUE, title: 'Other' }]],
+    ['one of three removed while another changes', [RED, GREEN, BLUE], [GREEN, { ...BLUE, title: 'Other' }]],
+    ['one replaced by a new one at the other end', [RED, GREEN, BLUE], [GREEN, BLUE, NEW]],
+  ]
+  it.each<[Mark, Scripts]>([
+    ['id', 'one'],
+    ['id', 'inside'],
+    ['id', 'end'],
+    ['class', 'one'],
+    ['class', 'inside'],
+    ['class', 'end'],
+    ['none', 'one'],
+    ['none', 'inside'],
+  ])('keeps each card its own drawing: mark: %s, scripts: %s', async (told, scripts) => {
+    for (const [name, before, after] of EDITS) {
+      await rig.render(cardPage(before, told, scripts))
+      /* these scripts draw at once: the render has answered, so they are done */
+      const first = await look(rig.frame)
+      expect(first.map((canvas) => canvas.colour)).toEqual(before.map((card) => card.colour))
+      const [one] = first
+      await mark()
+
+      await rig.render(cardPage(after, told, scripts))
+      const now = await look(rig.frame)
+      const expected = after.map((card) => {
+        if (card.name === NEW.name && scripts === 'one') return ''
+        if (card.title && told === 'none' && scripts === 'one') return ''
+        return card.colour
+      })
+      expect(
+        now.map((canvas) => canvas.colour),
+        name,
+      ).toEqual(expected)
+      /* what is drawn has the size it had; and a card that stayed is the same element, not one drawn again */
+      now.forEach(
+        (canvas, k) =>
+          expected[k] && expect({ ...canvas, picture: '' }).toEqual({ ...one, picture: '', colour: expected[k] }),
+      )
+      expect(await marks(), name).toEqual(
+        after.map((card, k) =>
+          expected[k] && card.name !== NEW.name ? before.findIndex((b) => b.name === card.name) + 1 : 0,
+        ),
+      )
+      await empty()
+    }
+  })
+
+  it('keeps the drawings when an edit made in the frame comes before the one that removes a card', async () => {
+    await rig.render(cardPage([RED, BLUE], 'none', 'one'))
+    await rig.send({ type: 'doop:edit', on: true })
+    await rig.frame.$$eval('h2', (all) => (all[1]!.textContent = 'Typed'))
+    await rig.send({ type: 'doop:edit', on: false })
+    await rig.render(cardPage([{ ...BLUE, title: 'Typed' }], 'none', 'one'))
+    expect(await colours()).toEqual(['blue'])
+  })
+
+  it('keeps the drawing of a card that goes into another box, and moves nothing else', async () => {
+    const card = (name: string) => `<section><canvas class="k"></canvas><b>${name}</b></section>`
+    const script = inScript(
+      `document.querySelectorAll('canvas').forEach(function (c, k) { ${chartScript("document.querySelectorAll('canvas')[k]", 'red').replace(`'${COLOUR.red}'`, `['${COLOUR.red}', '${COLOUR.blue}'][k]`)} })`,
+    )
+    await rig.render(`<div>${card('One')}${card('Two')}</div><article><p>Text</p></article>${script}`)
+    expect(await colours()).toEqual(['red', 'blue'])
+    await mark()
+    await rig.frame.evaluate(() => {
+      const seen = window as unknown as { moved: string[] }
+      seen.moved = []
+      new MutationObserver((all) =>
+        all.forEach((one) => one.removedNodes.forEach((node) => seen.moved.push(node.textContent!))),
+      ).observe(document.body, { childList: true, subtree: true })
+    })
+    await rig.render(`<div>${card('Two')}</div><article><p>Text</p>${card('One')}</article>${script}`)
+    expect(await marks()).toEqual([2, 1])
+    expect(await colours()).toEqual(['blue', 'red'])
+    expect(await rig.frame.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual(['One'])
+  })
+
+  it('does not run a script again when it only moved', async () => {
+    const count = (name: string) => inScript(`window.${name} = (window.${name} || 0) + 1`)
+    const chart = (id: string) => `<canvas id="${id}"></canvas>`
+    await rig.render(chart('a') + count('first') + count('second'))
+    await rig.render(chart('a') + count('second'))
+    await rig.render(chart('a') + count('second') + chart('b'))
+    expect(await rig.frame.evaluate(() => (window as unknown as { second: number }).second)).toBe(1)
+  })
+
+  it('draws again what another script draws in the same canvas', async () => {
+    const ground = inScript(
+      `(function () { var c = ${byId('a')}; c.width = c.width * devicePixelRatio; var g = c.getContext('2d'); g.fillStyle = '${COLOUR.black}'; g.fillRect(0, 0, 60, 60) })()`,
+    )
+    const version = (colour: Colour) =>
+      `<canvas id="a"></canvas>${ground}${inScript(`(function () { var g = ${byId('a')}.getContext('2d'); g.scale(0.5, 0.5); g.fillStyle = '${COLOUR[colour]}'; g.fillRect(80, 80, 999, 999) })()`)}`
+    for (const colour of ['red', 'blue', 'red'] as const) {
+      await rig.render(version(colour))
+      expect(await shown(), colour).toEqual(await rig.fresh(version(colour)))
+    }
+  })
+
+  /* its name is taken, so the browser refuses to run it: only a reload shows the new colour */
+  it('keeps the last drawing when the changed script cannot run twice', async () => {
+    const version = (colour: Colour) =>
+      chartPage('', inScript(`const chart = '${colour}'; ${chartScript(byId('a'), colour)}`))
+    await rig.render(version('blue'))
+    const before = await shown()
+    for (const next of [version('red'), version('blue'), chartPage('', ''), version('blue')]) {
+      await rig.render(next)
+      expect((await shown())[0]).toEqual(next.includes('<script>') ? before[0] : (await rig.fresh(next))[0])
+    }
+  })
+
+  /* a piece that ends right after <script> leaves an empty one, which the browser has not started */
+  it('runs a script once when it was empty before', async () => {
+    const counted = inScript(`window.runs = (window.runs || 0) + 1; ${chartScript(byId('a'), 'blue', 'later')}`)
+    const runs = () =>
+      rig.frame.evaluate(() => {
+        const seen = window as unknown as { runs?: number }
+        const count = seen.runs
+        seen.runs = 0
+        return count
+      })
+    const canvas = '<canvas id="a"></canvas>'
+    for (const [before, after] of [
+      ['', ''],
+      ['', canvas],
+      [canvas, canvas],
+    ]) {
+      await rig.render(`${before}<p>Text</p><script></script>`)
+      const version = `${after}<p>Text</p>${counted}`
+      await rig.render(version)
+      expect(await shown()).toEqual(await rig.fresh(version))
+      expect(await runs()).toBe(1)
+      await empty()
+    }
+  })
+
+  it('leaves what is not a script as it is written: an import map, data', async () => {
+    const said: string[] = []
+    rig.page.on('console', (message) => said.push(message.text()))
+    const version =
+      `<script type="importmap">{"imports":{"chart":"https://charts.example/chart.js"}}</script>` +
+      `<script type="application/json">{"a":1}</script><canvas id="a"></canvas>` +
+      `<script type="module">window.chart = import.meta.resolve('chart')</script>`
+    await rig.render(version)
+    /* where the map sends the name: it is only read, nothing is loaded */
+    const chart = await rig.frame.waitForFunction(() => (window as unknown as { chart?: string }).chart, {
+      timeout: 3000,
+    })
+    expect(await chart.jsonValue()).toBe('https://charts.example/chart.js')
+    expect(await rig.frame.$eval('[type="application/json"]', (el) => el.textContent)).toBe('{"a":1}')
+    expect(said).toEqual([])
+  })
+
+  it.each<[Mark, Scripts]>([
+    ['id', 'one'],
+    ['id', 'inside'],
+    ['class', 'one'],
+    ['class', 'inside'],
+    ['none', 'one'],
+    ['none', 'inside'],
+  ])('ends like a fresh load when the page is written piece by piece: mark: %s, scripts: %s', async (told, scripts) => {
+    const whole = cardPage([RED, GREEN, BLUE], told, scripts)
+    const cuts = new Set(Array.from({ length: 12 }, (_, k) => Math.round((whole.length * (k + 1)) / 13)))
+    for (const tag of whole.matchAll(/<script>/g)) cuts.add(tag.index + tag[0].length)
+    for (const cut of [...cuts].sort((a, b) => a - b)) await rig.render(whole.slice(0, cut))
+    await rig.render(whole)
+    const now = await look(rig.frame)
+    expect(now).toEqual(await rig.fresh(whole))
+    expect(now.map((canvas) => canvas.colour)).toEqual(['red', 'green', 'blue'])
+  })
+})
+
+/* A browser keeps about sixteen 3D contexts for all the frames, and takes the
+   oldest away. The shared browser has none without a graphics card, so these
+   tests start one that draws WebGL in software. */
+describe.skipIf(!findBrowserPath())('a canvas that draws in 3D', () => {
+  let browser: Browser
+  beforeAll(async () => {
+    browser = await puppeteer.launch({
+      executablePath: findBrowserPath()!,
+      args: [
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        ...(process.env.CHROME_NO_SANDBOX ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+      ],
+    })
+  }, 60_000)
+  afterAll(() => browser?.close())
+
+  it.for(['once', 'at every frame'])(
+    'keeps its context when the script of another frame changes 24 times: drawn %s',
+    { timeout: 60_000 },
+    async (when, context) => {
+      const rig = await openRig({ open: () => browser.newPage() }, 1)
+      const scene = (rgb: string) =>
+        `<canvas id="a" width="200" height="100"></canvas>${inScript(`(function () {
+      var gl = ${byId('a')}.getContext('webgl', { preserveDrawingBuffer: true })
+      function paint() { gl.clearColor(${rgb}, 1); gl.clear(gl.COLOR_BUFFER_BIT)${when === 'once' ? '' : '; requestAnimationFrame(paint)'} }
+      paint() })()`)}`
+      const works = await rig.frame.evaluate(() => {
+        const gl = document.createElement('canvas').getContext('webgl')
+        gl?.getExtension('WEBGL_lose_context')?.loseContext()
+        return !!gl
+      })
+      if (!works) return context.skip('this browser gives no WebGL')
+      await rig.page.evaluate(() => {
+        const fixture = window as unknown as Fixture
+        fixture.messages = []
+        fixture.addFrame()
+      })
+      await frameReady(rig.page, 1)
+      const beside = rig.page.frames().at(-1)!
+      const state = (frame: Frame) =>
+        frame.$eval('canvas', (el) => (el.getContext('webgl') as WebGLRenderingContext).isContextLost())
+
+      await rig.render(scene('0, 0.8, 0'))
+      await settle(rig.frame)
+      const before = await look(rig.frame)
+      expect(before[0]!.colour).toBe('green')
+      for (let k = 0; k < 24; k++) await rig.ask({ type: 'doop:html', html: scene(`0, 0, ${0.7 + k / 100}`) }, 1)
+      await settle(beside)
+
+      expect(await state(rig.frame)).toBe(false)
+      expect(await look(rig.frame)).toEqual(before)
+      expect(await state(beside)).toBe(false)
+      expect((await look(beside))[0]!.colour).toBe('blue')
+      await rig.page.close()
+    },
+  )
 })

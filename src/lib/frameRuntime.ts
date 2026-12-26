@@ -1,3 +1,4 @@
+import { FRAME_CANVAS_RUNTIME } from './frameCanvasRuntime'
 import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
@@ -37,6 +38,7 @@ export function frameBootstrap(appOrigin: string): string {
 const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
 <html><head><meta http-equiv="Content-Security-Policy" content="__FRAME_CSP__" data-v-boot></head><body><script data-v-boot>
 (function () {
+  ${FRAME_CANVAS_RUNTIME}
   ${FRAME_REPLAY_RUNTIME}
   ${FRAME_DROP_RUNTIME}
   ${FRAME_PROTO_RUNTIME}
@@ -63,76 +65,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var rest = document.adoptedStyleSheets.filter(function (s) { return s !== vOutlineSheet })
     document.adoptedStyleSheets = on ? rest.concat(vOutlineSheet) : rest
   }
-  /* A canvas's size belongs to the script that draws in it. Its width and
-     height attributes are the pixels it holds (to remove or change one wipes
-     the drawing), its inline width and height the box it shows in. The script
-     sets them on the element and the frame's HTML knows nothing of it, so a
-     render must not clear them as it clears our own marks. Kept for each
-     canvas: the sizes the HTML gives (html), what the script made of them
-     (script, filed under the HTML's value so that an undo finds it again),
-     and what a style edit wrote last (edited), which is not the script's. */
-  var canvasSizes = new WeakMap()
-  function readCanvasSize(el) {
-    function css(name) {
-      var priority = el.style.getPropertyPriority(name)
-      return el.style.getPropertyValue(name) + (priority ? ' !' + priority : '')
-    }
-    return {
-      width: el.getAttribute('width'), height: el.getAttribute('height'),
-      cssWidth: css('width'), cssHeight: css('height'),
-    }
-  }
-  function writeCanvasSize(el, part, value) {
-    if (part === 'cssWidth' || part === 'cssHeight') {
-      var css = value.split(' !')
-      el.style.setProperty(part === 'cssWidth' ? 'width' : 'height', css[0], css[1] || '')
-      if (!el.getAttribute('style')) el.removeAttribute('style')
-    } else if (value === null) el.removeAttribute(part)
-    else el.setAttribute(part, value)
-  }
-  /* called before anything writes over the sizes a script may have set, and on
-     a new canvas before any script has seen it */
-  function noteCanvasSize(el) {
-    var live = readCanvasSize(el)
-    var known = canvasSizes.get(el)
-    if (!known) {
-      known = { html: live, script: {}, edited: {} }
-      canvasSizes.set(el, known)
-    }
-    for (var part in live) {
-      if (live[part] === known.edited[part]) continue
-      var under = part + ' ' + known.html[part]
-      if (live[part] === known.html[part]) delete known.script[under]
-      else known.script[under] = live[part]
-    }
-    return known
-  }
-  /* the new HTML's canvas takes the sizes the script set, unless the HTML's own changed */
-  function keepCanvasSize(from, to) {
-    var known = noteCanvasSize(from)
-    known.html = readCanvasSize(to)
-    known.edited = {}
-    for (var part in known.html) {
-      var kept = known.script[part + ' ' + known.html[part]]
-      if (kept !== undefined) writeCanvasSize(to, part, kept)
-    }
-  }
-  /* a document to save has the HTML's sizes and a person's edit of them, never the script's */
-  function dropScriptCanvasSizes(root) {
-    var copies = root.querySelectorAll('canvas')
-    document.querySelectorAll('canvas').forEach(function (el, i) {
-      var known = canvasSizes.get(el)
-      if (!known) return
-      var live = readCanvasSize(el)
-      for (var part in live) {
-        if (live[part] === known.edited[part]) known.html[part] = live[part]
-        else if (live[part] !== known.html[part]) writeCanvasSize(copies[i], part, known.html[part])
-      }
-    })
-  }
 
   function syncAttrs(from, to) {
-    if (from.nodeName === 'CANVAS') keepCanvasSize(from, to)
+    if (from.nodeName === 'CANVAS') to = keepCanvasSize(from, to)
     for (var i = from.attributes.length - 1; i >= 0; i--) {
       var name = from.attributes[i].name
       if (name === 'data-v-ran') continue
@@ -150,51 +85,76 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return n === 'STYLE' || n === 'TEXTAREA' || n === 'IFRAME' || el.namespaceURI !== 'http://www.w3.org/1999/xhtml'
   }
 
-  /* a node of the new HTML, for the live document */
+  /* a node of the new HTML, for the live document. A box that holds a canvas
+     is filled child by child: one of them may be on screen already */
   function adopt(t) {
-    var node = document.importNode(t, true)
-    if (node.nodeName === 'CANVAS') noteCanvasSize(node)
-    else if (node.nodeType === 1) node.querySelectorAll('canvas').forEach(noteCanvasSize)
-    return node
+    if (t.nodeName === 'CANVAS') return newCanvas(t)
+    if (t.nodeType !== 1 || isOpaque(t) || !t.querySelector('canvas')) return document.importNode(t, true)
+    var box = document.importNode(t, false)
+    morphChildren(box, t)
+    return box
   }
 
   function morphChildren(from, to) {
+    if (ownNodes) lineUpChildren(from, to)
     var tc = to.childNodes
+    var at = from.firstChild // the live node whose turn it is
     for (var i = 0; i < tc.length; i++) {
       var t = tc[i]
-      var f = from.childNodes[i]
-      if (!f) {
-        from.appendChild(adopt(t))
+      var f = ownNodes && ownNodes.get(t)
+      if (f && f.parentNode !== from) from.insertBefore(f, at)
+      else if (f) {
+        while (at !== f) {
+          var surplus = at
+          at = at.nextSibling
+          from.removeChild(surplus)
+        }
+        at = f.nextSibling
+      } else if (!at || (ownedNodes && ownedNodes.has(at))) {
+        from.insertBefore(adopt(t), at)
         continue
-      }
-      if (f.nodeType !== t.nodeType || (f.nodeType === 1 && f.nodeName !== t.nodeName)) {
-        from.replaceChild(adopt(t), f)
-        continue
+      } else {
+        f = at
+        at = at.nextSibling
+        /* a canvas is never matched by its place: it would show another's drawing */
+        if (f.nodeType !== t.nodeType || (f.nodeType === 1 && (f.nodeName !== t.nodeName || t.nodeName === 'CANVAS'))) {
+          from.replaceChild(adopt(t), f)
+          continue
+        }
       }
       if (t.nodeType === 3 || t.nodeType === 8) {
         if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue
         continue
       }
       if (t.nodeType === 1) {
+        /* a changed script is a new one: words put in a live script that was
+           empty would run at once, and again in activateScripts */
+        if (f.nodeName === 'SCRIPT' && f.textContent !== t.textContent) {
+          var changed = adopt(t)
+          scriptsBefore.set(changed, f)
+          from.replaceChild(changed, f)
+          continue
+        }
         syncAttrs(f, t)
-        if (f.nodeName === 'SCRIPT') {
-          if (f.textContent !== t.textContent) {
-            f.textContent = t.textContent
-            f.removeAttribute('data-v-ran') // changed script: re-execute
-          }
-        } else if (isOpaque(f)) {
+        if (f.nodeName === 'SCRIPT') continue
+        if (isOpaque(f)) {
           if (f.innerHTML !== t.innerHTML) f.innerHTML = t.innerHTML
         } else {
           morphChildren(f, t)
         }
       }
     }
-    while (from.childNodes.length > tc.length) from.removeChild(from.lastChild)
+    while (at) {
+      var rest = at
+      at = at.nextSibling
+      from.removeChild(rest)
+    }
   }
 
   /* cloned/imported script nodes never execute — swap in fresh ones */
   function activateScripts() {
     var scripts = document.querySelectorAll('script:not([data-v-ran]):not([data-v-boot])')
+    var failed = []
     for (var i = 0; i < scripts.length; i++) {
       var old = scripts[i]
       if (old === replayScript) continue
@@ -202,14 +162,17 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       for (var j = 0; j < old.attributes.length; j++) s.setAttribute(old.attributes[j].name, old.attributes[j].value)
       s.textContent = old.textContent
       s.setAttribute('data-v-ran', '1')
-      old.parentNode.replaceChild(s, old)
+      if (!runScript(old, s)) failed.push({ old: old, el: s })
     }
+    ranScripts = ranScripts.filter(function (ran) { return !isGone(ran.el) })
+    putBackCanvases(failed)
   }
 
   function render(html) {
     var doc
     try {
       doc = new DOMParser().parseFromString(html, 'text/html')
+      matchCanvases(doc)
       syncAttrs(document.documentElement, doc.documentElement)
       /* the body's own attributes carry whole design systems (<body class="glaze">
          with every rule scoped under .glaze) — morphing only its children left
@@ -217,6 +180,8 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       syncAttrs(document.body, doc.body)
       morphChildren(document.head, doc.head)
       morphChildren(document.body, doc.body)
+      ownNodes = ownedNodes = null
+      renewCanvases()
       activateScripts()
       syncPathVisibility()
     } catch (e) {
@@ -502,7 +467,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function postEdited(discrete) {
-    parent.postMessage({ type: 'doop:edited', html: serialize(), discrete: discrete === true }, '*')
+    var html = serialize()
+    noteEditedHtml(html)
+    parent.postMessage({ type: 'doop:edited', html: html, discrete: discrete === true }, '*')
     /* typing can move/grow the element — keep the parent's toolbar anchored */
     if (editing && activeEl) postActive()
   }

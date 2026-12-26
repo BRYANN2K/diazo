@@ -1120,7 +1120,12 @@ no reach into the app. Each iframe loads a small bootstrap once; new HTML is `po
 **DOM-morphed in place** (`src/lib/frameRuntime.ts`), so updates and streaming ticks never white-flash
 the frame with a full document reload. Changed `<script>`s re-execute; unchanged styles/fonts are
 untouched. A `<canvas>` keeps the size its script gave it (`width`, `height`, and the same two inline
-styles), and so its drawing, until the HTML's own value changes. Any other attribute a script sets is
+styles), and so its drawing, until the HTML's own value changes. It follows its own element when the page
+around it changes (by its `id`, else by the HTML, the text or the script of the box it is in, else by its
+order); when nothing tells which one it was, it is a new, empty canvas. When a script that draws in it
+changes or goes, the canvas is replaced by the one of the HTML, the old one gives up its WebGL context (a
+browser keeps about sixteen for all the frames), and any other script that draws in it runs again
+(`src/lib/frameCanvasRuntime.ts`). Any other attribute a script sets is
 dropped by the next change. The realtime layer is plain JSON over a per-canvas WebSocket room;
 REST/MCP mutations are broadcast to the room by the shared actions layer, so human and agent edits go
 through identical plumbing.

@@ -177,7 +177,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   stopped or failed request left behind.
 - Fix a page that draws its background or a chart by script, in a canvas: any change to the frame,
   and its undo, left a few giant blurred shapes until a reload. Changing a text or a style elsewhere
-  in the page now leaves the drawing as it was.
+  in the page now leaves the drawing as it was. A change to the script draws it anew, and when a card
+  with a chart is removed, added or moved, the others keep their own chart.
+- Fix a script that ran twice while an agent wrote a page piece by piece: a menu heard each click
+  twice, and a chart came out at twice its size.
 - Fix a request that ended as failed, "with unresolved lint errors", although its page was drawn.
   The contrast check took every dark ground for white, so light text on a dark button or page
   counted as unreadable. It now measures the ground the text is on, and each frame is checked again
