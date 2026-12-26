@@ -153,7 +153,7 @@ function Cards({
       data-run-cards=""
       /* on a phone the stack keeps to the left and leaves the zoom pill its
          corner above the bar's right end */
-      className="pointer-events-none isolate mb-1 flex w-[min(340px,var(--bar-room,calc(100vw-16px)))] flex-col max-sm:w-[min(340px,calc(100vw-88px))] max-sm:self-start in-data-[zoom-raised]:w-[min(340px,calc(var(--bar-room)-76px))] in-data-[zoom-raised]:self-start"
+      className="pointer-events-none isolate mb-1 flex w-[min(340px,var(--bar-room,calc(100vw-16px)))] flex-col max-sm:w-[min(340px,calc(100vw-88px))] max-sm:self-start"
     >
       {more > 0 && (
         <Pressable
@@ -277,7 +277,7 @@ function FoldedCards({
       data-runs-folded={run.state}
       title={t('runs.moreTitle')}
       onClick={onShowAll}
-      className="glass press pointer-events-auto mb-1 h-7 max-w-[min(340px,var(--bar-room,340px))] in-data-[zoom-raised]:max-w-[min(340px,calc(var(--bar-room)-76px))] in-data-[zoom-raised]:self-start animate-enter gap-2 rounded-row pr-3 pl-1.5 text-body text-ink-2 hover:over-fill-2"
+      className="glass press pointer-events-auto mb-1 h-7 max-w-[min(340px,var(--bar-room,340px))] animate-enter gap-2 rounded-row pr-3 pl-1.5 text-body text-ink-2 hover:over-fill-2"
     >
       <CardTile run={run} small />
       {run.state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)}</span>}

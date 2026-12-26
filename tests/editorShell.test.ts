@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorShell, SETTINGS_W, type ShellState } from '../src/lib/editorShell'
+import { editorShell, HEAD_H, SETTINGS_W, type ShellState } from '../src/lib/editorShell'
 
 const DOCKED: ShellState = {
   ...{ viewport: 1440, docked: true, leftOpen: true, leftWidth: 292, rightOpen: false },
@@ -24,13 +24,39 @@ describe('the column', () => {
   })
 })
 
+describe('the head at the right', () => {
+  const OPEN = [true, false].flatMap((leftOpen) => [true, false].map((rightOpen) => ({ leftOpen, rightOpen })))
+
+  it('is at the top right corner, whatever is open', () => {
+    for (const open of OPEN)
+      for (const viewport of [901, 1024, 1440]) {
+        expect(shell({ ...open, viewport }).head).toEqual({ top: 0, right: 0 })
+        expect(shell({ ...open, viewport, docked: false }).head).toEqual({ top: 12, right: 12 })
+      }
+  })
+
+  it('steps in past the ruler at the top only when it floats', () => {
+    expect(shell({ rulers: true }).head).toEqual({ top: 0, right: 0 })
+    expect(shell({ docked: false, rulers: true }).head).toEqual({ top: 32, right: 12 })
+  })
+
+  it('covers the top of the canvas, with some air under it', () => {
+    for (const docked of [true, false])
+      for (const rulers of [true, false]) {
+        const { head, column, insets } = shell({ docked, rulers })
+        expect(insets.top).toBe(head.top + HEAD_H + 4)
+        expect(head.top).toBe(column.top)
+      }
+  })
+})
+
 describe('the room left', () => {
   it('starts beside the column, and past the ruler that lies there', () => {
     expect(shell().insets.left).toBe(292)
     expect(shell({ rulers: true }).insets).toMatchObject({ left: 312, top: 52 })
     expect(shell({ rightOpen: true }).insets.right).toBe(SETTINGS_W)
     expect(shell({ docked: false }).insets.left).toBe(12 + 292 + 12)
-    expect(shell({ docked: false, rulers: true }).insets).toMatchObject({ left: 20 + 12 + 292 + 12, top: 72 })
+    expect(shell({ docked: false, rulers: true }).insets).toMatchObject({ left: 20 + 12 + 292 + 12, top: 84 })
   })
 
   it('gives the timeline its height', () => {
@@ -78,10 +104,5 @@ describe('the bar', () => {
             const { from, to } = spans({ viewport, docked, rulers, ...open })
             expect(Math.min(from, to)).toBeGreaterThanOrEqual(8)
           }
-  })
-
-  it('lifts the zoom figure when it reaches its corner', () => {
-    expect(shell().zoomRaised).toBe(false)
-    expect(shell({ viewport: 1024, rightOpen: true }).zoomRaised).toBe(true)
   })
 })

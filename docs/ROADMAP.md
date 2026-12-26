@@ -26,7 +26,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-94]  | Ask is in that column and never covers the canvas.                  | next  |
 | [DIA-95]  | The field of Ask stands under every tab of that column.             | next  |
 | [DIA-96]  | Everything in Ask fits its narrow column.                           | next  |
-| [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.     | next  |
+| [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.     | now   |
 | [DIA-98]  | The settings are in one column at the right.                        | next  |
 | [DIA-99]  | The comments, Memory and Usage open in the right column.            | next  |
 | [DIA-100] | The bar at the bottom holds the tools and nothing else.             | next  |

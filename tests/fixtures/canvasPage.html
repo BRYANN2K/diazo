@@ -34,7 +34,9 @@
       }
 
       /* the canvas page as an editor has it open, with all its chrome; the
-         test hands it the canvas the room would have sent */
+         test hands it the canvas the room would have sent. `?guest` is somebody
+         with a link and no account */
+      const guest = new URLSearchParams(location.search).has('guest')
       window.canvasPageHarness = {
         seed: (frames) =>
           useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames, role: 'edit', createdAt: 0, updatedAt: 0 }),
@@ -82,7 +84,7 @@
           }),
       }
       createRoot(document.getElementById('root')).render(
-        React.createElement(TooltipProvider, null, React.createElement(CanvasPage, { canvasId: 'c' })),
+        React.createElement(TooltipProvider, null, React.createElement(CanvasPage, { canvasId: 'c', guest })),
       )
     </script>
   </body>

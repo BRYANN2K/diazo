@@ -28,6 +28,7 @@ beforeEach(async () => {
         onZoomTo={onZoomTo}
         onFit={vi.fn()}
         onFitSelection={vi.fn()}
+        slot={host}
       />,
     )
   })

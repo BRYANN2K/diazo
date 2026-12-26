@@ -29,13 +29,16 @@ const QUESTION = 'Make the landing page warmer and keep one call to action'
 const ANSWER = 'The landing page is warmer.'
 /* the page's own name, which gives way first at the head of the column */
 const PAGE = 'Page 1'
-const TYPED = [PAGE, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
+/* a second canvas, with 99 comments */
+const BUSY = 'Ninety-nine notes'
+const TYPED = [PAGE, BUSY, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
   let rig: EditorRig
   let person: EditorPerson
   let board: RunBoard
   let frameId: string
+  let busy: RunBoard
 
   beforeAll(async () => {
     rig = await EditorRig.start()
@@ -43,6 +46,8 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     await rig.stub.connect(person.client)
     board = await RunBoard.open(person.client, CANVAS)
     frameId = (await board.addFrame(FRAME)).id
+    busy = await RunBoard.open(person.client, BUSY)
+    await Promise.all(Array.from({ length: 99 }, (_, at) => busy.comment(`${QUESTION} ${at}`)))
     rig.stub.says((turn) => {
       if (isChatTurn(turn)) return { calls: [startDesign(QUESTION, [frameId])] }
       return turn.since.length === 0
@@ -57,13 +62,13 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
 
   type Visit = (path: string) => Promise<Page>
 
-  async function openCanvas(visit: Visit, query = ''): Promise<Page> {
-    const page = await visit(`/c/${board.canvasId}${query}`)
+  async function openCanvas(visit: Visit, query = '', on = board, name = CANVAS): Promise<Page> {
+    const page = await visit(`/c/${on.canvasId}${query}`)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(
       (name) => document.querySelector('[data-canvas-title]')?.textContent?.includes(name),
       {},
-      CANVAS,
+      name,
     )
     return page
   }
@@ -101,6 +106,26 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[role="menu"]')
       return page
     },
+    /* the head at the top right with all it may have to say */
+    async '1600% with 99 comments'(visit) {
+      const page = await openCanvas(visit, '', busy, BUSY)
+      await page.waitForFunction(() => {
+        const comments = document.querySelector('[data-head-comments]')
+        return !comments || comments.textContent === '99'
+      })
+      await page.locator('[data-zoom-controls] [aria-haspopup="menu"]').click()
+      const level = await page.waitForSelector('[role="menu"] input')
+      await level!.click({ count: 3 })
+      await page.keyboard.type('1600')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[role="menu"]', { hidden: true })
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('[data-zoom-controls] span')].some(
+          (el) => el.textContent === '1600%' && el.checkVisibility({ visibilityProperty: true }),
+        ),
+      )
+      return page
+    },
     async 'Ask on a thread'(visit) {
       const page = await openCanvas(visit)
       await page.locator('[data-ask]').click()
@@ -135,7 +160,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   }
 
   /** A menu closes when its page loses the focus, and a page that opens takes it: these are read one at a time. */
-  const NEEDS_FOCUS = ['the main menu open']
+  const NEEDS_FOCUS = ['the main menu open', '1600% with 99 comments']
 
   /** The faces are in, what enters has entered, and the page holds still. */
   async function settled(page: Page): Promise<void> {
