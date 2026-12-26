@@ -16,11 +16,11 @@ Until a screen is rebuilt, its places and its shapes follow **Abyss** (December 
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Five changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+Six changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
 (DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
-thin line and four squares** (DIA-89); and **you are yellow, an agent is cyan, another person is pink**
-(DIA-90).
+thin line and four squares** (DIA-89); **you are yellow, an agent is cyan, another person is pink**
+(DIA-90); and **a status is a shape** (DIA-91).
 
 ## Palette
 
@@ -56,8 +56,8 @@ black everywhere, and a colour means that somebody is there.
 - `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - the points of a
   path and the links of a prototype, and nothing else. It keeps the blue from before until lots 3 and 8 draw
   them again.
-- `--status-draft`, `--status-changes`, `--status-review`, `--status-approved`, `--status-done` - the dot of a
-  frame's status, until DIA-91 gives each one a shape. The name beside it is ink.
+- The status of a frame has no colour of its own: its shape says it, in ink, soft ink for a draft and `--fix`
+  for changes requested. See [The line over a frame](#the-line-over-a-frame).
 - A run that waits for an answer is black words on yellow wherever its state is written, and a yellow
   `RowMark` where only a mark fits. Finished work that waits for a look is ink on `--fill-2`
   (`src/lib/runTone.ts`). A warning that waits for no answer is ink with its glyph, never yellow.
@@ -156,7 +156,9 @@ The rules are in [interface.md, Type](design/interface.md#type).
   colour picker, the looks of a film, the squares behind a see-through picture, the fade at the end of a
   list that scrolls (`MenuScroll`) and `Skeleton`. The pixel grid at high zoom draws its lines with one.
 - A frame on the canvas has a line of one screen pixel and no shadow; while it is dragged it has the
-  shadow of a menu, the same size at every zoom.
+  shadow of a menu, the same size at every zoom. One found in the code and not drawn yet has a dashed edge in
+  `--edge`, 3px on and 2 off, until a line takes its place: picked, held or under the pointer (`DashedLine` in
+  `FrameView.tsx`, also the place of a hidden frame).
 - The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
   Docked is an option (Settings → Appearance).
 
@@ -195,6 +197,28 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   a narrow frame, and a `RowMark` at the end of a row in Layers.
 - `FollowFrame` is the 4px border while you follow somebody, with a black line inside it and a tab that names
   them and stops. The tab hangs lower when it would run into the top line.
+
+## The line over a frame
+
+The rules are in [interface.md, Statuses](design/interface.md#statuses).
+
+- `FrameTitle` draws it all, in this order: the name, the lock, the marks of a synced and of a GitHub frame, LIVE,
+  the words of an agent, the counts of a review, who is in the frame, what the checks found, then the status.
+- `StatusShape` is the shape, 12px: `ring`, `disc`, `half`, `tick` or `square`. `statusLook()`
+  (`FrameApproval.tsx`) picks it: the five default statuses keep theirs, a status that a workspace made has the
+  one of its category in its own colour. `FrameStatusMark` adds the name for a screen reader, and who and when
+  under the pointer. Changed after its approval, it is a clock and "Look again"; in Layers, the clock alone.
+- While an agent draws, its `Tag` stands in place of the shape: "Diazo, 3 of 5". In Layers the shape stays, after
+  the name of the agent.
+- On a page with its own colour (`data-page-colour`, set by the Stage), the words and the shapes take `--trace`,
+  the colours of a workspace and `--fix` too. Tags and counts keep theirs.
+- On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
+  name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
+  the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+- What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
+- In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
+  them.
+- The mark of GitHub is the full one, 13px (`BrandMark`): in ink once the frame is drawn, in soft ink while it waits.
 
 ## Motion
 
@@ -417,11 +441,15 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
   action. Its time runs while an agent works, and any other age is told to the minute.
+- `StatusShape` (`status-shape.tsx`) - where a frame stands, a 12px shape (`kind` ring, disc, half, tick or square,
+  `color` a CSS colour). It says nothing to a screen reader: its caller gives the name of the status.
 - `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge (10px in all),
   `who` you (yellow, also what waits for your answer), agent (cyan) or others (pink). Always beside a name or
   words.
 - `Tag` (`tag.tsx`) - a name, a few words or a distance on a colour: 18px tall, 5px of air, no corners, Share
   Tech Mono. `tone` you, agent, others, black (the name of what is under the pointer) or trace (a distance).
+- `SizeTag` (`size-tag.tsx`) - the size under what is picked, a frame or an element: 18px tall, 6px of air, corners
+  of 4, 12px Geist in white on `--tag`.
 - `PageHeader`, `PageBody`, `PageTabs` / `PageTab`, `PageSectionHeading`, `PageState`,
   `PageStateScreen`, `StillJelly` (`page.tsx`) - the secondary pages' language on the slim rail
   (Settings, Workspace, Libraries, Automations, Integrations, Community, Admin): a quiet 16px title

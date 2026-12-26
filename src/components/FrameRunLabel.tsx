@@ -4,30 +4,22 @@ import { awaitsDesign, frameNote, type FrameNote } from '../lib/frameRuns'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { cn } from '@/lib/utils'
 import type { Frame } from '../../shared/types'
+import { titlePart } from '../hooks/use-title-fit'
+import { ROW_MARK } from '../lib/titleFit'
 import { AsciiJellyfish } from './abyss/AsciiJellyfish'
-import { EditIcon, PlusIcon } from './ui/icons'
 import { RowMark } from './ui/row-mark'
+import { Tag } from './ui/tag'
 
 /* How a frame looks while an agent has to do with it is decided in this file:
-   the label after its name, the edge of a frame being drawn, and the sketch
-   that stands in for a design to come. */
+   the words on its title line, and the sketch that stands in for a design to
+   come. */
 
-/** The name of a frame with a label: on a small frame it leaves the label its place. */
-export const LABELLED_NAME = '@max-[112px]/title:hidden'
-
-const GLYPH = { drafting: EditIcon, changed: EditIcon, created: PlusIcon } as const
-
-const SHORT = {
-  drafting: 'editor.frameDrafting',
-  changed: 'editor.frameChanged',
-  created: 'editor.frameCreated',
-  waiting: 'editor.frameWaiting',
-} as const
-
-function wordsOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
+/** What an agent does with a frame, in words: "Diazo, 3 of 5", "waits for your
+ *  answer", "new, by Diazo", "changed by Diazo". */
+export function noteWords(t: Translate, note: FrameNote, canAnswer: boolean): string {
   switch (note.kind) {
     case 'drafting':
-      return note.step ? t('editor.frameDraftingStep', note.step) : t('editor.frameDrafting')
+      return note.step ? t('editor.frameDrawingStep', { name: note.agent, ...note.step }) : note.agent
     case 'waiting':
       return canAnswer ? t('editor.frameWaitingAnswer') : t('editor.frameWaitingAnyAnswer')
     case 'created':
@@ -37,54 +29,31 @@ function wordsOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
   }
 }
 
-/** The same for the eye, where a step takes as few characters as it can: "drafting · 3/5". */
-function shownOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
-  if (note.kind !== 'drafting' || !note.step) return wordsOf(t, note, canAnswer)
-  return `${t('editor.frameDrafting')} · ${note.step.index}/${note.step.total}`
-}
-
-/**
- * What an agent is doing with a frame, after its name: "drafting · 3/5",
- * "changed by Diazo", "new, by Diazo", "waiting for your answer". The title
- * row is as wide as the frame on screen, so a zoomed-out canvas gets the first
- * word alone, then a glyph. What waits for an answer is black on yellow, and
- * the yellow square where only a mark fits.
- */
-export function RunLabel({ note }: { note: FrameNote }) {
+/** What an agent does with a frame, on its title line. The agent that draws it
+ *  is black words on cyan, what waits for an answer is on yellow, and the rest
+ *  is soft ink. `folded`, on a small frame: the square of who it is about, with
+ *  the words under the pointer. */
+export function RunLabel({ note, folded = false }: { note: FrameNote; folded?: boolean }) {
   const t = useT()
   const canAnswer = useStore(canEditOpenCanvas)
-  const words = wordsOf(t, note, canAnswer)
-  const Glyph = note.kind === 'waiting' ? undefined : GLYPH[note.kind]
+  const words = noteWords(t, note, canAnswer)
+  const title = note.kind === 'drafting' ? t('stage.isDesigning', { name: note.agent }) : words
+  const shared = { 'data-frame-note': note.kind, ...titlePart({ mark: ROW_MARK }) }
+  if (folded) {
+    const who = note.kind === 'waiting' ? 'you' : 'agent'
+    return <RowMark who={who} role="img" aria-label={words} title={words} {...shared} />
+  }
+  if (note.kind === 'created' || note.kind === 'changed')
+    return (
+      <span className="flex-none text-caption text-ink-3" {...shared}>
+        {words}
+      </span>
+    )
   return (
-    <span
-      data-frame-note={note.kind}
-      title={note.kind === 'drafting' ? t('stage.isDesigning', { name: note.agent }) : words}
-      className={cn(
-        'flex max-w-[26ch] shrink-0 text-caption',
-        note.kind === 'drafting' ? 'text-ink' : 'text-ink-3',
-        note.kind === 'waiting' &&
-          'bg-you px-1 font-label text-on-mark @max-[88px]/title:bg-transparent @max-[88px]/title:px-0',
-      )}
-    >
-      <span className="sr-only">{words}</span>
-      <span aria-hidden className="truncate @max-[230px]/title:hidden">
-        {shownOf(t, note, canAnswer)}
-      </span>
-      <span aria-hidden className="hidden @max-[230px]/title:inline @max-[88px]/title:hidden">
-        {t(SHORT[note.kind])}
-      </span>
-      {Glyph ? (
-        <Glyph className="hidden size-3 self-center @max-[88px]/title:block" />
-      ) : (
-        <RowMark who="you" className="hidden self-center @max-[88px]/title:block" />
-      )}
-    </span>
+    <Tag tone={note.kind === 'waiting' ? 'you' : 'agent'} title={title} className="flex-none" {...shared}>
+      {words}
+    </Tag>
   )
-}
-
-export function FrameRunLabel({ frameId }: { frameId: string }) {
-  const note = useStore((s) => frameNote(s, frameId))
-  return note ? <RunLabel note={note} /> : null
 }
 
 /* The sketch is drawn on a page of this size, a desktop frame at 25%, and

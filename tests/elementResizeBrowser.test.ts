@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { sizeTagOnScreen } from './screenPixels'
 import type { Frame } from '../shared/types'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
 
@@ -589,6 +590,20 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await new Promise((r) => setTimeout(r, 300))
     expect(await page.$('[data-resize-handles]')).toBeNull()
   }, 20_000)
+
+  it('has the size tag of a frame: 18px tall, 6px of air, small corners', async () => {
+    await reset()
+    await page.setViewport({ ...page.viewport()!, deviceScaleFactor: 4 })
+    await page.evaluate((s) => window.elementPanelHarness.select(s), '#box')
+    for (const zoom of [0.5, 1]) {
+      await page.evaluate((zoom) => window.elementPanelHarness.setZoom(zoom), zoom)
+      await new Promise((r) => setTimeout(r, 450))
+      const tag = await sizeTagOnScreen(page, '[data-element-size]', 4)
+      expect(tag, `at ${zoom}`).toMatchObject({ height: 18, air: [6, 6], type: 12 })
+      expect(tag.corner, `at ${zoom}`).toBeGreaterThan(2)
+      expect(tag.corner, `at ${zoom}`).toBeLessThanOrEqual(4)
+    }
+  })
 
   it('⇧-click picks several elements in the frame, outlining each, and a plain click narrows back to one', async () => {
     await reset()

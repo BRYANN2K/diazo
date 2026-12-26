@@ -40,7 +40,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
   into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
   "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as
-  islands. Frame names carry a status dot, with their tags on hover; the zoom level is a small
+  islands. The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
@@ -252,7 +252,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
   Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
-  says after its name what a run is doing with it: drafting (with the step), waiting for an answer,
+  says on the line over it what a run is doing with it: who draws it (with the step), waiting for an answer,
   new or changed until somebody decides. The frame being drawn has four cyan squares with its agent beside it, and while it is empty the sketch of
   a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
   same ([runs.md, On a frame](runs.md#on-a-frame)). See
@@ -443,7 +443,8 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
   as Approved / Ready for review (`workspaces.frame_statuses`, migration 0084). The Inspector's
-  status chip picks one; the badge above the frame and in Layers shows it. Sending a
+  status chip picks one; its shape is over the frame and in Layers, with who set it and when under the pointer.
+  A frame changed after its approval says "Look again". Sending a
   review moves each frame with a fix mark to Changes requested; resolving its last open mark moves
   it to Ready for review; nothing reaches Approved on its own. Agents see the status in
   `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a

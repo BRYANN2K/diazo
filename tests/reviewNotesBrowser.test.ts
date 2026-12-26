@@ -343,15 +343,15 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       page.evaluate(() => {
         const row = document.querySelector<HTMLElement>('[data-frame-note-counts]')
         const end = row?.getBoundingClientRect().bottom ?? 0
-        const visible = [...(row?.querySelectorAll('[aria-hidden] > *') ?? [])].filter((el) => {
+        const visible = [...(row?.querySelectorAll('[data-note-count]') ?? [])].filter((el) => {
           const box = el.getBoundingClientRect()
           return box.width > 0 && box.top < end - 1
         })
         const name = document.querySelector<HTMLElement>('[data-frame-name]')!
-        const tags = document.querySelector('[data-frame-badges]')
+        const tags = document.querySelector('[data-frame-title] [data-checks]')
         return {
           counts: visible.map((el) => el.textContent),
-          nameCut: name.scrollWidth > name.clientWidth,
+          nameCut: name.scrollWidth > name.clientWidth || name.offsetWidth === 0,
           tags: !!tags && getComputedStyle(tags).display !== 'none',
         }
       })
@@ -364,11 +364,12 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       expect(await shown()).toEqual({ counts: ['2', '1'], nameCut: false, tags: false })
     })
 
-    it('go with review mode, where a pointer brings the tags and a selection takes them away', async () => {
-      await review(marks)
-      expect(await page.$('[data-frame-badges]')).toBeNull()
+    it('go with review mode, where a pointer brings the checks and a selection takes them away', async () => {
+      const lint = { score: 100, errors: 0, warnings: 0, issues: [], checkedAt: 1, version: 1, engine: 'dom' as const }
+      await review(marks, [{ ...FRAME, lint }])
+      expect(await page.$('[data-frame-title] [data-checks]')).toBeNull()
       await page.evaluate(() => window.canvasPageHarness.set({ tool: 'select' }))
-      await page.waitForSelector('[data-frame-badges]')
+      await page.waitForSelector('[data-frame-title] [data-checks]')
       expect(await shown()).toEqual({ counts: [], nameCut: false, tags: false })
       /* a machine with no mouse, like the ones of CI, turns hover styles off */
       const mouse = await page.evaluate(() => matchMedia('(hover: hover)').matches)
@@ -376,13 +377,13 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       await expect.poll(shown).toEqual({ counts: [], nameCut: false, tags: mouse })
       await page.click('[data-frame-title]')
       await page.waitForSelector('[data-frame-id][data-selected], [data-selected] [data-frame-title]')
-      expect(await page.$('[data-frame-badges]')).toBeNull()
+      expect(await page.$('[data-frame-title] [data-checks]')).toBeNull()
     })
 
     it('are white figures on the colour of their mark, and still say the words', async () => {
       await review(marks)
       await page.mouse.move(5, 500)
-      const paint = await page.$$eval('[data-note-count-digits] > *', (figures) => {
+      const paint = await page.$$eval('[data-note-count]', (figures) => {
         const probe = document.body.appendChild(document.createElement('i'))
         const role = (name: string) => {
           probe.style.color = `var(${name})`
@@ -403,9 +404,9 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       expect(await shown()).toMatchObject({ counts: ['2', '1'], nameCut: false })
       const words = await page.$eval('[data-frame-note-counts]', (row) => [
         row.getAttribute('title'),
-        row.querySelector(':scope > :not([aria-hidden])')?.textContent,
+        row.querySelector('.sr-only')?.textContent,
       ])
-      expect(words).toEqual(['2 fixes, 1 idea', '2 fixes, 1 idea'])
+      expect(words).toEqual(['2 to fix, 1 idea', '2 to fix, 1 idea'])
     })
 
     it('leave the name whole when they are long', async () => {
@@ -424,7 +425,7 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       await review(marks, [{ ...FRAME, name: 'Landing page, the hero' }])
       await look({ ...ROOMY, zoom: 0.1 })
       expect(await shown()).toMatchObject({ counts: ['2', '1'], nameCut: true })
-      await look({ ...ROOMY, zoom: 0.03 })
+      await look({ ...ROOMY, zoom: 0.045 })
       expect(await shown()).toMatchObject({ counts: ['2'], nameCut: true })
     })
   })

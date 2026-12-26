@@ -1,11 +1,13 @@
 import { canvasPages } from '../../shared/pages'
 import type { AgentTask, Presence } from '../../shared/types'
-import { drafting } from '../lib/frameRuns'
+import type { Run } from '../../shared/runs'
+import { useT } from '../lib/i18n'
 import { usePageCanvas } from '../lib/pages'
 import { cardsWaiting } from '../lib/runs'
 import { useStore } from '../lib/store'
-import { DraftSketch, LABELLED_NAME, RunLabel } from './FrameRunLabel'
+import { DraftSketch } from './FrameRunLabel'
 import { HeldLine, HolderSquares } from './HolderMarks'
+import { EditIcon } from './ui/icons'
 import { RowMark } from './ui/row-mark'
 
 /* the size and the gap a frame gets when its agent gives none (store.createFrame) */
@@ -19,6 +21,27 @@ function cardInHand(agent: Presence, tasks: readonly AgentTask[], waiting: Reado
   return tasks.find(
     (task) =>
       task.queuedBy && task.agentName === agent.name && !task.endedAt && !task.failedAt && !waiting.has(task.id),
+  )
+}
+
+/** "drafting · 3/5" after the agent's name, the first word alone on a small one,
+ *  then a glyph. DIA-123 draws this place again. */
+function GhostLabel({ run }: { run: Run | undefined }) {
+  const t = useT()
+  const { index, total } = run?.progress ?? {}
+  const step = index && total ? { index, total } : undefined
+  const word = t('editor.frameDrafting')
+  return (
+    <span className="flex shrink-0 text-caption text-ink">
+      <span className="sr-only">{step ? t('editor.frameDraftingStep', step) : word}</span>
+      <span aria-hidden className="@max-[230px]/title:hidden">
+        {step ? `${word} · ${step.index}/${step.total}` : word}
+      </span>
+      <span aria-hidden className="hidden @max-[230px]/title:inline @max-[88px]/title:hidden">
+        {word}
+      </span>
+      <EditIcon className="hidden size-3 self-center @max-[88px]/title:block" />
+    </span>
   )
 }
 
@@ -63,8 +86,8 @@ export function GhostFrames() {
             }}
           >
             <RowMark who="agent" />
-            <span className={LABELLED_NAME}>{agent.name}</span>
-            <RunLabel note={drafting(agent.name, run)} />
+            <span className="@max-[112px]/title:hidden">{agent.name}</span>
+            <GhostLabel run={run} />
           </div>
           <DraftSketch width={WIDTH} height={HEIGHT} moving />
           <HeldLine className="rounded-frame" />

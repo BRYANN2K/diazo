@@ -517,7 +517,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `run` and `run:event`; `GET /api/runs/:id?after=` pages events by seq. Tests: `runs.test.ts`,
   `residentRuns.test.ts`, `runRoutes.test.ts`, `runsMigration.test.ts`. Architecture note:
   [runs.md](runs.md).
-- A frame's run label (`src/lib/frameRuns.ts`, `FrameRunLabel`): the notes of every frame are worked
+- The line over a frame (`FrameTitle`): its name, then what is said of it, then the shape of its status
+  (`FrameStatusMark`, `StatusShape`) or the tag of the agent that draws it. `src/lib/titleFit.ts` holds the
+  order in which things leave when the frame is small on the screen, and `useTitleFit` measures the line once per
+  content, so a zoom is arithmetic and reads no layout. Tests: `titleFit.test.ts`, `statusShape.test.tsx`,
+  `frameTitleBrowser.test.ts`.
+- A frame's run label (`src/lib/frameRuns.ts`, `RunLabel`): the notes of every frame are worked
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
   only when its own note changes. The sketch of a frame being drawn sits in an
   element of its own over it (`FrameDraft`), its line and squares are those of who holds it (`HolderMarks`), and the placeholder of an agent with no frame yet

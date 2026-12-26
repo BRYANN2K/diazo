@@ -9,6 +9,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The status of a frame is a shape: a ring for Draft, a full disc for Changes requested, a half disc for Ready
+  for review, a disc with a tick for Approved, a square for Implemented. It is at the right end of the line
+  over the frame, at the end of its row in Layers and before its name in the settings. Point at it to read who
+  set it, and when. A frame changed after its approval shows a clock and "Look again", in place of "Needs
+  review".
+- While an agent draws a frame, one cyan tag says who and how far, "Diazo, 3 of 5". On a frame that is small on
+  the screen, the name is cut first, then each word over it becomes a small square with its words under the
+  pointer. The status stays at every zoom.
+- What the checks found on a frame is said in words, "2 design problems, 1 on a phone", with the scores under
+  the pointer.
+- A frame found in your GitHub code and not drawn yet has a dashed edge.
 - You are yellow, an agent is cyan and another person is pink, everywhere: cursors, faces, comments, the
   activity, the timeline of a film, Home, Share and Settings. You stay yellow in your other browsers too.
   Another person's cursor is a pink arrow with their name, and an agent has the same one in cyan beside the

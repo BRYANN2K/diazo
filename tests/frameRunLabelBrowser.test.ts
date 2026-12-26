@@ -6,7 +6,7 @@ import { Client, freePort, startServer, type Server } from './harness.ts'
 import { createFrame, isChatTurn, page as html, RUN_ENV, RunBoard, startDesign } from './runRig.ts'
 import { StubModel } from './stubModel.ts'
 
-/* The label after a frame's name, in the real editor over the real server and
+/* The words of an agent on a frame's title line, in the real editor over the real server and
    a stub model: one ask goes through its question, its drawing and its review,
    and two open pages follow it without a reload. */
 
@@ -23,10 +23,13 @@ function gate() {
 interface Label {
   kind: string
   words: string
-  color: string
+  background: string
 }
 
-/** What each frame on the page says after its name. */
+const CYAN = 'rgb(16, 203, 255)'
+const YELLOW = 'rgb(255, 255, 45)'
+
+/** What each frame on the page says of an agent, in words or under the pointer. */
 const labels = (page: Page): Promise<Record<string, Label>> =>
   page.evaluate(() =>
     Object.fromEntries(
@@ -34,8 +37,9 @@ const labels = (page: Page): Promise<Record<string, Label>> =>
         const note = title.querySelector<HTMLElement>('[data-frame-note]')
         const name = title.querySelector('[data-frame-name]')?.textContent ?? ''
         if (!note) return []
-        const words = note.querySelector('.sr-only')?.textContent ?? ''
-        return [[name, { kind: note.dataset.frameNote ?? '', words, color: getComputedStyle(note).color }]]
+        const words = note.getAttribute('aria-label') ?? note.textContent ?? ''
+        const { backgroundColor: background } = getComputedStyle(note)
+        return [[name, { kind: note.dataset.frameNote ?? '', words, background }]]
       }),
     ),
   )
@@ -144,22 +148,23 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
 
     const ask = await board.ask('Add yearly pricing', undefined, { frames: [pricing.id] })
     const run = await board.runOf(ask, 'needs_input')
-    await saysOnly(page, { Pricing: 'waiting for your answer' })
+    await saysOnly(page, { Pricing: 'waits for your answer' })
+    expect((await labels(page)).Pricing?.background).toBe(YELLOW)
     expect(await ringed(page)).toEqual([])
     await shot('waiting')
 
     /* the frame is being drawn from the moment its rewrite starts, long before it lands */
     await board.say('Yearly', ask.id)
-    await saysOnly(page, { Pricing: 'drafting, 1 of 3' })
+    await saysOnly(page, { Pricing: 'Diazo, 1 of 3' })
     expect(await ringed(page)).toEqual(['Pricing'])
-    const cyan = (await labels(page)).Pricing?.color
+    expect((await labels(page)).Pricing?.background).toBe(CYAN)
     await shot('drafting')
 
     rewritten.open()
-    await saysOnly(page, { Pricing: 'changed by Diazo', 'Pricing toggle': 'drafting, 2 of 3' })
+    await saysOnly(page, { Pricing: 'changed by Diazo', 'Pricing toggle': 'Diazo, 2 of 3' })
     const drawn = await labels(page)
-    expect(drawn['Pricing toggle']?.color).toBe(cyan)
-    expect(drawn.Pricing?.color).not.toBe(cyan)
+    expect(drawn['Pricing toggle']?.background).toBe(CYAN)
+    expect(drawn.Pricing?.background).not.toBe(CYAN)
     expect(await ringed(page)).toEqual(['Pricing toggle'])
     await shot('drafting-next')
 
@@ -167,13 +172,13 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
     const late = await browser.newPage()
     await late.setViewport({ width: 1440, height: 900 })
     await late.goto(`${web.origin}/c/${board.canvasId}`)
-    await saysOnly(late, { Pricing: 'changed by Diazo', 'Pricing toggle': 'drafting, 2 of 3' })
+    await saysOnly(late, { Pricing: 'changed by Diazo', 'Pricing toggle': 'Diazo, 2 of 3' })
 
     finished.open()
     await board.runOf(ask, 'needs_review')
     const left = { Pricing: 'changed by Diazo', 'Pricing toggle': 'new, by Diazo' }
     for (const open of [page, late]) await saysOnly(open, left)
-    expect(Object.values(await labels(page)).map((label) => label.color)).not.toContain(cyan)
+    expect(Object.values(await labels(page)).map((label) => label.background)).not.toContain(CYAN)
     expect(await ringed(page)).toEqual([])
     await shot('review')
 

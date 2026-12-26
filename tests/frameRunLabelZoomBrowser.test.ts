@@ -94,45 +94,36 @@ describe.skipIf(!findBrowserPath())('the run label on a zoomed-out or large canv
     await page.waitForFunction((n) => document.querySelectorAll('[data-frame-note]').length === n, {}, NOTED.length)
   }
 
-  /** What shows of each label on a frame this wide on screen, in the order of
-   *  NOTED, and whether anything of it is cut off. */
+  /** What shows of each label, in the order of NOTED: its words, or the colour of
+   *  its square and the words under the pointer; and whether anything is cut off. */
   const shown = () =>
     page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[data-frame-title]')].map((title) => {
         const note = title.querySelector<HTMLElement>('[data-frame-note]')!
-        const parts = [...note.children].filter(
-          (part) => !part.classList.contains('sr-only') && getComputedStyle(part).display !== 'none',
-        )
-        const cut = parts.some(
-          (part) =>
-            part.getBoundingClientRect().right > title.getBoundingClientRect().right + 0.5 ||
-            (part instanceof HTMLElement && part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0),
-        )
-        const words = parts
-          .map((part) => (part.matches('svg, [data-slot="row-mark"]') ? '(glyph)' : part.textContent))
-          .join(' ')
+        const [line, box] = [title.getBoundingClientRect(), note.getBoundingClientRect()]
+        const cut =
+          box.left < line.left - 0.5 || box.right > line.right + 0.5 || note.scrollWidth > note.clientWidth + 1
+        const words = note.dataset.who ? `(${note.dataset.who}) ${note.title}` : note.textContent
         return cut ? `${words} (cut)` : words
       }),
     )
 
-  it('says it all, then its first word, then a glyph, and is never cut', async () => {
-    const all = ['drafting · 3/5', 'waiting for your answer', 'changed by Diazo', 'new, by Diazo']
-    const words = ['drafting', 'waiting', 'changed', 'new']
+  it('says it in words, then with a square whose words are under the pointer, and is never cut', async () => {
+    const words = ['Diazo, 3 of 5', 'waits for your answer', 'changed by Diazo', 'new, by Diazo']
+    const squares = [`(agent) ${words[0]}`, `(you) ${words[1]}`, `(agent) ${words[2]}`, `(agent) ${words[3]}`]
     const row = (width: number) => NOTED.map((id, i) => frame(id, 20 + i * (width + 40), 60, width))
     await seed(row(360))
-    expect(await shown()).toEqual(all)
+    expect(await shown()).toEqual(words)
 
     const at = async (zoom: number) => {
       await page.evaluate((zoom) => (window as unknown as HarnessWindow).elementPanelHarness.setZoom(zoom), zoom)
       return shown()
     }
-    expect(await at(0.65)).toEqual(all) // 234px on screen
-    expect(await at(0.6)).toEqual(words) // 216px
-    expect(await at(0.32)).toEqual(words) // 115px, with the name
-    expect(await at(0.3)).toEqual(words) // 108px, without it
-    expect(await at(0.25)).toEqual(words) // 90px
-    expect(await at(0.2)).toEqual(NOTED.map(() => '(glyph)')) // 72px
-    expect(await at(0.08)).toEqual(NOTED.map(() => '(glyph)')) // 29px, the lowest zoom
+    expect(await at(0.65)).toEqual(words) // 234px on screen
+    expect(await at(0.35)).toEqual(squares) // 126px
+    expect(await at(0.2)).toEqual(squares) // 72px
+    expect(await at(0.08)).toEqual(squares) // 29px, the lowest zoom
+    expect(await at(0.65)).toEqual(words)
   })
 
   it('draws only its own frame again as a run moves on, among 300', async () => {

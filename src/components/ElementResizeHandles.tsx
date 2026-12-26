@@ -25,6 +25,7 @@ import { ROTATE_CORNERS, ROTATE_ZONE_INSET_PX, ROTATE_ZONE_PX, rotateCursor, rot
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { squareShift } from '../lib/pickSquare'
 import type { ResolvedTheme } from '../lib/theme'
+import { SizeTag } from './ui/size-tag'
 
 export interface ElementRect {
   x: number
@@ -47,9 +48,6 @@ const EDGE_PX = 6
 const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
-/* the size badge under the element: centred, counter-scaled, never in the way */
-const BADGE_CLASS =
-  'pointer-events-none absolute top-full left-1/2 origin-top whitespace-nowrap rounded-tag bg-tag px-2.5 py-1 text-caption text-on-tag tabular-nums'
 /* a press that travels less than this is a click, not a resize */
 const MOVE_THRESHOLD_PX = 2
 
@@ -484,16 +482,16 @@ export function ElementResizeHandles({
             />
           )
         })}
-      <div
+      <SizeTag
         data-element-size=""
-        className={BADGE_CLASS}
+        className="absolute top-full left-1/2 origin-top"
         /* under the box, counter-scaled, and turned back upright on a turned element */
         style={{
           transform: `translate(-50%, calc(10px / var(--zoom, 1))) scale(calc(1 / var(--zoom, 1))) rotate(${-rotation}deg)`,
         }}
       >
         {sizeLabel(box)}
-      </div>
+      </SizeTag>
     </div>
   )
 }
