@@ -15,7 +15,7 @@ const at = (x: number, y: number) => ({
 })
 
 const CURSOR = 'pointer-events-none absolute z-30 origin-top-left [transition:transform_0.06s_linear]'
-const TAG = 'absolute whitespace-nowrap rounded-[7px] px-[7px] py-1 text-[11px] leading-none font-medium'
+const TAG = 'absolute whitespace-nowrap rounded-[7px] px-[7px] py-px font-label text-meta'
 
 function PersonCursor({ name, color, x, y }: { name: string; color: string; x: number; y: number }) {
   return (

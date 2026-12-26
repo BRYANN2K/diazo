@@ -237,11 +237,11 @@ export function MotionTimeline({
         >
           <SkipBackIcon className="size-3.5" />
         </IconButton>
-        <span className="min-w-[68px] flex-none font-mono text-copy font-medium tabular-nums">
+        <span className="min-w-[68px] flex-none text-copy font-medium tabular-nums">
           {timecode(time, comp?.fps ?? NEW_COMPOSITION.fps)}
         </span>
         {comp && (
-          <span className="font-mono text-caption text-ink-3 @max-[820px]:hidden">
+          <span className="text-caption text-ink-3 @max-[820px]:hidden">
             {t('motion.length', {
               duration: comp.duration,
               fps: comp.fps,
@@ -385,14 +385,14 @@ function Lanes({
       onPointerCancel={() => (scrubbing.current = false)}
     >
       <div className="grid h-6 border-b border-line-soft" style={{ gridTemplateColumns: `${LABEL_W}px 1fr` }}>
-        <span className={cn(head, 'font-mono text-micro text-ink-3')}>{timecode(time, comp.fps)}</span>
+        <span className={cn(head, 'text-micro text-ink-3')}>{timecode(time, comp.fps)}</span>
         <div className="relative min-w-0">
           {seconds
             .filter((s) => s % step === 0)
             .map((s) => (
               <i
                 key={s}
-                className="absolute inset-y-0 border-l border-line pt-1 pl-1 font-mono text-micro not-italic text-ink-3"
+                className="absolute inset-y-0 border-l border-line pt-1 pl-1 text-micro not-italic text-ink-3"
                 style={{ left: pct(s) }}
               >
                 {s}s
@@ -443,7 +443,7 @@ function Lanes({
             return (
               <span
                 key={k}
-                className="absolute inset-y-1 flex items-center overflow-hidden rounded-tag bg-surface px-1.5 font-mono text-micro whitespace-nowrap text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]"
+                className="absolute inset-y-1 flex items-center overflow-hidden rounded-tag bg-surface px-1.5 text-micro whitespace-nowrap text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]"
                 style={{ left: pct(k), width: `calc(${pct(next - k)} - 2px)` }}
               >
                 {i + 1}

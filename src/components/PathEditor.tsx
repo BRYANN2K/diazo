@@ -470,7 +470,7 @@ export function PathEditor({
               <button
                 type="button"
                 disabled={saving}
-                className="font-semibold text-ink disabled:opacity-40"
+                className="font-medium text-ink disabled:opacity-40"
                 onClick={() => toggleCurve(current.flat)}
               >
                 {current.point.handleIn || current.point.handleOut ? t('stage.makeCorner') : t('stage.makeCurve')}
@@ -485,7 +485,7 @@ export function PathEditor({
               </button>
             </>
           )}
-          <button type="button" className="font-semibold text-ink" onClick={onClose}>
+          <button type="button" className="font-medium text-ink" onClick={onClose}>
             {t('stage.done')}
           </button>
         </div>,

@@ -5,6 +5,9 @@ import { extendTailwindMerge } from 'tailwind-merge'
    shapes (src/styles.css @theme), or it files `text-body` under colours and
    drops the real colour class that sits beside it. */
 const TEXT_SCALE = ['micro', 'caption', 'meta', 'label', 'body', 'copy', 'lead', 'heading', 'title', 'display']
+/* The faces (src/styles.css @theme). `font-medium` is a weight, so a face
+   replaces a face and leaves the weight beside it. */
+const FACES = ['ui', 'display', 'hero', 'heading', 'label', 'title']
 const RADIUS_SHAPES = [
   'tag',
   'row',
@@ -28,6 +31,7 @@ const MATERIALS = ['glass', 'glass-strong', 'glass-panel', 'action-fill']
 const twMerge = extendTailwindMerge<'material'>({
   extend: {
     classGroups: {
+      'font-family': [{ font: FACES }],
       'font-size': [{ text: TEXT_SCALE }],
       rounded: [{ rounded: RADIUS_SHAPES }],
       material: MATERIALS,

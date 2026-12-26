@@ -24,7 +24,7 @@ function MenuHint({ className, ...props }: React.ComponentProps<'span'>) {
   return (
     <span
       data-slot="menu-hint"
-      className={cn('ml-auto pl-3 font-mono text-micro whitespace-nowrap text-ink-2', className)}
+      className={cn('ml-auto pl-3 text-micro whitespace-nowrap text-ink-2', className)}
       {...props}
     />
   )

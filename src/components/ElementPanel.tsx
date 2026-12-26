@@ -619,7 +619,7 @@ function TokenMenu({
                     <input
                       aria-label={t('inspector.tokenNewName')}
                       autoFocus
-                      className="w-full min-w-0 bg-transparent font-mono text-caption text-ink outline-none"
+                      className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body"
                       value={name}
                       disabled={busy}
                       onChange={(e) => setName(e.target.value)}
@@ -635,7 +635,7 @@ function TokenMenu({
                     )}
                     <input
                       aria-label={t('inspector.tokenValue')}
-                      className="w-full min-w-0 bg-transparent font-mono text-caption text-ink outline-none"
+                      className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body"
                       value={value}
                       disabled={busy}
                       onChange={(e) => setValue(e.target.value)}
@@ -677,10 +677,8 @@ function TokenMenu({
                 }}
               >
                 <TokenSwatch token={token} tokens={tokens} size={12} theme={theme} />
-                <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink">
-                  {tokenLabel(token.name)}
-                </span>
-                <span className="max-w-[40%] flex-none truncate font-mono text-micro text-ink-faint">
+                <span className="min-w-0 flex-1 truncate text-caption text-ink">{tokenLabel(token.name)}</span>
+                <span className="max-w-[40%] flex-none truncate text-micro text-ink-faint">
                   {effectiveValue(token, theme)}
                 </span>
               </button>

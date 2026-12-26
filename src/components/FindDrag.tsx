@@ -168,7 +168,7 @@ export function useFindDrag() {
       {ghost &&
         createPortal(
           <div
-            className="pointer-events-none fixed z-50 rounded-tag bg-surface px-1.5 py-0.5 font-mono text-caption text-ink shadow-pop"
+            className="pointer-events-none fixed z-50 rounded-tag bg-surface px-1.5 py-0.5 text-caption text-ink shadow-pop"
             style={{ left: ghost.x + 12, top: ghost.y + 12 }}
           >
             {ghost.label}

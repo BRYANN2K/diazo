@@ -164,7 +164,7 @@ function badgeBottom(frame: Frame): number {
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
 const EDITOR_CHIP =
-  'inline-flex items-center gap-1 rounded-full px-[7px] py-0.5 text-[10px] font-bold text-white animate-[chip-in_0.25s_ease] @max-[180px]/title:px-[4px] @max-[180px]/title:py-[3px]'
+  'inline-flex items-center gap-1 rounded-full px-[7px] font-label text-meta text-white animate-[chip-in_0.25s_ease] @max-[180px]/title:px-[4px] @max-[180px]/title:py-[3px]'
 /* a frame narrower on screen than a chip's words keeps only its icon, so
    neighbouring frames' chips never run into each other */
 const EDITOR_CHIP_TEXT = '@max-[180px]/title:hidden'
@@ -185,7 +185,7 @@ export function HiddenFrameView({ frame, stack }: { frame: Frame; stack?: number
     >
       <div
         className={cn(
-          'absolute -top-[26px] left-0 flex origin-bottom-left items-center gap-1.5 whitespace-nowrap text-[12px] font-semibold text-ink-faint',
+          'absolute -top-[26px] left-0 flex origin-bottom-left items-center gap-1.5 whitespace-nowrap text-meta font-medium text-ink-faint',
           COUNTER_SCALE,
         )}
       >
@@ -2045,7 +2045,7 @@ export const FrameView = memo(function FrameView({
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 font-mono text-caption text-on-overlay tabular-nums"
+                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-overlay-tag px-2.5 py-1 text-caption text-on-overlay tabular-nums"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2354,7 +2354,7 @@ export const FrameView = memo(function FrameView({
                 not over a live frame, whose placeholder is not artwork */}
             {mounted && !isLive && !isCanvasElement(frame.html) && <PixelGrid layoutZoom={layoutZoom} />}
             {!frame.html && !frame.htmlDeferred && (
-              <div className="absolute inset-0 grid place-items-center text-[13px] text-ink-faint">
+              <div className="absolute inset-0 grid place-items-center text-body text-ink-faint">
                 empty frame — add HTML
               </div>
             )}
@@ -2434,7 +2434,7 @@ export const FrameView = memo(function FrameView({
                   >
                     <span
                       className={cn(
-                        'absolute top-0 left-0 whitespace-nowrap bg-overlay-tag px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-on-overlay',
+                        'absolute top-0 left-0 whitespace-nowrap bg-overlay-tag px-1.5 font-label text-meta text-on-overlay',
                         hover.rect.y < 18
                           ? 'origin-top-left rounded-[0_0_4px_0] [transform:translateY(0)_scale(min(calc(1/var(--zoom,1)),2.4))]'
                           : 'origin-bottom-left rounded-[4px_4px_4px_0] [transform:translateY(-100%)_scale(min(calc(1/var(--zoom,1)),2.4))]',
@@ -2621,7 +2621,7 @@ export const FrameView = memo(function FrameView({
                             </div>
                           )}
                           <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-[12px] px-[7px] py-[5px]">
-                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px font-mono text-caption font-medium text-ink-2">
+                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
                               {anchor.tag}
                             </span>
                             <Button

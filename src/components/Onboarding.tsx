@@ -12,7 +12,7 @@ import { useT } from '../lib/i18n'
 
 const obHint = 'text-body text-ink-2'
 /* the copy-this-command affordance inside a step */
-const obCopy = 'self-start rounded-tag bg-well px-[9px] py-1 font-mono text-caption font-normal text-ink shadow-none'
+const obCopy = 'self-start rounded-tag bg-well px-[9px] py-1 font-label text-caption font-normal text-ink shadow-none'
 
 /**
  * Getting-started checklist, whose whole point is getting an agent of their
@@ -150,7 +150,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
               className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2 rounded-full px-3.5 text-body font-medium text-ink"
             >
               <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
-              <span className="font-mono text-micro text-ink-3">{done}/2</span>
+              <span className="text-micro text-ink-3">{done}/2</span>
             </Button>
           </SheetTrigger>
           <SheetContent side="bottom" className="max-h-[min(78svh,620px)] gap-0 overflow-y-auto p-0">

@@ -449,7 +449,7 @@ export function PagesFoot({ inSheet = false }: { inSheet?: boolean }) {
   const label = (
     <>
       {/* on the fill of an open foot the third ink is too pale to read */}
-      <span className="flex-none font-mono text-micro text-ink-3 group-hover/foot:text-ink-2 group-data-[state=open]/foot:text-ink-2">
+      <span className="flex-none text-micro text-ink-3 group-hover/foot:text-ink-2 group-data-[state=open]/foot:text-ink-2">
         {t('panels.pagesTitle')}
       </span>
       <span className="ml-auto min-w-0 truncate text-body">{current?.name}</span>

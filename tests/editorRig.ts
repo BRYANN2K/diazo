@@ -1,4 +1,5 @@
-import type { Page } from 'puppeteer-core'
+import type { Page, Viewport } from 'puppeteer-core'
+import { LOCALE_STORAGE_KEY, type Locale } from '../src/lib/i18n/locale.ts'
 import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
 import { Client, freePort, startServer, type Server } from './harness.ts'
 import { RUN_ENV } from './runRig.ts'
@@ -93,6 +94,19 @@ export class EditorPerson {
       const name = document.querySelector('[data-top-island="left"]')?.textContent
       return !!name && !name.includes('…')
     })
+    return page
+  }
+
+  /** Any address of the app, in the language this browser would have picked. */
+  async visit(path: string, viewport: Viewport, locale: Locale): Promise<Page> {
+    const page = await this.page()
+    await page.setViewport(viewport)
+    await page.evaluateOnNewDocument(
+      (key, picked) => localStorage.setItem(key, picked),
+      LOCALE_STORAGE_KEY,
+      locale as string,
+    )
+    await page.goto(`${this.origin}${path}`)
     return page
   }
 

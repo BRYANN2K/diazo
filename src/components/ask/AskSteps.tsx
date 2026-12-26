@@ -70,16 +70,14 @@ function Step({ row }: { row: StepRow }) {
           variant="bare"
           size="inline"
           title={t('panels.activityGoTo', { name: frame })}
-          className="ml-auto block max-w-[45%] min-w-0 shrink truncate font-mono font-normal text-ink-3 hover:text-ink"
+          className="ml-auto block max-w-[45%] min-w-0 shrink truncate font-normal text-ink-3 hover:text-ink"
           onClick={() => goToFrame(row.frameId)}
         >
           {frame}
         </Button>
       )}
       {!live && row.took !== undefined && row.took >= 1000 && (
-        <span className="ml-auto flex-none font-mono text-caption text-ink-3 tabular-nums">
-          {formatDuration(row.took)}
-        </span>
+        <span className="ml-auto flex-none text-caption text-ink-3 tabular-nums">{formatDuration(row.took)}</span>
       )}
     </li>
   )

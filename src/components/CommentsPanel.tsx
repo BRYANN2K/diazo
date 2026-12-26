@@ -23,7 +23,7 @@ import { Disclosure } from './ui/collapsible'
 import { reportLimit } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 
-const emptyNote = 'px-4 py-6 text-center text-label leading-[1.45] text-ink-faint'
+const emptyNote = 'px-4 py-6 text-center text-label text-ink-faint'
 
 /** Every comment thread on the current page — pinned to a frame or to the
  *  canvas itself — open ones first. Clicking a thread flies to its pin and
@@ -171,7 +171,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                 goToThread()
               }
             }}
-            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label leading-[18px] hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
+            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
               <Avatar aria-hidden name={root.from} color={authorColor(root)} size={18} className="shadow-none" />
@@ -281,7 +281,7 @@ function MarkTitle({ root }: { root: ElementComment }) {
   return (
     <>
       <span
-        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-on-review"
+        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-medium text-on-review"
         style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
       >
         {n}

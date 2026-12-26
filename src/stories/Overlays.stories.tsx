@@ -229,17 +229,17 @@ function MainMenuDemo() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" width="md">
         <DropdownMenuItem>
-          Actions…<MenuHint className="font-mono">⌘K</MenuHint>
+          Actions…<MenuHint>⌘K</MenuHint>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>View</DropdownMenuSubTrigger>
           <DropdownMenuSubContent width="lg">
             <DropdownMenuCheckboxItem checked={rulers} onCheckedChange={setRulers}>
-              Rulers<MenuHint className="font-mono">⇧R</MenuHint>
+              Rulers<MenuHint>⇧R</MenuHint>
             </DropdownMenuCheckboxItem>
             <DropdownMenuItem>
-              Zoom to fit<MenuHint className="font-mono">⇧1</MenuHint>
+              Zoom to fit<MenuHint>⇧1</MenuHint>
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -247,10 +247,10 @@ function MainMenuDemo() {
           <DropdownMenuSubTrigger>Arrange</DropdownMenuSubTrigger>
           <DropdownMenuSubContent width="lg">
             <DropdownMenuItem>
-              Align left<MenuHint className="font-mono">⌥A</MenuHint>
+              Align left<MenuHint>⌥A</MenuHint>
             </DropdownMenuItem>
             <DropdownMenuItem disabled>
-              Distribute horizontal spacing<MenuHint className="font-mono">⌃⌥H</MenuHint>
+              Distribute horizontal spacing<MenuHint>⌃⌥H</MenuHint>
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

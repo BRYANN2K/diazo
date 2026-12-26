@@ -23,8 +23,10 @@ export const faceTint = (color: string) => `color-mix(in oklab, ${color} 45%, wh
 
 /* the initials' size follows the disc: 9px on the 24px presence face */
 function labelClass(size: number) {
+  /* eslint-disable no-restricted-syntax -- the letters of a face have their own sizes (interface.md, Type) */
   if (size <= 20) return 'text-[8px]'
   if (size <= 26) return 'text-[9px]'
+  /* eslint-enable no-restricted-syntax */
   if (size <= 30) return 'text-micro'
   if (size < 34) return 'text-caption'
   return 'text-body'
@@ -79,7 +81,7 @@ function Avatar({
     <span
       data-slot="avatar"
       className={cn(
-        'relative z-[1] grid flex-none place-items-center overflow-hidden rounded-full bg-surface font-semibold tracking-normal text-ink',
+        'relative z-[1] grid flex-none place-items-center overflow-hidden rounded-full bg-surface font-medium tracking-normal text-ink',
         labelClass(size),
         'shadow-[0_0_0_2px_var(--surface)]',
         working && 'z-[2]',

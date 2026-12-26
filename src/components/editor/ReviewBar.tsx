@@ -82,7 +82,7 @@ export function ReviewBar({ className }: { className?: string }) {
           {MARK_INTENTS.map((intent, i) => {
             const checked = color === COLOR_OF_INTENT[intent]
             return (
-              <Tooltip key={intent} label={<span className="font-mono">{i + 1}</span>} side="top">
+              <Tooltip key={intent} label={<span>{i + 1}</span>} side="top">
                 <Pressable
                   role="radio"
                   aria-checked={checked}
@@ -97,7 +97,7 @@ export function ReviewBar({ className }: { className?: string }) {
                 >
                   <span aria-hidden className={cn('size-2 rounded-pill', INTENT_DOT[intent])} />
                   {t(INTENT_LABEL[intent])}
-                  <span className="font-mono text-caption">{count(intent)}</span>
+                  <span className="text-caption">{count(intent)}</span>
                 </Pressable>
               </Tooltip>
             )
@@ -123,11 +123,11 @@ export function ReviewBar({ className }: { className?: string }) {
           variant="action"
           data-send-review=""
           disabled={!draft || !canSend || marks.length === 0 || state === 'sending'}
-          className="press h-9 flex-none gap-2 px-3.5 font-semibold"
+          className="press h-9 flex-none gap-2 px-3.5 font-medium"
           onClick={send}
         >
           {state === 'sending' ? t('ink.sending') : t('ink.sendReview')}
-          <span className="font-mono text-meta">{marks.length}</span>
+          <span className="text-meta">{marks.length}</span>
         </Button>
         <Tooltip label={<span className="flex items-center gap-2">{t('editor.reviewClose')}</span>} side="top">
           <span className="inline-flex">

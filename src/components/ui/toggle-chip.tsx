@@ -18,7 +18,7 @@ const toggleChipVariants = cva(
         idle: 'cursor-default border-transparent bg-fill text-ink-2 opacity-75',
       },
       size: {
-        md: 'px-3 py-2 text-body/4',
+        md: 'px-3 py-1.75 text-body',
         sm: 'px-2.5 py-1 text-label',
       },
     },

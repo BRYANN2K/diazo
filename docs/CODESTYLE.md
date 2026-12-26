@@ -19,8 +19,8 @@
   `server/env.ts` and, in `src/pages/**`, `src/components/**` and `src/integrations/**`, raw
   `<button>` / `<input>` / `<select>` / `<textarea>`, `role="button"` / `role="link"` on a plain
   element, arbitrary `text-[…]` / `rounded-[…]`, Tailwind's stock `text-xs`…`text-9xl` and
-  `rounded` / `rounded-sm`…`rounded-3xl`, `leading-[…]` / `tracking-[…]`, `font-bold` /
-  `font-extrabold` / `font-black` / `font-[…]`, and hex colours in `bg-[#…]` / `text-[#…]` /
+  `rounded` / `rounded-sm`…`rounded-3xl`, `leading-[…]` / `tracking-[…]`, weights past
+  `font-medium`, `font-mono`, `font-[…]`, and hex colours in `bg-[#…]` / `text-[#…]` /
   `border-[#…]` (compose `src/components/ui`, the named scale and the colour tokens instead;
   `src/components/ui/**` and the `LEGACY_CHROME` list of unmigrated editor files are exempt), and
   `no-undef` for the plain JavaScript in `scripts/`, `ios/scripts/` and `public/` that no type
@@ -31,7 +31,9 @@
   (`← → ↗ ⇒ ➜`…, and `->`) in JSX text, attributes and expressions and in every string of
   `src/lib/i18n/**`. `tests/arrowLint.test.ts` pins both. In the same way it
   refuses a `backdrop-` class or a `backdropFilter` style in all of `src`: a surface is opaque
-  (`tests/blurLint.test.ts`).
+  (`tests/blurLint.test.ts`). The type rules hold all of `src` as well, primitives and editor chrome
+  included: no `text-[13px]`, no stock size but `text-base` (a field on a phone), no weight past
+  `font-medium`, no `font-mono` (`tests/componentLayerLint.test.ts`).
 - `react/set-state-in-effect` and `react/exhaustive-deps` are at `error` for `src/`. Reset state
   from a changed prop during render (the `seen`/`setSeen` pattern), not in an effect; a genuine
   external-system sync may carry a scoped `eslint-disable-next-line` with a reason (oxlint honours

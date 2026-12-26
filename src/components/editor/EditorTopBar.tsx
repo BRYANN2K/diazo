@@ -181,7 +181,7 @@ export function EditorTopBar({
           </span>
         </Tooltip>
         {!guest && (
-          <Button variant="primary" className="press px-3.5" onClick={onShare}>
+          <Button variant="primary" data-share="" className="press px-3.5" onClick={onShare}>
             {t('canvas.share')}
           </Button>
         )}

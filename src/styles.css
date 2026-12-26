@@ -25,15 +25,15 @@
     U+2325-2326, U+232B, U+238B, U+23CE, U+2423;
 }
 
-/* Diazo type, Abyss (2026-12): Geist for the chrome and the headings, Geist
-   Mono for meta, shortcuts and the jellyfish's ASCII. Self-hosted variable
-   woff2 (latin + latin-ext, instanced to the weights the UI uses), so no page
-   ever asks Google Fonts for the UI's own faces (ADR 0012). Licences: OFL,
-   beside the files in src/assets/fonts. */
+/* Diazo's type (docs/design/interface.md, Type): Geist for everything one reads
+   or clicks, Share Tech Mono for a tag and for code, Chivo Mono for the title of
+   a page. Geist Mono stays for the ASCII of the jellyfish alone, and leaves with
+   it. All self-hosted woff2, so no page ever asks another site for the UI's own
+   faces (ADR 0012). Licences: OFL, beside the files in src/assets/fonts. */
 @font-face {
   font-family: 'Geist';
   src: url('./assets/fonts/geist-latin.woff2') format('woff2');
-  font-weight: 400 600;
+  font-weight: 400 500;
   font-style: normal;
   font-display: swap;
   unicode-range:
@@ -43,7 +43,7 @@
 @font-face {
   font-family: 'Geist';
   src: url('./assets/fonts/geist-latin-ext.woff2') format('woff2');
-  font-weight: 400 600;
+  font-weight: 400 500;
   font-style: normal;
   font-display: swap;
   unicode-range:
@@ -64,6 +64,41 @@
   font-family: 'Geist Mono';
   src: url('./assets/fonts/geist-mono-latin-ext.woff2') format('woff2');
   font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Whole, never a subset: "Share" is a reserved name of its licence, so a cut file
+   could not be called Share Tech Mono. It is Latin-1 and little more, so it has no
+   unicode-range: a letter it lacks (the ř of Dvořák) falls to Geist, next in the
+   stack. Made from google/fonts ofl/sharetechmono with fontTools:
+   `TTFont(ttf)`, `flavor = 'woff2'`, `save()`. */
+@font-face {
+  font-family: 'Share Tech Mono';
+  src: url('./assets/fonts/share-tech-mono.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+/* From google/fonts ofl/chivomono: `fonttools varLib.instancer wght=500`, then
+   `pyftsubset --unicodes=<this unicode-range> --layout-features='*'
+   --flavor=woff2`. */
+@font-face {
+  font-family: 'Chivo Mono';
+  src: url('./assets/fonts/chivo-mono-latin.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Chivo Mono';
+  src: url('./assets/fonts/chivo-mono-latin-ext.woff2') format('woff2');
+  font-weight: 500;
   font-style: normal;
   font-display: swap;
   unicode-range:
@@ -103,6 +138,9 @@
   --color-you: var(--you);
   --color-others: var(--others);
   --color-on-mark: var(--on-mark);
+  /* what is black in both themes: a tag, the size under what is picked */
+  --color-tag: var(--tag);
+  --color-on-tag: var(--on-tag);
   /* what is drawn over the frames, its labels, and the dot of a status */
   --color-overlay: var(--overlay);
   --color-overlay-tag: var(--overlay-tag);
@@ -157,7 +195,10 @@
   --font-ui: var(--font-ui);
   --font-display: var(--font-display);
   --font-hero: var(--font-hero);
-  --font-mono: var(--font-mono);
+  --font-label: var(--font-label);
+  --font-title: var(--font-title);
+  /* `<code>` and `<pre>` without a class of their own */
+  --default-mono-font-family: var(--font-label);
   /* depth: ring and panel are a line alone (a picture, a card, a side panel);
      bar, pop (menus, notices) and modal (dialogs) float, so they add a shadow */
   --shadow-ring: var(--shadow-ring);
@@ -258,40 +299,38 @@
   --radius-hero: 26px; /* the composer on Home */
   --radius-frame: calc(3px / var(--zoom, 1)); /* a frame on the canvas, 3 screen pixels at every zoom */
   --radius-pill: var(--r-full);
-  /* The type scale, by role, on Abyss's sizes: 11 (captions), 12 (the
-     editor's meta), 13 (the chrome's voice), 15 (titles, ledes) and 36
-     (display). The role names
-     stay so screens keep their meaning; several now share a size. Line
-     heights and tracking ride along, so one class sets all three. */
-  --text-micro: 11px;
-  --text-micro--line-height: 1.4;
-  --text-caption: 11px;
-  --text-caption--line-height: 1.45;
-  /* the editor chrome's meta line (a run card's agent and time, a frame's
-     name over the canvas, the zoom): one step over the caption, Geist sans */
+  /* The type scale: four sizes (docs/design/interface.md, Type). 13 is for
+     everything, 12 for a second line, a time, a count or a group heading, 16
+     for the title of a dialog, 32 for the title of a page. The role names stay
+     so screens keep their meaning; several share a size. Line height and
+     tracking ride along, so one class sets all three. */
+  --text-micro: 12px;
+  --text-micro--line-height: 17px;
+  --text-caption: 12px;
+  --text-caption--line-height: 17px;
   --text-meta: 12px;
-  --text-meta--line-height: 1.4;
+  --text-meta--line-height: 17px;
   --text-label: 13px;
-  --text-label--line-height: 1.4;
+  --text-label--line-height: 18px;
   --text-label--letter-spacing: -0.005em;
   --text-body: 13px;
-  --text-body--line-height: 1.45;
+  --text-body--line-height: 18px;
   --text-body--letter-spacing: -0.005em;
   --text-copy: 13px;
-  --text-copy--line-height: 1.55;
+  --text-copy--line-height: 18px;
   --text-copy--letter-spacing: -0.005em;
-  --text-lead: 15px;
-  --text-lead--line-height: 1.5;
+  --text-lead: 16px;
+  --text-lead--line-height: 24px;
   --text-lead--letter-spacing: -0.012em;
-  --text-heading: 15px;
-  --text-heading--line-height: 1.35;
+  --text-heading: 16px;
+  --text-heading--line-height: 24px;
   --text-heading--letter-spacing: -0.012em;
-  --text-title: 36px;
-  --text-title--line-height: 1.08;
-  --text-title--letter-spacing: -0.035em;
-  --text-display: 36px;
-  --text-display--line-height: 1.08;
-  --text-display--letter-spacing: -0.035em;
+  --text-title: 32px;
+  --text-title--line-height: 36px;
+  --text-title--letter-spacing: -0.03em;
+  --text-display: 32px;
+  --text-display--line-height: 36px;
+  --text-display--letter-spacing: -0.03em;
 }
 
 :root {
@@ -362,19 +401,25 @@
   --keep-wash: rgba(0, 133, 74, 0.1);
   --idea-wash: rgba(43, 91, 255, 0.1);
   --on-overlay: #ffffff;
+  /* black in both themes, under white words: a tag, the size of what is picked */
+  --tag: #0b0b0c;
+  --on-tag: #ffffff;
   /* the agent's face while it works: deep water */
   --life-deep: #0c1a1d;
   --life-wash: rgba(16, 203, 255, 0.12);
   /* a person's initials: dark on the pastel of their colour (DIA-90) */
   --on-face: #0b0b0c;
-  /* Type: Geist for everything the chrome says and its headings, Geist
-     Mono for meta, shortcuts and the ASCII. 'Doop Keys' draws the key
-     symbols after each face. */
+  /* The three faces. 'Doop Keys' draws the key symbols after each one. */
   --font-ui: 'Geist', 'Doop Keys', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Geist', 'Doop Keys', ui-sans-serif, system-ui, sans-serif;
   /* the home greeting: the display face, nothing else */
   --font-hero: var(--font-display);
-  --font-mono: 'Geist Mono', 'Doop Keys', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* a tag (words on yellow, cyan, pink or black) and code, with secret keys;
+     Geist draws the letters it does not have */
+  --font-label: 'Share Tech Mono', 'Doop Keys', 'Geist', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* the title of a page of the house and the front door (lots 5 and 6), in
+     capitals at -0.03em */
+  --font-title: 'Chivo Mono', 'Doop Keys', 'Geist', ui-sans-serif, system-ui, sans-serif;
   /* The Abyss scales, theme-independent. Radius 6 / 10 / 16 / 22 / 999;
      space 4 / 8 / 12 / 16 / 24 / 32 / 48 (Tailwind's p-1 … p-12 are the same
      steps, so prefer those classes; these are for CSS and inline styles). */
@@ -610,15 +655,22 @@
     overscroll-behavior: none;
   }
   body {
-    @apply bg-background font-sans text-foreground;
+    @apply bg-background font-sans text-body text-foreground;
     overflow: hidden;
-    letter-spacing: -0.005em;
+    /* figures have one width where they line up or change in place */
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
   html {
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
+  }
+  /* nothing is bolder than 500 */
+  b,
+  strong,
+  th,
+  optgroup {
+    font-weight: 500;
   }
   ::selection {
     background: color-mix(in srgb, var(--brand) 18%, transparent);
@@ -1134,7 +1186,7 @@ body[data-panel-resizing] * {
     transform: translateY(0);
   }
   to {
-    transform: translateY(-1em);
+    transform: translateY(-1lh);
   }
 }
 @keyframes agent-pulse {

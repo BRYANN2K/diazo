@@ -561,7 +561,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
         </Button>
         {providers && (
           <>
-            <div className="my-1 flex items-center gap-3 font-mono text-micro text-ink-3">
+            <div className="my-1 flex items-center gap-3 text-micro text-ink-3">
               <span className="h-px flex-1 bg-line-soft" />
               {t('auth.or')}
               <span className="h-px flex-1 bg-line-soft" />

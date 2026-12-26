@@ -26,7 +26,7 @@ export const PIN_SCALE = '[transform:translate(-50%,-50%)_scale(calc(1/var(--zoo
 
 /** A pin is its author's face with one square corner, on the point it is about */
 export const PIN_FACE =
-  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] text-micro leading-none font-semibold text-on-face shadow-bar'
+  'grid size-[26px] place-items-center rounded-[13px_13px_13px_3px] text-micro font-medium text-on-face shadow-bar'
 
 /** A thread's pin: its author's initials on their pastel, and the newest agent
  *  request in the thread (a cyan ring while an agent is on it, ! when it failed). The
@@ -140,7 +140,7 @@ export function CommentPin({
             'pointer-events-auto absolute z-[4] cursor-pointer animate-[pin-pop_450ms_var(--spring-pop)_both]',
             PIN_SCALE,
             dragged && 'opacity-0',
-            agentItem?.failedAt && 'text-body font-bold text-on-ink',
+            agentItem?.failedAt && 'text-body font-medium text-on-ink',
             working &&
               "after:absolute after:-inset-1 after:rounded-[17px_17px_17px_5px] after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
           )}
@@ -201,7 +201,7 @@ export function CommentComposer({
         <Textarea
           ref={taRef}
           variant="bare"
-          className="min-h-[58px] md:text-[13px]"
+          className="min-h-[58px] md:text-body"
           value={text}
           placeholder={placeholder ?? t('stage.commentOnElement')}
           onChange={(e) => {
@@ -226,7 +226,7 @@ export function CommentComposer({
               key={role.id}
               variant="ghost"
               size="pill"
-              className="px-2 text-[11px] text-ink-2 hover:text-ink"
+              className="px-2 text-meta text-ink-2 hover:text-ink"
               title={`${role.name} — ${role.blurb}`}
               onClick={() =>
                 setText((current) => (current ? current.replace(/\s*$/, ' ') : '') + `@${roleHandle(role)} `)
@@ -239,12 +239,18 @@ export function CommentComposer({
       )}
       <div className="flex items-center justify-end gap-2">
         {mentioned && (
-          <span className="mr-auto inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
+          <span className="mr-auto inline-flex items-center gap-1 text-meta font-medium text-ink">
             <RoleMark role={mentioned} size={13} />
             {t('stage.willPickUp', { name: mentioned.name })}
           </span>
         )}
-        <Button variant="solid" size="pill" className="px-3.5 py-[5px] text-xs" disabled={!text.trim()} onClick={send}>
+        <Button
+          variant="solid"
+          size="pill"
+          className="px-3.5 py-[5px] text-meta"
+          disabled={!text.trim()}
+          onClick={send}
+        >
           {t('stage.post')}
         </Button>
       </div>
@@ -332,11 +338,11 @@ export function CommentThread({
           const status = agentStatus(c, t)
           return (
             <div key={c.id} className={cn(i > 0 && 'mt-2 border-t border-line-soft pt-2')}>
-              <div className="flex items-center justify-between gap-2 text-[12px]">
+              <div className="flex items-center justify-between gap-2 text-meta">
                 <b className="truncate font-medium text-ink">{c.from}</b>
                 <span className="flex min-w-0 items-center gap-1">
                   {status && (
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-ink">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink">
                       {status}
                     </span>
                   )}
@@ -353,17 +359,17 @@ export function CommentThread({
                   )}
                 </span>
               </div>
-              <div className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-[1.45] text-ink">
+              <div className="mt-1 whitespace-pre-wrap break-words text-body text-ink">
                 <MentionText text={c.text} />
               </div>
               {c.failedAt ? (
-                <div className="mt-1 flex items-center gap-2 text-[11px] leading-[1.4] text-danger">
+                <div className="mt-1 flex items-center gap-2 text-meta text-danger">
                   <span>{c.failureReason ?? t('stage.agentDidNotFinish')}</span>
                   {canEdit && (
                     <Button
                       variant="danger-solid"
                       size="pill"
-                      className="shrink-0 px-[9px] py-[3px] text-[11px]"
+                      className="shrink-0 px-[9px] py-[3px] text-meta"
                       onClick={() => onRetry(c.id)}
                     >
                       <ReloadIcon size={12} />
@@ -419,7 +425,7 @@ function ThreadReply({
         <Textarea
           ref={fieldRef}
           variant="bare"
-          className="min-h-[38px] md:text-[13px]"
+          className="min-h-[38px] md:text-body"
           value={reply}
           placeholder={placeholder}
           onChange={(e) => {
@@ -435,7 +441,7 @@ function ThreadReply({
         />
         {mentions.list}
       </div>
-      {failed && <div className="mt-1 text-[11px] leading-[1.4] text-danger">{t('stage.replyFailed')}</div>}
+      {failed && <div className="mt-1 text-meta text-danger">{t('stage.replyFailed')}</div>}
       <div className="mt-1.5 flex items-center gap-1.5">
         <Button variant="ghost" size="pill" className="px-2.5 text-ink-2 hover:text-ink" onClick={onResolve}>
           <CheckIcon size={12} />
@@ -443,7 +449,7 @@ function ThreadReply({
         </Button>
         {mentioned && (
           <span
-            className="ml-auto inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-ink"
+            className="ml-auto inline-flex min-w-0 items-center gap-1 truncate text-meta font-medium text-ink"
             title={t('stage.willPickUp', { name: mentioned.name })}
           >
             <RoleMark role={mentioned} size={13} />
@@ -453,7 +459,7 @@ function ThreadReply({
         <Button
           variant="solid"
           size="pill"
-          className={cn('px-3 py-[4px] text-xs', !mentioned && 'ml-auto')}
+          className={cn('px-3 py-[4px] text-meta', !mentioned && 'ml-auto')}
           disabled={!reply.trim() || sending}
           onClick={() => onSend(mentions.picked(reply))}
         >

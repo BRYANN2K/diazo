@@ -113,7 +113,7 @@ export function ExportModal({
               <span className="block truncate text-copy font-medium text-ink">
                 {frame.name || t('panels.exportUntitled')}
               </span>
-              <span className="block font-mono text-caption text-ink-faint">
+              <span className="block text-caption text-ink-faint">
                 {Math.round(frame.width)} × {Math.round(frame.height)}
               </span>
             </span>

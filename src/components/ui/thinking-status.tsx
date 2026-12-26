@@ -52,10 +52,10 @@ function ThinkingStatus({
       {done ? (
         <span className="truncate text-ink-3">{done}</span>
       ) : (
-        <span className="block h-5 min-w-0 overflow-hidden">
+        <span className="block h-4.5 min-w-0 overflow-hidden">
           <span
             key={label}
-            className="block truncate font-medium leading-5 text-ink animate-[status-in_var(--dur-base)_var(--ease-out)_both]"
+            className="block truncate font-medium text-ink animate-[status-in_var(--dur-base)_var(--ease-out)_both]"
           >
             {label}
           </span>

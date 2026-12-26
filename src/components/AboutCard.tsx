@@ -33,7 +33,7 @@ export function AboutCardView({ info, status }: { info: BuildInfo; status?: Upda
         <CardDescription>{t('updates.aboutDescription')}</CardDescription>
       </CardHeader>
       <CardRow label={t('updates.versionRow')}>
-        <span className="font-mono text-body text-ink">{info.version}</span>
+        <span className="text-body text-ink">{info.version}</span>
       </CardRow>
       <CardRow label={t('updates.commitRow')}>
         {info.sha ? (
@@ -41,7 +41,7 @@ export function AboutCardView({ info, status }: { info: BuildInfo; status?: Upda
             href={`${SOURCE_REPO_URL}/commit/${info.sha}`}
             target="_blank"
             rel="noreferrer"
-            className="font-mono text-body text-ink underline decoration-edge underline-offset-4 hover:decoration-current"
+            className="text-body text-ink underline decoration-edge underline-offset-4 hover:decoration-current"
           >
             {shortSha(info.sha)}
           </a>

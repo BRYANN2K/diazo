@@ -86,7 +86,7 @@ export function ZoomControls({
             /* the figure alone on the ground's own colour: the pill cannot be seen
                over the canvas and keeps the figure readable where a frame passes
                under it; the bar's surface comes with the pointer */
-            className="h-7 min-h-0 w-auto rounded-pill bg-ground px-2.5 font-mono text-caption text-ink-3 tabular-nums hover:glass hover:text-ink focus-visible:glass sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:glass data-[state=open]:text-ink"
+            className="h-7 min-h-0 w-auto rounded-pill bg-ground px-2.5 text-caption text-ink-3 tabular-nums hover:glass hover:text-ink focus-visible:glass sm:h-7 sm:w-auto sm:px-2.5 data-[state=open]:glass data-[state=open]:text-ink"
           >
             <span ref={labelRef}>100%</span>
           </ToolbarButton>
@@ -94,7 +94,6 @@ export function ZoomControls({
         <DropdownMenuContent side="top" align="end" width="md">
           <div className="p-1.5">
             <Input
-              variant="mono"
               inputSize="sm"
               aria-label={t('canvas.zoomLevel')}
               value={draft}

@@ -47,7 +47,7 @@ function Swatches({ list }: { list: Swatch[] }) {
         <div key={c.token} className="flex items-center gap-3 rounded-card bg-surface p-2.5 shadow-ring">
           <span className={cn('size-9 flex-none rounded-control shadow-ring', c.cls)} />
           <span className="min-w-0">
-            <span className="block font-mono text-micro text-ink">{c.token}</span>
+            <span className="block text-micro text-ink">{c.token}</span>
             <span className="block text-caption text-ink-3">{c.role}</span>
           </span>
         </div>
@@ -97,104 +97,106 @@ const FACES = [
     token: '--font-ui / --font-display',
     cls: 'font-sans',
     family: 'Geist',
-    weights: '400 · 500 · 600',
-    role: 'Everything the chrome says, and its headings: labels, rows, buttons, titles, the display line.',
+    weights: '400 · 500',
+    role: 'Everything one reads or clicks: also the name of a frame, a size, a time, an ID, a commit, the key of a command in a menu.',
     sample: 'Make the hero calmer and keep one call to action.',
   },
   {
-    token: '--font-mono',
-    cls: 'font-mono',
-    family: 'Geist Mono',
-    weights: '400 · 500',
-    role: 'Meta only: step counts, timings, ids, sizes, key caps, code, and the jellyfish’s ASCII. Never a tagline in a pill.',
-    sample: 'step 3 of 5 · 0:42 · ⌘K · 1440 × 900',
+    token: '--font-label',
+    cls: 'font-label',
+    family: 'Share Tech Mono',
+    weights: '400',
+    role: 'A tag, which is a name, a few words or a distance on yellow, cyan, pink or black. And code, with secret keys. A letter it does not have, like the ř, is drawn in Geist.',
+    sample: 'Antonín Dvořák · dpk_7Q2m · claude update',
+  },
+  {
+    token: '--font-title',
+    cls: 'font-title font-medium uppercase tracking-[-0.03em]',
+    family: 'Chivo Mono',
+    weights: '500',
+    role: 'The title of a page of the house, and the front door, in capitals. The pages take it in lots 5 and 6.',
+    sample: 'Agent keys',
   },
 ] as const
 
-/** The two faces, self-hosted from src/assets/fonts (OFL). */
+/** The three faces, self-hosted from src/assets/fonts (OFL). */
 export const Typefaces: Story = {
   render: () => (
     <div className="flex max-w-[760px] flex-col gap-5">
       {FACES.map((f) => (
         <div key={f.token} className="flex flex-col gap-2 border-b border-line-soft pb-5">
-          <span className={cn(f.cls, 'text-lead text-ink')}>{f.sample}</span>
+          <span className={cn(f.cls, 'text-title text-ink')}>{f.sample}</span>
           <span className={cn(f.cls, 'text-body text-ink-2')}>
-            The quick brown fox jumps over the lazy dog · 0123456789
+            The quick brown fox jumps over the lazy dog · 0123456789 · ⌘⌥⇧
           </span>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-caption text-ink-3">
-            <span className="font-mono">{f.token}</span>
+            <span>{f.token}</span>
             <span className="text-ink-2">{f.family}</span>
             <span>{f.weights}</span>
           </div>
           <p className="max-w-[60ch] text-caption text-ink-3">{f.role}</p>
         </div>
       ))}
-      <p className="text-caption text-ink-3">Numbers are tabular everywhere.</p>
+      <div className="flex flex-wrap gap-3 font-label text-caption">
+        <span className="bg-you px-1.25 text-on-mark">Landing Hero</span>
+        <span className="bg-life px-1.25 text-on-mark">Diazo, 3 of 5</span>
+        <span className="bg-others px-1.25 text-on-mark">Inès</span>
+        <span className="bg-on-mark px-1.25 text-white">24</span>
+      </div>
+      <p className="text-caption text-ink-3">Figures have one width everywhere.</p>
     </div>
   ),
 }
 
 const SIZES = [
   {
-    px: '36',
-    name: 'Display',
-    spec: '36 / 500 / -3.5%',
-    cls: 'text-display font-medium',
+    name: 'Page title',
+    spec: '32 / 36',
+    cls: 'text-title font-medium',
     sample: 'Three-step signup',
-    steps: 'text-display, text-title',
+    steps: 'text-title, text-display',
   },
   {
-    px: '15',
-    name: 'Title',
-    spec: '15 / 500',
+    name: 'Dialog title',
+    spec: '16 / 24',
     cls: 'text-heading font-medium',
-    sample: 'Landing — Hero',
+    sample: 'Share Marketing site',
     steps: 'text-heading, text-lead',
   },
   {
-    px: '13',
-    name: 'Body',
-    spec: '13 / 400',
+    name: 'Everything',
+    spec: '13 / 18',
     cls: 'text-body',
     sample: 'Make the hero calmer and keep one call to action.',
     steps: 'text-body, text-label, text-copy',
   },
   {
-    px: '12',
-    name: 'Editor meta',
-    spec: '12 / 400',
+    name: 'Second line',
+    spec: '12 / 17',
     cls: 'text-meta',
     sample: 'Claude Code · step 3 of 5 · 0:42',
-    steps: 'text-meta',
-  },
-  {
-    px: '11',
-    name: 'Meta · mono',
-    spec: '11 / 400',
-    cls: 'font-mono text-micro',
-    sample: 'step 3 of 5 · 0:42 · ⌘K',
-    steps: 'text-caption, text-micro',
+    steps: 'text-meta, text-caption, text-micro',
   },
 ] as const
 
-/** Five sizes. The role steps the screens use resolve onto them. */
+/** Four sizes, in the two themes. The role steps the screens use resolve onto them. */
 export const TypeScale: Story = {
   name: 'Type scale',
   render: () => (
     <div className="flex max-w-[860px] flex-col">
       {SIZES.map((s) => (
         <div key={s.name} className="flex items-baseline gap-6 border-b border-line-soft py-4">
-          <span className="w-[140px] flex-none font-mono text-micro text-ink-3">
+          <span className="w-[140px] flex-none text-micro text-ink-3">
             {s.name}
             <br />
             {s.spec}
           </span>
           <span className={cn(s.cls, 'min-w-0 flex-1 truncate text-ink')}>{s.sample}</span>
-          <span className="hidden w-[200px] flex-none font-mono text-micro text-ink-3 sm:block">{s.steps}</span>
+          <span className="hidden w-[200px] flex-none text-micro text-ink-3 sm:block">{s.steps}</span>
         </div>
       ))}
       <p className="pt-4 text-caption text-ink-3">
-        Weights: 400 for text, 500 for labels, buttons, titles and the display line, 600 for badges and the Talk button.
+        500 is for a button, a tab, a name and a title. 400 is for the rest. Nothing is bolder.
       </p>
     </div>
   ),
@@ -233,10 +235,10 @@ export const ShapeAndDepth: Story = {
         {RADII.map(([token, px, cls, role]) => (
           <div key={token} className="flex w-[140px] flex-col items-center gap-2 text-center">
             <span className={cn('size-16 bg-surface shadow-ring', cls)} />
-            <span className="font-mono text-micro text-ink">
+            <span className="text-micro text-ink">
               {token} · {px}
             </span>
-            <span className="font-mono text-micro text-ink-2">{cls}</span>
+            <span className="text-micro text-ink-2">{cls}</span>
             <span className="text-caption text-ink-3">{role}</span>
           </div>
         ))}
@@ -245,7 +247,7 @@ export const ShapeAndDepth: Story = {
         {SPACE.map((px) => (
           <div key={px} className="flex flex-col items-center gap-2">
             <span className="rounded-tag bg-life-wash" style={{ width: px, height: px }} />
-            <span className="font-mono text-micro text-ink-3">{px}</span>
+            <span className="text-micro text-ink-3">{px}</span>
           </div>
         ))}
       </div>
@@ -253,7 +255,7 @@ export const ShapeAndDepth: Story = {
         {SHADOWS.map(([cls, role]) => (
           <div key={cls} className="flex flex-col items-center gap-2">
             <span className={cn('h-16 w-28 rounded-card bg-surface', cls)} />
-            <span className="font-mono text-micro text-ink">{cls}</span>
+            <span className="text-micro text-ink">{cls}</span>
             <span className="text-caption text-ink-3">{role}</span>
           </div>
         ))}
@@ -271,12 +273,12 @@ export const Glass: Story = {
       <div className="absolute top-10 left-10 flex w-[300px] flex-col gap-2 rounded-card p-5 glass">
         <p className="text-heading font-medium text-ink">glass</p>
         <p className="text-body text-ink-2">The bar, the top islands, the cards above the bar.</p>
-        <p className="font-mono text-micro text-ink-3">opaque · 1px line · 0 4 14 at 6%</p>
+        <p className="text-micro text-ink-3">opaque · 1px line · 0 4 14 at 6%</p>
       </div>
       <div className="absolute right-10 bottom-10 flex w-[300px] flex-col gap-2 rounded-sheet p-5 glass-strong">
         <p className="text-heading font-medium text-ink">glass-strong</p>
         <p className="text-body text-ink-2">Menus and tips, and dialogs with shadow-modal.</p>
-        <p className="font-mono text-micro text-ink-3">opaque · 1px line · 0 12 32 at 12%</p>
+        <p className="text-micro text-ink-3">opaque · 1px line · 0 12 32 at 12%</p>
       </div>
     </div>
   ),
@@ -307,8 +309,8 @@ export const Motion: Story = {
       <div className="flex flex-col gap-2">
         {DURATIONS.map(([token, ms, role]) => (
           <div key={token} className="flex items-baseline gap-4 border-b border-line-soft pb-2">
-            <span className="w-[140px] flex-none font-mono text-micro text-ink">{token}</span>
-            <span className="w-[60px] flex-none font-mono text-micro text-ink-2">{ms}</span>
+            <span className="w-[140px] flex-none text-micro text-ink">{token}</span>
+            <span className="w-[60px] flex-none text-micro text-ink-2">{ms}</span>
             <span className="text-caption text-ink-3">{role}</span>
           </div>
         ))}
@@ -316,7 +318,7 @@ export const Motion: Story = {
       <div className="flex flex-col gap-2">
         {CURVES.map(([curve, role]) => (
           <div key={curve} className="group flex items-center gap-4 rounded-row px-2 py-1.5 hover:bg-fill-2">
-            <span className="w-[140px] flex-none font-mono text-micro text-ink">{curve}</span>
+            <span className="w-[140px] flex-none text-micro text-ink">{curve}</span>
             <span className="relative h-2 flex-1 rounded-pill bg-fill">
               <span
                 className={cn(

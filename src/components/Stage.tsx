@@ -1265,7 +1265,7 @@ export function Stage({
         {isDrawingTool(tool) && !uiHidden && (
           <div
             data-drawing-hint
-            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-pill px-4 py-2 text-center text-[13px] text-ink-2"
+            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-pill px-4 py-2 text-center text-body text-ink-2"
             style={{ top: 'calc(var(--chrome-top, 56px) + 8px)' }}
           >
             <span>

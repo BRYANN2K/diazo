@@ -181,7 +181,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
                 y={link.box.y + link.box.height / 2}
                 dominantBaseline="middle"
                 fill="currentColor"
-                fontSize={11 / zoom}
+                fontSize={12 / zoom}
                 stroke="var(--surface)"
                 strokeWidth={3 / zoom}
                 paintOrder="stroke"
@@ -194,7 +194,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
       </svg>
       {start && (
         <div
-          className="pointer-events-none absolute z-[7] flex origin-bottom-left items-center gap-1 rounded-tag bg-overlay-tag px-1.5 py-0.5 text-caption font-medium text-on-overlay"
+          className="pointer-events-none absolute z-[7] flex origin-bottom-left items-center gap-1 rounded-tag bg-overlay-tag px-1.5 py-0.5 font-label text-caption text-on-overlay"
           style={{ left: start.x, top: start.y, transform: `translateY(-100%) translateY(-6px) scale(${1 / zoom})` }}
           data-flow-start={start.id}
         >

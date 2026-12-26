@@ -1,7 +1,7 @@
 # Abyss: Diazo's design rules
 
 The design system of Diazo since December 2026, for people and agents who build its UI. Read it before you touch a screen, a token or a component.
-Status: being replaced since 2026-12-24 by [interface.md](interface.md), lot by lot. A screen that is rebuilt follows that page; the others follow this one until their turn. Rule 4 (no arrows), [Icons](#icons) and [Motion](#motion) hold for both. Glass, blur, gradients, glows and the dots behind a canvas left every screen with DIA-85: [Glass](#glass) says what its utilities draw now. The colours and the dark default left every screen with DIA-86: rules 6 and 7 and [Colour](#colour) are history, and [interface.md, Colour](interface.md#colour) has the values.
+Status: being replaced since 2026-12-24 by [interface.md](interface.md), lot by lot. A screen that is rebuilt follows that page; the others follow this one until their turn. Rule 4 (no arrows), [Icons](#icons) and [Motion](#motion) hold for both. Glass, blur, gradients, glows and the dots behind a canvas left every screen with DIA-85: [Glass](#glass) says what its utilities draw now. The colours and the dark default left every screen with DIA-86: rules 6 and 7 and [Colour](#colour) are history, and [interface.md, Colour](interface.md#colour) has the values. The faces, the sizes and the weights left with DIA-87: [Type](#type) is history too, and [interface.md, Type](interface.md#type) has the scale.
 Last updated 2026-12-22 (DIA-25: the fills, glass, icons and details of the mockups; lot A: tokens, type, glass, jellyfish; lot C: the editor bar; lot D1: dialogs, the no-arrow lint rule; lot C2: the compact editor chrome; lot D3: no arrow strokes in any glyph).
 
 Abyss makes Diazo calm, light and canvas-first. The canvas is deep water. The chrome shows up when you need it. The agent is the only thing that moves on its own: a bioluminescent ASCII jellyfish.
@@ -57,6 +57,8 @@ The names from before Abyss (`paper-deep`, `sub`, `well`, `ink-soft`, `ink-faint
 Put white text only on an `--action` fill. On `--signal` (`#4C82FF`) in dark, white text reaches 3.5:1, which fails.
 
 ## Type
+
+Superseded by [interface.md, Type](interface.md#type) since DIA-87. This is the type Abyss had.
 
 - **Geist** (400, 500, 600) carries all of the chrome and its headings.
 - **Geist Mono** (400, 500) is for ids, sizes, key caps, code and the jellyfish's ASCII, and for the 11px meta written on the canvas: the zoom, counts, a run card's meta line.

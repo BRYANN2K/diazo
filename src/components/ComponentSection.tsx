@@ -193,8 +193,7 @@ function MainControls({ frame, context }: { frame: Frame; context: Extract<Compo
       />
       {def.props.length > 0 && (
         <p className="text-caption text-ink-soft">
-          {t('components.propsLabel')}{' '}
-          <span className="font-mono text-ink">{def.props.map((prop) => prop.name).join(', ')}</span>
+          {t('components.propsLabel')} <span className="text-ink">{def.props.map((prop) => prop.name).join(', ')}</span>
         </p>
       )}
       {!isRoot && (

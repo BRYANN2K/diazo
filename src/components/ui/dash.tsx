@@ -128,7 +128,7 @@ const dashNavItemVariants = cva(
       },
     },
     compoundVariants: [
-      { density: 'default', interactive: true, className: 'hover:bg-fill data-[active]:font-semibold' },
+      { density: 'default', interactive: true, className: 'hover:bg-fill data-[active]:font-medium' },
       { density: 'rail', interactive: true, className: 'hover:bg-paper-deep' },
     ],
     defaultVariants: { density: 'default', interactive: true },
@@ -137,7 +137,7 @@ const dashNavItemVariants = cva(
 
 type DashNavItemOwnProps = {
   icon?: React.ReactNode
-  /** a number at the right edge, in mono */
+  /** a number at the right edge */
   count?: React.ReactNode
   /** anything else at the right edge (a status dot, a timestamp), drawn as given */
   trailing?: React.ReactNode
@@ -158,9 +158,7 @@ function navItemBody({ icon, count, trailing, children }: DashNavItemOwnProps & 
       {icon}
       <span className="min-w-0 truncate [[data-rail=narrow]_&]:sr-only">{children}</span>
       {count !== undefined && count !== null ? (
-        <span className="ml-auto flex-none font-mono text-caption text-ink-faint [[data-rail=narrow]_&]:hidden">
-          {count}
-        </span>
+        <span className="ml-auto flex-none text-caption text-ink-faint [[data-rail=narrow]_&]:hidden">{count}</span>
       ) : null}
       {trailing !== undefined && trailing !== null ? (
         <span className="ml-auto flex flex-none items-center [[data-rail=narrow]_&]:hidden">{trailing}</span>
@@ -213,7 +211,7 @@ function DashMain({ className, ...props }: React.ComponentProps<'section'>) {
 /** The phone's stand-in for the rail: the toggle that opens it as a drawer
  *  and the wordmark home link. Renders nothing on desktop, and nothing on a
  *  page without an AppRail (those draw their own sidebar or breadcrumb). */
-function DashBrand() {
+function DashBrand({ mark = false }: { mark?: boolean }) {
   const mounted = useRailDrawer((s) => s.mounted)
   const setOpen = useRailDrawer((s) => s.setOpen)
   const t = useT()
@@ -232,7 +230,7 @@ function DashBrand() {
           navigate('/')
         }}
       >
-        <Wordmark size="sm" className="text-ink" />
+        {mark ? <Logo className="size-[22px] text-ink" /> : <Wordmark size="sm" className="text-ink" />}
       </a>
     </span>
   )
@@ -255,13 +253,16 @@ const dashHeaderVariants = cva(
 
 /** Sticky top bar. It wraps to two rows on a phone, where pages put their
  *  breadcrumb on one line and their actions on the next. The brand row
- *  (DashBrand) leads it on a phone whenever the AppRail is mounted. */
+ *  (DashBrand) leads it on a phone whenever the AppRail is mounted;
+ *  `brand="mark"` draws it without its word, for a header that keeps to one
+ *  row and needs the room for words of its own. */
 function DashHeader({
   variant,
+  brand = 'wordmark',
   className,
   children,
   ...props
-}: React.ComponentProps<'header'> & VariantProps<typeof dashHeaderVariants>) {
+}: React.ComponentProps<'header'> & VariantProps<typeof dashHeaderVariants> & { brand?: 'wordmark' | 'mark' }) {
   return (
     <header
       data-slot="dash-header"
@@ -269,7 +270,7 @@ function DashHeader({
       className={cn(dashHeaderVariants({ variant }), className)}
       {...props}
     >
-      <DashBrand />
+      <DashBrand mark={brand === 'mark'} />
       {children}
     </header>
   )
@@ -293,13 +294,7 @@ function DashTitle({ className, ...props }: React.ComponentProps<'h1'>) {
 }
 
 function DashSubtitle({ className, ...props }: React.ComponentProps<'p'>) {
-  return (
-    <p
-      data-slot="dash-subtitle"
-      className={cn('mt-[7px] text-body leading-[1.45] text-ink-soft md:leading-normal', className)}
-      {...props}
-    />
-  )
+  return <p data-slot="dash-subtitle" className={cn('mt-[7px] text-body text-ink-soft', className)} {...props} />
 }
 
 export {

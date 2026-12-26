@@ -379,14 +379,14 @@ function FeedbackPages({
                   {f.kind === 'issue' ? t('admin.feedbackIssue') : t('admin.feedbackIdea')}
                 </Badge>
                 <Badge tone="outline">{f.category.replaceAll('_', ' ')}</Badge>
-                {f.tool && <span className="font-mono text-caption text-ink-3">{f.tool}</span>}
+                {f.tool && <span className="text-caption text-ink-3">{f.tool}</span>}
               </div>
               <p className="mt-1.5 whitespace-pre-wrap text-copy text-ink">{f.message}</p>
               <MetaLine className="mt-1.5">
                 <span>{f.agentName ?? t('admin.unnamedAgent')}</span>
                 <span>{f.source === 'resident' ? 'Diazo Agent' : (f.client ?? 'MCP')}</span>
                 {f.user && <span>{f.user.email}</span>}
-                {f.canvasId && <span className="font-mono">{f.canvasId}</span>}
+                {f.canvasId && <span>{f.canvasId}</span>}
                 <span>{timeAgo(f.at)}</span>
               </MetaLine>
             </div>

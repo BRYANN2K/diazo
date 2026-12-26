@@ -145,7 +145,7 @@ function DropdownMenuCaption({ className, ...props }: React.ComponentProps<typeo
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-caption"
-      className={cn('truncate px-2.5 pt-2 pb-0.75 text-caption font-semibold text-ink-2', className)}
+      className={cn('truncate px-2.5 pt-2 pb-0.75 text-caption font-medium text-ink-2', className)}
       {...props}
     />
   )

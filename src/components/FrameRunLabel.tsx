@@ -60,9 +60,10 @@ export function RunLabel({ note }: { note: FrameNote }) {
       data-frame-note={note.kind}
       title={note.kind === 'drafting' ? t('stage.isDesigning', { name: note.agent }) : words}
       className={cn(
-        'flex max-w-[26ch] shrink-0 font-mono text-caption',
+        'flex max-w-[26ch] shrink-0 text-caption',
         note.kind === 'drafting' ? 'text-ink' : 'text-ink-3',
-        note.kind === 'waiting' && 'bg-you px-1 text-on-mark @max-[88px]/title:bg-transparent @max-[88px]/title:px-0',
+        note.kind === 'waiting' &&
+          'bg-you px-1 font-label text-on-mark @max-[88px]/title:bg-transparent @max-[88px]/title:px-0',
       )}
     >
       <span className="sr-only">{words}</span>

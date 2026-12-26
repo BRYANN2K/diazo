@@ -96,7 +96,7 @@ export const Brands: Story = {
         {BRANDS.map((brand) => (
           <span key={brand} className="flex flex-col items-center gap-1.5">
             <BrandMark brand={brand} size={24} />
-            <span className="font-mono text-micro text-ink-faint">{brand}</span>
+            <span className="text-micro text-ink-faint">{brand}</span>
           </span>
         ))}
       </div>
@@ -118,7 +118,7 @@ export const AppIcons: Story = {
       {APP_ICON_BRANDS.map((brand) => (
         <span key={brand} className="flex flex-col items-center gap-1.5">
           <AppIcon brand={brand} />
-          <span className="font-mono text-micro text-ink-faint">{brand}</span>
+          <span className="text-micro text-ink-faint">{brand}</span>
         </span>
       ))}
     </div>

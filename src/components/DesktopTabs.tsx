@@ -68,7 +68,7 @@ export function DesktopTabs({ path }: { path: string }) {
                   aria-selected={on}
                   tabIndex={0}
                   className={cn(
-                    'group relative -mb-px flex h-[36px] min-w-[110px] max-w-[210px] flex-1 basis-[210px] cursor-default items-center gap-1 rounded-t-[9px] border border-b-0 border-transparent pb-[2px] pl-3 pr-1.5 text-[12.5px] text-ink-soft',
+                    'group relative -mb-px flex h-[36px] min-w-[110px] max-w-[210px] flex-1 basis-[210px] cursor-default items-center gap-1 rounded-t-[9px] border border-b-0 border-transparent pb-[2px] pl-3 pr-1.5 text-body text-ink-soft',
                     on ? 'border-line bg-surface text-ink' : 'transition-colors hover:bg-ink/[0.04]',
                   )}
                   onClick={() => navigate(`/c/${tab.id}`)}
@@ -97,7 +97,7 @@ export function DesktopTabs({ path }: { path: string }) {
         })}
       </div>
       <button
-        className="mb-[4px] grid size-[30px] flex-none place-items-center rounded-lg border-0 bg-transparent text-[16px] leading-none text-ink-soft transition-colors hover:bg-ink/[0.06] hover:text-ink"
+        className="mb-[4px] grid size-[30px] flex-none place-items-center rounded-lg border-0 bg-transparent text-heading text-ink-soft transition-colors hover:bg-ink/[0.06] hover:text-ink"
         onClick={newCanvas}
         title={t('canvas.newCanvas')}
       >

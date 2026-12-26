@@ -1045,7 +1045,7 @@ function AgentNode({
             variant="bare"
             inputSize="auto"
             placeholder={t('automations.untitledTask')}
-            className="w-full text-body font-medium text-ink md:text-body"
+            className="w-full font-medium text-ink"
             onChange={(e) => onChange({ title: e.target.value })}
           />
         </div>

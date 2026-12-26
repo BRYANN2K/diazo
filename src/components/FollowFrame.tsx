@@ -30,7 +30,7 @@ export function FollowFrame() {
     >
       <div
         className={cn(
-          'pointer-events-auto absolute left-1/2 top-[calc(var(--chrome-top,0px)+7px)] flex -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-2 pl-3.5 text-[12.5px] font-medium shadow-pop',
+          'pointer-events-auto absolute left-1/2 top-[calc(var(--chrome-top,0px)+7px)] flex -translate-x-1/2 items-center gap-2 rounded-full py-1.5 pr-2 pl-3.5 font-label text-body shadow-pop',
           agent ? 'text-on-mark' : 'text-white',
         )}
         style={{ background: presenceColor(leader) }}
@@ -43,7 +43,7 @@ export function FollowFrame() {
             </>
           )}
           {leader.name}
-          {waiting && <span className="font-normal opacity-80"> · {t('canvas.followIdle')}</span>}
+          {waiting && <span className="opacity-80"> · {t('canvas.followIdle')}</span>}
         </span>
         <button
           type="button"

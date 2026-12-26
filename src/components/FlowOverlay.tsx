@@ -127,7 +127,7 @@ export function FlowOverlay() {
             <text
               x={c.mx}
               y={c.my}
-              className="fill-current text-[13px] font-semibold [paint-order:stroke] [stroke-width:4] stroke-surface"
+              className="fill-current text-body font-medium [paint-order:stroke] [stroke-width:4] stroke-surface"
               textAnchor="middle"
             >
               {c.count}×

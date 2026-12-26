@@ -81,7 +81,7 @@ function EventPicker({ value, onChange }: { value: WebhookEventType[]; onChange:
               aria-label={t(EVENT_LABELS[event])}
             />
             <span>
-              <code className="font-mono text-caption text-ink-soft">{event}</code>
+              <code className="font-label text-caption text-ink-soft">{event}</code>
               <span className="text-ink-faint"> · {t(EVENT_LABELS[event])}</span>
             </span>
           </label>
@@ -205,7 +205,7 @@ export function Webhooks() {
         <CardTitle>{t('webhooks.title')}</CardTitle>
         <CardDescription>
           {t('webhooks.descriptionBefore')}
-          <code className="font-mono text-label">X-Doop-Signature</code>
+          <code className="font-label text-label">X-Doop-Signature</code>
           {t('webhooks.descriptionAfter')}
         </CardDescription>
       </CardHeader>
@@ -283,7 +283,7 @@ export function Webhooks() {
             }
           >
             <div className="min-w-0 flex-1">
-              <div className="truncate font-mono text-body text-ink-soft" title={hook.url}>
+              <div className="truncate text-body text-ink-soft" title={hook.url}>
                 {hook.url}
               </div>
               <div className="mt-1 text-caption text-ink-faint">{hook.events.join(' · ')}</div>

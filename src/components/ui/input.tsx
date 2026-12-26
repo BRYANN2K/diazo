@@ -16,13 +16,11 @@ export const fieldVariants = cva(
           'rounded-control border border-edge bg-paper px-2.5 focus:border-ink focus:ring-1 focus:ring-ink md:text-body',
         /* the same field in a modal or form */
         well: 'rounded-control border border-edge bg-paper px-2.5 focus:border-ink focus:ring-1 focus:ring-ink md:text-body',
-        /* ids, keys, URLs, sizes: the mono field */
-        mono: 'rounded-control border border-edge bg-paper px-2.25 font-mono focus:border-ink focus:ring-1 focus:ring-ink md:text-label',
         /* lives inside another bordered shell (search rows, the prompt bar) */
         bare: 'border-0 bg-transparent p-0 focus:ring-0 md:text-copy',
         /* an editable heading: invisible until you hover or focus it */
         title:
-          'rounded-control border border-transparent bg-transparent px-2 font-display font-semibold hover:border-line focus:border-ink focus:bg-paper md:text-lead',
+          'rounded-control border border-transparent bg-transparent px-2 font-display font-medium hover:border-line focus:border-ink focus:bg-paper md:text-lead',
       },
       inputSize: {
         sm: 'h-[30px] py-1',

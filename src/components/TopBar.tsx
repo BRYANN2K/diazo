@@ -94,14 +94,14 @@ export function TopBarTitle({
   const shownPlaceholder = placeholder ?? t('canvas.untitled')
   const [draft, setDraft] = useState<string | null>(null)
   const pillCls =
-    'h-7 rounded-[6px] px-1.5 font-sans text-[12.5px] font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-[12.5px]'
+    'h-7 rounded-[6px] px-1.5 font-sans text-body font-medium hover:border-transparent hover:bg-paper-deep focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body'
   const editorCls =
     'h-8 rounded-control px-1.5 pb-[5px] font-sans text-body font-medium text-ink hover:border-transparent hover:bg-fill-2 focus:border-transparent focus:bg-fill focus:shadow-field-focus md:text-body sm:max-w-[280px]'
   const staticCls = editor
     ? 'px-1.5 text-body font-medium text-ink sm:max-w-[280px]'
     : pill
-      ? 'px-1.5 text-[12.5px] font-medium'
-      : 'px-2 py-[5px] font-display text-[15px] font-semibold'
+      ? 'px-1.5 text-body font-medium'
+      : 'px-2 py-[5px] font-display text-heading font-medium'
   if (loading) return <span className={cn(titleCls, staticCls)}>…</span>
   if (readOnly)
     return (
@@ -165,15 +165,15 @@ export function BarPill({ className, ...props }: React.ComponentProps<'div'>) {
 
 /** A quiet text-and-icon action inside a BarPill. */
 export const barPillBtn =
-  'h-[30px] gap-[7px] rounded-[8px] px-2.5 text-[12px] font-medium text-ink hover:bg-paper-deep hover:text-ink [&_svg]:text-ink-soft'
+  'h-[30px] gap-[7px] rounded-[8px] px-2.5 text-meta font-medium text-ink hover:bg-paper-deep hover:text-ink [&_svg]:text-ink-soft'
 /** An icon-only action inside a BarPill. */
 export const barPillIconBtn =
   'size-[30px] rounded-[8px] p-0 text-ink-soft hover:bg-paper-deep hover:text-ink disabled:opacity-40'
 
 /* the bar's button sizes, so every screen's actions line up */
-export const barGhostBtn = 'h-9 rounded-[10px] bg-fill-2 px-3.5 text-[12.5px] font-medium hover:bg-fill-3'
+export const barGhostBtn = 'h-9 rounded-[10px] bg-fill-2 px-3.5 text-body font-medium hover:bg-fill-3'
 export const barIconBtn = 'size-9 rounded-[10px] bg-fill-2 hover:bg-fill-3 disabled:opacity-40'
-export const barPrimaryBtn = 'h-9 rounded-[10px] px-3.5 text-[12.5px] font-medium'
+export const barPrimaryBtn = 'h-9 rounded-[10px] px-3.5 text-body font-medium'
 /** The primary action in the docked bar, where the pills are flat: the
  *  same 30px as the actions beside it. */
-export const barPrimaryCompactBtn = 'h-[30px] gap-[7px] rounded-[8px] px-2.5 text-[12px] font-medium'
+export const barPrimaryCompactBtn = 'h-[30px] gap-[7px] rounded-[8px] px-2.5 text-meta font-medium'

@@ -15,7 +15,7 @@ const dot = "before:size-1.5 before:flex-none before:rounded-full before:content
 const agentSquare =
   "before:size-2 before:flex-none before:border before:border-on-mark before:bg-life before:content-['']"
 const badgeVariants = cva(
-  'inline-flex items-center gap-1.25 whitespace-nowrap border border-transparent text-caption font-semibold tracking-normal',
+  'inline-flex items-center gap-1.25 whitespace-nowrap border border-transparent text-caption font-medium tracking-normal',
   {
     variants: {
       tone: {
@@ -28,15 +28,15 @@ const badgeVariants = cva(
         /* Connected, Passed */
         ok: cn('bg-fill-2 text-ink before:bg-ink', dot),
         /* a warning that waits for no answer: ink with its glyph, never yellow */
-        caution: "bg-fill-2 text-ink before:font-extrabold before:content-['!']",
+        caution: "bg-fill-2 text-ink before:font-medium before:content-['!']",
         /* Failed: always with its text */
-        danger: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
+        danger: "bg-danger-wash text-danger before:font-medium before:content-['!']",
         admin: 'bg-fill-2 text-ink',
-        banned: "bg-danger-wash text-danger before:font-extrabold before:content-['!']",
+        banned: "bg-danger-wash text-danger before:font-medium before:content-['!']",
         accent: 'bg-fill-2 text-ink',
         outline: 'bg-transparent text-ink-2 shadow-[inset_0_0_0_1px_var(--line)]',
         /* the one highlighted option in a set ("Popular") */
-        brand: 'bg-ink text-on-ink',
+        brand: 'bg-tag font-label font-normal text-on-tag',
         /* a confirmed state ("verified") */
         success: cn('bg-fill-2 text-ink before:bg-ink', dot),
       },

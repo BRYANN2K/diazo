@@ -191,7 +191,7 @@ export function AddToLibraryModal({
           <ul className="flex flex-col gap-1.5 text-copy wrap-anywhere text-ink-2" data-testid="add-report">
             {shown.frames.map((f) => (
               <li key={f.frameId}>
-                <span className="font-mono text-caption text-ink">
+                <span className="text-caption text-ink">
                   {f.item?.itemId ?? (f.ignored ? t('library.notAnItem') : t('library.noItem'))}
                 </span>
                 {f.variants.length > 0 && ` · ${t('library.countVariants', { count: f.variants.length })}`}

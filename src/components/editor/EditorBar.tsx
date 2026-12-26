@@ -230,7 +230,7 @@ function AskButtons({
             aria-label={listening ? t('editor.talkStop') : t('editor.talk')}
             className={cn(
               askPill,
-              'font-semibold',
+              'font-medium',
               listening && 'shadow-[0_0_0_1px_var(--glass),0_0_0_2px_var(--action)]',
             )}
             onClick={() => {
@@ -448,7 +448,7 @@ function MoreMenu({
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-[min(260px,calc(100vw-24px))]">
             <MoreCaption>{t('editor.canvasIdCaption')}</MoreCaption>
-            <p data-canvas-id="" className="m-0 truncate px-2.5 pb-1.5 font-mono text-caption text-ink-2 select-all">
+            <p data-canvas-id="" className="m-0 truncate px-2.5 pb-1.5 text-caption text-ink-2 select-all">
               {canvasId}
             </p>
             <MoreRow
