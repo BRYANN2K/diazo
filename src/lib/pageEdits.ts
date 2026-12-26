@@ -12,6 +12,7 @@ import {
   recordPages,
   recordUpdates,
   trackSave,
+  type PaintGesture,
 } from './history'
 
 export function savePages(canvas: Canvas, next: CanvasPageInfo[], selectId?: string) {
@@ -115,15 +116,23 @@ function shownBackground(canvasId: string, pageId: string): string | null {
 /* One page's colour writes in flight, run one after another so they land in
    the order they were made. `saved` is what the server last accepted, which
    a failed write puts back when no newer edit of the page is queued. */
-type BackgroundWrites = { tail: Promise<unknown>; latest: number; saved: string | null; shown: string | null }
+type BackgroundWrites = {
+  tail: Promise<unknown>
+  latest: number
+  saved: string | null
+  shown: string | null
+  gesture?: PaintGesture
+}
 const backgroundWrites = new Map<string, BackgroundWrites>()
 
 /** Paint a page's canvas (`#rrggbb`) or put the theme paper back (null):
  *  shown at once, saved through the API, one undo step per save that lands.
  *  A failed save puts back what the server holds, unless the page has been
  *  painted again since; a save finishing after the canvas was left (or
- *  revisited, under a fresh history) touches nothing. */
-export function setPageBackground(canvas: Canvas, pageId: string, color: string | null) {
+ *  revisited, under a fresh history) touches nothing. The shades of one
+ *  `gesture` (a drag in a picker) are one undo step, and one that waits for its
+ *  turn is dropped once a newer one is there. */
+export function setPageBackground(canvas: Canvas, pageId: string, color: string | null, gesture?: PaintGesture) {
   const state = useStore.getState()
   if (state.canvas?.id !== canvas.id) return Promise.resolve()
   const before = pageBackground(canvasPages(state.canvas).find((page) => page.id === pageId))
@@ -137,17 +146,23 @@ export function setPageBackground(canvas: Canvas, pageId: string, color: string 
      failed save go back to */
   if (before !== queue.shown) queue.saved = before
   queue.shown = color
+  queue.gesture = gesture
   const seq = ++queue.latest
   const epoch = historyEpoch()
   /* the canvas this save was made on is still open, under the same history */
   const current = () => useStore.getState().canvas?.id === canvas.id && historyEpoch() === epoch
   const task = queue.tail
-    .then(() => api.setPageBackground(canvas.id, pageId, color))
+    .then(async () => {
+      if (gesture && queue.latest !== seq && queue.gesture === gesture) return 'overtaken'
+      await api.setPageBackground(canvas.id, pageId, color)
+      return 'saved'
+    })
     .then(
-      () => {
+      (outcome) => {
+        if (outcome === 'overtaken') return
         const from = queue.saved
         queue.saved = color
-        if (current()) recordPageBackground(canvas.id, pageId, from, color)
+        if (current()) recordPageBackground(canvas.id, pageId, from, color, gesture)
       },
       (error: unknown) => {
         /* put back what the server holds, unless a newer edit of this page

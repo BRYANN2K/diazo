@@ -37,7 +37,11 @@
         /* the canvas's design tokens, as the room would send them */
         tokens: (tokens, modes) => useStore.getState().setTokensLocal(tokens, modes ?? []),
         remote: (frame) => useStore.getState().setCanvas({ ...useStore.getState().canvas, frames: [frame] }),
-        select: (selector) => useStore.getState().pickElement({ frameId: 'f', selector }),
+        /* an element is picked in a frame that is picked, as in the app */
+        select: (selector) => {
+          if (useStore.getState().selectedId !== 'f') useStore.getState().select('f')
+          useStore.getState().pickElement({ frameId: 'f', selector })
+        },
         geometry: (selector, edit) => editElementGeometry('f', selector, edit),
         selectFrame: () => useStore.getState().select('f'),
         deselectFrame: () => useStore.getState().select(null),
@@ -84,8 +88,7 @@
           ),
           selected &&
             React.createElement(RightColumn, {
-              view: { of: 'element', frame, selector: selected.selector },
-              place: { right: 12, top: 12, bottom: 12, width: 268 },
+              place: { right: 12, top: 12, bottom: 12, width: 320 },
               docked: false,
             }),
         )

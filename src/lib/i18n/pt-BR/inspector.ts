@@ -285,6 +285,9 @@ export const inspector: Catalog['inspector'] = {
   pickLabel: 'Escolher {label}',
   pickColour: 'Escolher cor',
   colorNone: 'nenhuma',
+  pageFrames: { one: 'Página, {count} frame', other: 'Página, {count} frames' },
+  pageNoFrames: 'Página, sem frames',
+  framesPicked: { one: '{count} frame selecionado', other: '{count} frames selecionados' },
   pageBackground: 'Fundo',
   pageBackgroundFailed: 'Não foi possível salvar o fundo da página',
 

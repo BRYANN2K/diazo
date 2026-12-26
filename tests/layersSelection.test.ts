@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Canvas, Frame } from '../shared/types'
 
 vi.mock('../src/lib/api', () => ({ api: {} }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 
 const { useStore } = await import('../src/lib/store')
+const { viewOfPicked } = await import('../src/lib/rightView')
 
 /* the element outlined in a frame is shared between the frame surface and
    the Layers rail — the store is what keeps the two views on one element */
@@ -78,27 +80,27 @@ describe('pickElement', () => {
   })
 })
 
-/* the settings of the page are asked for, and end with the next pick or with none */
-describe('showPageSettings', () => {
-  const shown = () => useStore.getState().pagePanelOpen
-  beforeEach(() => useStore.setState({ selectedId: 'a', selectedIds: ['a'], selectedElement: null }))
+/* what is picked says what the column at the right shows */
+describe('viewOfPicked', () => {
+  const frame = (id: string) => ({ id }) as Frame
+  const canvas = { frames: [frame('a'), frame('b')] } as Canvas
+  const picks = (state: Partial<Parameters<typeof viewOfPicked>[0]>) =>
+    viewOfPicked({ canvas, selectedId: null, selectedIds: [], selectedElement: null, ...state })
+  const element = { frameId: 'a', selector: '#hero' }
 
-  it('lets go of what is picked', () => {
-    useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
-    useStore.getState().showPageSettings()
-    expect(useStore.getState()).toMatchObject({ selectedIds: [], selectedElement: null, pagePanelOpen: true })
+  it('is the page when nothing is picked, or when the frame is gone', () => {
+    expect(picks({})).toEqual({ of: 'page' })
+    expect(picks({ selectedId: 'gone', selectedIds: ['gone'] })).toEqual({ of: 'page' })
   })
 
-  it.each([
-    ['nothing', () => useStore.getState().select(null)],
-    ['a frame', () => useStore.getState().select('b')],
-    ['one more frame', () => useStore.getState().toggleSelect('b')],
-    ['several frames', () => useStore.getState().selectMany(['a', 'b'])],
-  ])('ends when one picks %s, and does not come back', (_what, pick) => {
-    useStore.getState().showPageSettings()
-    pick()
-    expect(shown()).toBe(false)
-    useStore.getState().select(null)
-    expect(shown()).toBe(false)
+  it('is the frame, then its element', () => {
+    expect(picks({ selectedId: 'a', selectedIds: ['a'] })).toEqual({ of: 'frame', frameId: 'a' })
+    expect(picks({ selectedId: 'a', selectedIds: ['a'], selectedElement: element })).toEqual({
+      ...{ of: 'element', frameId: 'a', selector: '#hero' },
+    })
+  })
+
+  it('is how many when several frames are picked', () => {
+    expect(picks({ selectedId: 'b', selectedIds: ['a', 'b'] })).toEqual({ of: 'frames', count: 2 })
   })
 })

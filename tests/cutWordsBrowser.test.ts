@@ -16,6 +16,23 @@ const LOCALES: Locale[] = ['en', 'pt-BR']
 const WIDTHS = [1440, 1024, 375]
 const HEIGHTS: Record<number, number> = { 375: 812 }
 
+/** A window, and what this browser keeps about the layout. */
+interface View {
+  width: number
+  kept?: Record<string, string>
+}
+const VIEWS: View[] = WIDTHS.map((width) => ({ width }))
+/* the column at the right and its head give way in a small window: 317px, 294px,
+   then the least there is, 268px */
+const FLOATING = { 'doop:panel-layout': 'floating' }
+const NARROW: View[] = [
+  { width: 901 },
+  { width: 926, kept: FLOATING },
+  { width: 901, kept: { ...FLOATING, 'doop:rulers': '1' } },
+]
+/** The screens that show that column, or its head at its fullest. */
+const AT_THE_RIGHT = /settings of|prototype of|frame picked|frames picked|hint of|1600%/
+
 /* a folder to leave a picture of every screen in */
 const SHOTS = process.env.CUT_SHOTS
 
@@ -59,6 +76,8 @@ const TYPED = [
   EMAIL,
   CANVAS,
   PHONE_FRAME,
+  /* the same, as Layers shortens it for the name of an element */
+  `${FRAME}, …`,
   FRAME,
   QUESTION,
   ANSWER,
@@ -210,6 +229,24 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[data-right-column="page"]')
       return page
     },
+    async 'several frames picked'(visit) {
+      const page = await openCanvas(visit)
+      if (page.viewport()!.width <= 900) return page
+      await page.waitForSelector('[data-right-column="page"]')
+      const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+      await page.keyboard.down(mod)
+      await page.keyboard.press('a')
+      await page.keyboard.up(mod)
+      await page.waitForSelector('[data-right-column="frames"]')
+      return page
+    },
+    async 'the hint of a review, columns open'(visit) {
+      const page = await openCanvas(visit)
+      if (page.viewport()!.width <= 900) return page
+      await page.keyboard.press('m')
+      await page.waitForSelector('[data-review-hint]')
+      return page
+    },
     async 'Settings on General'(visit) {
       const page = await visit('/settings?pane=general')
       await page.waitForSelector('[data-slot="settings-card"]')
@@ -258,25 +295,26 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
         .map((el) => `"${el.value}" is cut in ${el.getAttribute('aria-label')}`),
     )
 
-  /** What is wrong with a screen at one width, each line with the width before it. */
-  async function problemsAt(width: number, screen: string, locale: Locale): Promise<string[]> {
+  /** What is wrong with a screen in one window, each line with its width before it. */
+  async function problemsAt({ width, kept }: View, screen: string, locale: Locale): Promise<string[]> {
     const viewport = { width, height: HEIGHTS[width] ?? 900 }
     const page = await SCREENS[screen]!(async (path) => {
-      const opened = await person.visit(path, viewport, locale)
+      const opened = await person.visit(path, viewport, locale, kept)
       opened.setDefaultTimeout(15_000)
       return opened
     })
     await settled(page)
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}.png` })
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}${kept ? ' floating' : ''}.png` })
     return [...(await cutWords(page, TYPED)), ...(await cutFigures(page))].map((problem) => `${width}px: ${problem}`)
   }
 
   const cases = LOCALES.flatMap((locale) => Object.keys(SCREENS).map((screen) => ({ screen, locale })))
   it.each(cases)('are whole on $screen, in $locale', async ({ screen, locale }) => {
     const problems: string[] = []
+    const views = AT_THE_RIGHT.test(screen) ? [...VIEWS, ...NARROW] : VIEWS
     if (NEEDS_FOCUS.includes(screen))
-      for (const width of WIDTHS) problems.push(...(await problemsAt(width, screen, locale)))
-    else problems.push(...(await Promise.all(WIDTHS.map((width) => problemsAt(width, screen, locale)))).flat())
+      for (const view of views) problems.push(...(await problemsAt(view, screen, locale)))
+    else problems.push(...(await Promise.all(views.map((view) => problemsAt(view, screen, locale)))).flat())
     expect(problems, problems.join('\n')).toEqual([])
   })
 })

@@ -199,33 +199,50 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   arrows, Home and End on a tab change the tab and stop there.
 - Assets has three parts (`TabsList variant="line"`): Components, Tokens and Libraries. Libraries comes last, once
   the answer says that there is one, so the two others never move. A guest is not asked for (`useHasLibraries`).
-- `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the column, the room left, the
-  bar's middle, the rulers' edges. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
+- `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the columns, the room left, the
+  bar's middle, the rulers' edges, the place of the notices. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
-- `RightHead` is the head at the top right, 268 by 48px: who is here, the zoom and its menu, the comments with
-  how many are open, Play, Share. It never moves. Docked it is in the corner, floating it has 12px of air. A guest
-  has the faces of the others, the zoom, and Play with its word.
-- With no settings under it, it has no background: each thing lies on the colour of the ground, and what is
+- `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
+  who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
+  as wide with the column folded, and for somebody who has no column. Docked it is in the corner, floating it has
+  12px of air. A guest has the faces of the others, the zoom, and Play with its word.
+- The button (`FoldButton`) has the glyph of the left column, turned round. It stays at the left end of the head,
+  and its name is what it will do: "Fold the right column", or "Open the right column". So it has no `aria-expanded`.
+  Somebody who cannot edit has neither the button nor the column.
+- With no column under it, it has no background: each thing lies on the colour of the ground, and what is
   empty between them is the canvas's. `HeadGround.tsx` says it for both heads.
 - The faces (`HeadFaces`) give way first: you, then the others, four places at most, then "+5" for the rest. One
   place of 24px never goes: your face when you are alone, else the number of people here. The number opens the list
-  of everybody. The zoom, the comments, Play and Share are never cut: the figure always keeps the room of "1600%",
-  over 99 comments is "99+", and with a long word in Share the air inside the buttons is 3px instead of 6.
-- `RightColumn` is the one column at the right: 268px, from the top to the bottom of the window, on paper, behind
+  of everybody. The rest is never cut: the figure always keeps the room of "1600%", and over 99 comments is "99+".
+- `shareFit` (`src/lib/headFaces.ts`) says how Share goes: its word, its word with 3px of air inside the buttons
+  instead of 6, or a glyph with its name under the pointer. The width of the head and the language decide, never the
+  zoom, the comments or who is here, so nothing slides when those change.
+- `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
   that head, with a 1px line at its left. Its first row starts right under the head. Floating, it has 12px of air
-  and corners of 12. It shows one thing at a time, `RightView`: the settings of the frame that is picked
-  (`Inspector`), those of the element (`ElementPanel`), or those of the page (`PagePanel`).
-- What is picked says what it shows, so it has no cross: Esc or a click on the empty canvas lets go, and closes it.
-  Several frames picked close it too. A click on the open page in Layers, or "Page settings" in "…", shows the
-  settings of the page, until something is picked. Somebody who cannot edit never has the column.
+  and corners of 12. It is open the first time and it stays there, also with nothing picked.
+- It shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
+  settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
+  several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
+  background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
+- A click on the open page in Layers lets go too. "Page settings" in "…" lets go and opens the column.
+- A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
+- Only the button and "Page settings" write the choice of this browser (`doop:right-column`). Floating, Ask takes the
+  place of the column while it is open: the button then closes Ask and shows the column.
+- The shades of one drag in the picker of the page's background are one undo step, and ⌘Z works with the focus still
+  on the swatch (`data-canvas-undo`).
 - Esc in one of its fields gives the old value back and lets go of nothing (`givesValueBack`, `src/lib/keys.ts`). Esc
   in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
   (`ColumnAnchor`). A typed name that is cut shows whole under the pointer.
-- The canvas keeps 320px between the two columns down to 901px. The left one gives way, down to 264px, and takes
-  its width back; the width somebody chose is never written over.
+- The canvas keeps 320px between the two columns down to 901px. The left one gives way first, down to 264px, then the
+  right one with its head, down to 268px, and both take their width back. The width somebody chose is never written
+  over. Both are worked out as if the two columns were open, so folding one never changes the other. Floating with
+  the rulers needs 920px: at 901px the canvas has 301px.
+- What floats at the right stays between the columns: Memory, the notices and the card of a new version
+  (`memory` and `notices` in `editorShell()`), and the timeline under the canvas. The cards of the agents at work stay
+  whole above the bar. With the column folded, the notices are 24px from the edge of the window.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
   Layers.
@@ -525,7 +542,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   failure. `RunMark` draws the mark and `runTone` gives the words their fill. A run opens in the list's place, not in a dialog over it, and its commands stay at the
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
-  action. Its time runs while an agent works, and any other age is told to the minute.
+  action. In a small window the title gives way, then the name of the agent, never the state or the action. Its time
+  runs while an agent works, and any other age is told to the minute.
 - `StatusShape` (`status-shape.tsx`) - where a frame stands, a 12px shape (`kind` ring, disc, half, tick or square,
   `color` a CSS colour). It says nothing to a screen reader: its caller gives the name of the status.
 - `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge (10px in all),

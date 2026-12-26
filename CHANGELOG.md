@@ -22,9 +22,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Who is here, the zoom, the comments, Play and Share are together at the top right, and never move. The faces
   that do not fit become a number, which opens the list of everybody: follow somebody there, or change your own
   name. The zoom has left the bottom right corner. The comments have a button with how many are open.
-- The settings of a frame, of an element and of the page are in one column at the right, under the head, from the
-  top to the bottom of the window. It has no cross: Esc, or a click on the empty canvas, puts it away. Click the
-  open page in Layers to see its settings; a double click still renames it.
+- The editor has one column at the right too, under the head, from the top to the bottom of the window. It shows the
+  settings of the frame or the element you picked, how many frames when you picked several, and the page when you
+  picked nothing: its name, how many frames it has and its background. It is open the first time. A button at the
+  top right folds it, and your browser remembers it. Click the open page in Layers to let go of what is picked; a
+  double click still renames it.
+- One undo takes back a new background of the page, also right after a drag in the colour picker.
+- A right click on the canvas no longer changes the settings beside it until its menu closes.
+- The cards of the agents at work stay whole, with their button, while the settings are open.
 - Esc in a field of the settings gives the old value back, and what you picked stays picked. Esc in a menu closes
   that menu alone.
 - What is on the page stays where it is when the column opens, closes or changes width, and when ⌘. hides the

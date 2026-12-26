@@ -687,15 +687,17 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `frameLodBrowser.test.ts`, `framePreviewPerformance.test.ts`.
 - Canvas panel layout (Settings → Appearance → Canvas panels, `src/lib/panelLayout.ts`, per
   browser under `doop:panel-layout`): `docked` (the default) lays the left column and the right one
-  (`RightColumn.tsx`: a frame's, an element's or the page's settings) flush on the window's edges (`Panel surface="docked"`), `floating` gives them 12px of
-  air. The stage fills the window in both, so the camera never changes when a column does. Phones
+  (`RightColumn.tsx`: the settings of a frame or an element, how many frames, or the open page) flush on the window's
+  edges (`Panel surface="docked"`), `floating` gives them 12px of air. The stage fills the window in both, so the camera never changes when a column does. Phones
   and ⌘. ignore the setting. `editorShell()` (`src/lib/editorShell.ts`) holds both geometries: the column,
   the insets, the bar's middle and room, the edges the rulers lie on.
   The left column (`src/components/editor/LeftColumn.tsx`) is open unless this browser closed it
   (`doop:left-column`, `open` or `closed`; `doop:layers-open` is not read any more). Its width is `layers` in
   `doop:canvas-panel-widths`, written by a drag alone; 252, which every browser used to save, counts as
-  no choice (`src/lib/panelWidths.ts`). Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`,
-  `leftColumnBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
+  no choice (`src/lib/panelWidths.ts`). The right column is open unless this browser folded it (`doop:right-column`,
+  `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows.
+  Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
+  `rightColumnBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
   (nullable double, migration `0043_frame_stack`; unset stacks by `createdAt`), and `canvas.frames` is kept in that order, back
   to front, on the server and in the client store, so "topmost under a point" walks it backwards.
@@ -713,11 +715,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Page background (`shared/pageBackground.ts`): a page may carry `background` (`#rrggbb`),
   kept across page-list saves the way `startFrameId` is and copied with the page and the
   canvas; `PUT /api/canvases/:id/pages/:pageId/background { color | null }` (edit role) and MCP
-  `set_page_background` set it, peers get the page list. `PagePanel.tsx` is the page's own
-  settings in the right column (`RightColumn.tsx`): a click on the open page in Layers or "Page settings"
-  in "…" lets go of what is picked and shows them (`showPageSettings`), until something is picked
-  or let go of; its Background `ColorField` edits the active page, one undo step
-  (`page-background` history entry).
+  `set_page_background` set it, peers get the page list. `PagePanel.tsx` is what the right
+  column shows with nothing picked: the name of the active page, how many frames it has, and its Background
+  `ColorField`. One gesture in the picker is one undo step (`page-background` history entry, `PaintGesture`), and a
+  shade still waiting to be saved is dropped once a newer one is there. A native ⌘Z with the focus on that swatch
+  goes to the canvas (`leavesUndoToCanvas`, `src/lib/keys.ts`).
   `src/lib/paper.ts` resolves the paper a page shows (its colour, else the theme) and its tone;
   `Stage` paints it with contrast dots and a standalone drawing takes its ink from that tone.
   Tests: `pageBackground.test.ts`, the background cases in `storePages.test.ts`, `pages.test.ts`

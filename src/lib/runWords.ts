@@ -184,15 +184,19 @@ export function whenWords(run: ListedRun, told: RunTold | undefined, now: number
 }
 
 /** A card's second line, above the bar: who is on it, then what matters of
- *  where it stands. "Diazo · step 3 of 5", "Codex · lost its session", "Claude
- *  Code" alone beside its Review. */
-export function cardWords(
+ *  where it stands (`cardState`). "Diazo · step 3 of 5", "Codex · lost its
+ *  session", "Claude Code" alone beside its Review. One left for an outside
+ *  agent names it in what it waits for. */
+export const cardAgent = (run: Run, t: Translate): string | undefined =>
+  run.state === 'queued' && run.route ? undefined : (runAgent(run) ?? t('runs.outsideAgent'))
+
+export function cardState(
   run: ListedRun,
   told: RunTold | undefined,
   { canEdit }: Reader,
   now: number,
   t: Translate,
-): string {
+): string | undefined {
   const on = stepOn(run)
   const by = lastMove(run, told)?.payload.by
   const says: Record<RunState, string | undefined> = {
@@ -205,9 +209,7 @@ export function cardWords(
     failed: whyFailed(run) || t('runs.cardFailed'),
     stopped: by ? t('runs.cardStoppedBy', { name: by }) : t('runs.cardStopped'),
   }
-  /* one left for an outside agent names it in what it waits for */
-  const agent = run.state === 'queued' && run.route ? undefined : (runAgent(run) ?? t('runs.outsideAgent'))
-  return join([agent, says[run.state]])
+  return says[run.state]
 }
 
 /** The time that ends the line: how long the work took, or since when it waits

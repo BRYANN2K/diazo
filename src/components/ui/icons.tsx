@@ -78,6 +78,7 @@ import {
   PictureInPicture2,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRight,
   PanelRightClose,
   Pencil,
   PencilRuler,
@@ -387,6 +388,7 @@ export const SearchIcon = drawn(
 export const PlusIcon = icon(Plus)
 export const CollapseAllIcon = icon(ChevronsDownUp)
 export const PanelLeftIcon = icon(PanelLeft)
+export const PanelRightIcon = icon(PanelRight)
 export const PanelCollapseIcon = icon(PanelLeftClose)
 export const PanelExpandIcon = icon(PanelLeftOpen)
 export const PanelCollapseRightIcon = icon(PanelRightClose)

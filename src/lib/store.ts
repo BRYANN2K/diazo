@@ -107,11 +107,9 @@ interface State {
   /** on a phone, the sheet with the settings of the frame is open: a tap on the
    *  frame's name asks for it, not mere selection */
   inspectorOpen: boolean
-  /** the column at the right shows the settings of the page: asked for in
-   *  Layers or in "…", until something is picked or let go of */
-  pagePanelOpen: boolean
-  /** open frame context menu; deferPanel keeps the settings away until it closes
-   *  (a right click that picks a frame must not open a column under the menu) */
+  /** open frame context menu: while it is, the column at the right holds what it
+   *  showed (useRightView). deferPanel, on a phone: this right click picked the
+   *  frame, whose sheet must not open under the menu */
   ctxMenu: { frameId: string; deferPanel: boolean } | null
   /** the element outlined inside the selected frame — a click on the frame
    *  surface and a click on a Layers row both land here, so the outline in
@@ -131,6 +129,9 @@ interface State {
   commentDrag: { id: string; x: number; y: number } | null
   /** the left column is open (a computer); the choice sticks across visits */
   columnOpen: boolean
+  /** the column at the right, on a computer: what its button last chose. Ask, a
+   *  role or a phone can keep it away without changing this */
+  rightColumnOpen: boolean
   /** the Layers sheet is open (a phone); it starts closed */
   layersSheetOpen: boolean
   /** the tab of the left column, and the part of Assets that was used last; the
@@ -315,8 +316,6 @@ interface State {
   setPanMode(v: boolean): void
   setFileDragging(v: boolean): void
   setInspectorOpen(v: boolean): void
-  /** lets go of what is picked and shows the settings of the open page */
-  showPageSettings(): void
   openCtxMenu(menu: { frameId: string; deferPanel: boolean }): void
   closeCtxMenu(): void
   setSelectedElement(el: { frameId: string; selector: string } | null): void
@@ -332,6 +331,7 @@ interface State {
    *  the primary (⌘A inside a frame, a keyboard walk of the tree) */
   pickElements(frameId: string, selectors: string[]): void
   setColumnOpen(v: boolean): void
+  setRightColumnOpen(v: boolean): void
   setLayersSheetOpen(v: boolean): void
   setLeftTab(tab: LeftTab): void
   setAssetsPart(part: AssetsPart): void
@@ -354,16 +354,25 @@ interface State {
 }
 
 const LEFT_COLUMN_KEY = 'doop:left-column'
+const RIGHT_COLUMN_KEY = 'doop:right-column'
 const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
-/* the left column is there when a canvas opens, unless somebody closed it here */
-function readColumnOpen(): boolean {
+/* a column is there when a canvas opens, unless somebody closed it here */
+function readColumnOpen(key: string): boolean {
   try {
-    return localStorage.getItem(LEFT_COLUMN_KEY) !== 'closed'
+    return localStorage.getItem(key) !== 'closed'
   } catch {
     return true
+  }
+}
+
+function saveColumnOpen(key: string, open: boolean) {
+  try {
+    localStorage.setItem(key, open ? 'open' : 'closed')
+  } catch {
+    /* private mode: the choice just doesn't stick */
   }
 }
 
@@ -414,13 +423,13 @@ export const useStore = create<State>((set, get) => ({
   panMode: false,
   fileDragging: false,
   inspectorOpen: false,
-  pagePanelOpen: false,
   ctxMenu: null,
   selectedElement: null,
   selectedElements: [],
   hoveredLayer: null,
   commentDrag: null,
-  columnOpen: readColumnOpen(),
+  columnOpen: readColumnOpen(LEFT_COLUMN_KEY),
+  rightColumnOpen: readColumnOpen(RIGHT_COLUMN_KEY),
   layersSheetOpen: false,
   /* a phone's sheet opens on Layers, whatever the column of a computer had */
   leftTab: phoneLayout() ? 'layers' : readLeftTab(),
@@ -803,8 +812,8 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       const selectedIds = selectedId ? [selectedId] : []
       return s.selectedId === selectedId
-        ? { selectedId, selectedIds, pagePanelOpen: false }
-        : { selectedId, selectedIds, pagePanelOpen: false, inspectorOpen: false, selectedElement: null }
+        ? { selectedId, selectedIds }
+        : { selectedId, selectedIds, inspectorOpen: false, selectedElement: null }
     })
   },
   toggleSelect: (id) =>
@@ -812,8 +821,8 @@ export const useStore = create<State>((set, get) => ({
       const selectedIds = s.selectedIds.includes(id) ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id]
       const selectedId = selectedIds[selectedIds.length - 1] ?? null
       return selectedId === s.selectedId
-        ? { selectedIds, pagePanelOpen: false }
-        : { selectedIds, selectedId, pagePanelOpen: false, inspectorOpen: false, selectedElement: null }
+        ? { selectedIds }
+        : { selectedIds, selectedId, inspectorOpen: false, selectedElement: null }
     }),
   selectMany: (ids) => {
     const state = get()
@@ -822,8 +831,8 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       const selectedId = ids[ids.length - 1] ?? null
       return selectedId === s.selectedId
-        ? { selectedIds: ids, pagePanelOpen: false }
-        : { selectedIds: ids, selectedId, pagePanelOpen: false, inspectorOpen: false, selectedElement: null }
+        ? { selectedIds: ids }
+        : { selectedIds: ids, selectedId, inspectorOpen: false, selectedElement: null }
     })
   },
   setTool: (tool) => set((s) => (toolAllowed(tool, roleOf(s)) ? { tool } : {})),
@@ -835,16 +844,12 @@ export const useStore = create<State>((set, get) => ({
         canvas: { ...s.canvas, role },
         tool: toolAllowed(s.tool, role) ? s.tool : 'select',
         /* open settings would keep offering edits */
-        ...(demoted ? { inspectorOpen: false, pagePanelOpen: false } : {}),
+        ...(demoted ? { inspectorOpen: false } : {}),
       }
     }),
   setPanMode: (panMode) => set({ panMode }),
   setFileDragging: (fileDragging) => set({ fileDragging }),
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
-  showPageSettings: () => {
-    get().select(null)
-    set({ pagePanelOpen: true })
-  },
   openCtxMenu: (ctxMenu) => set({ ctxMenu }),
   closeCtxMenu: () => set({ ctxMenu: null }),
   setCommentDrag: (commentDrag) => set({ commentDrag }),
@@ -890,12 +895,12 @@ export const useStore = create<State>((set, get) => ({
     set({ selectedElement: { frameId, selector: primary }, selectedElements: selectors })
   },
   setColumnOpen: (columnOpen) => {
-    try {
-      localStorage.setItem(LEFT_COLUMN_KEY, columnOpen ? 'open' : 'closed')
-    } catch {
-      /* private mode: the choice just doesn't stick */
-    }
+    saveColumnOpen(LEFT_COLUMN_KEY, columnOpen)
     set({ columnOpen })
+  },
+  setRightColumnOpen: (rightColumnOpen) => {
+    saveColumnOpen(RIGHT_COLUMN_KEY, rightColumnOpen)
+    set({ rightColumnOpen })
   },
   setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
   setLeftTab: (leftTab) => {

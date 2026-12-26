@@ -12,7 +12,6 @@ import type { Run, RunState } from '../../../shared/runs'
 import { isFirstClick } from '../../lib/agentUi'
 import { threadOfRun } from '../../lib/runThread'
 import { useClock } from '../../lib/clock'
-import { frameNote } from '../../lib/frameRuns'
 import { goToFrame } from '../../lib/goTo'
 import { useT, type Translate } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
@@ -20,8 +19,9 @@ import { CARDS_SHOWN, RunCards, type RunCard } from '../../lib/runCards'
 import { useFrameNames, useReader, useRunsTold } from '../../lib/runFacts'
 import { useRunList } from '../../lib/runList'
 import {
+  cardAgent,
+  cardState,
   cardTime,
-  cardWords,
   framesLeft,
   isRetryable,
   isStoppable,
@@ -47,16 +47,12 @@ import { runTone } from '../../lib/runTone'
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
    one line of title and one of meta, its state on a small tile, and one quiet
    action. Which runs have one, in what order and for how long is in
-   src/lib/runCards.ts. While the properties are open the selection has the
-   floor: the stack folds into one 28px line, the most pressing run and how many
-   more. */
+   src/lib/runCards.ts. */
 
 export interface RunCardStackProps {
   canvasId: string
   /** Ask is open, or somebody marks up: the cards keep their count unseen */
   hidden?: boolean
-  /** one line instead of the cards, while the properties are open */
-  folded?: boolean
   /** opens Ask on the runs */
   onShowAll: () => void
   /** opens Ask on a conversation */
@@ -116,7 +112,6 @@ function Cards({
   canvasId,
   stack,
   cards,
-  folded = false,
   onShowAll,
   onOpenThread,
   onOpenRun,
@@ -127,18 +122,6 @@ function Cards({
   const names = useFrameNames()
   const told = useRunsTold()
   const reader = useReader()
-  const staying = cards.filter((card) => !card.leaving)
-  if (folded)
-    return staying[0] ? (
-      <FoldedCards
-        run={staying[0].run}
-        more={staying.length - 1}
-        told={told[staying[0].run.id]}
-        names={names}
-        reader={reader}
-        onShowAll={onShowAll}
-      />
-    ) : null
   const shown = cards.slice(0, CARDS_SHOWN)
   const more = cards.length - shown.length
   const open = (run: Run) => {
@@ -219,73 +202,22 @@ const TILES: Record<Exclude<RunState, 'running'>, { tint: string; mark: ReactNod
   stopped: { tint: 'bg-fill', mark: <span className="size-2 bg-ink-3" style={{ borderRadius: 2 }} /> },
 }
 
-/** The state on its 32px tile; the folded line draws it small, without the tint. */
-function CardTile({ run, small = false }: { run: Run; small?: boolean }) {
+/** The state on its 32px tile. */
+function CardTile({ run }: { run: Run }) {
   const t = useT()
   if (run.state === 'running')
     return (
       <JellyGlyph
-        size={small ? 20 : 32}
+        size={32}
         label={t('runs.cardAtWork', { agent: runAgent(run) ?? t('runs.outsideAgent') })}
-        className={cn('shadow-none', small ? 'bg-transparent' : 'bg-fill')}
+        className="bg-fill shadow-none"
       />
     )
   const { tint, mark } = TILES[run.state]
   return (
-    <span
-      aria-hidden
-      className={cn(
-        'grid flex-none place-items-center',
-        tint,
-        small ? 'size-5 bg-transparent' : 'size-8 rounded-control',
-      )}
-    >
+    <span aria-hidden className={cn('grid size-8 flex-none place-items-center rounded-control', tint)}>
       {mark}
     </span>
-  )
-}
-
-/** The one line the stack is while the properties are open. */
-function FoldedCards({
-  run,
-  more,
-  told,
-  names,
-  reader,
-  onShowAll,
-}: {
-  run: Run
-  more: number
-  told: RunTold | undefined
-  names: FrameNames
-  reader: Reader
-  onShowAll: () => void
-}) {
-  const t = useT()
-  const title = useCardTitle(run, t)
-  const frameId = useCardFrame(run, names)
-  /* there is no second line to name the agent: while it draws a frame, the
-     title says who draws what */
-  const draws = useStore((s) => {
-    const note = run.state === 'running' && frameId ? frameNote(s, frameId) : undefined
-    return note?.kind === 'drafting' && note.agent === run.agent
-  })
-  return (
-    <Pressable
-      layout="inline"
-      focus="ring"
-      data-runs-folded={run.state}
-      title={t('runs.moreTitle')}
-      onClick={onShowAll}
-      className="glass press pointer-events-auto mb-1 h-7 max-w-[min(340px,var(--bar-room,340px))] animate-enter gap-2 rounded-row pr-3 pl-1.5 text-body text-ink-2 hover:over-fill-2"
-    >
-      <CardTile run={run} small />
-      {run.state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)}</span>}
-      <span className="min-w-0 truncate text-ink">
-        {draws ? t('runs.cardDrafting', { agent: run.agent, frame: names.get(frameId!)! }) : title}
-      </span>
-      {more > 0 && <span className="flex-none tabular-nums">{t('runs.more', { count: more })}</span>}
-    </Pressable>
   )
 }
 
@@ -318,7 +250,9 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const t = useT()
   const title = useCardTitle(run, t)
   const frameId = useCardFrame(run, names)
-  const words = useClock((now) => cardWords(run, told, reader, now, t))
+  const agent = cardAgent(run, t)
+  const says = useClock((now) => cardState(run, told, reader, now, t) ?? '')
+  const words = [agent, says].filter(Boolean).join(' · ')
   const time = useClock((now) => cardTime(run, told, now, t))
   const [busy, setBusy] = useState(false)
   const { state } = run
@@ -399,9 +333,22 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
               className="flex h-[1lh] flex-wrap overflow-hidden text-caption text-ink-3 tabular-nums"
               title={time ? `${words} · ${time}` : words}
             >
-              <span className={cn('max-w-full truncate', state === 'needs_input' && runTone(state))}>
+              {/* between two columns the name of the agent gives way before where it stands */}
+              <span className={cn('max-w-full truncate min-[901px]:flex', state === 'needs_input' && runTone(state))}>
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
-                {words}
+                {agent && (
+                  <span className="whitespace-pre min-[901px]:min-w-0 min-[901px]:shrink-[99999] min-[901px]:overflow-hidden min-[901px]:text-ellipsis">
+                    {says ? `${agent} ·` : agent}
+                  </span>
+                )}
+                {says && (
+                  <span
+                    data-run-card-state=""
+                    className="whitespace-pre min-[901px]:overflow-hidden min-[901px]:text-ellipsis"
+                  >
+                    {agent ? ` ${says}` : says}
+                  </span>
+                )}
               </span>
               {time && <span className="whitespace-pre">{` · ${time}`}</span>}
             </span>

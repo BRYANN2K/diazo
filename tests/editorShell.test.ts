@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorShell, HEAD_H, RIGHT_W, type ShellState } from '../src/lib/editorShell'
+import { editorShell, HEAD_H, RIGHT_MIN, RIGHT_W, type ShellState } from '../src/lib/editorShell'
 
 const DOCKED: ShellState = {
   ...{ viewport: 1440, docked: true, leftOpen: true, leftWidth: 292, rightOpen: false },
@@ -30,14 +30,14 @@ describe('the head at the right', () => {
   it('is at the top right corner, whatever is open', () => {
     for (const open of OPEN)
       for (const viewport of [901, 1024, 1440]) {
-        expect(shell({ ...open, viewport }).head).toEqual({ top: 0, right: 0 })
-        expect(shell({ ...open, viewport, docked: false }).head).toEqual({ top: 12, right: 12 })
+        expect(shell({ ...open, viewport }).head).toMatchObject({ top: 0, right: 0 })
+        expect(shell({ ...open, viewport, docked: false }).head).toMatchObject({ top: 12, right: 12 })
       }
   })
 
   it('steps in past the ruler at the top only when it floats', () => {
-    expect(shell({ rulers: true }).head).toEqual({ top: 0, right: 0 })
-    expect(shell({ docked: false, rulers: true }).head).toEqual({ top: 32, right: 12 })
+    expect(shell({ rulers: true }).head).toMatchObject({ top: 0, right: 0 })
+    expect(shell({ docked: false, rulers: true }).head).toMatchObject({ top: 32, right: 12 })
   })
 
   it('covers the top of the canvas, with some air under it', () => {
@@ -65,12 +65,63 @@ describe('the room left', () => {
 })
 
 describe('the canvas between the columns', () => {
-  it('keeps 320px while the left one can give way', () => {
-    for (const docked of [true, false]) {
-      const { insets, column } = shell({ docked, viewport: 1000, leftWidth: 480, rightOpen: true })
-      expect(1000 - insets.left - insets.right).toBeGreaterThanOrEqual(320)
-      expect(column.width).toBeGreaterThan(264)
-    }
+  const canvasOf = (state: Partial<ShellState>) => {
+    const { insets } = shell({ rightOpen: true, ...state })
+    return (state.viewport ?? 1440) - insets.left - insets.right
+  }
+
+  it.each([
+    ['docked', { docked: true }, 901],
+    ['docked with the rulers', { docked: true, rulers: true }, 901],
+    ['floating', { docked: false }, 901],
+    ['floating with the rulers', { docked: false, rulers: true }, 920],
+  ])('keeps 320px, %s, from %o up', (_name, state, from) => {
+    for (let viewport = from; viewport <= 1600; viewport += 3)
+      for (const leftWidth of [264, 292, 480])
+        expect(canvasOf({ ...state, viewport, leftWidth })).toBeGreaterThanOrEqual(320)
+  })
+
+  it('has 301px in the one case where they do not fit', () => {
+    expect(canvasOf({ viewport: 901, docked: false, rulers: true })).toBe(301)
+  })
+
+  it('narrows the left column first, then the right one with its head', () => {
+    for (const docked of [true, false])
+      for (let viewport = 901; viewport <= 1600; viewport += 3) {
+        const { column, rightColumn, head } = shell({ docked, viewport, leftWidth: 480, rightOpen: true })
+        expect(head.width).toBe(rightColumn.width)
+        expect(rightColumn.width).toBeGreaterThanOrEqual(RIGHT_MIN)
+        if (column.width > 264) expect(rightColumn.width).toBe(RIGHT_W)
+      }
+  })
+
+  it('works the widths out as if both were open', () => {
+    for (const viewport of [901, 1000, 1440])
+      for (const docked of [true, false]) {
+        const both = shell({ docked, viewport, leftWidth: 480, rightOpen: true })
+        for (const open of [{ leftOpen: false }, { rightOpen: false }]) {
+          const one = shell({ docked, viewport, leftWidth: 480, rightOpen: true, ...open })
+          expect([one.column.width, one.rightColumn.width]).toEqual([both.column.width, both.rightColumn.width])
+        }
+      }
+  })
+})
+
+describe('the notices', () => {
+  it('stand 24px from the column at the right, or from the window', () => {
+    expect(shell({ rightOpen: true }).notices.right).toBe(RIGHT_W + 24)
+    expect(shell({ rightOpen: true, docked: false }).notices.right).toBe(12 + RIGHT_W + 24)
+    expect(shell().notices.right).toBe(24)
+  })
+
+  it('have room for the card of a new version between the two columns', () => {
+    for (let viewport = 901; viewport <= 1600; viewport += 3)
+      for (const docked of [true, false])
+        for (const rulers of [true, false]) {
+          const { notices, column, rightColumn } = shell({ viewport, docked, rulers, rightOpen: true })
+          expect(notices.right).toBeGreaterThanOrEqual(rightColumn.right + rightColumn.width)
+          expect(viewport - notices.right - 320).toBeGreaterThanOrEqual(column.left + column.width)
+        }
   })
 })
 

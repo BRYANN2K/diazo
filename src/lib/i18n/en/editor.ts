@@ -4,6 +4,8 @@ export const editor = {
   /* the top line */
   layersToggle: 'Layers',
   columnToggle: 'Layers, assets',
+  rightColumnFold: 'Fold the right column',
+  rightColumnOpen: 'Open the right column',
   pageSettings: 'Page settings',
 
   /* the bottom bar */

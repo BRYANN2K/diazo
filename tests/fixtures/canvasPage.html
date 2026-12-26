@@ -10,6 +10,7 @@
       import { createRoot } from 'react-dom/client'
       import { CanvasPage } from '/src/pages/CanvasPage.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
+      import { UpdateCard } from '/src/components/UpdateCard.tsx'
       import { framePreviews } from '/src/lib/framePreviews.ts'
       import { CAMERA_SETTLE_MS } from '/src/lib/layoutZoom.ts'
       import { useStore } from '/src/lib/store.ts'
@@ -85,7 +86,13 @@
           }),
       }
       createRoot(document.getElementById('root')).render(
-        React.createElement(TooltipProvider, null, React.createElement(CanvasPage, { canvasId: 'c', guest })),
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(CanvasPage, { canvasId: 'c', guest }),
+          /* beside the page, as src/main.tsx has it */
+          React.createElement(UpdateCard),
+        ),
       )
     </script>
   </body>
