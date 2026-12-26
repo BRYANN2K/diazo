@@ -130,9 +130,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         /* a changed script is a new one: words put in a live script that was
            empty would run at once, and again in activateScripts */
         if (f.nodeName === 'SCRIPT' && f.textContent !== t.textContent) {
-          var changed = adopt(t)
-          scriptsBefore.set(changed, f)
-          from.replaceChild(changed, f)
+          from.replaceChild(adopt(t), f)
           continue
         }
         syncAttrs(f, t)
@@ -154,18 +152,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   /* cloned/imported script nodes never execute — swap in fresh ones */
   function activateScripts() {
     var scripts = document.querySelectorAll('script:not([data-v-ran]):not([data-v-boot])')
-    var failed = []
     for (var i = 0; i < scripts.length; i++) {
-      var old = scripts[i]
-      if (old === replayScript) continue
-      var s = document.createElement('script')
-      for (var j = 0; j < old.attributes.length; j++) s.setAttribute(old.attributes[j].name, old.attributes[j].value)
-      s.textContent = old.textContent
-      s.setAttribute('data-v-ran', '1')
-      if (!runScript(old, s)) failed.push({ old: old, el: s })
+      if (scripts[i] !== replayScript) runScript(scripts[i])
     }
-    ranScripts = ranScripts.filter(function (ran) { return !isGone(ran.el) })
-    putBackCanvases(failed)
+    putBackValues()
+    lineUpCallbacks()
+    bindHandlers()
   }
 
   function render(html) {

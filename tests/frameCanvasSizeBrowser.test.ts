@@ -377,7 +377,9 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
       for (const when of WHENS) {
         const drawn = chartPage(size, inScript(chartScript(byId('a'), 'blue', when)))
         const bare = chartPage(size, '')
-        for (const version of [drawn, bare, drawn, bare]) {
+        /* first before it has touched its canvas, when it draws later */
+        await rig.render(drawn)
+        for (const version of [bare, drawn, bare]) {
           await rig.render(version)
           const now = await shown()
           expect(now, when).toEqual(await rig.fresh(version))
@@ -569,16 +571,290 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
     }
   })
 
-  /* its name is taken, so the browser refuses to run it: only a reload shows the new colour */
-  it('keeps the last drawing when the changed script cannot run twice', async () => {
-    const version = (colour: Colour) =>
-      chartPage('', inScript(`const chart = '${colour}'; ${chartScript(byId('a'), colour)}`))
-    await rig.render(version('blue'))
-    const before = await shown()
-    for (const next of [version('red'), version('blue'), chartPage('', ''), version('blue')]) {
-      await rig.render(next)
-      expect((await shown())[0]).toEqual(next.includes('<script>') ? before[0] : (await rig.fresh(next))[0])
+  /** Plays each version, and compares every canvas with the one of a fresh load. */
+  async function playsLikeFresh(name: string, version: (colour: Colour) => string) {
+    for (const colour of ['blue', 'red', 'green'] as const) {
+      await rig.render(version(colour))
+      const now = await shown()
+      const fresh = await rig.fresh(version(colour))
+      expect(now, `${name}, ${colour}`).toEqual(fresh)
+      expect(now[0]!.colour, name).toBe(colour)
     }
+    await empty()
+  }
+  const paintA = (colour: string) => chartScript(byId('a'), 'blue').replace(`'${COLOUR.blue}'`, colour)
+
+  /* the browser refuses a const, a let or a class that the script declared before */
+  it('gives the canvas of a fresh load when the changed script declares its names again', async () => {
+    const heads: [string, (colour: Colour) => string][] = [
+      ['const', (k) => `const choice = 1; ${chartScript(byId('a'), k)}`],
+      ['const, its value changes', (k) => `const choice = '${COLOUR[k]}'; ${paintA('choice')}`],
+      ['let', (k) => `let choice = '${COLOUR[k]}'; ${paintA('choice')}`],
+      ['class', (k) => `class Chart { draw() { ${chartScript(byId('a'), k)} } }; new Chart().draw()`],
+      ['use strict', (k) => `'use strict'; const choice = '${COLOUR[k]}'; ${paintA('choice')}`],
+      ['ends with a comment', (k) => `const choice = '${COLOUR[k]}'; ${paintA('choice')} // end`],
+      ['const, then var', (k) => `${k === 'red' ? 'var' : 'const'} choice = '${COLOUR[k]}'; ${paintA('choice')}`],
+      ['later', (k) => `const choice = '${COLOUR[k]}'; setTimeout(function () { ${paintA('choice')} }, 1)`],
+    ]
+    for (const [name, script] of heads) await playsLikeFresh(name, (k) => chartPage('', inScript(script(k))))
+
+    /* the script goes, and comes back */
+    const drawn = chartPage('', inScript(heads[0]![1]('blue')))
+    for (const version of [drawn, chartPage('', ''), drawn]) {
+      await rig.render(version)
+      expect(await shown()).toEqual(await rig.fresh(version))
+    }
+  })
+
+  it('lets a button of the page call the functions, and read the names, of the last script', async () => {
+    const button = (words: string) => `<button onclick="${words}">Draw</button>`
+    const click = `document.querySelector('button').click()`
+    for (const head of ['', `'use strict'; `]) {
+      const script = (k: Colour) => `${head}const choice = '${COLOUR[k]}'; function draw(with_) { ${paintA('with_')} }`
+      for (const words of ['draw(choice)', 'draw(choice); return false']) {
+        const version = (k: Colour) => `<canvas id="a"></canvas>${button(words)}${inScript(script(k))}`
+        await rig.render(version('blue'))
+        await rig.render(version('red'))
+        await rig.frame.evaluate(click)
+        expect((await shown())[0], head + words).toMatchObject({ box: [300, 150], colour: 'red' })
+        expect(await rig.frame.$eval('button', (el) => el.getAttribute('onclick'))).toBe(words)
+        await empty()
+      }
+    }
+  })
+
+  it('hears a click once after its script changed, and not at all once it went', async () => {
+    const version = (k: Colour) =>
+      `<canvas id="a"></canvas>${inScript(`const choice = '${COLOUR[k]}'; ${paintA('choice')}
+      function heard() { window.clicks = (window.clicks || 0) + 1 }
+      addEventListener('click', heard); addEventListener('click', heard)
+      document.body.addEventListener('click', { handleEvent: function () { heard() } })
+      function never() { window.clicks = 99 }
+      addEventListener('click', never); removeEventListener('click', never)`)}`
+    const clicks = () =>
+      rig.frame.evaluate(() => {
+        const seen = window as unknown as { clicks: number }
+        seen.clicks = 0
+        document.body.click()
+        return seen.clicks
+      })
+    for (const colour of ['blue', 'red', 'green'] as const) {
+      await rig.render(version(colour))
+      expect(await clicks()).toBe(2)
+    }
+    await rig.render('<canvas id="a"></canvas>')
+    expect(await clicks()).toBe(0)
+  })
+
+  it('runs again what reads a name that the changed script declares', async () => {
+    const two = '<canvas id="a"></canvas><canvas id="b"></canvas>'
+    const value = (k: Colour) => `'${COLOUR[k]}'`
+    const reads = paintA('choice')
+    const pages: [string, (colour: Colour) => string][] = [
+      ['const', (k) => inScript(`const choice = ${value(k)}`) + inScript(reads)],
+      ['var', (k) => inScript(`var choice = ${value(k)}`) + inScript(reads)],
+      ['window', (k) => inScript(`window.choice = ${value(k)}`) + inScript(reads)],
+      ['function', (k) => inScript(`function choice() { return ${value(k)} }`) + inScript(paintA('choice()'))],
+      ['a reader in strict mode', (k) => inScript(`const choice = ${value(k)}`) + inScript(`'use strict'; ${reads}`)],
+      ['a chain', (k) => inScript(`const base = ${value(k)}`) + inScript('const choice = base') + inScript(reads)],
+      [
+        'a parameter has the name too',
+        (k) => inScript(`const choice = ${value(k)}`) + inScript(`function draw(choice) { ${reads} }; draw(choice)`),
+      ],
+      [
+        'the context is the shared name',
+        (k) =>
+          inScript(`const pen = ${byId('a')}.getContext('2d')`) +
+          inScript(`pen.translate(90, 40); pen.fillStyle = ${value(k)}; pen.fillRect(0, 0, 150, 75)`),
+      ],
+      [
+        'a list of the other script grows',
+        (k) =>
+          inScript('const points = []') +
+          inScript(`points.push(${value(k)}); ${byId('a')}.width = 90 * points.length; ${paintA('points[0]')}`),
+      ],
+    ]
+    for (const [name, scripts] of pages) await playsLikeFresh(name, (k) => two + scripts(k))
+
+    /* the reader changes after it, then another one comes, then the name goes */
+    const choice = inScript(`const choice = ${value('red')}`)
+    for (const version of [
+      two + inScript(`const choice = ${value('blue')}`) + inScript(reads),
+      two + choice + inScript(reads),
+      two + choice + inScript(`/* 2 */ ${reads}`),
+      two + choice + inScript(`/* 2 */ ${reads}`) + inScript(reads.replace(byId('a'), byId('b'))),
+      two + inScript(`/* 2 */ ${reads}`) + inScript(reads.replace(byId('a'), byId('b'))),
+    ]) {
+      await rig.render(version)
+      expect(await shown(), version).toEqual(await rig.fresh(version))
+    }
+  })
+
+  it('leaves alone a neighbour that only has the same words', async () => {
+    const loop = `(function again() { window.ticks = (window.ticks || 0) + 1; g.fillRect(0, 0, 99, 99); requestAnimationFrame(again) })()`
+    const pen = (id: string) => `${byId(id)}.getContext('2d')`
+    const changed = (k: Colour) =>
+      `const c = ${byId('a')}; const w = 300; const g = c.getContext('2d'); g.fillStyle = '${COLOUR[k]}'; g.fillRect(0, 0, w, 150)`
+    const library = `var jobs = [], on = false; function job(f) { jobs.push(f); if (!on) { on = true; requestAnimationFrame(function again() { jobs.forEach(function (f) { f() }); requestAnimationFrame(again) }) } }`
+    const neighbours: [string, (colour: Colour) => string][] = [
+      ['its own names', (k) => inScript(changed(k)) + inScript(`(function () { const g = ${pen('b')}; ${loop} })()`)],
+      [
+        'a parameter, a comment, a text, a key',
+        (k) =>
+          inScript(changed(k)) +
+          inScript(`/* c g w */ (function (c, g) { var o = { w: 1 }; o.w = 2; ${loop} })('c g w', ${pen('b')})`),
+      ],
+      [
+        'the loop of one library',
+        (k) =>
+          inScript(library) +
+          inScript(
+            `job(function () { var g = ${pen('a')}; g.fillStyle = '${COLOUR[k]}'; g.fillRect(0, 0, 999, 999) })`,
+          ) +
+          inScript(`job(function () { window.ticks = (window.ticks || 0) + 1; ${pen('b')}.fillRect(0, 0, 99, 99) })`),
+      ],
+    ]
+    const ticks = () => rig.frame.evaluate(() => (window as unknown as { ticks: number }).ticks)
+    for (const [name, scripts] of neighbours) {
+      const version = (k: Colour) => `<canvas id="a"></canvas><canvas id="b"></canvas>${scripts(k)}`
+      await rig.render(version('blue'))
+      await shown()
+      await rig.frame.$eval('#b', (el) => Object.assign(el, { mark: 7 }))
+      for (const colour of ['red', 'green', 'blue'] as const) {
+        await rig.render(version(colour))
+        const before = await ticks()
+        expect(await shown(), `${name}, ${colour}`).toEqual(await rig.fresh(version(colour)))
+        expect(await rig.frame.$eval('#b', (el) => (el as { mark?: number }).mark), name).toBe(7)
+        expect(await ticks(), name).toBeGreaterThan(before)
+      }
+      await empty()
+    }
+  })
+
+  it('leaves alone a neighbour that declares the same names', async () => {
+    /* three pairs in one page, each with names of its own: the first script of a pair changes */
+    const fill = (n: number, k: Colour) => `g${n}.fillStyle = '${COLOUR[k]}'; g${n}.fillRect(0, 0, c${n}.width, 999)`
+    const head = (n: number, id: string) =>
+      `var c${n} = ${byId(id)}; c${n}.width = 300 * devicePixelRatio; c${n}.style.width = '300px'; var g${n} = c${n}.getContext('2d')`
+    const once = (id: string, k: Colour) => `${head(1, id)}; ${fill(1, k)}`
+    const loop = (id: string, k: Colour) =>
+      `${head(2, id)}; (function again() { window.ticks_${id} = (window.ticks_${id} || 0) + 1; ${fill(2, k)}; requestAnimationFrame(again) })()`
+    const listens = (id: string, k: Colour) =>
+      `var c3 = ${byId(id)}, g3; function fit_${id}() { c3.width = 300 * devicePixelRatio; c3.style.width = '300px'; g3 = c3.getContext('2d'); ${fill(3, k)} }; fit_${id}(); addEventListener('resize', fit_${id})`
+    const ids = ['a', 'b', 'd', 'e', 'f', 'h']
+    const version = (k: Colour) =>
+      ids.map((id) => `<canvas id="${id}"></canvas>`).join('') +
+      [once('a', k), once('b', 'black'), loop('d', k), loop('e', 'black'), listens('f', k), listens('h', 'black')]
+        .map(inScript)
+        .join('')
+    const resize = (frame: Frame) => frame.evaluate(() => void dispatchEvent(new Event('resize')))
+    const ticks = () => rig.frame.evaluate(() => (window as unknown as { ticks_e: number }).ticks_e)
+    await rig.render(version('blue'))
+    await shown()
+    await mark()
+    for (const colour of ['red', 'green', 'blue'] as const) {
+      await rig.render(version(colour))
+      const before = await ticks()
+      expect(await shown(), colour).toEqual(await rig.fresh(version(colour)))
+      const kept = await marks()
+      expect([kept[1], kept[3], kept[5]], colour).toEqual([2, 4, 6])
+      expect(await ticks(), colour).toBeGreaterThan(before)
+      /* both listen, and both have the last canvas: the last script of the page has the last word */
+      await resize(rig.frame)
+      expect((await shown())[5], colour).toMatchObject({ box: [300, 150 / density], colour: 'black' })
+    }
+  })
+
+  it('gives each script the value of the one before it when several declare the same name', async () => {
+    const card = (id: string, k: Colour) =>
+      inScript(`var data = '${COLOUR[k]}'`) +
+      inScript(`(function () { ${paintA('data').replace(byId('a'), byId(id))} })()`)
+    const three = '<canvas id="a"></canvas><canvas id="b"></canvas><canvas id="d"></canvas>'
+    await playsLikeFresh('the first of three', (k) => three + card('a', k) + card('b', 'black') + card('d', 'red'))
+    await playsLikeFresh('the one between', (k) => three + card('b', 'black') + card('a', k) + card('d', 'red'))
+    await playsLikeFresh(
+      'App goes on with what is there',
+      (k) =>
+        three +
+        inScript(`var App = App || {}; App.colour = '${COLOUR[k]}'`) +
+        inScript(`var App = App || {}; ${paintA('App.colour')}`),
+    )
+
+    /* the last script goes, and the name has the value of the one before it again */
+    const draw = (id: string, k: Colour) =>
+      inScript(`function draw() { ${chartScript(byId(id), k)} }; setTimeout(function () { draw() }, 1)`)
+    const last = draw('b', 'red')
+    for (const version of [three + draw('a', 'blue') + last, three + draw('a', 'blue')]) {
+      await rig.render(version)
+      expect(await shown(), version).toEqual(await rig.fresh(version))
+    }
+  })
+
+  /* each script waits in its own way, looks its canvas up only then, doubles it and paints it red */
+  /* what they wait for is kept in window.gates: a name of the page, which stays when they go */
+  const gates = 'window.gates = window.gates || []; '
+  const WAITS: Record<string, (paint: string) => string> = {
+    timer: (paint) => `setTimeout(function () { ${paint} }, 5000)`,
+    'timer in a timer': (paint) => `setTimeout(function () { setTimeout(function () { ${paint} }, 200) }, 1)`,
+    interval: (paint) => `setInterval(function () { ${paint} }, 200)`,
+    frame: (paint) => `var n = 0; (function again() { if (n++ > 20) { ${paint} } requestAnimationFrame(again) })()`,
+    listener: (paint) => `addEventListener('resize', function () { ${paint} })`,
+    'on a property': (paint) => `window.onresize = function () { ${paint} }`,
+    promise: (paint) => `${gates}new Promise(function (go) { gates.push(go) }).then(function () { ${paint} })`,
+    async: (paint) => `${gates}(async function () { await new Promise(function (go) { gates.push(go) }); ${paint} })()`,
+    image: (paint) =>
+      `${gates}var image = new Image(); image.onload = function () { ${paint} }; gates.push(function () { image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' })`,
+    observer: (paint) => `new ResizeObserver(function () { if (window.go) { ${paint} } }).observe(document.body)`,
+    attribute: (paint) =>
+      `${gates}new Promise(function (go) { gates.push(go) }).then(function () { ${byId('attribute')}.setAttribute('style', 'width: 600px'); ${paint} })`,
+  }
+  const waiting = Object.entries(WAITS)
+  const waitPage = (scripts: string) =>
+    waiting.map(([id]) => `<canvas id="${id}" width="60" height="30"></canvas>`).join('') + scripts
+  const waiters = (colour: Colour) =>
+    waiting.map(([id, wait]) => inScript(`(function () { ${wait(chartScript(byId(id), colour))} })()`)).join('')
+  /** What the scripts that wait for something wait for. */
+  const letGo = () =>
+    rig.frame.evaluate(() => {
+      const seen = window as unknown as { go: boolean; gates: (() => void)[] }
+      seen.go = true
+      dispatchEvent(new Event('resize'))
+      document.body.style.width = '500px'
+      seen.gates.forEach((open) => open())
+      return seen.gates.length
+    })
+
+  it('takes the script away before it has touched its canvas, whatever it waits for', async () => {
+    await rig.render(waitPage(waiters('red')))
+    await new Promise((done) => setTimeout(done, 50))
+    await rig.render(waitPage(''))
+    expect(await letGo()).toBe(4)
+    /* the timer has its five seconds */
+    await new Promise((done) => setTimeout(done, 5200))
+    const now = await look(rig.frame)
+    const [blank] = await rig.fresh('<canvas width="60" height="30"></canvas>')
+    expect(Object.fromEntries(waiting.map(([id], k) => [id, now[k]]))).toEqual(
+      Object.fromEntries(waiting.map(([id]) => [id, blank])),
+    )
+  })
+
+  it('draws once, at the right size, when the script changes quickly while it waits', async () => {
+    const late = (colour: Colour) =>
+      waitPage(
+        waiting
+          .map(([id]) =>
+            inScript(
+              `const ${id.replaceAll(' ', '_')} = 1; setTimeout(function () { ${chartScript(byId(id), colour)} }, 60)`,
+            ),
+          )
+          .join(''),
+      )
+    for (const colour of ['red', 'green', 'red', 'green', 'blue'] as const) await rig.render(late(colour))
+    await new Promise((done) => setTimeout(done, 200))
+    const now = await look(rig.frame)
+    expect(now.map(({ box, pixels, colour }) => ({ box, pixels, colour }))).toEqual(
+      waiting.map(() => ({ box: [60, 30], pixels: [120, 60], colour: 'blue' })),
+    )
   })
 
   /* a piece that ends right after <script> leaves an empty one, which the browser has not started */

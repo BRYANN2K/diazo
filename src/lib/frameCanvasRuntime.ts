@@ -1,3 +1,5 @@
+import { FRAME_SCRIPT_NAMES } from './frameScriptNames'
+
 /** Runs inside the sandboxed frame: what a render keeps of a page that draws
  * in a <canvas>. Three questions: which size is the script's, which canvas of
  * the new HTML is which canvas on screen, and which script draws in it. */
@@ -13,7 +15,7 @@ export const FRAME_CANVAS_RUNTIME = `
      and what a style edit wrote last (edited), which is not the script's.
      Then its element in the last HTML (source), the scripts that draw in it
      (drawnBy), whether one we could not name does (late), its 3D context
-     (gl), and the canvas whose place it took (was). */
+     (gl), and the canvas that a script that is gone gets in its place (ghost). */
   var canvasSizes = new WeakMap()
   function readCanvasSize(el) {
     function css(name) {
@@ -48,7 +50,8 @@ export const FRAME_CANVAS_RUNTIME = `
     var live = readCanvasSize(el)
     var known = canvasSizes.get(el)
     if (!known) {
-      known = { html: live, script: {}, edited: {}, source: null, drawnBy: [], late: false, gl: null, was: null }
+      watch()
+      known = { html: live, script: {}, edited: {}, source: null, drawnBy: [], late: false, gl: null, ghost: null }
       canvasSizes.set(el, known)
     }
     for (var part in live) {
@@ -130,6 +133,7 @@ export const FRAME_CANVAS_RUNTIME = `
   }
 
   function matchCanvases(doc) {
+    morphing = true
     ownNodes = ownedNodes = null
     var live = pageCanvases()
     if (!live.length) return
@@ -290,149 +294,598 @@ export const FRAME_CANVAS_RUNTIME = `
     })
   }
 
-  /* ---- who draws in a canvas ----
-     A script asks a canvas for its context, or sets its size, while it runs:
-     then it is document.currentScript. One that waits (a timer, a frame, an
-     event) is found by its name in the call stack. */
-  var ranScripts = [] // { el, name }
+  /* ---- the life of a script ----
+     A life goes from one run to the next: a script that changed, that went, or
+     that runs again has ended its life, and the next one has another name. The
+     name is written in the call stack of whatever the script does, so we know
+     who asks for a canvas, and who asks but is gone. */
+  var ranScripts = [] // the lives: { el, name, file, text, gone, refused }
+  var livesByName = Object.create(null)
   var scriptCount = 0
-  var scriptsBefore = new WeakMap() // a changed script -> the one whose place it took
+  var anyGone = false
+  var watching = false // from the first canvas on
+  var morphing = false // a render writes on the canvases, no script does
+  var askedFor = null // the life whose call started the callback that runs
+  var hearing = false // a listener runs
   /* anything else in a script element is data, and stays as it is written */
   var SCRIPT_TYPE = /^(module|(text|application)\\/(x-)?(java|ecma)script|text\\/(javascript1\\.[0-5]|jscript|livescript))?$/i
   function isGone(script) {
     return !script.isConnected || !script.hasAttribute('data-v-ran')
   }
+  function lifeOf(script) {
+    return ranScripts.find(function (life) { return life.el === script })
+  }
   function noteDrawer(known, script) {
     if (known.drawnBy.indexOf(script) === -1) known.drawnBy.push(script)
   }
-  /* answers with the canvas the caller may draw in */
-  function noteDrawing(el) {
+  /* the lives in the call stack, the nearest first */
+  function livesInStack(lines) {
+    var limit = Error.stackTraceLimit
+    var prepare = Error.prepareStackTrace
+    Error.stackTraceLimit = lines
+    Error.prepareStackTrace = undefined
+    var stack = String(new Error().stack)
+    Error.stackTraceLimit = limit
+    Error.prepareStackTrace = prepare
+    var found = []
+    var files = ranScripts.filter(function (life) { return life.file })
+    stack.split('\\n').forEach(function (line) {
+      var name = /doop-script-\\d+/.exec(line)
+      /* a file keeps its own name, so only one that is still there counts */
+      var life = name ? livesByName[name[0]] : files.find(function (one) { return line.indexOf(one.name + ':') !== -1 })
+      if (life && found.indexOf(life) === -1) found.push(life)
+    })
+    return found
+  }
+
+  /* answers with the canvas the caller may work on: the one of the page, or
+     for a script that is gone one that nobody sees */
+  function canvasFor(el, asksContext) {
     var known = canvasSizes.get(el)
-    if (!known) return el
+    if (!known || morphing) return el
     var script = document.currentScript
+    var lives = anyGone || !script ? livesInStack(100) : []
+    var late = askedFor && askedFor.gone && !known.drawnBy.some(function (one) { return !isGone(one) })
+    if (late || lives.some(function (life) { return life.gone })) {
+      if (!known.ghost) known.ghost = el.cloneNode(false)
+      return known.ghost
+    }
     if (script) {
       if (script.hasAttribute('data-v-ran')) noteDrawer(known, script)
       return el
     }
-    /* once is enough: a page may ask for the context at every frame. But a
-       canvas that took the place of another has to know who asks */
-    if (!known.was && (known.drawnBy.length || known.late)) return el
-    var limit = Error.stackTraceLimit
-    Error.stackTraceLimit = 100
-    var stack = String(new Error().stack)
-    Error.stackTraceLimit = limit
-    var found = null
-    var foundAt = -1
-    ranScripts.forEach(function (ran) {
-      var at = stack.lastIndexOf(ran.name + ':')
-      if (at > foundAt) { found = ran.el; foundAt = at }
-    })
-    if (found) noteDrawer(known, found)
-    /* a name of ours that is not on the page any more: the loop of a script
-       that changed or went still runs, and goes on in the canvas it had */
-    else if (stack.indexOf('doop-script-') !== -1) return known.was ? known.was.canvas : el
-    else known.late = true
+    var others = lives.filter(function (life) { return known.drawnBy.indexOf(life.el) === -1 && !helps(life) && !(hearing && borrows(life, el, known)) })
+    if (!known.drawnBy.length && !others.length) {
+      /* only a helper is there: it draws for the script that says this id, else for the one that called */
+      others = el.id ? ranScripts.filter(function (life) { return lives.some(function (one) { return calls(life, one) }) &&
+        ["'", '"', String.fromCharCode(96)].some(function (quote) { return life.text.indexOf(el.id + quote) !== -1 }) }) : []
+      if (!others.length && askedFor && !askedFor.gone) others = [askedFor]
+      if (!others.length) others = lives.slice(-1)
+      if (!others.length && asksContext) known.late = true
+    }
+    others.forEach(function (life) { noteDrawer(known, life.el) })
     return el
   }
-  ;['getContext', 'transferControlToOffscreen'].forEach(function (name) {
-    var asked = HTMLCanvasElement.prototype[name]
-    if (!asked) return
-    HTMLCanvasElement.prototype[name] = function () {
-      var canvas = noteDrawing(this)
-      var context = asked.apply(canvas, arguments)
-      var known = canvasSizes.get(canvas)
-      if (known && context && context.getExtension) known.gl = context
-      return context
+
+  /* From the first canvas on: a gone script's timers, frames and listeners do
+     not run, and what slips by (a promise, an image, an observer) touches no
+     canvas of the page. To read a size stays the browser's own. */
+  function watch() {
+    if (watching) return
+    watching = true
+    Object.defineProperty(document, 'doopScript', { value: { names: names, bind: bindNames, held: null } })
+    var proto = HTMLCanvasElement.prototype
+    ;['getContext', 'transferControlToOffscreen'].forEach(function (name) {
+      var asked = proto[name]
+      if (asked) proto[name] = function () {
+        var canvas = canvasFor(this, true)
+        var context = asked.apply(canvas, arguments)
+        var known = canvasSizes.get(canvas)
+        if (known && context && context.getExtension) known.gl = context
+        return context
+      }
+    })
+    ;['setAttribute', 'removeAttribute', 'toggleAttribute', 'remove', 'replaceWith'].forEach(function (name) {
+      var asked = proto[name]
+      proto[name] = function (attribute) {
+        return asked.apply(typeof attribute !== 'string' || /^(width|height|style|class|hidden)$/i.test(attribute) ? canvasFor(this) : this, arguments)
+      }
+    })
+    ;['width', 'height', 'style', 'className', 'classList', 'hidden'].forEach(function (name) {
+      var owner = proto
+      while (owner && !Object.prototype.hasOwnProperty.call(owner, name)) owner = Object.getPrototypeOf(owner)
+      var own = Object.getOwnPropertyDescriptor(owner, name)
+      Object.defineProperty(proto, name, {
+        configurable: true,
+        enumerable: true,
+        get: /^(style|classList)$/.test(name) ? function () { return own.get.call(canvasFor(this)) } : own.get,
+        set: function (value) { own.set.call(canvasFor(this), value) },
+      })
+    })
+    /* The callback is the nearest script's: a library's loop, started by the
+       first script that calls it, goes on for the others */
+    ;['setTimeout', 'setInterval', 'requestAnimationFrame', 'requestIdleCallback'].forEach(function (name) {
+      var asked = window[name]
+      if (asked) window[name] = function (callback) {
+        var lives = typeof callback === 'function' ? livesInStack(10) : []
+        if (!lives.length) return asked.apply(window, arguments)
+        var life = lives[0]
+        var asker = (document.currentScript && lifeOf(document.currentScript)) || lives[lives.length - 1]
+        var args = Array.prototype.slice.call(arguments)
+        var entry = { asker: asker, at: 0 }
+        args[0] = function () {
+          if (name === 'requestAnimationFrame') frames.delete(id)
+          if (life.gone) {
+            if (name === 'setInterval') clearInterval(id)
+            return
+          }
+          var before = askedFor
+          askedFor = asker
+          try { return callback.apply(this, arguments) } finally { askedFor = before }
+        }
+        var id = asked.apply(window, args)
+        if (name === 'requestAnimationFrame') {
+          entry.ask = function () { entry.at = asked.call(window, args[0]) }
+          entry.at = id
+          frames.set(id, entry)
+        }
+        return id
+      }
+    })
+    cancelFrame = window.cancelAnimationFrame
+    window.cancelAnimationFrame = function (id) {
+      var entry = frames.get(id)
+      frames.delete(id)
+      return cancelFrame.call(window, entry ? entry.at : id)
     }
-  })
+    /* one stand-in for a callback, wherever it listens: it runs while a script that added it is there */
+    var standIns = new WeakMap()
+    var add = EventTarget.prototype.addEventListener
+    var remove = EventTarget.prototype.removeEventListener
+    function forget(target, type, run, options) {
+      heard = heard.filter(function (one) {
+        return one.target !== target || one.type !== type || one.run !== run || captures(one.options) !== captures(options)
+      })
+    }
+    EventTarget.prototype.addEventListener = function (type, callback, options) {
+      var target = this || window
+      var lives = callback && /^(function|object)$/.test(typeof callback) ? livesInStack(10) : []
+      var life = lives[0]
+      if (!life) return add.apply(this, arguments)
+      var one = standIns.get(callback)
+      if (!one) {
+        one = { lives: [], run: function (ev) {
+          if (one.lives.every(function (each) { return each.gone })) return
+          var before = hearing
+          hearing = true
+          try { return typeof callback === 'function' ? callback.call(this, ev) : callback.handleEvent(ev) } finally { hearing = before }
+        } }
+        standIns.set(callback, one)
+      }
+      if (one.lives.indexOf(life) === -1) one.lives.push(life)
+      /* one that listens once, or until a signal, may be over without a word: it keeps its place */
+      if ((target === window || target === document) && !(options && (options.once || options.signal))) {
+        var known = heard.some(function (each) {
+          return each.target === target && each.type === type && each.run === one.run && captures(each.options) === captures(options)
+        })
+        if (!known) heard.push({
+          asker: lives[lives.length - 1], target: target, type: type, run: one.run, options: options,
+          ask: function () {
+            remove.call(target, type, one.run, options)
+            add.call(target, type, one.run, options)
+          },
+        })
+      }
+      return add.call(this, type, one.run, options)
+    }
+    EventTarget.prototype.removeEventListener = function (type, callback, options) {
+      var one = callback && standIns.get(callback)
+      if (one) {
+        forget(this || window, type, one.run, options)
+        remove.call(this, type, one.run, options)
+      }
+      return remove.apply(this, arguments)
+    }
+  }
+  function captures(options) {
+    return !!(options && typeof options === 'object' ? options.capture : options)
+  }
+
+  /* What waits for the next frame, and what listens to the window or the
+     document, is called in the order it was asked for: the page's order in a
+     fresh load. A script that ran again asked last, so those of the scripts
+     after it ask again. */
+  var frames = new Map() // the id that the page has -> { asker, at, ask }
+  var heard = [] // { asker, target, type, run, options, ask }
+  var cancelFrame = null
+  function lineUpCallbacks() {
+    heard = heard.filter(function (one) { return !one.asker.gone })
+    var waiting = Array.from(frames.values())
+    var ordered = inOrder(waiting)
+    if (ordered) {
+      waiting.forEach(function (one) { cancelFrame.call(window, one.at) })
+      ordered.forEach(function (one) { one.ask() })
+    }
+    ordered = inOrder(heard)
+    if (!ordered) return
+    heard = ordered
+    heard.forEach(function (one) { one.ask() })
+  }
+  /* the same in the page's order, or nothing when they are in it */
+  function inOrder(list) {
+    var places = list.map(function (one) { return ranScripts.indexOf(one.asker) })
+    if (places.every(function (place, i) { return !i || places[i - 1] <= place })) return null
+    return list.map(function (_, i) { return i }).sort(function (a, b) { return places[a] - places[b] || a - b }).map(function (i) { return list[i] })
+  }
+
+  function waitingScripts() {
+    return Array.prototype.filter.call(document.querySelectorAll('script:not([data-v-ran]):not([data-v-boot])'), function (script) {
+      return script !== replayScript && !script.src && SCRIPT_TYPE.test((script.getAttribute('type') || '').trim())
+    })
+  }
 
   /* When a script changed or went, every canvas it draws in is replaced by the
      one of the HTML, as a fresh load has it: no size to start from twice, no
      scale left on its context, no old loop painting over it. Another script
-     that draws in the same canvas has to draw it again, so it runs again. When
-     we could not name who draws, any script that changed may be the one. */
-  var renewed = [] // the new canvases of this render
+     that draws in the same canvas has to draw it again, so it runs again, and
+     so does one that shares a name with it. When we could not name who draws,
+     any script that changed may be the one. */
   function renewCanvases() {
-    renewed = []
-    if (!ranScripts.some(function (ran) { return isGone(ran.el) })) return
-    var left = pageCanvases()
-    var found
-    do {
-      found = left.filter(function (el) {
-        var known = canvasSizes.get(el)
-        if (known.drawnBy.length) return known.drawnBy.some(isGone)
-        return known.late && ranScripts.some(function (ran) { return isGone(ran.el) })
+    morphing = false
+    if (!watching) ranScripts = ranScripts.filter(function (life) { return !isGone(life.el) })
+    if (!watching || !ranScripts.length) return
+    var next = waitingScripts()
+    var ended = []
+    for (;;) {
+      var more = ranScripts.filter(function (life) { return isGone(life.el) && ended.indexOf(life) === -1 })
+      ended = ended.concat(more)
+      more.forEach(function (life) {
+        heldCanvases(life).forEach(function (known) { noteDrawer(known, life.el) })
       })
-      left = left.filter(function (el) { return found.indexOf(el) === -1 })
-      found.forEach(function (el) {
+      pageCanvases().forEach(function (el) {
         var known = canvasSizes.get(el)
-        var scripts = known.drawnBy.length ? known.drawnBy : ranScripts.map(function (ran) { return ran.el }).filter(isGone)
-        scripts.forEach(function (script) { script.removeAttribute('data-v-ran') })
+        if (known.drawnBy.length ? !known.drawnBy.some(isGone) : !known.late || !ended.length) return
+        known.drawnBy.forEach(function (script) { script.removeAttribute('data-v-ran') })
+        /* a browser keeps about sixteen 3D contexts for all the frames, and takes the oldest away */
+        var lose = known.gl && known.gl.getExtension('WEBGL_lose_context')
+        if (lose) lose.loseContext()
         var fresh = newCanvas(known.source)
-        known.was = null
-        canvasSizes.get(fresh).was = { canvas: el, scripts: scripts }
+        canvasSizes.get(fresh).ghost = el
+        canvasSizes.delete(el)
         el.parentNode.replaceChild(fresh, el)
-        renewed.push(fresh)
       })
-    } while (found.length)
+      ranScripts.forEach(function (life) {
+        if (isGone(life.el)) return
+        if (ended.some(function (one) { return !one.refused && (sharesName(life, one.text) || writesIn(one, life)) }) ||
+          next.some(function (script) {
+            return script.compareDocumentPosition(life.el) & 4 && sharesName(life, script.textContent)
+          })) life.el.removeAttribute('data-v-ran')
+      })
+      if (ended.length || next.length) lostValues(ended).forEach(function (one) { one.el.removeAttribute('data-v-ran') })
+      if (!ranScripts.some(function (life) { return isGone(life.el) && ended.indexOf(life) === -1 })) break
+    }
+    if (ended.length || next.length) keepValues()
+    if (!ended.length) return
+    anyGone = true
+    ranScripts = ranScripts.filter(function (life) { return ended.indexOf(life) === -1 })
+    ended.forEach(function (life) {
+      life.gone = true
+      life.el = null
+      if (!life.refused) forgetNames(life)
+      life.text = ''
+    })
   }
 
-  /* A script with a const or a let at its top cannot run twice in one page: the
-     name is taken, and not a line of it runs. Its canvas would stay empty, so
-     the one it drew before comes back. One that does not come back gives up
-     its 3D context: a browser keeps about sixteen of them for all the frames,
-     and takes the oldest away. */
-  function putBackCanvases(failed) {
-    if (failed.length) pageCanvases().forEach(function (el) {
-      var known = canvasSizes.get(el)
-      if (!known.was || known.drawnBy.length || known.late) return
-      var same = known.was.scripts.map(function (script) {
-        return failed.find(function (one) {
-          return one.old === script || scriptsBefore.get(one.old) === script || one.el.textContent === script.textContent
-        })
-      })
-      if (!same.length || !same.every(Boolean)) return
-      var canvas = known.was.canvas
-      syncAttrs(canvas, known.source)
-      canvasSizes.get(canvas).drawnBy = same.map(function (one) { return one.el })
-      el.parentNode.replaceChild(canvas, el)
-    })
-    renewed.forEach(function (el) {
-      var was = canvasSizes.get(el).was
-      var gl = canvasSizes.get(was.canvas).gl
-      if (!gl || was.canvas.isConnected) return
-      was.scripts = [] // nothing to come back to
-      var lose = gl.getExtension('WEBGL_lose_context')
-      if (lose) lose.loseContext()
-    })
-    renewed = []
-  }
-
-  /* puts a script in the page, where an inline one runs at once, and notes
-     what it did. False when it could not run a second time */
-  function runScript(old, script) {
-    var canvases = pageCanvases()
-    var sizes = canvases.map(function (el) { return JSON.stringify(readCanvasSize(el)) })
-    var text = script.textContent
-    if (SCRIPT_TYPE.test((script.getAttribute('type') || '').trim())) {
-      var name = script.src
-      if (!name) {
-        name = 'doop-script-' + ++scriptCount
-        if (canvases.length) script.textContent = text + '\\n//# sourceURL=' + name
+  /* ---- the names that scripts share ----
+     A const, a let or a class of a life that ended stays in the browser, which
+     then refuses a script that declares it again. That script runs inside a
+     block. Its names are only seen in there, so each of them is put here too,
+     and a script that reads one runs inside "with (names)". */
+  var names = Object.create(null)
+  var guarded = Object.create(null) // the names that a script asks the typeof of
+  var ourVars = Object.create(null) // the names that bindNames gave to window
+  var handlers = new WeakMap() // an attribute like onclick -> its words, once they run among the names
+  var runs = null // the names of the script that starts
+  function bindNames(given) {
+    for (var name in given) {
+      Object.defineProperty(names, name, Object.getOwnPropertyDescriptor(given, name))
+      if (runs[name] === 'function') window[name] = given[name]
+      /* a var of the page is there already; one inside a function is not */
+      else if (runs[name] === 'var' && (ourVars[name] || !Object.getOwnPropertyDescriptor(window, name))) {
+        Object.defineProperty(window, name, Object.getOwnPropertyDescriptor(given, name))
+        ourVars[name] = true
       }
-      ranScripts.push({ el: script, name: name })
     }
-    var ran = true
-    function onError(ev) {
-      if (/already been declared|duplicate variable|redeclaration/i.test(ev.message)) ran = false
-    }
-    window.addEventListener('error', onError)
-    old.parentNode.replaceChild(script, old)
-    window.removeEventListener('error', onError)
-    if (script.textContent !== text) script.textContent = text
-    canvases.forEach(function (el, i) {
-      if (JSON.stringify(readCanvasSize(el)) !== sizes[i]) noteDrawer(canvasSizes.get(el), script)
+  }
+  function forgetNames(life) {
+    var read = readScript(life.text)
+    var left = Object.keys(read.puts).filter(function (path) {
+      var box = path.split('.')[0]
+      var own = Object.getOwnPropertyDescriptor(window, box)
+      /* Math and console are the browser's: they are not listed */
+      return read.reads[box] && (!own || own.enumerable) && !ranScripts.some(function (one) { return !one.refused && readScript(one.text).puts[path] })
     })
-    return ran
+    if (left.length) runHere(left.map(function (path) { return 'try{delete ' + path + '}catch(e){}' }).join(';'))
+    Object.keys(read.names).forEach(function (name) {
+      if (ranScripts.some(function (one) { return !one.refused && readScript(one.text).names[name] })) return
+      var own = Object.getOwnPropertyDescriptor(window, name)
+      if (own && read.names[name] !== 'let') {
+        if ('value' in own || ourVars[name]) { if (!own.configurable || !delete window[name]) window[name] = undefined }
+        else if (/^on/.test(name)) window[name] = null
+      }
+      if (read.names[name] !== 'set') Object.defineProperty(names, name, {
+        configurable: true,
+        enumerable: true,
+        get: function () {
+          var value = window[name]
+          if (value === undefined && !guarded[name]) throw new ReferenceError(name + ' is not defined')
+          return value
+        },
+        set: function (value) { window[name] = value },
+      })
+    })
+  }
+  /* An onclick="draw(data)" is compiled by the browser, which still sees the
+     data of before: the same words run inside "with (names)" take its place.
+     The attribute stays as it is written. */
+  function bindHandlers() {
+    if (!Object.keys(names).length) return
+    eachHandler(function (attribute, reads) {
+      if (handlers.get(attribute) === attribute.value || !Object.keys(reads).some(function (name) { return name in names })) return
+      var run = runHere('document.doopScript.held=function(event){with(document)with(this){' + attribute.value + '\\n}}')
+      if (run) attribute.ownerElement[attribute.name] = run
+      handlers.set(attribute, attribute.value)
+    })
+  }
+  function eachHandler(give) {
+    var all = document.evaluate('//@*[starts-with(name(), "on")]', document, null, 7, null)
+    for (var i = 0; i < all.snapshotLength; i++) {
+      var attribute = all.snapshotItem(i)
+      give(attribute, readScript('function on(event){' + attribute.value + '\\n}').reads)
+    }
+  }
+  function handlersRead(name) {
+    var found = false
+    eachHandler(function (_, reads) { found = found || !!reads[name] })
+    return found
+  }
+  /* runs a line of ours among the names of the page, and answers with what it held */
+  function runHere(line) {
+    var script = document.createElement('script')
+    script.textContent = 'with(document.doopScript.names){' + line + '}'
+    document.documentElement.appendChild(script)
+    script.remove()
+    var held = document.doopScript.held
+    document.doopScript.held = null
+    return held
+  }
+  /* does a living script have to run again after the script that says this?
+     Not when both declare the name: it is one place that both fill, and the
+     last one of the page wins (see keepValues). */
+  function sharesName(life, text) {
+    var mine = readScript(life.text)
+    var its = readScript(text)
+    if (Object.keys(its.puts).some(function (path) {
+      var box = path.split('.')[0]
+      return mine.gets[path] && (!mine.names[box] || mine.early[box])
+    })) return true
+    return Object.keys(its.names).some(function (name) {
+      if (!mine.names[name]) return mine.reads[name]
+      if (mine.names[name] === 'let' || its.names[name] === 'let') return true
+      /* it goes on with the value of the other, or only a function of it sets the name, and we cannot tell when */
+      return (mine.early[name] && !its.early[name]) || (its.fills[name] && !mine.fills[name] && mine.later[name])
+    })
+  }
+
+  /* ---- a name that several scripts declare ----
+     "var c" in each card is one c, and a script reads the one of the script
+     before it. Those that run now do it in the page's order, so a living
+     script after them has its value put back when its turn comes. */
+  var kept = []
+  /* the scripts of the page in its order, those that wait to run too */
+  function pageScripts() {
+    var all = []
+    var waiting = waitingScripts()
+    document.querySelectorAll('script').forEach(function (script) {
+      var life = lifeOf(script)
+      if (waiting.indexOf(script) === -1 && (!life || life.refused)) return
+      var read = readScript(life ? life.text : script.textContent)
+      var isModule = /^module$/i.test((script.getAttribute('type') || '').trim())
+      all.push({ el: script, life: life, runs: isGone(script), read: read, names: isModule ? {} : read.names })
+    })
+    return all
+  }
+  function giversOf(page, name) {
+    return page.filter(function (one) { return one.names[name] && one.names[name] !== 'let' })
+  }
+  /* the living scripts whose value the page has lost, and that something still needs */
+  function lostValues(ended) {
+    var page = pageScripts()
+    var lost = []
+    page.forEach(function (one, at) {
+      if (one.runs) Object.keys(Object.assign({}, one.read.reads, one.read.early)).forEach(function (name) {
+        var before = giversOf(page.slice(0, at), name).pop()
+        if (before && !before.runs && before !== giversOf(page, name).pop()) lost.push(before)
+      })
+    })
+    ended.forEach(function (life) {
+      if (!life.refused) Object.keys(readScript(life.text).names).forEach(function (name) {
+        var last = giversOf(page, name).pop()
+        if (!last || last.runs || ranScripts.indexOf(last.life) > ranScripts.indexOf(life)) return
+        if (page.some(function (one) { return one.read.reads[name] || one.read.later[name] || one.read.early[name] }) || handlersRead(name)) lost.push(last)
+      })
+    })
+    return lost
+  }
+  /* A script that says c has the c of the last one of the page. When it hears
+     a resize and draws again, it does so in the canvas of that one, which
+     hears it too: that does not make the canvas its own. */
+  function borrows(life, el, known) {
+    return Object.keys(readScript(life.text).names).some(function (name) {
+      var value = window[name]
+      if (value !== el && !(value && typeof value === 'object' && canvasSizes.has(value.canvas) && value.canvas === el)) return false
+      return known.drawnBy.some(function (script) {
+        var other = lifeOf(script)
+        return other && !!readScript(other.text).names[name]
+      })
+    })
+  }
+  function keepValues() {
+    var page = pageScripts()
+    var seen = Object.create(null)
+    kept = []
+    page.forEach(function (one) {
+      if (one.runs) Object.keys(one.names).forEach(function (name) {
+        var last = giversOf(page, name).pop()
+        if (seen[name] || !last || last.runs) return
+        seen[name] = true
+        kept.push({ name: name, el: last.el, value: window[name], own: Object.getOwnPropertyDescriptor(window, name), ours: Object.getOwnPropertyDescriptor(names, name) })
+      })
+    })
+  }
+  /* before a script runs, the values of the scripts before it; after the last one, all of them */
+  function putBackValues(script) {
+    kept = kept.filter(function (one) {
+      if (script && !(one.el.compareDocumentPosition(script) & 4)) return true
+      try {
+        /* the script that just ran may hold the name in a block of its own */
+        if (one.name in names) names[one.name] = one.value
+        if (one.ours) Object.defineProperty(names, one.name, one.ours)
+        else delete names[one.name]
+        if (one.own && !('value' in one.own)) Object.defineProperty(window, one.name, one.own)
+        window[one.name] = one.value
+      } catch (e) { /* the page made it read only */ }
+    })
+  }
+  /* what a script put in the list of another one would be there twice */
+  function writesIn(life, other) {
+    var written = readScript(life.text).writes
+    var its = readScript(other.text).names
+    return !other.refused && Object.keys(written).some(function (name) { return its[name] })
+  }
+  /* a helper of the others, as a library is: it draws for the script that calls it */
+  function helps(life) {
+    return life.file || ranScripts.some(function (one) { return calls(one, life) })
+  }
+  function calls(life, helper) {
+    if (helper.file) return !life.file // we cannot read what a file declares
+    var its = readScript(helper.text)
+    return life !== helper && Object.keys(readScript(life.text).reads).some(function (name) { return its.names[name] || its.gives[name] })
+  }
+  /* The canvases that a script has through a name of another one ("const pen =
+     canvas.getContext('2d')" there, "pen.fillRect()" here): it draws in them
+     and never asks for them. */
+  function heldCanvases(life) {
+    var shared = Object.keys(readScript(life.text).reads).filter(function (name) {
+      return ranScripts.some(function (one) {
+        var kind = one !== life && !one.refused && readScript(one.text).names[name]
+        return kind && kind !== 'function'
+      })
+    })
+    if (!shared.length) return []
+    var held = runHere('document.doopScript.held=[' + shared.map(function (name) {
+      return 'function(){return ' + name + '}'
+    }).join(',') + ']')
+    var found = []
+    function look(value) {
+      if (!value || typeof value !== 'object') return
+      var known = canvasSizes.get(value) || canvasSizes.get(value.canvas)
+      if (known) found.push(known)
+    }
+    ;(held || []).forEach(function (read) {
+      try {
+        var value = read()
+        look(value)
+        if (value && typeof value === 'object' && !(value.length > 100) && !value.nodeType) Object.values(value).forEach(look)
+      } catch (e) { /* it never got its value */ }
+    })
+    return found
+  }
+
+  ${FRAME_SCRIPT_NAMES}
+
+  /* Puts a script in the page, where an inline one runs at once. When a name it
+     declares was taken by a life that ended, it runs again inside a block, and
+     if that is refused too (what was const is now var) inside a function. */
+  function runScript(old) {
+    var text = old.textContent
+    var type = (old.getAttribute('type') || '').trim()
+    var isScript = SCRIPT_TYPE.test(type)
+    var life = { el: old, name: old.src || 'doop-script-' + ++scriptCount, file: !!old.src, text: text, gone: false, refused: false }
+    var forms = [text]
+    var read = null
+    if (watching && isScript && !old.src) {
+      livesByName[life.name] = life
+      if (Object.keys(names).length) read = readScript(text)
+      var shared = read ? Object.keys(names).filter(function (name) { return read.reads[name] || read.names[name] === 'set' }) : []
+      if (/^module$/i.test(type)) {
+        if (shared.length) forms = ['const {' + shared.join(',') + '}=document.doopScript.names;' + text]
+      } else forms = [text, 'block', 'function'].slice(shared.length ? (read.strict ? 2 : 1) : 0)
+    }
+    putBackValues(old)
+    if (isScript) {
+      /* in the page's order */
+      var at = ranScripts.length
+      while (at && old.compareDocumentPosition(ranScripts[at - 1].el) & 4) at--
+      ranScripts.splice(at, 0, life)
+    }
+    var refused
+    function onError(ev) {
+      if (ev.filename !== life.name || !/already been declared|duplicate variable|redeclaration/i.test(ev.message)) return
+      refused = true
+      if (!read) read = readScript(text)
+      if (forms.length === 1 || isTaken(life, read)) return
+      forms[0] = ''
+      ev.preventDefault()
+      ev.stopImmediatePropagation()
+    }
+    for (;;) {
+      refused = false
+      var form = forms[0]
+      var script = document.createElement('script')
+      for (var j = 0; j < old.attributes.length; j++) script.setAttribute(old.attributes[j].name, old.attributes[j].value)
+      script.setAttribute('data-v-ran', '1')
+      script.textContent = (form === 'block' || form === 'function' ? wrapScript(text, read, form, shared.length) : form) +
+        (livesByName[life.name] ? '\\n//# sourceURL=' + life.name : '')
+      life.el = script
+      if (read) {
+        runs = read.names
+        Object.keys(read.guards).forEach(function (name) { guarded[name] = true })
+      }
+      window.addEventListener('error', onError, true)
+      old.parentNode.replaceChild(script, old)
+      window.removeEventListener('error', onError, true)
+      if (!refused || forms[0] !== '') break
+      forms.shift()
+      old = script
+    }
+    if (script.textContent !== text) script.textContent = text
+    life.refused = refused
+    if (read && form === text && !refused) for (var name in read.names) if (read.names[name] !== 'set') delete names[name]
+  }
+  /* by a script that is still there, or by the browser: then a fresh load refuses it too */
+  function isTaken(life, read) {
+    if (['window', 'document', 'location', 'top'].some(function (name) { return read.names[name] })) return true
+    return ranScripts.some(function (one) {
+      if (one === life || one.refused) return false
+      var its = readScript(one.text).names
+      return Object.keys(its).some(function (name) {
+        var kinds = [its[name], read.names[name]]
+        return kinds[1] && kinds.indexOf('let') !== -1 && kinds.indexOf('set') === -1
+      })
+    })
+  }
+  function wrapScript(text, read, form, shares) {
+    var strict = read.strict ? "'use strict';" : ''
+    /* a var goes through a block, up to the page */
+    var own = Object.keys(read.names).filter(function (name) {
+      if (read.names[name] === 'var' && form === 'block') delete names[name]
+      else return read.names[name] !== 'set'
+    })
+    var body = 'document.doopScript.bind({' + own.map(function (name) {
+      return 'get ' + name + '(){return ' + name + '},set ' + name + '(doop$){' + name + '=doop$}'
+    }).join(',') + '});' + text + '\\n'
+    var inside = shares ? 'with(document.doopScript.names)' : ''
+    return form === 'block' ? strict + inside + '{' + body + '}' : inside + '(function(){' + strict + body + '}).call(this)'
   }
 `

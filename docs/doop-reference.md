@@ -1127,7 +1127,12 @@ around it changes (by its `id`, else by the HTML, the text or the script of the 
 order); when nothing tells which one it was, it is a new, empty canvas. When a script that draws in it
 changes or goes, the canvas is replaced by the one of the HTML, the old one gives up its WebGL context (a
 browser keeps about sixteen for all the frames), and any other script that draws in it runs again
-(`src/lib/frameCanvasRuntime.ts`). Any other attribute a script sets is
+(`src/lib/frameCanvasRuntime.ts`). Once a page has a canvas, a script that changed or went does nothing more
+to one: its timers, frames and listeners do not run, and a promise of it gets a canvas that nobody sees.
+A changed script may declare its `const`, `let` or `class` again (it then runs inside a block), and a script
+that reads a name it declares runs again after it (`src/lib/frameScriptNames.ts` reads the names of a script).
+A script that declares the same name (`var c` in each card) does not: it keeps its canvas, and the name has the
+value of the last script of the page again, as in a fresh load. Any other attribute a script sets is
 dropped by the next change. The realtime layer is plain JSON over a per-canvas WebSocket room;
 REST/MCP mutations are broadcast to the room by the shared actions layer, so human and agent edits go
 through identical plumbing.
