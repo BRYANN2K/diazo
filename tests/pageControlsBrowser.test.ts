@@ -45,29 +45,16 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
       return canvas.id
     }, `page-controls-${++accounts}@test.dev`)
     await page.goto(`${origin}/c/${canvasId}`)
-    await page.waitForSelector('[data-testid="pages-foot"]')
+    await page.waitForSelector('[data-page-id]')
   }, 60_000)
   afterAll(async () => {
     await web?.close()
     server?.stop()
   })
 
-  /** The pages open from the foot of the Layers panel, over it. */
-  async function openPages() {
-    if (await page.$('[data-page-id]')) return
-    await page.click('[data-testid="pages-foot"]')
-    await page.waitForSelector('[data-page-id]')
-  }
-  async function closePages() {
-    await page.keyboard.press('Escape')
-    await page.waitForFunction(() => !document.querySelector('[data-page-id]'))
-  }
-  /** "New frame" sits in the menu of the panel's title. */
+  /** "New frame" sits in the heading of the layers. */
   async function newFrame() {
-    await page.click('[data-layers-view]')
-    const item = await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][.="New frame"])')
-    await item!.click()
-    await page.waitForFunction(() => !document.querySelector('[role="menu"]'))
+    await page.click('button[aria-label="New frame"]')
   }
 
   async function shortcut(redo = false) {
@@ -98,11 +85,8 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
   it('drags pages, double-clicks to rename, and restores a deleted page and frame with Cmd+Z', async () => {
     // Exercise the ordering that made this test race on CI: broadcasts land first.
     await page.emulateNetworkConditions({ offline: false, download: -1, upload: -1, latency: 150 })
-    /* the foot names the current page; the list, with all it can do, opens from it */
-    expect(await page.$eval('[data-testid="pages-foot"]', (el) => el.textContent)).toBe('PagesPage 1')
-    expect(await page.$('[data-page-id]')).toBeNull()
-    await openPages()
-    expect(await page.$$('[data-page-id]')).toHaveLength(1)
+    /* the pages are there at once, over the layers */
+    expect(await page.$$eval('[data-page-id]', (rows) => rows.map((row) => row.textContent))).toEqual(['Page 1'])
     await page.waitForSelector('button[aria-label="Add page"]')
     await page.click('button[aria-label="Add page"]')
     await page.waitForFunction(() => document.querySelectorAll('[data-page-id]').length === 2)
@@ -139,19 +123,24 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
     await page.waitForFunction(
       () => !document.querySelector<HTMLButtonElement>('button[aria-label="Add page"]')!.disabled,
     )
-    await closePages()
-    expect(await page.$eval('[data-testid="pages-foot"]', (el) => el.textContent)).toBe('PagesIdeas')
+    expect(await page.$eval('[aria-current="page"]', (el) => el.textContent)).toBe('Ideas')
     await newFrame()
     await page.waitForSelector('iframe[data-doop-frame]')
     await page.waitForSelector('[role="treeitem"][aria-selected="true"]')
-    /* Esc closes the list and nothing else: the frame stays selected */
-    await openPages()
-    await closePages()
+    /* Esc closes the menu of a page and nothing else: the frame stays selected */
+    await page.click('[data-page-id] button[aria-current="page"]', { button: 'right' })
+    await page.waitForSelector('[role="menuitem"]')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('[role="menuitem"]'))
     expect(await page.$('[role="treeitem"][aria-selected="true"]')).not.toBeNull()
+    /* with the focus on the page, Delete is the list's; off it, the canvas's */
+    await page.focus('[aria-current="page"]')
+    await page.keyboard.press('Delete')
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+    expect(await page.$$('iframe[data-doop-frame]')).toHaveLength(1)
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await page.keyboard.press('Delete')
     await page.waitForFunction(() => document.querySelectorAll('iframe[data-doop-frame]').length === 0)
-    await openPages()
-    await page.screenshot({ path: '/tmp/doop-pages-controls.png' })
     await page.click('[data-page-id] button[aria-current="page"]', { button: 'right' })
     await page.waitForSelector('[role="menuitem"]')
     await page.click('[role="menuitem"]:last-child')
@@ -180,7 +169,6 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
   it('moves a selected frame through the page picker and undoes the move', async () => {
     /* the page names are the server's to choose, so the destination's is read
        rather than assumed */
-    await openPages()
     const pageCount = (await page.$$('[data-page-id]')).length
     await page.click('button[aria-label="Add page"]')
     await page.waitForFunction((n) => document.querySelectorAll('[data-page-id]').length === n + 1, {}, pageCount)
@@ -195,26 +183,23 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
       '[data-page-id] > button:first-of-type:not([aria-current="page"])',
       (button) => button.textContent!,
     )
-    await closePages()
     await newFrame()
     await page.waitForSelector('iframe[data-doop-frame]')
-    await openPages()
     /* the room's broadcast can paint the frame before the create response
        selects it, and the picker only shows for a selection */
     await page.waitForSelector('[aria-label="Move selection to page"]:not([disabled])')
     await page.click('[aria-label="Move selection to page"]')
-    await page.waitForSelector('[role="option"]')
-    expect(await page.$$('[role="option"]')).toHaveLength(1)
-    expect(await page.$eval('[role="option"]', (option) => option.textContent)).toBe(destination)
+    await page.waitForSelector('[role="menuitem"]')
+    expect(await page.$$('[role="menuitem"]')).toHaveLength(1)
+    expect(await page.$eval('[role="menuitem"]', (option) => option.textContent)).toBe(destination)
     /* keys in the open list stay with it: ⌫ must not delete the frame being
        moved, nor a letter switch the canvas tool */
     await page.keyboard.press('Backspace')
     await page.keyboard.press('r')
     expect(await page.$$('iframe[data-doop-frame]')).toHaveLength(1)
     expect(await page.$eval('button[aria-label="Rectangle"]', (b) => b.getAttribute('aria-pressed'))).toBe('false')
-    expect(await page.$('[role="option"]')).not.toBeNull()
-    await page.screenshot({ path: '/tmp/doop-page-move.png' })
-    await page.click('[role="option"]')
+    expect(await page.$('[role="menuitem"]')).not.toBeNull()
+    await page.click('[role="menuitem"]')
     await page.waitForFunction(
       (name) => document.querySelector('[aria-current="page"]')?.textContent === name,
       {},

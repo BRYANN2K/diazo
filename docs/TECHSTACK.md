@@ -358,7 +358,7 @@ Status: current, updated 2026-12-26
   version). Stored in `design_tokens` + `canvases.token_themes` (migration 0050); REST under
   `/api/canvases/:id/tokens`, `/token-themes` and `/styleguide.md` (tokens + guidelines as one
   markdown); MCP `get_tokens` (json / css / tailwind / markdown), `create_tokens`, `set_tokens`,
-  `set_token_themes`, mirrored on the resident agent; the Layers panel's Variables face
+  `set_token_themes`, mirrored on the resident agent; the Tokens part of Assets, in the left column
   (`TokensPanel.tsx`) and token menus on the Design panel's colour, radius and font-size fields.
   Tests: `designTokens.test.ts`, `designTokenWrites.test.ts`, `designTokensHttp.test.ts`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
@@ -1122,9 +1122,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   parameters the shape does not list are kept. The speech and Blender tools check their shared
   shape in their own runners, and the registry tools (`server/tools/`) theirs before the handler
   runs; the resident-only tools with a hand-written JSON Schema are not checked. Tests:
-  `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
-  face, in the menu of its title) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
-  or a double-click on its name on that face, or from its main's Layers row (`renameComponent`; instances are
+  `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Components
+  part of Assets, in the left column) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
+  or a double-click on its name there, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow); an instance's row is not renamed on its own. Stored in `components`
   (migration `0052_components`). Tests: `components.test.ts`, `componentsEdgeCases.test.ts`,
   `componentTools.test.ts`, `componentsRoutes.test.ts`, `componentsBrowser.test.ts`.
@@ -1203,7 +1203,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   blocks whole under the scope (`fidelity: 'static'`). Either is one ordinary design write.
   The gallery (`/libraries`, `/l/<id>`, `/l/<id>/i/<item>`: `src/pages/Libraries.tsx`,
   `src/pages/LibraryPage.tsx`, `src/components/library/*`, view in the URL via `src/lib/libraryQuery.ts`,
-  a windowed grid through `src/hooks/use-windowed-grid.ts`) and the Layers panel's Libraries face
+  a windowed grid through `src/hooks/use-windowed-grid.ts`) and the Libraries part of Assets
   (`LibraryPanel.tsx`, shown once the person has a library; its pick is kept per browser under
   `doop:library-panel`).
   Rules live on the library row (`libraries.rules`, versioned, read through `parseLibraryRules`); only

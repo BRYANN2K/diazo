@@ -185,6 +185,20 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - Its head is 48px: the mark, the canvas, the page, one state ("View only", "Can comment" or
   "Reconnecting…") and the button of the column. The page is cut first, then the canvas, never the state.
   Closed, the head keeps its place with no background, and each thing in it lies on the colour of the ground.
+- Under the head, `ColumnTabs` is two tabs, **Layers and Assets**, 28px tall (`TabsList variant="plain"`). The one
+  used last in this browser opens next time, and so does the part of Assets (`src/lib/leftTabs.ts`). The strips
+  stay in place and the lists scroll under them. Layers stays mounted while Assets is open, so its open rows, its
+  scroll and its search are kept; a part of Assets starts again.
+- Layers is the pages, then the layers, each under a heading of 28px with its own actions. The pages take 40% of
+  the tab at most and the layers the rest, and each list scrolls by itself, so neither hides the other. "Move
+  selection…" is in the heading of the pages: nothing moves when something is picked.
+- A row is 28px, on `--fill` under the pointer and fill 2 when chosen. A name starts 34px from the edge of the
+  column, 14px more for each level, with the caret before it. Only a component has a glyph. The open page ends
+  with the yellow square; `aria-current` says it to a screen reader.
+- While a page has the focus, ⌫, Delete and the arrows are the list's, and every other key is the canvas's. The
+  arrows, Home and End on a tab change the tab and stop there.
+- Assets has three parts (`TabsList variant="line"`): Components, Tokens and Libraries. Libraries comes last, once
+  the answer says that there is one, so the two others never move. A guest is not asked for (`useHasLibraries`).
 - `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the column, the room left, the
   bar's middle, the rulers' edges. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
@@ -193,7 +207,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
 - The settings go up to the top of the window when docked, and their first row starts at 60px, under the
   island at the right.
-- At 900px and under, nothing of this: an island at the top left, and Layers in a sheet.
+- At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
+  views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
+  Layers.
 
 ## Marks over the frames
 
@@ -409,7 +425,8 @@ Each has a story.
   `trailing`), `ChoiceList` / `ChoiceRow` (a ringed panel of rows to go to, as Settings → Doop Agent lists its connections: `icon` an `AppIcon`, `title`, `description`, a chevron unless `trailing`; the import picker's sources, a frame's export formats), `SelectionBar` (`count`, `total`, `actions` of `SelectionBarAction`s: the "N of M
   selected · Clear" line over a checklist), `Steps` / `Step` (a numbered how-to, numbered by a CSS
   counter), `Tabs` (`TabsList variant="card"` is the phone's full-width pane
-  switcher), `Dash*` (the dashboard frame; on a phone `DashHeader` draws the
+  switcher, `plain` the 28px tabs of the left column, on fill 2 when open, `line` the parts of a tab, with 1px of
+  ink under the open one), `Dash*` (the dashboard frame; on a phone `DashHeader` draws the
   brand row itself, a rail toggle plus wordmark, whenever an `AppRail` is mounted, and the rail
   opens as a left drawer that closes on any pick) - surfaces and content. `AppRail` is a slim
   icon column, `DashSidebar variant="slim"` (64px, transparent): the mark, then Home, Search,

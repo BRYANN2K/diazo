@@ -262,7 +262,13 @@ export function TokensSection() {
                   <PlusIcon className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent width="sm">
+              <DropdownMenuContent
+                width="sm"
+                /* the canvas listens on window: ⌫ would delete what is picked
+                   there, and Esc closes the menu alone */
+                onKeyDown={(e) => e.stopPropagation()}
+                onEscapeKeyDown={(e) => e.stopPropagation()}
+              >
                 {TOKEN_GROUPS.map((group, i) => (
                   <div key={group.join()}>
                     {i > 0 && <DropdownMenuSeparator />}
@@ -1048,6 +1054,10 @@ function ThemeRow({
       <ContextMenu>
         <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
         <ContextMenuContent
+          /* the canvas listens on window: ⌫ would delete what is picked
+             there, and Esc closes the menu alone */
+          onKeyDown={(e) => e.stopPropagation()}
+          onEscapeKeyDown={(e) => e.stopPropagation()}
           onCloseAutoFocus={(e) => {
             if (renameStarting.current) {
               renameStarting.current = false

@@ -21,7 +21,7 @@ interface HeadProps {
 
 /**
  * The one column at the left of the editor, on a computer: which canvas this is
- * at its head, then the layers. Its head never goes: with the column closed it
+ * at its head, then its tabs. Its head never goes: with the column closed it
  * stays where it is, over the canvas, and its button opens the column again.
  */
 export function LeftColumn({
@@ -47,6 +47,7 @@ export function LeftColumn({
       <ColumnHead {...head} open={open} style={{ left, top, maxWidth: width, ...(open && { width }) }} />
       {open && (
         <LayersPanel
+          guest={head.guest}
           onAddFrame={onAddFrame}
           surface={docked ? 'docked' : 'floating'}
           style={{ left, top, bottom, paddingTop: HEAD_H }}
@@ -106,12 +107,12 @@ function ColumnHead({
         )
       )}
       <Ground className={cn('flex-none', open && 'ml-auto')}>
-        <Tooltip label={<ShortcutLabel label={t('editor.layersToggle')} keys="L" />} side="bottom">
+        <Tooltip label={<ShortcutLabel label={t('editor.columnToggle')} keys="L" />} side="bottom">
           <Button
             variant="bare"
             size="icon"
             data-column-toggle=""
-            aria-label={t('editor.layersToggle')}
+            aria-label={t('editor.columnToggle')}
             aria-expanded={open}
             className="press"
             onClick={() => setColumnOpen(!open)}

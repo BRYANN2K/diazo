@@ -29,7 +29,7 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   OpenAI, Claude, Gemini, DeepSeek, Kimi or OpenRouter key), or on the server's `ANTHROPIC_API_KEY` for as many
   free tasks as `RESIDENT_TASK_LIMIT` grants (none by default) ([setup](#the-doop-agent)); the
   first-canvas welcome performance is scripted and runs without any of it.
-- **Pages within a canvas** — organize frames into named pages from the Layers panel. Add, rename,
+- **Pages within a canvas** — organize frames into named pages from the Layers tab. Add, rename,
   drag to reorder, double-click to rename, or right-click to rename and delete empty pages.
   Page edits support Undo/Redo; selected frames can move between pages. Agents can list pages
   with `get_canvas`, manage them with `set_canvas_pages` (passing the original list as

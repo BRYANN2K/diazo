@@ -32,6 +32,8 @@ import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './com
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
+import { readAssetsPart, readLeftTab, saveAssetsPart, saveLeftTab, type AssetsPart, type LeftTab } from './leftTabs'
+import { phoneLayout } from '../hooks/use-mobile'
 import { readViewOptions, writeViewOptions, type ViewOption, type ViewOptions } from './viewOptions'
 
 export interface Viewport {
@@ -135,8 +137,10 @@ interface State {
   columnOpen: boolean
   /** the Layers sheet is open (a phone); it starts closed */
   layersSheetOpen: boolean
-  /** which face the Layers panel shows: the layer tree, or the design tokens */
-  layersTab: 'layers' | 'components' | 'tokens' | 'library'
+  /** the tab of the left column, and the part of Assets that was used last; the
+   *  menu of a phone's Layers sheet picks among the same */
+  leftTab: LeftTab
+  assetsPart: AssetsPart
   /** ⌘. — every panel and toolbar is off screen, leaving only the canvas.
    *  A plain overlay flag: the panels' own open/closed state is untouched
    *  underneath, so toggling back shows exactly what was open before */
@@ -334,7 +338,8 @@ interface State {
   setElementPanelOpen(v: boolean): void
   setColumnOpen(v: boolean): void
   setLayersSheetOpen(v: boolean): void
-  setLayersTab(tab: 'layers' | 'components' | 'tokens' | 'library'): void
+  setLeftTab(tab: LeftTab): void
+  setAssetsPart(part: AssetsPart): void
   toggleUiHidden(): void
   setPrototypeMode(on: boolean): void
   setViewport(v: Viewport): void
@@ -423,7 +428,9 @@ export const useStore = create<State>((set, get) => ({
   elementPanelOpen: false,
   columnOpen: readColumnOpen(),
   layersSheetOpen: false,
-  layersTab: 'layers',
+  /* a phone's sheet opens on Layers, whatever the column of a computer had */
+  leftTab: phoneLayout() ? 'layers' : readLeftTab(),
+  assetsPart: readAssetsPart(),
   uiHidden: false,
   prototypeMode: false,
   viewport: { x: 0, y: 0, zoom: 1 },
@@ -904,7 +911,14 @@ export const useStore = create<State>((set, get) => ({
     set({ columnOpen })
   },
   setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
-  setLayersTab: (layersTab) => set({ layersTab }),
+  setLeftTab: (leftTab) => {
+    saveLeftTab(leftTab)
+    set({ leftTab })
+  },
+  setAssetsPart: (assetsPart) => {
+    saveAssetsPart(assetsPart)
+    set({ assetsPart })
+  },
   /* hidden guides cannot stay selected: Delete would remove one unseen */
   toggleUiHidden: () => set((s) => ({ uiHidden: !s.uiHidden, ...(s.uiHidden ? {} : { selectedGuideId: null }) })),
   setPrototypeMode: (prototypeMode) => set({ prototypeMode }),

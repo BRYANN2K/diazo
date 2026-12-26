@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The column at the left of the editor has two tabs. Layers holds the pages, with a plus that adds one, then the
+  layers, with their search, a new frame and collapse all. Assets holds the components, the tokens, and the
+  libraries once you have one. Your browser opens the tab you used last. The menu that switched views stays on
+  a phone.
+- While a page of the list has the focus, ⌫, Delete and the arrows stay in the list: they no longer delete or
+  move what is picked on the canvas.
+- A guest is no longer offered the libraries, which only an account can open.
 - The editor has one column at the left, from the top to the bottom of the window. At its head are the Diazo
   mark, the name of the canvas, its page and the button that closes the column. The layers are under it. It is
   open the first time, and your browser remembers when you close it (L, or the button).
