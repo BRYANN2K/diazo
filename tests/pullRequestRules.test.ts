@@ -273,9 +273,28 @@ describe('the GitHub check', () => {
     }
   })
 
+  it.each(PARTS)('names "%s" as empty when it holds an image that does not show', (name) => {
+    for (const image of [
+      '<img>',
+      '<img alt=x>',
+      '<img alt="x">',
+      '![x](file:///Users/me/a.png)',
+      '<img src="data:image/png;base64,AA">',
+    ]) {
+      const { status, output } = check({ PR_BODY: describeWith({ [name]: image }) })
+      expect(status).toBe(1)
+      expect(output).toContain(`"## ${name}" is empty`)
+      expect(namedParts(output)).toEqual([name])
+    }
+    expect(check({ PR_BODY: describeWith({ [name]: '<img src="a.png">' }) })).toEqual(passes)
+  })
+
   it('does not take the issue line for what the last part says', () => {
     const body = describeWith({ Risk: '' }).replace(/<details>[^]*<\/details>/, '')
     expect(namedParts(check({ PR_BODY: body }).output)).toEqual(['Risk'])
+    for (const line of ['- Fixes DIA-120', '**Fixes DIA-120**']) {
+      expect(namedParts(check({ PR_BODY: body.replace('Fixes DIA-120', line) }).output)).toEqual(['Risk'])
+    }
     expect(check({ PR_BODY: describeWith({ Why: 'Fixes DIA-12 for good: it came back.' }) })).toEqual(passes)
   })
 
@@ -306,6 +325,8 @@ describe('the GitHub check', () => {
     ['an image after a line of HTML', '<details>\n<summary>Dark</summary>\n\n| ![x](a.png) |\n\n</details>'],
     ['an image under a list item', '1. The bar:\n\n    ![x](a.png)'],
     ['a name whose address is in a list', '![x][shot]\n\n- [shot]: a.png'],
+    ['a None: line in bold', '**None:** no screen changes.'],
+    ['a None: line after a line break', 'Nothing to see.<br>None: only the server changes.'],
     ['a None: line', 'Nothing to see.\nNone: only the server changes.'],
     ['a None: line whose reason is code', 'None: `server/`'],
     ['an image in a folded block', '<details>\n\n![Dark](https://example.com/a.png)\n\n</details>'],
@@ -318,15 +339,20 @@ describe('the GitHub check', () => {
     ['None: inside a line', 'Pictures? None: no screen changes.'],
     ['None: without a reason', 'None:'],
     ['None: with a sign for a reason', 'None: -'],
+    ['None: with an image without a source', 'None: <img>'],
+    ['None: with only the description of an image', 'None: <img alt="x">'],
+    ['None: with a line break', 'None: <br>'],
+    ['None: with the reason after a line break', 'None: <br>no screen changes.'],
+    ['None: between quotes', '"None: no screen changes."'],
     ['None: with an escaped sign for a reason', 'None: & < "'],
     ['None: with the reason on the next line', 'None:\nno screen changes.'],
-    ['None: in a list, a quote or bold', '- None: a\n\n> b\n> None: c\n\n**None:** d'],
+    ['None: in a list, a quote or a heading', '- None: a\n\n> b\n> None: c\n\n### None: d'],
     ['a plain link', '[The bar](https://example.com/a.png)'],
     ['an image that is not closed', '![x](https://example.com/a.png'],
     ['an image without an address', '![x]() ![x](<>) ![x]( "A title" extra)'],
     ['an address cut by a space', '![x](my picture.png)'],
-    ['an image tag without a source', '<img alt=x>'],
-    ['an image tag with an empty source', `<img src=""> <img src=''> <img src=" "> <img src> <img src=>`],
+    ['an image tag without a source', 'Soon. <img alt=x>'],
+    ['an image tag with an empty source', `Soon. <img src=""> <img src=''> <img src=" "> <img src> <img src=>`],
     ['an image tag that is not closed', '<img src="a.png"'],
     ['an image cut by a blank line', '![x](url\n\n) ![x\n\ny](a.png) ![x](a.png "a\n\nb")'],
     ['an image tag cut by a blank line', '<img width="400"\n\nsrc="a.png">'],
@@ -389,6 +415,12 @@ describe('the GitHub check', () => {
     /* words right above "---" are a heading */
     expect(check({ PR_BODY: describeWith({ Why: 'Words.\n\n---' }) })).toEqual(passes)
     expect(check({ PR_BODY: describeWith({ Why: 'Words.\n---' }) }).output).toContain('"## Why" is empty')
+  })
+
+  it('reads a heading right under a table, or after an empty task', () => {
+    for (const Why of ['| a |\n| --- |\n| b |', '- [ ] a\n- [ ]\n']) {
+      expect(check({ PR_BODY: describeWith({ Why }).replace(`${Why}\n\n`, `${Why}\n`) })).toEqual(passes)
+    }
   })
 
   it('does not take a comment written as code for a comment', () => {

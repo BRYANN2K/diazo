@@ -41,22 +41,28 @@ const isAcceptedName = (name) => LONG_LIVED_BRANCHES.includes(name) || isRelease
 
 // ============================== DESCRIPTION ==============================
 
-const ISSUE_LINE_RE = /^\s*fixes dia-(?:\d+|n)(?:,\s*dia-\d+)*\.?\s*$/i
+const ISSUE_LINE_RE = /^[\s<]*fixes dia-(?:\d+|n)(?:,\s*dia-\d+)*\.?\s*$/i
 // "None:", then why, on the same line: one word at least.
 const NONE_RE = /^\s*None:.*[\p{L}\p{N}]/mu
 
 // What the text of a part keeps of the page's tags. The author cannot write
-// these: every "<" of the author's own is taken out.
-const IMAGE = '<img src>'
-const IMAGE_WITHOUT_SOURCE = '<img>'
+// these: every "<" of the author's own is taken out. None holds a letter or a
+// digit, which would pass for a word.
+const IMAGE = '<*>'
+// GitHub shows an image from the web or from the repository, not from a disk or from data in the text.
+const SHOWN_SOURCE_RE = /^\s*(?:https?:|(?![\w+.-]*:)[^\s#])/i
 const FOLD = '<+>'
 const NOT_PLAIN = '<'
-const NOT_PLAIN_TAGS = 'li, blockquote, pre, code, table, summary, h1, h3, h4, h5, h6, strong, em, b, i, del, a'
+const NOT_PLAIN_TAGS = 'li, blockquote, pre, code, table, summary, h1, h3, h4, h5, h6'
+
+// Bun takes a heading right under a table for a row of it, and one after an empty
+// "- [ ]" for its text. GitHub does not, so both are left as plain lines.
+const PAGE_OPTIONS = { tagFilter: true, tables: false, tasklists: false }
 
 /**
  * The parts of a description, in the order the page shows them: each `h2`, and
  * the text under it without the comments. A line inside a list, a quote, code or
- * bold, and the like, starts with NOT_PLAIN, so it is never a "None:" line.
+ * a heading starts with NOT_PLAIN, so it is never a "None:" line.
  */
 function readParts(markdown) {
   const { Bun, HTMLRewriter } = globalThis
@@ -81,23 +87,25 @@ function readParts(markdown) {
       text: () => void (isName = isPart),
     })
     .on('details', { element: () => add(FOLD) })
-    .on('img', { element: (image) => add(image.getAttribute('src')?.trim() ? IMAGE : IMAGE_WITHOUT_SOURCE) })
+    .on('br', { element: () => add('\n') })
+    .on('img', { element: (image) => add(SHOWN_SOURCE_RE.test(image.getAttribute('src') ?? '') ? IMAGE : '') })
     .on(NOT_PLAIN_TAGS, { text: () => void (isPlain = false) })
     .onDocument({
       text(chunk) {
-        const text = chunk.text.replaceAll('<', ' ')
+        const text = chunk.text.replaceAll('<', '&')
         if (isName) parts.at(-1).name += text
         else add(isPlain ? text : text.replace(/^(?=.)/gm, NOT_PLAIN))
         isName = false
         isPlain = true
       },
     })
-    .transform(Bun.markdown.html(markdown, { tagFilter: true }))
+    .transform(Bun.markdown.html(markdown, PAGE_OPTIONS))
   // What is left of the entities is signs: &amp; &lt; &quot;
-  return parts.map(({ name, text }) => ({ name: name.trim(), text: text.replace(/&#?\w+;/g, ' ') }))
+  return parts.map(({ name, text }) => ({ name: name.trim(), text: text.replace(/&#?\w+;/g, '&') }))
 }
 
-const saysSomething = (text) => text.split('\n').some((line) => !ISSUE_LINE_RE.test(line) && /[\p{L}\p{N}]/u.test(line))
+const saysSomething = (text) =>
+  text.includes(IMAGE) || text.split('\n').some((line) => !ISSUE_LINE_RE.test(line) && /[\p{L}\p{N}]/u.test(line))
 
 /** The longest run of names that already follows PARTS: a name outside it is the one to move. */
 function inOrder(names) {
