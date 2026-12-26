@@ -10,6 +10,7 @@ vi.mock('../src/lib/api', () => ({
   api: { updateFrame: () => updateFrame(), deleteFrame: () => deleteFrame() },
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 
 const { pickedSelectors, useStore } = await import('../src/lib/store')
 const { LayersPanel } = await import('../src/components/LayersPanel')

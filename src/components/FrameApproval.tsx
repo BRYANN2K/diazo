@@ -1,10 +1,10 @@
-import { Fragment, useState, type CSSProperties } from 'react'
+import { Fragment, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import {
+  CHANGES_REQUESTED_ID,
   DEFAULT_FRAME_STATUSES,
   FRAME_STATUS_CATEGORIES,
   frameStatusOf,
-  isApproved,
   isReopened,
   isSignOff,
   type FrameStatus,
@@ -14,10 +14,7 @@ import { setFramesStatus, useFrameStatuses } from '../lib/frameApproval'
 import { useStore } from '../lib/store'
 import { getLocale, useT, type PlainMessageKey, type Translate } from '../lib/i18n'
 import { useFrameSaves } from '../lib/frameSaves'
-import { cn } from '@/lib/utils'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
-import { Dot } from './ui/dot'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -28,7 +25,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import { CheckIcon, ChevronDownIcon, ClockIcon } from './ui/icons'
+import { ChevronDownIcon, ClockIcon } from './ui/icons'
+import { StatusShape, type StatusShapeKind } from './ui/status-shape'
 import { Tooltip } from './ui/tooltip'
 
 const CATEGORY_LABEL: Record<FrameStatusCategory, PlainMessageKey> = {
@@ -53,131 +51,102 @@ function statusName(t: Translate, status: FrameStatus): string {
   return key && isDefault ? t(key) : status.name
 }
 
-/** Who set the frame's status (and through which agent), and when; for a
- *  sign-off an edit reopened, who had approved it. */
-function statusLine(t: Translate, approval: NonNullable<Frame['approval']>): string {
+/* a status given this year needs no year */
+function dayOf(at: number): string {
+  const date = new Date(at)
+  const thisYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleDateString(getLocale(), {
+    month: 'short',
+    day: 'numeric',
+    ...(thisYear ? {} : { year: 'numeric' }),
+  })
+}
+
+/** Who gave the frame its status (and through which agent), and when: "Approved
+ *  by Inès on Dec 12"; for a sign-off that an edit reopened, who had approved it. */
+function statusLine(t: Translate, approval: NonNullable<Frame['approval']>, status: FrameStatus): string {
   const name = approval.approvedVia
     ? t('stage.approverVia', { name: approval.approvedBy, agent: approval.approvedVia })
     : approval.approvedBy
-  const vars = { name, date: new Date(approval.approvedAt).toLocaleString(getLocale()) }
-  if (isReopened(approval)) return t('stage.previouslyApprovedByOn', vars)
-  return isApproved(approval) ? t('stage.approvedByOn', vars) : t('stage.statusSetByOn', vars)
+  const vars = { name, date: dayOf(approval.approvedAt) }
+  if (isReopened(approval)) return t('stage.approvedChangedSince', vars)
+  const label = statusName(t, status)
+  return label === t('stage.statusNameApproved')
+    ? t('stage.approvedByOn', vars)
+    : t('stage.statusSetByOn', { ...vars, status: label })
 }
 
-/* The default statuses speak in the theme's own marks, so "Changes requested"
-   is the red of a fix and "Approved" the green of a keep, in both themes. */
-const DEFAULT_MARK = new Map<string, { color: string; ink: string }>([
-  ['draft', { color: 'var(--ink-3)', ink: 'var(--ink-2)' }],
-  ['changes', { color: 'var(--fix)', ink: 'var(--danger)' }],
-  ['review', { color: 'var(--warn)', ink: 'var(--caution-ink)' }],
-  ['approved', { color: 'var(--keep)', ink: 'var(--ok)' }],
-  ['done', { color: 'var(--signal)', ink: 'var(--action-ink)' }],
+interface StatusLook {
+  kind: StatusShapeKind
+  color: string
+}
+
+/* The shape of the statuses every workspace starts with, and their colour until
+   the workspace gives them another one. */
+const DEFAULT_LOOK = new Map<string, StatusLook>([
+  ['draft', { kind: 'ring', color: 'var(--ink-3)' }],
+  [CHANGES_REQUESTED_ID, { kind: 'disc', color: 'var(--fix)' }],
+  ['review', { kind: 'half', color: 'var(--ink)' }],
+  ['approved', { kind: 'tick', color: 'var(--ink)' }],
+  ['done', { kind: 'square', color: 'var(--ink)' }],
 ])
 
-/** The colour a status is drawn in, and the one its name is written in on a
- *  tint of it. A colour a workspace picked is drawn as it is, its name in ink:
- *  nothing says that colour can carry text. */
-function statusMark(status: FrameStatus): { color: string; ink: string } {
-  const isDefault = DEFAULT_FRAME_STATUSES.some((d) => d.id === status.id && d.color === status.color)
-  return (isDefault && DEFAULT_MARK.get(status.id)) || { color: status.color, ink: 'var(--ink)' }
+const CATEGORY_SHAPE: Record<FrameStatusCategory, StatusShapeKind> = {
+  draft: 'ring',
+  review: 'half',
+  approved: 'tick',
+  done: 'square',
 }
 
-/* the tint both the name's tag and the Inspector's chip sit on */
-const statusTint =
-  'bg-[color-mix(in_srgb,var(--status)_13%,transparent)] text-(--status-ink) shadow-none [--status-ink:var(--ink)]'
-
-function statusVars(status: FrameStatus): CSSProperties {
-  const mark = statusMark(status)
-  return { '--status': mark.color, '--status-ink': mark.ink } as CSSProperties
+/** What a status is drawn with. The five default ones keep their shape under
+ *  another name or another colour; one that a workspace made has the shape of
+ *  its category, in the colour it was given. */
+export function statusLook(status: FrameStatus): StatusLook {
+  const preset = DEFAULT_FRAME_STATUSES.find((d) => d.id === status.id && d.category === status.category)
+  const look = preset && DEFAULT_LOOK.get(preset.id)
+  if (!look) return { kind: CATEGORY_SHAPE[status.category], color: status.color }
+  return preset.color === status.color ? look : { ...look, color: status.color }
 }
 
-/** A status's colour, the one place a workspace's own colour is drawn. */
-function StatusDot({ status }: { status: FrameStatus }) {
-  return <Dot size="md" style={{ color: statusMark(status).color }} data-status-dot={status.id} />
+/** The mark of a status: its shape, or a clock once an edit reopened a sign-off. */
+function StatusMark({ status, reopened = false }: { status: FrameStatus; reopened?: boolean }) {
+  if (reopened) return <ClockIcon className="size-3 flex-none text-ink" aria-hidden data-look-again="" />
+  return <StatusShape {...statusLook(status)} data-status-shape={status.id} />
 }
 
-/** The frame's status as the dot before its name on the canvas: the status's
- *  colour, or the agent's life with a glow while one is drafting it. */
-export function FrameStatusDot({ frame, drafting = false }: { frame: Frame; drafting?: boolean }) {
-  const statuses = useFrameStatuses()
-  const status = frameStatusOf(frame.approval, statuses)
-  if (drafting)
-    return <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" data-status-dot="drafting" aria-hidden />
-  return <Dot size="sm" style={{ color: statusMark(status).color }} data-status-dot={status.id} aria-hidden />
-}
-
-/** The frame's status as a tag after its name, shown once it has left the
- *  first draft status: the name on a tint of its colour. The dot is already
- *  before the frame's name (FrameStatusDot), so the tag does not repeat it. */
-export function FrameApprovalBadge({ frame }: { frame: Frame }) {
+/** Where a frame stands, at the end of its title line and of its row in Layers:
+ *  the shape of its status, with the words under the pointer. A frame changed
+ *  after its approval has a clock, and "Look again" beside it with `words`. */
+export function FrameStatusMark({
+  frame,
+  words = false,
+  ...props
+}: { frame: Frame; words?: boolean } & Omit<React.ComponentProps<'span'>, 'children'>) {
   const t = useT()
   const statuses = useFrameStatuses()
-  const approval = frame.approval
-  if (!approval) return null
+  const { approval } = frame
   const status = frameStatusOf(approval, statuses)
   const reopened = isReopened(approval)
-  const label = reopened ? t('stage.needsReview') : statusName(t, status)
+  const label = reopened ? t('stage.lookAgain') : statusName(t, status)
+  const written = reopened && words
   return (
-    <Badge
-      tone={reopened ? 'accent' : 'default'}
-      className={cn('shrink-0', !reopened && statusTint)}
-      style={reopened ? undefined : statusVars(status)}
-      title={`${label} · ${statusLine(t, approval)}`}
-      aria-label={label}
-      data-status={status.id}
-    >
-      {reopened ? (
-        <ClockIcon className="size-3" aria-hidden />
-      ) : isSignOff(status.category) ? (
-        <CheckIcon className="size-3" aria-hidden />
-      ) : null}
-      {label}
-    </Badge>
-  )
-}
-
-/** The frame's status at the end of its layer row: a dot, or a clock once an
- *  edit reopened a sign-off. While an agent works on the frame, `agent` is its
- *  name and the dot is the agent's life. */
-export function FrameStatusMark({ frame, agent }: { frame: Frame; agent?: string }) {
-  const t = useT()
-  const statuses = useFrameStatuses()
-  const approval = frame.approval
-  if (agent)
-    return (
+    <Tooltip label={approval ? statusLine(t, approval, status) : label} side="bottom" align="end">
       <span
-        role="img"
-        aria-label={t('panels.layersDesigning')}
-        title={`${agent} · ${t('panels.layersDesigning')}`}
-        data-status="drafting"
-        className="grid size-3 flex-none items-center justify-items-end"
+        data-status={status.id}
+        role={written ? undefined : 'img'}
+        aria-label={written ? undefined : label}
+        className="flex flex-none items-center gap-1.5 text-caption text-ink"
+        {...props}
       >
-        <Dot size="sm" className="bg-life shadow-[0_0_8px_var(--life)]" />
+        <StatusMark status={status} reopened={reopened} />
+        {written && label}
       </span>
-    )
-  if (!approval) return null
-  const status = frameStatusOf(approval, statuses)
-  const reopened = isReopened(approval)
-  const label = reopened ? t('stage.needsReview') : statusName(t, status)
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={`${label} · ${statusLine(t, approval)}`}
-      data-status={status.id}
-      className="grid size-3 flex-none items-center justify-items-end"
-    >
-      {reopened ? (
-        <ClockIcon className="size-3 text-danger" aria-hidden />
-      ) : (
-        <Dot size="sm" style={{ color: statusMark(status).color }} />
-      )}
-    </span>
+    </Tooltip>
   )
 }
 
-/** The frame's status in the Inspector: a chip on a tint of the status's
- *  colour, whose menu holds every status of the canvas by category, who set
+/** The frame's status in the Inspector: a chip with the status's
+ *  shape, whose menu holds every status of the canvas by category, who set
  *  this one, and why a sign-off has to wait. An edit that reopened a sign-off
  *  shows as its own state on the chip; any status then answers it, the review
  *  one it already sits in included. */
@@ -196,8 +165,8 @@ export function FrameApprovalControl({
   const awaitingChanges = streaming || pendingSave || hasUnsavedChanges
   const current = frameStatusOf(frame.approval, statuses)
   const reopened = isReopened(frame.approval)
-  const name = reopened ? t('stage.needsReview') : statusName(t, current)
-  const setBy = frame.approval ? statusLine(t, frame.approval) : undefined
+  const name = reopened ? t('stage.lookAgain') : statusName(t, current)
+  const setBy = frame.approval ? statusLine(t, frame.approval, current) : undefined
   const groups = FRAME_STATUS_CATEGORIES.map((category) => ({
     category,
     items: statuses.filter((s) => s.category === category),
@@ -218,23 +187,13 @@ export function FrameApprovalControl({
       <Tooltip label={setBy} side="bottom" align="start">
         <DropdownMenuTrigger asChild>
           <Button
-            variant="bare"
-            className={cn(
-              'h-7 max-w-full min-w-0 gap-1.5 rounded-row px-2.5 font-normal max-md:h-10',
-              statusTint,
-              'hover:bg-[color-mix(in_srgb,var(--status)_20%,transparent)] hover:text-(--status-ink)',
-            )}
-            style={statusVars(current)}
+            className="max-w-full min-w-0 gap-1.5 px-2.5 font-normal max-md:h-10"
             disabled={saving}
             aria-busy={saving}
             aria-label={`${t('stage.status')}: ${name}`}
             data-frame-status={current.id}
           >
-            {reopened ? (
-              <ClockIcon className="size-3" aria-hidden />
-            ) : (
-              <Dot size="sm" style={{ color: statusMark(current).color }} />
-            )}
+            <StatusMark status={current} reopened={reopened} />
             <span className="min-w-0 truncate">{name}</span>
             <ChevronDownIcon className="size-3" aria-hidden />
           </Button>
@@ -260,7 +219,7 @@ export function FrameApprovalControl({
                   disabled={isSignOff(status.category) && awaitingChanges && status.id !== current.id}
                   onSelect={() => void pick(status)}
                 >
-                  <StatusDot status={status} />
+                  <StatusMark status={status} />
                   <span className="min-w-0 truncate">{statusName(t, status)}</span>
                 </DropdownMenuRadioItem>
               ))}

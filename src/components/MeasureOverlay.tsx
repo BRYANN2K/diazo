@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { frameDesignPoint, rotatedBounds } from '../../shared/frameRotation'
 import type { Frame } from '../../shared/types'
+import { backdropTone } from '@/lib/backdrop'
 import { clientToWorld, frameAtPoint } from '@/lib/commentMove'
+import { isCanvasElement } from '@/lib/drawing'
 import { measureElement } from '@/lib/frameBridge'
 import {
   formatDistance,
@@ -14,6 +16,8 @@ import {
 import { measurePointer, useMeasureKey, type MeasurePointer } from '@/lib/measureKey'
 import { boundsOf } from '@/lib/rulers'
 import { pickedSelectors, useStore } from '@/lib/store'
+import type { ResolvedTheme } from '@/lib/theme'
+import { Tag } from './ui/tag'
 
 /* how far past its frame's edge a picked element's grips can be pointed at, in screen px */
 const GRIP_REACH = 12
@@ -24,6 +28,8 @@ interface Shown {
   /** the frame whose design px the measurement is in; the world's when null */
   within: Pick<Frame, 'x' | 'y' | 'width' | 'height' | 'rotation'> | null
   measurement: Measurement
+  /** what it is drawn on, when that is not the page */
+  backdrop?: ResolvedTheme
 }
 
 function frameBounds(frame: Frame): MeasureRect {
@@ -45,7 +51,15 @@ async function measureElementAt(world: { x: number; y: number }): Promise<Shown 
   const reply = await measureElement(frame.id, picked.selector, at, pickedSelectors(s))
   const selection = reply && boundsOf(reply.rects)
   if (!reply || !selection) return null
-  return { within: frame, measurement: measureBetween(selection, reply.over ?? reply.parent) }
+  return {
+    within: frame,
+    measurement: measureBetween(selection, reply.over ?? reply.parent),
+    backdrop: backdropTone(reply.backdrop, {
+      seeThrough: isCanvasElement(frame.html),
+      box: selection,
+      frame,
+    }),
+  }
 }
 
 /* selected frames are measured, as one box, to another frame under the pointer */
@@ -70,7 +84,7 @@ function Line({ line, dashed }: { line: MeasureLine; dashed?: boolean }) {
   return (
     <div
       data-measure-guide={dashed ? '' : undefined}
-      className="absolute border-danger"
+      className="absolute border-trace"
       style={
         line.axis === 'x'
           ? { left: line.from, top: line.at, width: length, borderTopWidth: HAIRLINE, borderTopStyle: stroke }
@@ -83,9 +97,10 @@ function Line({ line, dashed }: { line: MeasureLine; dashed?: boolean }) {
 function Label({ line, turned }: { line: MeasureLine; turned: number }) {
   const middle = (line.from + line.to) / 2
   return (
-    <span
+    <Tag
+      tone="trace"
       data-measure-distance={line.axis}
-      className="absolute rounded-tag bg-danger px-1.5 py-0.5 text-label font-medium whitespace-nowrap text-white tabular-nums"
+      className="absolute"
       style={{
         left: line.axis === 'x' ? middle : line.at,
         top: line.axis === 'x' ? line.at : middle,
@@ -94,7 +109,7 @@ function Label({ line, turned }: { line: MeasureLine; turned: number }) {
       }}
     >
       {formatDistance(lineLength(line))}
-    </span>
+    </Tag>
   )
 }
 
@@ -143,10 +158,11 @@ function Measuring() {
   }, [])
 
   if (!shown) return null
-  const { within, measurement } = shown
+  const { within, measurement, backdrop } = shown
   return (
     <div
       data-measure=""
+      data-backdrop={backdrop}
       className="pointer-events-none absolute z-10"
       style={
         within
@@ -174,7 +190,7 @@ function Measuring() {
 }
 
 /** While ⌥ is held with something selected, the distances from the selection
- *  to what the pointer is over, as Figma draws them: red lines, each labelled
+ *  to what the pointer is over, as Figma draws them: lines, each labelled
  *  with its length. Lives in the Stage's world. */
 export function MeasureOverlay() {
   const held = useMeasureKey()

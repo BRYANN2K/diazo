@@ -195,7 +195,7 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
 
   return (
     <SettingsCard
-      className={cn(dragging && 'rounded-card shadow-[0_0_0_2px_var(--signal)]')}
+      className={cn(dragging && 'rounded-card shadow-[0_0_0_2px_var(--ink)]')}
       /* font files dropped anywhere on the card upload like picked ones */
       onDragOver={(event) => {
         if (busy || !hasFiles(event)) return
@@ -295,13 +295,12 @@ export function FontLibrary({ workspaceId }: { workspaceId?: string }) {
                 {faces.map((face) => (
                   <span
                     key={face.id}
-                    className="inline-flex items-center gap-1 rounded-pill py-0.5 pl-2.5 pr-0.5 text-caption text-ink-soft shadow-ring"
+                    className="inline-flex items-center gap-1 rounded-row py-0.5 pl-2.5 pr-0.5 text-caption text-ink-soft shadow-ring"
                     title={face.fileName}
                   >
                     {faceLabel(face)}
                     <IconButton
                       size="sm"
-                      shape="round"
                       variant="danger"
                       aria-label={t('fonts.removeFace', { family, face: faceLabel(face) })}
                       onClick={() => setRemoving({ family, faces: [face] })}

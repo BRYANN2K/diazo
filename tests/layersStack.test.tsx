@@ -20,6 +20,7 @@ vi.mock('../src/lib/api', () => ({
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 vi.mock('../src/lib/frameBridge', () => ({
   requestFrame: () => Promise.resolve(null),
   inspectElement: () => Promise.resolve({ rect: { x: 5, y: 5, width: 40, height: 20 } }),

@@ -25,7 +25,7 @@ export function InspectorGroup({
 }
 
 /** A number field of the frame's Inspector: the letter or short word before the
- *  value in the value's own mono, no unit letters after it, 30px high (40 on a
+ *  value in the value's own type, no unit letters after it, 30px high (40 on a
  *  phone). Everything else is the shared field: the scrub on its prefix, the
  *  arrow keys, the draft. */
 export function InspectorNumber({
@@ -37,7 +37,7 @@ export function InspectorNumber({
     <NumberField
       {...props}
       unit={unit}
-      prefix={<span className="font-mono text-micro text-ink-2">{name}</span>}
+      prefix={<span className="text-micro text-ink-2">{name}</span>}
       className={cn(
         'h-[30px] min-h-[30px] px-2.5 max-md:h-10 max-md:min-h-10',
         /* the prefix is as wide as its word */

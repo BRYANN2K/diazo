@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { colorFor, COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
+import { COMMUNITY_CATEGORIES, type Canvas, type CommunityCategory } from '../../shared/types'
 import { toLinkAccess, type LinkAccess } from '../../shared/canvasRole'
 import { navigate } from '../App'
 import type { WorkspaceSummary } from '../../shared/types'
@@ -7,6 +7,7 @@ import { api, ApiError, paywalledWorkspace, type CanvasMember } from '../lib/api
 import { PERSONAL_WORKSPACE, UpgradeModal } from './WorkspaceModals'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
+import { useWhoIs } from '../lib/presence'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -73,6 +74,7 @@ export function ShareModal({
 }) {
   const { data: session } = authClient.useSession()
   const meId = session?.user?.id
+  const whoOf = useWhoIs()
   const isOwner = !!canvas.ownerId && canvas.ownerId === meId
   const linkAccess = toLinkAccess(canvas.linkAccess)
   const [people, setPeople] = useState<CanvasMember[] | null>(null)
@@ -201,8 +203,8 @@ export function ShareModal({
   const linkSelect = (
     <Select value={linkAccess} disabled={busy} onValueChange={(value) => void setLink(toLinkAccess(value))}>
       <SelectTrigger
-        variant="quiet"
-        size="auto"
+        size="sm"
+        className="mt-1 w-fit"
         aria-label={t('panels.shareLinkAria')}
         title={t('panels.shareLinkTitle')}
       >
@@ -230,7 +232,7 @@ export function ShareModal({
               ref={emailField}
               variant="well"
               inputSize="lg"
-              className="pr-[84px]"
+              className="sm:pr-[84px]"
               autoFocus
               aria-label={t('panels.shareInvitePlaceholder')}
               placeholder={t('panels.shareInvitePlaceholder')}
@@ -239,17 +241,13 @@ export function ShareModal({
               onChange={(event) => setEmail(event.target.value)}
               onKeyDown={(event) => event.key === 'Enter' && invite()}
             />
-            {/* what an invite grants, said where the address is typed */}
-            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-body text-ink-2">
+            {/* what an invite grants, said where the address is typed; a phone's
+                field has room for the address alone, so it is said under it */}
+            <span className="pointer-events-none mt-1.5 flex items-center px-3 text-body text-ink-2 sm:absolute sm:inset-y-0 sm:right-3 sm:mt-0 sm:px-0">
               {t('panels.shareCanEdit')}
             </span>
           </span>
-          <Button
-            variant="action"
-            className="h-10 rounded-field px-3.5"
-            disabled={busy || people === null}
-            onClick={() => void invite()}
-          >
+          <Button variant="action" className="h-10" disabled={busy || people === null} onClick={() => void invite()}>
             {t('panels.shareInvite')}
           </Button>
         </div>
@@ -264,20 +262,13 @@ export function ShareModal({
               <Avatar
                 name={person.name}
                 image={person.image}
-                color={colorFor(person.userId)}
+                who={whoOf({ userId: person.userId })}
                 size={32}
                 className="shadow-none"
               />
             }
-            name={
-              person.userId === meId ? (
-                <>
-                  {person.name} <span className="font-normal text-ink-3">{t('panels.shareYouTag')}</span>
-                </>
-              ) : (
-                person.name
-              )
-            }
+            name={person.name}
+            tag={person.userId === meId ? t('panels.shareYouTag') : undefined}
             detail={<span className="text-body text-ink-3">{person.email}</span>}
             trailing={
               person.owner ? (
@@ -286,8 +277,7 @@ export function ShareModal({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <MenuButton
-                      variant="quiet"
-                      className="text-body text-ink-2"
+                      size="sm"
                       disabled={busy}
                       aria-label={t('panels.shareAccessFor', { name: person.name })}
                     >
@@ -325,16 +315,16 @@ export function ShareModal({
           />
         )}
       </div>
-      <div className="-mx-6 mt-3 mb-3.5 h-px bg-line-soft" aria-hidden />
+      <div className="-mx-5 mt-3 mb-3.5 h-px bg-line-soft" aria-hidden />
       <PersonRow
         className="gap-3"
         avatar={<ShareGlyph icon={<WebIcon width={16} height={16} />} />}
-        name={t('panels.shareAnyone')}
+        name={<span className="whitespace-normal">{t('panels.shareAnyone')}</span>}
         detail={
           isOwner ? linkSelect : <span className="text-body text-ink-2">{t(LINK_ACCESS_LABELS[linkAccess])}</span>
         }
         trailing={
-          <Button size="lg" className="gap-2 rounded-field" onClick={copy}>
+          <Button size="lg" className="gap-2" onClick={copy}>
             <LinkIcon className="size-[15px]" />
             {t('panels.shareCopyLink')}
           </Button>
@@ -353,7 +343,7 @@ export function ShareModal({
               disabled={busy}
               onValueChange={(value) => void move(value === PERSONAL_WORKSPACE ? '' : value)}
             >
-              <SelectTrigger variant="quiet" size="auto" aria-label={t('panels.shareWorkspaceAria')}>
+              <SelectTrigger size="sm" className="mt-1 w-fit" aria-label={t('panels.shareWorkspaceAria')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -467,7 +457,7 @@ function CommunityListing({
           <div className="flex items-center gap-3">
             <span className="text-body text-ink-2">{t('panels.shareShelf')}</span>
             <Select value={category} disabled={busy} onValueChange={(next) => setCategory(next as CommunityCategory)}>
-              <SelectTrigger variant="quiet" size="auto" className="text-ink" aria-label={t('panels.shareShelf')}>
+              <SelectTrigger size="sm" aria-label={t('panels.shareShelf')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

@@ -141,7 +141,7 @@ export function Automations() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="automations" canvases={canvases} />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('rail.automations')}
           actions={
@@ -298,8 +298,6 @@ export function Automations() {
                         <DropdownMenuTrigger asChild>
                           <IconButton
                             aria-label={t('automations.actionsFor', { name: a.name })}
-                            shape="round"
-                            className="text-ink-3"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <MoreHorizontalIcon className="size-4" />

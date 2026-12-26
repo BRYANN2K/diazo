@@ -46,13 +46,15 @@ const COMPONENT_LAYER_MESSAGE =
 const TYPE_SCALE_MESSAGE =
   'Use the named type scale (text-micro … text-display) and corner shapes (rounded-row/control/pill/card/panel) from docs/DESIGN.md, not an arbitrary size.'
 const STOCK_TYPE_MESSAGE =
-  "Use the named type scale (text-micro … text-display) from docs/DESIGN.md, not Tailwind's stock sizes: text-xs is text-label or text-caption, text-sm is text-body or text-copy, text-lg is text-lead or text-heading."
+  "Use the named type scale (text-micro … text-display) from docs/DESIGN.md, not Tailwind's stock sizes: text-xs is text-caption, text-sm is text-body, text-lg is text-heading."
 const STOCK_RADIUS_MESSAGE =
   "Use the named corner shapes (rounded-row/control/pill/card/panel) from docs/DESIGN.md, not Tailwind's stock radii (rounded, rounded-sm/md/lg/xl)."
 const LINE_MESSAGE =
-  'Each step of the type scale carries its own line height and tracking; drop leading-[…] and tracking-[…] (a leading modifier such as text-body/4 is the one adjustment, per docs/DESIGN.md).'
+  'Each step of the type scale carries its own line height and tracking; drop leading-[…] and tracking-[…] (docs/DESIGN.md).'
 const WEIGHT_MESSAGE =
-  'Use 400 for text and font-medium for labels, buttons and emphasis; font-semibold is for card and modal headings only, and nothing goes heavier (docs/DESIGN.md).'
+  'Use 400 for text and font-medium for a button, a tab, a name or a title: nothing is bolder than 500 (docs/design/interface.md, Type).'
+const FACE_MESSAGE =
+  'No font-mono: Geist writes everything, and font-label is for a tag (words on yellow, cyan, pink or black) and for code (docs/design/interface.md, Type).'
 const COLOUR_MESSAGE =
   'Use a colour token (bg-line, text-ink-soft, bg-brand, bg-success, border-line…) from docs/DESIGN.md, not a hex value: tokens flip with the theme.'
 const ROLE_MESSAGE =
@@ -73,6 +75,18 @@ function classSelectors(pattern, message) {
 /* a stock utility name ends at whitespace, a modifier slash, a quote or the
    end of the string, so `text-smoke` or `rounded-full` never match */
 const END = '($|[^\\w-])'
+
+const HEAVY_WEIGHT = 'font-(semibold|bold|extrabold|black|\\[)'
+
+/* The type rules reach every file under src, the primitives and the editor
+   chrome included (DIA-87): four named sizes, nothing bolder than 500, no
+   third face. `text-base` passes here, since a field keeps 16px on a phone. */
+const TYPE_SELECTORS = [
+  ...classSelectors('text-\\[[\\d.]', TYPE_SCALE_MESSAGE),
+  ...classSelectors(`text-(xs|sm|lg|xl|\\dxl)${END}`, STOCK_TYPE_MESSAGE),
+  ...classSelectors(HEAVY_WEIGHT, WEIGHT_MESSAGE),
+  ...classSelectors('font-mono', FACE_MESSAGE),
+]
 
 /* the rule: raw elements, a plain element dressed up as a button or link,
    arbitrary and stock type sizes and radii, hand-set line height and
@@ -102,7 +116,8 @@ const COMPONENT_LAYER_SELECTORS = [
   ...classSelectors(`text-(xs|sm|base|lg|xl|\\dxl)${END}`, STOCK_TYPE_MESSAGE),
   ...classSelectors(`rounded(-[trblse]{1,2})?(-(sm|md|lg|xl|\\dxl))?${END}`, STOCK_RADIUS_MESSAGE),
   ...classSelectors('(leading|tracking)-\\[', LINE_MESSAGE),
-  ...classSelectors('font-(bold|extrabold|black|\\[)', WEIGHT_MESSAGE),
+  ...classSelectors(HEAVY_WEIGHT, WEIGHT_MESSAGE),
+  ...classSelectors('font-mono', FACE_MESSAGE),
   ...classSelectors('(bg|text|border)-\\[#', COLOUR_MESSAGE),
 ]
 
@@ -194,6 +209,20 @@ const ARROW_JSX_SELECTORS = [
 const ARROW_STRING_SELECTORS = [
   { selector: `Literal[value=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
   { selector: `TemplateElement[value.cooked=${ARROW_CHARS}]`, message: ARROW_MESSAGE },
+]
+
+/* No blur behind anything (DIA-85, docs/design/interface.md rule 1): a surface
+   is opaque. Refused in a class name, whatever variant is before it
+   (`md:backdrop-blur-sm`, `[backdrop-filter:blur(4px)]`), and in an inline
+   style. The bare property name passes: the editor lists it among what a
+   design may carry (src/lib/actions/edits.ts). */
+const BLUR_MESSAGE =
+  'No backdrop- class in the UI (docs/design/interface.md, rule 1): a surface is opaque. Use glass, glass-strong or bg-surface, with a line.'
+const BLUR_CLASS = '/(^|[\\s:!\\[])(-webkit-)?backdrop-(?!filter$)/'
+const BLUR_SELECTORS = [
+  { selector: `Literal[value=${BLUR_CLASS}]`, message: BLUR_MESSAGE },
+  { selector: `TemplateElement[value.cooked=${BLUR_CLASS}]`, message: BLUR_MESSAGE },
+  { selector: 'JSXAttribute Property[key.name=/^(backdropFilter|WebkitBackdropFilter)$/]', message: BLUR_MESSAGE },
 ]
 
 /* The arrow rules reach every file under src, and a few of those silence an
@@ -295,7 +324,13 @@ export default tseslint.config(
        replaces an earlier one rather than adding to it)… */
     files: ['src/**/*.tsx'],
     languageOptions: { parser: tseslint.parser },
-    rules: { 'no-restricted-syntax': ['error', ...ARROW_JSX_SELECTORS] },
+    rules: { 'no-restricted-syntax': ['error', ...ARROW_JSX_SELECTORS, ...BLUR_SELECTORS, ...TYPE_SELECTORS] },
+  },
+  {
+    /* a class name can sit in plain TypeScript too */
+    files: ['src/**/*.ts'],
+    languageOptions: { parser: tseslint.parser },
+    rules: { 'no-restricted-syntax': ['error', ...BLUR_SELECTORS, ...TYPE_SELECTORS] },
   },
   {
     /* …and in every UI string of both catalogues */
@@ -308,7 +343,7 @@ export default tseslint.config(
        src/integrations uses the ui primitives, not <button>/<input>/<select>/
        <textarea> or a role="button" div, sizes type and corners with the named
        steps (no text-[Npx] / rounded-[Npx], no stock text-sm / rounded-lg, no
-       leading-[…] / tracking-[…]), stops at font-semibold, and colours with
+       leading-[…] / tracking-[…]), stops at font-medium, and colours with
        tokens, not hex. The primitives themselves (src/components/ui) are where
        raw elements and exact values belong; the editor chrome waits for its
        own pass (LEGACY_CHROME above). Stories are the catalogue, not
@@ -316,6 +351,8 @@ export default tseslint.config(
     files: ['src/pages/**/*.tsx', 'src/components/**/*.tsx', 'src/integrations/**/*.tsx'],
     ignores: ['src/components/ui/**', ...LEGACY_CHROME],
     languageOptions: { parser: tseslint.parser },
-    rules: { 'no-restricted-syntax': ['error', ...COMPONENT_LAYER_SELECTORS, ...ARROW_JSX_SELECTORS] },
+    rules: {
+      'no-restricted-syntax': ['error', ...COMPONENT_LAYER_SELECTORS, ...ARROW_JSX_SELECTORS, ...BLUR_SELECTORS],
+    },
   },
 )

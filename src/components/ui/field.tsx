@@ -1,32 +1,27 @@
 import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
+import { FieldErrorContext } from './field-context'
 
-/* Diazo labels a control three ways, all sentence case in the UI sans: a
-   quiet caption over a field in a dense panel, the label step over a form row
-   (01 Foundations · Field: 12px medium ink, 6px above the well), or a bolder
-   body line that heads a group. Labels never wrap. */
-const labelVariants = cva('block truncate text-ink-2', {
-  variants: {
-    variant: {
-      caption: 'mb-1 text-caption text-ink-3',
-      form: 'mb-2 text-body text-ink-2',
-      plain: 'mb-1 text-body/4 font-semibold text-ink',
-    },
-  },
-  defaultVariants: { variant: 'caption' },
-})
-
-function Label({ className, variant, ...props }: React.ComponentProps<'label'> & VariantProps<typeof labelVariants>) {
-  return <label data-slot="label" className={cn(labelVariants({ variant, className }))} {...props} />
+/** The words over a control: 500, 6px above it. They never wrap. */
+function Label({ className, ...props }: React.ComponentProps<'label'>) {
+  return (
+    <label
+      data-slot="label"
+      className={cn('mb-1.5 block truncate text-body font-medium text-ink', className)}
+      {...props}
+    />
+  )
 }
 
-/** A label + control + optional hint, stacked. */
+/** A label, a control and what is said under it, stacked. `error` says why the
+ *  value is refused: the control inside (an Input, a Textarea, a SelectTrigger)
+ *  takes the 2px of danger by itself, and a screen reader reads the reason with
+ *  it. */
 function Field({
   label,
   hint,
-  labelVariant,
+  error,
   htmlFor,
   className,
   children,
@@ -34,20 +29,24 @@ function Field({
 }: React.ComponentProps<'div'> & {
   label?: React.ReactNode
   hint?: React.ReactNode
-  labelVariant?: VariantProps<typeof labelVariants>['variant']
+  error?: React.ReactNode
   htmlFor?: string
 }) {
+  const reasonId = React.useId()
   return (
     <div data-slot="field" className={cn('min-w-0', className)} {...props}>
-      {label ? (
-        <Label variant={labelVariant} htmlFor={htmlFor}>
-          {label}
-        </Label>
-      ) : null}
-      {children}
+      {label ? <Label htmlFor={htmlFor}>{label}</Label> : null}
+      <FieldErrorContext.Provider value={error ? reasonId : undefined}>{children}</FieldErrorContext.Provider>
+      <div id={reasonId} data-slot="field-error">
+        {error ? (
+          <p role="alert" className="mt-1.5 text-body break-words text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
       {hint ? <p className="mt-1.5 text-caption text-ink-3">{hint}</p> : null}
     </div>
   )
 }
 
-export { Field, Label, labelVariants }
+export { Field, Label }

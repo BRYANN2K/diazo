@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 import { AskPanel, useAskView, type AskPanelProps } from '../ask/AskPanel'
 
 /**
- * Ask above the bar (mockup 06): a sheet of strong glass, 680px wide, as tall
+ * Ask above the bar (mockup 06): an opaque sheet, 680px wide, as tall
  * as the conversation it holds. The canvas steps back under a veil and stays
  * live: what is selected on it attaches itself to the field. Esc, Ask again or
  * the chevron closes it.
@@ -23,7 +23,7 @@ export function AskSheet({
       ref={ref}
       data-ask-sheet=""
       className={cn(
-        'glass-strong pointer-events-auto mb-0.5 flex w-[min(680px,calc(100vw-16px))] animate-enter flex-col rounded-sheet',
+        'glass-strong shadow-modal pointer-events-auto mb-0.5 flex w-[min(680px,calc(100vw-16px))] animate-enter flex-col rounded-sheet',
         /* a conversation grows with its lines, and so does a run once its
            story is here; a list keeps one height, so the sheet does not move
            as it fills. The runs' is the tallest: a dozen rows. It eases down

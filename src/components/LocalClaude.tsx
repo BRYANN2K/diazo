@@ -35,7 +35,7 @@ import { DOWNLOAD_URL } from '../lib/siteLinks'
 
 /* a path or command inside the panel's prose */
 const codeChip =
-  'inline-block rounded-tag bg-well px-[7px] py-px font-mono text-caption text-ink [overflow-wrap:anywhere]'
+  'inline-block rounded-tag bg-well px-[7px] py-px font-label text-caption text-ink [overflow-wrap:anywhere]'
 
 /** How the desktop found the Claude Code it runs, beside its version. */
 const CLI_SOURCE_NOTE: Record<'chosen' | 'shell' | 'found', PlainMessageKey> = {
@@ -72,7 +72,7 @@ function DesktopOnlyClaudeRow({ active }: { active: boolean }) {
       sub={active ? t('models.waitingDesktop') : t('models.desktopOnly')}
       action={
         <a
-          className="inline-flex items-center gap-[6px] py-1 text-label font-medium text-action-ink hover:underline"
+          className="inline-flex items-center gap-[6px] py-1 text-label font-medium text-ink underline decoration-edge underline-offset-4 hover:decoration-current"
           href={DOWNLOAD_URL}
           target="_blank"
           rel="noreferrer"
@@ -195,7 +195,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
             </div>
             <code
               title={native.cliPath}
-              className="block truncate rounded-control bg-sub px-3 py-2 font-mono text-label text-ink shadow-ring"
+              className="block truncate rounded-control bg-sub px-3 py-2 font-label text-label text-ink shadow-ring"
             >
               {native.cliPath}
             </code>
@@ -219,7 +219,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
     <div className="flex items-center gap-2">
       <Input
         aria-label={t('models.pinAria')}
-        className="min-w-0 flex-1 font-mono"
+        className="min-w-0 flex-1"
         value={pin}
         onChange={(e) => setPin(e.target.value)}
         placeholder={t('models.pinPlaceholder')}
@@ -319,7 +319,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
         <Disclosure
           label={running ? t('models.working') : t('models.lastTaskFailed')}
           className="text-ink-soft"
-          triggerClassName={cn(runnerError && 'text-accent-ink')}
+          triggerClassName={cn(runnerError && 'text-danger')}
         >
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans" aria-live="polite">
             {runnerError || progress}
@@ -327,7 +327,7 @@ export function LocalClaudeRow({ isDefault = false, onMakeDefault, onChange }: P
         </Disclosure>
       )}
       {error && (
-        <p role="alert" className="text-accent-ink">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}

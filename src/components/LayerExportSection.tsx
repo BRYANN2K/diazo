@@ -9,8 +9,7 @@ import { Button } from './ui/button'
 import { SaveIcon } from './ui/icons'
 import { PropertySection } from './ui/property-field'
 
-const actionClass =
-  'h-7 w-full rounded-row bg-sub px-2 text-label font-normal text-ink hover:bg-paper-deep max-md:min-h-10'
+const actionClass = 'h-7 w-full bg-sub px-2 text-label font-normal text-ink hover:bg-paper-deep max-md:min-h-10'
 
 /** The end of an element's Design tab: the scale and format the frame
  *  Inspector shares, then this layer's export, cut from its frame as the

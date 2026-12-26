@@ -11,36 +11,36 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 ## Features added in this fork
 
 - **Diazo's own identity** — doop's name and logo are trademarks, so the fork is Diazo: its mark
-  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's face in the
-  agent's colour (animated while it works), Diazo in every interface string, email and agent guide,
+  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's mark, Diazo in every interface string, email and agent guide,
   `@diazo` mentions (`@doop` still routes), the desktop app `Diazo.app` (`dev.bryann2k.diazo`,
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
   ([DESIGN.md, Marks](DESIGN.md#marks-diazo)).
-- **Abyss, the look** — dark first (deep water) with a real light theme, Geist and Geist Mono
-  self-hosted, the radius scale 6 / 10 / 16 / 22 / 999, glass surfaces (`glass`, `glass-strong`,
-  solid without `backdrop-filter` or under reduced transparency), the slow Abyss easing, one blue
-  action colour and cyan "life" for the agent only. The agent's living signature is an ASCII
+- **The look** — white, grey and black, light first with a real dark theme, Geist for
+  everything one reads and Share Tech Mono for tags and code, both self-hosted, in four sizes, the radius scale 6 / 10 / 16 / 22 / 999, opaque surfaces (`glass`, `glass-strong`: a line, and a
+  soft shadow under what floats), the slow Abyss easing. The main
+  button is ink, and a colour means somebody: yellow you, cyan an agent, pink another person
+  ([design/interface.md](design/interface.md#colour)), on cursors, faces, comments and what each one holds. The agent's living signature is an ASCII
   jellyfish (`AsciiJellyfish`, `JellyGlyph`): 30 fps at most, paused when hidden, still under
   reduced motion ([design/abyss.md](design/abyss.md)).
 - **Abyss Home and sign-in** — signed-out screens (sign in, sign up, password reset, OAuth consent,
-  the desktop hand-offs) are one glass card over the jellyfish. Home's composer is the hero: a
+  the desktop hand-offs) are one card over the jellyfish. Home's composer is the hero: a
   rotating suggestion as ghost text (Tab takes it, Esc clears it, still under reduced motion), the
   suggestions and slash commands in a menu under it, Import and "Connect your existing designs" in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
-- **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two glass
+- **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two
   islands at the top, so no chrome sits on a frame (left: the Diazo mark's menu with Home,
   Settings, help and shortcuts, the canvas name, the page switcher, a Layers toggle; right:
-  presence, Play, Share) and one 44px glass bar at the bottom centre: Talk and Ask, Select, Hand,
+  presence, Play, Share) and one 44px bar at the bottom centre: Talk and Ask, Select, Hand,
   Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
   tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
   info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
-  into Ask, the sheet that rises from the bar. Agents' runs are glass cards above the bar (two, then
-  "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as glass
-  islands. Frame names carry a status dot, with their tags on hover; the zoom level is a small glass
+  into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
+  "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as
+  islands. The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
@@ -51,7 +51,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   `src/lib/noteColumns.ts` picks the side, `NoteColumns.tsx` lets the browser stack the notes.
   Outside review mode the canvas shows the designs alone. A mark opened from the Comments panel, or
   from a link, shows with its note until the note closes.
-- **Abyss dialogs** — every dialog, sheet and confirm shares one glass language: a 15px title with
+- **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace
   as rows, the community gallery as a switch). The command palette has a big quiet search line and
@@ -252,8 +252,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   history and an outcome on the run (migration 0089, `run_frames`). Cards finished by an outside
   agent go through the same review, and the frames of a stopped or failed run can still be reverted.
   Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
-  says after its name what a run is doing with it: drafting (with the step), waiting for an answer,
-  new or changed until somebody decides. The frame being drawn has a cyan ring and glow with its agent beside it, and while it is empty the sketch of
+  says on the line over it what a run is doing with it: who draws it (with the step), waiting for an answer,
+  new or changed until somebody decides. The frame being drawn has four cyan squares with its agent beside it, and while it is empty the sketch of
   a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
   same ([runs.md, On a frame](runs.md#on-a-frame)). See
   [runs.md, Questions and plans](runs.md#questions-and-plans) and [Review](runs.md#review).
@@ -443,7 +443,8 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
   as Approved / Ready for review (`workspaces.frame_statuses`, migration 0084). The Inspector's
-  status chip picks one; the badge above the frame and in Layers shows it. Sending a
+  status chip picks one; its shape is over the frame and in Layers, with who set it and when under the pointer.
+  A frame changed after its approval says "Look again". Sending a
   review moves each frame with a fix mark to Changes requested; resolving its last open mark moves
   it to Ready for review; nothing reaches Approved on its own. Agents see the status in
   `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a

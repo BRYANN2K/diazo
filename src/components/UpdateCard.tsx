@@ -71,8 +71,8 @@ export function UpdateCardView({ version, restarting = false, onRestart, onLater
       )}
     >
       <header className="flex items-center justify-between">
-        <h2 id="update-card-title" className="flex items-center gap-2 text-body font-semibold text-ink">
-          <UpdateIcon size="rail" className="text-signal" aria-hidden />
+        <h2 id="update-card-title" className="flex items-center gap-2 text-body font-medium text-ink">
+          <UpdateIcon size="rail" className="text-ink" aria-hidden />
           {t('shell.updateTitle')}
         </h2>
         <IconButton
@@ -91,7 +91,7 @@ export function UpdateCardView({ version, restarting = false, onRestart, onLater
         </p>
         <p className="text-pretty text-caption text-ink-faint">{t('shell.updateAgentNote')}</p>
       </div>
-      <Button variant="primary" size="sm" className="self-start" disabled={restarting} onClick={onRestart}>
+      <Button size="sm" className="self-start" disabled={restarting} onClick={onRestart}>
         {restarting ? t('shell.updateRestarting') : t('shell.updateRestart')}
       </Button>
     </section>

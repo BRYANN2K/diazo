@@ -116,7 +116,7 @@ export function InsertedBlockBox() {
         className="glass-strong flex w-72 flex-col gap-2 rounded-menu p-2.5"
       >
         <div className="flex items-center gap-1">
-          <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink-soft">{item.ref}</span>
+          <span className="min-w-0 flex-1 truncate text-caption text-ink-soft">{item.ref}</span>
           <IconButton size="sm" aria-label={t('actions.findAdaptClose')} onClick={close}>
             <XIcon width={14} height={14} aria-hidden />
           </IconButton>

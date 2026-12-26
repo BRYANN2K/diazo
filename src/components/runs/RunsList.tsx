@@ -212,7 +212,7 @@ function RunsEnd({
         className="flex flex-none items-center gap-1 px-3 py-2 text-body text-ink-2"
       >
         {t(rows ? 'runs.olderFailed' : 'runs.loadFailed')}
-        <Button variant="bare" size="inline" className="text-body text-action-ink" onClick={onMore}>
+        <Button variant="link" size="inline" className="text-body" onClick={onMore}>
           {t('runs.tryAgain')}
         </Button>
       </div>

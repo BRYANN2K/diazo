@@ -69,6 +69,8 @@ export function CanvasSearchModal({
         onKeyDown={onKeyDown}
         placeholder={t('rail.searchCanvases')}
         aria-label={t('rail.searchCanvases')}
+        /* 8px more above the line, so the cross of the dialog is level with it */
+        className="h-14 pt-2 pr-14"
         inputClassName="text-copy md:text-copy"
       />
       <div className="max-h-[60vh] overflow-y-auto p-2" role="listbox" aria-label={t('rail.results')}>

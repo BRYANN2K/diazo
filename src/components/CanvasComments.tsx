@@ -10,9 +10,9 @@ import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
 import { reportLimit } from '../lib/agentUi'
 import { CommentComposer, CommentPin, CommentThread, PIN_FACE, PIN_SCALE } from './CommentPopovers'
-import { authorColor } from '../lib/comments'
+import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { authClient } from '../lib/auth'
-import { faceTint, initials } from './ui/avatar'
+import { faceLetters } from './ui/avatar'
 import { cn } from '@/lib/utils'
 import { useT } from '../lib/i18n'
 
@@ -61,6 +61,7 @@ export function CanvasComments({
      the pointer here, above every frame, where no frame surface clips it */
   const drag = useStore((s) => s.commentDrag)
   const dragRoot = drag ? all.find((c) => c.id === drag.id) : undefined
+  const whoWrote = useWhoWrote()
 
   /* the Comments panel asked for one of these threads to open: the request
      is consumed once the thread is up, so a page switch back never reopens it */
@@ -173,9 +174,9 @@ export function CanvasComments({
         <div
           data-comment-drag
           className={cn(PIN_FACE, 'pointer-events-none absolute z-[8] shadow-pop', PIN_SCALE)}
-          style={{ left: drag.x, top: drag.y, background: faceTint(authorColor(dragRoot)) }}
+          style={{ left: drag.x, top: drag.y, background: WHO_COLOR[whoWrote(dragRoot)] }}
         >
-          {initials(dragRoot.from)}
+          {faceLetters(dragRoot.from, whoWrote(dragRoot))}
         </div>
       )}
 
@@ -188,9 +189,9 @@ export function CanvasComments({
           {/* the pin this comment will get, so the point reads before it is posted */}
           <div
             className={cn(PIN_FACE, 'absolute -translate-x-1/2 -translate-y-1/2 animate-[chip-in_0.25s_ease]')}
-            style={{ background: faceTint(authorColor({ from: author, fromUserId: session?.user.id })) }}
+            style={{ background: WHO_COLOR.you }}
           >
-            {initials(author)}
+            {faceLetters(author, 'you')}
           </div>
           <div
             className={cn('absolute -top-[13px]', composeAt.placement.side === 'left' ? 'right-[20px]' : 'left-[20px]')}

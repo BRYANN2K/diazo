@@ -40,6 +40,8 @@ import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
+import { RowMark } from '../ui/row-mark'
+import { runTone } from '../../lib/runTone'
 
 /* The agents' runs, stacked 12px above the bar (Abyss rule 3): a 48px glass
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
@@ -160,7 +162,7 @@ function Cards({
           data-runs-more=""
           title={t('runs.moreTitle')}
           onClick={onShowAll}
-          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-pill px-2.5 font-mono text-caption text-ink-2 hover:over-fill-2 hover:text-ink"
+          className="glass press pointer-events-auto h-6 gap-1.5 self-center rounded-row px-2.5 text-caption text-ink-2 hover:over-fill-2 hover:text-ink"
         >
           <ClockIcon className="size-3" />
           {t('runs.more', { count: more })}
@@ -201,19 +203,19 @@ function useCardTitle(run: Run, t: Translate): string {
   return says?.trim() || runTitle(run, t)
 }
 
-const HALO = 'size-[9px] rounded-pill bg-current shadow-[0_0_0_4px_color-mix(in_srgb,currentColor_18%,transparent)]'
+const DOT = 'size-[9px] rounded-full bg-current'
 
-/** A run's state when no agent is at work: its colour's tint under a dot (it
- *  waits on somebody) or a glyph (it is over). */
+/** A run's state when no agent is at work: a mark (it waits on somebody) or a
+ *  glyph (it is over), on a fill. */
 const TILES: Record<Exclude<RunState, 'running'>, { tint: string; mark: ReactNode }> = {
   queued: {
     tint: 'bg-fill',
-    mark: <span className="size-2.5 rounded-pill shadow-[inset_0_0_0_1.5px_var(--ink-3)]" />,
+    mark: <span className="size-2.5 rounded-full shadow-[inset_0_0_0_1.5px_var(--ink-3)]" />,
   },
-  needs_input: { tint: 'bg-warn/14 text-warn', mark: <span className={HALO} /> },
-  needs_review: { tint: 'bg-signal/14 text-signal', mark: <span className={HALO} /> },
-  done: { tint: 'bg-keep/12 text-keep', mark: <CheckIcon className="size-4" /> },
-  failed: { tint: 'bg-danger/12 text-danger', mark: <AlertIcon className="size-4" /> },
+  needs_input: { tint: 'bg-fill', mark: <RowMark who="you" /> },
+  needs_review: { tint: 'bg-fill-2 text-ink', mark: <span className={DOT} /> },
+  done: { tint: 'bg-fill-2 text-ink', mark: <CheckIcon className="size-4" /> },
+  failed: { tint: 'bg-danger-wash text-danger', mark: <AlertIcon className="size-4" /> },
   stopped: { tint: 'bg-fill', mark: <span className="size-2 bg-ink-3" style={{ borderRadius: 2 }} /> },
 }
 
@@ -275,7 +277,7 @@ function FoldedCards({
       data-runs-folded={run.state}
       title={t('runs.moreTitle')}
       onClick={onShowAll}
-      className="glass press pointer-events-auto mb-1 h-7 max-w-[340px] animate-enter gap-2 rounded-pill pr-3 pl-1.5 text-body text-ink-2 hover:over-fill-2"
+      className="glass press pointer-events-auto mb-1 h-7 max-w-[340px] animate-enter gap-2 rounded-row pr-3 pl-1.5 text-body text-ink-2 hover:over-fill-2"
     >
       <CardTile run={run} small />
       {run.state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)}</span>}
@@ -306,10 +308,10 @@ function QueuedCard({ canvasId, ...props }: CardProps & { canvasId: string }) {
   return <RunCardView {...props} run={place === undefined ? props.run : { ...props.run, queuePosition: place }} />
 }
 
-/** What a card's one action looks like: quiet, or on a fill when it is what
- *  the run waits for. */
-const QUIET = 'text-ink-2 hover:bg-fill-2 hover:text-ink'
-const WANTED = 'bg-fill-2 text-action-ink hover:bg-fill-3 hover:text-action-ink'
+/** What a card's one action looks like: plain, or outlined when it is what the
+ *  run waits for. */
+const QUIET = 'bare'
+const WANTED = 'default'
 
 /** One card, whatever its state. */
 export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen }: CardProps) {
@@ -333,14 +335,19 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
       })
       .finally(() => setBusy(false))
   }
-  const action = (words: string, onClick: (e: React.MouseEvent) => void, look = QUIET, icon?: ReactNode) => (
+  const action = (
+    words: string,
+    onClick: (e: React.MouseEvent) => void,
+    look: typeof QUIET | typeof WANTED = QUIET,
+    icon?: ReactNode,
+  ) => (
     <Button
-      variant="bare"
+      variant={look}
       size="sm"
       data-run-card-action=""
       disabled={busy}
       onClick={onClick}
-      className={cn('press h-7 flex-none gap-1.5 rounded-pill px-2.5 text-body max-sm:px-2', look)}
+      className="press flex-none px-2.5 max-sm:px-2"
     >
       {icon}
       {words}
@@ -372,7 +379,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
       /* one that leaves fades where it is, and what stands above comes down over it */
       className="group/card relative pt-2 transition-[margin-top] duration-normal ease-abyss data-[leaving]:-z-1 data-[leaving]:-mt-14"
     >
-      <div className="glass pointer-events-auto relative flex h-12 animate-enter items-center gap-1 overflow-hidden rounded-card pr-2.5 pl-1.5 group-data-[leaving]/card:animate-exit">
+      <div className="glass pointer-events-auto relative flex h-12 animate-enter items-center gap-1 overflow-hidden rounded-bar pr-2.5 pl-1.5 group-data-[leaving]/card:animate-exit">
         <Pressable
           layout="inline"
           focus="ring"
@@ -389,10 +396,10 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
             {/* one line: with no room for both the time goes under it, unseen */}
             <span
               data-run-card-meta=""
-              className="flex h-[1lh] flex-wrap overflow-hidden font-mono text-caption text-ink-3 tabular-nums"
+              className="flex h-[1lh] flex-wrap overflow-hidden text-caption text-ink-3 tabular-nums"
               title={time ? `${words} · ${time}` : words}
             >
-              <span className="max-w-full truncate">
+              <span className={cn('max-w-full truncate', state === 'needs_input' && runTone(state))}>
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
                 {words}
               </span>
@@ -403,10 +410,9 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
         {(reader.canEdit || state === 'stopped') && actions[state]}
         {state === 'done' && (
           <IconButton
-            shape="round"
             data-run-dismiss=""
             aria-label={t('runs.dismiss')}
-            className="size-7 flex-none"
+            className="flex-none"
             onClick={() => onDismiss(run.id)}
           >
             <XIcon className="size-3.5" />
@@ -416,7 +422,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
           <span
             aria-hidden
             data-run-progress=""
-            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-[linear-gradient(90deg,transparent,var(--life))] transition-transform duration-slow ease-abyss"
+            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-life transition-transform duration-slow ease-abyss"
             style={{ transform: `scaleX(${on.index / on.total})` }}
           />
         )}
@@ -426,10 +432,10 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
            corner so that nothing moves; a finger has no hover to call it */
         <IconButton
           variant="frosted"
-          shape="round"
+          size="inset"
           data-run-dismiss=""
           aria-label={t('runs.dismiss')}
-          className="pointer-events-auto absolute top-0.5 -right-1.25 size-5 text-ink-2 opacity-0 group-hover/card:opacity-100 group-data-[leaving]/card:hidden before:absolute before:-top-2 before:-right-2 before:bottom-0 before:left-0 hover:text-ink focus-visible:opacity-100 pointer-coarse:opacity-100"
+          className="pointer-events-auto absolute top-0.5 -right-1.25 size-5 opacity-0 group-hover/card:opacity-100 group-data-[leaving]/card:hidden before:absolute before:-top-2 before:-right-2 before:bottom-0 before:left-0 focus-visible:opacity-100 pointer-coarse:opacity-100"
           onClick={() => onDismiss(run.id)}
         >
           <XIcon className="size-3" />

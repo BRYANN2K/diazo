@@ -24,10 +24,8 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
         data-slot="context-menu-content"
         collisionPadding={8}
         className={cn(
-          /* the width of a dropdown's `md`: every menu of the editor is one column.
-             It grows, to 280px, only for a label its chord leaves no room for:
-             off a Mac, ⌘ is written Ctrl+ */
-          'z-[70] w-max min-w-[min(220px,calc(100vw-24px))] max-w-[min(280px,calc(100vw-24px))] rounded-menu glass-strong p-1.5',
+          /* the width of a dropdown's `md`: every menu of the editor is one column */
+          'z-[70] menu-grow [--menu-width:220px] rounded-menu glass-strong p-1',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}
@@ -50,8 +48,7 @@ function ContextMenuItem({
         /* Radix drives hover AND keyboard focus through data-highlighted, so
            the two states cannot drift apart. A sentence wraps at the menu's
            full width */
-        'cursor-pointer whitespace-normal outline-none data-[highlighted]:bg-fill-2 data-[disabled]:pointer-events-none data-[disabled]:text-ink-faint',
-        tone === 'danger' && 'data-[highlighted]:bg-accent-ink/10',
+        'cursor-pointer whitespace-normal outline-none data-[highlighted]:bg-fill-2 data-[disabled]:pointer-events-none data-[disabled]:text-ink-2',
         className,
       )}
       {...props}
@@ -63,7 +60,7 @@ function ContextMenuSeparator({ className, ...props }: React.ComponentProps<type
   return (
     <ContextMenuPrimitive.Separator
       data-slot="context-menu-separator"
-      className={cn('mx-1.5 my-1.5 h-px bg-line-soft', className)}
+      className={cn('mx-1 my-1 h-px bg-line-soft', className)}
       {...props}
     />
   )

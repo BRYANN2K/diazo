@@ -12,8 +12,8 @@ import { ChevronDownIcon, UnlinkIcon } from './icons'
    commits on blur or Enter; a new value from outside replaces the draft. */
 
 const fieldCls =
-  'group relative flex h-[26px] min-h-[26px] min-w-0 flex-1 shrink-0 items-center gap-1 rounded-[7px] bg-fill px-2 font-mono text-[11px] text-ink focus-within:shadow-field-focus'
-const unitCls = 'ml-auto flex-none font-sans text-[10.5px] text-ink-3'
+  'group relative flex h-[26px] min-h-[26px] min-w-0 flex-1 shrink-0 items-center gap-1 rounded-[7px] bg-fill px-2 text-body text-ink focus-within:shadow-field-focus'
+const unitCls = 'ml-auto flex-none text-meta text-ink-3'
 const scrubUnitCls =
   'self-stretch content-center -mr-2 pr-2 pl-1 cursor-ew-resize touch-none select-none hover:text-ink'
 /* a field's icon is its scrub handle, widened to the field's edge so it is easy to catch */
@@ -46,7 +46,7 @@ export function PropertySection({
   return (
     <section className="border-b border-line-soft px-3 pt-[7px] pb-2.5 last:border-b-0">
       <div className="mb-[5px] flex min-h-5 items-center justify-between">
-        <h3 className="text-[12px] font-normal text-ink-soft">{title}</h3>
+        <h3 className="text-meta font-normal text-ink-soft">{title}</h3>
         {action}
       </div>
       {children}
@@ -57,7 +57,7 @@ export function PropertySection({
 export function PropertyRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="mt-1.5 grid min-h-[26px] grid-cols-[58px_1fr] items-center gap-1.5">
-      <span className="text-[11.5px] text-ink-faint">{label}</span>
+      <span className="text-meta text-ink-faint">{label}</span>
       <div className="flex min-w-0 gap-1.5">{children}</div>
     </div>
   )
@@ -79,7 +79,7 @@ function TokenChip({ token }: { token: FieldToken }) {
   return (
     <>
       <span
-        className="min-w-0 flex-1 truncate rounded-[4px] bg-fill-2 px-1 font-mono text-[10.5px] text-ink"
+        className="min-w-0 flex-1 truncate rounded-[4px] bg-fill-2 px-1 text-ink"
         title={t('inspector.tokenBound', { name: token.name })}
       >
         {token.name}
@@ -88,7 +88,7 @@ function TokenChip({ token }: { token: FieldToken }) {
         type="button"
         aria-label={t('inspector.tokenDetach', { name: token.name })}
         title={t('inspector.tokenDetach', { name: token.name })}
-        className="ml-auto grid size-5 flex-none place-items-center rounded-[5px] text-ink-faint hover:bg-fill-2 hover:text-ink"
+        className="ml-auto grid size-5 flex-none place-items-center rounded-[5px] text-ink hover:bg-fill-2"
         onClick={token.onDetach}
       >
         <UnlinkIcon size={11} />
@@ -213,7 +213,7 @@ export function NumberField({
         >
           <span className="absolute inset-y-0 left-0 bg-ink/10" style={{ width: `${fill * 100}%` }} />
           <span
-            className="absolute top-1/2 h-3.5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,.12),0_1px_2px_rgba(0,0,0,.25)]"
+            className="absolute top-1/2 h-3.5 w-[3px] -translate-x-1/2 -translate-y-1/2 bg-ink"
             style={{ left: `clamp(5px, ${fill * 100}%, calc(100% - 5px))` }}
           />
         </span>
@@ -222,7 +222,7 @@ export function NumberField({
         {prefix && (
           <span
             className={cn(
-              'grid w-3.5 flex-none place-items-center font-sans text-ink-faint',
+              'grid w-3.5 flex-none place-items-center text-ink-faint',
               typeof prefix !== 'string' && 'self-center',
               iconHandle && scrub.canScrub && scrubIconCls,
             )}
@@ -241,7 +241,7 @@ export function NumberField({
             disabled={disabled}
             placeholder={placeholder}
             className={cn(
-              'w-full min-w-0 bg-transparent font-mono text-[11px] text-ink outline-none placeholder:text-ink-faint',
+              'w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body placeholder:text-ink-faint',
               trailing && 'group-hover:pr-5',
               slide.canSlide && 'cursor-[inherit]',
             )}
@@ -318,7 +318,7 @@ export function TextField({
     <label className={cn(fieldCls, className)}>
       <input
         aria-label={label}
-        className="w-full min-w-0 bg-transparent font-mono text-[11px] text-ink outline-none placeholder:text-ink-faint"
+        className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body placeholder:text-ink-faint"
         value={draft}
         placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
@@ -398,10 +398,10 @@ export function SelectField<T extends string>({
       </option>
     ))
   return (
-    <span className={cn(fieldCls, 'relative font-sans text-[11.5px]', className)}>
+    <span className={cn(fieldCls, 'relative', className)}>
       <select
         aria-label={label}
-        className="w-full min-w-0 appearance-none bg-transparent pr-3 text-ink outline-none"
+        className="w-full min-w-0 appearance-none bg-transparent pr-3 text-base text-ink md:text-body outline-none"
         value={value ?? ''}
         /* a native select only ever reports one of the options it was given */
         onChange={(e) => e.target.value !== '' && onChange(e.target.value as T)}
@@ -489,7 +489,7 @@ export function ColorField({
         <input
           aria-label={label}
           className={cn(
-            'w-full min-w-0 bg-transparent font-mono text-[11px] uppercase text-ink outline-none placeholder:normal-case placeholder:text-ink-faint',
+            'w-full min-w-0 bg-transparent text-base text-ink uppercase outline-none md:text-body placeholder:normal-case placeholder:text-ink-faint',
             trailing && 'group-hover:pr-5',
           )}
           value={draft}

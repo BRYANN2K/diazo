@@ -195,8 +195,8 @@ export const Tiles: Story = {
           <AvatarStack
             size={18}
             people={[
-              { id: 'a', name: 'Ada Lovelace', color: '#0177d3' },
-              { id: 'b', name: 'Grace Hopper', color: '#c2410c' },
+              { id: 'a', name: 'Ada Lovelace', who: 'you' },
+              { id: 'b', name: 'Grace Hopper', who: 'others' },
             ]}
           />
         </TileBody>
@@ -207,7 +207,7 @@ export const Tiles: Story = {
           <Badge className="absolute left-2 top-2 bg-surface/90">4 frames</Badge>
         </TileCover>
         <TileBody>
-          <div className="truncate font-display text-copy font-semibold">Onboarding flow</div>
+          <div className="truncate font-display text-copy font-medium">Onboarding flow</div>
           <MetaLine className="mt-[7px]">
             <span className="truncate">by Ada Lovelace</span>
             <span className="flex-none">12 copies</span>
@@ -219,7 +219,7 @@ export const Tiles: Story = {
           <FramePreview frameId={undefined} />
         </TileCover>
         <TileBody>
-          <div className="truncate font-display text-copy font-semibold">Launch deck</div>
+          <div className="truncate font-display text-copy font-medium">Launch deck</div>
           <MetaLine className="mt-[5px] flex-wrap" trailing={<Badge>link on</Badge>}>
             <span>Grace Hopper</span>
             <span>8 frames</span>
@@ -293,13 +293,13 @@ export const Thumbs: Story = {
     <div className="flex max-w-[640px] flex-col gap-5">
       {(['xs', 'sm'] as const).map((size) => (
         <div key={size} className="flex items-center gap-4">
-          <span className="w-6 font-mono text-micro text-ink-faint">{size}</span>
+          <span className="w-6 text-micro text-ink-faint">{size}</span>
           <FrameThumb size={size} />
           <FrameThumb size={size} frameId="missing" />
         </div>
       ))}
       <div className="flex items-start gap-4">
-        <span className="w-6 font-mono text-micro text-ink-faint">md</span>
+        <span className="w-6 text-micro text-ink-faint">md</span>
         <div className="grid flex-1 grid-cols-2 gap-3">
           <FrameThumb size="md" />
           <FrameThumb size="md" frameId="missing" />

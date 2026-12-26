@@ -572,7 +572,7 @@ export function FindBar({
          that opens the way every dialog does; it widens into list + live preview
          once there is something to show, and stops 8px above the bar */
         className={cn(
-          'absolute left-1/2 z-40 flex max-h-[calc(100vh-var(--chrome-top,0px)-100px)] -translate-x-1/2 flex-col overflow-hidden rounded-sheet glass-strong',
+          'absolute left-1/2 z-40 flex max-h-[calc(100vh-var(--chrome-top,0px)-100px)] -translate-x-1/2 flex-col overflow-hidden rounded-sheet glass-strong shadow-modal',
           'motion-safe:animate-[dialog-in_var(--dur-slow)_var(--ease-abyss)] transition-[width] duration-slow ease-in-out',
           wide ? 'w-[min(900px,calc(100vw-24px))]' : 'w-[min(600px,calc(100vw-24px))]',
         )}

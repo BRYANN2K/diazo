@@ -250,7 +250,7 @@ function Placeholder({ text }: { text: string }) {
       {before}
       {after !== undefined && (
         <>
-          <span className="font-mono text-caption text-ink-2">/</span>
+          <span className="text-caption text-ink-2">/</span>
           {after}
         </>
       )}
@@ -395,7 +395,7 @@ function useActEntries({
       group: 'skills',
       key: `skill:${skill.name}`,
       name: skill.name,
-      icon: <span className="font-mono text-caption">/</span>,
+      icon: <span className="text-caption">/</span>,
       hint: skill.description,
       writes: `/${skill.name} `,
     })),

@@ -41,7 +41,7 @@ export function Libraries() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="libraries" />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('rail.libraries')}
           actions={
@@ -66,11 +66,7 @@ export function Libraries() {
             <EmptyState
               title={t('library.emptyTitle')}
               description={t('library.emptyDescription')}
-              action={
-                <Button variant="action" onClick={() => setPicking(true)}>
-                  {t('library.emptyAction')}
-                </Button>
-              }
+              action={<Button onClick={() => setPicking(true)}>{t('library.emptyAction')}</Button>}
             />
           ) : (
             <div

@@ -27,7 +27,7 @@ const PAGE_ROW_TOUCH_PX = 40
 /** The small grey sub-heading over a section of the Layers panel: the pages in
  *  their list, the themes and the tokens under Variables. */
 export const sectionHeading = 'text-caption font-normal text-ink-3'
-const sectionBtn = 'size-5 rounded-tag text-ink-3 hover:bg-fill-2 hover:text-ink max-md:-mr-2 max-md:size-10'
+const sectionBtn = 'max-md:-mr-2 max-md:size-10 max-md:rounded-control'
 
 export function PagesPanel({ fill = false }: { fill?: boolean }) {
   const canvas = useStore((s) => s.canvas)
@@ -256,7 +256,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
             >
               {drag?.targetId === page.id && (
                 <div
-                  className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-signal ${drag.after ? 'bottom-0' : 'top-0'}`}
+                  className={`pointer-events-none absolute inset-x-0 h-0.5 bg-ink ${drag.after ? 'bottom-0' : 'top-0'}`}
                 />
               )}
               <span
@@ -378,7 +378,7 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
       {long && (
         <div className="px-2 pb-1">
           <SearchField
-            className="max-md:h-10"
+            className="max-md:h-10 max-md:rounded-control"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('library.pagesFilter')}
@@ -401,7 +401,11 @@ export function PagesPanel({ fill = false }: { fill?: boolean }) {
            div too, before the native event reaches window */
         <div className="px-2 pb-2" onKeyDown={(e) => e.stopPropagation()}>
           <Select value="" disabled={busy || !movableIds.length} onValueChange={(id) => void moveSelection(id)}>
-            <SelectTrigger size="sm" className="w-full max-md:h-10" aria-label={t('panels.pagesMoveSelection')}>
+            <SelectTrigger
+              size="sm"
+              className="w-full max-md:h-10 max-md:rounded-control"
+              aria-label={t('panels.pagesMoveSelection')}
+            >
               <SelectValue placeholder={t('panels.pagesMoveSelectionPlaceholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -449,7 +453,7 @@ export function PagesFoot({ inSheet = false }: { inSheet?: boolean }) {
   const label = (
     <>
       {/* on the fill of an open foot the third ink is too pale to read */}
-      <span className="flex-none font-mono text-micro text-ink-3 group-hover/foot:text-ink-2 group-data-[state=open]/foot:text-ink-2">
+      <span className="flex-none text-micro text-ink-3 group-hover/foot:text-ink-2 group-data-[state=open]/foot:text-ink-2">
         {t('panels.pagesTitle')}
       </span>
       <span className="ml-auto min-w-0 truncate text-body">{current?.name}</span>
@@ -457,7 +461,7 @@ export function PagesFoot({ inSheet = false }: { inSheet?: boolean }) {
     </>
   )
   const foot =
-    'group/foot mx-2 mt-1 mb-2 flex h-[30px] flex-none items-center gap-2 rounded-[8px] px-2 text-left text-ink-2 outline-none hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-signal data-[state=open]:bg-fill max-md:h-10'
+    'group/foot mx-2 mt-1 mb-2 flex h-[30px] flex-none items-center gap-2 rounded-row px-2 text-left text-ink-2 outline-none hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-ink data-[state=open]:bg-fill max-md:h-10'
   if (inSheet) {
     return (
       <>

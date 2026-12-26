@@ -16,8 +16,8 @@ import type { ComponentDef } from '../../shared/components'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
 import { PagesFoot } from './PagesPanel'
-import { getIdentity } from '../lib/identity'
-import { presenceColor } from '../lib/presence'
+import { useFrameHolders, type Holder } from '../lib/frameHolders'
+import { useMyself } from '../lib/presence'
 import { deleteFramesTracked } from '../lib/history'
 import { api } from '../lib/api'
 import { renameComponent } from '../lib/components'
@@ -72,6 +72,7 @@ import {
 import { Input } from './ui/input'
 import { Kbd } from './ui/kbd'
 import { MenuKeys } from './MainMenu'
+import { RowMark } from './ui/row-mark'
 import { Tooltip } from './ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { ElementContextMenu } from './ElementContextMenu'
@@ -625,7 +626,7 @@ export function LayersPanel({
       data-layers-panel=""
       className={cn(
         /* summoned (Abyss): glass over the canvas, in from the left */
-        surface === 'floating' && 'top-16 bottom-24 left-3 w-[264px] animate-enter rounded-[18px]',
+        surface === 'floating' && 'top-16 bottom-24 left-3 w-[264px] animate-enter rounded-panel',
         surface === 'docked' && 'left-0 w-[264px] border-r',
       )}
       style={style}
@@ -639,7 +640,7 @@ export function LayersPanel({
                 type="button"
                 data-layers-view={tab}
                 aria-label={t('panels.layersViewMenu', { view: t(viewLabel) })}
-                className="group/view -ml-1.5 flex h-[26px] min-w-0 items-center gap-1 rounded-tag px-1.5 text-body text-ink outline-none hover:bg-fill focus-visible:outline-2 focus-visible:outline-signal data-[state=open]:bg-fill max-md:h-10"
+                className="group/view -ml-1.5 flex h-[26px] min-w-0 items-center gap-1 rounded-tag px-1.5 text-body text-ink outline-none hover:bg-fill focus-visible:outline-2 focus-visible:outline-ink data-[state=open]:bg-fill max-md:h-10"
               >
                 <span className="truncate">{t(viewLabel)}</span>
                 <ChevronDownIcon className="size-3 flex-none text-ink-3 opacity-0 group-hover/view:opacity-100 group-focus-visible/view:opacity-100 group-data-[state=open]/view:opacity-100 max-md:opacity-100" />
@@ -685,7 +686,7 @@ export function LayersPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="rounded-pill text-ink-3 max-md:size-10"
+              className="max-md:size-10"
               aria-label={t('panels.layersSearch')}
               aria-expanded={searching}
               onClick={() => (searching ? closeSearch() : openSearch())}
@@ -701,7 +702,7 @@ export function LayersPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="-mx-[5px] rounded-tag"
+              className="-mx-[5px]"
               aria-label={t('panels.layersCollapsePanel')}
               onClick={() => setLayersOpen(false)}
             >
@@ -728,7 +729,7 @@ export function LayersPanel({
                   autoFocus
                   variant="bare"
                   inputSize="auto"
-                  className="h-full text-body placeholder:text-ink-3 md:text-body"
+                  className="h-full placeholder:text-ink-3"
                   aria-label={t('panels.layersSearch')}
                   placeholder={t('panels.layersSearch')}
                   value={query}
@@ -799,7 +800,9 @@ export function LayersPanel({
               </Fragment>
             ))}
             {drop?.key === ROOT_KEY && (
-              <div aria-hidden className="pointer-events-none mx-1.5 h-0.5 rounded-full bg-brand" />
+              <div className="relative mx-1.5">
+                <DropLine />
+              </div>
             )}
           </PanelBody>
           <PagesFoot inSheet={surface === 'inline'} />
@@ -915,13 +918,7 @@ function FrameRow({
   const { label, startRename } = useItemRename(frame.name, !readOnly && !frame.locked, (value) =>
     renameFrame(frame.id, value),
   )
-  const stream = useStore((s) => s.streams[frame.id])
-  const presences = useStore((s) => s.presences)
-  const me = getIdentity().clientId
-  const here = Object.values(presences).filter((p) => p.activeFrameId === frame.id && p.clientId !== me)
-  /* an agent in the frame turns its dot to life; a person is a dot of their own */
-  const agent = stream?.name ?? here.find((p) => p.kind === 'agent')?.name
-  const editors = here.filter((p) => p.kind !== 'agent' && p.name !== stream?.name)
+  const holders = useFrameHolders(frame.id, selected)
   /* Paste from this menu lands mid-stage rather than under the rail */
   const pasteAt = useRef({ x: 0, y: 0 })
   const t = useT()
@@ -955,21 +952,10 @@ function FrameRow({
               if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
             }}
             onPointerDown={onPointerDown}
-            trailing={
-              <>
-                <FrameStatusMark frame={frame} agent={agent} />
-                {/* who else is in the frame right now: a colour dot each, no
-                    names — the presence pill in the bar says who is who */}
-                {editors.map((p) => (
-                  <span
-                    key={p.clientId}
-                    title={p.name}
-                    className="size-2 flex-none rounded-full"
-                    style={{ background: presenceColor(p) }}
-                  />
-                ))}
-              </>
-            }
+            /* the agent that is on it goes by its name too (047) */
+            detail={holders.find((holder) => holder.who === 'agent')?.name}
+            status={<FrameStatusMark frame={frame} />}
+            holders={holders}
           />
         </ContextMenuTrigger>
         <FrameContextMenu frame={frame} at={pasteAt} onRename={startRename} />
@@ -979,18 +965,28 @@ function FrameRow({
           drop is drawn as one line between the row and the caption, at the
           indent the layer will take */}
       {row.empty && (
-        <div data-row-key={row.key} className="relative rounded-[8px] py-1 pl-[46px] text-caption text-ink-3">
+        <div data-row-key={row.key} className="relative rounded-row py-1 pl-[46px] text-caption text-ink-3">
           {drop === 'inside' && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute -top-px right-1 z-[1] h-0.5 rounded-full bg-brand"
-              style={{ left: ROW_START + INDENT }}
-            />
+            <DropLine className="absolute -top-px right-1 z-[1]" style={{ left: ROW_START + INDENT }} />
           )}
           {t('panels.layersEmptyFrame')}
         </div>
       )}
     </>
+  )
+}
+
+/** Where the dragged row will land: a line in ink that starts with your square. */
+function DropLine({ className, style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <span
+      aria-hidden
+      data-drop-line=""
+      className={cn('pointer-events-none flex h-0.5 items-center bg-ink', className)}
+      style={style}
+    >
+      <RowMark who="you" />
+    </span>
   )
 }
 
@@ -1039,21 +1035,27 @@ function NodeRow({
     },
   )
   const pasteAt = useRef({ x: 0, y: 0 })
+  const me = useMyself()
+  /* a standalone element has no frame row: its own says who holds its frame */
+  const frameHeldBy = useFrameHolders(frame.id, selected)
+  const picked: Holder[] = selected ? [{ key: 'you', who: 'you', name: me.name, here: true }] : []
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={readOnly}>
         <Row
           data-row-key={row.key}
           depth={row.depth}
+          holders={standalone ? frameHeldBy : picked}
           drop={drop}
           caret={<Caret open={row.open} present={hasChildren} />}
           onCaret={hasChildren ? onToggle : undefined}
           icon={
             node.component ? (
               <ComponentIcon
+                data-component-part={node.component}
                 width={14}
                 height={14}
-                className={node.component === 'main' ? 'text-brand' : 'text-brand opacity-70'}
+                className={node.component === 'main' ? 'text-ink' : 'text-ink opacity-70'}
               />
             ) : (
               <LayerKindIcon kind={node.kind} />
@@ -1134,12 +1136,16 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   onCaret?: () => void
   icon: ReactNode
   label: ReactNode
+  /** soft words at the row's right end, which give way to the lock and the eye */
   detail?: string
   selected: boolean
   /** where a dragged layer would land on this row; `root` is a line above
    *  it at the root, out of every frame */
   drop?: Drop['place']
-  trailing?: ReactNode
+  /** where a frame stands: a 12px shape at the row's right end, before the squares */
+  status?: ReactNode
+  /** who holds what the row stands for: a square each, at its very end */
+  holders?: readonly Holder[]
   /** switched off by its own eye: the crossed eye stays, hover or not */
   hidden?: boolean
   /** quiet, its icon faded: this row, or something above it, is hidden */
@@ -1163,7 +1169,8 @@ function Row({
   selected,
   drop,
   className,
-  trailing,
+  status,
+  holders = [],
   hidden,
   dimmed,
   onToggleHidden,
@@ -1174,6 +1181,7 @@ function Row({
 }: RowProps) {
   const ref = useRef<HTMLDivElement>(null)
   const t = useT()
+  const holdersWidth = holders.length > 0 ? holderMarksWidth(holders.length) : 0
   /* a selection made in the frame may sit far down the tree — bring it into view */
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -1187,25 +1195,31 @@ function Row({
       className={cn(
         /* 2px between two rows, which still belong to the upper one: a drop
            dragged across them never lands on the list behind */
-        "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-[8px] pr-2 text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
-        /* room under the floating eye and lock, the strip's whole width, so
-           neither the name nor a trailing badge runs beneath them */
+        "group relative mb-0.5 flex h-[30px] cursor-default select-none items-center gap-2 whitespace-nowrap rounded-row pr-[calc(8px+var(--marks,0px))] text-body text-ink-2 after:absolute after:inset-x-0 after:top-full after:h-0.5 after:content-[''] hover:bg-fill max-md:h-10",
+        /* room under the floating lock and eye, the strip's whole width, so
+           the name never runs beneath them */
         (onToggleHidden || onToggleLocked) &&
-          (hidden || locked ? 'pr-[56px]' : 'focus-within:pr-[56px] hover:pr-[56px]'),
-        drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--brand)]',
+          (hidden || locked
+            ? 'pr-[calc(56px+var(--marks,0px))]'
+            : 'focus-within:pr-[calc(56px+var(--marks,0px))] hover:pr-[calc(56px+var(--marks,0px))]'),
+        drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--ink)]',
         className,
-        selected && 'bg-signal-wash text-ink hover:bg-signal-wash',
+        selected && 'bg-fill-2 text-ink hover:bg-fill-2',
       )}
-      style={{ ...rest.style, paddingLeft: ROW_START + depth * INDENT }}
+      style={
+        {
+          ...rest.style,
+          paddingLeft: ROW_START + depth * INDENT,
+          ...((status || holders.length > 0) && {
+            '--marks': `${holdersWidth + (status ? STATUS_WIDTH : 0)}px`,
+          }),
+        } as CSSProperties
+      }
       onClick={onClick}
     >
       {(drop === 'before' || drop === 'after' || drop === 'root') && (
-        <span
-          aria-hidden
-          className={cn(
-            'pointer-events-none absolute right-1 z-[1] h-0.5 rounded-full bg-brand',
-            drop === 'after' ? '-bottom-px' : '-top-px',
-          )}
+        <DropLine
+          className={cn('absolute right-1 z-[1]', drop === 'after' ? '-bottom-px' : '-top-px')}
           style={{ left: drop === 'root' ? ROW_START : ROW_START + depth * INDENT }}
         />
       )}
@@ -1236,15 +1250,15 @@ function Row({
       >
         {label}
       </span>
-      {/* the class or id that names the element, as a quiet right-hand tag */}
+      {/* the class or id that names the element, or the agent on a frame, in soft
+          words at the right */}
       {detail && (
         <span className="min-w-0 max-w-[45%] flex-none truncate text-caption text-ink-3 group-hover:hidden">
           {detail.replace(/^\./, '')}
         </span>
       )}
-      {trailing && <span className="flex flex-none items-center gap-1">{trailing}</span>}
       {(onToggleHidden || onToggleLocked) && (
-        /* the eye and lock float over the row's right end, outside the flex
+        /* the lock and eye float over the row's right end, outside the flex
            flow, so showing or hiding them never moves anything: the row keeps
            its layout and an open tooltip keeps its anchor while it closes.
            They toggle visibility rather than display, for the same reason;
@@ -1252,19 +1266,10 @@ function Row({
         <span
           className={cn(
             /* 56px: 8 + 20 + 2 + 20 + 6, the row's reserved padding above */
-            'absolute top-0 right-0 flex h-full flex-none items-center gap-0.5 rounded-r-[8px] pr-1.5 pl-2',
+            'absolute top-0 right-[var(--marks,0px)] flex h-full flex-none items-center gap-0.5 rounded-r-[8px] pr-1.5 pl-2',
             !hidden && !locked && 'invisible group-focus-within:visible group-hover:visible',
           )}
         >
-          {onToggleHidden && (
-            <RowToggle
-              label={hidden ? t('panels.layersShow') : t('panels.layersHide')}
-              on={!!hidden}
-              selected={selected}
-              onToggle={onToggleHidden}
-              icon={hidden ? <EyeClosedIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
-            />
-          )}
           {onToggleLocked && (
             <RowToggle
               label={locked ? t('panels.layersUnlock') : t('panels.layersLock')}
@@ -1274,9 +1279,49 @@ function Row({
               icon={locked ? <LockIcon className="size-3" /> : <LockOpenIcon className="size-3" />}
             />
           )}
+          {onToggleHidden && (
+            <RowToggle
+              label={hidden ? t('panels.layersShow') : t('panels.layersHide')}
+              on={!!hidden}
+              selected={selected}
+              onToggle={onToggleHidden}
+              icon={hidden ? <EyeClosedIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
+            />
+          )}
         </span>
       )}
+      {status && (
+        <span
+          data-row-status=""
+          className="absolute top-0 flex h-full items-center"
+          style={{ right: ROW_END + holdersWidth }}
+        >
+          {status}
+        </span>
+      )}
+      {holders.length > 0 && <HolderMarks holders={holders} />}
     </div>
+  )
+}
+
+/* the shape of a status and the 6px before it */
+const STATUS_WIDTH = 12 + 6
+const ROW_END = 8
+
+/* the squares of a row are 10px and stand 4px apart, and 6px from what comes before them */
+const holderMarksWidth = (count: number) => count * 10 + (count - 1) * 4 + 6
+
+/** Who holds the row, at its very end: a square each, with their name under
+ *  the pointer. The eye and the lock show beside them, never over them. */
+function HolderMarks({ holders }: { holders: readonly Holder[] }) {
+  const t = useT()
+  return (
+    <span data-row-holders="" className="absolute top-0 right-2 flex h-full items-center gap-1">
+      {holders.map(({ key, who, name }) => {
+        const words = who === 'agent' ? `${name} · ${t('panels.layersDesigning')}` : name
+        return <RowMark key={key} who={who} role="img" aria-label={words} title={words} />
+      })}
+    </span>
   )
 }
 

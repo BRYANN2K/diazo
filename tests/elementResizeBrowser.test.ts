@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { sizeTagOnScreen } from './screenPixels'
 import type { Frame } from '../shared/types'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
 
@@ -590,6 +591,20 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     expect(await page.$('[data-resize-handles]')).toBeNull()
   }, 20_000)
 
+  it('has the size tag of a frame: 18px tall, 6px of air, small corners', async () => {
+    await reset()
+    await page.setViewport({ ...page.viewport()!, deviceScaleFactor: 4 })
+    await page.evaluate((s) => window.elementPanelHarness.select(s), '#box')
+    for (const zoom of [0.5, 1]) {
+      await page.evaluate((zoom) => window.elementPanelHarness.setZoom(zoom), zoom)
+      await new Promise((r) => setTimeout(r, 450))
+      const tag = await sizeTagOnScreen(page, '[data-element-size]', 4)
+      expect(tag, `at ${zoom}`).toMatchObject({ height: 18, air: [6, 6], type: 12 })
+      expect(tag.corner, `at ${zoom}`).toBeGreaterThan(2)
+      expect(tag.corner, `at ${zoom}`).toBeLessThanOrEqual(4)
+    }
+  })
+
   it('⇧-click picks several elements in the frame, outlining each, and a plain click narrows back to one', async () => {
     await reset()
     async function click(selector: string, { shift = false } = {}) {
@@ -706,8 +721,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     /* the element itself is still clipped to the frame */
     expect(await page.$eval('[data-frame-surface]', (el) => getComputedStyle(el).overflow)).toBe('hidden')
 
-    /* a hover over the picked element adds nothing: its selection hairline
-       is already there, and the hover's wash would tint it */
+    /* a hover over the picked element adds nothing: its line is already there */
     await page.mouse.move(surface.left + 300, surface.top + 70)
     await page.mouse.move(surface.left + 310, surface.top + 70, { steps: 3 })
     await new Promise((r) => setTimeout(r, 200))
@@ -726,11 +740,11 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     expect(hover.right).toBeCloseTo(outline.right, 0)
     expect(hover.right).toBeGreaterThan(surface.right + 250)
     expect(await clipper('[data-hover-outline]')).toBeNull()
-    /* its blue wash, though, stops at the frame: spilling onto the canvas
-       around it read as the whole canvas being selected */
-    const wash = await box('[data-hover-wash]')
-    expect(wash.right).toBeCloseTo(hover.right, 0)
-    expect(await clipper('[data-hover-wash]')).not.toBeNull()
+    /* the line and the name alone: nothing is laid over the element */
+    expect(await page.$eval('[data-hover-outline]', (el) => getComputedStyle(el).backgroundColor)).toBe(
+      'rgba(0, 0, 0, 0)',
+    )
+    expect(await page.$eval('[data-hover-outline]', (el) => el.textContent)).toBe('div#box')
 
     /* leaving the frame clears the hover */
     await page.mouse.move(surface.left - 20, surface.top - 20)

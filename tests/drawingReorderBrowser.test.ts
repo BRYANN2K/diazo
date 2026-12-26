@@ -356,10 +356,10 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
        and the outline it was wearing must not outlive it */
     await seedFrames([layerFrame('')])
     await page.waitForFunction(() => !document.querySelector('[data-hover-outline]'))
-    /* and what is under the pointer now gets the outline instead */
+    /* and what is under the pointer now gets the line instead, with its name in Layers */
     await seedFrames([
       layerFrame('<p id="under" style="position:absolute;left:0;top:0;width:300px;height:200px">Under</p>'),
     ])
-    await page.waitForFunction(() => document.querySelector('[data-hover-outline]')?.textContent === 'p')
+    await page.waitForFunction(() => document.querySelector('[data-hover-outline]')?.textContent === 'Under')
   })
 })

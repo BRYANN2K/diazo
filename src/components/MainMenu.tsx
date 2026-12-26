@@ -76,7 +76,7 @@ export function ActionRow({
   const chord = firstChord(action.keys)
   const hint = chord && <MenuKeys>{chordHint(chord)}</MenuKeys>
   const disabled = !isEnabled(action)
-  const text = <span className="min-w-0 flex-1 truncate">{label}</span>
+  const text = <span className="min-w-0 flex-1">{label}</span>
   if (action.checked) {
     return (
       <DropdownMenuCheckboxItem
@@ -150,7 +150,7 @@ export function MainMenu({ trigger, guest = false }: { trigger: ReactNode; guest
             <MenuGlyph>
               <SettingsIcon />
             </MenuGlyph>
-            <span className="min-w-0 flex-1 truncate">{t('shell.settings')}</span>
+            <span className="min-w-0 flex-1">{t('shell.settings')}</span>
           </DropdownMenuItem>
         )}
         <ActionRow
@@ -169,7 +169,7 @@ export function MainMenu({ trigger, guest = false }: { trigger: ReactNode; guest
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <MenuGlyph>{MENU_GLYPH[menu.id]}</MenuGlyph>
-                <span className="min-w-0 flex-1 truncate">{t(menu.label)}</span>
+                <span className="min-w-0 flex-1">{t(menu.label)}</span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-[min(300px,calc(100vw-24px))]">
                 <MenuRows menu={menu.id} />

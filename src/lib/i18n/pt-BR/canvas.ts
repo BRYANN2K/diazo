@@ -135,7 +135,7 @@ export const canvas: Catalog['canvas'] = {
   agent: 'agente',
   followAround: 'Seguir {name} pelo canvas',
   stopFollowing: 'Parar de seguir {name}',
-  stopFollowingEsc: 'Parar de seguir (Esc)',
+  followStop: 'Parar',
   followAgent: '{label} — clique para segui-lo enquanto trabalha',
   online: '{online} online',
   following: 'Seguindo',

@@ -9,7 +9,7 @@ export const ink: Catalog['ink'] = {
   intentFix: 'Corrigir',
   intentKeep: 'Manter',
   intentIdea: 'Ideia',
-  countFix: { one: '{count} correção', other: '{count} correções' },
+  countFix: { one: '{count} a corrigir', other: '{count} a corrigir' },
   countKeep: { one: '{count} a manter', other: '{count} a manter' },
   countIdea: { one: '{count} ideia', other: '{count} ideias' },
   intentLabel: 'Intenção',

@@ -23,10 +23,23 @@ Doop Keys (a subset of Inter 4.1, inlined in src/styles.css)
   SIL Open Font License 1.1. Copyright The Inter Project Authors.
   License: src/assets/fonts/inter-LICENSE.txt
 
-Geist and Geist Mono (the UI faces, Abyss; self-hosted woff2 in src/assets/fonts)
+Geist (the UI face) and Geist Mono (the jellyfish's ASCII; both self-hosted
+woff2 in src/assets/fonts)
   SIL Open Font License 1.1. Copyright (c) 2023 Vercel, in collaboration
   with basement.studio.
   License: src/assets/fonts/geist-LICENSE.txt, src/assets/fonts/geist-mono-LICENSE.txt
+
+Share Tech Mono (tags and code; self-hosted woff2 in src/assets/fonts, the
+whole face, not a subset)
+  SIL Open Font License 1.1. Copyright (c) 2012, Carrois Type Design, Ralph du
+  Carrois, with Reserved Font Name 'Share'.
+  License: src/assets/fonts/share-tech-mono-LICENSE.txt
+
+Chivo Mono (page titles; self-hosted woff2 in src/assets/fonts, cut to its
+latin and latin-ext letters at weight 500)
+  SIL Open Font License 1.1. Copyright 2019 The Chivo Project Authors
+  (https://github.com/Omnibus-Type/Chivo).
+  License: src/assets/fonts/chivo-mono-LICENSE.txt
 
 Familjen Grotesk (the Diazo wordmark, outlined into paths in
 src/components/Logo.tsx; no font file ships)

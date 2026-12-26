@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 /* Labels for controls that show an icon and nothing else. A `title` attribute
    would do the same job in a browser's own styling, on its own ~1s delay, and
    not at all on touch; this one matches the app, opens promptly, and follows
-   the control when the canvas is scrolled or zoomed. */
+   the control when the canvas is scrolled or zoomed. White on black in both
+   themes, 24px for one line, its key in grey and without its cap. */
 
 /* whether a TooltipProvider sits above: the app mounts one at its root, a
    component rendered alone (a test, a story) gets one of its own */
@@ -51,7 +52,8 @@ function Tooltip({
           sideOffset={7}
           collisionPadding={8}
           className={cn(
-            'z-[90] max-w-[260px] rounded-control glass-strong px-2.5 py-1.5 text-caption font-medium leading-snug text-ink',
+            'z-[90] min-h-6 max-w-[260px] rounded-row on-black px-2 py-[3.5px] text-caption text-ink',
+            '[&_[data-slot=kbd]]:h-auto [&_[data-slot=kbd]]:min-w-0 [&_[data-slot=kbd]]:bg-transparent [&_[data-slot=kbd]]:p-0 [&_[data-slot=kbd]]:text-ink-2',
             'animate-[fade-in_120ms_var(--ease-out)] data-[state=closed]:animate-none',
             className,
           )}

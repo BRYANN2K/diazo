@@ -54,9 +54,7 @@ export function MetaLogo({ width = 16, className }: Pick<SVGProps<SVGSVGElement>
 export function ApprovalTile({ size = 24 }: { size?: number }) {
   return (
     <span
-      /* white on the green fill, like text on brand: success-ink nearly
-         matches the fill in dark mode */
-      className="inline-grid flex-none place-items-center rounded-row bg-success text-white"
+      className="inline-grid flex-none place-items-center rounded-row bg-ink text-on-ink"
       style={{ width: size, height: size }}
       aria-hidden
     >
@@ -253,7 +251,7 @@ export function PullMark({ provider, size = 24, className }: { provider?: string
   if (Tile) return <Tile size={size} className={className} />
   return (
     <span
-      className={cn('inline-grid flex-none place-items-center bg-paper-deep font-mono text-ink-soft', className)}
+      className={cn('inline-grid flex-none place-items-center bg-paper-deep text-ink-soft', className)}
       style={{ width: size, height: size, borderRadius: Math.round(size * 0.29), fontSize: Math.round(size * 0.45) }}
       aria-hidden
     >

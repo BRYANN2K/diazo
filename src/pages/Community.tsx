@@ -131,7 +131,7 @@ export function Community() {
     <DashLayout className={railLayout}>
       <AppRail active="community" searchShortcut={false} />
 
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('community.title')}
           meta={items === null ? '…' : t('community.subtitle', { count: items.length })}

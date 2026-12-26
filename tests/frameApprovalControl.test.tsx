@@ -103,12 +103,12 @@ it('waits for confirmation, shows attribution on hover or focus, and lets a pers
   expect(save).toHaveBeenCalledWith('f', 'approved', 10)
   await act(async () => finish(approved))
   expect(container.textContent).not.toContain('Reviewer')
-  expect(container.textContent).not.toContain(new Date(11).toLocaleString())
+  expect(container.textContent).not.toContain('1970')
   expect(chip().textContent).toBe('Approved')
   await act(async () => chip().blur())
   await act(async () => chip().focus())
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Approved by Reviewer')
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(new Date(11).toLocaleString())
+  const day = new Date(11).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(`Approved by Reviewer on ${day}`)
   save.mockResolvedValueOnce({ ...approved, updatedAt: 12, approval: null })
   await openMenu()
   expect(row('Approved').getAttribute('aria-checked')).toBe('true')
@@ -118,16 +118,16 @@ it('waits for confirmation, shows attribution on hover or focus, and lets a pers
   expect(chip().textContent).toBe('Draft')
 })
 
-it('shows needs review after a remote edit and disables approval during streaming or unsaved edits', async () => {
+it('says Look again after a remote edit and disables approval during streaming or unsaved edits', async () => {
   act(() =>
     useStore.getState().upsertFrame({ ...approved, approval: { ...approved.approval!, status: 'needs_review' } }),
   )
-  expect(chip().textContent).toBe('Needs review')
+  expect(chip().textContent).toBe('Look again')
   await openMenu()
-  expect(document.querySelector('[role="menu"]')!.textContent).toContain('Previously approved by Reviewer')
+  expect(document.querySelector('[role="menu"]')!.textContent).toMatch(/Approved by Reviewer on .+, changed since/)
   expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')).toBeNull()
   expect(signOffWaits()).toBe(false)
-  act(() => useStore.setState({ streams: { f: { name: 'Agent', color: '#000' } } }))
+  act(() => useStore.setState({ streams: { f: { name: 'Agent' } } }))
   expect(signOffWaits()).toBe(true)
   act(() => {
     useStore.setState({ streams: {} })

@@ -11,7 +11,7 @@ import { Button } from './ui/button'
    them at once. A run that was stopped or failed asks nothing: its frames can
    only be put back. Presentational: useRunReview reads and decides. */
 
-const QUIET = 'press h-6 flex-none rounded-control px-2 text-meta hover:bg-fill-2'
+const QUIET = 'press h-6 flex-none px-2 text-meta md:h-7'
 
 export interface RunFramesProps {
   /** the ones shown here */
@@ -69,18 +69,22 @@ function FrameRow(props: FrameProps) {
   const t = useT()
   const { frame } = props
   return (
-    <li data-run-frame={frame.decision} className="flex h-7 min-w-0 items-center gap-2 text-meta">
-      <Button
-        variant="bare"
-        size="inline"
-        disabled={!frame.exists}
-        title={frame.exists ? t('panels.activityGoTo', { name: frame.name }) : frame.name}
-        className="block min-w-0 shrink truncate text-left text-meta font-normal text-ink disabled:text-ink-3 disabled:opacity-100"
-        onClick={() => goToFrame(frame.frameId)}
-      >
-        {frame.name}
-      </Button>
-      <FrameNotes frame={frame} />
+    <li data-run-frame={frame.decision} className="flex min-h-7 min-w-0 items-center gap-2 text-meta">
+      {/* a phone has no room for both on one line: what happened to the frame
+          goes under its name, and stays whole */}
+      <span className="flex min-w-0 items-center gap-2 max-md:flex-col max-md:items-start max-md:gap-0">
+        <Button
+          variant="bare"
+          size="inline"
+          disabled={!frame.exists}
+          title={frame.exists ? t('panels.activityGoTo', { name: frame.name }) : frame.name}
+          className="block min-w-0 max-w-full shrink truncate text-left text-meta font-normal text-ink disabled:text-ink-3 disabled:opacity-100"
+          onClick={() => goToFrame(frame.frameId)}
+        >
+          {frame.name}
+        </Button>
+        <FrameNotes frame={frame} />
+      </span>
       <span className="ml-auto flex flex-none items-center gap-0.5">
         <FrameDecision {...props} />
       </span>
@@ -96,7 +100,7 @@ export function FrameNotes({ frame }: { frame: RunFrame }) {
     frame.change === 'created' ? t('panels.runFrameNew') : '',
     frame.editedSince && frame.decision === 'pending' ? t('panels.runFrameEdited') : '',
   ].filter(Boolean)
-  return notes.length ? <span className="min-w-0 truncate text-meta text-ink-3">{notes.join(' · ')}</span> : null
+  return notes.length ? <span className="flex-none text-meta text-ink-3">{notes.join(' · ')}</span> : null
 }
 
 /** What was decided on it, or the two ways to decide. */

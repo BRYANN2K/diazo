@@ -121,25 +121,24 @@ export function BuiltHookSection({ canvasId, onBack }: { canvasId: string; onBac
   return (
     <>
       {header}
-      <Field className="mt-4" label={t('built.endpoint')} labelVariant="form" htmlFor="built-endpoint">
+      <Field className="mt-4" label={t('built.endpoint')} htmlFor="built-endpoint">
         <div className="flex items-center gap-2">
-          <Input id="built-endpoint" variant="well" className="font-mono text-caption" readOnly value={hook.endpoint} />
+          <Input id="built-endpoint" variant="well" readOnly value={hook.endpoint} />
           {copyButton('endpoint', hook.endpoint)}
         </div>
       </Field>
       {secret && (
-        <Field className="mt-3" label={t('built.secret')} labelVariant="form" htmlFor="built-secret">
+        <Field className="mt-3" label={t('built.secret')} htmlFor="built-secret">
           <div className="flex items-center gap-2">
-            <Input id="built-secret" variant="well" className="font-mono text-caption" readOnly value={secret} />
+            <Input id="built-secret" variant="well" className="font-label" readOnly value={secret} />
             {copyButton('secret', secret)}
           </div>
           <Note>{t('built.secretOnce')}</Note>
         </Field>
       )}
-      <Field className="mt-3" label={t('built.mappings')} labelVariant="form" htmlFor="built-mappings">
+      <Field className="mt-3" label={t('built.mappings')} htmlFor="built-mappings">
         <Textarea
           id="built-mappings"
-          className="font-mono text-caption"
           rows={3}
           placeholder={t('built.mappingsPlaceholder')}
           value={mappings}
@@ -155,7 +154,7 @@ export function BuiltHookSection({ canvasId, onBack }: { canvasId: string; onBac
       </Field>
       <div className="mt-4 flex flex-col gap-1.5 rounded-card border border-line px-3.5 py-3">
         <div className="flex items-center gap-2 text-body">
-          <b className="font-semibold">{t('built.lastDelivery')}</b>
+          <b className="font-medium">{t('built.lastDelivery')}</b>
           <Note className="mr-auto truncate">
             {last
               ? `${last.deployUrl}${last.commit ? ` · ${last.commit}` : ''}${last.status === 'running' ? ` · ${t('built.running')}` : ''}`
@@ -167,7 +166,7 @@ export function BuiltHookSection({ canvasId, onBack }: { canvasId: string; onBac
         </div>
         {last?.routes.map((r) => (
           <div key={r.route} className="flex items-center gap-2 text-caption">
-            <span className="font-mono">{r.route}</span>
+            <span>{r.route}</span>
             <Note className="mr-auto truncate">
               {r.status === 'failed'
                 ? `${t('built.failed')} — ${r.error ?? ''}`

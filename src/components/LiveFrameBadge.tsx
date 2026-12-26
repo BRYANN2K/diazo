@@ -5,6 +5,7 @@ import { canRenderLiveFrame, hasLiveSnapshot, reloadLiveFrame, snapshotLiveFrame
 import { api, errorMessage } from '../lib/api'
 import { openExternal } from '../lib/desktop'
 import { useStore } from '../lib/store'
+import { titlePart } from '../hooks/use-title-fit'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
 import { Tooltip } from './ui/tooltip'
@@ -22,14 +23,18 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
+/* the chip without its words, and the reload button after it */
+const FOLDED_WIDTH = 55
+
 const AUTO_RELOAD_CHOICES = [0, 15, 30, 60] as const
 
 /** The chip a live frame wears next to its name: `LIVE · localhost:4321`,
  *  with the controls that only make sense on a live page — reload on
  *  demand, an optional auto-reload interval stored on the frame itself
  *  (so collaborators see the same cadence), and Snapshot. Everything but
- *  the placeholder reads no-ops outside the desktop shell. */
-export function LiveFrameBadge({ frame }: { frame: Frame }) {
+ *  the placeholder reads no-ops outside the desktop shell. `folded`, on a small
+ *  frame: the dot and the chevron, without the words. */
+export function LiveFrameBadge({ frame, folded = false }: { frame: Frame; folded?: boolean }) {
   const t = useT()
   const url = liveFrameUrl(frame.html)
   const reloadSeconds = liveFrameReload(frame.html)
@@ -68,22 +73,24 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
   }
 
   return (
-    <span className="flex shrink-0 items-center gap-0.5 @max-[180px]/title:order-first">
+    <span className="flex shrink-0 items-center gap-0.5" {...titlePart({ mark: FOLDED_WIDTH })}>
       <DropdownMenu>
         <Tooltip label={live ? t('stage.liveTip') : t('stage.liveTipWeb')} side="top" align="start">
           <DropdownMenuTrigger asChild>
             <Pressable
               layout="inline"
               focus="none"
+              aria-label={folded ? `LIVE · ${host}` : undefined}
               className={cn(
-                'gap-1 rounded-pill bg-action px-1.5 py-0.5 text-micro font-medium text-on-action',
-                'data-[state=open]:bg-brand/80 animate-[chip-in_0.25s_ease]',
+                'group/live gap-1 bg-tag px-1.5 font-label text-micro text-on-tag',
+                'animate-[chip-in_0.25s_ease]',
               )}
               onPointerDown={(e) => e.stopPropagation()}
             >
-              <span className="size-1.5 rounded-full bg-white" />
-              <span className="@max-[180px]/title:hidden">LIVE · {host}</span>
-              <ChevronDownIcon width={9} height={9} />
+              <span className="size-1.5 rounded-full bg-on-tag" />
+              {!folded && <span>LIVE · {host}</span>}
+              {/* open: the chevron turns, the chip stays black */}
+              <ChevronDownIcon width={9} height={9} className="group-aria-expanded/live:rotate-180" />
             </Pressable>
           </DropdownMenuTrigger>
         </Tooltip>
@@ -128,10 +135,9 @@ export function LiveFrameBadge({ frame }: { frame: Frame }) {
         <IconButton
           aria-label={t('stage.liveReload')}
           variant="quiet"
-          size="sm"
-          shape="round"
+          size="inset"
           disabled={!live}
-          className={cn('size-[18px] text-ink-faint', reloading && 'animate-spin [animation-duration:0.9s]')}
+          className={cn('size-[18px]', reloading && 'animate-spin [animation-duration:0.9s]')}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={reload}
         >

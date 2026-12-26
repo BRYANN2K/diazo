@@ -29,6 +29,8 @@ import {
   CommandList,
   CommandShortcut,
 } from '@/components/ui/command'
+import { Tooltip } from '@/components/ui/tooltip'
+import { Kbd } from '@/components/ui/kbd'
 import { MenuHint } from '@/components/ui/menu'
 import { MenuButton } from '@/components/ui/menu-button'
 import { CopyIcon, ShareIcon, TrashIcon } from '@/components/ui/icons'
@@ -47,7 +49,7 @@ function ModalDemo() {
         <Modal size="sm" showClose onClose={() => setOpen(false)}>
           <ModalTitle context="Acme">Name your workspace</ModalTitle>
           <ModalLede>A workspace is your team’s shared home: everyone in it can open every canvas inside.</ModalLede>
-          <Field label="Name" labelVariant="form" htmlFor="ws" className="mt-5">
+          <Field label="Name" htmlFor="ws" className="mt-5">
             <Input id="ws" placeholder="Acme design" autoFocus />
           </Field>
           <ModalActions>
@@ -117,6 +119,29 @@ function ConfirmDemo() {
 }
 
 export const Confirm: Story = { name: 'Confirm dialog', render: () => <ConfirmDemo /> }
+
+/** White on black in both themes: a name, and its key in grey. Point at a button or Tab to it. */
+export const Tip: Story = {
+  name: 'Tooltip',
+  render: () => (
+    <div className="flex gap-3 p-10">
+      <Tooltip
+        label={
+          <span className="flex items-center gap-2">
+            Copy <Kbd>⌘C</Kbd>
+          </span>
+        }
+      >
+        <Button autoFocus>
+          <CopyIcon /> With a key
+        </Button>
+      </Tooltip>
+      <Tooltip label="Anyone with the link can open it" side="bottom">
+        <Button>A sentence</Button>
+      </Tooltip>
+    </div>
+  ),
+}
 
 const SHEETS = [
   { open: 'Open sheet', side: 'right', className: undefined },
@@ -229,17 +254,17 @@ function MainMenuDemo() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" width="md">
         <DropdownMenuItem>
-          Actions…<MenuHint className="font-mono">⌘K</MenuHint>
+          Actions…<MenuHint>⌘K</MenuHint>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>View</DropdownMenuSubTrigger>
           <DropdownMenuSubContent width="lg">
             <DropdownMenuCheckboxItem checked={rulers} onCheckedChange={setRulers}>
-              Rulers<MenuHint className="font-mono">⇧R</MenuHint>
+              Rulers<MenuHint>⇧R</MenuHint>
             </DropdownMenuCheckboxItem>
             <DropdownMenuItem>
-              Zoom to fit<MenuHint className="font-mono">⇧1</MenuHint>
+              Zoom to fit<MenuHint>⇧1</MenuHint>
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -247,10 +272,10 @@ function MainMenuDemo() {
           <DropdownMenuSubTrigger>Arrange</DropdownMenuSubTrigger>
           <DropdownMenuSubContent width="lg">
             <DropdownMenuItem>
-              Align left<MenuHint className="font-mono">⌥A</MenuHint>
+              Align left<MenuHint>⌥A</MenuHint>
             </DropdownMenuItem>
             <DropdownMenuItem disabled>
-              Distribute horizontal spacing<MenuHint className="font-mono">⌃⌥H</MenuHint>
+              Distribute horizontal spacing<MenuHint>⌃⌥H</MenuHint>
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

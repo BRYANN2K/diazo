@@ -184,7 +184,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     await switchTab('Layers')
     const instance = await page.evaluateHandle((id) => {
       const rows = [...document.querySelectorAll<HTMLElement>(`[data-row-key^="${id}|"]`)]
-      return rows.find((row) => row.querySelector('.text-brand.opacity-70')) ?? null
+      return rows.find((row) => row.querySelector('[data-component-part="instance"]')) ?? null
     }, frameId)
     await (instance.asElement() as unknown as { click(): Promise<void> }).click()
     await page.waitForSelector('[data-slot="component-section"]')
@@ -251,7 +251,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     /* detach lives in the element's context menu, here from its Layers row */
     const instanceRow = await page.evaluateHandle((id) => {
       const rows = [...document.querySelectorAll<HTMLElement>(`[data-row-key^="${id}|"]`)]
-      return rows.find((row) => row.querySelector('.text-brand.opacity-70')) ?? null
+      return rows.find((row) => row.querySelector('[data-component-part="instance"]')) ?? null
     }, frameId)
     await (instanceRow.asElement() as unknown as { click(o: { button: string }): Promise<void> }).click({
       button: 'right',
@@ -306,7 +306,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     await switchTab('Layers')
     const mainRow = await page.evaluate((id) => {
       const rows = [...document.querySelectorAll<HTMLElement>(`[data-row-key^="${id}|"]`)]
-      return rows.find((row) => row.querySelector('.text-brand:not(.opacity-70)'))?.dataset.rowKey ?? ''
+      return rows.find((row) => row.querySelector('[data-component-part="main"]'))?.dataset.rowKey ?? ''
     }, frameId)
     await page.click(`[data-row-key="${mainRow}"] > span:nth-of-type(3)`, { count: 2 })
     const rowField = 'input[aria-label="Item name"]'
@@ -352,7 +352,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     const row = await page.waitForFunction(
       (id) =>
         [...document.querySelectorAll<HTMLElement>(`[data-row-key^="${id}"]`)].find((el) =>
-          el.querySelector('.text-brand:not(.opacity-70)'),
+          el.querySelector('[data-component-part="main"]'),
         )?.dataset.rowKey,
       {},
       made.frameId,

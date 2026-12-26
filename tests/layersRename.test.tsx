@@ -10,6 +10,7 @@ vi.mock('../src/lib/api', () => ({
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 const requestFrame = vi.fn(() => Promise.resolve(null))
 vi.mock('../src/lib/frameBridge', () => ({
   settleFrames: () => Promise.resolve(),

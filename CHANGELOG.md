@@ -9,6 +9,58 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
+  and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
+  A view has one black button at most. The others have a thin line, or nothing until you point at them. What
+  deletes has red words.
+- A form says in words, under the field, why a value is refused, and a screen reader reads it with the field.
+- The names under the pointer and the notices at the bottom are white on black in both themes. Frames have
+  square corners.
+- On Windows and Linux, a shortcut cut the last line of the main menu. A menu now makes room for its shortcuts,
+  and a label that is still too long goes on a second line.
+- The status of a frame is a shape: a ring for Draft, a full disc for Changes requested, a half disc for Ready
+  for review, a disc with a tick for Approved, a square for Implemented. It is at the right end of the line
+  over the frame, at the end of its row in Layers and before its name in the settings. Point at it to read who
+  set it, and when. A frame changed after its approval shows a clock and "Look again", in place of "Needs
+  review".
+- While an agent draws a frame, one cyan tag says who and how far, "Diazo, 3 of 5". On a frame that is small on
+  the screen, the name is cut first, then each word over it becomes a small square with its words under the
+  pointer. The status stays at every zoom.
+- What the checks found on a frame is said in words, "2 design problems, 1 on a phone", with the scores under
+  the pointer.
+- A frame found in your GitHub code and not drawn yet has a dashed edge.
+- You are yellow, an agent is cyan and another person is pink, everywhere: cursors, faces, comments, the
+  activity, the timeline of a film, Home, Share and Settings. You stay yellow in your other browsers too.
+  Another person's cursor is a pink arrow with their name, and an agent has the same one in cyan beside the
+  frame it draws, in place of the jellyfish. An agent's face is a square with one letter, a person's is round.
+- A frame that somebody else picked, or that an agent draws, has four squares in their colour, with their
+  name. In Layers, a square at the end of the row says who is on it, with the name under the pointer.
+- While you follow somebody, a border in their colour goes round the canvas. A tab at its top says who, with
+  a Stop button. Esc stops too.
+- What you pick has a thin line and four yellow squares, the same size at every zoom, in place of a blue ring
+  and white grips. The line is black on a light background and white on a dark one, and so is what shows while
+  you move, measure or draw. Under the pointer, an element has a line and its name in Layers, and nothing
+  tints it any more. On the rulers, the stretch of what you picked is yellow.
+- A hidden frame that you pick in Layers says that it is hidden, in its place on the canvas, with a button to
+  show it.
+- The type is new. Text is 13px, with 12px for a second line, 16px for the title of a dialog and 32px
+  for the title of a page, and nothing is bolder than medium. The smallest words, at 11px, are gone.
+  Figures, sizes, times and shortcuts are in the same face as the rest. A new one, Share Tech Mono, is
+  for code, secret keys and the tags on a colour, such as a name beside a cursor or a distance.
+- In Share on a phone, the field shows all of its hint, and "(you)" stays whole beside a long name. On
+  Home the top line has room for its words, with the logo alone at its head. In Ask, "new" goes under
+  the name of a frame, where it was cut to a letter.
+- The app has its new colours: white, grey and black, with a dark theme to match. The main button is
+  black, and white in the dark theme. Buttons, links, tabs, ticks and focus rings are no longer blue.
+  A colour now means that somebody is there: yellow for you and for what waits for your answer, cyan
+  for an agent. Red is only for what failed or will be deleted. Code is on light grey in the light
+  theme, no longer in a dark box. The points of a path and the links of a prototype keep their blue for now.
+- Diazo opens in light. If you had chosen a theme, it stays, and System still follows your computer.
+- The counts of a review beside a frame's name are white figures on the colour of their mark.
+- First step of the new interface: every bar, panel, menu, dialog and button is opaque. Nothing shows
+  through or blurs what is behind it, and the gradients, the glows and the dots behind a canvas are
+  gone. A thin line draws each edge, with a soft shadow under what floats. A frame has a line alone,
+  and lifts while you drag it. Colours and places have not changed.
 - Ask is rebuilt as one conversation with one field, in place of the Chat and Agents tabs. The same
   field asks a question, asks for a change, answers the agent and changes its plan. What you select
   on the canvas attaches itself, "@" points at a frame or a page, "/" names a skill or runs an
@@ -65,7 +117,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   ends with "Add page".
 - On Home, the menu under the prompt opens on "/" or the down arrow, no longer on its own, and
   your drafts are in the "+" menu. The jellyfish no longer leave the water empty after a while.
-- A frame on the canvas has a thin edge and a soft shadow, so a white frame stands out in light.
+- A frame on the canvas has a thin edge, so a white frame stands out in light.
 - The Diazo Agent shows its jellyfish among the people on the canvas while it works.
 - Small texts that were too pale in light are darker: units, status tags, counts, error messages.
 - Each frame tells what the agent is doing with it, next to its name: "drafting · 3/5" while it is

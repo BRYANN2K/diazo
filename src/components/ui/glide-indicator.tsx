@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 type Box = { x: number; y: number; w: number; h: number; first: boolean }
 
 /**
- * The surface pill that glides under the active option of a tab strip or a
+ * The sheet of paper that glides under the active option of a tab strip or a
  * segmented control (redesign: Tabs glide on ease-in-out 200ms, Segmented on
  * the snap spring). It measures the active child of its parent, found by
  * `activeSelector`, and follows it through resizes and selection changes. The

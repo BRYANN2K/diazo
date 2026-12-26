@@ -185,7 +185,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
     return (
       <DashLayout className={railLayout}>
         <AppRail active="libraries" />
-        <DashMain className="overflow-y-auto [background:var(--ground)]">
+        <DashMain className="overflow-y-auto">
           <PageState
             title={t('library.notFound')}
             description={t('library.notFoundBody')}
@@ -203,13 +203,13 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
   return (
     <DashLayout className={railLayout}>
       <AppRail active="libraries" />
-      <DashMain className="flex min-h-0 flex-col overflow-y-auto [background:var(--ground)]">
+      <DashMain className="flex min-h-0 flex-col overflow-y-auto">
         <PageHeader
           title={detail?.name ?? ''}
           actions={
             <>
               <Select value={query.sort} onValueChange={(sort) => set({ sort: sort as GallerySort })}>
-                <SelectTrigger size="sm" className="w-36 max-md:hidden" aria-label={t('library.sort')}>
+                <SelectTrigger className="w-36 max-md:hidden" aria-label={t('library.sort')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -317,7 +317,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
             <Sheet open onOpenChange={(open) => !open && setPanel(null)}>
               <SheetContent
                 side="right"
-                className="w-[min(1100px,100vw)] overflow-y-auto p-4 max-sm:rounded-none sm:max-w-none sm:p-5"
+                className="w-[min(1100px,100vw)] overflow-y-auto p-5 max-sm:rounded-none sm:max-w-none"
               >
                 <SheetTitle className="pr-10">
                   {panel === 'settings' ? t('library.settings') : t('library.inbox')}

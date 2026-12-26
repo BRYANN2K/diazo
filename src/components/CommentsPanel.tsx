@@ -2,13 +2,14 @@ import { useMemo, useRef, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
 import { markNumbers } from '../../shared/reviewInk'
 import { MARK_FILL } from '../lib/inkColors'
+import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter } from '../lib/keys'
 import { isCanvasComment } from '../../shared/comments'
-import { authorColor, pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
+import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
@@ -23,7 +24,7 @@ import { Disclosure } from './ui/collapsible'
 import { reportLimit } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 
-const emptyNote = 'px-4 py-6 text-center text-label leading-[1.45] text-ink-faint'
+const emptyNote = 'px-4 py-6 text-center text-label text-ink-faint'
 
 /** Every comment thread on the current page — pinned to a frame or to the
  *  canvas itself — open ones first. Clicking a thread flies to its pin and
@@ -147,6 +148,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
     }
   }
 
+  const who = useWhoWrote()(root)
+
   function resolve() {
     api
       .resolveComment(root.id)
@@ -171,10 +174,10 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                 goToThread()
               }
             }}
-            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label leading-[18px] hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
+            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-              <Avatar aria-hidden name={root.from} color={authorColor(root)} size={18} className="shadow-none" />
+              <Avatar aria-hidden name={root.from} who={who} size={18} className="shadow-none" />
               <b className="truncate font-medium text-ink">{root.from}</b>
             </span>
             <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
@@ -186,7 +189,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             {(frame || resolved) && (
               <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint">
                 {resolved && (
-                  <span className="grid size-3 flex-none place-items-center rounded-full bg-ink text-paper">
+                  <span className="grid size-3 flex-none place-items-center rounded-tick bg-ink text-paper">
                     <CheckIcon className="size-[8px]" strokeWidth={2.4} />
                   </span>
                 )}
@@ -238,9 +241,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           <div className="relative min-w-0 flex-1">
             <Input
               ref={fieldRef}
-              variant="bare"
-              inputSize="auto"
-              className="h-7 w-full min-w-0 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus md:text-label"
+              inputSize="sm"
+              className="h-7"
               placeholder={t('stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
               value={draft}
@@ -259,7 +261,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </div>
           <Button
             variant="bare"
-            className="h-7 flex-none gap-1 rounded-row px-2 text-label font-normal"
+            className="flex-none gap-1 font-normal"
             title={t('stage.markResolved')}
             onClick={resolve}
           >
@@ -268,7 +270,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </Button>
         </div>
       )}
-      {failed && <div className="pl-[28px] text-caption text-accent-ink">{t('stage.replyFailed')}</div>}
+      {failed && <div className="pl-[28px] text-caption text-danger">{t('stage.replyFailed')}</div>}
     </div>
   )
 }
@@ -281,7 +283,7 @@ function MarkTitle({ root }: { root: ElementComment }) {
   return (
     <>
       <span
-        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-white"
+        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-tick px-1 text-micro font-medium text-on-review"
         style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
       >
         {n}

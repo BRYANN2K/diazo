@@ -84,7 +84,7 @@ export function ImageDescriptionsCard() {
             <StatusLabel>{t(REASONS[describer.reason])}</StatusLabel>
           )}
         </div>
-        {error && <p className="mt-[10px] text-body text-accent-ink">{error}</p>}
+        {error && <p className="mt-[10px] text-body text-danger">{error}</p>}
       </div>
     </SettingsCard>
   )

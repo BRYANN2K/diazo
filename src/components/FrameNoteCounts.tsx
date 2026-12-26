@@ -1,61 +1,47 @@
 import { MARK_INTENTS, type MarkIntent } from '../../shared/reviewInk'
-import { useT } from '../lib/i18n'
-import { useNoteCounts, type NoteCounts } from '../lib/noteCounts'
+import { titlePart } from '../hooks/use-title-fit'
+import { useT, type Translate } from '../lib/i18n'
+import type { NoteCounts } from '../lib/noteCounts'
+import { TITLE_LEVEL, type TitleLevel } from '../lib/titleFit'
 import { cn } from '../lib/utils'
 
 const LABEL = { fix: 'ink.countFix', keep: 'ink.countKeep', idea: 'ink.countIdea' } as const
-/* written on the canvas itself, where the light theme's fix and keep stop at
-   4:1: the ink of the status that shares their colour carries the word */
-const TONE: Record<MarkIntent, string> = { fix: 'text-danger', keep: 'text-ok', idea: 'text-idea' }
+const FILL: Record<MarkIntent, string> = { fix: 'bg-fix', keep: 'bg-keep', idea: 'bg-idea' }
+/* on a small frame what to keep gives way first, then the ideas; what to fix stays */
+const LEAVES: Partial<Record<MarkIntent, TitleLevel>> = { keep: TITLE_LEVEL.noKeep, idea: TITLE_LEVEL.noIdea }
 
-/* The title's width on screen (its container query) under which the words
-   would eat the name, and only the digits stay. The type is mono, so the
-   length of the words says how wide they are: past "2 fixes 2 keeps 2 ideas"
-   (two-digit counts, or all three in Portuguese) they fold sooner. */
-const SHORT_WORDS = 23
-const FOLD = {
-  short: { words: '@max-[230px]/title:hidden', digits: '@max-[230px]/title:flex' },
-  long: { words: '@max-[300px]/title:hidden', digits: '@max-[300px]/title:flex' },
-}
-
-/** What a review has on a frame, after its name: "1 fix 1 keep 1 idea", or "1 1 1" on a narrow frame. */
-export function FrameNoteCounts({ frameId }: { frameId: string }) {
-  const counts = useNoteCounts(frameId)
-  return counts ? <NoteCountList counts={counts} /> : null
-}
-
-export function NoteCountList({ counts }: { counts: NoteCounts }) {
-  const t = useT()
-  const items = MARK_INTENTS.flatMap((intent) => {
+/** "2 to fix, 1 to keep, 1 idea" */
+export function noteCountWords(t: Translate, counts: NoteCounts): string {
+  return MARK_INTENTS.flatMap((intent) => {
     const count = counts[intent]
-    return count ? [{ intent, count, words: t(LABEL[intent], { count }) }] : []
-  })
-  const words = items.map((item) => item.words)
-  const fold = words.join(' ').length > SHORT_WORDS ? FOLD.long : FOLD.short
+    return count ? [t(LABEL[intent], { count })] : []
+  }).join(', ')
+}
+
+/** What a review has on a frame, on its title line: one white figure per intent
+ *  on the colour of its mark (230). The words, all of them, are under the pointer. */
+export function NoteCountList({ counts, level = TITLE_LEVEL.words }: { counts: NoteCounts; level?: TitleLevel }) {
+  const t = useT()
+  const words = noteCountWords(t, counts)
+  const shown = MARK_INTENTS.filter((intent) => counts[intent] && level < (LEAVES[intent] ?? Infinity))
+  if (shown.length === 0) return null
   return (
-    <span
-      data-frame-note-counts=""
-      title={words.join(' ')}
-      /* it never shrinks, so the name is what an ellipsis cuts. On a frame too
-         narrow even for the digits, a whole one wraps out of the line rather
-         than lose its edge: the 12px are the status dot and its gap */
-      className="flex h-[1.45em] max-w-[calc(100%-12px)] shrink-0 overflow-hidden font-mono text-caption"
-    >
-      <span className="sr-only">{words.join(', ')}</span>
-      <span data-note-count-words="" aria-hidden className={cn('ml-1.5 flex gap-x-[1ch]', fold.words)}>
-        {items.map((item) => (
-          <span key={item.intent} className={TONE[item.intent]}>
-            {item.words}
-          </span>
-        ))}
-      </span>
-      <span data-note-count-digits="" aria-hidden className={cn('hidden min-w-0 flex-wrap gap-x-[1ch]', fold.digits)}>
-        {items.map((item) => (
-          <span key={item.intent} className={TONE[item.intent]}>
-            {item.count}
-          </span>
-        ))}
-      </span>
+    <span data-frame-note-counts="" title={words} className="flex flex-none gap-x-1.5 text-caption">
+      <span className="sr-only">{words}</span>
+      {shown.map((intent) => (
+        <span
+          key={intent}
+          data-note-count={intent}
+          aria-hidden
+          className={cn(
+            'grid h-4.5 min-w-4.5 place-items-center rounded-tag px-1 font-medium text-on-review',
+            FILL[intent],
+          )}
+          {...titlePart({ leaves: LEAVES[intent] })}
+        >
+          {counts[intent]}
+        </span>
+      ))}
     </span>
   )
 }

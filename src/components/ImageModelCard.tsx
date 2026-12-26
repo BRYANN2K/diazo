@@ -8,7 +8,7 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
 import { ConnectionSection } from './ConnectionTable'
 import { Pressable } from './ui/pressable'
 import { AppIcon } from './ui/brand-mark'
-import { CheckIcon } from './ui/icons'
+import { RadioMark } from './ui/radio'
 import { cn } from '@/lib/utils'
 import type { ReactNode } from 'react'
 
@@ -108,7 +108,7 @@ export function ImageModelCard() {
                   {available ? blurbOf(option) : t(UNAVAILABLE_HINTS[option.provider])}
                 </span>
               </span>
-              {chosen && <CheckIcon size={16} strokeWidth={2.2} className="flex-none text-signal" aria-hidden />}
+              <RadioMark checked={chosen} className={cn(!available && 'opacity-50')} />
             </Pressable>
           )
         })}

@@ -343,15 +343,15 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       page.evaluate(() => {
         const row = document.querySelector<HTMLElement>('[data-frame-note-counts]')
         const end = row?.getBoundingClientRect().bottom ?? 0
-        const visible = [...(row?.querySelectorAll('[aria-hidden] > *') ?? [])].filter((el) => {
+        const visible = [...(row?.querySelectorAll('[data-note-count]') ?? [])].filter((el) => {
           const box = el.getBoundingClientRect()
           return box.width > 0 && box.top < end - 1
         })
         const name = document.querySelector<HTMLElement>('[data-frame-name]')!
-        const tags = document.querySelector('[data-frame-badges]')
+        const tags = document.querySelector('[data-frame-title] [data-checks]')
         return {
           counts: visible.map((el) => el.textContent),
-          nameCut: name.scrollWidth > name.clientWidth,
+          nameCut: name.scrollWidth > name.clientWidth || name.offsetWidth === 0,
           tags: !!tags && getComputedStyle(tags).display !== 'none',
         }
       })
@@ -359,16 +359,17 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
     it('stand alone after the name in review mode', async () => {
       await review(marks)
       await page.mouse.move(5, 500)
-      expect(await shown()).toEqual({ counts: ['2 fixes', '1 idea'], nameCut: false, tags: false })
+      expect(await shown()).toEqual({ counts: ['2', '1'], nameCut: false, tags: false })
       await page.hover('[data-frame-surface]')
-      expect(await shown()).toEqual({ counts: ['2 fixes', '1 idea'], nameCut: false, tags: false })
+      expect(await shown()).toEqual({ counts: ['2', '1'], nameCut: false, tags: false })
     })
 
-    it('go with review mode, where a pointer brings the tags and a selection takes them away', async () => {
-      await review(marks)
-      expect(await page.$('[data-frame-badges]')).toBeNull()
+    it('go with review mode, where a pointer brings the checks and a selection takes them away', async () => {
+      const lint = { score: 100, errors: 0, warnings: 0, issues: [], checkedAt: 1, version: 1, engine: 'dom' as const }
+      await review(marks, [{ ...FRAME, lint }])
+      expect(await page.$('[data-frame-title] [data-checks]')).toBeNull()
       await page.evaluate(() => window.canvasPageHarness.set({ tool: 'select' }))
-      await page.waitForSelector('[data-frame-badges]')
+      await page.waitForSelector('[data-frame-title] [data-checks]')
       expect(await shown()).toEqual({ counts: [], nameCut: false, tags: false })
       /* a machine with no mouse, like the ones of CI, turns hover styles off */
       const mouse = await page.evaluate(() => matchMedia('(hover: hover)').matches)
@@ -376,31 +377,46 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       await expect.poll(shown).toEqual({ counts: [], nameCut: false, tags: mouse })
       await page.click('[data-frame-title]')
       await page.waitForSelector('[data-frame-id][data-selected], [data-selected] [data-frame-title]')
-      expect(await page.$('[data-frame-badges]')).toBeNull()
+      expect(await page.$('[data-frame-title] [data-checks]')).toBeNull()
     })
 
-    it('keep their digits alone on a narrow frame, and still say the words', async () => {
+    it('are white figures on the colour of their mark, and still say the words', async () => {
       await review(marks)
       await page.mouse.move(5, 500)
-      await look({ ...ROOMY, zoom: 0.24 })
-      expect(await shown()).toMatchObject({ counts: ['2 fixes', '1 idea'], nameCut: false })
+      const paint = await page.$$eval('[data-note-count]', (figures) => {
+        const probe = document.body.appendChild(document.createElement('i'))
+        const role = (name: string) => {
+          probe.style.color = `var(${name})`
+          return getComputedStyle(probe).color
+        }
+        const roles = [
+          [role('--fix'), role('--on-review')],
+          [role('--idea'), role('--on-review')],
+        ]
+        probe.remove()
+        return {
+          roles,
+          figures: figures.map((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]),
+        }
+      })
+      expect(paint.figures).toEqual(paint.roles)
       await look({ ...ROOMY, zoom: 0.22 })
       expect(await shown()).toMatchObject({ counts: ['2', '1'], nameCut: false })
       const words = await page.$eval('[data-frame-note-counts]', (row) => [
         row.getAttribute('title'),
-        row.querySelector(':scope > :not([aria-hidden])')?.textContent,
+        row.querySelector('.sr-only')?.textContent,
       ])
-      expect(words).toEqual(['2 fixes 1 idea', '2 fixes, 1 idea'])
+      expect(words).toEqual(['2 to fix, 1 idea', '2 to fix, 1 idea'])
     })
 
-    it('fold long words sooner, so they do not eat the name', async () => {
+    it('leave the name whole when they are long', async () => {
       const more = Array.from({ length: 24 }, (_, i): MarkAt => {
         const idea = i % 2 === 1
         return { id: `k${i}`, x: idea ? 700 : 100, y: 10 + i * 25, intent: idea ? 'idea' : 'fix' }
       })
       await review([...marks, ...more, { id: 'z', x: 700, y: 600, intent: 'keep' }])
       await look({ ...ROOMY, zoom: 0.32 })
-      expect(await shown()).toMatchObject({ counts: ['14 fixes', '1 keep', '13 ideas'], nameCut: false })
+      expect(await shown()).toMatchObject({ counts: ['14', '1', '13'], nameCut: false })
       await look({ ...ROOMY, zoom: 0.28 })
       expect(await shown()).toMatchObject({ counts: ['14', '1', '13'], nameCut: false })
     })
@@ -409,7 +425,7 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       await review(marks, [{ ...FRAME, name: 'Landing page, the hero' }])
       await look({ ...ROOMY, zoom: 0.1 })
       expect(await shown()).toMatchObject({ counts: ['2', '1'], nameCut: true })
-      await look({ ...ROOMY, zoom: 0.03 })
+      await look({ ...ROOMY, zoom: 0.045 })
       expect(await shown()).toMatchObject({ counts: ['2'], nameCut: true })
     })
   })

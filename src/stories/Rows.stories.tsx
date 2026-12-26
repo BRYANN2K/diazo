@@ -19,7 +19,6 @@ import {
 } from '@/components/ui/list'
 import { SelectionBar, SelectionBarAction } from '@/components/ui/selection-bar'
 import { Step, Steps } from '@/components/ui/steps'
-import { colorFor } from '../../shared/types'
 
 /** The small rows screens kept drawing by hand: a person on a line, the
  *  "N of M selected" bar over a checklist, and a numbered how-to. */
@@ -68,14 +67,14 @@ export const People: Story = {
     <div className="flex max-w-[420px] flex-col gap-1">
       <PersonRow
         className="py-1.5"
-        avatar={<Avatar name="Kevin Goedecke" color={colorFor('kevin')} size={28} />}
+        avatar={<Avatar name="Kevin Goedecke" who="you" size={28} />}
         name="Kevin Goedecke (you)"
         detail="kevin@doop.design"
         trailing={<span className="text-label text-ink-faint">Owner</span>}
       />
       <PersonRow
         className="py-1.5"
-        avatar={<Avatar name="Mia Chen" color={colorFor('mia')} size={28} />}
+        avatar={<Avatar name="Mia Chen" who="others" size={28} />}
         name="Mia Chen"
         detail="mia@example.com · joined 3d ago"
         trailing={

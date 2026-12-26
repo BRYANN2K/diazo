@@ -288,7 +288,7 @@ export function ElementPanel({
               <Button
                 variant="bare"
                 size="sm"
-                className="h-[22px] px-1.5 text-caption text-ink-3 hover:bg-paper-deep hover:text-ink"
+                className="h-[22px] px-1.5 text-caption md:h-7 text-ink-3 hover:bg-paper-deep hover:text-ink"
                 aria-label={t('inspector.selectParent')}
                 onClick={() =>
                   useStore.getState().setSelectedElement({ frameId: frame.id, selector: parentNode.selector })
@@ -579,8 +579,8 @@ function TokenMenu({
           title={t('inspector.tokenPick')}
           className={
             placement === 'beside'
-              ? 'grid size-[26px] flex-none place-items-center rounded-row bg-sub text-ink-faint hover:bg-paper-deep hover:text-ink data-[state=open]:bg-paper-deep data-[state=open]:text-ink'
-              : 'grid size-5 flex-none place-items-center rounded-[5px] text-ink-faint opacity-0 transition-opacity hover:bg-paper-deep hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:bg-paper-deep data-[state=open]:text-ink data-[state=open]:opacity-100'
+              ? 'grid size-[26px] flex-none place-items-center rounded-row bg-sub text-ink hover:bg-paper-deep data-[state=open]:bg-paper-deep'
+              : 'grid size-5 flex-none place-items-center rounded-[5px] text-ink opacity-0 transition-opacity hover:bg-paper-deep focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:bg-paper-deep data-[state=open]:opacity-100'
           }
         >
           <BracesIcon size={placement === 'beside' ? 12 : 11} />
@@ -596,7 +596,7 @@ function TokenMenu({
                   type="button"
                   aria-label={t('inspector.tokenCreate')}
                   title={t('inspector.tokenCreate')}
-                  className="grid size-5 place-items-center rounded-[5px] text-ink-faint hover:bg-paper-deep hover:text-ink data-[state=open]:bg-paper-deep data-[state=open]:text-ink"
+                  className="grid size-5 place-items-center rounded-[5px] text-ink hover:bg-paper-deep data-[state=open]:bg-paper-deep"
                 >
                   <PlusIcon size={12} />
                 </button>
@@ -619,7 +619,7 @@ function TokenMenu({
                     <input
                       aria-label={t('inspector.tokenNewName')}
                       autoFocus
-                      className="w-full min-w-0 bg-transparent font-mono text-caption text-ink outline-none"
+                      className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body"
                       value={name}
                       disabled={busy}
                       onChange={(e) => setName(e.target.value)}
@@ -635,7 +635,7 @@ function TokenMenu({
                     )}
                     <input
                       aria-label={t('inspector.tokenValue')}
-                      className="w-full min-w-0 bg-transparent font-mono text-caption text-ink outline-none"
+                      className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body"
                       value={value}
                       disabled={busy}
                       onChange={(e) => setValue(e.target.value)}
@@ -677,10 +677,8 @@ function TokenMenu({
                 }}
               >
                 <TokenSwatch token={token} tokens={tokens} size={12} theme={theme} />
-                <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink">
-                  {tokenLabel(token.name)}
-                </span>
-                <span className="max-w-[40%] flex-none truncate font-mono text-micro text-ink-faint">
+                <span className="min-w-0 flex-1 truncate text-caption text-ink">{tokenLabel(token.name)}</span>
+                <span className="max-w-[40%] flex-none truncate text-micro text-ink-faint">
                   {effectiveValue(token, theme)}
                 </span>
               </button>
@@ -833,7 +831,7 @@ function DesignTab({
               key={`${axis}-${edge}`}
               variant="bare"
               size="icon-sm"
-              className="h-[26px] min-w-0 flex-1 rounded-row bg-sub text-ink-soft hover:bg-paper-deep"
+              className="h-[26px] min-w-0 flex-1 bg-sub hover:bg-paper-deep"
               aria-label={t(label)}
               title={t('inspector.withinParent', { label: t(label) })}
               disabled={!info.geometry.canAlign}
@@ -889,10 +887,7 @@ function DesignTab({
                   title={label}
                   aria-pressed={pressed}
                   disabled={!info.geometry.enabled}
-                  className={cn(
-                    'h-[26px] w-full rounded-row bg-sub text-ink-soft hover:bg-paper-deep',
-                    pressed && 'bg-paper-deep text-ink',
-                  )}
+                  className={cn('h-[26px] w-full bg-sub md:w-full', pressed && 'bg-paper-deep')}
                   onClick={() => editGeometry({ kind: 'flip', axis })}
                 >
                   <Icon size="rail" />
@@ -935,10 +930,7 @@ function DesignTab({
               <Button
                 variant="bare"
                 size="icon-sm"
-                className={cn(
-                  'size-5 rounded-tag',
-                  ratio !== null ? 'bg-fill-3 text-ink hover:bg-fill-3' : 'text-ink-faint',
-                )}
+                className={cn('size-5', ratio !== null && 'bg-fill-3 hover:bg-fill-3')}
                 aria-label={t('inspector.linkSize')}
                 aria-pressed={ratio !== null}
                 disabled={ratio === null && !canLink}
@@ -1016,7 +1008,6 @@ function DesignTab({
           <Button
             variant="bare"
             size="icon-sm"
-            className="size-5 rounded-tag text-ink-faint"
             aria-label={visible ? t('inspector.hideElement') : t('inspector.showElement')}
             title={visible ? t('inspector.hideElement') : t('inspector.showElement')}
             aria-pressed={!visible}
@@ -1050,7 +1041,6 @@ function DesignTab({
         <label className="mt-2 flex h-5 cursor-pointer items-center justify-between text-caption text-ink-soft">
           {t('inspector.clipContent')}
           <Switch
-            size="sm"
             aria-label={t('inspector.clipContent')}
             checked={info.clipsContent}
             onCheckedChange={(on) => apply({ overflow: on ? 'hidden' : 'visible' })}
@@ -1206,7 +1196,7 @@ function DesignTab({
           <PropertyRow label={t('inspector.rowAlign')}>
             <Segmented
               aria-label={t('inspector.textAlignment')}
-              className="w-full gap-1 rounded-none bg-transparent p-0"
+              className="w-full"
               value={textAlign}
               onValueChange={(v) => apply({ 'text-align': v })}
             >
@@ -1216,7 +1206,7 @@ function DesignTab({
                   value={value}
                   aria-label={t(label)}
                   title={t(label)}
-                  className="grid h-[26px] min-h-0 flex-1 place-items-center rounded-row bg-sub p-0 hover:bg-paper-deep sm:flex-1"
+                  className="grid h-[26px] min-h-0 flex-1 place-items-center p-0 sm:flex-1"
                 >
                   <Icon size="rail" />
                 </SegmentedItem>

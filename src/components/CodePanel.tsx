@@ -31,18 +31,17 @@ export function CodePanel({ code }: { code: string }) {
     <div className="mt-1.5 flex w-[440px] max-w-[80vw] items-center gap-2 rounded-[12px] glass-strong p-1 pl-3 animate-[chip-in_0.18s_ease]">
       <pre
         data-stage-scroll
-        className="max-h-[260px] min-w-0 flex-1 overflow-auto whitespace-pre-wrap text-[11px] leading-[1.55] text-ink [font-family:ui-monospace,monospace] [word-break:break-word]"
+        className="max-h-[260px] min-w-0 flex-1 overflow-auto whitespace-pre-wrap font-label text-meta text-ink [word-break:break-word]"
       >
         {code}
       </pre>
       <Button
         variant="ghost"
         size="icon-sm"
-        className="rounded-pill"
         aria-label={copied ? t('inspector.codeCopied') : t('inspector.copyCode')}
         onClick={copy}
       >
-        {copied ? <CheckIcon className="text-ok" /> : <ClipboardIcon />}
+        {copied ? <CheckIcon className="text-ink" /> : <ClipboardIcon />}
       </Button>
       <span role="status" className="sr-only">
         {copied ? t('inspector.codeCopiedStatus') : ''}
