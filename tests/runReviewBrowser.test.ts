@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, RunBoard } from './runRig.ts'
 
 /* The whole loop in the real editor, over the real server and a stub model: a
@@ -80,7 +80,7 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
     rig.stub.says(() => ({ text: Array.from({ length: 40 }, (_, i) => `Line ${i} is fine.`).join('\n\n') }))
     page = await ann.open(board.canvasId)
     const run = await board.runOf(await board.ask('Is the footer fine?'), 'done')
-    await page.locator('[data-ask]').click()
+    await openAgent(page)
     await page.locator('[data-ask-runs]').click()
     const row = await page.waitForSelector(`[data-run-row="${run.id}"]`)
     const listed = await row!.evaluate((el) => el.getBoundingClientRect().top)
