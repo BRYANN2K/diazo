@@ -615,7 +615,7 @@ describe('MCP comment write tools over real action state', () => {
       expect((await ends(root.id, REASON, 'Codex')).raw).toBe('Error: “Claude” has this comment. Leave it.')
       stubCanvas({ ...CANVAS, linkAccess: 'edit' })
       expect((await ends(root.id, REASON, 'Claude', 'owner-2')).raw).toBe(
-        'Error: “Claude”, of another account, has this comment. Leave it.',
+        'Error: An agent of your name, which works for another account, has this comment. Leave it.',
       )
       const free = await seedRoot('Nobody took this one')
       expect((await ends(free.id, REASON)).raw).toContain('Take it first')

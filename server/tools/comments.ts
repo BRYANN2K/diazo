@@ -75,6 +75,8 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
   return found && found.canvasId === canvasId ? found : noComment(ctx, commentId)
 }
 
+const NAMESAKE_HAS_IT = 'An agent of your name, which works for another account, has this comment. Leave it.'
+
 /** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts), or that a
  *  person asked for once more, or opened again, since this run took it. */
 function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
@@ -82,7 +84,7 @@ function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string):
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
   if (ctx.surface !== 'resident' && ctx.userId && actions.isWithNamesake(root, { name: agent, account: ctx.userId }))
-    return failure('An agent of your name, which works for another account, has this comment. Leave it.')
+    return failure(NAMESAKE_HAS_IT)
   if (!ctx.run?.hasLost(root.id)) return undefined
   if (ctx.run.threads.awaitingThreads.has(root.id))
     return failure('You asked a question in this thread. Leave it to the person, and go on with the next comment.')
@@ -181,8 +183,7 @@ function whyItStays(ctx: ToolContext, stays: actions.StaysAsItIs, agent: string)
     return failure(
       `You do not have this comment, so you cannot end it.${ctx.surface === 'resident' ? '' : ' Take it first, with get_review and claim.'}`,
     )
-  const isNamesake = isSameAgent(stays.with, agent)
-  return failure(`${quoted(stays.with)}${isNamesake ? ', of another account,' : ''} has this comment. Leave it.`)
+  return failure(isSameAgent(stays.with, agent) ? NAMESAKE_HAS_IT : `${quoted(stays.with)} has this comment. Leave it.`)
 }
 
 /** The agent did not do a comment that it has: why goes in the thread, and the comment stays open. */
