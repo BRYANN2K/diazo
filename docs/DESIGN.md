@@ -260,9 +260,11 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
   that head, with a 1px line at its left. Its two tabs start right under the head. Floating, it has 12px of air
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
-- **Settings and Agent** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. Settings is
-  open the first time, then the one used last in this browser, on every canvas (`src/lib/rightTab.ts`). Nothing that
-  is picked or let go changes the tab: what is picked is named in the field of Agent, and its settings wait.
+- **Agent and Settings** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. **A canvas
+  always opens on Agent** (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one
+  leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
+  named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
+  moves.
 - **The agent never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
   thread. Runs, one run and the activity open in the same tab, and that line then has
   their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
@@ -291,6 +293,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
   else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
   (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
+- The two tabs keep the same keys while the keyboard is on one. Pressed with the pointer, a tab gives the keyboard back to
+  the canvas (`leaveTabAfterPress`), so that ⌫ or Enter is for what is picked.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
   computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
   It writes after what is there. What one types meanwhile, before the words or after
@@ -314,27 +318,32 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   more entry there.
 - Nothing there moves sideways but a table and a block of code in an answer (`SidewaysBox` in `AskProse.tsx`): each
   scrolls in a box of its own, which has a name and takes the keyboard. While an answer is being written, a table
-  is one from its second line on, and a block of code from its first.
+  is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
+  being written it waits for its end, so that no row shows as text first.
+- Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
 - The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, over a list, or with
   the column folded. None while Mark is on. Out of sight they keep their count.
 - The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
-  several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many frames
-  it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go, and the page
-  is back.
-- **"Getting started"** is the first section of the page's settings, under the name of the page, for an editor who has not
-  put it away (`GettingStartedSection`). Its two steps tick themselves: `watchGettingStarted()`
+  several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many
+  frames it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go,
+  and the page is back.
+- **"Getting started"** is over the start of a conversation, under Runs, for an editor who has not
+  put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
-  away, it gives the keyboard to the next field. A phone keeps its button at the top left and its sheet.
+  away with a key, it gives the keyboard to the field. A phone keeps its button at the top left and its sheet.
 - A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
-- The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`,
-  `doop:right-tab`).
+- The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`):
+  open or folded, never the tab.
 - The shades of one drag in the picker of the page's background are one undo step, and ⌘Z works with the focus still
   on the swatch (`data-canvas-undo`).
-- Esc in one of its fields gives the old value back and lets go of nothing (`givesValueBack`, `src/lib/keys.ts`). Esc
-  in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
+- Esc in one of its fields gives the old value back, then the keyboard to the canvas, and lets go of nothing
+  (`givesValueBack` in `src/lib/keys.ts`, `leaveFieldOnEscape` in `src/lib/leaveField.ts`). The next Esc lets go of what
+  is picked. Esc in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
   (`ColumnAnchor`). A typed name that is cut shows whole under the pointer.
+- While a dialog, a menu, a list or a popover is open over the canvas, Esc is that layer's, wherever it was opened
+  from (`src/lib/layerEscape.ts`): the canvas does not hear it, so a new layer has nothing to add. A tooltip is not one.
 - The canvas keeps 320px between the two columns down to 901px. The left one gives way first, down to 264px, then the
   right one with its head, down to 268px, and both take their width back. The width somebody chose is never written
   over. Both are worked out as if the two columns were open, so folding one never changes the other. Floating with
@@ -414,6 +423,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   It comes after the line of a tool and after what `TuneLine` has to say.
 - It says "Sending…" and closes once the server has the request. When it cannot be sent, one line in danger says why and
   Send is "Try again". Left meanwhile, a notice says it. The camera never moves.
+- **What one asks there shows in Agent** as soon as the server has it: its words, then the agent at work
+  (`showAskedBeside`, `src/lib/askField.ts`). What the column has in view stays, and the canvas keeps the keyboard. The
+  last request sent wins, whichever is answered first. While the field of Agent holds words, a name or a picture that
+  was not sent, Agent keeps the conversation it has.
 
 ## Marks over the frames
 
@@ -484,6 +497,8 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
 - On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
   name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
   the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+- Under 8%, a frame that shows less than 26px wide or 22px tall has no line at all (`hasTitleLine()`), so that no name
+  lies on another frame. Layers has its name.
 - What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
 - In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
   them.

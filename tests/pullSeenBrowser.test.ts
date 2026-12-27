@@ -406,6 +406,5 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
       await expect.poll(() => theirs.evaluate(() => window.sliderApp.useOtherHands.getState().hands), SOON).toEqual({})
       expect(new Set(await drawn(near))).toEqual(new Set([pulled]))
     },
-    120_000,
   )
 })
