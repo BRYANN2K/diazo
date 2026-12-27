@@ -39,11 +39,26 @@ const says = (page: Page, selector: string, words: string) =>
   )
 
 /** The browser's own network, as when one pulls the cable. */
-const setNetwork = (page: Page, isOn: boolean) => page.setOfflineMode(!isOn)
+const cut = new WeakMap<Page, number>()
+const setNetwork = (page: Page, isOn: boolean) => {
+  if (isOn) cut.delete(page)
+  else cut.set(page, Date.now())
+  return page.setOfflineMode(!isOn)
+}
 
 /** Every request of a page that writes a comment, and what becomes of it: `pass` go first. */
 async function wire(page: Page, who: EditorPerson, net: Net = 'real') {
   const state = { net, pass: 0, sent: [] as string[] }
+  await page.evaluateOnNewDocument(() => {
+    if (window.top === window) window.addEventListener('online', () => console.log(`NET online ${navigator.onLine}`))
+  })
+  page.on('console', (line) => {
+    const since = cut.get(page)
+    if (line.text().startsWith('NET ') && since !== undefined)
+      console.log(
+        `SPURIOUS ${line.text()} ${Date.now() - since}ms after the cut, in ${expect.getState().currentTestName}`,
+      )
+  })
   await page.setRequestInterception(true)
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
@@ -126,8 +141,9 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
   async function open(who: EditorPerson, { id }: Board, net?: Net, viewport = { width: 1400, height: 900 }) {
     let state!: Awaited<ReturnType<typeof wire>>
     const page = await who.open(id, viewport, async (page) => (state = await wire(page, who, net)))
+    /* a page that opens may need longer than what one does on it */
+    await page.waitForSelector('[data-frame-surface] iframe', { timeout: 30_000 })
     page.setDefaultTimeout(12_000)
-    await page.waitForFunction(() => document.querySelectorAll('[data-frame-surface] iframe').length > 0)
     return Object.assign(page, { wire: state })
   }
 
