@@ -56,17 +56,11 @@ import { useT } from '../lib/i18n'
 import { NO_INSETS, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
 import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
 import { spaceWouldScroll } from '../lib/spaceScroll'
+import { clampZoom, zoomLimits } from '../lib/zoomLimits'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
 
-const MIN_ZOOM = 0.08
 const NO_EDGES = { left: 0, right: 0 }
 const NO_FRAMES: Frame[] = []
-/* The settled world is laid out at up to this zoom too (settledLayoutZoom), so
-   the desktop app stays sharp all the way in. That costs little: WebKit and
-   Chromium both tile what is on screen, so backing memory follows the
-   viewport rather than the zoom, and frame documents never re-lay out (each
-   iframe undoes the zoom). Mirrored by FOLLOW_MAX_ZOOM. */
-const MAX_ZOOM = 16
 
 /* The Comment tool's cursor wins over everything under the stage — frames
    included, like the Hand tool's grab — except inside the comment UI itself
@@ -141,7 +135,7 @@ function lockTextSelection(): () => void {
 function zoomCentered(el: HTMLElement, next: number) {
   const { x: cx, y: cy } = stageMiddle(el)
   const vp = useStore.getState().viewport
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next))
+  const zoom = clampZoom(next)
   const scale = zoom / vp.zoom
   useStore.getState().setViewport({
     x: cx - (cx - vp.x) * scale,
@@ -207,8 +201,8 @@ export function Stage({
   const fitView = useCallback(
     (el: HTMLElement, box: { x: number; y: number; width: number; height: number }, maxZoom: number) =>
       fitBox(box, { width: el.clientWidth, height: el.clientHeight }, getStageInsets(), {
-        min: MIN_ZOOM,
-        max: Math.min(MAX_ZOOM, maxZoom),
+        min: zoomLimits().min,
+        max: clampZoom(maxZoom),
       }),
     [],
   )
@@ -333,7 +327,7 @@ export function Stage({
       if (ref.current) sendViewport(s.viewport, ref.current)
       window.clearTimeout(settle)
       settle = window.setTimeout(() => {
-        setLayoutZoom(settledLayoutZoom(layoutZoomRef.current, useStore.getState().viewport.zoom, MAX_ZOOM))
+        setLayoutZoom(settledLayoutZoom(layoutZoomRef.current, useStore.getState().viewport.zoom, zoomLimits().max))
       }, CAMERA_SETTLE_MS)
     })
     return () => {
@@ -636,7 +630,7 @@ export function Stage({
            zoom tracks the finger spread 1:1 like Figma; per-event clamping
            (below) keeps discrete mouse-wheel notches from over-jumping */
         const factor = Math.exp(-zoomDelta * 0.01)
-        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor))
+        const next = clampZoom(zoom * factor)
         const scale = next / zoom
         x = pivotX - (pivotX - x) * scale
         y = pivotY - (pivotY - y) * scale
@@ -704,7 +698,7 @@ export function Stage({
       const cur = pinchOf(e.touches)
       if (!cur) return
       const vp = useStore.getState().viewport
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, vp.zoom * (cur.dist / Math.max(1, prev.dist))))
+      const zoom = clampZoom(vp.zoom * (cur.dist / Math.max(1, prev.dist)))
       const scale = zoom / vp.zoom
       /* the world point under the previous midpoint stays under the new one */
       useStore.getState().setViewport({
@@ -1039,7 +1033,7 @@ export function Stage({
       end()
       if (gesture.pinching) return
       const vp = useStore.getState().viewport
-      const limits = { min: MIN_ZOOM, max: MAX_ZOOM }
+      const limits = zoomLimits()
       const stage = { width: el.clientWidth, height: el.clientHeight }
       useStore
         .getState()

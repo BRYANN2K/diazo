@@ -1,6 +1,6 @@
 import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView, type NoticeAction } from '../lib/store'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
@@ -24,6 +24,7 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { RightColumn } from '../components/editor/RightColumn'
+import { FIRST_RIGHT_TAB } from '../lib/rightTab'
 import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
@@ -78,6 +79,7 @@ import {
   svgMarkupOf,
 } from '../lib/frameClipboard'
 import { clearHistory } from '../lib/history'
+import { keepLayerEscapes } from '../lib/layerEscape'
 import { openAskThread } from '../lib/askField'
 import { closeBeside, toggleBeside, useAskBeside } from '../lib/askBeside'
 import { besideWidth } from '../lib/besidePlace'
@@ -367,8 +369,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
-      /* the next canvas opens on its conversation, not on this one's Memory */
+      /* the next canvas opens on its conversation, not on this one's settings or Memory */
       useStore.getState().setAskView('ask')
+      useStore.getState().setRightTab(FIRST_RIGHT_TAB)
       useStore.getState().setRightList(null)
       useStore.getState().setReaderShows('comments')
       forgetKept()
@@ -393,6 +396,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [loadedCanvasId, fontScope, guest])
+
+  useEffect(keepLayerEscapes, [])
 
   /* broadcast which frame I'm focused on */
   useEffect(() => {
@@ -871,8 +876,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     image: avatarUrl(session?.user.image),
   }
 
-  /* from the first steps, which can leave the screen while the window is open */
-  const connectAi = useCallback(() => setShowConnect(true), [])
   function openConnect() {
     posthog.capture('agent_connection_opened')
     setShowConnect(true)
@@ -988,7 +991,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           docked={docked}
           hidden={uiHidden}
           shown={rightShows}
-          onConnect={connectAi}
           agent={
             <AskPanel
               canvasId={canvasId}
@@ -1079,7 +1081,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
             />
           )}
-          {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={connectAi} />}
+          {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {!isMobile && <TuneLineSaid words={tuneWords} />}
           {!isMobile && !readOnly && <SliderAskSaid />}

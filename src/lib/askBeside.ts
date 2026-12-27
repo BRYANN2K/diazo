@@ -29,7 +29,7 @@ import {
   type AskExtras,
   type PickRoom,
 } from './askExtras'
-import { stayHere } from './askField'
+import { showAskedBeside, stayHere, takeTurn } from './askField'
 import { missingIds, putRequest, usedUp } from './askRequest'
 import {
   askTargets,
@@ -135,8 +135,8 @@ const BLANK = {
 /** What was written and not sent, as long as the page stays open: also the pictures, and
  *  the words about an element that could not be given its id. */
 let kept: Words[] = []
-/** The requests on their way, with what each is about and its words. */
-const flights = new Map<string, Words & { name: string }>()
+/** The requests on their way, with what each is about, its words, and its place among all that were sent. */
+const flights = new Map<string, Words & { name: string; turn: number }>()
 let openings = 0
 let unwatch: (() => void) | null = null
 
@@ -425,13 +425,14 @@ export async function sendBeside(allowance: Allowance | null): Promise<void> {
   const extras = extrasKey(line)
   const id = line.tried?.text === text && line.tried.extras === extras ? line.tried.id : nanoid()
   stayHere()
+  const turn = takeTurn()
   if (hasArrived(id)) {
-    flights.set(id, { ...line, tried: { id, text, extras } })
+    flights.set(id, { ...line, turn, tried: { id, text, extras } })
     return arrived(id)
   }
   const { owner, at, lost, stamping, unnamed, attachments, name } = line
   const words = { owner, canvasId, thing, text, at, lost, stamping, unnamed, picks, attachments }
-  flights.set(id, { ...words, name, error: null, attachError: null, tried: { id, text, extras } })
+  flights.set(id, { ...words, name, turn, error: null, attachError: null, tried: { id, text, extras } })
   patch({ sending: id, error: null, attachError: null, back: false, tried: { id, text, extras } })
   parkLine()
   try {
@@ -524,6 +525,7 @@ function arrived(id: string): void {
     const draft = readBesideDraft(flight.canvasId, flight.thing)
     if (draft?.tried?.id === id && isSentAs(draft, draft.tried)) clearBesideDraft(flight.canvasId, flight.thing)
     releaseImages(flight.attachments)
+    showAskedBeside(flight.canvasId, id, flight.turn)
   }
   if (lineNow()?.sending !== id && lineNow()?.tried?.id !== id) return
   patch({ sending: null, ...BLANK })

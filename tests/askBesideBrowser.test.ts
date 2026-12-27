@@ -9,6 +9,7 @@ import { entered, nextFrames, pagePerTest } from './browser'
 import { aRun, asked } from './askRows'
 import { CARDS as RUN_CARDS, LINE as TOOL_LINE, runs, still } from './barStackRig'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { fromMore, openSettings } from './doors'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { HEAD } from './rightHeadRig'
 import { RunBoard } from './runRig'
@@ -171,6 +172,7 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
   it('has the line of a tool and the card of a run over it above the bar', async () => {
     await open([frame('a', 40, 40, 300, 200)])
     await set({
+      rightTab: 'settings', // a card is there while Agent is not in view
       tool: 'rectangle',
       chat: [asked('q1', 'Design it', Date.now())],
       runs: [aRun('needs_input', { id: 'r', title: 'Pricing', chatMessageId: 'q1', updatedAt: Date.now() } as never)],
@@ -566,8 +568,9 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
       await press(page, 'v')
       expect(await hint()).not.toBeNull()
       await pick('a')
-      await page.waitForSelector(`${COLUMN} input`)
-      await page.focus(`${COLUMN} input`)
+      await openSettings(page)
+      await page.waitForSelector(`${COLUMN} input[aria-label="Width"]`)
+      await page.focus(`${COLUMN} input[aria-label="Width"]`)
       await page.waitForSelector(HINT, { hidden: true })
       await page.evaluate(() => (document.activeElement as HTMLElement).blur())
       await page.waitForSelector(HINT)
@@ -742,7 +745,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     }
   })
 
-  it('sends about what it names, in a conversation of its own, and never moves the camera', async () => {
+  it('sends about what it names, never moves the camera, and leaves Agent on what one writes there', async () => {
     /* Agent first: it leaves a watch for the next frame, and words in its field */
     const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
     await press(page, '/', mod)
@@ -777,7 +780,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     expect(second!.context!.element!.selector).toBe(`[data-doop-id="${id}"]`)
     expect(second!.threadId).toBeUndefined()
     expect(first!.id).not.toBe(second!.id)
-    /* Agent shows what it had, and lists the new one */
+    /* Agent keeps what it had: something is written for it, and not sent */
     expect(await thread()).toBe(before)
     expect(await page.$eval(agent, (el) => (el as HTMLTextAreaElement).value)).toBe('half a thought')
 
@@ -815,6 +818,69 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await pickTitle('Charlie')
     await ask(page)
     expect([await tag(), await words(page)]).toEqual(['Charlie', 'bigger'])
+  })
+
+  it('is the conversation of Agent as soon as it is sent, in view or behind what is in view', async () => {
+    const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+    const shown = () =>
+      page.evaluate((at) => {
+        const column = document.querySelector(at)
+        if (!column) return 'folded'
+        const views = [...column.querySelectorAll('[data-ask-view], [data-run-detail], [data-ask-thread]')]
+        const view = views.find((el) => el.checkVisibility())
+        const name = ['data-run-detail', 'data-ask-thread', 'data-ask-view'].find((one) => view?.hasAttribute(one))
+        return `${column.getAttribute('data-right-column')} ${name === 'data-ask-view' ? view!.getAttribute(name) : name}`
+      }, COLUMN)
+    const thread = () => page.$eval(`${COLUMN} [data-ask-thread]`, (el) => el.textContent)
+    const camera = () => page.$eval('.stage .world', (el) => (el as HTMLElement).style.transform)
+    await openFrame()
+    await pickTitle('Bravo')
+    /** Asks for `words` beside the thing: what is in view, the camera and the keyboard stay. */
+    async function sends(words: string, before = '') {
+      before ||= await shown()
+      const still = await camera()
+      await letGo()
+      await ask(page)
+      await page.keyboard.type(words)
+      await press(page, 'Enter')
+      await closed(page)
+      expect(await onCanvas(page), words).toBe(true)
+      if (before) await expect.poll(shown, { message: words }).toBe(before)
+      expect(await camera(), words).toBe(still)
+    }
+
+    await sends('warmer, on Agent', 'agent data-ask-thread')
+    await expect.poll(thread).toMatch(/warmer, on Agent.*done.*Done\./)
+    /* what the agent makes then leaves the camera alone too */
+    const still = await camera()
+    await addFrame('Made', 5000)
+    await page.waitForSelector(row('Made'))
+    await nextFrames(page)
+    expect(await camera()).toBe(still)
+
+    const WAYS: [string, () => Promise<unknown>][] = [
+      ['Settings', () => openSettings(page)],
+      ['Runs', () => page.locator(`${COLUMN} [data-ask-runs]`).click()],
+      ['one run', () => page.locator(`${COLUMN} [data-run-row]`).click()],
+      ['the comments', () => page.locator('[data-head-comments]').click()],
+      ['Memory', () => fromMore(page, 'Memory')],
+      ['Usage', () => fromMore(page, 'Usage')],
+      ['the folded column', () => page.locator('[data-right-toggle]').click()],
+    ]
+    for (const [name, go] of WAYS) {
+      if (name === 'Runs') await press(page, '/', mod)
+      await go()
+      await nextFrames(page)
+      const words = `calmer, on ${name}`
+      await sends(words)
+      if (name === 'Runs') continue // the next one opens a run of that list
+      /* and Agent, once it is back, is on it */
+      await press(page, '/', mod)
+      await page.waitForSelector(`${COLUMN} [data-ask-thread]`, { visible: true })
+      expect(await thread(), name).toContain(words)
+      await page.keyboard.press('Escape')
+    }
+    expect(await asks()).toHaveLength(8)
   })
 
   it('opens Agent, never opened here, on what the line asked', async () => {

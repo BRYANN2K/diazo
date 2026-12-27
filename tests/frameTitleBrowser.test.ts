@@ -8,6 +8,7 @@ import type { ElementComment, Frame, FrameApproval, Presence } from '../shared/t
 import { entered, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { cutWords } from './cutWords'
+import { openSettings } from './doors'
 import { countOf, screenPixels } from './screenPixels'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
@@ -382,12 +383,14 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
         refs: [],
       }) as unknown as ElementComment
 
-    /** Hold the zoom key of the wheel and turn it, as a person does, until the frame is small. */
+    /** Hold the zoom key of the wheel and turn it, as a person does, until the line itself goes. */
     async function zoomOut() {
       const seen: string[][] = []
       await page.mouse.move(100, 260)
       await page.keyboard.down('Control')
       for (let turn = 0; turn < 60; turn++) {
+        /* under 8% a frame that small has no line at all */
+        if (!(await page.$('[data-frame-title][data-name="one"]'))) break
         const parts = await partsOf('one')
         if (JSON.stringify(parts) !== JSON.stringify(seen.at(-1))) seen.push(parts)
         await page.mouse.wheel({ deltaY: 6 })
@@ -576,6 +579,7 @@ describe.skipIf(!findBrowserPath())('a status somebody gives', { timeout: 60_000
     const { id } = await board.addFrame('Pricing')
     const page = await ines.open(board.canvasId)
     await page.locator('[data-frame-title] ::-p-text(Pricing)').click()
+    await openSettings(page)
     await page.waitForSelector('[data-frame-status]')
     if (!(await page.$(`[data-row-key="${id}"]`))) await page.keyboard.press('l')
     await page.waitForSelector(`[data-row-key="${id}"]`)

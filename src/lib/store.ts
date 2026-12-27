@@ -35,7 +35,7 @@ import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './com
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
-import { readRightTab, saveRightTab, type RightTab, type RightList } from './rightTab'
+import { FIRST_RIGHT_TAB, type RightTab, type RightList } from './rightTab'
 import { readAssetsPart, readLeftTab, saveAssetsPart, saveLeftTab, type AssetsPart, type LeftTab } from './leftTabs'
 import { phoneLayout } from '../hooks/use-mobile'
 import { readViewOptions, writeViewOptions, type ViewOption, type ViewOptions } from './viewOptions'
@@ -132,9 +132,10 @@ export interface State {
   /** the left column is open (a computer); the choice sticks across visits */
   columnOpen: boolean
   /** the column at the right, on a computer, for somebody who can edit: what its
-   *  button last chose, and the tab used last. Both are kept by the browser. A role
-   *  or a phone can keep the column away without changing this */
+   *  button last chose, kept by the browser. A role or a phone can keep the column away
+   *  without changing this */
   rightColumnOpen: boolean
+  /** its open tab: Agent each time a canvas opens, then where one puts it */
   rightTab: RightTab
   /** the list an editor has in place of the tabs. Folded, it waits behind the button
    *  of the column. Nothing of it is kept by the browser */
@@ -491,7 +492,7 @@ export const useStore = create<State>((set, get) => ({
   commentDrag: null,
   columnOpen: readColumnOpen(LEFT_COLUMN_KEY),
   rightColumnOpen: readColumnOpen(RIGHT_COLUMN_KEY),
-  rightTab: readRightTab(),
+  rightTab: FIRST_RIGHT_TAB,
   rightList: null,
   readerColumnOpen: readColumnOpen(READER_COLUMN_KEY, false),
   readerShows: 'comments',
@@ -974,10 +975,7 @@ export const useStore = create<State>((set, get) => ({
     saveColumnOpen(RIGHT_COLUMN_KEY, rightColumnOpen)
     set({ rightColumnOpen })
   },
-  setRightTab: (rightTab) => {
-    saveRightTab(rightTab)
-    set({ rightTab })
-  },
+  setRightTab: (rightTab) => set({ rightTab }),
   setRightList: (rightList) => set({ rightList }),
   setReaderColumnOpen: (readerColumnOpen) => {
     saveColumnOpen(READER_COLUMN_KEY, readerColumnOpen)
