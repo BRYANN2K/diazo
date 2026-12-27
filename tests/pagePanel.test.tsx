@@ -52,7 +52,7 @@ const render = () =>
   act(() =>
     root.render(
       <TooltipProvider>
-        <PagePanel onConnect={() => {}} />
+        <PagePanel />
       </TooltipProvider>,
     ),
   )
