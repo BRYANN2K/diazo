@@ -32,6 +32,7 @@ const USAGE = {
   byModel: [],
   total: { runs: 1, inputTokens: 0, outputTokens: 0, durationMs: 0, costUsd: 0, unpricedRuns: 0, costEstimated: false },
 }
+const DRAWN_OVER = { frameId: 'one', name: 'One', exists: true, created: false, editedSince: true }
 /* one connection with two models: what the menu of the field and its second panel show */
 const RUNNERS = {
   default: 'anthropic-key',
@@ -113,13 +114,17 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         const send = window.fetch
         window.fetch = (input, init) => {
           const path = Object.keys(answers).find((path) => String(input).endsWith(path))
-          return path ? Promise.resolve(Response.json(answers[path])) : send(input, init)
+          if (!path) return send(input, init)
+          /* a run that somebody drew over is asked about before it is rolled back */
+          return Promise.resolve(Response.json(answers[path], { status: path.endsWith('/rollback') ? 409 : 200 }))
         }
       },
-      { '/canvases/c/usage': usage, '/agent-runners': RUNNERS, '/runs/u': { events: [], frames: [] } } as Record<
-        string,
-        unknown
-      >,
+      {
+        '/canvases/c/usage': usage,
+        '/agent-runners': RUNNERS,
+        '/runs/u': { events: [], frames: [DRAWN_OVER] },
+        '/runs/u/rollback': { error: 'changed since', conflicts: [DRAWN_OVER] },
+      } as Record<string, unknown>,
     )
     await page.goto(fixtureUrl('canvasPage.html'))
     await page.evaluate((storage) => {
@@ -804,7 +809,12 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       ['a reference of Memory', 'memory', ['::-p-text(Moodboard)'], 1],
       ['a rule of Memory, then what deletes it', 'memory', ['::-p-text(Tone)', '[role="dialog"] ::-p-text(Delete)'], 2],
       ['a skill of Memory', 'memory', ['::-p-text(/onboarding)'], 1],
-      ['a run of Usage, played again', 'usage', ['[title="Open the run"]'], 1],
+      [
+        'a run of Usage, then what rolls it back',
+        'usage',
+        ['[title="Open the run"]', '::-p-text(Roll back this run)'],
+        2,
+      ],
     ]
     const LAYER =
       ':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([inert] *, [inert], [data-state="closed"])'
