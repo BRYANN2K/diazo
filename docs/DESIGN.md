@@ -256,7 +256,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   more entry there.
 - Nothing there moves sideways but a table and a block of code in an answer (`SidewaysBox` in `AskProse.tsx`): each
   scrolls in a box of its own, which has a name and takes the keyboard. While an answer is being written, a table
-  is one from its second line on, and a block of code from its first.
+  is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
+  being written it waits for its end, so that no row shows as text first.
+- Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
 - The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, or with the column
   folded. None while Mark is on. Out of sight they keep their count. Over Memory or the comments, the `RowMark` of
   the tab is what says that a run waits.
