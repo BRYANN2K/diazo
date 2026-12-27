@@ -20,6 +20,9 @@ import { useFrameNames, useReader, useRunsTold } from '../../lib/runFacts'
 import { useRunList } from '../../lib/runList'
 import {
   cardAgent,
+  cardAskedTime,
+  cardAsks,
+  cardStands,
   cardState,
   cardTime,
   framesLeft,
@@ -260,6 +263,10 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const says = useClock((now) => cardState(run, told, reader, now, t) ?? '')
   const words = [agent, says].filter(Boolean).join(' · ')
   const time = useClock((now) => cardTime(run, told, now, t))
+  /* on a computer "asked 3m ago" is in two, so that its time can give way too */
+  const isMobile = useIsMobile()
+  const stands = useClock((now) => (isMobile ? says : (cardStands(run, told, reader, now, t) ?? '')))
+  const askedTime = useClock((now) => (!isMobile && cardAsks(run, told) ? cardAskedTime(run, told, now, t) : ''))
   const [busy, setBusy] = useState(false)
   const { state } = run
   const on = stepOn(run)
@@ -339,24 +346,41 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
               className="flex h-[1lh] flex-wrap overflow-hidden text-caption text-ink-3 tabular-nums"
               title={time ? `${words} · ${time}` : words}
             >
-              {/* between two columns the name of the agent gives way before where it stands */}
-              <span className={cn('max-w-full truncate min-[901px]:flex', state === 'needs_input' && runTone(state))}>
+              {/* on a computer the name of the agent gives way first, then the time, never where
+                  it stands: this box asks for the least it can do with, a letter of the name, and
+                  takes what the time leaves */}
+              <span
+                className={cn(
+                  'max-w-full truncate min-[901px]:flex min-[901px]:max-w-max min-[901px]:grow min-[901px]:basis-[min-content]',
+                  state === 'needs_input' && runTone(state),
+                )}
+              >
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
                 {agent && (
-                  <span className="whitespace-pre min-[901px]:min-w-0 min-[901px]:shrink-[99999] min-[901px]:overflow-hidden min-[901px]:text-ellipsis">
-                    {says ? `${agent} ·` : agent}
+                  <span className="whitespace-pre min-[901px]:line-clamp-1 min-[901px]:min-w-0 min-[901px]:shrink-[99999] min-[901px]:break-all min-[901px]:whitespace-normal">
+                    {stands ? `${agent} ·` : agent}
                   </span>
                 )}
-                {says && (
+                {stands && (
                   <span
                     data-run-card-state=""
                     className="whitespace-pre min-[901px]:overflow-hidden min-[901px]:text-ellipsis"
                   >
-                    {agent ? ` ${says}` : says}
+                    {agent ? ` ${stands}` : stands}
                   </span>
                 )}
               </span>
-              {time && <span className="whitespace-pre">{` · ${time}`}</span>}
+              {askedTime && (
+                /* the same tag goes on, over the air at the end of the box before */
+                <span data-run-card-time="" className={cn(runTone(state), '-ml-1 pl-0 whitespace-pre')}>
+                  {` ${askedTime}`}
+                </span>
+              )}
+              {time && (
+                <span data-run-card-time="" className="whitespace-pre">
+                  {` · ${time}`}
+                </span>
+              )}
             </span>
           </span>
         </Pressable>

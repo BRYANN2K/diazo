@@ -27,11 +27,13 @@ import { StepSlider } from './ui/step-slider'
 export function ModelPicker({
   disabled = false,
   over,
+  side,
   onCompare,
 }: {
   disabled?: boolean
-  /** the field it sits in: its menu opens above all of it */
+  /** the field it sits in: its menu opens above all of it, or under it (`side`) */
   over?: RefObject<HTMLElement | null>
+  side?: 'top' | 'bottom'
   /** opens a duel, where there is a canvas to draw it on */
   onCompare?: () => void
 }) {
@@ -62,6 +64,7 @@ export function ModelPicker({
   return (
     <ModelMenu
       over={over}
+      {...(side ? { side } : {})}
       runners={answer?.runners ?? null}
       failed={failed}
       onRetry={() => void loadRunners()}
@@ -78,14 +81,14 @@ export function ModelPicker({
           title={problem === 'pick' ? t('modelMenu.pickFailed') : [name, effort].filter(Boolean).join(' · ') || label}
           /* it gives way in a narrow foot: the model's name truncates down to a
              letter, the effort and the send button keep their size */
-          className="max-w-60 min-w-13 flex-initial px-1.5 text-caption text-ink-3 data-[state=open]:bg-fill-2 data-[state=open]:text-ink pointer-coarse:h-9 pointer-coarse:rounded-control"
+          className="max-w-60 min-w-13 flex-initial px-1.5 text-caption text-ink-3 data-[state=open]:bg-fill-2 data-[state=open]:text-ink in-data-right-column:h-auto in-data-right-column:min-h-7 in-data-right-column:max-w-full in-data-right-column:flex-none in-data-right-column:py-1 in-data-right-column:text-left pointer-coarse:h-9 pointer-coarse:rounded-control"
           icon={
             (problem === 'pick' || (failed && !answer)) && <AlertIcon size={13} className="flex-none text-danger" />
           }
         >
           {name ? (
-            <span className="flex min-w-0 whitespace-pre">
-              <span className="truncate">{name}</span>
+            <span className="flex min-w-0 whitespace-pre in-data-right-column:flex-wrap">
+              <span className="truncate in-data-right-column:whitespace-normal">{name}</span>
               {effort && <span className="flex-none">{` · ${effort}`}</span>}
             </span>
           ) : (

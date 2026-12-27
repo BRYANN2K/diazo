@@ -41,6 +41,7 @@ import {
   type WorldRect,
 } from '../lib/layerEdits'
 import { currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { pickedSelectors, useStore } from '../lib/store'
 
 interface Preview {
@@ -628,6 +629,11 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
         )
         return
       }
+      /* what is dragged without being picked first is picked once it is let go; a copy is
+         picked by the app */
+      const pressed = layer?.selector ?? hit!.selector
+      const wasPicked = standalone ? s.selectedIds.includes(frame.id) : pickedHere.includes(pressed)
+      if (complete && !altHeld && !wasPicked) pickedByHand()
       const landed =
         !layer && hit && complete && rect && bounds
           ? altHeld

@@ -71,6 +71,32 @@ describe('history and send', () => {
   })
 })
 
+/* the line beside what is picked sends a request again when its answer was lost */
+describe('the same request sent again', () => {
+  const ID = 'k3Jd9_sLq0-Zp7Xw2Rt5u'
+
+  it('is one line and one task, also twice at once', async () => {
+    const say = (text: string) => owner.post(`/api/canvases/${canvasId}/chat`, { text, id: ID })
+    const { used } = await allowance(owner)
+    const [one, other] = await Promise.all([say('make it bigger'), say('make it bigger')])
+    const late = await say('make it bigger')
+    for (const res of [one, other, late]) {
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ id: ID, text: 'make it bigger', forAgent: true })
+    }
+    const history = (await (await owner.get(`/api/canvases/${canvasId}/chat`)).json()) as { id: string }[]
+    expect(history.filter(({ id }) => id === ID)).toHaveLength(1)
+    expect((await allowance(owner)).used).toBe(used + 1)
+  })
+
+  it('never gives the line of somebody else, nor takes an id of another shape', async () => {
+    expect((await commenter.post(`/api/canvases/${canvasId}/chat`, { text: 'mine', id: ID })).status).toBe(409)
+    expect((await owner.post(`/api/canvases/${privateId}/chat`, { text: 'mine', id: ID })).status).toBe(409)
+    for (const id of ['short', 7, null, `${'a'.repeat(20)}/`])
+      expect((await owner.post(`/api/canvases/${canvasId}/chat`, { text: 'hi', id })).status).toBe(400)
+  })
+})
+
 describe('who may do what', () => {
   it('viewers read, commenters write, strangers and anon get nothing', async () => {
     expect((await commenter.get(`/api/canvases/${canvasId}/chat`)).status).toBe(200)

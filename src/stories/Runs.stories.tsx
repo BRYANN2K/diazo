@@ -146,7 +146,7 @@ function seed(runs: ListedRun[] = RUNS) {
 const sheet = (
   <TooltipProvider>
     <div className="glass-strong flex h-[672px] w-[680px] max-w-full flex-col rounded-sheet">
-      <AskRuns canvasId={CANVAS} onClose={() => {}} onAsk={() => {}} />
+      <AskRuns canvasId={CANVAS} onAsk={() => {}} />
     </div>
   </TooltipProvider>
 )

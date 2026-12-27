@@ -23,6 +23,74 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- The line beside what you picked has the lists of Agent: `/` for the skills and the actions, `@` for a frame or a page.
+  What you name goes with the thing. The list opens away from it, and never lies on the line.
+- That line takes pictures: paste one, drop it on the line, or choose it with "+". When a request fails they stay with
+  your words, and trying again does not put them on the canvas twice.
+- What you wrote there and did not send comes back after a reload too, on the same thing, with its hour: "Kept from
+  14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
+  not come back after a reload.
+- Until you have opened that line once, picking something shows its key above the bar.
+- Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
+  line of a tool leave it its place.
+- A file that is not an image says so when you attach it to a request. It was left out without a word.
+- The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
+  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  if you can only read, Select and Hand.
+- Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
+  yes in the tab Agent, so that one button at a time asks for a click.
+- In a small window the tools scroll sideways, with a tool cut in half at the edge, and Ask stays in view. The tool you
+  use comes into view when it changes.
+- Talk and the "…" of the bar are gone on a computer. Dictation is the microphone in the field of Agent. The rest is in
+  the main menu, in the "…" of the left column, in the menu of the zoom, and at the top right. On a phone nothing changes.
+- A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
+  Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
+  comment or read, it has the conversation and the two copies, and with a link and no account the two copies.
+- A microphone in the field of the tab Agent writes what you say after what is there, and you can type meanwhile. It
+  is the same dictation as Talk: the two buttons light and stop together. It stops when you send, and as soon as the
+  field is out of view. A screen reader hears when it starts and when it stops.
+- Prototype mode and Motion are in the View menu and in the command palette, with a tick while they are on. The Zoom
+  tool is in the menu of the zoom, with its key, Z.
+- Version history says why it is off in the main menu too, also to somebody who uses the keyboard or a screen reader.
+- Home, End, the arrows and the letters pressed in an open menu stay in the menu. They no longer pick another frame or
+  another tool behind it.
+- The comments, Memory and Usage open in the column at the right, in the place of its two tabs, each with a name and a
+  cross. The cross gives the column back as it was. So does picking something, on the canvas or in Layers. Agent always
+  opens on the conversation.
+- The comments button at the top right closes the comments too, and is lit while they are open. A click on a comment
+  goes to its place and keeps the list open.
+- A reply you did not send, or a rule or a skill you were writing, is still there when you come back to it, as long as
+  the canvas stays open.
+- If you can only comment or read a canvas, the button at the top right folds your column and opens it again, and your
+  browser remembers it. The column no longer closes at each visit. The suggestions of Memory are for editors only.
+- Everything in the tab Agent fits its column, also at its narrowest: a plan, a question, a run, the menus, a very long
+  word. Our words go on a second line instead of ending in "…", and the column never moves sideways. The same holds for
+  what you see if you can only comment or read.
+- In the tab Agent, a table in an answer is a real table and a block of code keeps its lines. When one is wider than
+  the column it scrolls in its own box, with the arrows too.
+- "Getting started" is at the top of the page's settings, also with the left column open. It no longer floats over the
+  canvas. A step that an agent does while you look at something else is ticked all the same.
+- `/`, or Ask in the bar, opens one line right beside what you picked: a frame, several, an element, or the page when
+  nothing is. A yellow tag says what will change. Type, press Enter, and the agent starts. The line never covers what
+  it is about, and follows it when you pan or zoom.
+- Each request from that line starts a conversation of its own, listed in Agent. The canvas stays where it is, and you
+  can ask for something else while the first is on its way.
+- A request that could not be sent from that line says why, keeps your words and can be tried again, without ever being
+  sent twice.
+- ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
+- The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
+  second one, and nothing covers the canvas any more. Runs and the activity open there
+  too. Settings is open the first time, then your browser opens the tab you used last.
+- A square on the tab Agent says where the agents stand while you do something else: yellow when a run waits for an
+  answer, cyan while one works.
+- What you picked stays picked while you read, type or send, and its settings wait in the other tab. Esc in the
+  conversation gives the keyboard back to the canvas, and closes nothing.
+- The keys you press in the conversation no longer move or delete what is picked on the canvas.
+- If you can only comment or read a canvas, the comments, the runs and the conversation open in the same column, with
+  a cross that closes it. It is closed the first time.
+- `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
+- Adapt, on a block you just added, opens the plan that comes back.
+- In the menus, the row of the left column is "Layers, assets".
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.

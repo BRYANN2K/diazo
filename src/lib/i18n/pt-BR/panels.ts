@@ -9,6 +9,12 @@ export const panels: Catalog['panels'] = {
   tabLayers: 'Camadas',
   tabAssets: 'Recursos',
   tabsLabel: 'Coluna da esquerda',
+  tabSettings: 'Configurações',
+  tabAgent: 'Agente',
+  /* the name of the tab while its square is there */
+  tabAgentWaits: 'Agente, uma execução espera uma resposta',
+  tabAgentWorks: 'Agente, há um trabalhando',
+  rightTabsLabel: 'Coluna da direita',
   assetsTokens: 'Tokens',
   layersEmptyColumn: 'Nenhum frame ainda. Adicione um com o botão acima ou peça um design ao agente.',
   layersEmptyReader: 'Nenhum frame ainda.',

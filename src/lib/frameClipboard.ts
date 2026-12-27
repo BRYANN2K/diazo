@@ -188,20 +188,29 @@ function rowSlots(sizes: Slot[], at?: { x: number; y: number }) {
 
 /** Upload images and place them as canvas elements laid out in a row,
  *  centered as a group on `at`. Sizes are read first so differently-sized
- *  images sit side by side, never stacked. */
+ *  images sit side by side, never stacked. `onFrame` hears of each one that
+ *  lands, also when another fails, which is told once all are settled. */
 export async function uploadImageFrames(
   canvasId: string,
   files: File[],
-  { fallbackName = 'Pasted image', at }: { fallbackName?: string; at?: { x: number; y: number } } = {},
+  {
+    fallbackName = 'Pasted image',
+    at,
+    onFrame,
+  }: {
+    fallbackName?: string
+    at?: { x: number; y: number }
+    onFrame?: (frame: Frame, index: number) => void
+  } = {},
 ): Promise<Frame[]> {
   const placed = rowSlots(await Promise.all(files.map((f) => imageSize(f))), at)
-  return Promise.all(
+  const settled = await Promise.allSettled(
     files.map(async (file, i) => {
       const slot = placed[i]
       if (!slot) throw new Error('image slot missing')
       const { url } = await api.uploadAsset(canvasId, file)
       const name = fileStem(file.name) || fallbackName
-      return api.createFrame(canvasId, {
+      const frame = await api.createFrame(canvasId, {
         name,
         html: canvasImageHtml(url, name),
         width: slot.width,
@@ -209,8 +218,14 @@ export async function uploadImageFrames(
         x: slot.x,
         y: slot.y,
       })
+      onFrame?.(frame, i)
+      return frame
     }),
   )
+  return settled.map((one) => {
+    if (one.status === 'rejected') throw one.reason
+    return one.value
+  })
 }
 
 function fileStem(name: string): string {

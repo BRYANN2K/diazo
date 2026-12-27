@@ -103,7 +103,7 @@ Code: `shared/cardRoute.ts`. Avoid: assignee.
 **Agent key.** A token from Settings → Agent keys that lets a headless agent or the CLI act as its owner.
 Code: `dpk_…`.
 
-**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. The panel above the bar where it is written has the same name.
+**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. It is written in the tab **Agent** of the right column. Somebody who cannot edit has no tab, and reads the **Conversation** there.
 Code: `chat_messages`, kind `chat`; the panel is `src/components/ask/`. Avoid: prompt, query, chat (for the panel).
 
 **Thread.** One conversation in Ask: a first line, the replies, the agent's answers and what its runs left to settle. The panel shows one at a time.
