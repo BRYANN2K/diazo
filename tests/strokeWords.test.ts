@@ -111,6 +111,13 @@ describe('the file of strokes', () => {
     expect(count('name only')).toBeGreaterThanOrEqual(10)
   })
 
+  it('has a wave over a card, an image, a button and a text at three zooms, by three hands', () => {
+    const waves = drawn.strokes.filter((s) => s.id.startsWith('wave-'))
+    expect(new Set(waves.map((s) => s.id.replace(/-\d$/, ''))).size).toBe(12)
+    expect(waves).toHaveLength(36)
+    expect(drawn.strokes.filter((s) => s.id.startsWith('bow-'))).toHaveLength(9)
+  })
+
   it('says which things it is about, what moves alone, and the thing it goes beside', () => {
     const top = play('move-top')
     expect(top.things.map((i) => textAt('landing', i).slice(0, 9))).toEqual(['Discovery'])
@@ -372,6 +379,86 @@ describe('several strokes, and what they are about', () => {
   })
 })
 
+describe('a wave', () => {
+  /** From x to x2, with a bow and waves on it, `high` px from foot to crest. */
+  const curve = (x: number, x2: number, y: number, { bow = 0, high = 0, waves = 0, down = 0 }) =>
+    Array.from({ length: 241 }, (_, i): [number, number] => {
+      const t = i / 240
+      const aside = bow * Math.sin(t * Math.PI) + (high / 2) * Math.sin(t * waves * 2 * Math.PI)
+      return [x + (x2 - x) * t, y + down * t + aside]
+    })
+  const at = (zoom: number, width: number, stroke: Parameters<typeof curve>[3]) => {
+    const list = page({ tag: 'div', box: box(1000, 1000, width, 600 / zoom), ground: true, name: 'Plan', holds: 1 })
+    const drawn = pen(...curve(1000 - 5 / zoom, 1000 + width + 5 / zoom, 1000 + 300 / zoom, stroke))
+    const wide = { ...FRAME, width: 90_000, height: 90_000 }
+    return readStrokes([drawn], { frame: wide, frames: [wide], things: list, zoom })!.facts.does
+  }
+
+  it('strikes nothing at any zoom and any width, and a bow still does', () => {
+    for (const zoom of [0.1, 0.25, 1, 4])
+      for (const width of [300, 1000, 4000]) {
+        const says = (stroke: Parameters<typeof curve>[3]) => at(zoom, width / zoom, stroke)
+        const where = `${width}px at ${zoom}`
+        expect(says({ high: 8 / zoom, waves: 4 }), where).toBe('mark')
+        expect(says({ high: 28 / zoom, waves: 6, bow: 10 / zoom }), where).toBe('mark')
+        expect(says({ high: 5 / zoom, waves: 9 }), where).toBe('strike')
+        expect(says({ bow: 30 / zoom }), where).toBe('strike')
+        expect(says({ bow: 30 / zoom, down: 60 / zoom }), where).toBe('strike')
+      }
+  })
+
+  it('is about the card when it goes past both its sides, and about a text in it when it stays there', () => {
+    const text = line('p', box(110, 150, 270, 17), 'In it', { parent: 1, fontSize: 16 })
+    const things = page({ tag: 'div', box: box(100, 100, 300, 120), ground: true }, text)
+    const wave = (x: number, x2: number) => pen(...curve(x, x2, 158, { high: 16, waves: 5 }))
+    expect(english(read(things, wave(95, 405)).facts)).toBe('Card')
+    expect(english(read(things, wave(108, 385)).facts)).toBe('Text')
+  })
+
+  it('is no leg of a cross, drawn in one go or in two', () => {
+    const card = page({ tag: 'img', box: box(100, 100, 500, 400) })
+    const leg = (x: number, x2: number, high: number) => curve(x, x2, 100, { down: 400, high, waves: 6 })
+    for (const [high, does] of [
+      [0, 'strike'],
+      [24, 'mark'],
+    ] as const) {
+      expect(read(card, pen(...leg(100, 600, high)), pen(...leg(600, 100, 0))).facts.does).toBe(does)
+      expect(read(card, pen(...leg(100, 600, high), ...leg(600, 100, 0))).facts.does).toBe(does)
+    }
+  })
+
+  it('moves nothing, and opens no other frame', () => {
+    const cards = [0, 1, 2].map((i): Made => ({ tag: 'div', box: box(100, 40 + i * 180, 600, 160), ground: true }))
+    const other: StrokeFrame = { ...FRAME, id: 'g', name: 'Pricing', x: 1000 }
+    const things = page(...cards.map((c) => ({ ...c, holds: 1 })))
+    const button = page(line('button', box(100, 300, 90, 40), 'Go'))
+    for (const [high, move, open] of [
+      [0, 'move', 'open'],
+      [16, 'mark', 'mark'],
+    ] as const) {
+      expect(read(things, pen(...curve(150, 650, 450, { down: -390, high, waves: 6 }))).facts.does).toBe(move)
+      const away = pen(...curve(140, 1300, 320, { high, waves: 6 }))
+      const { facts } = readStrokes([away], { frame: FRAME, frames: [FRAME, other], things: button, zoom: 1 })!
+      expect(facts).toMatchObject({ does: open, thing: { text: 'Go' } })
+    }
+  })
+
+  it('is not a line that comes back over a text, nor an arrow drawn in one go', () => {
+    const a = box(100, 100, 200, 17)
+    const back = pen([95, 109], [305, 106], [96, 111], [304, 107], [95, 109])
+    expect(read(page(line('p', a, 'One')), back).facts.does).toBe('strike')
+    const rows = [100, 200, 300].map((y): Made => ({ tag: 'div', box: box(100, y, 300, 80), ground: true, holds: 1 }))
+    const inOne = pen([150, 340], [200, 220], [250, 116], [238, 128], [250, 116], [254, 132])
+    expect(read(page(...rows), inOne).facts).toMatchObject({ does: 'move', where: 'top' })
+  })
+
+  it('goes round a box and not through it when its bow leaves the box', () => {
+    const image = page({ tag: 'img', box: box(100, 100, 500, 100) })
+    const does = [20, 90].map((bow) => read(image, pen(...curve(95, 605, 150, { bow }))).facts.does)
+    expect(does).toEqual(['strike', 'mark'])
+  })
+})
+
 const title: ThingFacts = { kind: 'title', text: 'Every customer interview' }
 const start: ThingFacts = { kind: 'button', text: 'Start free' }
 const frame = 'Landing Hero'
@@ -544,6 +631,32 @@ describe('the words', () => {
     expect(quote('a'.repeat(24))).toBe(`“${'a'.repeat(24)}”`)
     expect(quote('a'.repeat(25) + ' b')).toBe(`“${'a'.repeat(24)}…”`)
     expect(quote('“”')).toBe('Card')
+  })
+
+  it('has no quote when nothing is left to quote', () => {
+    const card: ThingFacts = { kind: 'card' }
+    for (const text of ['“”', '...', '... ' + 'x'.repeat(30), '“ ” —']) {
+      const facts = moveBeside(card, { ...card, text })
+      expect(personWords(facts, 'en').says).toBe('moves above Card')
+      expect(portuguese(facts)).toBe('Card | fica acima do card')
+      const quote = text.includes('x') ? ` “... ${'x'.repeat(30)}”` : ''
+      expect(agentSentence(facts)).toBe(`Card. A line to Card${quote}: move it above that one`)
+    }
+    const circled: StrokeFacts = { does: 'circle', thing: title, words: '“”' }
+    expect(english(circled)).toBe('Title')
+    expect(agentSentence(circled)).toBe('Title. Circled: the comment is about it')
+    expect(english({ ...circled, words: '—' })).toBe('Title | “—”')
+  })
+
+  it('cuts between whole signs: never in a family or a flag', () => {
+    const [family, flag] = ['👨‍👩‍👧‍👦', '🇫🇷']
+    const quote = (text: string) => personWords(moveBeside({ kind: 'card' }, { kind: 'card', text }), 'en').says
+    expect(quote(family.repeat(9))).toBe(`moves above “${family.repeat(3)}…”`)
+    expect(quote('a' + flag.repeat(20))).toBe(`moves above “a${flag.repeat(11)}…”`)
+    const kept = (text: string) => parseFacts({ does: 'mark', thing: { kind: 'text', text } })
+    expect(kept(family.repeat(20))).toEqual({ does: 'mark', thing: { kind: 'text', text: family.repeat(11) + '…' } })
+    expect(kept(flag.repeat(41))).toEqual({ does: 'mark', thing: { kind: 'text', text: flag.repeat(39) + '…' } })
+    expect(kept(flag.repeat(40))).toEqual({ does: 'mark', thing: { kind: 'text', text: flag.repeat(40) } })
   })
 
   it('leaves the quote of an agent as it is', () => {

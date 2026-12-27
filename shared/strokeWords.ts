@@ -195,6 +195,9 @@ const CROSS_HOLDER = 0.35
 /** A stroke is a line when its ends are this far apart, for its length: an arc is one. */
 const LINE = 0.6
 const STRAIGHT = 0.9
+/** How often a line may turn back from its way: a bow does it once, with a hook at one
+ *  of its ends twice. A wave does it at each crest and at each foot. */
+const LINE_TURNS = 2
 /** The least slope of a move: things are over one another, and an underline is flat. */
 const MOVE_SLOPE = 0.15
 /** Two things are side by side when they share more than this of their height. */
@@ -253,6 +256,28 @@ export function evenly(points: readonly InkPoint[], count: number): InkPoint[] {
     walked += span
   }
   return [...out, last]
+}
+
+/** Where a row of numbers turns back by more than `least`, at its tops and its feet. */
+function turnsOf(values: readonly number[], least: number): number[] {
+  const turns: number[] = []
+  let top = 0
+  let foot = 0
+  let way = 0
+  values.forEach((value, i) => {
+    if (value > values[top]!) top = i
+    if (value < values[foot]!) foot = i
+    if (way >= 0 && values[top]! - value > least) {
+      if (way > 0) turns.push(top)
+      way = -1
+      foot = i
+    } else if (way <= 0 && value - values[foot]! > least) {
+      if (way < 0) turns.push(foot)
+      way = 1
+      top = i
+    }
+  })
+  return turns
 }
 
 /** Whether a loop goes round `p`, however many times it was drawn over. */
@@ -326,6 +351,8 @@ interface Trace {
   loop: boolean
   /** how far apart its ends are, for its length without the tremble */
   straightness: number
+  /** it goes from side to side: it is then no line, however long */
+  wave: boolean
   /** a cross drawn in one go, with a turn */
   cross: boolean
   from?: StrokeFrame
@@ -339,6 +366,29 @@ function closes(points: readonly InkPoint[], size: number): boolean {
   const third = Math.floor(points.length / 3)
   const meets = (end: InkPoint, others: readonly InkPoint[]) => others.some((p) => distance(end, p) <= size * 0.15)
   return meets(points[points.length - 1]!, points.slice(0, third)) || meets(points[0]!, points.slice(-third))
+}
+
+/**
+ * Whether a stroke goes from one side of its way to the other, again and again, by more
+ * than a hand trembles. It takes the points as they were drawn, in the px of the canvas,
+ * and a tremble has one size on the screen: how long the stroke is changes nothing.
+ * A stroke that comes back over a thing is read one way at a time.
+ */
+function isWave(points: readonly InkPoint[], zoom: number): boolean {
+  const { width, height } = boxOf(points)
+  const along = points.map((p) => (width >= height ? p.x : p.y))
+  const ends = [0, ...turnsOf(along, Math.max(width, height) / 2), points.length - 1]
+  return ends.slice(1).some((to, i) => {
+    const a = points[ends[i]!]!
+    const b = points[to]!
+    const [dx, dy] = [b.x - a.x, b.y - a.y]
+    const length = Math.hypot(dx, dy)
+    if (!length) return false
+    const aside = points.slice(ends[i], to + 1).map((p) => ((p.y - a.y) * dx - (p.x - a.x) * dy) / length)
+    /* a hand trembles as far across as down: on a slope the two add up */
+    const tremble = (2 * HAND * (Math.abs(dx) + Math.abs(dy))) / length / zoom
+    return turnsOf(aside, tremble).length > LINE_TURNS
+  })
 }
 
 function traceOf(stroke: InkStroke, scene: StrokeScene, detail: number): Trace {
@@ -375,13 +425,14 @@ function traceOf(stroke: InkStroke, scene: StrokeScene, detail: number): Trace {
     box,
     loop: !arrow && !cross && closes(points, size) && thickness * zoom >= FLAT_LOOP,
     straightness: length ? distance(start, end) / length : 0,
+    wave: !arrow && isWave(stroke.points, zoom),
     cross,
     from: frameAt(first, frames),
     to: frameAt(last, frames),
   }
 }
 
-const isLine = (t: Trace) => !t.loop && !t.cross && t.straightness >= LINE
+const isLine = (t: Trace) => !t.loop && !t.cross && !t.wave && t.straightness >= LINE
 
 /** Leaves out the head somebody drew at the end of a line. */
 function withoutHeads(traces: readonly Trace[], zoom: number): Trace[] {
@@ -401,10 +452,28 @@ function withoutHeads(traces: readonly Trace[], zoom: number): Trace[] {
 
 /* ---- the things ---- */
 
-/** Letters as people count them: half an emoji cannot be stored. */
+const signs = new Intl.Segmenter()
+const countOf = (text: string) => Array.from(text).length
+
+/** The start of a text, `most` letters at most. It never ends inside a sign made of
+ *  several, as a flag or a family. */
+function startOf(text: string, most: number): string {
+  let kept = ''
+  let count = 0
+  for (const { segment } of signs.segment(text)) {
+    count += countOf(segment)
+    if (count > most) break
+    kept += segment
+  }
+  return kept
+}
+
+/** A text on one line, with "…" when some of it is left out. */
 function short(text: string, most = MAX_LETTERS): string {
-  const letters = Array.from(text.replace(/[\s\p{Cc}\p{Cs}]+/gu, ' ').trim())
-  return letters.length > most ? letters.slice(0, most - 1).join('') + '…' : letters.join('')
+  const line = text.replace(/[\s\p{Cc}\p{Cs}]+/gu, ' ').trim()
+  if (countOf(line) <= most) return line
+  const kept = startOf(line, most - 1)
+  return kept && kept + '…'
 }
 
 const memo = <T>(make: (i: number) => T) => {
@@ -614,6 +683,8 @@ class Reader {
   }
 
   private lines(lines: readonly Trace[]): Said | undefined {
+    /* a wave strikes nothing, moves nothing and leads nowhere */
+    if (lines.some((t) => t.wave)) return undefined
     const away = lines.filter((t) => t.to && t.from && t.from.id === this.frame?.id && t.to.id !== t.from.id)
     if (away.length) return away.length === lines.length ? this.toFrame(away) : undefined
     const struck = this.struck(lines)
@@ -645,6 +716,11 @@ class Reader {
       const at = things.under(trace.start)
       if (at !== undefined) return at
     }
+    /* from one side of a card to the other, it is about the card and not a text in it */
+    const isCrossed = (i: number) =>
+      things.kind(i) === 'card' && sharedWidth(trace.box, things.box(i)) === things.box(i).width
+    const isInCrossed = (i: number) =>
+      !contains(padBox(things.box(i), (2 * HAND) / this.zoom), trace.box) && things.ancestors(i).some(isCrossed)
     let best: { i: number; gap: number } | undefined
     let most: { i: number; count: number } | undefined
     for (const i of things.visible()) {
@@ -664,7 +740,7 @@ class Reader {
       const bestCount = most?.count ?? 0
       if (count > bestCount || (count && count === bestCount && area(box) <= area(things.box(most!.i))))
         most = { i, count }
-      if (held < trace.points.length * 0.75) continue
+      if (held < trace.points.length * 0.75 || isInCrossed(i)) continue
       const closer =
         !best ||
         (things.related(i, best.i)
@@ -842,6 +918,11 @@ class Reader {
     const flat = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
     const run = flat ? sharedWidth(trace.box, box) / box.width : sharedHeight(trace.box, box) / box.height
     if (run < (this.things.kind(i) === 'card' ? 1 : THROUGH)) return false
+    /* a bow that leaves the box goes round its middle, not through it */
+    const between = trace.points.filter((p) =>
+      flat ? within(p.x, [box.x, right(box)]) : within(p.y, [box.y, bottom(box)]),
+    )
+    if (between.filter((p) => holds(box, p)).length < between.length * THROUGH) return false
     const centre = middle(box)
     const at = flat
       ? (a.y + ((centre.x - a.x) / (b.x - a.x)) * (b.y - a.y) - box.y) / box.height
@@ -1254,17 +1335,23 @@ export const PHRASES: Record<Locale, Phrases> = {
 }
 
 /** The words of a page often have quotes of their own. */
-const quoted = (text: string) => `“${text.replace(/[“”]/g, '')}”`
+const unquoted = (text: string) => text.replace(/[“”]/g, '').trim()
+/** Empty when there is nothing to quote. */
+const quoted = (text: string) => (unquoted(text) ? `“${unquoted(text)}”` : '')
+/** Dots and dashes alone tell no thing from another. */
+const saysSomething = (text: string) => /[^\p{P}\p{Z}\p{C}]/u.test(text)
 
 /** The first words of a text, whole, to tell two things of one name apart. */
 function firstWords(text: string): string {
-  const [first = '', ...others] = text.replace(/[“”]/g, '').trim().split(/\s+/)
-  const letters = Array.from(first)
-  if (letters.length > MAX_QUOTE) return letters.slice(0, MAX_QUOTE).join('') + '…'
+  const [first = '', ...others] = unquoted(text).split(/\s+/)
+  if (countOf(first) > MAX_QUOTE) {
+    const kept = startOf(first, MAX_QUOTE)
+    return kept && kept + '…'
+  }
   let said = first
   for (const word of others) {
     const longer = `${said} ${word}`
-    if (Array.from(longer).length > MAX_QUOTE) return said.replace(/[,;:.…]+$/, '') + '…'
+    if (countOf(longer) > MAX_QUOTE) return said.replace(/[,;:.…]+$/, '') + '…'
     said = longer
   }
   return said
@@ -1288,7 +1375,7 @@ function nameOf(thing: ThingFacts, phrases: Phrases): StrokeWords {
 function besideOf(thing: ThingFacts, other: ThingFacts, phrases: Phrases): string {
   const isSame = nameOf(thing, phrases).name === nameOf(other, phrases).name
   const words = isSame ? firstWords(other.text ?? '') : ''
-  if (words) return phrases.ofName(quoted(words))
+  if (saysSomething(words)) return phrases.ofName(quoted(words))
   const own = ownName(other)
   return own ? phrases.ofName(own) : phrases.ofKind(phrases.kinds[other.kind])
 }
@@ -1307,8 +1394,10 @@ export function personWords(facts: StrokeFacts, locale: Locale): StrokeWords {
   if (!facts.thing) return { name: phrases.drawing }
   const words = nameOf(facts.thing, phrases)
   switch (facts.does) {
-    case 'circle':
-      return facts.words ? { ...words, says: quoted(facts.words) } : words
+    case 'circle': {
+      const says = quoted(facts.words ?? '')
+      return says ? { ...words, says } : words
+    }
     case 'strike':
       return { ...words, says: phrases.goesAway }
     case 'open':
@@ -1341,13 +1430,13 @@ export function agentWords(facts: StrokeFacts): Required<StrokeWords> {
   switch (facts.does) {
     case 'point':
       return { name, says: 'pointed at: the comment is about it' }
-    case 'circle':
+    case 'circle': {
+      const words = quoted(facts.words ?? '')
       return {
         name,
-        says: facts.words
-          ? `circled ${quoted(facts.words)}: the comment is about these words`
-          : 'circled: the comment is about it',
+        says: words ? `circled ${words}: the comment is about these words` : 'circled: the comment is about it',
       }
+    }
     case 'strike':
       return { name, says: 'struck: take it away' }
     case 'open':
@@ -1362,7 +1451,8 @@ export function agentWords(facts: StrokeFacts): Required<StrokeWords> {
         return { name, says: `a line to the ${facts.where}: move it ${side} everything in the same group` }
       }
       const { other } = facts
-      const quote = other.text && nameOf(other, phrases).name !== other.text ? ` ${quoted(short(other.text, 40))}` : ''
+      const words = short(other.text ?? '', 40)
+      const quote = saysSomething(words) && nameOf(other, phrases).name !== other.text ? ` ${quoted(words)}` : ''
       return { name, says: `a line to ${called(other)}${quote}: move it ${facts.where} that one` }
     }
     case 'mark':
