@@ -435,6 +435,61 @@ describe('moving drawings between frames and canvas', () => {
     expect(db.get(remote.id)).toEqual(remote)
   })
 
+  describe('answered after somebody else changed a frame', () => {
+    /** Ben writes in the frame right after the save, and the room tells it before the answer comes. */
+    const benWrites = () => {
+      const update = vi.mocked(api.updateFrame).getMockImplementation()!
+      vi.mocked(api.updateFrame).mockImplementationOnce(async (...args) => {
+        const answer = await update(...args)
+        const theirs = { ...answer, html: answer.html + '<p>Ben</p>', updatedAt: answer.updatedAt + 1 }
+        db.set(theirs.id, theirs)
+        useStore.getState().upsertFrame(theirs)
+        return answer
+      })
+      return update
+    }
+    const layer = async () => {
+      await moveDrawing(shape, undefined, rect, base.id)
+      clearHistory()
+      const source = frames()[0]!
+      return { source, selector: `#${parse(source.html).querySelector('[data-doop-drawing]')!.id}` }
+    }
+
+    it('leaves no undo step for a move within one frame', async () => {
+      const { source, selector } = await layer()
+      benWrites()
+      await moveDrawing(source, selector, { ...rect, x: 260 }, source.id)
+      await undo()
+      expect(db.get(source.id)!.html).toContain('Ben')
+    })
+
+    it('brings the shape back out, and leaves the frame it went into alone', async () => {
+      benWrites()
+      await moveDrawing(shape, undefined, rect, base.id)
+      const after = db.get(base.id)
+      await undo()
+      expect(db.get(base.id)).toEqual(after)
+      expect([...db.values()].some((f) => f.id !== base.id && f.html === shape.html)).toBe(true)
+    })
+
+    it('takes the copy away, and leaves the frame it came from alone', async () => {
+      const { source, selector } = await layer()
+      benWrites()
+      await moveDrawing(source, selector, { ...rect, x: -100 })
+      const after = db.get(source.id)
+      expect(after!.html).toContain('Ben')
+      await undo()
+      expect([...db.values()]).toEqual([after])
+    })
+
+    it('still undoes the move of a shape on the canvas, which writes only its place', async () => {
+      benWrites()
+      await moveDrawing(shape, undefined, { ...rect, x: 500 })
+      await undo()
+      expect(db.get(shape.id)).toMatchObject({ x: shape.x, html: shape.html + '<p>Ben</p>' })
+    })
+  })
+
   it('rejects a stale same-frame drawing move', async () => {
     await moveDrawing(shape, undefined, rect, base.id)
     const source = frames()[0]!

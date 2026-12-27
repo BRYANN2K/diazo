@@ -74,8 +74,8 @@ export function useRunReview(run: Run | undefined, events: readonly RunEvent[]):
         api.decideRunFrames(runId, { decision, force, ...(frameId ? { frameId } : {}) }),
       )
       const s = useStore.getState()
-      for (const { frame } of result.restored) s.refreshFrame(frame)
-      recordServerChange(result.restored, result.deleted)
+      const taken = result.restored.filter(({ frame }) => s.refreshFrame(frame))
+      recordServerChange(taken, result.deleted)
       /* a list read again meanwhile, after somebody else's decision, is newer */
       setLoaded((held) => (held === loaded ? { runId, frames: result.frames } : held))
     } catch (err) {

@@ -267,8 +267,10 @@ export async function savePathEdit(frame: Frame, source: PathEditSource, path: E
     if (useStore.getState().canvas?.id === frame.canvasId) {
       const current = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
       // A newer room update may arrive before this HTTP response.
-      if (current && current.updatedAt <= saved.updatedAt) useStore.getState().upsertFrame(saved)
-      recordUpdates([{ frameId: latest.id, before: latest, after: patch }])
+      if (current && current.updatedAt <= saved.updatedAt) {
+        useStore.getState().upsertFrame(saved)
+        recordUpdates([{ frameId: latest.id, before: latest, after: patch }])
+      }
     }
   }, 'Couldn’t save the path. Please try again.')
   return saved

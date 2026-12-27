@@ -105,6 +105,19 @@ it('undoes and redoes a page move as one group without deleting the created fram
   ])
 })
 
+it('still undoes a page move after somebody else drew in the frame before the answer came', async () => {
+  useStore.getState().setCanvas({ ...canvas, frames: [frame] })
+  const theirs = { ...frame, pageId: 'first', html: '<p>Ben</p>', updatedAt: frame.updatedAt + 2 }
+  api.updateFrame.mockImplementationOnce(async (_id, patch) => {
+    useStore.getState().upsertFrame(theirs)
+    return { ...frame, ...patch, updatedAt: frame.updatedAt + 1 }
+  })
+  await moveFramesToPage(useStore.getState().canvas!, ['f'], 'first')
+  await undo()
+  expect(api.updateFrame).toHaveBeenLastCalledWith('f', { pageId: 'second' })
+  expect(useStore.getState().canvas!.frames[0]!.html).toBe('<p>Ben</p>')
+})
+
 it('records successful members of a partially failed move for undo', async () => {
   useStore.getState().setCanvas({ ...canvas, frames: [frame, { ...frame, id: 'g' }] })
   // Start with one successful save, followed by a failed member.

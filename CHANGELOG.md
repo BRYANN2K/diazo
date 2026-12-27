@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Press ⌘Z three times quickly and three things are undone, also on a slow connection. ⌘Z no longer puts an older
+  design over what somebody else drew in the meantime, and a frame that you undo, then redo, comes back with
+  everything that was drawn in it.
 - When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
   connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had
   already decided on. What somebody else writes in a frame while you revert it, roll back a run, restore a

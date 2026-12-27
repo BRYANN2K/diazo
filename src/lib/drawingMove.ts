@@ -3,7 +3,13 @@ import type { Frame } from '../../shared/types'
 import { framePageId } from '../../shared/pages'
 import { api, ApiError } from './api'
 import { drawingDocument, isCanvasElement, queueDrawingSave, type Point } from './drawing'
-import { recordCreate, recordDrawingTransfer, recordUpdates } from './history'
+import {
+  keepTransferDestination,
+  recordCreate,
+  recordDrawingTransfer,
+  recordServerChange,
+  recordUpdates,
+} from './history'
 import { currentPageCanvas } from './pages'
 import { useStore } from './store'
 import { elementPath, uniqueIdsIn } from './layers'
@@ -153,11 +159,13 @@ export function moveDrawing(
     const active = () => useStore.getState().canvas?.id === source.canvasId
     /* `insert` adds a frame the store does not hold yet (a new destination);
        a conflict refresh passes false, so a frame the room has deleted in the
-       meantime cannot come back from a late 409 */
+       meantime cannot come back from a late 409. True when the page took it */
     const updateLocal = (f: Frame, insert = true) => {
-      if (!active()) return
+      if (!active()) return false
       const current = useStore.getState().canvas?.frames.find((frame) => frame.id === f.id)
-      if (current ? current.updatedAt <= f.updatedAt : insert) useStore.getState().upsertFrame(f)
+      const newest = current ? current.updatedAt <= f.updatedAt : insert
+      if (newest) useStore.getState().upsertFrame(f)
+      return newest
     }
     const conditional = async <T>(frame: Frame, request: Promise<T>): Promise<T> => {
       try {
@@ -197,9 +205,9 @@ export function moveDrawing(
       placeDrawing(original as HTMLElement | SVGSVGElement, rect, source, hit?.geometry)
       const html = serialize(sourceDoc)
       const saved = await conditional(source, api.updateFrame(source.id, { html }, source.updatedAt))
-      updateLocal(saved)
+      const taken = updateLocal(saved)
       landed = saved.id
-      if (active()) recordUpdates([{ frameId: source.id, before: { html: source.html }, after: { html } }])
+      if (taken) recordUpdates([{ frameId: source.id, before: { html: source.html }, after: { html } }])
       return
     }
     /* the CSS the element relies on in its source comes along, scoped to
@@ -230,8 +238,9 @@ export function moveDrawing(
           ...rect,
           html,
         })
-    updateLocal(destination)
+    const landedHere = updateLocal(destination)
     let remaining: Frame | null = null
+    let leftHere = true
     try {
       const live = active() ? useStore.getState().canvas?.frames.find((f) => f.id === source.id) : source
       if (!live || live.html !== source.html || live.locked || live.hidden)
@@ -241,7 +250,7 @@ export function moveDrawing(
         if (active()) useStore.getState().removeFrame(source.id)
       } else {
         remaining = await conditional(source, api.updateFrame(source.id, { html: sourceHtml }, source.updatedAt))
-        updateLocal(remaining)
+        leftHere = updateLocal(remaining)
       }
     } catch (err) {
       const latestCanvas = active() ? useStore.getState().canvas! : await api.getCanvas(source.canvasId)
@@ -283,8 +292,8 @@ export function moveDrawing(
           )
         }
         if (active()) {
-          if (target) recordUpdates([{ frameId: target.id, before: { html: target.html }, after: { html } }])
-          else recordCreate(destination)
+          if (!target) recordCreate(destination)
+          else if (landedHere) recordUpdates([{ frameId: target.id, before: { html: target.html }, after: { html } }])
         }
         throw new Error('The drawing was copied, but its original could not be removed. You can undo the copy.', {
           cause: rollbackError,
@@ -292,8 +301,18 @@ export function moveDrawing(
       }
       throw err
     }
-    if (active())
-      recordDrawingTransfer({ before: target ?? null, after: destination }, { before: source, after: remaining })
+    /* a half whose frame somebody edited before the reply came stays out of
+       the step: undo would write the older design over theirs */
+    if (active() && target && !landedHere) {
+      const emptied = remaining && leftHere ? [{ frame: remaining, replaced: source }] : []
+      recordServerChange(emptied, remaining ? [] : [source])
+    } else if (active()) {
+      const entry = recordDrawingTransfer(
+        { before: target ?? null, after: destination },
+        { before: source, after: remaining },
+      )
+      if (!leftHere) keepTransferDestination(entry)
+    }
     select(destination, target ? el.id : undefined)
     landed = destination.id
   }

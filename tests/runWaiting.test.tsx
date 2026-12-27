@@ -277,15 +277,27 @@ describe('a review', () => {
 
   /** Ann presses, Ben's edit comes from the room, then the reply brings the frame as it was put back before it. */
   async function editBeside(call: typeof calls.decideRunFrames, rest: object, ask: () => Promise<void>) {
-    const hero = (html: string, updatedAt: number) =>
-      ({ id: 'Hero', canvasId: 'c', name: 'Hero', html, width: 100, height: 100, updatedAt }) as Frame
+    clearHistory()
+    const at = (id: string, html: string, updatedAt: number) =>
+      ({ id, canvasId: 'c', name: id, html, width: 100, height: 100, updatedAt }) as Frame
+    const hero = (html: string, updatedAt: number) => at('Hero', html, updatedAt)
     const held = () => useStore.getState().canvas!.frames[0]!
-    useStore.setState((s) => ({ canvas: { ...s.canvas!, frames: [hero('<p>Agent</p>', 9)] } }))
+    useStore.setState((s) => ({
+      canvas: { ...s.canvas!, frames: [hero('<p>Agent</p>', 9), at('Pricing', '<p>Agent</p>', 9)] },
+    }))
     let reply!: () => void
     call.mockReturnValue(
       new Promise((resolve) => {
         const replaced = { html: '<p>Agent</p>', width: 100, height: 100 }
-        reply = () => resolve({ ...rest, restored: [{ frame: hero('<p>Before</p>', 10), replaced }], deleted: [] })
+        reply = () =>
+          resolve({
+            ...rest,
+            restored: [hero('<p>Before</p>', 10), at('Pricing', '<p>Before</p>', 10)].map((one) => ({
+              frame: one,
+              replaced,
+            })),
+            deleted: [],
+          })
       }),
     )
     await ask()
@@ -293,6 +305,9 @@ describe('a review', () => {
     await act(async () => useStore.getState().upsertFrame(hero('<p>Before</p><p>Ben</p>', 11)))
     await act(async () => reply())
     expect(held().html).toBe('<p>Before</p><p>Ben</p>')
+    /* undo has a step for the frame that nobody else changed, and only for it */
+    await act(async () => undo())
+    expect(calls.updateFrame.mock.calls).toEqual([['Pricing', { html: '<p>Agent</p>' }]])
     act(() => saveFramesHtml([{ frame: held(), html: held().html.replace('Before', 'Ann') }]))
     expect(calls.updateFrame).toHaveBeenCalledWith('Hero', { html: '<p>Ann</p><p>Ben</p>' })
   }

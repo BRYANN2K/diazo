@@ -829,6 +829,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   that version without recording an undo step. Frame timestamps advance monotonically, even
   for multiple writes in the same millisecond, so concurrent saves cannot share a version.
   Delayed HTTP save responses cannot replace a newer frame received through the room.
+- Undo and redo (`src/lib/history.ts`) run one press at a time, in the order of the presses. The repeats of a
+  held key never wait. A press that waits goes away when something new is done, when the step before it fails,
+  when the canvas is left and when the person may no longer edit. A step that writes HTML or a size back is
+  recorded only when the page took the reply (`refreshFrame` says so); one that holds a page, a place or a
+  creation always is. A frame that undo or redo deletes is copied just before, so it comes back as it left.
+  Tests: `undoInTurn.test.ts`, `undoOlderAnswer.test.tsx`.
 - Saves are serialized, tracked by undo/redo, and scoped to the originating canvas/page. Each
   completed gesture has its own undo entry. The Layers panel shows the drawing's `data-name`.
   Completed saves survive navigation; unfinished drafts are cancelled. Drawing shortcuts leave
