@@ -102,48 +102,75 @@ describe.skipIf(!findBrowserPath())('the line of a tool', { timeout: 30_000 }, (
     await page.waitForSelector(LINE, { hidden: true })
   })
 
-  it.each([
-    ['en', 'Finish', 'Cancel'],
-    ['pt-BR', 'Concluir', 'Cancelar'],
-  ])('keeps the name, the key, Finish and Cancel whole in the smallest room, in %s', async (locale, finish, cancel) => {
-    for (const storage of [{}, FLOATING]) {
-      await head.open({ width: 901, storage: { 'doop-locale': locale, ...storage } })
-      await makeRoom()
-      await head.set({ selectedId: 'one', selectedIds: ['one'] })
-      await twoPoints()
-      await entered(page, LINE)
-      const line = await boxOf(page, LINE)
-      const left = (await boxOf(page, '[data-layers-panel]')).right
-      const right = await page.$$eval('[data-slot="panel"]', (all) =>
-        Math.max(...all.map((el) => el.getBoundingClientRect().left)),
-      )
-      expect(line.left).toBeGreaterThanOrEqual(left)
-      expect(line.right).toBeLessThanOrEqual(right)
-      const how = await words(page, HOW)
-      const seen = await page.$eval(HOW, (el) => ({
+  /** The room of the sentence, and what its first letter and the "…" need in this font. */
+  const sentence = () =>
+    page.$eval(HOW, (el) => {
+      const probe = el.cloneNode() as HTMLElement
+      probe.textContent = `${el.textContent![0]}…`
+      probe.style.cssText = 'position: absolute; min-width: max-content'
+      el.parentElement!.append(probe)
+      const need = probe.getBoundingClientRect().width
+      probe.remove()
+      return {
         cut: el.scrollWidth > el.clientWidth,
-        ellipsis: getComputedStyle(el).textOverflow,
-        room: el.clientWidth,
-      }))
-      expect(seen).toMatchObject({ cut: true, ellipsis: 'ellipsis' })
-      /* a letter and the "…", or nothing at all where even that has no room (Portuguese,
-         between two floating columns) */
-      expect(seen.room >= 20 || (seen.room === 0 && locale === 'pt-BR'), `${seen.room}px`).toBe(true)
-      const buttons = await page.$$eval(`${LINE} button`, (all) => all.map((el) => el.textContent))
-      expect(buttons).toEqual([finish, cancel])
-      /* the sentence is the one text of ours that may end in "…": it is named here
-         like a typed name, and whatever else is cut on this page is reported */
-      const cut = await cutWords(page, [how, 'Website', 'Home', 'One', 'Two', 'Tester'])
-      expect(cut.filter((one) => one.includes(finish) || one.includes(cancel) || one.includes('tool'))).toEqual([])
-      const inside = await page.$eval(LINE, (el) => {
-        const box = el.getBoundingClientRect()
-        return [...el.querySelectorAll('[data-tool-name], [data-slot="tag"], button')].every((one) => {
-          const { left, right } = one.getBoundingClientRect()
-          return left >= box.left && right <= box.right && one.scrollWidth <= one.clientWidth + 1
-        })
-      })
-      expect(inside).toBe(true)
-    }
+        ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+        spare: el.getBoundingClientRect().width - need,
+      }
+    })
+
+  describe.each([
+    ['docked', {}],
+    ['floating', FLOATING],
+  ])('in the smallest room, between two %s columns', (_, storage) => {
+    it.each([
+      ['en', false, 'Finish', 'Cancel'],
+      ['en', true, 'Finish', 'Cancel'],
+      ['pt-BR', false, 'Concluir', 'Cancelar'],
+      ['pt-BR', true, 'Concluir', 'Cancelar'],
+    ])(
+      'cuts the sentence alone, after a letter at least, in %s, rulers: %s',
+      async (locale, rulers, finish, cancel) => {
+        await head.open({ width: 901, storage: { 'doop-locale': locale, ...storage } })
+        await makeRoom()
+        await head.set({ rulers, selectedId: 'one', selectedIds: ['one'] })
+        await page.keyboard.press('p')
+        for (const drawn of [false, true]) {
+          if (drawn) {
+            await page.mouse.click(400, 130)
+            await page.mouse.click(500, 150)
+            await nextFrames(page)
+          }
+          await entered(page, LINE)
+          const [line, bar] = [await boxOf(page, LINE), await boxOf(page, BAR)]
+          const left = (await boxOf(page, '[data-layers-panel]')).right
+          const right = await page.$$eval('[data-slot="panel"]', (all) =>
+            Math.max(...all.map((el) => el.getBoundingClientRect().left)),
+          )
+          expect(line.left - left).toBeGreaterThanOrEqual(8)
+          expect(right - line.right).toBeGreaterThanOrEqual(8)
+          expect([line.bottom - line.top, bar.top - line.bottom]).toEqual([32, 12])
+          expect(Math.abs(line.left + line.right - bar.left - bar.right)).toBeLessThan(2)
+          const seen = await sentence()
+          expect(seen).toMatchObject({ cut: true, ellipsis: true })
+          /* a few pixels over: a word is not as wide on every system */
+          expect(seen.spare, drawn ? 'a path begun' : 'no path').toBeGreaterThanOrEqual(4)
+          const buttons = await page.$$eval(`${LINE} button`, (all) => all.map((el) => el.textContent))
+          expect(buttons).toEqual(drawn ? [finish, cancel] : [])
+          /* the sentence is the one text of ours that may end in "…": it is named here
+           like a typed name, and whatever else is cut on this page is reported */
+          const cut = await cutWords(page, [await words(page, HOW), 'Website', 'Home', 'One', 'Two', 'Tester'])
+          expect(cut.filter((one) => one.includes(finish) || one.includes(cancel) || one.includes('tool'))).toEqual([])
+          const inside = await page.$eval(LINE, (el) => {
+            const box = el.getBoundingClientRect()
+            return [...el.querySelectorAll('[data-tool-name], [data-slot="tag"], button')].every((one) => {
+              const { left, right } = one.getBoundingClientRect()
+              return left >= box.left && right <= box.right && one.scrollWidth <= one.clientWidth + 1
+            })
+          })
+          expect(inside).toBe(true)
+        }
+      },
+    )
   })
 
   it('has every sentence whole at 1440px, in both languages', async () => {

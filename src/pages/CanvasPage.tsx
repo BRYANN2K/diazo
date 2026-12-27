@@ -814,6 +814,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--notices-right': `${shell.sides.right + (docked ? EDGE : 0)}px`,
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
+        '--line-room': `${shell.line.room}px`,
         '--under-ask': `${chromeBottom + (isDrawingTool(tool) ? TOOL_LINE : 0)}px`,
       }
   /* the line of the tool in use, which the Stage draws in the stack above the bar */
@@ -1090,7 +1091,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             {!isMobile && (
               <>
                 {!askShown && <ReviewDraftChip />}
-                <div ref={setToolSlot} className="contents" />
+                <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
                 {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
               </>
