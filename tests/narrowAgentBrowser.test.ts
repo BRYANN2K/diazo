@@ -28,6 +28,7 @@ import {
 import { nextFrames, pagePerTest } from './browser'
 import { prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { cutWords } from './cutWords'
+import { installEar } from './fakeEar'
 
 /* Everything the tab Agent may hold, and the three lists that take its place, in the real column, at the two widths it has: 320px,
    and the 268px of a small window with Floating and the rulers. Each state is opened once
@@ -193,6 +194,14 @@ const EDITING: Record<string, State> = {
     },
   },
   'frames to keep or to revert': answered('review', PENDING),
+  'the microphone while it listens': {
+    async open(page) {
+      await set(page, { askView: 'ask', chat: [], runs: [] })
+      await press(page, '[data-ask-mic]')
+      await shown(page, '[data-ask-mic][aria-pressed="true"]')
+    },
+    close: (page) => press(page, '[data-ask-mic]'),
+  },
   'the field with what it points at': {
     async open(page) {
       await page.evaluate(() => window.canvasPageHarness.get().select('f1'))
@@ -365,6 +374,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
       }
       for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
     }, locale)
+    await installEar(page)
     await prepareCanvasPage(page, undefined, (path) =>
       nothingRan && path.endsWith('/usage') ? NO_RUN : answerOf(path),
     )

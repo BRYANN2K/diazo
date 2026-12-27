@@ -18,10 +18,8 @@ export function withEditorBar(stage: ReactElement): ReactElement {
       createElement(EditorBar, {
         canvasId: 'c',
         guest: false,
-        composerOpen: false,
         onAsk: noop,
-        onDictate: noop,
-        menu: { onOpenView: noop, onCopy: noop },
+        menu: { onOpenView: noop, onCopyId: noop, onCopyLink: noop },
       }),
     ),
   )

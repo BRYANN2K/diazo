@@ -27,7 +27,7 @@ describeWords('the words of the interface', {
       const assets = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(2)')
       if (assets) {
         await assets.click()
-        await page.waitForSelector('[data-layers-panel] [role="tablist"] ~ [role="tabpanel"] [role="tablist"]')
+        await page.waitForSelector('[data-layers-panel] [role="tabpanel"] [role="tablist"]')
         return page
       }
       await page.keyboard.press('l')

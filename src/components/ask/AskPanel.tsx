@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from '../../lib/askField'
+import { askViewShown } from '../../lib/askOpen'
 import { askThreads, threadToOpen, waitingAsk } from '../../lib/askThreads'
 import { authClient } from '../../lib/auth'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
@@ -32,19 +33,6 @@ interface AskPanelProps {
   onConnect?: () => void
 }
 
-/** What people who cannot edit may read in a phone's sheet; anything else is the comments. */
-const READ: readonly AskView[] = ['ask', 'runs', 'comments']
-
-/** In the column the comments, Memory and Usage are lists of their own (RightListPanel):
- *  one that a phone's sheet left open is the conversation here. */
-function useAskView(inSheet: boolean): AskView {
-  return useStore((s) => {
-    const edits = canEditOpenCanvas(s)
-    if (inSheet) return edits || READ.includes(s.askView) ? s.askView : 'comments'
-    return s.askView === 'runs' || (s.askView === 'activity' && edits) ? s.askView : 'ask'
-  })
-}
-
 /**
  * Ask (mockup 06): one conversation with the agent and the one field under
  * it. The runs and the activity are views of the same panel, opened from the
@@ -53,7 +41,7 @@ function useAskView(inSheet: boolean): AskView {
  * right, or that sheet.
  */
 export function AskPanel({ host, ...panel }: AskPanelProps & { host: AskHost }) {
-  const view = useAskView(host.in === 'sheet')
+  const view = useStore((s) => askViewShown(s, host.in === 'sheet'))
   return (
     <AskHostContext value={host}>
       {view === 'ask' ? (

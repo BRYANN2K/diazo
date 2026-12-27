@@ -45,6 +45,7 @@ export function RightColumn({
   /** opens Connect AI, from the settings of the page */
   onConnect: () => void
 }) {
+  const t = useT()
   const view = useRightView()
   const canEdit = useStore(canEditOpenCanvas)
   /* what a list has taken the place of, if the column was open: its cross gives it back
@@ -61,9 +62,16 @@ export function RightColumn({
       {tab && <RightTabs tab={tab} inView={!list} agent={agent} onConnect={onConnect} />}
       {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} />}
       {!canEdit && !list && (
-        <div data-right-panel="" className="flex min-h-0 flex-1 flex-col" onKeyDown={keepAskKeys}>
+        /* it takes the focus itself when a key opens it */
+        <section
+          data-right-panel=""
+          aria-label={t('ask.log')}
+          tabIndex={-1}
+          className="flex min-h-0 flex-1 flex-col outline-none"
+          onKeyDown={keepAskKeys}
+        >
           {agent}
-        </div>
+        </section>
       )}
     </Panel>
   )

@@ -64,7 +64,14 @@ export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: bo
   return e.key === 'Escape' && !e.nativeEvent.isComposing
 }
 
-/** Esc in a menu or a dialog that the tab Agent opened: it closes that alone, and the
+/** The bare keys pressed in an open menu are the menu's: they walk its rows or find one
+ *  by its first letters. The canvas listens on window, and there they are tools, or go
+ *  to another frame. Esc and the chords go on. */
+export function keepMenuKeys(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'stopPropagation'>) {
+  if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation()
+}
+
+/** Esc in a menu of the head at the left, or in what the tab Agent opened: it closes that alone, and the
  *  canvas, which listens on the window, lets go of nothing. Radix hears the key first, and
  *  what it closes is gone before React could stop it. The sheets of a phone stay as they are. */
 export function keepEscape(e: KeyboardEvent): void {

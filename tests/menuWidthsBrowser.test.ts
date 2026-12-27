@@ -27,6 +27,7 @@ const MENUS = [
     grows: ['Linux x86_64'],
     submenus: 300,
   },
+  { name: '"…" of the left column', trigger: '[data-column-menu]', width: 260, grows: [] },
   { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: [], submenus: 260 },
   {
     name: 'zoom',
@@ -60,7 +61,9 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
     )
     await openCanvasPage(page, [FRAME])
     /* a toggle that is on also gives its check some of the room */
-    await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: true, rulers: true, outlines: true }))
+    await page.evaluate(() =>
+      window.canvasPageHarness.set({ connected: true, columnOpen: true, rulers: true, outlines: true }),
+    )
     return page
   }
 
@@ -98,6 +101,11 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
       )
     }
 
+    /* the narrowest window of a computer: the left column is 264px wide */
+    await page.setViewport({ width: 901, height: 1000 })
+    await page.waitForFunction(
+      () => document.querySelector('[data-layers-panel]')?.getBoundingClientRect().width === 264,
+    )
     for (const { name, trigger, width, grows, submenus } of MENUS) {
       await page.locator(trigger).click()
       const tall = await read(name, MENU, width, grows.includes(platform) ? GROWS_TO : width)
