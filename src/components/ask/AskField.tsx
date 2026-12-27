@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { MAX_CHAT_TEXT_CHARS } from '../../../shared/chat'
 import { canvasPages, pageFrames } from '../../../shared/pages'
 import type { Run } from '../../../shared/runs'
@@ -27,19 +27,22 @@ import { LayerKindIcon } from '../LayerKindIcon'
 import { ModelPicker } from '../ModelPicker'
 import { meterText, type Allowance } from '../TeamAllowance'
 import { Button } from '../ui/button'
-import { AttachmentIcon, DuelIcon, FrameIcon, PageIcon, PlugIcon, PlusIcon } from '../ui/icons'
+import { AttachmentIcon, DuelIcon, FrameIcon, MicIcon, PageIcon, PlugIcon, PlusIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Textarea, composerTextClass } from '../ui/textarea'
 import { Tooltip } from '../ui/tooltip'
-import { AskChip } from './AskParts'
+import { useAskDictation } from './AskDictation'
+import { AskChip, AskHostContext } from './AskParts'
 import { useAskMenu, type AskMenuEntry } from './useAskMenu'
 
 /** The field grows with the draft up to this many lines, then scrolls. */
 const MAX_LINES = 8
 /** A request for the keyboard older than this is not for a field that mounts now. */
 const FOCUS_REQUEST_TTL_MS = 2000
+/** the microphone while it listens, here and in the bar; still for who asked for less motion */
+export const MIC_PULSE = 'animate-[status-pulse_1.6s_ease-in-out_infinite]'
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml'
 
 /**
@@ -73,6 +76,9 @@ export function AskField({
   const { threadId, attachError } = useAskField()
   const model = useResolvedPick()
   const selection = useFieldSelection()
+  const dictation = useAskDictation()
+  /* a phone has Talk, in its bar */
+  const hasMic = useContext(AskHostContext).in === 'column' && canEdit && dictation.supported
   const [duel, setDuel] = useState(false)
   const boxRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -126,6 +132,8 @@ export function AskField({
     const clean = text.trim()
     if (busy) return
     if (!clean) return inputRef.current?.focus()
+    /* a word that comes late is not for the empty field, nor for the next request */
+    dictation.cut()
     void sendAsk({ canvasId, text: clean, selection, answers: !!waiting, allowance })
   }
 
@@ -145,9 +153,11 @@ export function AskField({
 
   const placeholder = !canEdit
     ? t('ask.placeholderRoom')
-    : waiting
-      ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer')
-      : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew')
+    : hasMic && dictation.listening
+      ? t('editor.talkListening')
+      : waiting
+        ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer')
+        : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew')
   const error = attachError ?? (send?.status === 'error' ? send.message : null)
   const meter = canEdit ? meterText(allowance, t, model?.pick.provider, model?.runner.name) : null
 
@@ -233,17 +243,36 @@ export function AskField({
           <FieldChips selection={selection} busy={busy} />
           <span className="ml-auto flex min-w-0 flex-none items-center in-data-right-column:flex-1 in-data-right-column:flex-wrap in-data-right-column:justify-end in-data-right-column:gap-y-1">
             {canEdit && <ModelPicker disabled={busy} over={boxRef} onCompare={() => setDuel(true)} />}
-            <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
-              <Button
-                variant="action"
-                type="submit"
-                data-composer-send=""
-                disabled={busy}
-                className={cn('ml-1.5 px-3.5', busy && 'disabled:text-ink-2')}
-              >
-                {t(busy ? 'ask.sending' : 'ask.send')}
-              </Button>
-            </Tooltip>
+            {/* short of room, the two go on the second line together */}
+            <span className="flex flex-none items-center">
+              {hasMic && (
+                <IconButton
+                  data-ask-mic=""
+                  aria-label={t('ask.dictate')}
+                  title={t(dictation.listening ? 'editor.talkStop' : 'ask.dictate')}
+                  on={dictation.listening}
+                  aria-pressed={dictation.listening}
+                  onClick={(e) => {
+                    dictation.toggle()
+                    /* pressed with a pointer, one goes on in the field; a key stays on its button */
+                    if (e.detail > 0) inputRef.current?.focus()
+                  }}
+                >
+                  <MicIcon className={cn('size-4', dictation.listening && MIC_PULSE)} />
+                </IconButton>
+              )}
+              <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
+                <Button
+                  variant="action"
+                  type="submit"
+                  data-composer-send=""
+                  disabled={busy}
+                  className={cn('ml-1.5 px-3.5', busy && 'disabled:text-ink-2')}
+                >
+                  {t(busy ? 'ask.sending' : 'ask.send')}
+                </Button>
+              </Tooltip>
+            </span>
           </span>
         </div>
       </form>
@@ -253,6 +282,7 @@ export function AskField({
           brief={text}
           onClose={() => setDuel(false)}
           onStarted={() => {
+            dictation.cut()
             setDraft(canvasId, '')
             showRuns(canvasId)
           }}

@@ -11,6 +11,7 @@ import { currentPageCanvas } from '../pages'
 import { readingOrder } from '../../../shared/frameOrder'
 import { openBeside } from '../askBeside'
 import { redo, undo } from '../history'
+import { togglePrototypeMode } from '../modes'
 import { runViewCommand } from '../viewMenu'
 import { downloadFramesPdf } from '../frameExport'
 import { duplicateFrames, hasFrameClip, pasteFramesOver, replaceFramesWithClip } from '../frameClipboard'
@@ -91,6 +92,9 @@ export interface ActionHost {
   present(): void
   toggleHideUi(): void
   toggleAgents(): void
+  /** the timeline of Motion is a state of the page */
+  motionOpen: boolean
+  toggleMotion(): void
 }
 
 let host: ActionHost | null = null
@@ -133,6 +137,11 @@ export interface CanvasAction {
   keys?: readonly Chord[]
   /** changes the canvas: only an editor may run it */
   edit?: boolean
+  /** false where the command is not for this person or this window: it has no row at
+   *  all. One that only cannot run now has its row, grey (`enabled`) */
+  there?: () => boolean
+  /** why it cannot run now, for its row to say */
+  reason?: PlainMessageKey
   /** the chords are shown, but another handler owns them (⌫ and Esc, which
    *  the canvas page claims with rules of their own) */
   hintOnly?: boolean
@@ -292,6 +301,7 @@ export const ACTIONS: readonly CanvasAction[] = [
     menu: 'file',
     section: 2,
     enabled: () => store().selectedIds.length === 1,
+    reason: 'editor.versionHistoryReason',
     run: () => h()?.openVersionHistory(),
   },
   {
@@ -609,6 +619,26 @@ export const ACTIONS: readonly CanvasAction[] = [
     section: 3,
     keys: [{ key: 'End' }],
     run: () => stepFrame(1, false),
+  },
+  /* a phone finds them in the "…" of its bar */
+  {
+    id: 'prototype-mode',
+    label: 'canvas.prototypeMode',
+    menu: 'view',
+    section: 4,
+    there: () => !phoneLayout(),
+    checked: () => store().prototypeMode,
+    run: togglePrototypeMode,
+  },
+  {
+    id: 'motion',
+    label: 'motion.open',
+    menu: 'view',
+    section: 4,
+    edit: true,
+    there: () => !h()?.guest && canEdit() && !phoneLayout(),
+    checked: () => !!h()?.motionOpen,
+    run: () => h()?.toggleMotion(),
   },
   {
     id: 'present',
@@ -1111,6 +1141,13 @@ export const ACTIONS: readonly CanvasAction[] = [
     run: () => h()?.contactSupport(),
   },
 ]
+
+/** Whether the action has a row. With no canvas open nobody knows yet for whom, and
+ *  the desktop's menu bar, the only one left, shows them all, grey. */
+export const isThere = (action: CanvasAction): boolean => !host || !action.there || action.there()
+
+/** The rows of one menu, for whatever lists the commands. */
+export const rowsOf = (menu: MenuId): CanvasAction[] => ACTIONS.filter((a) => a.menu === menu && isThere(a))
 
 /** Whether the action can run now: the canvas is open and editable when it
  *  needs to be, and its own test passes. */

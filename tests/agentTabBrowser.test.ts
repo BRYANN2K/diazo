@@ -8,6 +8,7 @@ import { findBrowserPath } from '../server/screenshot'
 import { aPlan, aRun, asked, told } from './askRows'
 import { entered, fixtureUrl, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { fallSilent, hear, installEar, listens, sessions } from './fakeEar'
 
 /* The two tabs of the right column (DIA-94): the settings, and the conversation
    with the agent. Each way to it, what the keys do there, and what waits behind
@@ -755,35 +756,12 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   })
 
   describe('Talk', () => {
-    beforeEach(async () => {
-      await page.evaluateOnNewDocument(() => {
-        class Ear {
-          onresult: ((e: unknown) => void) | null = null
-          onend: (() => void) | null = null
-          onerror = null
-          start() {
-            Object.assign(window, { ear: this, last: this })
-          }
-          stop() {
-            Object.assign(window, { ear: null })
-            this.onend?.()
-          }
-          abort() {
-            Object.assign(window, { ear: null })
-          }
-        }
-        Object.assign(window, { SpeechRecognition: Ear, webkitSpeechRecognition: Ear })
-      })
-    })
-    const listens = () => page.evaluate(() => !!(window as unknown as { ear: unknown }).ear)
-    /** What the browser heard, also words that come late, once it was told to stop. */
-    const hear = async (words: string) => {
-      await page.evaluate((transcript) => {
-        const { last } = window as unknown as { last: { onresult: (e: unknown) => void } }
-        last.onresult({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] })
-      }, words)
-      await nextFrames(page)
-    }
+    beforeEach(() => installEar(page))
+    const MIC = '[data-ask-mic]'
+    const value = () => page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)
+    const pressed = () =>
+      page.$$eval(`[data-talk], ${MIC}`, (all) => all.map((el) => el.getAttribute('aria-pressed') === 'true'))
+    const told = () => page.$eval('[data-dictation-status]', (el) => el.textContent)
     const draft = () => page.evaluate(() => window.canvasPageHarness.get().composerDrafts.c ?? '')
     const LEAVE: [string, () => Promise<unknown>][] = [
       ['the other tab', () => choose('settings')],
@@ -798,31 +776,144 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await page.locator('[data-talk]').click()
       expect(await tabs(page)).toEqual(AGENT)
       await nextFrames(page)
-      expect(await listens()).toBe(true)
-      await hear('make it')
-      expect(await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('make it')
+      expect(await listens(page)).toBe(true)
+      await hear(page, 'make it')
+      expect(await value()).toBe('make it')
     })
 
     it.each(LEAVE)('stops with %s, before a word and after, and what was heard stays', async (_, leave) => {
       await open()
       await page.locator('[data-talk]').click()
       await nextFrames(page)
-      expect(await listens()).toBe(true)
+      expect(await listens(page)).toBe(true)
       await leave()
-      expect(await listens()).toBe(false)
+      expect(await listens(page)).toBe(false)
       const away = await tabs(page)
       /* words that come late are kept, and bring nothing back */
-      await hear('late words')
+      await hear(page, 'late words')
       expect(await tabs(page)).toEqual(away)
       expect(await draft()).toBe('late words')
 
       await set({ uiHidden: false })
       await page.locator('[data-talk]').click()
-      await hear('and more')
-      expect(await listens()).toBe(true)
+      await hear(page, 'and more')
+      expect(await listens(page)).toBe(true)
       await leave()
-      expect(await listens()).toBe(false)
+      expect(await listens(page)).toBe(false)
       expect(await draft()).toBe('late words and more')
+    })
+
+    it('and the microphone of the field are one: they light, write and stop together', async () => {
+      await open()
+      await choose('agent')
+      const [model, mic, send] = await page.$$eval(`${COLUMN} [data-ask-field] button`, (all) => {
+        const at = all.findIndex((el) => el.matches('[data-ask-mic]'))
+        return all.slice(at - 1, at + 2).map((el) => {
+          const { left, right, width, height } = el.getBoundingClientRect()
+          return { left, right, width, height, menu: el.getAttribute('aria-haspopup'), words: el.textContent }
+        })
+      })
+      expect(model!.menu).not.toBeNull()
+      expect(mic).toMatchObject({ width: 28, height: 28 })
+      expect(mic!.left).toBeGreaterThanOrEqual(model!.right)
+      expect(send!.left).toBeGreaterThanOrEqual(mic!.right)
+      expect(send!.words).toBe('Send')
+
+      await page.locator(FIELD).click()
+      await page.keyboard.type('Please')
+      expect(await told()).toBe('')
+      await page.locator(MIC).click()
+      await nextFrames(page)
+      expect([await listens(page), await sessions(page)]).toEqual([true, 1])
+      expect(await pressed()).toEqual([true, true])
+      expect(await told()).toBe('Listening')
+      expect(await onField(page)).toBe(true)
+
+      /* what one types meanwhile stays where it is, once, and so does the caret */
+      await hear(page, 'make it')
+      expect(await value()).toBe('Please make it')
+      await page.keyboard.type(' now')
+      await hear(page, 'make it blue')
+      expect(await value()).toBe('Please make it blue now')
+      await page.keyboard.type('!')
+      expect(await value()).toBe('Please make it blue now!')
+      await press(page, 'Home')
+      await page.keyboard.type('Rui: ')
+      await hear(page, 'make it blue again')
+      expect(await value()).toBe('Rui: Please make it blue again now!')
+      await page.keyboard.type('p')
+      expect(await value()).toBe('Rui: pPlease make it blue again now!')
+
+      await page.locator('[data-talk]').click()
+      await nextFrames(page)
+      expect([await listens(page), ...(await pressed())]).toEqual([false, false, false])
+      expect(await told()).toBe('Dictation is off')
+
+      /* a silence puts both back too */
+      await page.locator('[data-talk]').click()
+      await nextFrames(page)
+      expect(await pressed()).toEqual([true, true])
+      await fallSilent(page)
+      expect(await pressed()).toEqual([false, false])
+    })
+
+    it('sends what was said, and no late word lands in the empty field or in the next request', async () => {
+      await open()
+      await choose('agent')
+      await page.locator(MIC).click()
+      await hear(page, 'make it blue')
+      await press(page, 'Enter')
+      await expect.poll(value).toBe('')
+      expect(await listens(page)).toBe(false)
+      await hear(page, 'make it blue and wide')
+      expect(await value()).toBe('')
+      await page.keyboard.type('next')
+      await hear(page, 'make it blue and wide')
+      expect(await value()).toBe('next')
+      await page.locator(MIC).click()
+      await hear(page, 'one')
+      expect(await value()).toBe('next one')
+    })
+
+    it('stops the microphone with whatever takes the place of the field, and keeps the words', async () => {
+      await open()
+      await choose('agent')
+      const back = async () => {
+        await page.locator(`${COLUMN} [data-ask-back]`).click()
+        await page.waitForSelector(FIELD)
+      }
+      const [first, second] = [aRun('done', { id: 'r1', canvasId: 'c' }), aRun('done', { id: 'r2', canvasId: 'c' })]
+      await set({ runs: [first, second] })
+      const PLACES: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+        ['Runs', () => page.locator(`${COLUMN} [data-ask-runs]`).click(), back],
+        ['the activity', () => fromMore('Agent activity'), back],
+        ['Usage', () => fromMore('Usage'), () => page.locator(`${COLUMN} [data-column-close]`).click()],
+        ['a role that reads', () => becomes('view'), () => becomes('edit')],
+        [
+          'a window of 900px',
+          () => page.setViewport({ width: 900, height: 900 }),
+          () => page.setViewport({ width: 1440, height: 900 }),
+        ],
+      ]
+      let words = ''
+      for (const [place, leave, comeBack] of PLACES) {
+        await page.locator(MIC).click()
+        await nextFrames(page)
+        expect(await listens(page), place).toBe(true)
+        await hear(page, 'more')
+        words = words ? `${words} more` : 'more'
+        await leave()
+        await nextFrames(page)
+        expect(await listens(page), place).toBe(false)
+        expect(await draft(), place).toBe(words)
+        await comeBack()
+        await page.waitForSelector(MIC)
+      }
+      /* who only comments has a field with no microphone */
+      await becomes('comment')
+      await set({ readerColumnOpen: true, readerShows: 'agent' })
+      expect(await seen(page, FIELD)).toBe(true)
+      expect(await page.$(MIC)).toBeNull()
     })
   })
 

@@ -85,6 +85,7 @@ export const ask: Catalog['ask'] = {
   sendHint: 'Enviar (Enter)',
   sendFailed: 'Não foi possível enviar. Tente de novo.',
   attach: 'Anexar imagens',
+  dictate: 'Ditar',
   drop: 'Solte as imagens para anexá-las',
   imageTooBig: '“{name}” passa de 5 MB',
   imagesTooMany: { one: 'Até {count} imagem por vez', other: 'Até {count} imagens por vez' },

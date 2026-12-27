@@ -62,6 +62,13 @@ export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: bo
   return e.key === 'Escape' && !e.nativeEvent.isComposing
 }
 
+/** The bare keys pressed in an open menu are the menu's: they walk its rows or find one
+ *  by its first letters. The canvas listens on window, and there they are tools, or go
+ *  to another frame. Esc and the chords go on. */
+export function keepMenuKeys(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'stopPropagation'>) {
+  if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation()
+}
+
 /** An Enter that only confirms an IME composition (Chinese, Japanese,
  *  Korean input) — the text is not committed yet, so an Enter-to-send field
  *  must let it through instead of posting. Safari ends the composition

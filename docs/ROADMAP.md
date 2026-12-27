@@ -11,26 +11,27 @@ The states: **now**, someone is on it; **next**, it comes after that; **later**,
 
 Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the layers and the assets stand at the left, the settings and the comments at the right, and the bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
 
-| Issue     | Outcome                                                             | State |
-| --------- | ------------------------------------------------------------------- | ----- |
-| [DIA-84]  | The rules of the new interface are in the repository.               | done  |
-| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | done  |
-| [DIA-86]  | The app has its new colours, light first.                           | done  |
-| [DIA-87]  | Two new faces, and four sizes of text.                              | done  |
-| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | done  |
-| [DIA-89]  | What is picked has a thin line and four squares.                    | done  |
-| [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | done  |
-| [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | done  |
-| [DIA-92]  | The name of the canvas and its layers share one column at the left. | now   |
-| [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | now   |
-| [DIA-94]  | The agent is a tab of the right column, beside the settings.        | now   |
-| [DIA-95]  | One line asks right beside what is picked, and never hides it.      | now   |
-| [DIA-96]  | Everything in Agent fits its narrow column.                         | now   |
-| [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.     | now   |
-| [DIA-98]  | One column at the right is for what is picked and for the page.     | now   |
-| [DIA-99]  | The comments, Memory and Usage open in the right column.            | now   |
-| [DIA-100] | The bar at the bottom holds the tools and nothing else.             | next  |
-| [DIA-101] | A line above the bar says how a tool works.                         | next  |
+| Issue     | Outcome                                                               | State |
+| --------- | --------------------------------------------------------------------- | ----- |
+| [DIA-84]  | The rules of the new interface are in the repository.                 | done  |
+| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.      | done  |
+| [DIA-86]  | The app has its new colours, light first.                             | done  |
+| [DIA-87]  | Two new faces, and four sizes of text.                                | done  |
+| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.             | done  |
+| [DIA-89]  | What is picked has a thin line and four squares.                      | done  |
+| [DIA-90]  | You are yellow, an agent is cyan, another person is pink.             | done  |
+| [DIA-91]  | A frame's status is a shape, not a colour to learn.                   | done  |
+| [DIA-92]  | The name of the canvas and its layers share one column at the left.   | now   |
+| [DIA-93]  | The pages and the layers are in one tab, the assets in another.       | now   |
+| [DIA-94]  | The agent is a tab of the right column, beside the settings.          | now   |
+| [DIA-95]  | One line asks right beside what is picked, and never hides it.        | now   |
+| [DIA-96]  | Everything in Agent fits its narrow column.                           | now   |
+| [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.       | now   |
+| [DIA-98]  | One column at the right is for what is picked and for the page.       | now   |
+| [DIA-99]  | The comments, Memory and Usage open in the right column.              | now   |
+| [DIA-128] | Each row of the bar's "…" has a second place, before the bar changes. | now   |
+| [DIA-100] | The bar at the bottom holds the tools and nothing else.               | next  |
+| [DIA-101] | A line above the bar says how a tool works.                           | next  |
 
 The first eight are the look, the others the shell of the editor. Each half is tried on `staging` before the next one starts.
 
@@ -151,3 +152,4 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-99]: https://linear.app/bryann2k/issue/DIA-99
 [DIA-100]: https://linear.app/bryann2k/issue/DIA-100
 [DIA-101]: https://linear.app/bryann2k/issue/DIA-101
+[DIA-128]: https://linear.app/bryann2k/issue/DIA-128

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
@@ -28,6 +28,7 @@ export function LeftColumn({
   place,
   docked,
   hidden,
+  menu,
   onAddFrame,
   onResize,
   ...head
@@ -36,6 +37,8 @@ export function LeftColumn({
   docked: boolean
   /** ⌘. has hidden the chrome: display:none, so what the column holds is kept */
   hidden: boolean
+  /** its "…", at the end of the row of the tabs */
+  menu: ReactNode
   onAddFrame: () => void
   onResize: (width: number) => void
 }) {
@@ -48,6 +51,7 @@ export function LeftColumn({
       {open && (
         <LayersPanel
           guest={head.guest}
+          tabsEnd={menu}
           onAddFrame={onAddFrame}
           surface={docked ? 'docked' : 'floating'}
           style={{ left, top, bottom, paddingTop: HEAD_H }}

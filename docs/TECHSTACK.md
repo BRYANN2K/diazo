@@ -707,7 +707,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   no choice (`src/lib/panelWidths.ts`). The right column is open unless this browser folded it (`doop:right-column`,
   `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows: a tab, or
   the comments, Memory or Usage in the place of the tabs (`rightList`, never stored; `src/lib/askOpen.ts` opens and
-  closes them). Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
+  closes them). Its "…" is `ColumnMenu.tsx`, whose folder row is what was known when the menu opened. Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
   Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
   `rightColumnBrowser.test.ts`, `rightListsBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
@@ -751,13 +751,21 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   copy the selection, then remove it the way ⌫ does (one undo step, locked frames and layers stay),
   editors only and only once the copy landed. Tests: `cutSelection.test.ts`, the cut cases in
   `elementContextMenuBrowser.test.ts`.
+- Dictation (`src/components/ask/AskDictation.tsx`, over `src/hooks/useDictation.ts`): one session for the canvas,
+  whichever button started it (Talk in the bar, or the microphone of Ask's field). `hear()` (`src/lib/heardWords.ts`)
+  says where the words go in a draft that somebody may be typing in. It stops once `useAskFieldInView()` is false, and
+  `cut()` drops what comes late after a send. Tests: `heardWords.test.ts`, `useDictation.test.tsx`, `askField.test.tsx`,
+  the Talk cases in `agentTabBrowser.test.ts` (`fakeEar.ts` stands in for the browser's recogniser).
 - Canvas commands (`src/lib/actions/`): every editor command is one entry in `registry.ts` (id,
   label key in the `actions` catalog, menu and section, chords, `edit`, `enabled`, `checked`,
   `run`), and the keyboard (`dispatchActionKey`, called first by `CanvasPage`'s keydown), the ⌘K
   palette (`CommandPalette.tsx`, cmdk through `ui/command.tsx`; text that names no command goes to
   Ask's field), the main menu off the bar's Doop mark (`MainMenu.tsx`: Go to files, then File,
   Edit, View, Object, Text, Arrange, Help) and the ⌃⇧? sheet (`ShortcutsSheet.tsx`) all read it.
-  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. Chords (`chords.ts`)
+  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. A command that is not for this person or
+  this window says so with `there`: `rowsOf(menu)` leaves its row out of all of these, and of the desktop's menu bar,
+  which gets its menus again when a row comes or goes (`appMenu.ts`). One that cannot run now has a grey row, and
+  `reason` for it to say why. Chords (`chords.ts`)
   are `mod` (⌘ on a Mac, Ctrl elsewhere), ⌥ chords by `code`, `macOnly` / `notMac` per platform (⌘Y
   is outlines on a Mac, redo elsewhere), `global` for the two that act from fields (⌘K palette, ⌘/
   agent; a bare `/` opens the agent outside fields). A chord whose command is disabled or finds

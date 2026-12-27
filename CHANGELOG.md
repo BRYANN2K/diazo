@@ -9,6 +9,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
+  Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
+  comment or read, it has the conversation and the two copies, and with a link and no account the two copies.
+- A microphone in the field of the tab Agent writes what you say after what is there, and you can type meanwhile. It
+  is the same dictation as Talk: the two buttons light and stop together. It stops when you send, and as soon as the
+  field is out of view. A screen reader hears when it starts and when it stops.
+- Prototype mode and Motion are in the View menu and in the command palette, with a tick while they are on. The Zoom
+  tool is in the menu of the zoom, with its key, Z.
+- Version history says why it is off in the main menu too, also to somebody who uses the keyboard or a screen reader.
+- Home, End, the arrows and the letters pressed in an open menu stay in the menu. They no longer pick another frame or
+  another tool behind it.
 - The comments, Memory and Usage open in the column at the right, in the place of its two tabs, each with a name and a
   cross. The cross gives the column back as it was. So does picking something, on the canvas or in Layers. Agent always
   opens on the conversation.
