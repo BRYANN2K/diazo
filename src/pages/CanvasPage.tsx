@@ -23,6 +23,7 @@ import {
 import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
+import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
 import { AskSheet } from '../components/editor/AskSheet'
@@ -101,7 +102,7 @@ import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/mod
 import { createCenteredFrame } from '../lib/framePlacement'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
-import { ABOVE_BAR, BAR_BOTTOM, EDGE, PANEL_TOP, SETTINGS_W, editorShell } from '../lib/editorShell'
+import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, SETTINGS_W, editorShell } from '../lib/editorShell'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -118,11 +119,10 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
 const TIMELINE_GAP = 12
 /* a phone's top line, its islands and their air */
 const PHONE_TOP = 56
-/* the zoom figure, level with the bar's middle */
-const ZOOM_BOTTOM = 24
-/* docked, the settings' paper goes up to the top of the window, and their first
-   row starts under the island */
-const DOCKED_SETTINGS = { right: 0, top: 0, paddingTop: PANEL_TOP }
+/* the paper of the settings goes up behind the head at the right, and their first
+   row starts under it: docked, from the top of the window */
+const DOCKED_SETTINGS = { right: 0, top: 0, paddingTop: HEAD_H }
+const FLOATING_SETTINGS = { right: EDGE, top: EDGE, paddingTop: HEAD_H }
 
 const STARTER_HTML = `<!doctype html>
 <html>
@@ -775,10 +775,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   useEffect(() => () => syncViewMenu(NO_CANVAS), [])
   const timelineShown = motionOpen && !!activePageId && !readOnly && !isMobile
   /* what the Motion timeline takes off the bottom of the canvas area: the
-     bar, the zoom label, the toasts and the stage's fit area sit above it */
+     bar, the toasts and the stage's fit area sit above it */
   const chromeBottom = timelineShown && !uiHidden ? MOTION_TIMELINE_H + TIMELINE_GAP : 0
   /* one place says what the chrome covers and what is left of the canvas */
   const dock = useRef<HTMLDivElement>(null)
+  /* the Stage writes the zoom straight into its figure, in the head at the right */
+  const [zoomSlot, setZoomSlot] = useState<HTMLSpanElement | null>(null)
   const barWidth = useBarWidth(dock)
   const shell = editorShell({
     viewport: viewportWidth,
@@ -808,17 +810,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--notices-right': `${shell.sides.right + (docked ? EDGE : 0)}px`,
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
-        /* the zoom keeps its corner under the floating settings, and steps aside
-           for the docked ones, which go down to the window's edge. Where the bar
-           comes up to it, it goes above */
-        '--zoom-right': `${shell.canvas.right}px`,
-        '--zoom-bottom': `${chromeBottom + (shell.zoomRaised ? ABOVE_BAR : ZOOM_BOTTOM)}px`,
       }
   /* toasts and the update card are mounted outside this page's layers
-     (ToastStack, UpdateCard in main.tsx): they float above the zoom label at
-     the bottom right, clear of the Inspector */
+     (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
+     the top of the bar up */
   const floatRight = isMobile ? 8 : 24
-  const floatBottom = chromeBottom + ABOVE_BAR - 12 + (shell.zoomRaised ? ABOVE_BAR - ZOOM_BOTTOM : 0)
+  const floatBottom = chromeBottom + ABOVE_BAR - 12
   useEffect(() => {
     if (isMobile || uiHidden) return
     const root = document.documentElement.style
@@ -895,21 +892,37 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           }}
         />
       )}
-      <EditorTopBar
-        guest={guest}
-        readOnly={readOnly}
-        role={role}
-        connected={connected}
-        hidden={uiHidden}
-        me={meFace}
-        others={others}
-        playFrom={playFrom}
-        playFromFrame={!!selectedId}
-        onRenameSelf={() => setRenaming(true)}
-        onPlay={() => setPresenting(playFrom)}
-        onShare={() => setShowShare(true)}
-        style={isMobile ? undefined : layerStart}
-      />
+      {isMobile ? (
+        <EditorTopBar
+          guest={guest}
+          readOnly={readOnly}
+          role={role}
+          connected={connected}
+          hidden={uiHidden}
+          me={meFace}
+          others={others}
+          playFrom={playFrom}
+          playFromFrame={!!selectedId}
+          onRenameSelf={() => setRenaming(true)}
+          onPlay={() => setPresenting(playFrom)}
+          onShare={() => setShowShare(true)}
+        />
+      ) : (
+        <RightHead
+          guest={guest}
+          me={meFace}
+          others={others}
+          place={shell.head}
+          onColumn={propertiesShown}
+          hidden={uiHidden}
+          zoomSlot={setZoomSlot}
+          play={{ frame: playFrom, selected: !!selectedId }}
+          onRenameSelf={() => setRenaming(true)}
+          onComments={() => openAskView('comments')}
+          onPlay={() => setPresenting(playFrom)}
+          onShare={() => setShowShare(true)}
+        />
+      )}
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
@@ -920,6 +933,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           onAddFrame={addFrame}
           insets={isMobile || uiHidden ? NO_INSETS : shell.insets}
           {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
+          zoomSlot={zoomSlot}
           {...(askShown && !uiHidden ? { cover: askSheet } : {})}
         />
         {/* the canvas steps back under Ask, still live */}
@@ -936,10 +950,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           /* moving this layer past the rulers moves every panel with it */
           style={isMobile ? undefined : layerStart}
         >
-          {/* Memory's suggestions and decisions, top right under the line */}
+          {/* Memory's suggestions and decisions, top right under the head */}
           <div
             className="pointer-events-none absolute right-(--notices-right,var(--chrome-right)) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
-            style={{ top: isMobile ? PHONE_TOP + 8 : PANEL_TOP }}
+            style={{ top: isMobile ? PHONE_TOP + 8 : HEAD_H + EDGE + (docked ? 0 : EDGE) }}
           >
             {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
               <div className="glass flex items-center rounded-row">
@@ -999,7 +1013,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               selector={panelElement.selector}
               surface={panelSurface}
               className="w-[288px]"
-              style={docked ? DOCKED_SETTINGS : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }}
+              style={docked ? DOCKED_SETTINGS : { ...FLOATING_SETTINGS, bottom: chromeBottom + ABOVE_BAR }}
             />
           )}
           {!isMobile && inspectorShown && selectedFrame && !panelElement && (
@@ -1010,7 +1024,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               style={
                 docked
                   ? DOCKED_SETTINGS
-                  : { right: EDGE, top: PANEL_TOP, maxHeight: `calc(100% - ${PANEL_TOP + chromeBottom + ABOVE_BAR}px)` }
+                  : { ...FLOATING_SETTINGS, maxHeight: `calc(100% - ${EDGE + chromeBottom + ABOVE_BAR}px)` }
               }
             />
           )}
@@ -1018,7 +1032,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             <PagePanel
               surface={panelSurface}
               className="w-[288px]"
-              style={docked ? DOCKED_SETTINGS : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }}
+              style={docked ? DOCKED_SETTINGS : { ...FLOATING_SETTINGS, bottom: chromeBottom + ABOVE_BAR }}
             />
           )}
           {/* the bar, and what rises from it: the agents' run cards, a review
@@ -1026,7 +1040,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               Ask sheet */}
           <div
             data-bar-dock=""
-            data-zoom-raised={!isMobile && shell.zoomRaised ? '' : undefined}
             ref={dock}
             className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}

@@ -16,8 +16,8 @@ export function UpdateCard() {
      without taking focus from whatever the person is doing */
   return (
     /* bottom right, one toast's height above where toasts sit: on the canvas
-       --float-right / --float-bottom (CanvasPage) keep both clear of the open
-       panels and the zoom pill, elsewhere they sit in the window's corner */
+       --float-right / --float-bottom (CanvasPage) keep both above the bar,
+       elsewhere they sit in the window's corner */
     <div
       aria-live="polite"
       className="fixed right-[var(--float-right,14px)] bottom-[calc(var(--float-bottom,0px)+58px)] z-[80] flex flex-col items-end gap-2"

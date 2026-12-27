@@ -496,7 +496,7 @@ describe.skipIf(!findBrowserPath())('the left column', { timeout: 30_000 }, () =
     })
   })
 
-  it('leaves the settings the paper up to the top, and their first row clear of the island', async () => {
+  it('leaves the settings the paper up to the top, and their first row clear of the head', async () => {
     await open()
     await page.click('[data-frame-title]')
     await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length === 2)
@@ -510,11 +510,11 @@ describe.skipIf(!findBrowserPath())('the left column', { timeout: 30_000 }, () =
             .filter((el) => box(el).height > 0 && !el.matches('[role]'))
             .map((el) => box(el).top),
         ),
-        island: box(document.querySelector('[data-top-island="right"]')!).bottom,
+        head: box(document.querySelector('[data-people-head]')!).bottom,
       }
     })
-    expect(seen).toMatchObject({ top: 0, right: 1440, bottom: 900, first: 60 })
-    expect(seen.island).toBeLessThanOrEqual(seen.first)
+    expect(seen).toMatchObject({ top: 0, right: 1440, bottom: 900, first: 48 })
+    expect(seen.head).toBeLessThanOrEqual(seen.first)
   })
 
   describe('the rulers', () => {
@@ -592,7 +592,7 @@ describe.skipIf(!findBrowserPath())('the left column and the others', { timeout:
   it('moves nothing for who follows you when yours closes; when theirs does, the follow goes on, fitted again', async () => {
     const mine = await maya.open(board.canvasId)
     const theirs = await rui.open(board.canvasId)
-    await theirs.locator('[data-presence] button[title*="Maya Olsen"]').click()
+    await theirs.locator('[data-presence] button[aria-label*="Maya Olsen"]').click()
     await theirs.waitForSelector('[data-follow-frame]')
     await mine.mouse.move(800, 500)
     await mine.mouse.wheel({ deltaY: 60 })

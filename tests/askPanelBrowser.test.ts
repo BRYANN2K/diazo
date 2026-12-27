@@ -232,9 +232,10 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
         inReach: inReach.map((button) => button.textContent),
         inWindow: left >= 0 && right <= innerWidth,
         aboveBar: bottom <= document.querySelector('[data-editor-bar]')!.getBoundingClientRect().top,
-        emptyIslands: [...document.querySelectorAll('[data-top-island], [data-canvas-head]')].filter(
-          (island) => island.checkVisibility() && ![...island.children].some((child) => child.checkVisibility()),
-        ).length,
+        emptyIslands: [
+          ...document.querySelectorAll('[data-top-island], [data-canvas-head], [data-people-head]'),
+        ].filter((island) => island.checkVisibility() && ![...island.children].some((child) => child.checkVisibility()))
+          .length,
       }
     })
     expect(seen).toEqual({ inReach: ['Sign in', 'Sign up'], inWindow: true, aboveBar: true, emptyIslands: 0 })

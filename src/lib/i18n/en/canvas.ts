@@ -37,6 +37,7 @@ export const canvas = {
   exportTitle: 'Export frames as a PDF',
   export: 'Export',
   share: 'Share',
+  play: 'Play',
   presentFromFrame: 'Present from this frame',
   presentPrototype: 'Present the prototype',
   addFrameToPresent: 'Add a frame to present',
@@ -136,6 +137,9 @@ export const canvas = {
   /* presence */
   agentOf: "{owner}'s agent",
   agent: 'agent',
+  everybodyHere: 'Everybody here: {count}',
+  everybodyHereFollowing: 'Everybody here: {count}. You follow {name}',
+  follow: 'Follow {name}',
   followAround: 'Follow {name} around the canvas',
   stopFollowing: 'Stop following {name}',
   followStop: 'Stop',

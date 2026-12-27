@@ -205,8 +205,16 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
-- The settings go up to the top of the window when docked, and their first row starts at 60px, under the
-  island at the right.
+- `RightHead` is the head at the top right, 268 by 48px: who is here, the zoom and its menu, the comments with
+  how many are open, Play, Share. It never moves. Docked it is in the corner, floating it has 12px of air. A guest
+  has the faces of the others, the zoom, and Play with its word.
+- With no settings under it, it has no background: each thing lies on the colour of the ground, and what is
+  empty between them is the canvas's. `HeadGround.tsx` says it for both heads.
+- The faces (`HeadFaces`) give way first: you, then the others, four places at most, then "+5" for the rest. One
+  place of 24px never goes: your face when you are alone, else the number of people here. The number opens the list
+  of everybody. The zoom, the comments, Play and Share are never cut: the figure always keeps the room of "1600%",
+  over 99 comments is "99+", and with a long word in Share the air inside the buttons is 3px instead of 6.
+- The settings go up to the top of the window, behind that head, and their first row starts right under it.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
   Layers.
@@ -533,7 +541,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   themes. A person is a disc with their initials (one letter for a single name), or their photo. An agent is a square with corners of 4 and
   one letter; `working` gives it a cyan ring edged in black. `stacked` to overlap, `children` replaces the
   letters. Without `who` it stands for nobody (the "+N" disc). `faceLetters` gives a pin the same letters.
-  `PresenceFace` in `PeerAvatars.tsx` is the same component under the canvas chrome's name. `AvatarStack` (the first `max` people plus a "+N"
+  `PresenceFace` in `PeerAvatars.tsx` is the same component under the name a phone's islands use; a computer has `HeadFaces`. `AvatarStack` (the first `max` people plus a "+N"
   disc), `tone="ink"` (the account's own face: initials on an ink disc, no collar), `initials()`
   (the one first-and-last-letter rule), `BrandMark` - every third-party logo (`<BrandMark brand="figma" size={16} />`; figma, github,
   canva, photoshop, meta, claude, openai, cursor, gemini, google, apple, microsoft, slack, linear, openrouter,
