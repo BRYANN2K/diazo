@@ -1,6 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import { useT } from '../../lib/i18n'
 import { keepEscape } from '../../lib/keys'
+import { useBesideMenu } from '../../hooks/use-beside-menu'
 import { useQuietReturn } from '../../hooks/use-quiet-return'
 import { MenuRow } from '../MainMenu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu'
@@ -21,6 +22,7 @@ export function AskPlus({
   onSign,
   disabled,
   side = 'top',
+  line,
 }: {
   starts: AskStarts
   fieldRef: RefObject<HTMLTextAreaElement | null>
@@ -28,9 +30,13 @@ export function AskPlus({
   onSign: (sign: '@' | '/') => void
   disabled: boolean
   side?: 'top' | 'bottom'
+  /** the line beside a thing, which its menu goes with; none in Agent */
+  line?: RefObject<HTMLElement | null>
 }) {
   const t = useT()
   const quietReturn = useQuietReturn()
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const beside = useBesideMenu({ line, trigger: buttonRef, away: side })
   /* what was chosen waits for the end of the menu, which would take the keyboard back */
   const chosen = useRef<(() => void) | null>(null)
   const { attach, more } = startRows(t, starts)
@@ -43,6 +49,7 @@ export function AskPlus({
       <Tooltip label={t('ask.add')} align="start">
         <DropdownMenuTrigger asChild>
           <IconButton
+            ref={buttonRef}
             aria-label={t('ask.add')}
             data-ask-plus=""
             disabled={disabled}
@@ -58,6 +65,7 @@ export function AskPlus({
         width="md"
         data-ask-plus-menu=""
         onEscapeKeyDown={keepEscape}
+        {...beside}
         {...quietReturn.menu}
         onCloseAutoFocus={(event) => {
           quietReturn.menu.onCloseAutoFocus(event)

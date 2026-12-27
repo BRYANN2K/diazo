@@ -7,7 +7,7 @@ import { RunBoard } from './runRig'
 
 /* What floats over a page stays whole under the strip that lies across the top of the
    window: the tabs of the desktop app, or the banner of a borrowed session (DIA-95). Then
-   the menu of the models, which goes with the line beside a thing as the camera moves. */
+   the menus of the models and of "+", which go with the line beside a thing as the camera moves. */
 
 interface Box {
   left: number
@@ -93,6 +93,10 @@ describe.skipIf(!findBrowserPath())('each shared piece that floats', { timeout: 
 const LINE = '[data-ask-beside]'
 const MENU = '[data-model-menu]'
 const MODELS = '[data-model-list]'
+const CHIP = `${LINE} [data-model-chip]`
+/** the other menu of the line, at its left end */
+const PLUS_MENU = '[data-ask-plus-menu]'
+const PLUS = `${LINE} [data-ask-plus]`
 const STRIP = 40
 const GAP = 8
 const AIR = 12
@@ -122,7 +126,7 @@ interface Seen {
   /** from the row of the connection to the top of its models, and from the menu to them */
   row: number
   beside: number
-  /** from the right end of the menu to that of its button */
+  /** from the end of the menu to that of its button: the right one, and the left one for "+" */
   across: number
   line: number
 }
@@ -188,9 +192,14 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
     await entered(page, `${LINE} > div`)
   }
   async function openMenu() {
-    await page.click(`${LINE} [data-model-chip]`)
+    await page.click(CHIP)
     await entered(page, MENU)
     await page.waitForSelector(`${MENU} [data-provider="openai-key"]`)
+    await nextFrames(page)
+  }
+  async function openPlus() {
+    await page.click(PLUS)
+    await entered(page, PLUS_MENU)
     await nextFrames(page)
   }
   async function openModels() {
@@ -210,10 +219,10 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
     await page.keyboard.press('Escape')
     await page.waitForSelector(LINE, { hidden: true })
   }
-  /** Reads the menu after each paint while `move` goes on. */
-  async function whileMoving(move: () => Promise<void>): Promise<Seen[]> {
+  /** Reads a menu after each paint while `move` goes on. */
+  async function whileMoving(move: () => Promise<void>, menu = MENU): Promise<Seen[]> {
     await page.evaluate(
-      (LINE, MENU, MODELS) => {
+      (LINE, MENU, MODELS, button, end) => {
         const recorder: Recorder = { seen: [], on: true }
         Object.assign(window, { recorder })
         const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect()
@@ -227,7 +236,7 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
               side: menu.top > line.top ? 'bottom' : 'top',
               row: models && row ? models.top - row.top : 0,
               beside: models ? (models.left > menu.left ? models.left - menu.right : menu.left - models.right) : 0,
-              across: box(`${LINE} [data-model-chip]`)!.right - menu.right,
+              across: box(button)![end] - menu[end],
               line: line.top,
             })
           if (recorder.on) requestAnimationFrame(() => painted.port2.postMessage(null))
@@ -235,8 +244,10 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
         painted.port2.postMessage(null)
       },
       LINE,
-      MENU,
+      menu,
       MODELS,
+      menu === MENU ? CHIP : PLUS,
+      menu === MENU ? ('right' as const) : ('left' as const),
     )
     await move()
     await nextFrames(page)
@@ -258,7 +269,7 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
     return box
   }
 
-  it('has the menu of the models and its list whole, wherever the line is', async () => {
+  it('has the menu of the models, its list and the menu of "+" whole, wherever the line is', async () => {
     await reload({ shell: true })
     for (const [width, height] of [
       [1440, 900],
@@ -291,19 +302,32 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
         await openModels()
         await whole(MODELS, height)
         await closeMenu()
+
+        await openPlus()
+        const plus = await whole(PLUS_MENU, height)
+        const off = plus.top > line.top ? plus.top - line.bottom : line.top - plus.bottom
+        expect(Math.abs(off - GAP), `"+", ${where}`).toBeLessThanOrEqual(1)
+        await page.keyboard.press('Escape')
+        await page.waitForSelector(PLUS_MENU, { hidden: true })
       }
       await page.keyboard.press('Escape')
       await page.waitForSelector(LINE, { hidden: true })
     }
   })
 
-  it('has that menu 8px from the line at each paint, and its list beside it', async () => {
+  it.each([
+    ['the models, with its list beside it', MENU],
+    ['"+"', PLUS_MENU],
+  ])('has the menu of %s 8px from the line at each paint', async (_, menu) => {
+    const list = menu === MENU
     await reload({ shell: true })
     await page.mouse.move(...FREE)
     await bring(420, 300)
     await openLine()
-    await openMenu()
-    await openModels()
+    if (list) {
+      await openMenu()
+      await openModels()
+    } else await openPlus()
     await page.mouse.move(...FREE)
 
     /* nothing moves: nothing is measured */
@@ -317,7 +341,7 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
       await new Promise((resolve) => setTimeout(resolve, 500))
       Element.prototype.getBoundingClientRect = getBoundingClientRect
       return count
-    }, [LINE, MENU, MODELS].join())
+    }, [LINE, menu, MODELS].join())
     expect(measured).toBe(0)
 
     const steps = (count: number, move: () => Promise<unknown>) => async () => {
@@ -334,19 +358,26 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
     }
     const panned = await whileMoving(
       steps(20, () => page.mouse.wheel({ deltaX: 5, deltaY: 9 }).then(() => nextFrames(page))),
+      menu,
     )
     expect(panned.length).toBeGreaterThanOrEqual(20)
     holds(panned, 100)
 
     await page.keyboard.down('Control')
-    const zoomed = await whileMoving(steps(10, () => pan(0, -4)))
+    const zoomed = await whileMoving(
+      steps(10, () => pan(0, -4)),
+      menu,
+    )
     await page.keyboard.up('Control')
     holds(zoomed, 10)
 
     /* the size of the window, a little at a time, with the line above the bar */
     await pan(0, 3_000)
     expect(await page.$eval(LINE, (el) => el.getAttribute('data-side'))).toBe('bar')
-    const gone = await whileMoving(steps(1, () => nextFrames(page)))
+    const gone = await whileMoving(
+      steps(1, () => nextFrames(page)),
+      menu,
+    )
     expect(furthest(gone, 'gap', GAP)).toBeLessThanOrEqual(1)
     let height = 900
     const sized = await whileMoving(
@@ -354,10 +385,11 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
         await page.setViewport({ width: 1440, height: (height -= 20) })
         await nextFrames(page)
       }),
+      menu,
     )
     expect(furthest(sized, 'gap', GAP)).toBeLessThanOrEqual(1)
-    await whole(MENU, height)
-    await whole(MODELS, height)
+    await whole(menu, height)
+    if (list) await whole(MODELS, height)
 
     /* the edge of a column: they follow while it is dragged. It is a press outside, so the
        line closes once the pointer is up, and leaves nothing behind */
@@ -370,14 +402,59 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
         await page.mouse.move((edge.left + edge.right) / 2 + by, 300)
         await nextFrames(page)
       }
-    })
+    }, menu)
     expect(dragged.length).toBeGreaterThanOrEqual(12)
     expect(furthest(dragged, 'gap', GAP)).toBeLessThanOrEqual(1)
     expect(furthest(dragged, 'row')).toBeLessThanOrEqual(1)
     expect(furthest(dragged, 'across', 0)).toBeLessThanOrEqual(1)
     await page.mouse.up()
     await page.waitForSelector(LINE, { hidden: true })
-    expect(await page.$$(`${MENU}, ${MODELS}, [data-radix-popper-content-wrapper]`)).toHaveLength(0)
+    expect(await page.$$(`${menu}, ${MODELS}, [data-radix-popper-content-wrapper]`)).toHaveLength(0)
+  })
+
+  it('has one menu of the line open at a time, and a press on another button does what it says', async () => {
+    await reload({ shell: true })
+    await page.mouse.move(...FREE)
+    await bring(420, 300)
+    await openLine()
+    const open = () =>
+      page.evaluate(
+        (all) => all.filter((one) => document.querySelector(one)),
+        [MENU, PLUS_MENU, `${LINE} [data-ask-menu]`],
+      )
+    const SKILLS = `${LINE} [data-ask-beside-skills]`
+    const LIST = `${LINE} [data-ask-menu]`
+    /* each button after each other one, and what is open some paints later */
+    for (const [button, wanted] of [
+      [PLUS, PLUS_MENU],
+      [CHIP, MENU],
+      [PLUS, PLUS_MENU],
+      [SKILLS, LIST],
+      [CHIP, MENU],
+      [SKILLS, LIST],
+      [PLUS, PLUS_MENU],
+    ] as const) {
+      await page.click(button)
+      await page.waitForSelector(wanted)
+      await entered(page, wanted)
+      await nextFrames(page)
+      expect(await open(), button).toEqual([wanted])
+    }
+    /* the same button closes it, and the line is still there */
+    await page.click(PLUS)
+    await page.waitForSelector(PLUS_MENU, { hidden: true })
+    await nextFrames(page)
+    expect(await open()).toEqual([])
+    expect(await page.$(LINE)).not.toBeNull()
+    /* Esc closes the menu, then the line, also with the tip of "+" over it, and the pick stays */
+    await openPlus()
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(PLUS_MENU, { hidden: true })
+    await page.waitForSelector('[role="tooltip"]')
+    expect(await page.$(LINE)).not.toBeNull()
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(LINE, { hidden: true })
+    expect(await page.$$('[data-layers-panel] [role="treeitem"][aria-selected="true"]')).toHaveLength(1)
   })
 
   it('changes side once when it trembles at the limit', async () => {

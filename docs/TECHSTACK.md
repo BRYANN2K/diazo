@@ -555,9 +555,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The line beside what is picked (`src/components/ask/AskBeside.tsx`, an editor's on a computer). `askBeside.ts` holds
   the line, the words of each thing and the requests on their way. Its state is its own, and it changes its names and
   pictures with the same pure functions as `askField.ts` (`askExtras.ts`). `askEntries.tsx` has the rows of the two lists
-  for both, and `AskPlus.tsx` is the "+" of both. `besideDrafts.ts` keeps the words in the browser: 24 things on a canvas and 12 canvases, the ones touched
-  longest ago leave first, and none after thirty days. It is a shelf of `parkedWords.ts`, as `composerDrafts.ts` is, which
-  holds them for one account and empties both when it signs out.
+  for both, and `AskPlus.tsx` is the "+" of both. `besideDrafts.ts` keeps the words in the browser: 24 things on a
+  canvas and 12 canvases, the ones touched longest ago leave first, and none after thirty days. It is a shelf of
+  `parkedWords.ts`, as `composerDrafts.ts` is, which holds them for one account and empties both when it signs out.
   `askThing.ts` says what it is about and finds it again in a later save, by its `data-doop-id`, else by its markup;
   `besidePlace.ts` says where it and its list stand. Both are pure. The id of an element is asked for at the first letter; that
   save goes to the room with `annotation: true`, so no screen shows it as an edit. Tests: one file for each,
