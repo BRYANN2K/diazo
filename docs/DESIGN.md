@@ -203,6 +203,12 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the columns, the room left, the
   bar's middle, the rulers' edges, the place of the notices. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
+- **A dialog outlives the panel it was opened from.** At 900px a column becomes a sheet, or the other way round. Each
+  one is inside `KeepsDialogs` (`src/components/ui/keeps-dialogs.tsx`): with a `Modal` or a `ConfirmDialog` open, the
+  old panel stays built, out of sight, until the dialog closes. A new dialog has nothing to do for that; a new column
+  or sheet goes inside one. Folding a column, or losing the right to edit, ends its dialogs as before. After a change of
+  side the keyboard goes back to the button that opened the dialog, or to the canvas if that button is gone. A menu, a
+  list and a sheet close.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column.

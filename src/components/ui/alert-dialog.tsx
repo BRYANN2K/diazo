@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n'
 import { Button } from './button'
 import { ControlScale } from './control-scale'
 import { XIcon } from './icons'
+import { HoldsPanel } from './keeps-dialogs'
 import { dialogCloseCls, modalVariants, overlayCls } from './modal'
 
 /* "Are you sure?" as a real dialog rather than window.confirm: it can be
@@ -43,6 +44,7 @@ function ConfirmDialog({
           data-slot="confirm-dialog"
           className={cn(modalVariants({ size: 'confirm' }), 'z-[80]')}
         >
+          <HoldsPanel />
           <AlertDialogPrimitive.Title className="pr-10 text-heading font-medium text-ink">
             {title}
           </AlertDialogPrimitive.Title>

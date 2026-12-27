@@ -70,7 +70,7 @@ Every screen follows the same rules, in dark and in light ([DIA-15]). The design
 | [DIA-32] | The shared pieces and the last dialogs follow the design.        | done  |
 | [DIA-33] | Review marks show in review mode only.                           | done  |
 | [DIA-17] | The README shows what Diazo looks like.                          | next  |
-| [DIA-34] | The small gaps left after the redesign are fixed.                | next  |
+| [DIA-34] | The small gaps left after the redesign are fixed.                | now   |
 | [DIA-18] | Each colour role has one name in the code.                       | later |
 
 ## The release

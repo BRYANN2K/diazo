@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A dialog that is open stays open when the window becomes narrow or wide, across the 900px where the editor changes
+  its layout. What you typed, what was on its way and its place in the text are still there.
 - The comments, Memory and Usage open in the column at the right, in the place of its two tabs, each with a name and a
   cross. The cross gives the column back as it was. So does picking something, on the canvas or in Layers. Agent always
   opens on the conversation.

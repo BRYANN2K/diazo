@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { ControlScale } from './control-scale'
 import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
+import { HoldsPanel } from './keeps-dialogs'
 import { keepOpenForToast } from './toast'
 
 /* 01 Foundations · Dialog: the one modal shell (Share, Export, Import, Skill,
@@ -150,6 +151,7 @@ function Modal({
           }}
           {...props}
         >
+          <HoldsPanel />
           <ControlScale scale="page">{children}</ControlScale>
           {/* after the content, so opening focuses the dialog's first control
               rather than its ×; drawn in the corner all the same */}
