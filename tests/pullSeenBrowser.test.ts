@@ -13,8 +13,8 @@ import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH } from './gripRig.ts'
  */
 
 const SOON = { timeout: 15_000 }
-/* fifty frames are saved four at a time: about 10 s here, and over 15 s on the machines of CI */
-const FIFTY_SAVED = { timeout: 45_000 }
+/* fifty frames are saved four at a time: about 10 s here, and up to 30 s on the machines of CI */
+const FIFTY_SAVED = { timeout: 120_000 }
 const DESK = { width: 1400, height: 900 }
 const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true }
 
@@ -327,80 +327,85 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
     expect(await values()).toEqual(['17', '17', '17'])
   })
 
-  it('follows a whole page of fifty: every frame that is live there, and the row of the page', async () => {
-    await maya.client.delete(`/api/frames/${lake.id}`)
-    const frames: Frame[] = []
-    for (let at = 0; at < 50; at++)
-      frames.push(
-        await draw({
-          ...{ name: `Card ${at}`, x: (at % 10) * 340, y: Math.floor(at / 10) * 300, width: 300, height: 240 },
-          html: corners(at ? 12 : 20),
-        }),
-      )
-    const visit = async (person: EditorPerson, more = '') => {
-      const page = await person.visit(`/tests/fixtures/sliderApp.html?canvas=${canvasId}${more}`, DESK, 'en')
-      await page.waitForSelector('[data-frame-name]')
-      return page
-    }
-    /* Rui has nothing picked, and in another tab the first frame: from near, a few are live there */
-    const [mine, theirs, near, looks] = await Promise.all([
-      visit(maya),
-      visit(rui),
-      visit(rui, `&frame=${frames[0]!.id}`),
-      visit(noe, `&frame=${frames[0]!.id}`),
-    ])
-    await Promise.all([mine, theirs].map((page) => page.waitForSelector(SHARED)))
-    const drawn = async (page: Page) =>
-      Promise.all(
-        (await page.$$('iframe[data-doop-frame]')).map(async (one) =>
-          (await one.contentFrame())!.$eval('.card', (el) => getComputedStyle(el).borderTopLeftRadius),
-        ),
-      )
-    await expect.poll(async () => (await drawn(near)).length, SOON).toBeGreaterThan(1)
-    const lives = (await drawn(near)).length
-    const heardBy: { at: number; text: string }[] = []
-    const cdp = await theirs.createCDPSession()
-    await cdp.send('Network.enable')
-    cdp.on('Network.webSocketFrameReceived', ({ response }) => {
-      if (response.payloadData.includes('"slider:pull"')) heardBy.push({ at: Date.now(), text: response.payloadData })
-    })
-    const row = (page: Page) =>
-      page.$eval(SHARED, (el) => {
-        const square = el.querySelector('[role="slider"]')!
-        return [
-          square.getAttribute('aria-valuetext'),
-          getComputedStyle(square).backgroundColor,
-          el.querySelector('[data-tune-hand]')?.textContent,
-        ]
+  it(
+    'follows a whole page of fifty: every frame that is live there, and the row of the page',
+    { timeout: 240_000 },
+    async () => {
+      await maya.client.delete(`/api/frames/${lake.id}`)
+      const frames: Frame[] = []
+      for (let at = 0; at < 50; at++)
+        frames.push(
+          await draw({
+            ...{ name: `Card ${at}`, x: (at % 10) * 340, y: Math.floor(at / 10) * 300, width: 300, height: 240 },
+            html: corners(at ? 12 : 20),
+          }),
+        )
+      const visit = async (person: EditorPerson, more = '') => {
+        const page = await person.visit(`/tests/fixtures/sliderApp.html?canvas=${canvasId}${more}`, DESK, 'en')
+        await page.waitForSelector('[data-frame-name]')
+        return page
+      }
+      /* Rui has nothing picked, and in another tab the first frame: from near, a few are live there */
+      const [mine, theirs, near, looks] = await Promise.all([
+        visit(maya),
+        visit(rui),
+        visit(rui, `&frame=${frames[0]!.id}`),
+        visit(noe, `&frame=${frames[0]!.id}`),
+      ])
+      await Promise.all([mine, theirs].map((page) => page.waitForSelector(SHARED)))
+      const drawn = async (page: Page) =>
+        Promise.all(
+          (await page.$$('iframe[data-doop-frame]')).map(async (one) =>
+            (await one.contentFrame())!.$eval('.card', (el) => getComputedStyle(el).borderTopLeftRadius),
+          ),
+        )
+      await expect.poll(async () => (await drawn(near)).length, SOON).toBeGreaterThan(1)
+      const lives = (await drawn(near)).length
+      const heardBy: { at: number; text: string }[] = []
+      const cdp = await theirs.createCDPSession()
+      await cdp.send('Network.enable')
+      cdp.on('Network.webSocketFrameReceived', ({ response }) => {
+        if (response.payloadData.includes('"slider:pull"')) heardBy.push({ at: Date.now(), text: response.payloadData })
       })
-    expect(await row(theirs)).toEqual(['12 to 20px', WHITE, null])
+      const row = (page: Page) =>
+        page.$eval(SHARED, (el) => {
+          const square = el.querySelector('[role="slider"]')!
+          return [
+            square.getAttribute('aria-valuetext'),
+            getComputedStyle(square).backgroundColor,
+            el.querySelector('[data-tune-hand]')?.textContent,
+          ]
+        })
+      expect(await row(theirs)).toEqual(['12 to 20px', WHITE, null])
 
-    await mine.bringToFront()
-    const box = await mine.$eval(SHARED, (el) => el.getBoundingClientRect().toJSON() as DOMRect)
-    await mine.mouse.move(box.x + 60, box.y + 10)
-    await mine.mouse.down()
-    for (let step = 1; step <= 40; step++) await mine.mouse.move(box.x + 60 + (step / 80) * box.width, box.y + 10)
-    const pulled = (await row(mine))[0]!
-    expect(pulled).toMatch(/^\d+px$/)
-    expect(pulled).not.toBe('20px')
-    for (const page of [near, looks])
-      await expect.poll(async () => new Set(await drawn(page)), SOON).toEqual(new Set([pulled]))
-    /* a page of fifty opens no document more for it */
-    expect((await drawn(near)).length).toBe(lives)
-    await expect.poll(() => row(theirs), SOON).toEqual([pulled, PINK, LONG_NAME])
-    const values = async () => new Set(await Promise.all(frames.map(async ({ id }) => (await saved(id)).text)))
-    expect(await values()).toEqual(new Set(['20', '12']))
-    /* one message has the list of its frames, and is short */
-    const seconds = (heardBy.at(-1)!.at - heardBy[0]!.at) / 1000
-    expect(heardBy.length).toBeLessThanOrEqual(10 * seconds + 3)
-    const last = JSON.parse(heardBy.at(-1)!.text) as { pulls: { frameIds: string[] }[] }
-    expect(last.pulls.map((one) => one.frameIds.length)).toEqual([50])
-    expect(heardBy.at(-1)!.text.length).toBeLessThan(1_500)
+      await mine.bringToFront()
+      const box = await mine.$eval(SHARED, (el) => el.getBoundingClientRect().toJSON() as DOMRect)
+      await mine.mouse.move(box.x + 60, box.y + 10)
+      await mine.mouse.down()
+      for (let step = 1; step <= 40; step++) await mine.mouse.move(box.x + 60 + (step / 80) * box.width, box.y + 10)
+      const pulled = (await row(mine))[0]!
+      expect(pulled).toMatch(/^\d+px$/)
+      expect(pulled).not.toBe('20px')
+      for (const page of [near, looks])
+        await expect.poll(async () => new Set(await drawn(page)), SOON).toEqual(new Set([pulled]))
+      /* a page of fifty opens no document more for it */
+      expect((await drawn(near)).length).toBe(lives)
+      await expect.poll(() => row(theirs), SOON).toEqual([pulled, PINK, LONG_NAME])
+      const values = async () => new Set(await Promise.all(frames.map(async ({ id }) => (await saved(id)).text)))
+      expect(await values()).toEqual(new Set(['20', '12']))
+      /* one message has the list of its frames, and is short */
+      const seconds = (heardBy.at(-1)!.at - heardBy[0]!.at) / 1000
+      expect(heardBy.length).toBeLessThanOrEqual(10 * seconds + 3)
+      const last = JSON.parse(heardBy.at(-1)!.text) as { pulls: { frameIds: string[] }[] }
+      expect(last.pulls.map((one) => one.frameIds.length)).toEqual([50])
+      expect(heardBy.at(-1)!.text.length).toBeLessThan(1_500)
 
-    await mine.mouse.up()
-    await expect.poll(values, FIFTY_SAVED).toEqual(new Set([pulled.replace('px', '')]))
-    await expect.poll(() => row(theirs), SOON).toEqual([pulled, PINK, null])
-    await expect.poll(() => theirs.evaluate(() => window.sliderApp.useOtherHands.getState().hands), SOON).toEqual({})
-    expect(new Set(await drawn(near))).toEqual(new Set([pulled]))
-  }, 120_000)
+      await mine.mouse.up()
+      await expect.poll(values, FIFTY_SAVED).toEqual(new Set([pulled.replace('px', '')]))
+      await expect.poll(() => row(theirs), SOON).toEqual([pulled, PINK, null])
+      await expect.poll(() => theirs.evaluate(() => window.sliderApp.useOtherHands.getState().hands), SOON).toEqual({})
+      expect(new Set(await drawn(near))).toEqual(new Set([pulled]))
+    },
+    120_000,
+  )
 })
