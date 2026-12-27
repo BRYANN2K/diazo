@@ -1,0 +1,4176 @@
+{
+  "about": "Drawn once with a tremble of 3px, and kept: a change of the code does not change the strokes.",
+  "frames": [
+    {
+      "id": "landing",
+      "name": "Landing Hero",
+      "x": 100,
+      "y": 200,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "id": "pricing",
+      "name": "Pricing",
+      "x": 1700,
+      "y": 200,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "id": "nameless",
+      "name": "",
+      "x": 3300,
+      "y": 200,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "id": "photo",
+      "name": "Photo",
+      "x": 100,
+      "y": 1300,
+      "width": 400,
+      "height": 300,
+      "image": true,
+      "alone": true
+    },
+    {
+      "id": "shape",
+      "name": "Rectangle",
+      "x": 700,
+      "y": 1300,
+      "width": 200,
+      "height": 160,
+      "alone": true
+    }
+  ],
+  "things": {
+    "landing": [
+      {
+        "parent": -1,
+        "selector": "t0",
+        "tag": "body",
+        "text": "Fieldnote Product Templates Customers Sign in New: AI tags for every interview E",
+        "box": { "x": 0, "y": 0, "width": 1440, "height": 900 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 1
+      },
+      {
+        "parent": 0,
+        "selector": "t1",
+        "tag": "main",
+        "text": "Fieldnote Product Templates Customers Sign in New: AI tags for every interview E",
+        "box": { "x": 0, "y": 0, "width": 1440, "height": 900 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 3
+      },
+      {
+        "parent": 1,
+        "selector": "t2",
+        "tag": "nav",
+        "text": "Fieldnote Product Templates Customers Sign in",
+        "box": { "x": 64, "y": 0, "width": 1312, "height": 72 },
+        "fontSize": 14,
+        "lines": [],
+        "words": [],
+        "holds": 5
+      },
+      {
+        "parent": 2,
+        "selector": "t3",
+        "tag": "div",
+        "text": "Fieldnote",
+        "box": { "x": 64, "y": 25.5, "width": 85.59, "height": 21 },
+        "fontSize": 14,
+        "lines": [],
+        "words": [],
+        "holds": 2
+      },
+      {
+        "parent": 3,
+        "selector": "t4",
+        "tag": "svg",
+        "text": "",
+        "box": { "x": 64, "y": 26, "width": 20, "height": 20 },
+        "fontSize": 14,
+        "lines": [],
+        "words": [],
+        "holds": 1
+      },
+      {
+        "parent": 4,
+        "selector": "t5",
+        "tag": "rect",
+        "text": "",
+        "box": { "x": 64, "y": 26, "width": 20, "height": 20 },
+        "fontSize": 14,
+        "lines": [],
+        "words": [],
+        "holds": 0
+      },
+      {
+        "parent": 3,
+        "selector": "t6",
+        "tag": "span",
+        "text": "Fieldnote",
+        "box": { "x": 92, "y": 25.5, "width": 57.59, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 92, "y": 27.5, "width": 57.59, "height": 16 }],
+        "words": [
+          {
+            "text": "Fieldnote",
+            "box": { "x": 92, "y": 27.5, "width": 57.59, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 2,
+        "selector": "t7",
+        "tag": "a",
+        "text": "Product",
+        "box": { "x": 261.59, "y": 25.5, "width": 48.25, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 261.59, "y": 27.5, "width": 48.25, "height": 16 }],
+        "words": [
+          {
+            "text": "Product",
+            "box": { "x": 261.59, "y": 27.5, "width": 48.25, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 2,
+        "selector": "t8",
+        "tag": "a",
+        "text": "Templates",
+        "box": { "x": 341.84, "y": 25.5, "width": 63.81, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 341.84, "y": 27.5, "width": 63.81, "height": 16 }],
+        "words": [
+          {
+            "text": "Templates",
+            "box": { "x": 341.84, "y": 27.5, "width": 63.81, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 2,
+        "selector": "t9",
+        "tag": "a",
+        "text": "Customers",
+        "box": { "x": 437.66, "y": 25.5, "width": 67.69, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 437.66, "y": 27.5, "width": 67.69, "height": 16 }],
+        "words": [
+          {
+            "text": "Customers",
+            "box": { "x": 437.66, "y": 27.5, "width": 67.69, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 2,
+        "selector": "t10",
+        "tag": "a",
+        "text": "Sign in",
+        "box": { "x": 537.34, "y": 16, "width": 78.81, "height": 40 },
+        "fontSize": 14,
+        "lines": [{ "x": 555.34, "y": 28, "width": 42.81, "height": 16 }],
+        "words": [
+          {
+            "text": "Sign",
+            "box": { "x": 555.34, "y": 28, "width": 28.03, "height": 16 }
+          },
+          {
+            "text": "in",
+            "box": { "x": 587.25, "y": 28, "width": 10.91, "height": 16 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 1,
+        "selector": "t11",
+        "tag": "div",
+        "text": "New: AI tags for every interview Every customer interview, searchable by Monday.",
+        "box": { "x": 64, "y": 72, "width": 1312, "height": 488.5 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 2
+      },
+      {
+        "parent": 11,
+        "selector": "t12",
+        "tag": "div",
+        "text": "New: AI tags for every interview Every customer interview, searchable by Monday.",
+        "box": { "x": 64, "y": 152, "width": 620, "height": 365.78 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 4
+      },
+      {
+        "parent": 12,
+        "selector": "t13",
+        "tag": "p",
+        "text": "New: AI tags for every interview",
+        "box": { "x": 64, "y": 152, "width": 620, "height": 21 },
+        "fontSize": 14,
+        "lines": [],
+        "words": [],
+        "holds": 1
+      },
+      {
+        "parent": 13,
+        "selector": "t14",
+        "tag": "span",
+        "text": "New: AI tags for every interview",
+        "box": { "x": 64, "y": 152, "width": 196.08, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 64, "y": 154, "width": 196.08, "height": 16 }],
+        "words": [
+          {
+            "text": "New:",
+            "box": { "x": 64, "y": 154, "width": 31.91, "height": 16 }
+          },
+          {
+            "text": "AI",
+            "box": { "x": 99, "y": 154, "width": 13.25, "height": 16 }
+          },
+          {
+            "text": "tags",
+            "box": { "x": 116.13, "y": 154, "width": 26.47, "height": 16 }
+          },
+          {
+            "text": "for",
+            "box": { "x": 146.47, "y": 154, "width": 16.36, "height": 16 }
+          },
+          {
+            "text": "every",
+            "box": { "x": 166.7, "y": 154, "width": 34.25, "height": 16 }
+          },
+          {
+            "text": "interview",
+            "box": { "x": 204.83, "y": 154, "width": 55.25, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 12,
+        "selector": "t15",
+        "tag": "h1",
+        "text": "Every customer interview, searchable by Monday.",
+        "box": { "x": 64, "y": 189, "width": 620, "height": 184.78 },
+        "fontSize": 56,
+        "lines": [
+          { "x": 64, "y": 188, "width": 420.22, "height": 63 },
+          { "x": 64, "y": 249.59, "width": 564.44, "height": 63 },
+          { "x": 64, "y": 311.19, "width": 303.88, "height": 63 }
+        ],
+        "words": [
+          {
+            "text": "Every",
+            "box": { "x": 64, "y": 188, "width": 152.58, "height": 63 }
+          },
+          {
+            "text": "customer",
+            "box": { "x": 232.13, "y": 188, "width": 252.09, "height": 63 }
+          },
+          {
+            "text": "interview,",
+            "box": { "x": 64, "y": 249.59, "width": 256.25, "height": 63 }
+          },
+          {
+            "text": "searchable",
+            "box": { "x": 335.8, "y": 249.59, "width": 292.64, "height": 63 }
+          },
+          {
+            "text": "by",
+            "box": { "x": 64, "y": 311.19, "width": 65.36, "height": 63 }
+          },
+          {
+            "text": "Monday.",
+            "box": { "x": 144.91, "y": 311.19, "width": 222.97, "height": 63 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 12,
+        "selector": "t16",
+        "tag": "p",
+        "text": "Fieldnote records, transcribes and tags your research, then turns them into a bo",
+        "box": { "x": 64, "y": 393.78, "width": 560, "height": 54 },
+        "fontSize": 18,
+        "lines": [
+          { "x": 64, "y": 396.78, "width": 277.14, "height": 20 },
+          { "x": 341.14, "y": 396.78, "width": 161.08, "height": 20 },
+          { "x": 502.22, "y": 396.78, "width": 90.06, "height": 20 },
+          { "x": 64, "y": 423.78, "width": 486.28, "height": 20 }
+        ],
+        "words": [
+          {
+            "text": "Fieldnote",
+            "box": { "x": 64, "y": 396.78, "width": 74.06, "height": 20 }
+          },
+          {
+            "text": "records,",
+            "box": { "x": 143.05, "y": 396.78, "width": 65.03, "height": 20 }
+          },
+          {
+            "text": "transcribes",
+            "box": { "x": 213.06, "y": 396.78, "width": 88.05, "height": 20 }
+          },
+          {
+            "text": "and",
+            "box": { "x": 306.09, "y": 396.78, "width": 30.05, "height": 20 }
+          },
+          {
+            "text": "tags",
+            "box": { "x": 341.14, "y": 396.78, "width": 37.02, "height": 20 }
+          },
+          {
+            "text": "your",
+            "box": { "x": 383.14, "y": 396.78, "width": 39.03, "height": 20 }
+          },
+          {
+            "text": "research",
+            "box": { "x": 427.16, "y": 396.78, "width": 75.06, "height": 20 }
+          },
+          {
+            "text": ",",
+            "box": { "x": 502.22, "y": 396.78, "width": 5.02, "height": 20 }
+          },
+          {
+            "text": "then",
+            "box": { "x": 512.22, "y": 396.78, "width": 35.05, "height": 20 }
+          },
+          {
+            "text": "turns",
+            "box": { "x": 552.25, "y": 396.78, "width": 40.03, "height": 20 }
+          },
+          {
+            "text": "them",
+            "box": { "x": 64, "y": 423.78, "width": 40.03, "height": 20 }
+          },
+          {
+            "text": "into",
+            "box": { "x": 109.02, "y": 423.78, "width": 29.03, "height": 20 }
+          },
+          {
+            "text": "a",
+            "box": { "x": 143.03, "y": 423.78, "width": 10.03, "height": 20 }
+          },
+          {
+            "text": "board",
+            "box": { "x": 158.05, "y": 423.78, "width": 46.05, "height": 20 }
+          },
+          {
+            "text": "your",
+            "box": { "x": 209.08, "y": 423.78, "width": 35.03, "height": 20 }
+          },
+          {
+            "text": "whole",
+            "box": { "x": 249.09, "y": 423.78, "width": 47.05, "height": 20 }
+          },
+          {
+            "text": "team",
+            "box": { "x": 301.13, "y": 423.78, "width": 40.03, "height": 20 }
+          },
+          {
+            "text": "can",
+            "box": { "x": 346.14, "y": 423.78, "width": 29.05, "height": 20 }
+          },
+          {
+            "text": "read,",
+            "box": { "x": 380.17, "y": 423.78, "width": 41.05, "height": 20 }
+          },
+          {
+            "text": "filter",
+            "box": { "x": 426.2, "y": 423.78, "width": 34.02, "height": 20 }
+          },
+          {
+            "text": "and",
+            "box": { "x": 465.2, "y": 423.78, "width": 30.05, "height": 20 }
+          },
+          {
+            "text": "share.",
+            "box": { "x": 500.23, "y": 423.78, "width": 50.05, "height": 20 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 16,
+        "selector": "t17",
+        "tag": "b",
+        "text": "tags your research",
+        "box": { "x": 341.14, "y": 396.78, "width": 161.08, "height": 20 },
+        "inline": true,
+        "fontSize": 18,
+        "lines": [{ "x": 341.14, "y": 396.78, "width": 161.08, "height": 20 }],
+        "words": [
+          {
+            "text": "tags",
+            "box": { "x": 341.14, "y": 396.78, "width": 37.02, "height": 20 }
+          },
+          {
+            "text": "your",
+            "box": { "x": 383.14, "y": 396.78, "width": 39.03, "height": 20 }
+          },
+          {
+            "text": "research",
+            "box": { "x": 427.16, "y": 396.78, "width": 75.06, "height": 20 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 12,
+        "selector": "t18",
+        "tag": "div",
+        "text": "Start free Watch a 2-minute tour",
+        "box": { "x": 64, "y": 475.78, "width": 280.81, "height": 42 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 2
+      },
+      {
+        "parent": 18,
+        "selector": "t19",
+        "tag": "button",
+        "text": "Start free",
+        "box": { "x": 64, "y": 475.78, "width": 93.59, "height": 42 },
+        "fontSize": 14,
+        "lines": [{ "x": 82, "y": 488.78, "width": 57.59, "height": 16 }],
+        "words": [
+          {
+            "text": "Start",
+            "box": { "x": 82, "y": 488.78, "width": 29.58, "height": 16 }
+          },
+          {
+            "text": "free",
+            "box": { "x": 115.45, "y": 488.78, "width": 24.14, "height": 16 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 18,
+        "selector": "t20",
+        "tag": "button",
+        "text": "Watch a 2-minute tour",
+        "box": { "x": 169.59, "y": 475.78, "width": 175.22, "height": 42 },
+        "fontSize": 14,
+        "lines": [{ "x": 188.59, "y": 488.78, "width": 137.22, "height": 16 }],
+        "words": [
+          {
+            "text": "Watch",
+            "box": { "x": 188.59, "y": 488.78, "width": 39.16, "height": 16 }
+          },
+          {
+            "text": "a",
+            "box": { "x": 231.63, "y": 488.78, "width": 7.81, "height": 16 }
+          },
+          {
+            "text": "2-minute",
+            "box": { "x": 243.31, "y": 488.78, "width": 54.48, "height": 16 }
+          },
+          {
+            "text": "tour",
+            "box": { "x": 301.67, "y": 488.78, "width": 24.14, "height": 16 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 11,
+        "selector": "t21",
+        "tag": "div",
+        "text": "Onboarding call, Priya “We almost gave up during setup. The import step asked fo",
+        "box": { "x": 764, "y": 152, "width": 520, "height": 408.5 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 21,
+        "selector": "t22",
+        "tag": "div",
+        "text": "Onboarding call, Priya “We almost gave up during setup. The import step asked fo",
+        "box": { "x": 780, "y": 168, "width": 488, "height": 117.5 },
+        "fontSize": 13,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 22,
+        "selector": "t23",
+        "tag": "p",
+        "text": "Onboarding call, Priya",
+        "box": { "x": 794, "y": 182, "width": 460, "height": 18 },
+        "fontSize": 12,
+        "lines": [{ "x": 794, "y": 184, "width": 127.38, "height": 14 }],
+        "words": [
+          {
+            "text": "Onboarding",
+            "box": { "x": 794, "y": 184, "width": 68, "height": 14 }
+          },
+          {
+            "text": "call,",
+            "box": { "x": 865.31, "y": 184, "width": 23.38, "height": 14 }
+          },
+          {
+            "text": "Priya",
+            "box": { "x": 892, "y": 184, "width": 29.38, "height": 14 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 22,
+        "selector": "t24",
+        "tag": "p",
+        "text": "“We almost gave up during setup. The import step asked for things we did not hav",
+        "box": { "x": 794, "y": 206, "width": 380, "height": 39 },
+        "fontSize": 13,
+        "lines": [
+          { "x": 794, "y": 208, "width": 344.92, "height": 15 },
+          { "x": 794, "y": 227.5, "width": 158.27, "height": 15 }
+        ],
+        "words": [
+          {
+            "text": "“We",
+            "box": { "x": 794, "y": 208, "width": 23.61, "height": 15 }
+          },
+          {
+            "text": "almost",
+            "box": { "x": 821.2, "y": 208, "width": 38.3, "height": 15 }
+          },
+          {
+            "text": "gave",
+            "box": { "x": 863.09, "y": 208, "width": 28.2, "height": 15 }
+          },
+          {
+            "text": "up",
+            "box": { "x": 894.91, "y": 208, "width": 14.47, "height": 15 }
+          },
+          {
+            "text": "during",
+            "box": { "x": 912.97, "y": 208, "width": 36.16, "height": 15 }
+          },
+          {
+            "text": "setup.",
+            "box": { "x": 952.72, "y": 208, "width": 35.44, "height": 15 }
+          },
+          {
+            "text": "The",
+            "box": { "x": 991.52, "y": 208, "width": 22.41, "height": 15 }
+          },
+          {
+            "text": "import",
+            "box": { "x": 1017.53, "y": 208, "width": 36.13, "height": 15 }
+          },
+          {
+            "text": "step",
+            "box": { "x": 1057.25, "y": 208, "width": 24.59, "height": 15 }
+          },
+          {
+            "text": "asked",
+            "box": { "x": 1085.44, "y": 208, "width": 34.7, "height": 15 }
+          },
+          {
+            "text": "for",
+            "box": { "x": 1123.73, "y": 208, "width": 15.19, "height": 15 }
+          },
+          {
+            "text": "things",
+            "box": { "x": 794, "y": 227.5, "width": 34.7, "height": 15 }
+          },
+          {
+            "text": "we",
+            "box": { "x": 832.3, "y": 227.5, "width": 16.63, "height": 15 }
+          },
+          {
+            "text": "did",
+            "box": { "x": 852.53, "y": 227.5, "width": 17.36, "height": 15 }
+          },
+          {
+            "text": "not",
+            "box": { "x": 873.48, "y": 227.5, "width": 18.09, "height": 15 }
+          },
+          {
+            "text": "have",
+            "box": { "x": 895.17, "y": 227.5, "width": 28.2, "height": 15 }
+          },
+          {
+            "text": "yet.”",
+            "box": { "x": 926.97, "y": 227.5, "width": 25.3, "height": 15 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 22,
+        "selector": "t25",
+        "tag": "div",
+        "text": "Pricing Setup",
+        "box": { "x": 794, "y": 251, "width": 460, "height": 20.5 },
+        "fontSize": 13,
+        "lines": [],
+        "words": [],
+        "holds": 2
+      },
+      {
+        "parent": 25,
+        "selector": "t26",
+        "tag": "span",
+        "text": "Pricing",
+        "box": { "x": 794, "y": 251, "width": 49.63, "height": 20.5 },
+        "fontSize": 11,
+        "lines": [{ "x": 802, "y": 255, "width": 33.63, "height": 12 }],
+        "words": [
+          {
+            "text": "Pricing",
+            "box": { "x": 802, "y": 255, "width": 33.63, "height": 12 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 25,
+        "selector": "t27",
+        "tag": "span",
+        "text": "Setup",
+        "box": { "x": 849.63, "y": 251, "width": 44.75, "height": 20.5 },
+        "fontSize": 11,
+        "lines": [{ "x": 857.63, "y": 255, "width": 28.75, "height": 12 }],
+        "words": [
+          {
+            "text": "Setup",
+            "box": { "x": 857.63, "y": 255, "width": 28.75, "height": 12 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 21,
+        "selector": "t28",
+        "tag": "div",
+        "text": "Churn interview, Marco “Our analysts live in spreadsheets. Without a CSV export ",
+        "box": { "x": 780, "y": 297.5, "width": 488, "height": 117.5 },
+        "fontSize": 13,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 28,
+        "selector": "t29",
+        "tag": "p",
+        "text": "Churn interview, Marco",
+        "box": { "x": 794, "y": 311.5, "width": 460, "height": 18 },
+        "fontSize": 12,
+        "lines": [{ "x": 794, "y": 313.5, "width": 132.25, "height": 14 }],
+        "words": [
+          {
+            "text": "Churn",
+            "box": { "x": 794, "y": 313.5, "width": 35.33, "height": 14 }
+          },
+          {
+            "text": "interview,",
+            "box": { "x": 832.66, "y": 313.5, "width": 54.92, "height": 14 }
+          },
+          {
+            "text": "Marco",
+            "box": { "x": 890.89, "y": 313.5, "width": 35.36, "height": 14 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 28,
+        "selector": "t30",
+        "tag": "p",
+        "text": "“Our analysts live in spreadsheets. Without a CSV export it never stuck.”",
+        "box": { "x": 794, "y": 335.5, "width": 380, "height": 39 },
+        "fontSize": 13,
+        "lines": [
+          { "x": 794, "y": 337.5, "width": 374.28, "height": 15 },
+          { "x": 794, "y": 357, "width": 38.3, "height": 15 }
+        ],
+        "words": [
+          {
+            "text": "“Our",
+            "box": { "x": 794, "y": 337.5, "width": 26, "height": 15 }
+          },
+          {
+            "text": "analysts",
+            "box": { "x": 823.61, "y": 337.5, "width": 47.7, "height": 15 }
+          },
+          {
+            "text": "live",
+            "box": { "x": 874.91, "y": 337.5, "width": 19.52, "height": 15 }
+          },
+          {
+            "text": "in",
+            "box": { "x": 898.03, "y": 337.5, "width": 10.13, "height": 15 }
+          },
+          {
+            "text": "spreadsheets.",
+            "box": { "x": 911.75, "y": 337.5, "width": 81.69, "height": 15 }
+          },
+          {
+            "text": "Without",
+            "box": { "x": 997.03, "y": 337.5, "width": 44.08, "height": 15 }
+          },
+          {
+            "text": "a",
+            "box": { "x": 1044.72, "y": 337.5, "width": 7.23, "height": 15 }
+          },
+          {
+            "text": "CSV",
+            "box": { "x": 1055.55, "y": 337.5, "width": 26.75, "height": 15 }
+          },
+          {
+            "text": "export",
+            "box": { "x": 1085.89, "y": 337.5, "width": 36.16, "height": 15 }
+          },
+          {
+            "text": "it",
+            "box": { "x": 1125.64, "y": 337.5, "width": 6.52, "height": 15 }
+          },
+          {
+            "text": "never",
+            "box": { "x": 1135.75, "y": 337.5, "width": 32.53, "height": 15 }
+          },
+          {
+            "text": "stuck.”",
+            "box": { "x": 794, "y": 357, "width": 38.3, "height": 15 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 28,
+        "selector": "t31",
+        "tag": "div",
+        "text": "Export",
+        "box": { "x": 794, "y": 380.5, "width": 460, "height": 20.5 },
+        "fontSize": 13,
+        "lines": [],
+        "words": [],
+        "holds": 1
+      },
+      {
+        "parent": 31,
+        "selector": "t32",
+        "tag": "span",
+        "text": "Export",
+        "box": { "x": 794, "y": 380.5, "width": 47.8, "height": 20.5 },
+        "fontSize": 11,
+        "lines": [{ "x": 802, "y": 384.5, "width": 31.8, "height": 12 }],
+        "words": [
+          {
+            "text": "Export",
+            "box": { "x": 802, "y": 384.5, "width": 31.8, "height": 12 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 21,
+        "selector": "t33",
+        "tag": "div",
+        "text": "Discovery, Lena “I take notes on my phone between site visits, so it has to work",
+        "box": { "x": 780, "y": 427, "width": 488, "height": 117.5 },
+        "fontSize": 13,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 33,
+        "selector": "t34",
+        "tag": "p",
+        "text": "Discovery, Lena",
+        "box": { "x": 794, "y": 441, "width": 460, "height": 18 },
+        "fontSize": 12,
+        "lines": [{ "x": 794, "y": 443, "width": 91.16, "height": 14 }],
+        "words": [
+          {
+            "text": "Discovery,",
+            "box": { "x": 794, "y": 443, "width": 59.81, "height": 14 }
+          },
+          {
+            "text": "Lena",
+            "box": { "x": 857.14, "y": 443, "width": 28.02, "height": 14 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 33,
+        "selector": "t35",
+        "tag": "p",
+        "text": "“I take notes on my phone between site visits, so it has to work offline.”",
+        "box": { "x": 794, "y": 465, "width": 380, "height": 39 },
+        "fontSize": 13,
+        "lines": [
+          { "x": 794, "y": 467, "width": 360.58, "height": 15 },
+          { "x": 794, "y": 486.5, "width": 42.41, "height": 15 }
+        ],
+        "words": [
+          {
+            "text": "“I",
+            "box": { "x": 794, "y": 467, "width": 7.95, "height": 15 }
+          },
+          {
+            "text": "take",
+            "box": { "x": 805.55, "y": 467, "width": 24.58, "height": 15 }
+          },
+          {
+            "text": "notes",
+            "box": { "x": 833.73, "y": 467, "width": 31.81, "height": 15 }
+          },
+          {
+            "text": "on",
+            "box": { "x": 869.14, "y": 467, "width": 14.48, "height": 15 }
+          },
+          {
+            "text": "my",
+            "box": { "x": 887.22, "y": 467, "width": 17.34, "height": 15 }
+          },
+          {
+            "text": "phone",
+            "box": { "x": 908.16, "y": 467, "width": 36.16, "height": 15 }
+          },
+          {
+            "text": "between",
+            "box": { "x": 947.92, "y": 467, "width": 49.16, "height": 15 }
+          },
+          {
+            "text": "site",
+            "box": { "x": 1000.67, "y": 467, "width": 20.25, "height": 15 }
+          },
+          {
+            "text": "visits,",
+            "box": { "x": 1024.52, "y": 467, "width": 32.52, "height": 15 }
+          },
+          {
+            "text": "so",
+            "box": { "x": 1060.63, "y": 467, "width": 13.75, "height": 15 }
+          },
+          {
+            "text": "it",
+            "box": { "x": 1077.97, "y": 467, "width": 6.52, "height": 15 }
+          },
+          {
+            "text": "has",
+            "box": { "x": 1088.08, "y": 467, "width": 20.98, "height": 15 }
+          },
+          {
+            "text": "to",
+            "box": { "x": 1112.66, "y": 467, "width": 10.86, "height": 15 }
+          },
+          {
+            "text": "work",
+            "box": { "x": 1127.11, "y": 467, "width": 27.47, "height": 15 }
+          },
+          {
+            "text": "offline.”",
+            "box": { "x": 794, "y": 486.5, "width": 42.41, "height": 15 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 33,
+        "selector": "t36",
+        "tag": "div",
+        "text": "Mobile",
+        "box": { "x": 794, "y": 510, "width": 460, "height": 20.5 },
+        "fontSize": 13,
+        "lines": [],
+        "words": [],
+        "holds": 1
+      },
+      {
+        "parent": 36,
+        "selector": "t37",
+        "tag": "span",
+        "text": "Mobile",
+        "box": { "x": 794, "y": 510, "width": 48.41, "height": 20.5 },
+        "fontSize": 11,
+        "lines": [{ "x": 802, "y": 514, "width": 32.41, "height": 12 }],
+        "words": [
+          {
+            "text": "Mobile",
+            "box": { "x": 802, "y": 514, "width": 32.41, "height": 12 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 1,
+        "selector": "t38",
+        "tag": "div",
+        "text": "",
+        "box": { "x": 64, "y": 588.5, "width": 1312, "height": 120 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 2
+      },
+      {
+        "parent": 38,
+        "selector": "t39",
+        "tag": "img",
+        "text": "",
+        "box": { "x": 64, "y": 588.5, "width": 200, "height": 120 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 0
+      },
+      {
+        "parent": 38,
+        "selector": "t40",
+        "tag": "form",
+        "text": "",
+        "box": { "x": 304, "y": 588.5, "width": 300, "height": 120 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 1
+      },
+      {
+        "parent": 40,
+        "selector": "t41",
+        "tag": "input",
+        "text": "",
+        "box": { "x": 304, "y": 588.5, "width": 280, "height": 40 },
+        "label": "Work email",
+        "placeholder": "you@company.com",
+        "fontSize": 14,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 0
+      }
+    ],
+    "pricing": [
+      {
+        "parent": -1,
+        "selector": "t0",
+        "tag": "body",
+        "text": "Pricing Starter For a starter that begins Choose Starter Team For a team that be",
+        "box": { "x": 0, "y": 0, "width": 1440, "height": 900 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 0,
+        "selector": "t1",
+        "tag": "h1",
+        "text": "Pricing",
+        "box": { "x": 80, "y": 80, "width": 1280, "height": 72 },
+        "fontSize": 48,
+        "lines": [{ "x": 80, "y": 89, "width": 162.7, "height": 53 }],
+        "words": [
+          {
+            "text": "Pricing",
+            "box": { "x": 80, "y": 89, "width": 162.7, "height": 53 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 0,
+        "selector": "t2",
+        "tag": "div",
+        "text": "Starter For a starter that begins Choose Starter Team For a team that begins Cho",
+        "box": { "x": 80, "y": 176, "width": 1280, "height": 157 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 3
+      },
+      {
+        "parent": 2,
+        "selector": "t3",
+        "tag": "div",
+        "text": "Starter For a starter that begins Choose Starter",
+        "box": { "x": 80, "y": 176, "width": 410.66, "height": 157 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 3,
+        "selector": "t4",
+        "tag": "h2",
+        "text": "Starter",
+        "box": { "x": 105, "y": 201, "width": 360.66, "height": 30 },
+        "fontSize": 20,
+        "lines": [{ "x": 105, "y": 205, "width": 64.48, "height": 22 }],
+        "words": [
+          {
+            "text": "Starter",
+            "box": { "x": 105, "y": 205, "width": 64.48, "height": 22 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 3,
+        "selector": "t5",
+        "tag": "p",
+        "text": "For a starter that begins",
+        "box": { "x": 105, "y": 231, "width": 360.66, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 105, "y": 233, "width": 148.64, "height": 16 }],
+        "words": [
+          {
+            "text": "For",
+            "box": { "x": 105, "y": 233, "width": 21, "height": 16 }
+          },
+          {
+            "text": "a",
+            "box": { "x": 129.88, "y": 233, "width": 7.81, "height": 16 }
+          },
+          {
+            "text": "starter",
+            "box": { "x": 141.56, "y": 233, "width": 39.69, "height": 16 }
+          },
+          {
+            "text": "that",
+            "box": { "x": 185.13, "y": 233, "width": 23.36, "height": 16 }
+          },
+          {
+            "text": "begins",
+            "box": { "x": 212.36, "y": 233, "width": 41.28, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 3,
+        "selector": "t6",
+        "tag": "button",
+        "text": "Choose Starter",
+        "box": { "x": 105, "y": 268, "width": 134.17, "height": 40 },
+        "fontSize": 14,
+        "lines": [{ "x": 125, "y": 280, "width": 94.17, "height": 16 }],
+        "words": [
+          {
+            "text": "Choose",
+            "box": { "x": 125, "y": 280, "width": 48.27, "height": 16 }
+          },
+          {
+            "text": "Starter",
+            "box": { "x": 177.14, "y": 280, "width": 42.03, "height": 16 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 2,
+        "selector": "t7",
+        "tag": "div",
+        "text": "Team For a team that begins Choose Team",
+        "box": { "x": 514.66, "y": 176, "width": 410.67, "height": 157 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 7,
+        "selector": "t8",
+        "tag": "h2",
+        "text": "Team",
+        "box": { "x": 539.66, "y": 201, "width": 360.67, "height": 30 },
+        "fontSize": 20,
+        "lines": [{ "x": 539.66, "y": 205, "width": 50.77, "height": 22 }],
+        "words": [
+          {
+            "text": "Team",
+            "box": { "x": 539.66, "y": 205, "width": 50.77, "height": 22 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 7,
+        "selector": "t9",
+        "tag": "p",
+        "text": "For a team that begins",
+        "box": { "x": 539.66, "y": 231, "width": 360.67, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 539.66, "y": 233, "width": 140.08, "height": 16 }],
+        "words": [
+          {
+            "text": "For",
+            "box": { "x": 539.66, "y": 233, "width": 21, "height": 16 }
+          },
+          {
+            "text": "a",
+            "box": { "x": 564.53, "y": 233, "width": 7.81, "height": 16 }
+          },
+          {
+            "text": "team",
+            "box": { "x": 576.22, "y": 233, "width": 31.14, "height": 16 }
+          },
+          {
+            "text": "that",
+            "box": { "x": 611.23, "y": 233, "width": 23.36, "height": 16 }
+          },
+          {
+            "text": "begins",
+            "box": { "x": 638.47, "y": 233, "width": 41.27, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 7,
+        "selector": "t10",
+        "tag": "button",
+        "text": "Choose Team",
+        "box": { "x": 539.66, "y": 268, "width": 126.14, "height": 40 },
+        "fontSize": 14,
+        "lines": [{ "x": 559.66, "y": 280, "width": 86.14, "height": 16 }],
+        "words": [
+          {
+            "text": "Choose",
+            "box": { "x": 559.66, "y": 280, "width": 48.27, "height": 16 }
+          },
+          {
+            "text": "Team",
+            "box": { "x": 611.55, "y": 280, "width": 34.25, "height": 16 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 2,
+        "selector": "t11",
+        "tag": "div",
+        "text": "Company For a company that begins Choose Company",
+        "box": { "x": 949.33, "y": 176, "width": 410.66, "height": 157 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "ground": true,
+        "holds": 3
+      },
+      {
+        "parent": 11,
+        "selector": "t12",
+        "tag": "h2",
+        "text": "Company",
+        "box": { "x": 974.33, "y": 201, "width": 360.66, "height": 30 },
+        "fontSize": 20,
+        "lines": [{ "x": 974.33, "y": 205, "width": 91.13, "height": 22 }],
+        "words": [
+          {
+            "text": "Company",
+            "box": { "x": 974.33, "y": 205, "width": 91.13, "height": 22 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 11,
+        "selector": "t13",
+        "tag": "p",
+        "text": "For a company that begins",
+        "box": { "x": 974.33, "y": 231, "width": 360.66, "height": 21 },
+        "fontSize": 14,
+        "lines": [{ "x": 974.33, "y": 233, "width": 165.77, "height": 16 }],
+        "words": [
+          {
+            "text": "For",
+            "box": { "x": 974.33, "y": 233, "width": 21, "height": 16 }
+          },
+          {
+            "text": "a",
+            "box": { "x": 999.2, "y": 233, "width": 7.81, "height": 16 }
+          },
+          {
+            "text": "company",
+            "box": { "x": 1010.89, "y": 233, "width": 56.81, "height": 16 }
+          },
+          {
+            "text": "that",
+            "box": { "x": 1071.58, "y": 233, "width": 23.38, "height": 16 }
+          },
+          {
+            "text": "begins",
+            "box": { "x": 1098.83, "y": 233, "width": 41.27, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 11,
+        "selector": "t14",
+        "tag": "button",
+        "text": "Choose Company",
+        "box": { "x": 974.33, "y": 268, "width": 152.06, "height": 40 },
+        "fontSize": 14,
+        "lines": [{ "x": 994.33, "y": 280, "width": 112.06, "height": 16 }],
+        "words": [
+          {
+            "text": "Choose",
+            "box": { "x": 994.33, "y": 280, "width": 48.27, "height": 16 }
+          },
+          {
+            "text": "Company",
+            "box": { "x": 1046.47, "y": 280, "width": 59.92, "height": 16 }
+          }
+        ],
+        "ground": true,
+        "holds": 0
+      },
+      {
+        "parent": 0,
+        "selector": "t15",
+        "tag": "ul",
+        "text": "Question 1 Question 2 Question 3 Question 4 Question 5 Question 6 Question 7 Que",
+        "box": { "x": 80, "y": 373, "width": 300, "height": 462 },
+        "fontSize": 16,
+        "lines": [],
+        "words": [],
+        "holds": 14
+      },
+      {
+        "parent": 15,
+        "selector": "t16",
+        "tag": "li",
+        "text": "Question 1",
+        "box": { "x": 80, "y": 373, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 381, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 381, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "1",
+            "box": { "x": 139.92, "y": 381, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 16,
+        "selector": "t17",
+        "tag": "span",
+        "text": "Question 1",
+        "box": { "x": 80, "y": 381, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 381, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 381, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "1",
+            "box": { "x": 139.92, "y": 381, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t18",
+        "tag": "li",
+        "text": "Question 2",
+        "box": { "x": 80, "y": 406, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 414, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 414, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "2",
+            "box": { "x": 139.92, "y": 414, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 18,
+        "selector": "t19",
+        "tag": "span",
+        "text": "Question 2",
+        "box": { "x": 80, "y": 414, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 414, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 414, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "2",
+            "box": { "x": 139.92, "y": 414, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t20",
+        "tag": "li",
+        "text": "Question 3",
+        "box": { "x": 80, "y": 439, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 447, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 447, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "3",
+            "box": { "x": 139.92, "y": 447, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 20,
+        "selector": "t21",
+        "tag": "span",
+        "text": "Question 3",
+        "box": { "x": 80, "y": 447, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 447, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 447, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "3",
+            "box": { "x": 139.92, "y": 447, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t22",
+        "tag": "li",
+        "text": "Question 4",
+        "box": { "x": 80, "y": 472, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 480, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 480, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "4",
+            "box": { "x": 139.92, "y": 480, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 22,
+        "selector": "t23",
+        "tag": "span",
+        "text": "Question 4",
+        "box": { "x": 80, "y": 480, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 480, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 480, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "4",
+            "box": { "x": 139.92, "y": 480, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t24",
+        "tag": "li",
+        "text": "Question 5",
+        "box": { "x": 80, "y": 505, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 513, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 513, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "5",
+            "box": { "x": 139.92, "y": 513, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 24,
+        "selector": "t25",
+        "tag": "span",
+        "text": "Question 5",
+        "box": { "x": 80, "y": 513, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 513, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 513, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "5",
+            "box": { "x": 139.92, "y": 513, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t26",
+        "tag": "li",
+        "text": "Question 6",
+        "box": { "x": 80, "y": 538, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 546, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 546, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "6",
+            "box": { "x": 139.92, "y": 546, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 26,
+        "selector": "t27",
+        "tag": "span",
+        "text": "Question 6",
+        "box": { "x": 80, "y": 546, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 546, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 546, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "6",
+            "box": { "x": 139.92, "y": 546, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t28",
+        "tag": "li",
+        "text": "Question 7",
+        "box": { "x": 80, "y": 571, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 579, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 579, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "7",
+            "box": { "x": 139.92, "y": 579, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 28,
+        "selector": "t29",
+        "tag": "span",
+        "text": "Question 7",
+        "box": { "x": 80, "y": 579, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 579, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 579, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "7",
+            "box": { "x": 139.92, "y": 579, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t30",
+        "tag": "li",
+        "text": "Question 8",
+        "box": { "x": 80, "y": 604, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 612, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 612, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "8",
+            "box": { "x": 139.92, "y": 612, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 30,
+        "selector": "t31",
+        "tag": "span",
+        "text": "Question 8",
+        "box": { "x": 80, "y": 612, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 612, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 612, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "8",
+            "box": { "x": 139.92, "y": 612, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t32",
+        "tag": "li",
+        "text": "Question 9",
+        "box": { "x": 80, "y": 637, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 645, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 645, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "9",
+            "box": { "x": 139.92, "y": 645, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 32,
+        "selector": "t33",
+        "tag": "span",
+        "text": "Question 9",
+        "box": { "x": 80, "y": 645, "width": 67.72, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 645, "width": 67.72, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 645, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "9",
+            "box": { "x": 139.92, "y": 645, "width": 7.8, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t34",
+        "tag": "li",
+        "text": "Question 10",
+        "box": { "x": 80, "y": 670, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 678, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 678, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "10",
+            "box": { "x": 139.92, "y": 678, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 34,
+        "selector": "t35",
+        "tag": "span",
+        "text": "Question 10",
+        "box": { "x": 80, "y": 678, "width": 75.5, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 678, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 678, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "10",
+            "box": { "x": 139.92, "y": 678, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t36",
+        "tag": "li",
+        "text": "Question 11",
+        "box": { "x": 80, "y": 703, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 711, "width": 74.47, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 711, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "11",
+            "box": { "x": 139.92, "y": 711, "width": 14.55, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 36,
+        "selector": "t37",
+        "tag": "span",
+        "text": "Question 11",
+        "box": { "x": 80, "y": 711, "width": 74.47, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 711, "width": 74.47, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 711, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "11",
+            "box": { "x": 139.92, "y": 711, "width": 14.55, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t38",
+        "tag": "li",
+        "text": "Question 12",
+        "box": { "x": 80, "y": 736, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 744, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 744, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "12",
+            "box": { "x": 139.92, "y": 744, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 38,
+        "selector": "t39",
+        "tag": "span",
+        "text": "Question 12",
+        "box": { "x": 80, "y": 744, "width": 75.5, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 744, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 744, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "12",
+            "box": { "x": 139.92, "y": 744, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t40",
+        "tag": "li",
+        "text": "Question 13",
+        "box": { "x": 80, "y": 769, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 777, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 777, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "13",
+            "box": { "x": 139.92, "y": 777, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 40,
+        "selector": "t41",
+        "tag": "span",
+        "text": "Question 13",
+        "box": { "x": 80, "y": 777, "width": 75.5, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 777, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 777, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "13",
+            "box": { "x": 139.92, "y": 777, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 0
+      },
+      {
+        "parent": 15,
+        "selector": "t42",
+        "tag": "li",
+        "text": "Question 14",
+        "box": { "x": 80, "y": 802, "width": 300, "height": 33 },
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 810, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 810, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "14",
+            "box": { "x": 139.92, "y": 810, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 1
+      },
+      {
+        "parent": 42,
+        "selector": "t43",
+        "tag": "span",
+        "text": "Question 14",
+        "box": { "x": 80, "y": 810, "width": 75.5, "height": 16 },
+        "inline": true,
+        "fontSize": 14,
+        "lines": [{ "x": 80, "y": 810, "width": 75.5, "height": 16 }],
+        "words": [
+          {
+            "text": "Question",
+            "box": { "x": 80, "y": 810, "width": 56.05, "height": 16 }
+          },
+          {
+            "text": "14",
+            "box": { "x": 139.92, "y": 810, "width": 15.58, "height": 16 }
+          }
+        ],
+        "holds": 0
+      }
+    ]
+  },
+  "strokes": [
+    {
+      "id": "click-button",
+      "gesture": "click",
+      "click": { "x": 210.79500000000002, "y": 696.78 },
+      "person": ["Start free", "button"],
+      "does": "point",
+      "frame": "landing",
+      "zoom": 1
+    },
+    {
+      "id": "click-title",
+      "gesture": "click",
+      "click": { "x": 290.06600000000003, "y": 419.5 },
+      "person": ["Title"],
+      "does": "point",
+      "frame": "landing",
+      "zoom": 1
+    },
+    {
+      "id": "click-link",
+      "gesture": "click",
+      "click": { "x": 380.89, "y": 236 },
+      "person": ["Product", "link"],
+      "does": "point",
+      "frame": "landing",
+      "zoom": 1
+    },
+    {
+      "id": "click-field",
+      "gesture": "click",
+      "click": { "x": 572, "y": 808.5 },
+      "person": ["Work email", "field"],
+      "does": "point",
+      "frame": "landing",
+      "zoom": 1
+    },
+    {
+      "id": "loop-title",
+      "gesture": "loop",
+      "person": ["Title"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 742.17, "y": 479.75 },
+            { "x": 742.32, "y": 512.18 },
+            { "x": 737.12, "y": 530.62 },
+            { "x": 729.6, "y": 540.04 },
+            { "x": 724.29, "y": 543.69 },
+            { "x": 719.24, "y": 550.37 },
+            { "x": 705.97, "y": 562.13 },
+            { "x": 681.53, "y": 567.01 },
+            { "x": 656.16, "y": 575.57 },
+            { "x": 612.81, "y": 584.45 },
+            { "x": 587.91, "y": 584.92 },
+            { "x": 560.73, "y": 589.35 },
+            { "x": 535.4, "y": 585.88 },
+            { "x": 513.23, "y": 589.83 },
+            { "x": 492.27, "y": 586.04 },
+            { "x": 463.34, "y": 589.78 },
+            { "x": 417.14, "y": 586.68 },
+            { "x": 394.2, "y": 587.85 },
+            { "x": 371.85, "y": 586.16 },
+            { "x": 348.08, "y": 588.91 },
+            { "x": 313.29, "y": 587.35 },
+            { "x": 252.74, "y": 581.58 },
+            { "x": 224.15, "y": 576.05 },
+            { "x": 200.17, "y": 563.92 },
+            { "x": 187.25, "y": 558.84 },
+            { "x": 173.18, "y": 550.25 },
+            { "x": 161.3, "y": 539.41 },
+            { "x": 156.13, "y": 526.42 },
+            { "x": 153.19, "y": 511.9 },
+            { "x": 153.21, "y": 499.52 },
+            { "x": 147.88, "y": 471.35 },
+            { "x": 151.26, "y": 446.73 },
+            { "x": 155.75, "y": 432.43 },
+            { "x": 163.06, "y": 420.77 },
+            { "x": 173.24, "y": 410.41 },
+            { "x": 193.34, "y": 398.52 },
+            { "x": 279.02, "y": 379.18 },
+            { "x": 288.56, "y": 377.58 },
+            { "x": 312.87, "y": 376.57 },
+            { "x": 338.11, "y": 373.21 },
+            { "x": 360.46, "y": 377.22 },
+            { "x": 386.46, "y": 373.67 },
+            { "x": 455.16, "y": 372.57 },
+            { "x": 483.97, "y": 377.06 },
+            { "x": 507.15, "y": 371.4 },
+            { "x": 530.49, "y": 376.22 },
+            { "x": 576.66, "y": 373.79 },
+            { "x": 599.93, "y": 375.46 },
+            { "x": 650.9, "y": 385.61 },
+            { "x": 704.33, "y": 402.99 },
+            { "x": 719.99, "y": 410.72 },
+            { "x": 728.66, "y": 419.92 },
+            { "x": 735.4, "y": 431.95 },
+            { "x": 740.23, "y": 448.16 },
+            { "x": 743.49, "y": 482.19 },
+            { "x": 743.54, "y": 495.01 },
+            { "x": 740.48, "y": 514.58 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop-button",
+      "gesture": "loop",
+      "person": ["Start free", "button"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 177.35, "y": 719.53 },
+            { "x": 206.58, "y": 722 },
+            { "x": 227.3, "y": 721.4 },
+            { "x": 244.33, "y": 718.68 },
+            { "x": 256.1, "y": 714.58 },
+            { "x": 260.36, "y": 711.6 },
+            { "x": 262.43, "y": 706.6 },
+            { "x": 262.69, "y": 692.2 },
+            { "x": 259.35, "y": 682.06 },
+            { "x": 254.71, "y": 677.59 },
+            { "x": 247.99, "y": 674.06 },
+            { "x": 231, "y": 670.68 },
+            { "x": 187.98, "y": 669.37 },
+            { "x": 172.75, "y": 672.83 },
+            { "x": 166.74, "y": 676.63 },
+            { "x": 159.96, "y": 683.83 },
+            { "x": 158.44, "y": 687.18 },
+            { "x": 156.42, "y": 701.62 },
+            { "x": 157.29, "y": 706.16 },
+            { "x": 160.64, "y": 712.6 },
+            { "x": 169.86, "y": 719.15 },
+            { "x": 179.98, "y": 721.24 },
+            { "x": 198.85, "y": 722.08 },
+            { "x": 217.23, "y": 724.76 },
+            { "x": 232.09, "y": 723.75 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop-card-twice",
+      "gesture": "loop",
+      "person": ["Card"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1294.18, "y": 613.84 },
+            { "x": 1249.49, "y": 619.17 },
+            { "x": 1223.5, "y": 617.6 },
+            { "x": 1201.12, "y": 622.42 },
+            { "x": 1174.44, "y": 618.47 },
+            { "x": 1152.13, "y": 621.8 },
+            { "x": 1102.37, "y": 618.58 },
+            { "x": 1078.13, "y": 621.75 },
+            { "x": 1055.38, "y": 617.25 },
+            { "x": 1033.9, "y": 616.56 },
+            { "x": 1009, "y": 620.4 },
+            { "x": 962.26, "y": 614.73 },
+            { "x": 943.2, "y": 614.84 },
+            { "x": 927.83, "y": 611.76 },
+            { "x": 912, "y": 606.21 },
+            { "x": 899.24, "y": 599.43 },
+            { "x": 889.53, "y": 592.54 },
+            { "x": 882.64, "y": 584.93 },
+            { "x": 878.22, "y": 576.43 },
+            { "x": 874.77, "y": 541.84 },
+            { "x": 875.41, "y": 534.92 },
+            { "x": 882.88, "y": 524.48 },
+            { "x": 903.42, "y": 512.07 },
+            { "x": 914.22, "y": 507.1 },
+            { "x": 938.63, "y": 502.69 },
+            { "x": 956.84, "y": 496.11 },
+            { "x": 980.72, "y": 493.47 },
+            { "x": 1034.35, "y": 491.27 },
+            { "x": 1106.74, "y": 495 },
+            { "x": 1127.89, "y": 489.86 },
+            { "x": 1154.93, "y": 491.14 },
+            { "x": 1177.64, "y": 495.28 },
+            { "x": 1219.83, "y": 495.03 },
+            { "x": 1248.98, "y": 497.14 },
+            { "x": 1267.76, "y": 493.24 },
+            { "x": 1289.77, "y": 500.1 },
+            { "x": 1320, "y": 503.59 },
+            { "x": 1338.24, "y": 507.66 },
+            { "x": 1348.54, "y": 512.26 },
+            { "x": 1356.14, "y": 517.77 },
+            { "x": 1363.78, "y": 526.03 },
+            { "x": 1368.74, "y": 535.52 },
+            { "x": 1372.54, "y": 546.77 },
+            { "x": 1375.32, "y": 560.09 },
+            { "x": 1375.23, "y": 568.37 },
+            { "x": 1372.37, "y": 579.32 },
+            { "x": 1366.67, "y": 587.47 },
+            { "x": 1357.9, "y": 594.15 },
+            { "x": 1346.12, "y": 599.91 },
+            { "x": 1303.67, "y": 613.6 },
+            { "x": 1280.23, "y": 613.96 },
+            { "x": 1231.39, "y": 620.01 },
+            { "x": 1209.92, "y": 616.57 },
+            { "x": 1158.18, "y": 619.05 },
+            { "x": 1135.2, "y": 617.95 },
+            { "x": 1113.71, "y": 619.87 },
+            { "x": 1087.33, "y": 619.45 },
+            { "x": 1064.93, "y": 620.79 },
+            { "x": 1042.85, "y": 618.67 },
+            { "x": 1015.59, "y": 618.57 },
+            { "x": 994.92, "y": 615.04 },
+            { "x": 969.76, "y": 618.88 },
+            { "x": 947.68, "y": 611.24 },
+            { "x": 927.75, "y": 608.87 },
+            { "x": 898.05, "y": 597.72 },
+            { "x": 888.21, "y": 591.84 },
+            { "x": 880.81, "y": 585.71 },
+            { "x": 875.76, "y": 578.82 },
+            { "x": 873.14, "y": 569.08 },
+            { "x": 873.26, "y": 539.72 },
+            { "x": 876.51, "y": 529.83 },
+            { "x": 882.23, "y": 522.37 },
+            { "x": 890.7, "y": 515.87 },
+            { "x": 901.84, "y": 510.02 },
+            { "x": 916.9, "y": 504.5 },
+            { "x": 934.62, "y": 499.9 },
+            { "x": 953.68, "y": 497.05 },
+            { "x": 972.43, "y": 496.72 },
+            { "x": 997.61, "y": 492.2 },
+            { "x": 1024.1, "y": 493.89 },
+            { "x": 1071.25, "y": 492.38 },
+            { "x": 1093.36, "y": 494.34 },
+            { "x": 1170.64, "y": 495.35 },
+            { "x": 1194.27, "y": 490.72 },
+            { "x": 1212.34, "y": 493.91 },
+            { "x": 1239.32, "y": 495.57 },
+            { "x": 1284.48, "y": 496.09 },
+            { "x": 1307.6, "y": 502.73 },
+            { "x": 1326.88, "y": 505.42 },
+            { "x": 1350.28, "y": 513.15 },
+            { "x": 1360.31, "y": 519.78 },
+            { "x": 1366.85, "y": 527.7 },
+            { "x": 1371.21, "y": 535.81 },
+            { "x": 1372.97, "y": 545.65 },
+            { "x": 1372.56, "y": 552.16 },
+            { "x": 1370.79, "y": 570.32 },
+            { "x": 1367.17, "y": 581.45 },
+            { "x": 1361.83, "y": 588.36 },
+            { "x": 1344.35, "y": 599.89 },
+            { "x": 1331.88, "y": 606.26 },
+            { "x": 1311.05, "y": 613.76 },
+            { "x": 1288.87, "y": 613.37 },
+            { "x": 1263.2, "y": 618.09 },
+            { "x": 1246.39, "y": 618.65 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop-icon",
+      "gesture": "loop",
+      "person": ["Icon"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 163.76, "y": 224.17 },
+            { "x": 170.63, "y": 221.26 },
+            { "x": 179.25, "y": 220.69 },
+            { "x": 183.29, "y": 221.46 },
+            { "x": 186.74, "y": 223.72 },
+            { "x": 187.53, "y": 225.74 },
+            { "x": 185.41, "y": 237.82 },
+            { "x": 187.04, "y": 249.9 },
+            { "x": 166.6, "y": 250.23 },
+            { "x": 163.8, "y": 248.34 },
+            { "x": 162.21, "y": 243.76 },
+            { "x": 161.88, "y": 235.75 },
+            { "x": 163.33, "y": 228.91 },
+            { "x": 166.69, "y": 223.57 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words-monday",
+      "gesture": "words",
+      "person": ["Title", "“by Monday.”"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 161.22, "y": 551.43 },
+            { "x": 159.91, "y": 542.34 },
+            { "x": 160.04, "y": 529.41 },
+            { "x": 161.84, "y": 524.02 },
+            { "x": 165.46, "y": 519.88 },
+            { "x": 170.41, "y": 516.85 },
+            { "x": 177.04, "y": 514.4 },
+            { "x": 202.69, "y": 512.51 },
+            { "x": 250.77, "y": 503.02 },
+            { "x": 268.28, "y": 506.1 },
+            { "x": 292.52, "y": 503.31 },
+            { "x": 319.07, "y": 506.56 },
+            { "x": 386.19, "y": 508.26 },
+            { "x": 443.66, "y": 513.08 },
+            { "x": 460.33, "y": 516.49 },
+            { "x": 467.07, "y": 521.03 },
+            { "x": 472.15, "y": 526.28 },
+            { "x": 475.59, "y": 532.68 },
+            { "x": 475.72, "y": 540.74 },
+            { "x": 473.82, "y": 552.11 },
+            { "x": 470.87, "y": 557.69 },
+            { "x": 460.63, "y": 566.95 },
+            { "x": 452.88, "y": 570.81 },
+            { "x": 403.66, "y": 576.66 },
+            { "x": 382.54, "y": 581.67 },
+            { "x": 364.44, "y": 582.43 },
+            { "x": 315.93, "y": 578.66 },
+            { "x": 292.76, "y": 582.09 },
+            { "x": 264.92, "y": 579.6 },
+            { "x": 220.58, "y": 580.12 },
+            { "x": 195, "y": 574.3 },
+            { "x": 165.99, "y": 562.94 },
+            { "x": 160.68, "y": 560.02 },
+            { "x": 157, "y": 555.97 },
+            { "x": 155.82, "y": 545.73 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words-one",
+      "gesture": "words",
+      "person": ["Title", "“Every”"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 294.3, "y": 451.58 },
+            { "x": 305.28, "y": 448.26 },
+            { "x": 312.73, "y": 443.14 },
+            { "x": 317.03, "y": 434.9 },
+            { "x": 318.06, "y": 428.56 },
+            { "x": 318.27, "y": 409.77 },
+            { "x": 316.28, "y": 401.69 },
+            { "x": 310.68, "y": 394.66 },
+            { "x": 301.68, "y": 389.58 },
+            { "x": 269.92, "y": 385.81 },
+            { "x": 210.74, "y": 383.85 },
+            { "x": 193.92, "y": 387.57 },
+            { "x": 173.69, "y": 394.16 },
+            { "x": 165.26, "y": 399.8 },
+            { "x": 162.31, "y": 403.39 },
+            { "x": 160.94, "y": 412.64 },
+            { "x": 164.64, "y": 435.12 },
+            { "x": 169.16, "y": 441.76 },
+            { "x": 184.21, "y": 449.37 },
+            { "x": 201.87, "y": 454.14 },
+            { "x": 229.07, "y": 451.32 },
+            { "x": 251.44, "y": 455.78 },
+            { "x": 270.02, "y": 451.5 },
+            { "x": 293.02, "y": 452.45 },
+            { "x": 304.34, "y": 448.18 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words-text",
+      "gesture": "words",
+      "person": ["Text", "“your research”"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 504.78, "y": 617.2 },
+            { "x": 491.2, "y": 616.52 },
+            { "x": 484.38, "y": 614.26 },
+            { "x": 481.42, "y": 610.13 },
+            { "x": 481.89, "y": 599.91 },
+            { "x": 488.16, "y": 595.98 },
+            { "x": 500.91, "y": 593.77 },
+            { "x": 548.86, "y": 593.19 },
+            { "x": 578.36, "y": 591.13 },
+            { "x": 599.65, "y": 594.4 },
+            { "x": 604.49, "y": 597.47 },
+            { "x": 606.96, "y": 602.38 },
+            { "x": 607.21, "y": 608.12 },
+            { "x": 605.75, "y": 613.77 },
+            { "x": 600.15, "y": 617.39 },
+            { "x": 586.5, "y": 621.31 },
+            { "x": 562.91, "y": 622.73 },
+            { "x": 537.45, "y": 618.95 },
+            { "x": 512.86, "y": 620.39 },
+            { "x": 500.58, "y": 619.84 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 575.13, "y": 590.14 },
+            { "x": 591.68, "y": 593.15 },
+            { "x": 605.33, "y": 597.68 },
+            { "x": 608.33, "y": 601.65 },
+            { "x": 608.81, "y": 607.3 },
+            { "x": 607.1, "y": 613.97 },
+            { "x": 602.65, "y": 618.24 },
+            { "x": 595.37, "y": 621.54 },
+            { "x": 548.36, "y": 625.74 },
+            { "x": 525.66, "y": 623.76 },
+            { "x": 500.26, "y": 624 },
+            { "x": 484.65, "y": 620.56 },
+            { "x": 477.94, "y": 617.21 },
+            { "x": 476.74, "y": 614.58 },
+            { "x": 476.38, "y": 604.76 },
+            { "x": 478.72, "y": 597.69 },
+            { "x": 483.01, "y": 593.59 },
+            { "x": 493.69, "y": 590.03 },
+            { "x": 515.28, "y": 588.68 },
+            { "x": 527.9, "y": 588.97 },
+            { "x": 551.73, "y": 592.23 },
+            { "x": 581.84, "y": 591.86 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strike-small",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 154.36, "y": 363.06 },
+            { "x": 200.04, "y": 359.72 },
+            { "x": 227.66, "y": 360.58 },
+            { "x": 248.5, "y": 363.55 },
+            { "x": 369.03, "y": 361.04 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strike-back",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 381.73, "y": 364.66 },
+            { "x": 333.94, "y": 364.9 },
+            { "x": 285.12, "y": 360.89 },
+            { "x": 213.16, "y": 362.35 },
+            { "x": 192.88, "y": 359.02 },
+            { "x": 158.71, "y": 362.57 },
+            { "x": 199.34, "y": 364.59 },
+            { "x": 221.96, "y": 361.58 },
+            { "x": 269.31, "y": 360.53 },
+            { "x": 293.91, "y": 362.56 },
+            { "x": 313.64, "y": 361.81 },
+            { "x": 339.12, "y": 364.94 },
+            { "x": 370.05, "y": 361.23 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strike-all-lines",
+      "gesture": "strike",
+      "person": ["Title", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 147.61, "y": 418.74 },
+            { "x": 218.74, "y": 421.4 },
+            { "x": 240.47, "y": 419.69 },
+            { "x": 266.44, "y": 420.97 },
+            { "x": 337.63, "y": 416.67 },
+            { "x": 362.5, "y": 419.76 },
+            { "x": 383.96, "y": 419.07 },
+            { "x": 412.51, "y": 420.39 },
+            { "x": 433.91, "y": 416.61 },
+            { "x": 458.36, "y": 420.66 },
+            { "x": 532.86, "y": 419.56 },
+            { "x": 553.13, "y": 416.91 },
+            { "x": 579.13, "y": 420.14 },
+            { "x": 605.06, "y": 420.04 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 738.05, "y": 484.03 },
+            { "x": 690.46, "y": 480.51 },
+            { "x": 668.62, "y": 482.98 },
+            { "x": 641.65, "y": 479.52 },
+            { "x": 500.81, "y": 483.92 },
+            { "x": 476.95, "y": 482.22 },
+            { "x": 452.96, "y": 478.12 },
+            { "x": 430.86, "y": 483.49 },
+            { "x": 403.57, "y": 478.9 },
+            { "x": 356.04, "y": 481.76 },
+            { "x": 333.67, "y": 479.42 },
+            { "x": 309.76, "y": 482.61 },
+            { "x": 286.13, "y": 479.84 },
+            { "x": 262.8, "y": 482.6 },
+            { "x": 237.29, "y": 479.92 },
+            { "x": 210.06, "y": 481.16 },
+            { "x": 189.03, "y": 478.85 },
+            { "x": 166.44, "y": 478.73 },
+            { "x": 154.65, "y": 481.19 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 147.5, "y": 541.74 },
+            { "x": 170.38, "y": 543.66 },
+            { "x": 216.21, "y": 544.5 },
+            { "x": 242.99, "y": 541.24 },
+            { "x": 290.35, "y": 540.71 },
+            { "x": 314.69, "y": 544.14 },
+            { "x": 338.69, "y": 542.56 },
+            { "x": 362.52, "y": 545.02 },
+            { "x": 385.45, "y": 540.05 },
+            { "x": 407.15, "y": 544.32 },
+            { "x": 456.95, "y": 545.02 },
+            { "x": 485.17, "y": 541.89 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strike-image",
+      "gesture": "strike",
+      "person": ["Image", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 148.26, "y": 874.01 },
+            { "x": 173.54, "y": 865.15 },
+            { "x": 222.5, "y": 856.01 },
+            { "x": 245.95, "y": 853.64 },
+            { "x": 290, "y": 843.87 },
+            { "x": 312.52, "y": 840.76 },
+            { "x": 334.98, "y": 833.24 },
+            { "x": 360.94, "y": 826.7 },
+            { "x": 382.35, "y": 826.72 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cross-card",
+      "gesture": "cross",
+      "person": ["Card", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 886.21, "y": 505.89 },
+            { "x": 907.14, "y": 507.12 },
+            { "x": 958.73, "y": 516.55 },
+            { "x": 977.66, "y": 526.49 },
+            { "x": 1026.3, "y": 531.73 },
+            { "x": 1051.54, "y": 541.76 },
+            { "x": 1073.16, "y": 546.85 },
+            { "x": 1094.91, "y": 548.58 },
+            { "x": 1120.73, "y": 552.74 },
+            { "x": 1142.13, "y": 560.71 },
+            { "x": 1164.96, "y": 563 },
+            { "x": 1188.1, "y": 571.68 },
+            { "x": 1216.51, "y": 574.76 },
+            { "x": 1236.12, "y": 583.55 },
+            { "x": 1329.19, "y": 599.63 },
+            { "x": 1362.4, "y": 608.86 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1362.71, "y": 503.61 },
+            { "x": 1339.82, "y": 510.06 },
+            { "x": 1316.03, "y": 513.4 },
+            { "x": 1243.84, "y": 531.24 },
+            { "x": 1218.73, "y": 534.6 },
+            { "x": 1175.06, "y": 543.16 },
+            { "x": 1148.78, "y": 552.84 },
+            { "x": 1130.45, "y": 557.68 },
+            { "x": 1106.3, "y": 561.53 },
+            { "x": 1080.55, "y": 563.02 },
+            { "x": 1058.27, "y": 571 },
+            { "x": 1032.59, "y": 576.67 },
+            { "x": 1008.86, "y": 578.36 },
+            { "x": 987.57, "y": 588.06 },
+            { "x": 938.1, "y": 599.71 },
+            { "x": 892.98, "y": 606.45 },
+            { "x": 884.98, "y": 609 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cross-one-stroke",
+      "gesture": "cross",
+      "person": ["Image", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 174.62, "y": 793.45 },
+            { "x": 193.52, "y": 806.13 },
+            { "x": 218.1, "y": 817.67 },
+            { "x": 236.77, "y": 833.29 },
+            { "x": 255.56, "y": 846.75 },
+            { "x": 298.57, "y": 868.05 },
+            { "x": 318.46, "y": 883.51 },
+            { "x": 342.07, "y": 894.47 },
+            { "x": 355.44, "y": 902.94 },
+            { "x": 354.69, "y": 869.66 },
+            { "x": 352.14, "y": 844.52 },
+            { "x": 356.69, "y": 820.41 },
+            { "x": 352.1, "y": 792.78 },
+            { "x": 335.62, "y": 807.8 },
+            { "x": 318.37, "y": 819.65 },
+            { "x": 296.02, "y": 829.73 },
+            { "x": 251.13, "y": 853.73 },
+            { "x": 230.03, "y": 869.26 },
+            { "x": 214.37, "y": 877.07 },
+            { "x": 175.57, "y": 903.24 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cross-button",
+      "gesture": "cross",
+      "person": ["Watch a 2-minute tour", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 267.56, "y": 671.29 },
+            { "x": 292.01, "y": 679.81 },
+            { "x": 358.38, "y": 699.67 },
+            { "x": 382.79, "y": 701.01 },
+            { "x": 403.18, "y": 709.94 },
+            { "x": 426.63, "y": 713.43 },
+            { "x": 449.67, "y": 721 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 446.04, "y": 675.17 },
+            { "x": 425.49, "y": 677.5 },
+            { "x": 399.21, "y": 682.75 },
+            { "x": 379.58, "y": 693.29 },
+            { "x": 353.14, "y": 699.51 },
+            { "x": 330.79, "y": 700.67 },
+            { "x": 310.67, "y": 712.52 },
+            { "x": 284.42, "y": 715.17 },
+            { "x": 268.18, "y": 722.83 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loop-then-line",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 366.41, "y": 362.75 },
+            { "x": 365.82, "y": 371.74 },
+            { "x": 360.78, "y": 376.27 },
+            { "x": 354.26, "y": 378.89 },
+            { "x": 330.85, "y": 381.51 },
+            { "x": 303.55, "y": 379.41 },
+            { "x": 281.32, "y": 384.47 },
+            { "x": 232.7, "y": 384.04 },
+            { "x": 175.59, "y": 377.55 },
+            { "x": 158.87, "y": 372.3 },
+            { "x": 155.39, "y": 367.26 },
+            { "x": 155.32, "y": 361.6 },
+            { "x": 156.34, "y": 355.94 },
+            { "x": 161.08, "y": 350.81 },
+            { "x": 175.61, "y": 345.89 },
+            { "x": 199.82, "y": 343.59 },
+            { "x": 225.03, "y": 344.97 },
+            { "x": 248.68, "y": 341.24 },
+            { "x": 275.2, "y": 344.03 },
+            { "x": 297.82, "y": 343.88 },
+            { "x": 333.07, "y": 345.94 },
+            { "x": 355.68, "y": 348.62 },
+            { "x": 368.54, "y": 353.95 },
+            { "x": 370.07, "y": 357.18 },
+            { "x": 369.83, "y": 369.29 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 159.8, "y": 363.58 },
+            { "x": 183.93, "y": 361.2 },
+            { "x": 256.79, "y": 363.69 },
+            { "x": 277.67, "y": 361.63 },
+            { "x": 302.67, "y": 362.57 },
+            { "x": 325.04, "y": 359.7 },
+            { "x": 353.28, "y": 362.7 },
+            { "x": 364.26, "y": 362.22 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move-top",
+      "gesture": "move",
+      "person": ["Card", "moves to the top"],
+      "does": "move",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1028.35, "y": 672.19 },
+            { "x": 1043.64, "y": 650.99 },
+            { "x": 1070.51, "y": 608.48 },
+            { "x": 1104.25, "y": 573.08 },
+            { "x": 1120.82, "y": 553.24 },
+            { "x": 1132.7, "y": 534.26 },
+            { "x": 1150.43, "y": 517.29 },
+            { "x": 1162.39, "y": 497.55 },
+            { "x": 1178.81, "y": 483.14 },
+            { "x": 1197.02, "y": 469.65 },
+            { "x": 1207.29, "y": 450.29 },
+            { "x": 1229.11, "y": 434.42 },
+            { "x": 1249.31, "y": 417.11 },
+            { "x": 1268.44, "y": 396.21 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move-bottom",
+      "gesture": "move",
+      "person": ["Card", "moves to the bottom"],
+      "does": "move",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1224.43, "y": 440.15 },
+            { "x": 1194.49, "y": 488.23 },
+            { "x": 1186.19, "y": 510.91 },
+            { "x": 1148.82, "y": 579.13 },
+            { "x": 1111.89, "y": 653.26 },
+            { "x": 1098.98, "y": 671.67 },
+            { "x": 1090.39, "y": 700.03 },
+            { "x": 1078.15, "y": 719.28 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move-above",
+      "gesture": "move",
+      "person": ["Card", "moves above Card"],
+      "does": "move",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "arrow",
+          "points": [
+            { "x": 929, "y": 686 },
+            { "x": 978, "y": 521 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move-below",
+      "gesture": "move",
+      "person": ["Small line", "moves below Title"],
+      "does": "move",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 221.8, "y": 363.2 },
+            { "x": 282.71, "y": 404.72 },
+            { "x": 301.7, "y": 420.2 },
+            { "x": 341.86, "y": 443.22 },
+            { "x": 379.33, "y": 475.28 },
+            { "x": 400.04, "y": 488.3 },
+            { "x": 423.45, "y": 498.15 },
+            { "x": 459.08, "y": 527.96 },
+            { "x": 474.31, "y": 535.31 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move-below-row",
+      "gesture": "move",
+      "person": ["Title", "moves below Text"],
+      "does": "move",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 661.99, "y": 446.61 },
+            { "x": 645.38, "y": 460.24 },
+            { "x": 631.22, "y": 479.07 },
+            { "x": 612.71, "y": 500.65 },
+            { "x": 597.05, "y": 515.27 },
+            { "x": 569.4, "y": 556.74 },
+            { "x": 551.68, "y": 570.31 },
+            { "x": 539.43, "y": 592.64 },
+            { "x": 523.49, "y": 608.34 },
+            { "x": 507.57, "y": 630 },
+            { "x": 498.65, "y": 639.14 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "open-pricing",
+      "gesture": "open",
+      "person": ["Start free", "opens Pricing"],
+      "does": "open",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 218.2, "y": 691.07 },
+            { "x": 240.73, "y": 683.18 },
+            { "x": 262.73, "y": 670.58 },
+            { "x": 287.55, "y": 661.59 },
+            { "x": 309.12, "y": 656.92 },
+            { "x": 327.29, "y": 645.41 },
+            { "x": 373.65, "y": 622.97 },
+            { "x": 393.9, "y": 617.28 },
+            { "x": 418.75, "y": 604.37 },
+            { "x": 437.59, "y": 596.39 },
+            { "x": 461.97, "y": 587.55 },
+            { "x": 484.1, "y": 581.74 },
+            { "x": 505.05, "y": 570.43 },
+            { "x": 524.51, "y": 563.51 },
+            { "x": 544.24, "y": 550.23 },
+            { "x": 657.9, "y": 510.43 },
+            { "x": 680.09, "y": 498.7 },
+            { "x": 707.11, "y": 493.24 },
+            { "x": 726.29, "y": 482.13 },
+            { "x": 749.64, "y": 475.04 },
+            { "x": 771.34, "y": 466.26 },
+            { "x": 797.25, "y": 460.6 },
+            { "x": 844.89, "y": 446.14 },
+            { "x": 907.9, "y": 422.07 },
+            { "x": 980.84, "y": 405.08 },
+            { "x": 999.47, "y": 396.85 },
+            { "x": 1025.42, "y": 391.04 },
+            { "x": 1048.21, "y": 388.91 },
+            { "x": 1069.78, "y": 378.47 },
+            { "x": 1092.03, "y": 378.1 },
+            { "x": 1163.46, "y": 358.41 },
+            { "x": 1213.14, "y": 349.82 },
+            { "x": 1232.11, "y": 348.26 },
+            { "x": 1258.1, "y": 341.69 },
+            { "x": 1281.69, "y": 338.05 },
+            { "x": 1334.17, "y": 335.4 },
+            { "x": 1356.52, "y": 328.96 },
+            { "x": 1379.64, "y": 328.94 },
+            { "x": 1430.62, "y": 323.63 },
+            { "x": 1453.09, "y": 316.86 },
+            { "x": 1477.99, "y": 315.28 },
+            { "x": 1522.29, "y": 315.46 },
+            { "x": 1571.53, "y": 309.79 },
+            { "x": 1600.3, "y": 309.77 },
+            { "x": 1620.44, "y": 307.05 },
+            { "x": 1644.95, "y": 309.15 },
+            { "x": 1670.43, "y": 304.06 },
+            { "x": 1694.6, "y": 306.83 },
+            { "x": 1764.51, "y": 304.41 },
+            { "x": 1793.82, "y": 302.03 },
+            { "x": 1815.51, "y": 301.59 },
+            { "x": 1837.8, "y": 303.45 },
+            { "x": 1886.41, "y": 300.93 },
+            { "x": 1914.49, "y": 303.13 },
+            { "x": 1961.94, "y": 300.85 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "open-link",
+      "gesture": "open",
+      "person": ["Product", "opens Pricing"],
+      "does": "open",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "arrow",
+          "points": [
+            { "x": 386, "y": 236 },
+            { "x": 2400, "y": 700 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "open-back",
+      "gesture": "open",
+      "person": ["Choose Starter", "opens Landing Hero"],
+      "does": "open",
+      "frame": "pricing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1846.9, "y": 492.31 },
+            { "x": 1824.48, "y": 503.83 },
+            { "x": 1806.6, "y": 523.17 },
+            { "x": 1768.6, "y": 552.07 },
+            { "x": 1729.31, "y": 579.97 },
+            { "x": 1709.62, "y": 592.2 },
+            { "x": 1692.36, "y": 607.27 },
+            { "x": 1669.34, "y": 618.8 },
+            { "x": 1655.25, "y": 637.61 },
+            { "x": 1635.86, "y": 650.28 },
+            { "x": 1616.2, "y": 667.41 },
+            { "x": 1597.88, "y": 678.53 },
+            { "x": 1535.75, "y": 720.52 },
+            { "x": 1517.73, "y": 739.17 },
+            { "x": 1499.9, "y": 750.46 },
+            { "x": 1481.63, "y": 767.24 },
+            { "x": 1459.96, "y": 777.38 },
+            { "x": 1441.87, "y": 796.63 },
+            { "x": 1419.1, "y": 810.08 },
+            { "x": 1403.5, "y": 825.88 },
+            { "x": 1381.5, "y": 835.79 },
+            { "x": 1366.86, "y": 850.08 },
+            { "x": 1326.54, "y": 877.94 },
+            { "x": 1300.66, "y": 898.36 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "open-across-three",
+      "gesture": "open",
+      "person": ["Sign in", "opens Pricing"],
+      "does": "open",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 677.49, "y": 238.3 },
+            { "x": 701.72, "y": 235.32 },
+            { "x": 722.87, "y": 229.97 },
+            { "x": 750.47, "y": 229.56 },
+            { "x": 777.21, "y": 225.43 },
+            { "x": 821.88, "y": 225.29 },
+            { "x": 850.64, "y": 222.05 },
+            { "x": 870.28, "y": 218.27 },
+            { "x": 896.12, "y": 218.23 },
+            { "x": 922.5, "y": 215.26 },
+            { "x": 945.65, "y": 214.29 },
+            { "x": 993.64, "y": 214.83 },
+            { "x": 1021.72, "y": 212.73 },
+            { "x": 1044.27, "y": 208.96 },
+            { "x": 1065.67, "y": 211.62 },
+            { "x": 1093.85, "y": 207.29 },
+            { "x": 1119.36, "y": 210.34 },
+            { "x": 1141.25, "y": 210.64 },
+            { "x": 1167.58, "y": 207.02 },
+            { "x": 1215.69, "y": 206.87 },
+            { "x": 1237.41, "y": 210.03 },
+            { "x": 1286.11, "y": 205.48 },
+            { "x": 1313.63, "y": 209.76 },
+            { "x": 1336.5, "y": 206.13 },
+            { "x": 1362.41, "y": 206.46 },
+            { "x": 1388, "y": 212.23 },
+            { "x": 1410.24, "y": 209.87 },
+            { "x": 1438.45, "y": 214.66 },
+            { "x": 1460.52, "y": 214.94 },
+            { "x": 1483.97, "y": 212.69 },
+            { "x": 1509.13, "y": 217.16 },
+            { "x": 1533.61, "y": 217.97 },
+            { "x": 1560.31, "y": 217.14 },
+            { "x": 1584.1, "y": 221.34 },
+            { "x": 1608.55, "y": 222.94 },
+            { "x": 1629, "y": 225.77 },
+            { "x": 1658.28, "y": 226.78 },
+            { "x": 1678.51, "y": 233.06 },
+            { "x": 1708, "y": 233.42 },
+            { "x": 1730.58, "y": 237.06 },
+            { "x": 1755.52, "y": 237.18 },
+            { "x": 1780.01, "y": 243.34 },
+            { "x": 1825.1, "y": 248.49 },
+            { "x": 1854.06, "y": 249.03 },
+            { "x": 1903.09, "y": 252.41 },
+            { "x": 1925.17, "y": 258.25 },
+            { "x": 1952.81, "y": 258.14 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-from-card",
+      "gesture": "line",
+      "person": ["Card"],
+      "does": "line",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1123.09, "y": 371.94 },
+            { "x": 1144.85, "y": 381.01 },
+            { "x": 1171.65, "y": 388.62 },
+            { "x": 1213.95, "y": 406.09 },
+            { "x": 1282.57, "y": 427.66 },
+            { "x": 1305.05, "y": 436.98 },
+            { "x": 1326.33, "y": 441.08 },
+            { "x": 1350.14, "y": 449.2 },
+            { "x": 1372.17, "y": 459.48 },
+            { "x": 1395.87, "y": 465.27 },
+            { "x": 1419.73, "y": 476.98 },
+            { "x": 1466.36, "y": 487.64 },
+            { "x": 1487.59, "y": 500.67 },
+            { "x": 1512.49, "y": 505.22 },
+            { "x": 1557.98, "y": 523.42 },
+            { "x": 1603.46, "y": 534.86 },
+            { "x": 1621.07, "y": 543.8 },
+            { "x": 1648.35, "y": 550.02 },
+            { "x": 1667.79, "y": 559.4 },
+            { "x": 1690.82, "y": 568.41 },
+            { "x": 1717.21, "y": 574.01 },
+            { "x": 1734.94, "y": 585.74 },
+            { "x": 1759.01, "y": 590 },
+            { "x": 1781.86, "y": 597.39 },
+            { "x": 1828.14, "y": 613.59 },
+            { "x": 1848.98, "y": 625.02 },
+            { "x": 1871.8, "y": 628.13 },
+            { "x": 1902.38, "y": 640.27 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-to-nameless",
+      "gesture": "line",
+      "person": ["Choose Company", "button"],
+      "does": "line",
+      "frame": "pricing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 2752.93, "y": 490.37 },
+            { "x": 2771.78, "y": 488.34 },
+            { "x": 2796.03, "y": 487.84 },
+            { "x": 2823.08, "y": 491.32 },
+            { "x": 2869.75, "y": 487.14 },
+            { "x": 2896.47, "y": 487.98 },
+            { "x": 2918.81, "y": 493.22 },
+            { "x": 2967.6, "y": 490.84 },
+            { "x": 2990.13, "y": 494.08 },
+            { "x": 3041.38, "y": 494.64 },
+            { "x": 3086.89, "y": 491.71 },
+            { "x": 3112.58, "y": 494.15 },
+            { "x": 3181.13, "y": 492.24 },
+            { "x": 3233.98, "y": 498.48 },
+            { "x": 3279.02, "y": 494.55 },
+            { "x": 3301.75, "y": 499.26 },
+            { "x": 3349.39, "y": 495.62 },
+            { "x": 3376.16, "y": 498.44 },
+            { "x": 3397.28, "y": 496.41 },
+            { "x": 3422.61, "y": 495.84 },
+            { "x": 3450.3, "y": 501.69 },
+            { "x": 3498.87, "y": 497.52 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-to-image",
+      "gesture": "line",
+      "person": ["Start free", "button"],
+      "does": "line",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 208.23, "y": 697.09 },
+            { "x": 215.43, "y": 719.59 },
+            { "x": 215.1, "y": 744.14 },
+            { "x": 220.88, "y": 769.48 },
+            { "x": 220.78, "y": 789.36 },
+            { "x": 227.6, "y": 813.46 },
+            { "x": 227.12, "y": 840.67 },
+            { "x": 229.82, "y": 863.86 },
+            { "x": 230.95, "y": 888.99 },
+            { "x": 239.16, "y": 934.28 },
+            { "x": 241.95, "y": 980.62 },
+            { "x": 255.09, "y": 1054.43 },
+            { "x": 257.85, "y": 1079.89 },
+            { "x": 256.31, "y": 1098.46 },
+            { "x": 263.8, "y": 1122.75 },
+            { "x": 264.2, "y": 1172.73 },
+            { "x": 268.21, "y": 1197.54 },
+            { "x": 275.74, "y": 1222.45 },
+            { "x": 274.76, "y": 1242.87 },
+            { "x": 276.96, "y": 1267.45 },
+            { "x": 281.5, "y": 1293.12 },
+            { "x": 281.78, "y": 1313.71 },
+            { "x": 288.44, "y": 1336.36 },
+            { "x": 291.48, "y": 1361.76 },
+            { "x": 290.21, "y": 1388.28 },
+            { "x": 298.97, "y": 1448.04 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page-ground",
+      "gesture": "page",
+      "click": { "x": 200, "y": 1080 },
+      "person": ["Landing Hero", "the whole page"],
+      "does": "page",
+      "frame": "landing",
+      "zoom": 1
+    },
+    {
+      "id": "page-name",
+      "gesture": "page",
+      "click": null,
+      "person": ["Landing Hero", "the whole page"],
+      "does": "page",
+      "frame": "landing",
+      "zoom": 1
+    },
+    {
+      "id": "page-pricing",
+      "gesture": "page",
+      "click": { "x": 2900, "y": 1000 },
+      "person": ["Pricing", "the whole page"],
+      "does": "page",
+      "frame": "pricing",
+      "zoom": 1
+    },
+    {
+      "id": "many-buttons",
+      "gesture": "many",
+      "person": ["2 buttons", "one comment for both"],
+      "does": "many",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 447.92, "y": 698.87 },
+            { "x": 447.8, "y": 706.09 },
+            { "x": 445.86, "y": 709.77 },
+            { "x": 442.39, "y": 712.57 },
+            { "x": 415.67, "y": 721.35 },
+            { "x": 391.22, "y": 723.72 },
+            { "x": 367.16, "y": 722.12 },
+            { "x": 338.14, "y": 725.91 },
+            { "x": 313.36, "y": 721.69 },
+            { "x": 294.07, "y": 722.8 },
+            { "x": 243.26, "y": 722.34 },
+            { "x": 218.9, "y": 720.36 },
+            { "x": 197.04, "y": 720.44 },
+            { "x": 167.8, "y": 715.55 },
+            { "x": 159.43, "y": 710.51 },
+            { "x": 157.54, "y": 706.86 },
+            { "x": 158.07, "y": 689.85 },
+            { "x": 160.23, "y": 684.87 },
+            { "x": 163.91, "y": 680.77 },
+            { "x": 172.47, "y": 675.14 },
+            { "x": 196.76, "y": 675.72 },
+            { "x": 217.06, "y": 669.17 },
+            { "x": 267.34, "y": 671.2 },
+            { "x": 295.24, "y": 666.83 },
+            { "x": 338.84, "y": 667.46 },
+            { "x": 386.59, "y": 671.41 },
+            { "x": 431.21, "y": 678.58 },
+            { "x": 444.21, "y": 683.37 },
+            { "x": 448.61, "y": 686.52 },
+            { "x": 451.5, "y": 690.54 },
+            { "x": 453.51, "y": 698.45 },
+            { "x": 451.88, "y": 706.75 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "many-cards",
+      "gesture": "many",
+      "person": ["3 cards", "one comment for all"],
+      "does": "many",
+      "frame": "pricing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1772.35, "y": 480.17 },
+            { "x": 1769.74, "y": 462.04 },
+            { "x": 1772.9, "y": 439.47 },
+            { "x": 1771.69, "y": 431.38 },
+            { "x": 1777.37, "y": 416.95 },
+            { "x": 1795.25, "y": 406.84 },
+            { "x": 1822.5, "y": 394.04 },
+            { "x": 1843.3, "y": 391.16 },
+            { "x": 1872.23, "y": 383.89 },
+            { "x": 1920.94, "y": 375.49 },
+            { "x": 1943.74, "y": 376.12 },
+            { "x": 1992.33, "y": 373.07 },
+            { "x": 2038.56, "y": 369.44 },
+            { "x": 2061.65, "y": 365.35 },
+            { "x": 2087.79, "y": 366.96 },
+            { "x": 2136.11, "y": 363.18 },
+            { "x": 2182.48, "y": 367.68 },
+            { "x": 2231.3, "y": 362.84 },
+            { "x": 2277, "y": 367.32 },
+            { "x": 2298.86, "y": 364.38 },
+            { "x": 2328.58, "y": 364.78 },
+            { "x": 2349.2, "y": 366.47 },
+            { "x": 2372.87, "y": 362.9 },
+            { "x": 2398.98, "y": 362.98 },
+            { "x": 2419.47, "y": 361.37 },
+            { "x": 2517.32, "y": 366.35 },
+            { "x": 2564.01, "y": 365.73 },
+            { "x": 2593.26, "y": 362.98 },
+            { "x": 2641.66, "y": 367.78 },
+            { "x": 2688.83, "y": 366.44 },
+            { "x": 2713.34, "y": 367.7 },
+            { "x": 2737.35, "y": 363.78 },
+            { "x": 2762.06, "y": 366.08 },
+            { "x": 2785.26, "y": 370.06 },
+            { "x": 2808.65, "y": 367.68 },
+            { "x": 2835.19, "y": 370.47 },
+            { "x": 2856.61, "y": 374.46 },
+            { "x": 2901.34, "y": 378.29 },
+            { "x": 2949.44, "y": 380.2 },
+            { "x": 2983.04, "y": 385.6 },
+            { "x": 3037.85, "y": 402.13 },
+            { "x": 3056.14, "y": 413.95 },
+            { "x": 3068.14, "y": 427.24 },
+            { "x": 3072.87, "y": 447.39 },
+            { "x": 3069.75, "y": 480.91 },
+            { "x": 3065.24, "y": 489.07 },
+            { "x": 3059.7, "y": 495.83 },
+            { "x": 3042.58, "y": 505.76 },
+            { "x": 3022.37, "y": 512.15 },
+            { "x": 3000.07, "y": 516.29 },
+            { "x": 2976.05, "y": 525.23 },
+            { "x": 2953.68, "y": 525.57 },
+            { "x": 2930.22, "y": 531.69 },
+            { "x": 2904.73, "y": 535.43 },
+            { "x": 2878.38, "y": 535.15 },
+            { "x": 2852.67, "y": 538.34 },
+            { "x": 2810.35, "y": 539.11 },
+            { "x": 2781.42, "y": 542.58 },
+            { "x": 2760.98, "y": 540.37 },
+            { "x": 2713.17, "y": 545.9 },
+            { "x": 2686.63, "y": 543.87 },
+            { "x": 2663.63, "y": 545.88 },
+            { "x": 2618.54, "y": 541.64 },
+            { "x": 2596.48, "y": 541.8 },
+            { "x": 2567.28, "y": 545.98 },
+            { "x": 2543.88, "y": 547.38 },
+            { "x": 2521.65, "y": 543.57 },
+            { "x": 2498.23, "y": 542.25 },
+            { "x": 2474.67, "y": 542.83 },
+            { "x": 2424.15, "y": 547.79 },
+            { "x": 2402.59, "y": 544.82 },
+            { "x": 2378.61, "y": 547.64 },
+            { "x": 2354.35, "y": 543.02 },
+            { "x": 2331.2, "y": 547.04 },
+            { "x": 2304.31, "y": 544.33 },
+            { "x": 2260.09, "y": 543.76 },
+            { "x": 2230.69, "y": 547.13 },
+            { "x": 2182.68, "y": 544.37 },
+            { "x": 2161.87, "y": 545.53 },
+            { "x": 2137.34, "y": 544.71 },
+            { "x": 2112.25, "y": 540.91 },
+            { "x": 2065.09, "y": 542.79 },
+            { "x": 2017.73, "y": 536.91 },
+            { "x": 1988.76, "y": 536.89 },
+            { "x": 1966.39, "y": 534.72 },
+            { "x": 1941.3, "y": 536.35 },
+            { "x": 1921.71, "y": 529.05 },
+            { "x": 1896.03, "y": 529.71 },
+            { "x": 1877.07, "y": 524.09 },
+            { "x": 1852.68, "y": 523.75 },
+            { "x": 1824.56, "y": 516.05 },
+            { "x": 1801.72, "y": 508.22 },
+            { "x": 1783.77, "y": 496.19 },
+            { "x": 1772.06, "y": 484.3 },
+            { "x": 1767.94, "y": 461.08 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "many-mixed",
+      "gesture": "many",
+      "person": ["2 things", "one comment for both"],
+      "does": "many",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 152.52, "y": 342 },
+            { "x": 181.47, "y": 341.15 },
+            { "x": 205.04, "y": 343.66 },
+            { "x": 251.36, "y": 344.92 },
+            { "x": 297.3, "y": 343.9 },
+            { "x": 323.53, "y": 342.05 },
+            { "x": 345.15, "y": 342.55 },
+            { "x": 372.72, "y": 340.79 },
+            { "x": 392.22, "y": 343.32 },
+            { "x": 416.2, "y": 340.18 },
+            { "x": 439.79, "y": 341.85 },
+            { "x": 488.58, "y": 342.56 },
+            { "x": 515.43, "y": 338.44 },
+            { "x": 539.17, "y": 342.47 },
+            { "x": 562.59, "y": 339.9 },
+            { "x": 582.98, "y": 342.82 },
+            { "x": 635.82, "y": 342.61 },
+            { "x": 660.34, "y": 341.27 },
+            { "x": 683.42, "y": 341.62 },
+            { "x": 729.42, "y": 337.77 },
+            { "x": 737.79, "y": 338.39 },
+            { "x": 738.86, "y": 355.65 },
+            { "x": 735.61, "y": 404.67 },
+            { "x": 740.79, "y": 425.73 },
+            { "x": 736.6, "y": 450.07 },
+            { "x": 740.22, "y": 473.5 },
+            { "x": 738.17, "y": 496.94 },
+            { "x": 740.87, "y": 521.52 },
+            { "x": 742.91, "y": 584.94 },
+            { "x": 730.84, "y": 585.54 },
+            { "x": 684.41, "y": 581.62 },
+            { "x": 658.09, "y": 582.81 },
+            { "x": 634.24, "y": 580.26 },
+            { "x": 609.8, "y": 580.25 },
+            { "x": 587.7, "y": 582.23 },
+            { "x": 537.17, "y": 581.55 },
+            { "x": 491.81, "y": 582.95 },
+            { "x": 467.03, "y": 585.15 },
+            { "x": 419.56, "y": 582.14 },
+            { "x": 393.84, "y": 585.39 },
+            { "x": 342.94, "y": 581.57 },
+            { "x": 322.33, "y": 586.14 },
+            { "x": 299.44, "y": 581.29 },
+            { "x": 274.42, "y": 580.91 },
+            { "x": 250.92, "y": 581.13 },
+            { "x": 225.34, "y": 585.17 },
+            { "x": 203.11, "y": 581.12 },
+            { "x": 159.72, "y": 583.97 },
+            { "x": 154.43, "y": 552.96 },
+            { "x": 157.91, "y": 530.8 },
+            { "x": 156.42, "y": 509.01 },
+            { "x": 152.38, "y": 481.86 },
+            { "x": 154.27, "y": 460.73 },
+            { "x": 153.71, "y": 432.44 },
+            { "x": 151.46, "y": 410.29 },
+            { "x": 151.83, "y": 385.93 },
+            { "x": 149.11, "y": 363.04 },
+            { "x": 150.98, "y": 332.89 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "many-fourteen",
+      "gesture": "many",
+      "person": ["14 small lines", "one comment for all"],
+      "does": "many",
+      "frame": "pricing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1767.07, "y": 570.14 },
+            { "x": 1789.73, "y": 565.75 },
+            { "x": 1814.86, "y": 564.9 },
+            { "x": 1865.28, "y": 569 },
+            { "x": 1869.06, "y": 568.09 },
+            { "x": 1865.91, "y": 732.22 },
+            { "x": 1869.67, "y": 756.51 },
+            { "x": 1870.6, "y": 780.44 },
+            { "x": 1868.17, "y": 802.11 },
+            { "x": 1867.87, "y": 825.41 },
+            { "x": 1869.74, "y": 899.09 },
+            { "x": 1873.19, "y": 923.75 },
+            { "x": 1871.39, "y": 948.26 },
+            { "x": 1873.64, "y": 969.56 },
+            { "x": 1869.74, "y": 991.69 },
+            { "x": 1869.24, "y": 1035.94 },
+            { "x": 1845.83, "y": 1037.12 },
+            { "x": 1820.35, "y": 1040.38 },
+            { "x": 1793.08, "y": 1036.44 },
+            { "x": 1770.99, "y": 1035.07 },
+            { "x": 1773.44, "y": 1013.05 },
+            { "x": 1768.52, "y": 990.5 },
+            { "x": 1771.58, "y": 966.55 },
+            { "x": 1771.66, "y": 941.85 },
+            { "x": 1770.9, "y": 918.15 },
+            { "x": 1768.18, "y": 891.21 },
+            { "x": 1770.49, "y": 871.95 },
+            { "x": 1770.35, "y": 844.68 },
+            { "x": 1767.5, "y": 822.08 },
+            { "x": 1767.29, "y": 770.84 },
+            { "x": 1765.28, "y": 727.17 },
+            { "x": 1765.03, "y": 699.37 },
+            { "x": 1767.75, "y": 674.29 },
+            { "x": 1763.69, "y": 653.08 },
+            { "x": 1762.81, "y": 602.67 },
+            { "x": 1766.33, "y": 579.46 },
+            { "x": 1764.29, "y": 562.23 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alone-click",
+      "gesture": "click",
+      "click": { "x": 800, "y": 1380 },
+      "person": ["Rectangle"],
+      "does": "point",
+      "frame": "shape",
+      "zoom": 1
+    },
+    {
+      "id": "alone-loop",
+      "gesture": "loop",
+      "person": ["Photo"],
+      "does": "circle",
+      "frame": "",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 518.07, "y": 1447.99 },
+            { "x": 521.59, "y": 1474.93 },
+            { "x": 520.6, "y": 1494.31 },
+            { "x": 513.41, "y": 1528.14 },
+            { "x": 507.39, "y": 1548.12 },
+            { "x": 499.61, "y": 1562.32 },
+            { "x": 490.7, "y": 1577.39 },
+            { "x": 482.51, "y": 1587.79 },
+            { "x": 479.42, "y": 1589.84 },
+            { "x": 464.59, "y": 1595.12 },
+            { "x": 440.38, "y": 1608.56 },
+            { "x": 350.65, "y": 1618.94 },
+            { "x": 327.05, "y": 1617.23 },
+            { "x": 302.41, "y": 1619.4 },
+            { "x": 235.53, "y": 1617.05 },
+            { "x": 201.55, "y": 1613.99 },
+            { "x": 180.14, "y": 1614.66 },
+            { "x": 155.44, "y": 1605.39 },
+            { "x": 120.97, "y": 1587.47 },
+            { "x": 106.64, "y": 1577.24 },
+            { "x": 97.84, "y": 1568.06 },
+            { "x": 95.82, "y": 1564.18 },
+            { "x": 82.61, "y": 1523.78 },
+            { "x": 78.68, "y": 1471.38 },
+            { "x": 82.24, "y": 1424.62 },
+            { "x": 81.32, "y": 1399.55 },
+            { "x": 85.18, "y": 1378.04 },
+            { "x": 87.27, "y": 1356.56 },
+            { "x": 110.07, "y": 1323.8 },
+            { "x": 123.41, "y": 1309.58 },
+            { "x": 136.7, "y": 1301.49 },
+            { "x": 158.73, "y": 1295.66 },
+            { "x": 179.53, "y": 1284.68 },
+            { "x": 204.63, "y": 1283.32 },
+            { "x": 228.11, "y": 1278.76 },
+            { "x": 235.3, "y": 1278.44 },
+            { "x": 249.43, "y": 1278.88 },
+            { "x": 277.56, "y": 1282.58 },
+            { "x": 300.71, "y": 1280.01 },
+            { "x": 348.7, "y": 1282.31 },
+            { "x": 370.21, "y": 1279.54 },
+            { "x": 400.68, "y": 1281.92 },
+            { "x": 425.42, "y": 1285.65 },
+            { "x": 464.98, "y": 1301.28 },
+            { "x": 481.54, "y": 1315.91 },
+            { "x": 491.55, "y": 1322.81 },
+            { "x": 502.63, "y": 1335.84 },
+            { "x": 512.14, "y": 1357.26 },
+            { "x": 515.43, "y": 1376.46 },
+            { "x": 520.31, "y": 1425.97 },
+            { "x": 517.43, "y": 1452.5 },
+            { "x": 522.36, "y": 1471.99 },
+            { "x": 521.2, "y": 1502.03 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-under-title",
+      "gesture": "name only",
+      "person": ["Title"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 158.36, "y": 577.9 },
+            { "x": 181.58, "y": 575.69 },
+            { "x": 208.93, "y": 576.78 },
+            { "x": 234.21, "y": 575.64 },
+            { "x": 253.15, "y": 576.92 },
+            { "x": 277.48, "y": 572.78 },
+            { "x": 302.36, "y": 576.56 },
+            { "x": 328.25, "y": 573.44 },
+            { "x": 352.53, "y": 572.9 },
+            { "x": 398.58, "y": 574.52 },
+            { "x": 423.69, "y": 572.85 },
+            { "x": 474.01, "y": 574.65 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-between-lines",
+      "gesture": "name only",
+      "person": ["Title"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 166.82, "y": 447.9 },
+            { "x": 185.48, "y": 450.52 },
+            { "x": 212.84, "y": 449.82 },
+            { "x": 236.86, "y": 448.55 },
+            { "x": 260.93, "y": 445.14 },
+            { "x": 284.59, "y": 446.06 },
+            { "x": 308.33, "y": 449.34 },
+            { "x": 383.03, "y": 447.04 },
+            { "x": 405.71, "y": 450.5 },
+            { "x": 427.09, "y": 447.63 },
+            { "x": 452.24, "y": 447.56 },
+            { "x": 474.44, "y": 450.2 },
+            { "x": 584.58, "y": 447.38 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-wave",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 162.83, "y": 364.46 },
+            { "x": 166.69, "y": 375.1 },
+            { "x": 168.82, "y": 377.37 },
+            { "x": 170.95, "y": 376.62 },
+            { "x": 173.09, "y": 372.98 },
+            { "x": 179.68, "y": 351.64 },
+            { "x": 182.38, "y": 348.15 },
+            { "x": 185.08, "y": 347.39 },
+            { "x": 187.77, "y": 349.68 },
+            { "x": 195.84, "y": 367.15 },
+            { "x": 200.89, "y": 373.73 },
+            { "x": 205.6, "y": 371.7 },
+            { "x": 213.87, "y": 352.19 },
+            { "x": 216.37, "y": 348.98 },
+            { "x": 218.86, "y": 348.79 },
+            { "x": 221.36, "y": 351.51 },
+            { "x": 230.39, "y": 369.67 },
+            { "x": 233.32, "y": 374.28 },
+            { "x": 236.24, "y": 376.17 },
+            { "x": 238.56, "y": 374.65 },
+            { "x": 240.88, "y": 370.42 },
+            { "x": 245.06, "y": 357.92 },
+            { "x": 250.51, "y": 350.02 },
+            { "x": 253.18, "y": 349.86 },
+            { "x": 255.84, "y": 352.73 },
+            { "x": 268.87, "y": 372.64 },
+            { "x": 271.96, "y": 374.52 },
+            { "x": 273.86, "y": 374.56 },
+            { "x": 275.75, "y": 371.7 },
+            { "x": 278.23, "y": 361.82 },
+            { "x": 281.58, "y": 355.36 },
+            { "x": 284.52, "y": 350.9 },
+            { "x": 287.47, "y": 349.16 },
+            { "x": 290.42, "y": 350.47 },
+            { "x": 293.37, "y": 354.51 },
+            { "x": 302.85, "y": 373.64 },
+            { "x": 305.05, "y": 374.53 },
+            { "x": 307.24, "y": 372.42 },
+            { "x": 316.24, "y": 352.21 },
+            { "x": 318.75, "y": 350.13 },
+            { "x": 321.25, "y": 351.08 },
+            { "x": 337.91, "y": 374.96 },
+            { "x": 339.95, "y": 376.09 },
+            { "x": 341.98, "y": 374.16 },
+            { "x": 348.76, "y": 356.08 },
+            { "x": 354.88, "y": 346.99 },
+            { "x": 357.77, "y": 346.44 },
+            { "x": 360.45, "y": 349.02 },
+            { "x": 365.92, "y": 360.57 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-half-card",
+      "gesture": "name only",
+      "person": ["Card"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1128, "y": 427.73 },
+            { "x": 1126.59, "y": 449.38 },
+            { "x": 1120.46, "y": 462.42 },
+            { "x": 1108.95, "y": 474.43 },
+            { "x": 1096.36, "y": 481.18 },
+            { "x": 1070.83, "y": 485.81 },
+            { "x": 1022.62, "y": 488.48 },
+            { "x": 974.91, "y": 486 },
+            { "x": 947.38, "y": 488 },
+            { "x": 929.54, "y": 487.21 },
+            { "x": 917.14, "y": 484.06 },
+            { "x": 897.98, "y": 475.57 },
+            { "x": 891.74, "y": 471.67 },
+            { "x": 883.12, "y": 461.32 },
+            { "x": 880.41, "y": 454.44 },
+            { "x": 879, "y": 445.58 },
+            { "x": 879.94, "y": 422.39 },
+            { "x": 877.56, "y": 409.97 },
+            { "x": 878.35, "y": 395.6 },
+            { "x": 885.49, "y": 387.33 },
+            { "x": 909.23, "y": 374.92 },
+            { "x": 932.75, "y": 368.15 },
+            { "x": 947.44, "y": 365.61 },
+            { "x": 965.8, "y": 364.04 },
+            { "x": 990.35, "y": 364.03 },
+            { "x": 1016.75, "y": 367.98 },
+            { "x": 1041.66, "y": 366.06 },
+            { "x": 1085.56, "y": 369.4 },
+            { "x": 1104.22, "y": 381.67 },
+            { "x": 1115.37, "y": 386.63 },
+            { "x": 1123.16, "y": 394 },
+            { "x": 1127.72, "y": 407.99 },
+            { "x": 1129.12, "y": 420.02 },
+            { "x": 1123.97, "y": 439.64 },
+            { "x": 1123.86, "y": 443.98 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-same-thing",
+      "gesture": "name only",
+      "person": ["Image"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 201.36, "y": 823.66 },
+            { "x": 222.57, "y": 834.89 },
+            { "x": 243.08, "y": 849.85 },
+            { "x": 264.89, "y": 858.97 },
+            { "x": 303.44, "y": 885.9 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-side-by-side",
+      "gesture": "name only",
+      "person": ["Card"],
+      "does": "mark",
+      "frame": "pricing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 2856.27, "y": 404.57 },
+            { "x": 2831.26, "y": 404.81 },
+            { "x": 2803.71, "y": 407.11 },
+            { "x": 2780.16, "y": 406.13 },
+            { "x": 2760.27, "y": 402.82 },
+            { "x": 2732.75, "y": 406.33 },
+            { "x": 2713.29, "y": 407.18 },
+            { "x": 2687.05, "y": 402.22 },
+            { "x": 2662.02, "y": 403.69 },
+            { "x": 2592.71, "y": 402.67 },
+            { "x": 2563.72, "y": 403.88 },
+            { "x": 2539.85, "y": 399.65 },
+            { "x": 2468.84, "y": 399.55 },
+            { "x": 2444.61, "y": 401.58 },
+            { "x": 2422.78, "y": 397.27 },
+            { "x": 2396.07, "y": 396.66 },
+            { "x": 2327.89, "y": 398.99 },
+            { "x": 2279.98, "y": 395.45 },
+            { "x": 2251.44, "y": 397.2 },
+            { "x": 2227.45, "y": 397.1 },
+            { "x": 2207.96, "y": 394.35 },
+            { "x": 2157.88, "y": 396.42 },
+            { "x": 2110.45, "y": 391.94 },
+            { "x": 2086.28, "y": 394.77 },
+            { "x": 2063.2, "y": 394.89 },
+            { "x": 2036.68, "y": 390.34 },
+            { "x": 2016.11, "y": 393.97 },
+            { "x": 1987.47, "y": 392.34 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-one-line-of-three",
+      "gesture": "name only",
+      "person": ["Title"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 156.97, "y": 483.44 },
+            { "x": 180.73, "y": 480.58 },
+            { "x": 200.93, "y": 483.89 },
+            { "x": 228.73, "y": 480.15 },
+            { "x": 251.76, "y": 483.42 },
+            { "x": 322.22, "y": 482.45 },
+            { "x": 345.34, "y": 481.48 },
+            { "x": 371.03, "y": 478.33 },
+            { "x": 418.65, "y": 482.97 },
+            { "x": 442.78, "y": 481.22 },
+            { "x": 466.01, "y": 482.94 },
+            { "x": 491.27, "y": 480.69 },
+            { "x": 515.4, "y": 483.81 },
+            { "x": 536.86, "y": 480.29 },
+            { "x": 564.94, "y": 483.14 },
+            { "x": 588.21, "y": 482.72 },
+            { "x": 610.98, "y": 479.72 },
+            { "x": 633.53, "y": 478.72 },
+            { "x": 661.05, "y": 483.41 },
+            { "x": 681.55, "y": 478.41 },
+            { "x": 705.79, "y": 481.84 },
+            { "x": 738.88, "y": 482.68 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-some-words",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 194.98, "y": 363.85 },
+            { "x": 245.66, "y": 361.98 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-no-change",
+      "gesture": "name only",
+      "person": ["Card"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1123.03, "y": 428.79 },
+            { "x": 1124.15, "y": 472.32 },
+            { "x": 1121.9, "y": 495.78 },
+            { "x": 1121.22, "y": 520.76 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-other-parent",
+      "gesture": "name only",
+      "person": ["Card"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 978.46, "y": 556.63 },
+            { "x": 954.38, "y": 552.78 },
+            { "x": 932.48, "y": 543.74 },
+            { "x": 905.87, "y": 536.03 },
+            { "x": 883.75, "y": 535.23 },
+            { "x": 863.67, "y": 527.37 },
+            { "x": 815.94, "y": 513.02 },
+            { "x": 720.69, "y": 495.21 },
+            { "x": 694.72, "y": 485.08 },
+            { "x": 675.1, "y": 482.13 },
+            { "x": 650.44, "y": 473.94 },
+            { "x": 605.1, "y": 463.95 },
+            { "x": 582.77, "y": 456.36 },
+            { "x": 531.85, "y": 444.73 },
+            { "x": 512.34, "y": 443.58 },
+            { "x": 486.04, "y": 432.83 },
+            { "x": 464.61, "y": 427.64 },
+            { "x": 415.82, "y": 419.71 },
+            { "x": 392.66, "y": 410.76 },
+            { "x": 374.57, "y": 407.74 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-beside-button",
+      "gesture": "name only",
+      "person": ["Drawing"],
+      "does": "line",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 460.63, "y": 698.36 },
+            { "x": 485.35, "y": 694.09 },
+            { "x": 508.22, "y": 693.49 },
+            { "x": 530.65, "y": 696.89 },
+            { "x": 554.13, "y": 697.86 },
+            { "x": 576.75, "y": 695.81 },
+            { "x": 602.96, "y": 695.61 },
+            { "x": 628.24, "y": 697.68 },
+            { "x": 647.94, "y": 694.63 },
+            { "x": 674.93, "y": 699.18 },
+            { "x": 701.13, "y": 699.28 },
+            { "x": 724.61, "y": 697.77 },
+            { "x": 745.28, "y": 698.18 },
+            { "x": 773.17, "y": 695.23 },
+            { "x": 793.64, "y": 695.84 },
+            { "x": 819.56, "y": 694.13 },
+            { "x": 843.64, "y": 699.56 },
+            { "x": 917.33, "y": 697.76 },
+            { "x": 939.74, "y": 699.68 },
+            { "x": 960.73, "y": 695.45 },
+            { "x": 985.13, "y": 700.08 },
+            { "x": 1008.83, "y": 695.1 },
+            { "x": 1034.46, "y": 697.36 },
+            { "x": 1057.08, "y": 695.42 },
+            { "x": 1083.5, "y": 700.37 },
+            { "x": 1106.23, "y": 696.49 },
+            { "x": 1129.06, "y": 699.03 },
+            { "x": 1201.88, "y": 697.15 },
+            { "x": 1227.88, "y": 700.75 },
+            { "x": 1273.63, "y": 695.64 },
+            { "x": 1298.67, "y": 699.95 },
+            { "x": 1323.5, "y": 695.64 },
+            { "x": 1345.01, "y": 697.97 },
+            { "x": 1367.82, "y": 695.42 },
+            { "x": 1416.89, "y": 701.07 },
+            { "x": 1444.63, "y": 701.34 },
+            { "x": 1468.05, "y": 697.11 },
+            { "x": 1492.92, "y": 701.65 },
+            { "x": 1540.35, "y": 696.44 },
+            { "x": 1583.63, "y": 697.98 },
+            { "x": 1607.57, "y": 701.73 },
+            { "x": 1633.58, "y": 697.01 },
+            { "x": 1683.29, "y": 701.95 },
+            { "x": 1704.76, "y": 698.78 },
+            { "x": 1802.21, "y": 697.36 },
+            { "x": 1850.18, "y": 701.55 },
+            { "x": 1900.05, "y": 701.42 },
+            { "x": 1920.06, "y": 702.81 },
+            { "x": 1951.7, "y": 698.99 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-two-lines",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 153.63, "y": 360.84 },
+            { "x": 178.58, "y": 359.69 },
+            { "x": 205.28, "y": 364.71 },
+            { "x": 252.51, "y": 360.03 },
+            { "x": 276.63, "y": 363.68 },
+            { "x": 297.06, "y": 364.53 },
+            { "x": 323.42, "y": 360.27 },
+            { "x": 366.37, "y": 361.51 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 157.78, "y": 419.55 },
+            { "x": 201.29, "y": 416.79 },
+            { "x": 230.52, "y": 420.77 },
+            { "x": 303.05, "y": 420.29 },
+            { "x": 346.2, "y": 422.04 },
+            { "x": 370.48, "y": 418.75 },
+            { "x": 398.96, "y": 421.92 },
+            { "x": 418, "y": 418.08 },
+            { "x": 444.81, "y": 420.8 },
+            { "x": 541.5, "y": 416.63 },
+            { "x": 563.72, "y": 421.39 },
+            { "x": 587.31, "y": 417.97 },
+            { "x": 591.42, "y": 418.5 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-canvas",
+      "gesture": "name only",
+      "person": ["Drawing"],
+      "does": "mark",
+      "frame": "",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1201.63, "y": 1297.41 },
+            { "x": 1221.2, "y": 1309.57 },
+            { "x": 1243.36, "y": 1319.18 },
+            { "x": 1284.54, "y": 1342.39 },
+            { "x": 1309.22, "y": 1353.34 },
+            { "x": 1348.06, "y": 1375.1 },
+            { "x": 1373.84, "y": 1386.18 },
+            { "x": 1390.51, "y": 1397.81 },
+            { "x": 1399.09, "y": 1400.57 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "only-ground",
+      "gesture": "name only",
+      "person": ["Drawing"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 1,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 147.8, "y": 1062.51 },
+            { "x": 170.92, "y": 1064.96 },
+            { "x": 199.24, "y": 1062.41 },
+            { "x": 222.97, "y": 1069.26 },
+            { "x": 267.91, "y": 1073.63 },
+            { "x": 319.23, "y": 1075.71 },
+            { "x": 343.05, "y": 1079.69 },
+            { "x": 389.43, "y": 1082.38 },
+            { "x": 401.74, "y": 1084.68 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-25-strike",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 0.25,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 153.8, "y": 350.66 },
+            { "x": 228.19, "y": 361.74 },
+            { "x": 331.86, "y": 366.7 },
+            { "x": 383.78, "y": 362.96 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-25-open",
+      "gesture": "open",
+      "person": ["Start free", "opens Pricing"],
+      "does": "open",
+      "frame": "landing",
+      "zoom": 0.25,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 199.23, "y": 689.36 },
+            { "x": 412.76, "y": 699.26 },
+            { "x": 494.08, "y": 693.17 },
+            { "x": 681.97, "y": 667.89 },
+            { "x": 787.95, "y": 673.22 },
+            { "x": 989.47, "y": 650.61 },
+            { "x": 1074.03, "y": 657.04 },
+            { "x": 1179.1, "y": 646.11 },
+            { "x": 1260.18, "y": 653.84 },
+            { "x": 1356.63, "y": 639.77 },
+            { "x": 1567.3, "y": 634.72 },
+            { "x": 1657.52, "y": 620.97 },
+            { "x": 1839.08, "y": 620.1 },
+            { "x": 1934.87, "y": 600.91 },
+            { "x": 2140.74, "y": 607.83 },
+            { "x": 2202.89, "y": 596.51 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-25-move",
+      "gesture": "move",
+      "person": ["Card", "moves to the top"],
+      "does": "move",
+      "frame": "landing",
+      "zoom": 0.25,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 1135.09, "y": 690.86 },
+            { "x": 1114.8, "y": 583.02 },
+            { "x": 1085.27, "y": 510.33 },
+            { "x": 1088.96, "y": 406.92 },
+            { "x": 1084.74, "y": 390.49 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-25-title",
+      "gesture": "strike",
+      "person": ["Title", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 0.25,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 145.75, "y": 411.71 },
+            { "x": 231.73, "y": 420.66 },
+            { "x": 325.28, "y": 409.33 },
+            { "x": 597.42, "y": 414.93 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 152.68, "y": 473.95 },
+            { "x": 245.18, "y": 488.14 },
+            { "x": 342.64, "y": 474.14 },
+            { "x": 532.4, "y": 471.4 },
+            { "x": 613.83, "y": 491.69 },
+            { "x": 723.52, "y": 481.74 },
+            { "x": 750.82, "y": 484.76 }
+          ]
+        },
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 142.82, "y": 531.05 },
+            { "x": 249.31, "y": 537.49 },
+            { "x": 349.02, "y": 532.69 },
+            { "x": 484.54, "y": 535.44 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-400-strike",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "landing",
+      "zoom": 4,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 159.5, "y": 362.63 },
+            { "x": 172.51, "y": 363.05 },
+            { "x": 177.54, "y": 361.86 },
+            { "x": 189.35, "y": 362.68 },
+            { "x": 201.8, "y": 362.54 },
+            { "x": 207.37, "y": 363.16 },
+            { "x": 213.39, "y": 361.81 },
+            { "x": 219.33, "y": 361.77 },
+            { "x": 225.46, "y": 362.73 },
+            { "x": 231.36, "y": 361.86 },
+            { "x": 238.36, "y": 361.76 },
+            { "x": 243.49, "y": 362.88 },
+            { "x": 250.15, "y": 362.41 },
+            { "x": 255.87, "y": 362.43 },
+            { "x": 262.1, "y": 363.15 },
+            { "x": 268.69, "y": 361.82 },
+            { "x": 279.98, "y": 362.83 },
+            { "x": 292.1, "y": 362.49 },
+            { "x": 304.21, "y": 363.17 },
+            { "x": 310.66, "y": 363.16 },
+            { "x": 316.42, "y": 362.29 },
+            { "x": 322.55, "y": 362.28 },
+            { "x": 327.64, "y": 363.16 },
+            { "x": 340.09, "y": 362.8 },
+            { "x": 346.95, "y": 362.18 },
+            { "x": 352.44, "y": 362.11 },
+            { "x": 357.41, "y": 363.14 },
+            { "x": 363.49, "y": 362.7 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-400-under",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "landing",
+      "zoom": 4,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 161.74, "y": 373.74 },
+            { "x": 167.32, "y": 373.94 },
+            { "x": 173.36, "y": 373.44 },
+            { "x": 179.44, "y": 373.43 },
+            { "x": 185.74, "y": 372.7 },
+            { "x": 191.75, "y": 374.15 },
+            { "x": 197.32, "y": 373.35 },
+            { "x": 202.56, "y": 374.04 },
+            { "x": 208.58, "y": 374 },
+            { "x": 220.7, "y": 372.68 },
+            { "x": 232.37, "y": 373.89 },
+            { "x": 238.61, "y": 373.27 },
+            { "x": 245.78, "y": 373.62 },
+            { "x": 251.54, "y": 373.11 },
+            { "x": 256.29, "y": 373.09 },
+            { "x": 262.92, "y": 374.02 },
+            { "x": 268.76, "y": 373.73 },
+            { "x": 275.42, "y": 374.16 },
+            { "x": 280.4, "y": 372.93 },
+            { "x": 286.46, "y": 372.68 },
+            { "x": 293.05, "y": 373.29 },
+            { "x": 299.63, "y": 372.77 },
+            { "x": 305.57, "y": 372.96 },
+            { "x": 311.77, "y": 373.69 },
+            { "x": 316.77, "y": 373.1 },
+            { "x": 323.7, "y": 373.87 },
+            { "x": 335.74, "y": 372.86 },
+            { "x": 340.51, "y": 373.87 },
+            { "x": 347.71, "y": 372.79 },
+            { "x": 353.2, "y": 373.69 },
+            { "x": 362.9, "y": 373.42 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoom-400-words",
+      "gesture": "words",
+      "person": ["Small line", "“AI tags”"],
+      "does": "circle",
+      "frame": "landing",
+      "zoom": 4,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 244.44, "y": 361.63 },
+            { "x": 243.63, "y": 366.32 },
+            { "x": 242.02, "y": 368.6 },
+            { "x": 240.86, "y": 369.29 },
+            { "x": 235.73, "y": 370.45 },
+            { "x": 225.03, "y": 371.16 },
+            { "x": 218.76, "y": 372.23 },
+            { "x": 213.25, "y": 372.1 },
+            { "x": 207.18, "y": 370.62 },
+            { "x": 201.9, "y": 370.06 },
+            { "x": 201.11, "y": 369.85 },
+            { "x": 199.49, "y": 368.64 },
+            { "x": 198.2, "y": 366.49 },
+            { "x": 197.92, "y": 365.02 },
+            { "x": 197.92, "y": 359.19 },
+            { "x": 198.85, "y": 356.69 },
+            { "x": 200.77, "y": 355.12 },
+            { "x": 207.91, "y": 352.66 },
+            { "x": 214.99, "y": 351.86 },
+            { "x": 221.43, "y": 352.67 },
+            { "x": 226.07, "y": 351.85 },
+            { "x": 232.76, "y": 353.03 },
+            { "x": 238.05, "y": 353.56 },
+            { "x": 239.73, "y": 354.03 },
+            { "x": 242.23, "y": 355.46 },
+            { "x": 243.71, "y": 357.49 },
+            { "x": 243.95, "y": 359.01 },
+            { "x": 243.43, "y": 364.93 }
+          ]
+        }
+      ]
+    }
+  ]
+}

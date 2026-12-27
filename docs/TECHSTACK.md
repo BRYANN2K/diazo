@@ -1128,6 +1128,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
   `reviewNotesBrowser.test.ts`.
+- What a stroke means is found in `shared/strokeWords.ts`, which nothing calls until DIA-140. `readStrokes`
+  and `readClick` take the ink, the zoom and the things under it (`StrokeThing`: each field says how the page
+  reads it, and what is lost without it) and give facts: small JSON, with no box and no place. `personWords`
+  (English, Portuguese) and `agentWords` make the words from the facts alone, and `parseFacts` reads facts
+  from anybody, or from a later version. When it is not sure, the facts hold the name of the thing and no
+  more. Tests: `strokeWords.test.ts`, on strokes kept in `tests/fixtures/strokeWords.json`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
