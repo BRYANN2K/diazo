@@ -46,7 +46,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
     try {
       const result = await api.rollbackRun(canvasId, runId, force)
       const state = useStore.getState()
-      for (const { frame } of result.restored) state.upsertFrame(frame)
+      for (const { frame } of result.restored) state.refreshFrame(frame)
       recordServerChange(result.restored, result.deleted)
       const count = result.restored.length + result.deleted.length
       state.pushNotice(count > 0 ? t('replay.rollbackDone', { count }) : t('replay.rollbackNothing'))
