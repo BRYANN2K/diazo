@@ -28,12 +28,6 @@ export interface BarBeside {
   height: number
 }
 
-/** The width of the upright box round something that is turned. */
-export function turnedWidth(width: number, height: number, turn: number): number {
-  const box = boxRound(cornersOf(width, 0, height).map((corner) => rotateVector(corner, turn)))
-  return box ? box.right - box.left : 0
-}
-
 const cornersOf = (width: number, top: number, height: number): Point[] =>
   [0, width].flatMap((x) => [top, top + height].map((y) => ({ x, y })))
 
@@ -52,9 +46,10 @@ function sideways({ left, right }: Box, view: Box): number {
 
 /**
  * How far the bar goes from its place over the thing, in px of the screen. Sideways, into
- * the view. Under a head or the top of the window, it goes below the thing, and when the
- * thing fills the view, it stays at the top of it. When the thing is out of the view, the
- * bar goes with it.
+ * the view; on a frame that is turned, a push towards the thing goes along its side, so that
+ * the bar keeps its gap. Under a head or the top of the window, or with no room that way, it
+ * goes below the thing, and when the thing fills the view, it stays at the top of it. When
+ * the thing is out of the view, the bar goes with it.
  */
 export function barShift({ at, thing, drop, gap, turn, width, height }: BarBeside, room: BesideRoom): Point {
   const { view, heads } = room
@@ -64,15 +59,26 @@ export function barShift({ at, thing, drop, gap, turn, width, height }: BarBesid
   const home = moved(boxFrom(-gap - height), at.x, at.y)
   if (!isSeen) return { x: 0, y: 0 }
 
-  const shifted = (box: Box) => moved(box, sideways(box, view), 0)
+  /* from the thing to the bar over it; the bar below it is on the other side */
+  const over = rotateVector({ x: 0, y: -1 }, turn)
+  const below = { x: -over.x, y: -over.y }
+  const shifted = (box: Box, side: Point) => {
+    const x = sideways(box, view)
+    const isTowardsThing = x * side.x < 0
+    return moved(box, x, isTowardsThing ? (-x * side.x) / side.y : 0)
+  }
   const ceilingOver = (box: Box) =>
     Math.max(view.top, ...heads.filter((one) => one.left < box.right && one.right > box.left).map((one) => one.bottom))
+  /* a bar that is turned may go past the bottom of the view, as it does where nothing pushes it */
+  const floor = Math.max(view.bottom, home.bottom)
+  const fits = (box: Box) => box.top >= ceilingOver(box) && box.bottom <= floor
   const from = (box: Box) => ({ x: box.left - home.left, y: box.top - home.top })
 
-  const above = shifted(home)
-  const ceiling = ceilingOver(above)
-  if (above.top >= ceiling) return from(above)
-  const under = shifted(moved(boxFrom(drop + gap), at.x, at.y))
-  if (under.top >= ceilingOver(under) && under.bottom <= view.bottom) return from(under)
-  return from(moved(above, 0, ceiling + AIR - above.top))
+  const above = shifted(home, over)
+  if (fits(above)) return from(above)
+  const under = shifted(moved(boxFrom(drop + gap), at.x, at.y), below)
+  if (fits(under)) return from(under)
+  const across = moved(home, sideways(home, view), 0)
+  const ceiling = ceilingOver(across)
+  return from(across.top >= ceiling ? across : moved(across, 0, ceiling + AIR - across.top))
 }

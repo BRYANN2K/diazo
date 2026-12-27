@@ -178,17 +178,15 @@ export function CommentPin({
 export function CommentComposer({
   onSubmit,
   onCancel,
-  initialText = '',
   placeholder,
 }: {
   /** `mentions`: the people picked from the @ list (server/canvasPeople.ts) */
   onSubmit: (text: string, mentions: string[]) => void
   onCancel: () => void
-  initialText?: string
   placeholder?: string
 }) {
   const t = useT()
-  const [text, setText] = useState(initialText)
+  const [text, setText] = useState('')
   const taRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => taRef.current?.focus(), [])
   const mentions = useMentionPicker({ value: text, onChange: setText, fieldRef: taRef })

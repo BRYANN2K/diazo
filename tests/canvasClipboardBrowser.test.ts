@@ -108,11 +108,8 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
   async function editText() {
     const doc = (await (await page.$('iframe[data-doop-frame]'))!.contentFrame())!
     await doc.click('h1')
-    const edit = await page.waitForFunction(() =>
-      [...document.querySelectorAll('button')].find((el) => el.textContent?.trim() === 'Edit text'),
-    )
-    const button = await edit.asElement()!.toElement('button')
-    await button.click()
+    const edit = await page.waitForSelector('button[aria-label="Edit text"]')
+    await edit!.click()
     await doc.click('h1')
     await doc.waitForSelector('[contenteditable]')
     return doc
