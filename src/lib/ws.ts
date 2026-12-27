@@ -7,6 +7,7 @@ import { getIdentity } from './identity'
 import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { withShownBackgrounds } from './pageEdits'
 import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
@@ -288,7 +289,7 @@ function handle(msg: ServerMessage) {
       s.removeFrame(msg.frameId)
       break
     case 'canvas:pages':
-      s.setPages(msg.pages)
+      if (s.canvas) s.setPages(withShownBackgrounds(s.canvas.id, msg.pages))
       break
     case 'guide':
       s.setGuideLocal(msg.id, msg.guide)
