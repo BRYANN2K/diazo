@@ -21,6 +21,7 @@ vi.mock('../src/lib/api', () => ({
   ApiError: class extends Error {},
   api: {
     canvasPeople: () => Promise.resolve(server.people),
+    frame: () => Promise.resolve(now()),
     updateFrame: (_id: string, patch: Partial<Frame>) => {
       server.saves.push(patch.html!)
       const frame = { ...now(), html: patch.html!, updatedAt: now().updatedAt + 1 }
