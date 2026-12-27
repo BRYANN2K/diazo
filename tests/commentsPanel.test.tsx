@@ -333,6 +333,81 @@ it('says what the ink shows when nobody wrote a word, and at once in another lan
   expect(container.textContent).toContain('Small line, goes away')
 })
 
+/* ---- who is on a comment (DIA-145) ---- */
+
+describe('who is on a comment', () => {
+  const CLAUDE = { forAgent: true, targetAgent: 'Claude Code' }
+  const taken = (claimedAt: number) => ({ ...CLAUDE, claimedBy: 'Claude Code', claimedAt })
+  const click = (id: string, over: Partial<ElementComment>): ElementComment => ({
+    ...{ id, canvasId: 'c6', pageId: 'p', x: 1, y: 1, from: 'Bob', text: id, at: 1, snippet: '' },
+    ...over,
+  })
+  const show = (comments: ElementComment[], role: 'edit' | 'comment' = 'edit') => {
+    const canvas = { id: 'c6', role, pages: [{ id: 'p', name: 'Page' }], frames: [] } as unknown as Canvas
+    useStore.setState({ canvas, activePageId: 'p', comments })
+    return act(async () => root.render(<Panel />))
+  }
+  /** Each line: its square, what one reads, and what a reader hears. */
+  const lines = () =>
+    [...container.querySelectorAll<HTMLElement>('[data-agent-line]')].map((el) => {
+      const heard = el.cloneNode(true) as HTMLElement
+      for (const hidden of heard.querySelectorAll('[aria-hidden]')) hidden.remove()
+      const seen = el.cloneNode(true) as HTMLElement
+      for (const hidden of seen.querySelectorAll('.sr-only')) hidden.remove()
+      const square = el.querySelector<HTMLElement>('[data-agent-square]')!
+      const fill = ['bg-white', 'bg-danger', 'bg-life'].filter((name) => square.classList.contains(name))
+      return [fill.join(), seen.textContent, heard.textContent]
+    })
+
+  it('has a white square for one that waits, cyan for the one it is on, white for each one after', async () => {
+    await show([
+      click('free', {}),
+      click('w', CLAUDE),
+      click('a', taken(1)),
+      click('b', taken(2)),
+      click('c', taken(3)),
+    ])
+    expect(lines().sort()).toEqual(
+      [
+        ['bg-life', 'Claude Code is on it', 'Claude Code is on it'],
+        ['bg-white', 'Next', 'Next for Claude Code'],
+        ['bg-white', 'Next', 'Next for Claude Code'],
+        ['bg-white', 'Waiting for Claude Code', 'Waiting for Claude Code'],
+      ].sort(),
+    )
+  })
+
+  it('has a danger square for one that failed, why, and Retry for who can edit', async () => {
+    const { api } = await import('../src/lib/api')
+    const retry = vi.spyOn(api, 'retryComment').mockResolvedValue({} as ElementComment)
+    const failed = click('f', { ...taken(1), failedAt: 5, failureReason: 'It ran out of turns.' })
+    await show([failed])
+    expect(lines()).toEqual([
+      [
+        'bg-danger',
+        'Claude Code did not finishIt ran out of turns.Retry',
+        'Claude Code did not finishIt ran out of turns.Retry',
+      ],
+    ])
+    const button = [...container.querySelectorAll('button')].find((el) => el.textContent === 'Retry')!
+    await act(async () => button.click())
+    expect(retry.mock.calls).toEqual([['f']])
+    await show([failed], 'comment')
+    expect(lines()[0]![1]).toBe('Claude Code did not finishIt ran out of turns.')
+  })
+
+  it('says it in the other language, and nothing once it is solved', async () => {
+    await act(async () => setLocale('pt-BR'))
+    await show([click('a', taken(1)), click('b', taken(2))])
+    expect(lines().map(([, seen]) => seen)).toEqual(
+      expect.arrayContaining(['Claude Code está cuidando disso', 'A seguir']),
+    )
+    await act(async () => setLocale('en'))
+    await show([click('a', { ...taken(1), resolvedAt: 9, resolvedBy: 'Claude Code' })])
+    expect(lines()).toEqual([])
+  })
+})
+
 /* ---- who does the open comments (DIA-74) ---- */
 
 describe('"Ask an agent", at the head of the list', () => {

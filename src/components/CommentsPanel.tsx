@@ -8,6 +8,7 @@ import { placeOf } from '../lib/pinPlaces'
 import { pointing } from '../lib/pointedComment'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
+import { useAgentWork } from '../lib/agentWork'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
@@ -26,6 +27,7 @@ import {
 } from '../lib/keptComments'
 import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
+import { AgentLine } from './AgentLine'
 import { GoneLine } from './GoneLine'
 import { OnlineButton } from './OnlineButton'
 import { OpenAgainButton } from './OpenAgainButton'
@@ -258,6 +260,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
 
   const whoOf = useWhoWrote()
   const who = whoOf(root)
+  const work = useAgentWork().get(root.id)
   const kept = useKeptComments((s) => s.list)
   const unsent = toldRows(kept, root.canvasId).find((row) => row.id === root.id)
 
@@ -346,6 +349,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           />
         </ContextMenuContent>
       </ContextMenu>
+      {work && <AgentLine work={work} className="py-1 pr-1.5 pl-[28px]" />}
       <GoneLine root={root} className="pt-0.5 pr-1.5 pb-1 pl-[28px]" />
       {resolved && thread.replies.length > 0 && (
         <Disclosure

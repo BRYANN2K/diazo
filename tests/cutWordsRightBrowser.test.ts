@@ -455,6 +455,23 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
+  /* three that an agent with a long name was asked for: it took two of them */
+  'who is on a comment': {
+    views: COLUMN,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      const on = { canvas_id: board.canvasId, agent_name: AGENT }
+      await agentCalls(words.person, 'set_status', { ...on, status: QUESTION })
+      await agentCalls(words.person, 'set_status', { ...on, status: '' })
+      const ids: string[] = []
+      for (let i = 0; i < 3; i++) ids.push((await board.comment(REMARK)).id)
+      await board.client.post(`/api/canvases/${board.canvasId}/asks`, { agent: AGENT, commentIds: ids })
+      await agentCalls(words.person, 'get_review', { ...on, comment_ids: ids.slice(0, 2), claim: true })
+      const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
+      await page.waitForFunction(() => document.querySelectorAll('[data-agent-line]').length === 3)
+      return page
+    },
+  },
   'the settings of a frame': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {

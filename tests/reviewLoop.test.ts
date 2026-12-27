@@ -5,9 +5,10 @@ import { DEFAULT_FRAME_STATUSES, type FrameStatus } from '../shared/frameStatuse
 import { INTENT_OF_COLOR, type MarkColor, type Review } from '../shared/reviewInk.ts'
 import type { ElementComment, Frame } from '../shared/types.ts'
 import type { AskAnswer } from '../shared/asks.ts'
+import { agentWork } from '../shared/agentWork.ts'
 import { Client as Person, startServer, type Server } from './harness.ts'
 import { RUN_ENV, RunBoard } from './runRig.ts'
-import { StubModel, type StubReply } from './stubModel.ts'
+import { solvesComments, StubModel, type StubReply } from './stubModel.ts'
 
 /* Comments and the status of a frame: drawing and writing never move it, and
    solving the last open comment of a frame in Changes requested puts it up for
@@ -592,7 +593,7 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
   }
 
   it('three comments of two authors, one solved in the meantime: Diazo does the two others for one task', async () => {
-    stub.says(() => ({ text: 'Both are done.' }))
+    stub.says((turn) => solvesComments(turn))
     const { owner, commenter, board, theirs } = await open()
     const [mine, hers, gone] = [
       await board.comment('Bigger'),
@@ -612,6 +613,58 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
     expect(await reviewRuns(board)).toMatchObject([{ state: 'done', owner: { name: 'Olive' } }])
     expect(await board.commentNow(left.id)).not.toHaveProperty('forAgent')
     expect([await spent(owner), await spent(commenter)]).toEqual([1, 0])
+  })
+
+  it('Diazo closes them one after the other, and one it forgets is not solved: one task, and one more to retry it', async () => {
+    const { owner, board } = await open()
+    const all = [await board.comment('Bigger'), await board.comment('Darker'), await board.comment('Rounder')]
+    const [first, second, third] = all.map((c) => c.id) as [string, string, string]
+    let goOn = () => {}
+    const held = new Promise<void>((done) => (goOn = done))
+    const closes = (id: string, said: string): StubReply => ({
+      calls: [
+        { name: 'reply_to_comment', args: { comment_id: id, text: said } },
+        { name: 'resolve_comment', args: { comment_id: id } },
+      ],
+    })
+    const reminders: string[] = []
+    stub.says(async (turn) => {
+      const last = turn.since.at(-1) ?? ''
+      if (last.startsWith('Still open')) reminders.push(last)
+      if (!turn.since.length) return closes(first, 'The title is bigger.')
+      if (turn.since.length > 3) return { text: 'All three are done.' }
+      await held
+      return closes(second, 'The title is darker.')
+    })
+    await asks(owner, board, 'Diazo', all)
+    await expect.poll(async () => (await board.commentNow(first))?.resolvedBy, { timeout: 15_000 }).toBe('Diazo')
+    const now = async () => {
+      const comments = await Promise.all(all.map((c) => board.commentNow(c.id)))
+      return agentWork(comments.flatMap((c) => c ?? []))
+    }
+    expect([...(await now())].map(([id, { is }]) => [id, is])).toEqual([
+      [second, 'on'],
+      [third, 'next'],
+    ])
+    goOn()
+    await expect.poll(async () => (await board.commentNow(third))?.failedAt, { timeout: 15_000 }).toBeTruthy()
+    const forgotten = await board.commentNow(third)
+    expect(forgotten?.resolvedAt).toBeUndefined()
+    expect(forgotten?.failureReason).toContain('without closing this comment')
+    expect((await board.commentNow(second))?.resolvedBy).toBe('Diazo')
+    /* it was told once, before the end, which one it left */
+    expect(reminders).toEqual([expect.stringContaining(`comment ${third}`)])
+    expect(reminders[0]).not.toContain(second)
+    /* the run, and what it costs, are as before */
+    await expect.poll(() => reviewRuns(board), { timeout: 15_000 }).toMatchObject([{ state: 'done' }])
+    expect(await spent(owner)).toBe(1)
+    /* one that says it is done, and closes it once it is told */
+    stub.says((turn) =>
+      turn.since.at(-1)?.startsWith('Still open') ? closes(third, 'The corners are rounder.') : { text: 'Done.' },
+    )
+    expect((await owner.post(`/api/comments/${third}/retry`)).status).toBe(200)
+    await expect.poll(async () => (await board.commentNow(third))?.resolvedBy, { timeout: 15_000 }).toBe('Diazo')
+    expect(await spent(owner)).toBe(2)
   })
 
   it('an outside agent costs nothing, and only who may edit can ask', async () => {
@@ -641,7 +694,7 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
     const refused = await asks(owner, board, 'Diazo', [third])
     expect([refused.status, await refused.json()]).toEqual([403, { error: 'resident_limit', used: 2, limit: 2 }])
 
-    stub.says(() => ({ text: 'Done.' }))
+    stub.says((turn) => solvesComments(turn))
     await server.crash()
     server = await startServer(env, server.dataDir)
     await expect.poll(async () => (await board.commentNow(second.id))?.resolvedBy, { timeout: 20_000 }).toBe('Diazo')

@@ -52,6 +52,9 @@ Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square
 **Version.** A snapshot of a frame's HTML taken before a redesign, stream or restore replaced it.
 Code: `frame_versions`.
 
+**The "before" of a comment.** The frame as it was just before the first write an agent made for that comment. It is a version of the frame, named by a row that carries the id of the comment. A frame the agent made for the comment is kept as made for it.
+Code: `pageBefore` in `server/db/persist.ts`, `run_frames`.
+
 **Drawing.** Ink a person draws over the page with the Mark tool. It is an open comment as soon as it is saved, with its words written after, and it is never part of the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
 Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scribble.
 

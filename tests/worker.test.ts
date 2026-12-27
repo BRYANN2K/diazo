@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Client, until } from './harness.ts'
 import { createFrame, page, RunBoard, statesOf } from './runRig.ts'
-import { hang, StubModel, StubRefusal, type StubReply, type StubScript, type StubTurn } from './stubModel.ts'
+import {
+  hang,
+  solvesComments,
+  StubModel,
+  StubRefusal,
+  type StubReply,
+  type StubScript,
+  type StubTurn,
+} from './stubModel.ts'
 import { SeparateRig, type Worker } from './workerRig.ts'
 
 /**
@@ -141,7 +149,8 @@ describe('the other kinds of work', { timeout: 30_000 }, () => {
         ? {
             calls: [
               { name: 'edit_frame_html', args: { frame_id: hero.id, find: '<h1>Hero</h1>', replace: '<h1>Hi</h1>' } },
-              { name: 'resolve_comment', args: { comment_id: thread, reply: 'Done.' } },
+              { name: 'reply_to_comment', args: { comment_id: thread, text: 'Done.' } },
+              { name: 'resolve_comment', args: { comment_id: thread } },
             ],
           }
         : { text: 'The title is shorter.' },
@@ -150,6 +159,7 @@ describe('the other kinds of work', { timeout: 30_000 }, () => {
     const run = await board.runWhere((one) => one.kind === 'review' && one.endedAt !== undefined, 'the review to end')
     expect(run.error).toBeUndefined()
     expect((await board.frame(hero.id))?.html).toContain('<h1>Hi</h1>')
+    expect((await board.commentNow(thread))?.resolvedBy).toBe('Diazo')
   })
 })
 
@@ -241,7 +251,7 @@ describe('a run ends before its work does', { timeout: 30_000 }, () => {
     const comment = await board.comment('@diazo shorten the title')
     const run = await board.runWhere((one) => one.kind === 'review' && one.state === 'failed', 'the review to fail')
     expect(await board.commentNow(comment.id)).toMatchObject({ failureReason: run.error })
-    stub.says(() => ({ text: 'It is short enough.' }))
+    stub.says((turn) => solvesComments(turn, { said: 'It is short enough.' }))
     expect((await ann.post(`/api/comments/${comment.id}/retry`)).status).toBe(200)
     await until(async () => (await board.commentNow(comment.id))?.resolvedAt, 'the comment to be worked')
   })
