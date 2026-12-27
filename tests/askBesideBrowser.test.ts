@@ -1106,8 +1106,12 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await openFrame()
     await pickTitle('Bravo')
     await ask(page)
-    await page.keyboard.type('bigger, and closer')
+    await page.keyboard.type('bigger, and')
     await stamped()
+    /* the page knows whose words they are and what the thing is called: it keeps them from here on */
+    const isKept = () => Object.keys(localStorage).some((key) => key.includes('beside-draft'))
+    await page.waitForFunction(isKept)
+    await page.keyboard.type(' closer')
     /* at once: the last letters are not lost */
     await page.reload()
     await openFrame()
