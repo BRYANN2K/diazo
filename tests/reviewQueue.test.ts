@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Client, until } from './harness.ts'
 import { RunBoard } from './runRig.ts'
-import { StubModel } from './stubModel.ts'
+import { StubModel, solvesComments } from './stubModel.ts'
 import { SeparateRig } from './workerRig.ts'
 
 /**
@@ -19,7 +19,7 @@ beforeAll(async () => {
   ;[rig, stub] = await Promise.all([SeparateRig.start(), StubModel.start()])
   ann = await new Client(rig.web).signUp('ann@test.dev', 'Ann')
   await stub.connect(ann)
-  stub.says(() => ({ text: 'It is short enough.' }))
+  stub.says((turn) => solvesComments(turn, { said: 'It is short enough.' }))
 }, 120_000)
 
 afterAll(async () => {

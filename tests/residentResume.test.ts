@@ -46,6 +46,13 @@ const { RESUME_REASON, timeoutReason } = await import('../server/runner.ts')
 
 type Turn = (req: AgentTurnRequest) => Promise<AgentTurnResult> | AgentTurnResult
 
+/** One call of a tool, as the provider answers it. */
+const use = (name: string, input: Record<string, unknown>) => ({
+  type: 'tool_use' as const,
+  id: `call-${name}`,
+  name,
+  input,
+})
 const USAGE = { model: 'scripted-1', inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }
 
 function scripted(turns: Turn[]): AgentModel & { run: ReturnType<typeof vi.fn> } {
@@ -367,7 +374,15 @@ describe('a run past its wall-clock budget', () => {
         new Promise((_, reject) => {
           req.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
         }),
-      () => ({ content: [{ type: 'text', text: 'It is short enough.' }], stop_reason: 'end_turn', usage: USAGE }),
+      () => ({
+        content: [
+          use('reply_to_comment', { comment_id: comment.id, text: 'It is short enough.' }),
+          use('resolve_comment', { comment_id: comment.id }),
+        ],
+        stop_reason: 'tool_use',
+        usage: USAGE,
+      }),
+      () => ({ content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn', usage: USAGE }),
     ])
     mocks.pickModel.mockResolvedValue(model)
     const spot = { selector: 'h1', snippet: '<h1>Hello</h1>', text: '@diazo shorten the title' }
