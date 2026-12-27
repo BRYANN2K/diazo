@@ -734,6 +734,8 @@ export function writeSlider(html: string, variable: string, text: string, stamps
 
 /* ---- two versions of one frame ---- */
 
+const KIND_ATTRS = ['data-kind', 'data-options']
+
 /** The frame without the values of its sliders and without who set them. */
 function withoutValues(html: string, found: readonly Found[]): string {
   return applyEdits(
@@ -807,17 +809,16 @@ export interface SliderStyle {
   name: string
   variable: string
   css: string
-  /** null: the attribute is not there */
+  /** what says which values it takes; null: the attribute is not there */
+  kind: Record<string, string | null>
   stamps: Record<string, string | null>
 }
 
 export function sliderStyles(html: string): SliderStyle[] {
-  return findSliders(html).found.map(({ slider, css, attrs }) => ({
-    name: slider.name,
-    variable: slider.variable,
-    css,
-    stamps: Object.fromEntries(STAMP_ATTRS.map((name) => [name, attrs[name]?.value ?? null])),
-  }))
+  return findSliders(html).found.map(({ slider, css, attrs }) => {
+    const read = (names: string[]) => Object.fromEntries(names.map((name) => [name, attrs[name]?.value ?? null]))
+    return { name: slider.name, variable: slider.variable, css, kind: read(KIND_ATTRS), stamps: read(STAMP_ATTRS) }
+  })
 }
 
 /** The frame as it leaves Diazo: it looks the same, each value stays in its `<style>`, and
