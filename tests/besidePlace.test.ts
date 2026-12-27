@@ -35,8 +35,8 @@ const side = (thing: Box, was: BesideSide | null = null) => besidePlace(thing, L
 
 describe('its width', () => {
   it('is 440px, or the room between the columns with 12px of air on each side', () => {
-    expect(besideWidth(room)).toBe(440)
-    expect(besideWidth({ ...room, view: { ...room.view, right: 292 + 320 } })).toBe(320 - 24)
+    expect(besideWidth(room.view)).toBe(440)
+    expect(besideWidth({ ...room.view, right: 292 + 320 })).toBe(320 - 24)
   })
 })
 
@@ -118,7 +118,7 @@ describe('wherever the thing is', () => {
           for (const size of [10, 120, 420, 900]) {
             const thing = box(left, top, size, size)
             const at = besidePlace(thing, LINE, where)
-            const line = box(at.left, at.top, besideWidth(where), LINE)
+            const line = box(at.left, at.top, besideWidth(where.view), LINE)
             expect(line.left).toBeGreaterThanOrEqual(where.view.left + BESIDE_AIR)
             expect(line.right).toBeLessThanOrEqual(where.view.right - BESIDE_AIR)
             expect(line.top).toBeGreaterThanOrEqual(where.view.top + BESIDE_AIR)

@@ -163,4 +163,14 @@ describe('the bar', () => {
             expect(Math.min(from, to)).toBeGreaterThanOrEqual(8)
           }
   })
+
+  it('says when a line is short, and leaves it the 12px of a floating column then', () => {
+    const both = (docked: boolean, viewport: number) => {
+      const { line, sides } = shell({ docked, viewport, rightOpen: true })
+      return { ...line, over: viewport - sides.left - sides.right - line.room }
+    }
+    expect(both(true, 901)).toMatchObject({ over: 16, short: true })
+    expect(both(false, 901)).toMatchObject({ over: 0, short: true })
+    for (const docked of [true, false]) expect(both(docked, 1024)).toMatchObject({ over: 16, short: false })
+  })
 })

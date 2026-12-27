@@ -183,6 +183,26 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
+  /* on a computer a frame is picked: its settings are beside it */
+  'a path being drawn': {
+    views: [WIDE, MIDDLE, PHONE],
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
+      if (page.viewport()!.width > 900) {
+        await page.locator('[data-frame-title]').click()
+        await page.waitForSelector('[data-frame-touched]')
+      }
+      await page.keyboard.press('p')
+      const middle = await page.$eval('[data-editor-bar]', (el) => {
+        const { left, right } = el.getBoundingClientRect()
+        return (left + right) / 2
+      })
+      await page.mouse.click(middle - 30, 200)
+      await page.mouse.click(middle + 30, 240)
+      await page.waitForSelector('[data-tool-line] button:enabled, [data-drawing-hint] button:enabled')
+      return page
+    },
+  },
   'the hint of a review, columns open': {
     views: [MIDDLE, ...COLUMN],
     async open(visit, words) {

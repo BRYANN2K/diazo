@@ -31,7 +31,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-99]  | The comments, Memory and Usage open in the right column.              | now   |
 | [DIA-128] | Each row of the bar's "…" has a second place, before the bar changes. | now   |
 | [DIA-100] | The bar at the bottom holds the tools and nothing else.               | next  |
-| [DIA-101] | A line above the bar says how a tool works.                           | next  |
+| [DIA-101] | A line above the bar says how a tool works.                           | now   |
 
 The first eight are the look, the others the shell of the editor. Each half is tried on `staging` before the next one starts.
 

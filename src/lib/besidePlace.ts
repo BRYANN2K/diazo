@@ -35,7 +35,7 @@ export interface BesideRoom {
 }
 
 /** 440px, or what the room between the columns leaves. */
-export function besideWidth({ view }: BesideRoom): number {
+export function besideWidth(view: Pick<Box, 'left' | 'right'>): number {
   return Math.max(0, Math.min(BESIDE_W, view.right - view.left - 2 * BESIDE_AIR))
 }
 
@@ -63,7 +63,7 @@ export function besidePlace(
   room: BesideRoom,
   was: BesideSide | null = null,
 ): BesidePlace {
-  const width = besideWidth(room)
+  const width = besideWidth(room.view)
   const { view, heads, middle } = room
   const floor = view.bottom - BESIDE_AIR
   const across = (left: number) =>

@@ -57,6 +57,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
 - Adapt, on a block you just added, opens the plan that comes back.
 - In the menus, the row of the left column is "Layers, assets".
+- While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
+  replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
+  hint.
+- What stands above the bar no longer covers itself: the hint of Mark, a review you have not sent, the cards of the
+  agents. A notice in the corner goes up when it would lie on one of them.
+- What you may do on a canvas you cannot edit is written at the foot of the left column. A guest has Sign up and
+  Sign in there, or above the bar when the column is closed. If you can only comment, one line above the bar
+  says so, until you close it.
 - The column at the left of the editor has two tabs. Layers holds the pages, with a plus that adds one, then the
   layers, with their search, a new frame and collapse all. Assets holds the components, the tokens, and the
   libraries once you have one. Your browser opens the tab you used last. The menu that switched views stays on

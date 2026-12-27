@@ -710,6 +710,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   closes them). Its "…" is `ColumnMenu.tsx`, whose folder row is what was known when the menu opened. Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
   Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
   `rightColumnBrowser.test.ts`, `rightListsBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
+- What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): the place of the
+  line that asks while it stands on the bar (`data-beside-place`), a note, the line of
+  a drawing tool (`ToolLine`, which the Stage draws in a slot of the dock, since it owns the path in hand) or of a
+  commenter (`CommentLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
+  outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
+  (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
+  something of the dock. In a window too low for that they stay in the corner. Tests: `noticeLift.test.ts`,
+  `noticeLiftBrowser.test.ts`, `barStackBrowser.test.ts`, `toolLineBrowser.test.ts`, `accessNoteBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
   (nullable double, migration `0043_frame_stack`; unset stacks by `createdAt`), and `canvas.frames` is kept in that order, back
   to front, on the server and in the client store, so "topmost under a point" walks it backwards.

@@ -178,8 +178,7 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     await ask(page)
     const line = await standsClear()
     expect(await side()).toBe('bar')
-    /* the cards keep 4px more of their own, as from the bar */
-    await expect.poll(async () => Math.max(...(await now()).map(({ bottom }) => bottom))).toBe(line.top - AIR - 4)
+    await expect.poll(async () => Math.max(...(await now()).map(({ bottom }) => bottom))).toBe(line.top - AIR)
     for (const box of await now()) expect(meet(line, box)).toBe(false)
     await press(page, 'Escape')
     await closed(page)

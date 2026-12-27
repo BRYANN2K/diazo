@@ -53,7 +53,8 @@ export type FixtureResponder = (path: string) => FixtureResponse | Promise<Fixtu
 
 /** The stubs alone, for a test that has something to do before the page
  *  loads. `respond` answers other paths the test serves itself (frame images), and
- *  `api` the paths under `/api/` that a test needs more from than an empty object. */
+ *  `api` the paths under `/api/` that a test needs its own answer from: undefined
+ *  leaves the usual one. */
 export async function prepareCanvasPage(
   page: Page,
   respond?: FixtureResponder,
@@ -79,11 +80,12 @@ export async function prepareCanvasPage(
       return
     }
     const body =
-      path === '/api/auth/get-session'
+      api?.(path) ??
+      (path === '/api/auth/get-session'
         ? { user: { id: 'u', name: 'Tester', email: 'tester@test.dev' }, session: { id: 's', userId: 'u' } }
         : path === '/api/canvases/c/fonts' || path === '/api/canvases/c/people'
           ? []
-          : (api?.(path) ?? {})
+          : {})
     void request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   })
 }

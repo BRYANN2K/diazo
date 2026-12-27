@@ -42,6 +42,8 @@ import { LeftColumn } from '../components/editor/LeftColumn'
 import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
+import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
+import { CommentLine } from '../components/editor/ToolLine'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
@@ -76,6 +78,7 @@ import {
 import { clearHistory } from '../lib/history'
 import { openAskThread } from '../lib/askField'
 import { closeBeside, toggleBeside, useAskBeside } from '../lib/askBeside'
+import { besideWidth } from '../lib/besidePlace'
 import {
   foldRight,
   closeRight,
@@ -95,6 +98,7 @@ import { authClient } from '../lib/auth'
 import { avatarUrl } from '../../shared/avatar'
 import { openSupportChat, posthog } from '../lib/posthog'
 import { useBarWidth } from '../hooks/use-bar-width'
+import { useNoticeLift } from '../hooks/use-notice-lift'
 import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
@@ -119,6 +123,7 @@ import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { watchGettingStarted } from '../lib/gettingStarted'
+import { isDrawingTool } from '../lib/tools'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -133,8 +138,6 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
 }
 /* the Motion timeline sits this far above the canvas area's bottom edge */
 const TIMELINE_GAP = 12
-/** what is between the bar and each thing over it (`gap-2`) */
-const DOCK_GAP = 8
 /* a phone's top line, its islands and their air */
 const PHONE_TOP = 56
 /* what the suggestion of Memory leaves at the right at 900px, with a frame picked */
@@ -782,6 +785,11 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   })
   /* the floating chrome lies in a layer that starts past the rulers */
   const layerStart = shell.step ? { top: shell.step, left: shell.step } : undefined
+  /* the line beside what is picked, while it stands just above the bar: what else stands
+     there is over it */
+  const lineOpen = useAskBeside((s) => !!s.line)
+  const lineOnBar = useAskBeside((s) => (s.side === 'bar' ? s.height : 0))
+  const lineWidth = besideWidth({ left: shell.shows.left, right: viewportWidth - shell.shows.right })
   const chromeVars: Record<`--${string}`, string> = isMobile
     ? {
         '--chrome-bottom': '0px',
@@ -797,16 +805,23 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--chrome-right': `${shell.sides.right}px`,
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
+        '--line-room': `${shell.line.room}px`,
+        /* Mark's hint is a part of its bar, so it goes up by itself */
+        '--asks-on-bar': `${lineOnBar && lineOnBar + EDGE}px`,
       }
+  /* the line of the tool in use, which the Stage draws in the stack above the bar */
+  const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null)
+  /* what a commenter may do, in the same place, until they put it away or a tool says
+     how it works: a drawing tool there, Mark over its own bar */
+  const [accessRead, setAccessRead] = useState(false)
+  const limited = useLimitedTo(guest)
+  const commentLine = limited === 'comment' && !accessRead && tool !== 'mark' && !isDrawingTool(tool)
   /* toasts and the update card are mounted outside this page's layers
      (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
-     the top of the bar up, between the columns */
+     the top of the bar up, between the columns, or higher where they would lie on
+     what stands above it */
   const { right: floatRight, room: floatRoom } = shell.notices
-  /* the line beside what is picked, while it stands just above the bar: the cards, the
-     chip and the notices are over it */
-  const lineOpen = useAskBeside((s) => !!s.line)
-  const lineOnBar = useAskBeside((s) => (s.side === 'bar' ? s.height : 0))
-  const floatBottom = chromeBottom + ABOVE_BAR - 12 + (lineOnBar && lineOnBar + EDGE)
+  const floatBottom = chromeBottom + ABOVE_BAR - 12
   const lineFits = !isMobile && !presenting
   useEffect(() => {
     if (!lineFits) closeBeside()
@@ -817,13 +832,17 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     const root = document.documentElement.style
     root.setProperty('--float-right', `${floatRight}px`)
     root.setProperty('--float-room', `${floatRoom}px`)
-    root.setProperty('--float-bottom', `${floatBottom}px`)
     return () => {
       root.removeProperty('--float-right')
       root.removeProperty('--float-room')
-      root.removeProperty('--float-bottom')
     }
-  }, [isMobile, uiHidden, floatRight, floatRoom, floatBottom])
+  }, [isMobile, uiHidden, floatRight, floatRoom])
+  useNoticeLift(dock, {
+    on: !isMobile && !uiHidden,
+    base: floatBottom,
+    right: floatRight,
+    shown: `${storeNotice?.text ?? ''}|${toast ?? ''}|${updateReady}`,
+  })
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
@@ -902,6 +921,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             setColumnWidth(width)
             saveColumnWidth(width)
           }}
+          onSignUp={onSignUp}
+          onSignIn={onSignIn}
         />
       )}
       {isMobile ? (
@@ -965,6 +986,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           insets={isMobile || uiHidden ? NO_INSETS : shell.insets}
           {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
           zoomSlot={zoomSlot}
+          toolSlot={toolSlot}
         />
         {lineFits && <AskBeside shell={shell} />}
         <div
@@ -1035,15 +1057,20 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             />
           )}
           {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={connectAi} />}
-          {/* the bar, and what rises from it: the agents' run cards, a review
-              draft's chip, the note of a canvas one can only look at */}
+          {!isMobile && <AccessNoteSaid guest={guest} />}
+          {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
+              the line that asks, when it stands there, a guest's note, the line of a tool
+              or of a commenter, the chip of a review, the agents' run cards */}
           <div
             data-bar-dock=""
             ref={dock}
-            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
+            className={cn(
+              'pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]',
+              isMobile ? 'gap-2' : 'gap-3',
+            )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
-            <ReviewDraftChip />
+            {isMobile && <ReviewDraftChip />}
             {!guest && (
               <RunCardStack
                 key={canvasId}
@@ -1056,10 +1083,32 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 onOpenRun={openOneRun}
               />
             )}
-            <AccessBanner guest={guest} onSignUp={onSignUp} onSignIn={onSignIn} />
-            {/* the place of the line, 12px from the bar and from what is over it */}
-            {!!lineOnBar && (
-              <div aria-hidden className="flex-none" style={{ height: lineOnBar + 2 * EDGE - 2 * DOCK_GAP }} />
+            {!isMobile && (
+              <>
+                <ReviewDraftChip />
+                <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
+                {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
+                {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
+                {/* the place of the line that asks (AskBeside), 12px from the bar and from
+                    what is over it */}
+                {!!lineOnBar && tool !== 'mark' && (
+                  <div
+                    aria-hidden
+                    data-beside-place=""
+                    className="flex-none"
+                    style={{ height: lineOnBar, width: lineWidth }}
+                  />
+                )}
+              </>
+            )}
+            {isMobile && (
+              <AccessBanner
+                guest={guest}
+                away={accessRead}
+                onDismiss={() => setAccessRead(true)}
+                onSignUp={onSignUp}
+                onSignIn={onSignIn}
+              />
             )}
             <EditorBar
               canvasId={canvasId}
