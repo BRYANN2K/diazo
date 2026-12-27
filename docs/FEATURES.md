@@ -79,12 +79,16 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   older versions keep them. "Export HTML", "Copy HTML" and the SVG export, of a frame or of an element, give it as it
   looks, without what is only for Diazo. A value shows live while the hand moves, with no request, and is saved once when
   it is let go, in the HTML as it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the
-  value from before.
+  value from before. An agent leaves three to five in each new frame it draws, without being asked, and one that comes
+  later reads their values and who set them. A component follows the slider of the frame it is in, and a pull writes no
+  other frame.
 - **Tune** — with one frame picked, its sliders are the first group of its settings, a row for each number: its name,
   its value, a line and a square. Pull the row sideways (⇧ ten steps at a time, ⌥ ten times slower, Esc back), type the
   number ("18:45", "31 %"), or use the arrows, Home and End. The square has the colour of who set the value and says it
-  in words; a tick stays where the agent had left it, and goes back there. Off while an agent draws, and in a locked
-  frame. On a computer only; the other kinds of slider have no row yet.
+  in words; a tick stays where the agent had left it, and goes back there. A colour has swatches, a small choice
+  segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
+  A square beside their name says who set them, and goes back. Off while an agent draws, and in a locked frame. On a
+  computer only.
 - **Pull the thing itself** — a number that names what it moves has the same square on that thing, on the frame one has
   picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
   hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled

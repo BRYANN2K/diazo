@@ -46,7 +46,9 @@ interface Shown {
 }
 
 function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
-  const sliders = useTuneSliders(frame)
+  const all = useTuneSliders(frame)
+  /* a colour, a choice, a switch and a word have their row alone */
+  const sliders = useMemo(() => all.filter((slider) => slider.kind === 'number'), [all])
   const texts = useShownSliders((s) => s.shown[frame.id])
   const names = sliders.map(({ variable }) => variable).join(' ')
   const [grips, setGrips] = useState<Grips>({})
@@ -57,7 +59,11 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
 
   /* the frame says where the things are, for as long as the squares show */
   useEffect(() => {
-    if (!names) return
+    if (!names) {
+      /* nothing to follow, and the line above the bar waits to hear it */
+      setFollowed({ frameId: frame.id, hasGrips: false })
+      return
+    }
     let hasGrips = false
     return followGrips(frame.id, names.split(' '), (next) => {
       hasGrips ||= Object.values(next).some(({ at, why }) => !!at && !why)

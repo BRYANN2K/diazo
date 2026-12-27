@@ -4,6 +4,7 @@ import { env } from '../env.ts'
 import { store } from '../store.ts'
 import { MAX_SKILL_CHARS, MAX_SKILL_DESCRIPTION_CHARS, skillSlug } from '../../shared/skills.ts'
 import { MAX_DECISION_CHARS } from '../../shared/designDecisions.ts'
+import { withoutSetBy } from '../../shared/sliders.ts'
 import type { Frame } from '../../shared/types.ts'
 import { MAX_HTML_READ_CHARS, frameImageBlocks } from './frameImages.ts'
 import { agentName, failure, isFailure, prettyJson, textReply } from './reply.ts'
@@ -171,6 +172,7 @@ export const GUIDANCE_TOOLS: ToolDefinition[] = [
             : `no style references pinned on this canvas${resident ? '' : ' yet'}`,
         )
       }
+      const html = withoutSetBy(ref.html)
       if (!resident) {
         const reply = prettyJson({
           id: ref.id,
@@ -178,7 +180,7 @@ export const GUIDANCE_TOOLS: ToolDefinition[] = [
           width: ref.width,
           height: ref.height,
           pinnedBy: ref.pinnedBy,
-          html: ref.html,
+          html,
         })
         ctx.notes.feedbackNotice(reply, canvas.id, agent_name ? ctx.actor(agent_name) : undefined)
         return reply
@@ -198,12 +200,12 @@ export const GUIDANCE_TOOLS: ToolDefinition[] = [
         updatedBy: ref.pinnedBy,
       }
       const blocks = await frameImageBlocks(snapshot)
-      const truncated = ref.html.length > MAX_HTML_READ_CHARS
+      const truncated = html.length > MAX_HTML_READ_CHARS
       blocks.push({
         type: 'text',
         text:
           `"${ref.title}" (${Math.round(ref.width)}x${Math.round(ref.height)}, pinned by ${ref.pinnedBy}) — match its palette, typography and spacing.\n\n` +
-          `HTML${truncated ? ` (first ${MAX_HTML_READ_CHARS} of ${ref.html.length} characters — lift the design tokens from the <style> head and the screenshot)` : ''}:\n${ref.html.slice(0, MAX_HTML_READ_CHARS)}`,
+          `HTML${truncated ? ` (first ${MAX_HTML_READ_CHARS} of ${html.length} characters — lift the design tokens from the <style> head and the screenshot)` : ''}:\n${html.slice(0, MAX_HTML_READ_CHARS)}`,
       })
       return { content: blocks }
     },

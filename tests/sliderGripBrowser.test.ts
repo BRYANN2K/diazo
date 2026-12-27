@@ -393,14 +393,26 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     await (await page.$$('[data-frame-title]'))[0]!.click()
     await some()
     /* an agent draws it */
-    const lines = Array.from({ length: 900 }, (_, at) => `<p>Line ${at} of the new page, drawn by an agent</p>`)
-    await agent('set_frame_html', { html: fourThings(lines.join('')) })
+    /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
+    const drawn = 'The new page, drawn by an agent. '.repeat(1_500)
+    await agent('set_frame_html', { html: fourThings(`<p>${drawn}</p>`) })
     await none()
     await some()
     /* it plays */
     await page.click('[data-head-play]')
     await none()
     await page.keyboard.press('Escape')
+    await some()
+    /* a film plays, over the same page */
+    const film = '[data-slot="motion-timeline"]'
+    await page.click('[data-editor-more]')
+    await page.locator('[data-editor-menu] ::-p-text(Motion)').click()
+    await page.locator(`${film} ::-p-text(Start a film)`).click()
+    await page.waitForSelector(`${film} [aria-label="Play"]:enabled`)
+    await some()
+    await page.click(`${film} [aria-label="Play"]`)
+    await none()
+    await page.click(`${film} [aria-label="Pause"]`)
     await some()
 
     /* somebody with a link: the role is the link's */
@@ -566,5 +578,17 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     const none = await openFresh({ grips: false })
     await none.waitForSelector(LINE)
     expect(await words(none, LINE)).toEqual(['4 sliders', 'Pull one at the right.'])
+
+    /* it counts every row, and a colour or a word has no square, whatever names it */
+    const paint =
+      '<style data-doop-slider="Paint" data-kind="colour" data-options="#1f5c43,#c94f3d">:root{--paint:#1f5c43}</style>'
+    const sign = '<style data-doop-slider="Sign" data-kind="word">:root{--sign:"Brightside"}</style>'
+    const grips = '<p data-doop-grip="--paint">Paint</p><p data-doop-grip="--sign">Sign</p>'
+    await patch({ html: `<!doctype html><html><head>${paint}${sign}</head><body>${grips}</body></html>` })
+    await rig.closePages()
+    const others = await openFresh({ grips: false })
+    await others.waitForSelector(LINE)
+    expect(await words(others, LINE)).toEqual(['2 sliders', 'Pull one at the right.'])
+    expect(await squares(others)).toEqual([])
   })
 })

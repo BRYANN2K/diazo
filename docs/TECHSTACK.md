@@ -392,9 +392,14 @@ Status: current, updated 2026-12-27
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
 - "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
-  - `TuneGroup` reads the numbers of the frame. A row is keyed by its variable and subscribes to its own shown value, so
+  - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
     one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
     square and the tick are apart in `SliderLine.tsx`.
+  - `ColourRow`, `ChoiceRow`, `SwitchRow` and `WordRow` stand in `SliderRow`: the name, the square of who set it, the keys
+    that never reach the canvas and the layer of a row that is off. A row takes its slider, its text (null when several
+    frames do not agree), who set it and what to call. `use-options.ts` is the radio buttons of the first two. The width
+    of the row decides where the options are, in CSS (`@container`, wrapping, options by pairs), so nothing is measured.
+    `data-keeps-space` on a row keeps Space from the hand of the canvas, also after a click (`Stage.tsx`).
   - `use-number-pull.ts` is beside `useValueSlide`: the steps are the slider's, the row is the whole range, and a pull may
     start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
   - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
@@ -420,6 +425,21 @@ Status: current, updated 2026-12-27
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
   in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.
+- Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
+  slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
+  `cssInFrame` leaves that rule out in a frame that has the slider, so nothing hides it, and a token of the same name never
+  counts on an instance elsewhere. A variable that a `style()` query compares is also held on `:where(:root)`, since a
+  query asks the parent of an element. `cssOfMain` compares a main with its component as if each slider had the value that
+  is held, so a pull is no revision and `propagateComponents` is not called. `rawCss` holds the value on `:where(:root)`,
+  under any slider, and `besideSliders` puts it there when a new `css` sets it on `:root`. Tests: `components`.
+- Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
+  `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
+  or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished
+  HTML, so a drawing in pieces does not lose who had set a value. A copy, a restore, the spread of a component and a
+  person's write go past it. `sliderNotes` (`server/sliderNotes.ts`) is the note after a whole-frame write, and
+  `sliderReading.ts` the words of `get_frame` and of the request of Diazo's agent, where they are quoted as data. Tests:
+  `sliderGuidance.test.ts`, `sliderStamps.test.ts`, `sliderReading.test.ts`, and a part of `reuseNotes`, `mcp-tools`,
+  `frameToCode` and `chatActions`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks

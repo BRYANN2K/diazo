@@ -1,6 +1,6 @@
 import { frameDesignPoint, type TurnedRect } from '../../shared/frameRotation'
 import { movedTo, standingAt, type NumberSlider } from '../../shared/sliders'
-import { swallowClick } from '@/hooks/use-value-slide'
+import { swallowClick } from '@/components/tune/use-number-pull'
 import { clientToWorld } from './commentMove'
 import { tryGrip, type GripShape } from './frameBridge'
 import { pathOf, staysWithin, valueNear, valuesToTry, type PathPoint, type Point } from './gripPath'

@@ -19,13 +19,22 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
   once you set it, pink when somebody else did, and cyan when an agent has just moved it. A tick stays where the agent
   had left it, and a click on it goes back there. The rows are off while an agent draws the frame, and in a locked
-  one. A colour, a choice, a switch and a word have no row yet, and neither has a phone.
+  one. A phone has none yet.
+- "Tune" also has a row for a colour, a small choice, on or off, and a word. They are kept as soon as you choose, and a
+  word with Enter or when you leave its field. A small square beside the name says who set it, and a click on it goes
+  back to what the agent had left.
 - A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
   They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
   and the SVG export, of a frame or of an element, give it as it looks, without them. How to write one:
   `docs/sliders.md`.
+- Every agent, Diazo's or your own, leaves three to five sliders in each new frame it draws, made for that drawing. It is
+  told when one does nothing or is broken. An agent that comes later reads the values, and who set them. A frame that was
+  already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
+  other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
+  made before follows again after its next change for good.
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.

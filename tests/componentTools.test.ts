@@ -129,10 +129,15 @@ describe('an agent working with components', () => {
     const html = `<!doctype html>\r\n<html><head>\t${slider}</head><body><p>One</p></body></html>`
     const { data } = await call('create_frame', { canvas_id: newCanvas().id, name: 'Sign', html })
     const id = (data.frame ?? data).id as string
+    /* an agent that adds a slider signs it, and nothing else of what it wrote changes */
+    const written = store.getFrame(id)!.html
+    expect(written.replace(/ data-(left|by)="[^"]*"/g, '')).toBe(html.replace(/ data-left="[^"]*"/, ''))
     const edit = await call('edit_frame_html', { frame_id: id, old_str: 'One', new_str: 'Two' })
     expect(edit.isError).toBe(false)
-    expect(store.getFrame(id)!.html).toBe(html.replace('One', 'Two'))
-    expect((await call('get_frame', { frame_id: id })).data.html).toContain(slider)
+    expect(store.getFrame(id)!.html).toBe(written.replace('One', 'Two'))
+    const [signed] = /<style data-doop-slider[^]*?<\/style>/.exec(written)!
+    expect(signed).toContain('data-by="Tester"')
+    expect((await call('get_frame', { frame_id: id })).data.html).toContain(signed)
   })
 
   it('hears about mistakes in the result, with what would have worked', async () => {

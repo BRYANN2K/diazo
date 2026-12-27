@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { movedTo, standingAt, type NumberSlider } from '../../../shared/sliders'
-import { swallowClick } from '@/hooks/use-value-slide'
 
 /* A row that is pulled sideways. It is beside `useValueSlide`, which steps by 1, 10
    and 0.1 whatever the field, leaves the presses on a button to that button, and
@@ -8,6 +7,20 @@ import { swallowClick } from '@/hooks/use-value-slide'
    may start on the number or on the tick, and the row has the focus from the press. */
 
 const TRAVEL_PX = 3
+
+/** The click that the browser makes of a release has been dealt with: call it on `pointerup`. There may be none, when what was pressed is
+ *  gone, and the next one may be Enter on a button: a click of the keyboard, which has no `detail`, is let be. */
+export function swallowClick() {
+  const stop = (e: MouseEvent) => {
+    if (e.detail === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    over()
+  }
+  const over = () => window.removeEventListener('click', stop, true)
+  window.addEventListener('click', stop, true)
+  setTimeout(over, 0)
+}
 
 export interface NumberPull {
   slider: NumberSlider
