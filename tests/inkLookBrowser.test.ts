@@ -76,13 +76,25 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       FRAMES[name].y + y,
     )
   }
+  /** How many times a frame has said what is under the pen. */
+  const answers = (page: Page) => page.evaluate(() => (window as unknown as { answers: number }).answers)
   type At = [Name, number, number]
   async function draw(page: Page, points: At[], { lift = true, arrow = false } = {}) {
     const [first, ...rest] = await Promise.all(points.map((p) => onScreen(page, ...p)))
     if (arrow) await page.keyboard.down('Shift')
-    await page.mouse.move(first!.x, first!.y)
-    /* a hand rests before it presses: the frame says what is there */
-    await new Promise((done) => setTimeout(done, 100))
+    /* a hand rests before it presses: by then the frame has said what is there, late
+       when it has just opened */
+    const before = await answers(page)
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.move(first!.x + 1, first!.y)
+          await page.mouse.move(first!.x, first!.y)
+          return answers(page)
+        },
+        { timeout: 8_000 },
+      )
+      .toBeGreaterThan(before)
     await page.mouse.down()
     for (const at of rest) await page.mouse.move(at.x, at.y, { steps: 6 })
     if (lift) await page.mouse.up()
@@ -117,6 +129,12 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   const pen = async (page: Page) => {
     await page.waitForFunction(() => document.querySelectorAll('[data-frame-surface] iframe').length === 5)
+    await page.evaluate(() => {
+      const count = Object.assign(window, { answers: 0 })
+      window.addEventListener('message', (event) => {
+        if ((event.data as { type?: string } | null)?.type === 'doop:ink-ground-result') count.answers++
+      })
+    })
     await page.keyboard.press('m')
     await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
   }
