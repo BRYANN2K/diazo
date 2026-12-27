@@ -72,12 +72,24 @@ const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display
 const TOOL_SENTENCES = [en.stage.howPathDrawn, ptBR.stage.howPathDrawn]
 /* what an agent may call its sliders, and the longest values with their units */
 const SLIDERS = ['Height of the water at the foot of the mountain', 'Zeit']
+/* four options of a frame that is really made, and one as long as an option may be */
+const SEASONS = ['Late summer', 'Early spring', 'First snow', 'Golden autumn']
+const WEATHERS = ['Snow on the mountain top', 'Clear sky']
 const TUNED = `<!doctype html><html><head>
 <style data-doop-slider="${SLIDERS[0]}" data-min="0" data-max="100000000" data-step="0.5" data-unit=" millimetres" data-left="16" data-set-by="nobody" data-by="${PERSON}">:root{--water:98765432.5}</style>
 <style data-doop-slider="${SLIDERS[1]}" data-min="0" data-max="24" data-step="0.25" data-unit="time">:root{--time:18.75}</style>
+<style data-doop-slider="Colour of the water in the evening" data-kind="colour" data-options="#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324" data-set-by="nobody" data-left="#000000">:root{--paint:#1F5C43}</style>
+<style data-doop-slider="Colour" data-kind="colour" data-options="#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324">:root{--ink:#1F5C43}</style>
+<style data-doop-slider="Season" data-kind="choice" data-options="${SEASONS}">:root{--season:late-summer}</style>
+<style data-doop-slider="Weather" data-kind="choice" data-options="${WEATHERS}">:root{--weather:clear-sky}</style>
+<style data-doop-slider="${PERSON}" data-kind="switch" data-set-by="nobody" data-left="off">:root{--birds:on}</style>
+<style data-doop-slider="Name on the sign over the door" data-kind="word">:root{--sign:"${PERSON} and daughters"}</style>
 </head><body><p>Boats</p></body></html>`
 const TYPED = [
   ...SLIDERS,
+  'Colour of the water in the evening',
+  'Name on the sign over the door',
+  ...WEATHERS,
   ...TOOL_SENTENCES,
   SETTINGS,
   WRAPPER,
@@ -251,6 +263,11 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
           ),
         )
       expect(values).toEqual(['98765432.5 millimetres', '18:45'])
+      /* of the options, the one that is longer than half the group gives way, and no other */
+      const cut = await page.$$eval('[data-tune] [role="radio"]', (all) =>
+        all.flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent] : [])),
+      )
+      expect(cut).toEqual([WEATHERS[0]])
       return page
     },
     ...Object.fromEntries(

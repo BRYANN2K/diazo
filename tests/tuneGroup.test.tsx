@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readSliders, writeSlider } from '../shared/sliders'
+import { readSliders, writeSlider, type OptionSlider, type PlainSlider } from '../shared/sliders'
 import type { Canvas, Frame, Presence } from '../shared/types'
 import type { NumberRowProps } from '../src/components/tune/NumberRow'
 
@@ -44,6 +44,10 @@ const { clearHistory, undo } = await import('../src/lib/history')
 const { keepSlidersNow, showSliders, giveSlidersBack } = await import('../src/lib/sliderEdits')
 const { agentBegan, agentEnded, agentWrote } = await import('../src/lib/agentMoves')
 const { TuneGroup } = await import('../src/components/tune/TuneGroup')
+const { ColourRow } = await import('../src/components/tune/ColourRow')
+const { ChoiceRow } = await import('../src/components/tune/ChoiceRow')
+const { SwitchRow } = await import('../src/components/tune/SwitchRow')
+const { WordRow } = await import('../src/components/tune/WordRow')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 const slider = (name: string, more: string, value: number | string) =>
@@ -136,7 +140,7 @@ afterEach(async () => {
 })
 
 describe('the rows', () => {
-  it('are the numbers of the frame, in its order, and there is no group without one', () => {
+  it('are the sliders of the frame that work, in its order, and there is no group without one', () => {
     expect([...box.querySelectorAll<HTMLElement>('[data-tune-row]')].map((el) => el.dataset.tuneRow)).toEqual([
       '--time',
       '--mist',
@@ -458,5 +462,302 @@ describe('whose value it is', () => {
     expect(input()).toBeNull()
     expect(server.saves).toEqual([])
     expect(reachedCanvas).not.toHaveBeenCalled()
+  })
+})
+
+/* ---- the four other kinds ---- */
+
+const KINDS = `<html><head>
+<style data-doop-slider="Paint" data-kind="colour" data-options="#1F5C43, #fff, #000, #8a3324" data-by="Claude Code">:root{--paint:#1f5c43}</style>
+${slider('Water', MIST, 40)}
+<style data-doop-slider="Season" data-kind="choice" data-options="LATE SUMMER, Winter, Dawn" data-by="Claude Code">:root{--season:late-summer}</style>
+<style data-doop-slider="Birds" data-kind="switch" data-by="Claude Code">:root{--birds:off}</style>
+<style data-doop-slider="Sign" data-kind="word" data-by="Claude Code">:root{--sign:"Brightside"}</style>
+</head><body><p>Boats</p></body></html>`
+
+describe('a colour, a choice, a switch and a word', () => {
+  const OTHERS = ['--paint', '--season', '--birds', '--sign']
+  const radios = (variable: string) => [...row(variable).querySelectorAll<HTMLElement>('[role="radio"]')]
+  const chosen = (variable: string) =>
+    radios(variable).flatMap((el) => (el.getAttribute('aria-checked') === 'true' ? [el.textContent || el.title] : []))
+  const toggle = () => row('--birds').querySelector<HTMLElement>('[role="switch"]')!
+  const field = () => row('--sign').querySelector('input')!
+  const setter = (variable: string) => row(variable).querySelector<HTMLElement>('[data-tune-setter]')
+  const control = (variable: string) =>
+    row(variable).querySelector<HTMLElement>('[role="radiogroup"], [role="switch"], input')!
+  const heard = (variable: string, attribute = 'aria-describedby') =>
+    document.getElementById(control(variable).getAttribute(attribute)!)!.textContent
+  const click = (el: HTMLElement) => act(() => el.click())
+  const later = () => act(async () => void (await vi.advanceTimersByTimeAsync(1_000)))
+  const setBy = (variable: string, text: string, who = 'maya') =>
+    write(writeSlider(now().html, variable, text, { setBy: who })!)
+
+  beforeEach(() => open(KINDS))
+
+  it('stand at their place among the numbers', () => {
+    const rows = [...box.querySelectorAll<HTMLElement>('[data-tune-row]')].map((el) => el.dataset.tuneRow)
+    expect(rows).toEqual(['--paint', '--water', '--season', '--birds', '--sign'])
+  })
+
+  it('tell a screen reader the name, the choice, how many there are and who set it', () => {
+    expect(OTHERS.map((variable) => heard(variable, 'aria-labelledby'))).toEqual(['Paint', 'Season', 'Birds', 'Sign'])
+    expect(OTHERS.map((variable) => heard(variable))).toEqual(OTHERS.map(() => 'As Claude Code left it'))
+    const read = (el: HTMLElement) =>
+      ['aria-label', 'aria-checked', 'aria-posinset', 'aria-setsize'].map((name) => el.getAttribute(name))
+    expect(radios('--paint').map(read)).toEqual([
+      ['#1F5C43', 'true', '1', '4'],
+      ['#fff', 'false', '2', '4'],
+      ['#000', 'false', '3', '4'],
+      ['#8a3324', 'false', '4', '4'],
+    ])
+    expect(radios('--season').map((el) => [el.textContent, ...read(el).slice(1)])).toEqual([
+      ['LATE SUMMER', 'true', '1', '3'],
+      ['Winter', 'false', '2', '3'],
+      ['Dawn', 'false', '3', '3'],
+    ])
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    expect(field().value).toBe('Brightside')
+  })
+
+  it.each([
+    ['a colour', '--paint', () => radios('--paint')[2]!, '#000'],
+    ['an option', '--season', () => radios('--season')[1]!, 'winter'],
+    ['a switch', '--birds', () => toggle(), 'on'],
+  ])('keep %s once, as soon as one clicks, and one ⌘Z takes it back', async (_what, variable, at, text) => {
+    const before = saved(variable).text
+    click(at())
+    await settled()
+    expect(saved(variable)).toEqual({ text, setBy: 'maya', left: before })
+    expect(server.saves).toHaveLength(1)
+    await act(() => undo())
+    await later()
+    expect(saved(variable)).toMatchObject({ text: before, setBy: null })
+  })
+
+  it('write nothing for a choice that is already the one of now', async () => {
+    click(radios('--paint')[0]!) // "#1F5C43", and the frame has "#1f5c43"
+    click(radios('--season')[0]!) // "LATE SUMMER"
+    act(() => field().focus())
+    press('Enter')
+    await later()
+    expect(server.saves).toEqual([])
+    expect([setter('--paint'), setter('--season'), setter('--sign')]).toEqual([null, null, null])
+  })
+
+  it('go round their options with the arrows, and are kept once at the end', async () => {
+    act(() => radios('--paint')[0]!.focus())
+    const seen = ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowUp'].map((key) => {
+      expect(press(key).defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(radios('--paint').find((el) => el.getAttribute('aria-checked') === 'true'))
+      return chosen('--paint')[0]
+    })
+    expect(seen).toEqual(['#fff', '#000', '#8a3324', '#1F5C43', '#8a3324', '#000'])
+    expect(server.saves).toEqual([])
+    await later()
+    expect(server.saves).toHaveLength(1)
+    expect(saved('--paint').text).toBe('#000')
+
+    act(() => radios('--season')[0]!.focus())
+    press('End')
+    expect(chosen('--season')).toEqual(['Dawn'])
+    press('Home')
+    expect(chosen('--season')).toEqual(['LATE SUMMER'])
+    press('ArrowRight')
+    press('Escape')
+    expect([chosen('--season'), document.activeElement]).toEqual([['LATE SUMMER'], radios('--season')[0]])
+    await later()
+    expect(server.saves).toHaveLength(1)
+    expect(reachedCanvas).not.toHaveBeenCalled()
+  })
+
+  it('keep what waits when one leaves the row, not when one goes from an option to the next', async () => {
+    act(() => radios('--paint')[0]!.focus())
+    press('ArrowRight')
+    press('ArrowRight')
+    await settled()
+    expect(server.saves).toHaveLength(0)
+    act(() => toggle().focus())
+    await settled()
+    expect(server.saves).toHaveLength(1)
+  })
+
+  it('leave no key to the canvas but the chords and Tab', () => {
+    const keys = ['ArrowLeft', 'ArrowUp', 'Home', 'End', 'Escape', 'Backspace', 'Delete', ' ', 'Enter']
+    for (const el of [radios('--paint')[0]!, radios('--season')[0]!, toggle(), row('--sign')])
+      for (const key of keys) press(key, {}, el)
+    expect(reachedCanvas).not.toHaveBeenCalled()
+    for (const init of [
+      { key: 'z', metaKey: true },
+      { key: 's', ctrlKey: true },
+      { key: '.', metaKey: true },
+    ])
+      press(init.key, init, toggle())
+    press('Tab', {}, toggle())
+    expect(reachedCanvas).toHaveBeenCalledTimes(4)
+  })
+
+  it('press a switch once, however long Enter is held', () => {
+    expect(press('Enter', {}, toggle()).defaultPrevented).toBe(false)
+    expect(press('Enter', { repeat: true }, toggle()).defaultPrevented).toBe(true)
+  })
+
+  describe('the word', () => {
+    const typeWord = (text: string) =>
+      act(() => {
+        field().focus()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), text)
+        field().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    const word = () => JSON.parse(saved('--sign').text.replaceAll('<\\/', '</')) as string
+
+    it.each(['Say "hi" \\ \'bye\'', '</style><b>x', 'Lake 🚤 côté', ''])('keeps %j with Enter', async (text) => {
+      typeWord(text)
+      press('Enter')
+      await settled()
+      expect(word()).toBe(text)
+      expect(readSliders(now().html).sliders).toHaveLength(5)
+      expect(field().value).toBe(text)
+      expect([server.saves.length, document.activeElement]).toEqual([1, row('--sign')])
+    })
+
+    it('is kept when one leaves the field or the row goes away, and not with Esc', async () => {
+      typeWord('Lakeside')
+      act(() => field().blur())
+      await settled()
+      expect(word()).toBe('Lakeside')
+      typeWord('Seaside')
+      press('Escape')
+      await settled()
+      expect([word(), field().value, document.activeElement]).toEqual(['Lakeside', 'Lakeside', row('--sign')])
+      typeWord('Hillside')
+      act(() => root.render(null))
+      await settled()
+      expect(word()).toBe('Hillside')
+      expect(server.saves).toHaveLength(2)
+    })
+
+    it('does not take the Enter of an accent for the end', async () => {
+      typeWord('Caf´')
+      press('Enter', { isComposing: true })
+      await settled()
+      expect([server.saves.length, document.activeElement]).toEqual([0, field()])
+    })
+
+    it('stays while somebody else changes it, and the last one kept wins', async () => {
+      typeWord('Mine')
+      setBy('--sign', '"Theirs"', 'rui')
+      expect(field().value).toBe('Mine')
+      press('Enter')
+      await settled()
+      expect(word()).toBe('Mine')
+      /* typed and taken back by hand: nothing to keep over the word of somebody else */
+      typeWord('Mine!')
+      typeWord('Mine')
+      setBy('--sign', '"Theirs"', 'rui')
+      press('Enter')
+      await settled()
+      expect([word(), field().value]).toEqual(['Theirs', 'Theirs'])
+    })
+
+    it('opens again with Enter on the row', () => {
+      typeWord('Lakeside')
+      press('Enter')
+      press('Enter')
+      expect(document.activeElement).toBe(field())
+    })
+  })
+
+  describe('the square beside the name', () => {
+    const LEFT = [
+      ['--paint', '#000', 'Back to #1F5C43, as Claude Code left it'],
+      ['--season', 'winter', 'Back to LATE SUMMER, as Claude Code left it'],
+      ['--birds', 'on', 'Back to off, as Claude Code left it'],
+      ['--sign', '"Lakeside"', 'Back to Brightside, as Claude Code left it'],
+    ] as const
+
+    it('is there once the value is not the agent’s, and goes back to it', async () => {
+      expect(OTHERS.map(setter)).toEqual([null, null, null, null])
+      for (const [variable, text, words] of LEFT) {
+        const { left } = saved(variable)
+        setBy(variable, text)
+        expect([setter(variable)!.dataset.tuneSetter, setter(variable)!.getAttribute('aria-label')]).toEqual([
+          'you',
+          words,
+        ])
+        expect(heard(variable)).toBe('Set by you')
+        act(() => setter(variable)!.focus())
+        expect(press('ArrowRight').defaultPrevented).toBe(true)
+        expect(press('Enter').defaultPrevented).toBe(false)
+        click(setter(variable)!)
+        await settled()
+        expect(saved(variable)).toMatchObject({ text: left, setBy: null })
+        expect(setter(variable)).toBeNull()
+        expect(row(variable).contains(document.activeElement)).toBe(true)
+      }
+      expect(document.activeElement).toBe(row('--sign'))
+    })
+
+    it('is pink for somebody else, and has words for an empty word', () => {
+      const empty = KINDS.replace('"Brightside"', '""')
+      write(writeSlider(empty, '--sign', '"Lakeside"', { setBy: 'rui' })!)
+      expect([setter('--sign')!.dataset.tuneSetter, heard('--sign')]).toEqual(['others', 'Set by somebody else'])
+      expect(setter('--sign')!.getAttribute('aria-label')).toBe('Back to no word, as Claude Code left it')
+    })
+
+    it('is cyan for one an agent has just moved or added, and does nothing', async () => {
+      const added = `<style data-doop-slider="Sky" data-kind="colour" data-options="#123,#456">:root{--sky:#123}</style>`
+      write(KINDS.replace('--birds:off', '--birds:on').replace('</head>', `${added}</head>`), 'Claude Code')
+      for (const variable of ['--birds', '--sky']) {
+        expect(setter(variable)!.dataset.tuneSetter).toBe('agent')
+        expect(setter(variable)!.getAttribute('role')).toBe('img')
+        expect(setter(variable)!.getAttribute('aria-label')).toBe('Claude Code has just moved it')
+        click(setter(variable)!)
+      }
+      await later()
+      expect([server.saves, setter('--paint')]).toEqual([[], null])
+    })
+  })
+
+  it('show their value and do nothing in a locked frame, which says so', async () => {
+    setBy('--birds', 'on')
+    act(() => useStore.getState().upsertFrame({ ...now(), locked: true }))
+    expect(OTHERS.map((variable) => heard(variable))).toEqual([
+      'This frame is locked. As Claude Code left it',
+      'This frame is locked. As Claude Code left it',
+      'This frame is locked. Set by you',
+      'This frame is locked. As Claude Code left it',
+    ])
+    expect(OTHERS.map((variable) => control(variable).getAttribute('aria-disabled'))).toEqual(OTHERS.map(() => 'true'))
+    click(radios('--paint')[2]!)
+    click(radios('--season')[1]!)
+    click(toggle())
+    click(setter('--birds')!)
+    press('ArrowRight', {}, radios('--paint')[0])
+    await later()
+    expect(field().readOnly).toBe(true)
+    expect(server.saves).toEqual([])
+    expect(toggle().getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('show nothing chosen when they are for several frames that do not agree', () => {
+    const nothing = { who: null, says: '', tick: null, off: null, onGiveBack() {}, onLeave() {}, onKeepSoon() {} }
+    const [paint, , season, birds, sign] = readSliders(KINDS).sliders
+    const kept: string[] = []
+    const onKeep = (text: string) => void kept.push(text)
+    act(() =>
+      root.render(
+        <>
+          <ColourRow {...nothing} slider={paint as OptionSlider} text={null} onKeep={onKeep} />
+          <ChoiceRow {...nothing} slider={season as OptionSlider} text={null} onKeep={onKeep} />
+          <SwitchRow {...nothing} slider={birds as PlainSlider} text={null} onKeep={onKeep} />
+          <WordRow {...nothing} slider={sign as PlainSlider} text={null} onKeep={onKeep} />
+        </>,
+      ),
+    )
+    expect([...chosen('--paint'), ...chosen('--season'), field().value]).toEqual([''])
+    click(radios('--paint')[0]!)
+    click(radios('--season')[0]!)
+    click(toggle())
+    expect(kept).toEqual(['#1F5C43', 'late-summer', 'on'])
   })
 })
