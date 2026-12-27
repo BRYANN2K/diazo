@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
+import { en } from '../src/lib/i18n/en/index.ts'
 import type { Locale } from '../src/lib/i18n/locale.ts'
+import { ptBR } from '../src/lib/i18n/pt-BR/index.ts'
 import { nextFrames } from './browser.ts'
 import { cutWords } from './cutWords.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
@@ -74,7 +76,11 @@ const WIRES = [
   { on: 'hover', action: 'close-overlay' },
 ]
 const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display:flex;flex-direction:column;gap:1000px 20px">${Object.values(FACES).join('')}<a data-doop-id="elwire" data-doop-interactions='${JSON.stringify(WIRES)}'>Wired</a></body></html>`
+/* the sentence of a tool's line, the one text of ours that ends in "…" when the room is
+   short: its own words alone are let be, so the name, the key and the buttons are not */
+const TOOL_SENTENCES = [en.stage.howPathDrawn, ptBR.stage.howPathDrawn]
 const TYPED = [
+  ...TOOL_SENTENCES,
   SETTINGS,
   WRAPPER,
   TOKEN,

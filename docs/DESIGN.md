@@ -215,6 +215,26 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
+- What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: the
+  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the hint of Mark, the
+  chip of a review, the cards of the agents. The film's
+  timeline lifts all of it. The air between two things is the canvas's.
+- The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
+  something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
+  gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
+- `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
+  Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
+  Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
+  in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
+  It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
+  buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
+  `ToolLineSaid` says it to a screen reader once, when the tool changes.
+- `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
+  has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
+  it above the bar, and a viewer has "View only" in the head.
+- `CommentLine` is for somebody who can only comment: the place and the look of a tool's line, "You can comment
+  here" in 500, one sentence, and a cross that puts it away until the next visit. The sentence alone gives way.
+  It leaves its place to the line of a tool and to the hint of Mark. `AccessBanner` is the note of a phone.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for a guest, who has no column. The comments button opens the comments and closes
@@ -234,9 +254,11 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
   that head, with a 1px line at its left. Its two tabs start right under the head. Floating, it has 12px of air
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
-- **Settings and Agent** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. Settings is
-  open the first time, then the one used last in this browser, on every canvas (`src/lib/rightTab.ts`). Nothing that
-  is picked or let go changes the tab: what is picked is named in the field of Agent, and its settings wait.
+- **Agent and Settings** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. **A canvas
+  always opens on Agent** (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one
+  leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
+  named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
+  moves.
 - **The agent never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
   thread. Runs, one run and the activity open in the same tab, and that line then has
   their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
@@ -265,6 +287,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
   else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
   (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
+- The two tabs keep the same keys while the keyboard is on one. Pressed with the pointer, a tab gives the keyboard back to
+  the canvas (`leaveTabAfterPress`), so that ⌫ or Enter is for what is picked.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
   computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
   It writes after what is there. What one types meanwhile, before the words or after
@@ -297,18 +321,19 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
   background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
-- **"Getting started"** is the first section of the page's settings, under the name of the page, for an editor who has not
-  put it away (`GettingStartedSection`). Its two steps tick themselves: `watchGettingStarted()`
+- **"Getting started"** is over the start of a conversation, under Runs, for an editor who has not
+  put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
-  away, it gives the keyboard to the next field. A phone keeps its button at the top left and its sheet.
+  away with a key, it gives the keyboard to the field. A phone keeps its button at the top left and its sheet.
 - A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
-- The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`,
-  `doop:right-tab`).
+- The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`):
+  open or folded, never the tab.
 - The shades of one drag in the picker of the page's background are one undo step, and ⌘Z works with the focus still
   on the swatch (`data-canvas-undo`).
-- Esc in one of its fields gives the old value back and lets go of nothing (`givesValueBack`, `src/lib/keys.ts`). Esc
-  in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
+- Esc in one of its fields gives the old value back, then the keyboard to the canvas, and lets go of nothing
+  (`givesValueBack` in `src/lib/keys.ts`, `leaveFieldOnEscape` in `src/lib/leaveField.ts`). The next Esc lets go of what
+  is picked. Esc in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
   (`ColumnAnchor`). A typed name that is cut shows whole under the pointer.
 - While a dialog, a menu, a list or a popover is open over the canvas, Esc is that layer's, wherever it was opened
   from (`src/lib/layerEscape.ts`): the canvas does not hear it, so a new layer has nothing to add. A tooltip is not one.
@@ -322,7 +347,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
-  Layers.
+  Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
 
 ## The bar
 
@@ -355,10 +380,22 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `/` or Ask in the bar opens it for an editor on a computer (`AskBeside.tsx`), and Ask again closes it. ⌘/ opens the
   tab Agent. Nothing opens it by itself, and it moves nothing: not the canvas, not a column, not the open tab.
 - It is `glass-strong` with corners of 12, on two lines: a yellow `Tag`, the field and Send, the one black button; then
-  the menu of the model, at the right. The field grows to 5 lines, then scrolls.
+  "+" for a picture at the left and the menu of the model at the right. The field grows to 5 lines, then scrolls.
+- What goes with the words stands between the two, a chip each with its cross (`ExtraChips`, as in Agent): the frames and
+  pages named with `@`, then the pictures. Past three lines of chips, they scroll.
+- `@` and `/` open the two lists of Agent (`useAskMenu`, `askEntries.tsx`), with the same rows, search and keys. The list
+  is as wide as the line and 6px from it, on the side away from the thing, or on the other when there is no room
+  (`listPlace`). It is 288px tall at most, or 40% of the window, then it scrolls. It may lie on the canvas and on what
+  stands above the bar, never on the line, a column, a head or the bar. Esc closes it alone.
+- Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
+  the tag says "11 of 12 frames".
+- A picture is pasted, let go over the line, or chosen with "+". What is wrong with one is one line, in the words of
+  Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
   request carries, or the open page. A long name ends in "…" and is whole under the pointer. The label of the field says
   it to a screen reader.
+- **It is never covered.** What stands above the bar is a floor for it: with a thing low on the page it goes above the
+  thing, or takes its place on the bar and lifts the rest. The notices go over it too.
 - **It never hides what it is about** (`src/lib/besidePlace.ts`). It is 440px wide, or the room between the columns less
   12px on each side. It stands 12px under the thing, on its left edge; above it when there is no room; and 12px above
   the bar when there is room for neither, when the thing is out of view or when nothing is picked. The thing is the
@@ -369,9 +406,19 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
   opens on the side away from the thing.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
-  it does. A pan does not close it. Words that were not sent wait for the same thing, as long as the page stays open.
+  it does. A pan does not close it. A window that the line opened, Compare models or Connect an agent, leaves it open under it.
+- Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
+  "Kept from 14:02", until one types. Another day has its date before the hour. Pictures do not outlive a reload, and
+  the line says so. The words are one account's, and go when it signs out.
+- **Until somebody has opened it in this browser**, `AskHint` stands at the place of a tool's line as soon as something is
+  picked with Select: the name, `/` on yellow, "to ask for a change, right beside it." The name alone may end in "…"; our
+  words take a second line. It stays while one drags or has the film open, and is away while one types.
 - It says "Sending…" and closes once the server has the request. When it cannot be sent, one line in danger says why and
   Send is "Try again". Left meanwhile, a notice says it. The camera never moves.
+- **What one asks there shows in Agent** as soon as the server has it: its words, then the agent at work
+  (`showAskedBeside`, `src/lib/askField.ts`). What the column has in view stays, and the canvas keeps the keyboard. The
+  last request sent wins, whichever is answered first. While the field of Agent holds words, a name or a picture that
+  was not sent, Agent keeps the conversation it has.
 
 ## Marks over the frames
 
@@ -427,6 +474,8 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
 - On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
   name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
   the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+- Under 8%, a frame that shows less than 26px wide or 22px tall has no line at all (`hasTitleLine()`), so that no name
+  lies on another frame. Layers has its name.
 - What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
 - In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
   them.
@@ -673,7 +722,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   failure. `RunMark` draws the mark and `runTone` gives the words their fill. A run opens in the list's place, not in a dialog over it, and its commands stay at the
   foot. A long list uses pages and `content-visibility`, not a virtual list. Above the bar a run is
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
-  action. In a small window the title gives way, then the name of the agent, never the state or the action. Its time
+  action. In a small window the title gives way, then the name of the agent, then the time, never the state or the action. Its time
   runs while an agent works, and any other age is told to the minute.
 - `StatusShape` (`status-shape.tsx`) - where a frame stands, a 12px shape (`kind` ring, disc, half, tick or square,
   `color` a CSS colour). It says nothing to a screen reader: its caller gives the name of the status.
