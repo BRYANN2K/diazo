@@ -32,13 +32,15 @@ doop config                     # where the URL and key come from (the key is ne
   anyway). The design it replaces stays in the frame's version history, and an approval is
   withdrawn, as with any HTML edit. With no terminal to answer, it needs `--yes`.
 - `wait` polls the linked canvas (`get_review` and `get_comments`, every `--interval` seconds,
-  3 by default) until a person sends a review or leaves a comment for an agent. It prints one
+  3 by default) until a person leaves a comment that names an agent's role, drawn or by a click. A
+  drawing that names none wakes nothing. It wakes for a review too, which nothing sends today, and prints one
   line, such as `review hirrssVDWw from Bryan: 2 marks (1 fix, 1 keep) on “Home”, “Pricing”`,
   and exits 0; `--json` prints `{ type, summary, review | comments }` instead. It records what
   it has seen as `seenAt` in the project file, so the next `wait` only wakes on something newer.
   `--timeout <s>` (default 1800) ends a quiet wait with exit code 3 and a message on stderr. A
   restarting server is waited out; a refused key stops it with exit code 1. The review loop it
-  starts: `wait`, then `get_review` with `claim: true`, fix, `check_frame`, `resolve_comment`.
+  starts: `wait`, then `get_comments` (or `get_review` with `claim: true`), fix, `check_frame`,
+  `resolve_comment`.
 - Exit codes: 0 done, 1 failed, 2 bad usage, 3 `wait` timed out.
 - `mcp install` writes the `/mcp` URL only, as `claude mcp add`, `codex mcp add` and
   `devin mcp add` do: `~/.claude.json` (user scope), `~/.codex/config.toml` (`$CODEX_HOME`) and

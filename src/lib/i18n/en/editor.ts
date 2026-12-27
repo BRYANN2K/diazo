@@ -1,5 +1,5 @@
 /** The Abyss editor shell: the top line, the bottom bar and its "…" menu,
- *  Talk and Ask, and Review Ink's bar (src/components/editor/). */
+ *  Talk and Ask (src/components/editor/). */
 export const editor = {
   /* the top line */
   layersToggle: 'Layers',
@@ -29,16 +29,6 @@ export const editor = {
   agentActivity: 'Agent activity',
   memory: 'Memory',
   versionHistoryReason: 'Select one frame to see its versions',
-
-  /* Review Ink's bar */
-  reviewBar: 'Review tools',
-  reviewHint: 'Review mode · draw on any frame',
-  reviewColour: 'colour',
-  reviewExit: 'exit',
-  reviewErase: 'Erase the last mark',
-  reviewClose: 'Leave review mode',
-  reviewCount: { one: '{count} mark', other: '{count} marks' },
-  reviewDelete: 'Delete mark',
 
   /* the place where an agent will draw its first frame */
   frameDrafting: 'drafting',

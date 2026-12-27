@@ -2,10 +2,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import sharp from 'sharp'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas, Frame } from '../shared/types.ts'
+import { INTENT_OF_COLOR, type MarkColor, type Review } from '../shared/reviewInk.ts'
+import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
-/* Review Ink end to end below the browser: marks are drawn through the
-   action layer (persistence stubbed), sent, then read and worked over MCP.
+/* Ink end to end below the browser: a drawing goes through the action layer
+   (persistence stubbed) and is a comment; a review from before is still sent,
+   read and worked over MCP.
    Rendering is stubbed with a plain white PNG of the frame's size, so the
    pictures get_review returns are the overlay itself. */
 vi.mock('../server/db/persist.ts', () => ({
@@ -112,17 +114,46 @@ function json(result: CallResult): Record<string, unknown> {
   return JSON.parse(result.content.find((b) => b.type === 'text')?.text ?? 'null') as Record<string, unknown>
 }
 
-/** Draw a mark the way the browser posts it: world points, the frame it is over, targets and refs. */
-function draw(body: Record<string, unknown>) {
+/** Draw the way the browser posts it: world points, the frame it is over, targets and refs. */
+async function draw(body: Record<string, unknown>) {
   const input = parseMarkInput({ pageId: PAGE, ...body }, (id) => store.getFrame(id))
   if ('error' in input) throw new Error(input.error)
-  const mark = actions.addMark(CANVAS.id, input, 'Bryan', 'user-bryan')
-  if (!mark) throw new Error('mark not added')
+  const drawn = await actions.addDrawnComment(CANVAS.id, input, 'Bryan', 'user-bryan')
+  if (!drawn) throw new Error('not drawn')
+  return drawn
+}
+
+const LONG_AGO = Date.now() - 3 * 24 * 3600_000
+let drawn = 0
+
+/** A mark as a review holds it, from before a drawing was a comment. */
+function oldMark({ color, note = '', ...body }: { color: MarkColor; note?: string } & Record<string, unknown>) {
+  const input = parseMarkInput({ pageId: PAGE, ...body }, (id) => store.getFrame(id))
+  if ('error' in input) throw new Error(input.error)
+  const at = LONG_AGO + drawn++
+  const mark: ElementComment = {
+    id: `old-${drawn}`,
+    canvasId: CANVAS.id,
+    snippet: '',
+    pageId: PAGE,
+    x: input.ink.bbox.x,
+    y: input.ink.bbox.y,
+    from: 'Bryan',
+    fromUserId: 'user-bryan',
+    text: note,
+    at,
+    ink: { ...input.ink, color },
+    intent: INTENT_OF_COLOR[color],
+    targets: input.targets,
+    refs: input.refs,
+    reviewId: 'r1',
+  }
   return mark
 }
 
-function drawThree() {
-  const circle = draw({
+/** The review of three marks that was a draft when drawings became comments. */
+function oldReview() {
+  const circle = oldMark({
     color: 'red',
     frameId: DESIGN.id,
     note: 'too much info, play on the progress bar',
@@ -150,7 +181,7 @@ function drawThree() {
       },
     ],
   })
-  const strike = draw({
+  const strike = oldMark({
     color: 'red',
     frameId: DESIGN.id,
     strokes: [
@@ -174,7 +205,7 @@ function drawThree() {
       },
     ],
   })
-  const arrow = draw({
+  const arrow = oldMark({
     color: 'blue',
     frameId: DESIGN.id,
     note: 'next level like this',
@@ -189,7 +220,45 @@ function drawThree() {
     ],
     refs: [{ frameId: SHOT.id, region: { x: 40, y: 40, width: 120, height: 120 }, image: true }],
   })
-  return { circle, strike, arrow }
+  const review: Review = {
+    id: 'r1',
+    canvasId: CANVAS.id,
+    pageId: PAGE,
+    status: 'draft',
+    authorName: 'Bryan',
+    authorUserId: 'user-bryan',
+    createdAt: LONG_AGO,
+  }
+  hydrate([arrow, strike, circle], [review])
+  return { circle, strike, arrow, review }
+}
+
+const LOOP = {
+  frameId: DESIGN.id,
+  strokes: [
+    {
+      kind: 'pen',
+      points: [
+        { x: 410, y: 110 },
+        { x: 470, y: 112 },
+        { x: 468, y: 150 },
+        { x: 412, y: 148 },
+        { x: 411, y: 112 },
+      ],
+    },
+  ],
+}
+
+function hydrate(comments: ElementComment[], reviews: Review[]) {
+  actions.hydrateLogs({
+    tasks: new Map(),
+    feedback: new Map(),
+    comments: new Map([[CANVAS.id, comments]]),
+    activity: new Map([[CANVAS.id, []]]),
+    decisions: new Map(),
+    proposals: new Map(),
+    reviews: new Map([[CANVAS.id, reviews]]),
+  })
 }
 
 beforeEach(() => {
@@ -199,15 +268,7 @@ beforeEach(() => {
     () => {},
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-    feedback: new Map(),
-    comments: new Map([[CANVAS.id, []]]),
-    activity: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
-    reviews: new Map([[CANVAS.id, []]]),
-  })
+  hydrate([], [])
   vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? CANVAS : undefined))
   vi.spyOn(store, 'getFrame').mockImplementation((id) => CANVAS.frames.find((f) => f.id === id))
   /* a sent review writes frame statuses (the review loop): onto the fixtures, without a new revision */
@@ -219,50 +280,160 @@ beforeEach(() => {
   vi.spyOn(actions, 'heartbeatAgent').mockImplementation(() => {})
 })
 
-describe('drawing marks into a draft review', () => {
-  it('keeps the ink in world and frame px, with the frame revision, and never touches the frame', () => {
+describe('a drawing', () => {
+  it('is one open comment with its ink in world and frame px, and no review, intent, colour or words', async () => {
     const before = DESIGN.html
-    const { circle } = drawThree()
-    expect(circle.ink).toMatchObject({
-      color: 'red',
+    const drawn = await draw({ ...LOOP, color: 'green', intent: 'keep' })
+    expect(drawn).toMatchObject({ pageId: PAGE, x: 410, y: 110, text: '', from: 'Bryan', fromUserId: 'user-bryan' })
+    expect(drawn.ink).toMatchObject({
       frameId: 'f1',
       frameVersion: 42,
       bbox: { x: 410, y: 110, width: 60, height: 40 },
       localBbox: { x: 310, y: 10, width: 60, height: 40 },
     })
-    expect(circle.intent).toBe('fix')
-    expect(circle).toMatchObject({ pageId: PAGE, x: 410, y: 110 })
+    for (const key of ['reviewId', 'intent', 'forAgent', 'resolvedAt']) expect(drawn).not.toHaveProperty(key)
+    expect(drawn.ink).not.toHaveProperty('color')
+    expect(actions.getReviews(CANVAS.id)).toEqual([])
     expect(DESIGN.html).toBe(before)
   })
 
-  it('puts every mark of one author and page in one draft review, numbered in order', () => {
-    const { circle, strike, arrow } = drawThree()
-    const [review] = actions.getReviews(CANVAS.id)
-    expect(review).toMatchObject({ status: 'draft', authorName: 'Bryan', pageId: PAGE })
-    expect([circle, strike, arrow].map((m) => m.reviewId)).toEqual([review!.id, review!.id, review!.id])
-    expect(actions.reviewMarks(review!).map((m) => m.id)).toEqual([circle.id, strike.id, arrow.id])
-    expect(arrow.intent).toBe('idea')
-  })
-
-  it('lets a draft mark change note and intent, or go, and drops a review left empty', () => {
-    const { circle, strike, arrow } = drawThree()
-    expect(actions.updateMark(strike.id, { note: 'remove it', intent: 'keep' })).toMatchObject({
-      text: 'remove it',
-      intent: 'keep',
+  it('leaves once, with its frame, and is one line of the activity', async () => {
+    const { onCanvasEvent } = await import('../server/events.ts')
+    const heard: Array<{ type: string; frame?: string }> = []
+    const off = onCanvasEvent((_id, event) => {
+      if (event.type === 'comment.created') heard.push({ type: event.type, frame: event.frame?.name })
+      else heard.push({ type: event.type })
     })
-    expect(actions.deleteMark(circle.id)).toBe(true)
-    expect(actions.findComment(circle.id)).toBeUndefined()
-    actions.deleteMark(strike.id)
-    actions.deleteMark(arrow.id)
-    expect(actions.getReviews(CANVAS.id)).toEqual([])
+    try {
+      await draw(LOOP)
+      await draw({ strokes: LOOP.strokes })
+    } finally {
+      off()
+    }
+    expect(heard).toEqual([{ type: 'comment.created', frame: 'Quests' }, { type: 'comment.created' }])
+    expect(actions.getActivity(CANVAS.id).map((a) => [a.message, a.frameId])).toEqual([
+      ['drew on the canvas', undefined],
+      ['drew on “Quests”', 'f1'],
+    ])
   })
 
-  it('refuses a mark on a frame of another canvas', () => {
-    const input = parseMarkInput(
-      { pageId: PAGE, color: 'red', frameId: 'elsewhere', strokes: [{ kind: 'pen', points: [{ x: 0, y: 0 }] }] },
+  it('saved twice under one id is one comment, at once or later, and is nobody else’s', async () => {
+    const input = parseMarkInput({ pageId: PAGE, ...LOOP, id: 'drawing-1' }, (id) => store.getFrame(id))
+    if ('error' in input) throw new Error(input.error)
+    const save = (user: string) => actions.addDrawnComment(CANVAS.id, input, user, user)
+    const [first, second] = await Promise.all([save('ann'), save('ann')])
+    expect(first?.id).toBe('drawing-1')
+    expect(second).toBe(first)
+    expect(await save('ann')).toBe(first)
+    expect(await save('ben')).toBeUndefined()
+    expect(actions.getComments(CANVAS.id)).toHaveLength(1)
+  })
+
+  it('refuses a frame of another canvas, and keeps what was drawn on a deleted one', () => {
+    const over = { pageId: PAGE, ...LOOP, frameId: 'elsewhere' }
+    expect(parseMarkInput(over, (id) => store.getFrame(id))).toEqual({ error: 'frame not found on this canvas' })
+    const kept = parseMarkInput(
+      over,
       (id) => store.getFrame(id),
+      () => true,
     )
-    expect(input).toEqual({ error: 'frame not found on this canvas' })
+    expect(kept).toMatchObject({ pageId: PAGE, ink: { bbox: { x: 410, y: 110 } } })
+    expect('ink' in kept && kept.ink.frameId).toBeUndefined()
+  })
+
+  it('takes a path as long as a click does, and forty strokes', () => {
+    const selector = `body > ${'div > '.repeat(150)}p`
+    const target = {
+      frameId: 'f1',
+      kind: 'element',
+      relation: 'crosses',
+      selector,
+      bbox: { x: 0, y: 0, width: 1, height: 1 },
+    }
+    const input = parseMarkInput({ pageId: PAGE, ...LOOP, targets: [target] }, (id) => store.getFrame(id))
+    expect('targets' in input && input.targets[0]?.selector).toBe(selector)
+    const strokes = Array.from({ length: 41 }, () => LOOP.strokes[0])
+    const at = (n: number) => parseMarkInput({ pageId: PAGE, strokes: strokes.slice(0, n) }, () => undefined)
+    expect('error' in at(40)).toBe(false)
+    expect(at(41)).toEqual({ error: 'strokes must hold 1 to 40 strokes' })
+  })
+})
+
+describe('changing one’s mind', () => {
+  const none = { ids: [], roleText: '' }
+
+  it('lets its author change the words or delete it, until somebody answers or an agent has it', async () => {
+    const mine = await draw(LOOP)
+    expect(actions.lockOf(mine, 'user-bryan')).toBeUndefined()
+    expect(actions.lockOf(mine, OWNER_ID)).toBe('author')
+    actions.rewordDrawing(mine, ' Too big ', none, [])
+    expect(actions.findComment(mine.id)?.text).toBe('Too big')
+    /* taken, then given back: the lock follows */
+    mine.claimedBy = 'Diazo'
+    expect(actions.lockOf(mine, 'user-bryan')).toBe('agent')
+    mine.failedAt = 1
+    expect(actions.lockOf(mine, 'user-bryan')).toBeUndefined()
+    const answer = actions.replyToComment(mine.id, 'On it', 'Claude', OWNER_ID, 'agent')!
+    expect(actions.lockOf(mine, 'user-bryan')).toBe('answered')
+    expect(actions.lockOf(answer, OWNER_ID)).toBe('click')
+    const clicked = actions.addCanvasComment(
+      CANVAS.id,
+      { pageId: PAGE, x: 1, y: 1, text: 'Hi' },
+      'Bryan',
+      'user-bryan',
+    )!
+    expect(actions.lockOf(clicked, 'user-bryan')).toBe('click')
+  })
+
+  it('takes the ink away for everybody', async () => {
+    const said: unknown[] = []
+    actions.wire(
+      (_id, message) => said.push(message),
+      () => {},
+    )
+    const mine = await draw(LOOP)
+    actions.deleteDrawing(mine)
+    expect(actions.findComment(mine.id)).toBeUndefined()
+    expect(said.at(-1)).toEqual({ type: 'comment:deleted', id: mine.id })
+  })
+
+  it('tells a person once, and gives a role the request once, however often the words change', async () => {
+    const { onCanvasEvent } = await import('../server/events.ts')
+    const told: string[][] = []
+    const off = onCanvasEvent((_id, event) => {
+      if (event.type === 'comment.mentioned') told.push(event.mentions)
+    })
+    const mine = await draw(LOOP)
+    const say = (text: string, ids: string[], named: string[] = [], heldTask?: string) =>
+      actions.rewordDrawing(mine, text, { ids, roleText: text }, named, heldTask)
+    try {
+      say('@Fan look', ['u-fan'])
+      say('look', [], ['u-fan'])
+      say('@Fan look again', ['u-fan'])
+      say('@Fan and @Zoe', ['u-fan', 'u-zoe'], ['u-fan'])
+    } finally {
+      off()
+    }
+    expect(told).toEqual([['u-fan'], ['u-zoe']])
+    expect(mine.forAgent).toBeUndefined()
+    expect(say('@ux tighten', [], [], 'u-payer')).toBeUndefined()
+    expect(mine).toMatchObject({ forAgent: true, targetAgent: 'UX Lead' })
+    expect(say('@brand tighten', [])).toBeUndefined()
+    expect(mine.targetAgent).toBe('Brand Compliance')
+    expect(say('tighten', [])).toBe('u-payer')
+    for (const key of ['forAgent', 'targetAgent']) expect(mine).not.toHaveProperty(key)
+  })
+
+  it('gives a task back only while no agent has started on it', async () => {
+    const mine = await draw(LOOP)
+    const say = (text: string, heldTask?: string) =>
+      actions.rewordDrawing(mine, text, { ids: [], roleText: text }, [], heldTask)
+    say('@ux tighten', 'u-payer')
+    actions.takeAgentCommentsFor(mine.canvasId, 'UX Lead')
+    expect(mine.claimedBy).toBe('UX Lead')
+    actions.failComment(mine.id, 'It stopped')
+    expect(say('tighten')).toBeUndefined()
+    expect(actions.deleteDrawing(mine)).toBeUndefined()
   })
 })
 
@@ -270,11 +441,10 @@ describe('@mentions in mark notes', () => {
   it("tells the people a sent mark mentions, and reads a name like an agent's as the person's", async () => {
     const { onCanvasEvent } = await import('../server/events.ts')
     const { resolvePersonMentions } = await import('../shared/personMentions.ts')
-    const { circle, strike } = drawThree()
+    const { circle, strike, review } = oldReview()
     const people = [{ id: 'u-fan', name: 'Doop Fan' }]
-    actions.updateMark(circle.id, { note: '@Doop Fan can you check this' })
-    actions.updateMark(strike.id, { note: '@ux tighten the spacing' })
-    const review = actions.getReviews(CANVAS.id)[0]!
+    circle.text = '@Doop Fan can you check this'
+    strike.text = '@ux tighten the spacing'
     const mentions = new Map(
       actions.reviewMarks(review).map((mark) => [mark.id, resolvePersonMentions(mark.text, people)] as const),
     )
@@ -296,22 +466,34 @@ describe('@mentions in mark notes', () => {
 })
 
 describe('get_review and get_comments', () => {
-  it('keeps drafts away from agents', async () => {
-    drawThree()
+  it('reads a drawing, and the marks of a review never sent, as comments of no review', async () => {
+    const { circle, strike, arrow } = oldReview()
+    const drawn = await draw(LOOP)
     const { call, close } = await connect()
     try {
       const review = json(await call('get_review', { canvas_id: CANVAS.id }))
       expect(review.review).toBeNull()
-      const comments = json(await call('get_comments', { canvas_id: CANVAS.id })) as unknown as unknown[]
-      expect(comments).toEqual([])
+      const comments = json(await call('get_comments', { canvas_id: CANVAS.id })) as unknown as ElementComment[]
+      expect(comments.map(({ id }) => id)).toEqual([drawn.id, arrow.id, strike.id, circle.id])
+      for (const comment of comments) {
+        expect(comment).not.toHaveProperty('review_id')
+        expect(comment.ink).not.toHaveProperty('n')
+      }
+      expect(comments[0]!.ink).toEqual({
+        frame: 'f1',
+        frameVersion: 42,
+        strokes: ['pen'],
+        bbox: { x: 310, y: 10, width: 60, height: 40 },
+        targets: [],
+        refs: [],
+      })
     } finally {
       await close()
     }
   })
 
   it('serves the sent review: a numbered brief, a picture per frame and a close-up per mark', async () => {
-    const { circle, strike, arrow } = drawThree()
-    const review = actions.getReviews(CANVAS.id)[0]!
+    const { circle, strike, arrow, review } = oldReview()
     expect(actions.sendReview(review.id, 'Bryan')?.status).toBe('sent')
     expect(actions.findComment(circle.id)?.forAgent).toBe(true)
     const { call, close } = await connect()
@@ -367,8 +549,7 @@ describe('get_review and get_comments', () => {
         heard.push({ canvasId, type: event.type, marks: event.marks.length, by: event.by })
     })
     try {
-      drawThree()
-      const review = actions.getReviews(CANVAS.id)[0]!
+      const { review } = oldReview()
       actions.sendReview(review.id, 'Bryan')
       expect(heard).toEqual([{ canvasId: CANVAS.id, type: 'review.sent', marks: 3, by: 'Bryan' }])
     } finally {
@@ -377,8 +558,7 @@ describe('get_review and get_comments', () => {
   })
 
   it('works a mark with reply_to_comment and resolve_comment, and finishes the review', async () => {
-    const { circle, strike, arrow } = drawThree()
-    const review = actions.getReviews(CANVAS.id)[0]!
+    const { circle, strike, arrow, review } = oldReview()
     actions.sendReview(review.id, 'Bryan')
     const { call, close } = await connect()
     try {
@@ -415,8 +595,7 @@ describe('get_review and get_comments', () => {
   })
 
   it('claims the open marks only when asked, for the named agent', async () => {
-    const { circle, strike } = drawThree()
-    const review = actions.getReviews(CANVAS.id)[0]!
+    const { circle, strike, review } = oldReview()
     actions.sendReview(review.id, 'Bryan', { wakeResident: false })
     actions.resolveComment(strike.id, 'Bryan')
     const { call, close } = await connect()
@@ -445,8 +624,7 @@ describe('get_review and get_comments', () => {
   })
 
   it('refuses a draft review by id', async () => {
-    drawThree()
-    const review = actions.getReviews(CANVAS.id)[0]!
+    const { review } = oldReview()
     const { call, close } = await connect()
     try {
       const result = await call('get_review', { canvas_id: CANVAS.id, review_id: review.id })
@@ -459,7 +637,7 @@ describe('get_review and get_comments', () => {
 
 describe('the overlay', () => {
   it('draws each mark with its number in the badge, the same number as the brief', () => {
-    const { circle, strike } = drawThree()
+    const { circle, strike } = oldReview()
     const svg = overlaySvg(DESIGN, [
       { n: 1, color: 'red', ink: circle.ink! },
       { n: 2, color: 'red', ink: strike.ink! },

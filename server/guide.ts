@@ -397,29 +397,35 @@ get_feedback to claim them. When you see one:
 - Pass your agent_name on every call, including get_canvas, get_frame and
   get_frame_screenshot — open requests can only reach agents that identify themselves.
 
-## Reading review ink
+## Reading what people draw
 
-Humans also review by drawing on frames with the Mark tool, then sending the whole
-review at once. Each mark is a comment thread with ink on it; get_comments shows its
-\`ink\` summary and \`review_id\`, and drafts never reach you.
+Humans draw on frames with the Mark tool. What they draw is an open comment at once,
+with or without words: get_comments shows it with an \`ink\` summary (the frame, what the
+strokes enclose, cross or point at, and the other frames they reach). It asks you for
+something only when its words do; answer it with reply_to_comment and close it with
+resolve_comment, like any comment.
+
+Reviews are from before: marks drawn in three colours and sent together. get_review still
+reads the ones that were sent, so that you can finish them.
 
 The loop, start to finish:
 
 1. Wait: \`diazo wait\` (alias \`doop wait\`) in the linked project folder blocks until a
-   person sends a review (or leaves a comment for an agent), prints the review id and
+   person names an agent role in a comment, drawn or left by a click, prints it and
    exits. Run it as a background command and pick up when it returns.
-2. Read: get_review({ canvas_id, review_id, agent_name, claim: true }).
-3. Fix: change each frame as its marks say.
+2. Read: get_comments({ canvas_id }), or get_review({ canvas_id, agent_name, claim: true })
+   for a review.
+3. Fix: change each frame as its comments say.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
-5. Resolve: resolve_comment(commentId) for each mark you finished.
+5. Resolve: resolve_comment(commentId) for each comment you finished.
 
-Frame statuses follow the loop on their own: sending the review moved every frame with
-a red mark to Changes requested; once its last open mark is resolved the frame moves to
-Ready for review, for the person to look again. Never set Approved yourself: sign-off is
+Frame statuses follow the loop on their own: once the last open comment of a frame in
+Changes requested is resolved, drawn or left by a click, the frame moves to Ready for
+review, for the person to look again. Drawing and writing never move a status. Never set Approved yourself: sign-off is
 the person's (set_frame_approval only when they ask).
 
-- Read it with get_review({ canvas_id, agent_name, claim: true }): the newest sent
+- Read a review with get_review({ canvas_id, agent_name, claim: true }): the newest sent
   review with open marks, its open marks now claimed by you. You get a JSON brief, one
   entry per mark, a picture of each frame with the ink, and a close-up per mark.
 - Numbers: the badge number in every picture is the mark's \`n\` in the JSON. Work the

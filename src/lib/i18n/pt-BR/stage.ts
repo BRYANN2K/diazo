@@ -8,6 +8,7 @@ export const stage: Catalog['stage'] = {
   modeEdit: 'Modo de edição',
   modePrototype: 'Modo protótipo: conecte interações',
   modeComment: 'Modo comentário (C)',
+  howMark: 'Desenhe na página. É salvo como um comentário.',
   howFrame: 'Clique para 640 × 480 ou arraste para o tamanho que quiser.',
   howRectangle:
     'Arraste para desenhar, Shift para um quadrado. Um clique deixa 120 × 120, no frame ou no canvas vazio.',

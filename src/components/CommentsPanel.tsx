@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
-import { markNumbers } from '../../shared/reviewInk'
+import { markNumbers, targetLabel } from '../../shared/reviewInk'
 import { MARK_FILL } from '../lib/inkColors'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
@@ -32,16 +32,12 @@ const emptyNote = 'px-4 py-6 text-center text-label text-ink-faint'
  *  never has to hunt pins across the canvas. */
 export function CommentsPanel() {
   const comments = useStore((s) => s.comments)
-  const reviews = useStore((s) => s.reviews)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
   const [filter, setFilter] = useState<ThreadState>('open')
   const t = useT()
 
-  const threads = useMemo(
-    () => pageThreads(comments, canvas, activePageId, reviews),
-    [comments, canvas, activePageId, reviews],
-  )
+  const threads = useMemo(() => pageThreads(comments, canvas, activePageId), [comments, canvas, activePageId])
   const counts = { open: 0, resolved: 0 }
   for (const thread of threads) counts[threadState(thread)] += 1
   const shown = threads.filter((thread) => threadState(thread) === filter)
@@ -275,20 +271,30 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   )
 }
 
-/** A mark's line in the list: its number and colour, then its note. */
+/** A drawing's line in the list: its words, else the thing under its ink. The mark
+ *  of a review leads with its number and colour. */
 function MarkTitle({ root }: { root: ElementComment }) {
   const t = useT()
   const comments = useStore((s) => s.comments)
-  const n = markNumbers(comments).get(root.id) ?? 0
+  const n = markNumbers(comments).get(root.id)
+  const under = root.targets?.[0]
   return (
     <>
-      <span
-        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-tick px-1 text-micro font-medium text-on-review"
-        style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
-      >
-        {n}
-      </span>
-      {root.text ? <MentionText text={root.text} /> : t('ink.markLabel', { n })}
+      {n !== undefined && root.ink?.color && (
+        <span
+          className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-tick px-1 text-micro font-medium text-on-review"
+          style={{ backgroundColor: MARK_FILL[root.ink.color] }}
+        >
+          {n}
+        </span>
+      )}
+      {root.text ? (
+        <MentionText text={root.text} />
+      ) : under ? (
+        targetLabel(under, t('ink.imageRegion'))
+      ) : (
+        t('ink.drawing')
+      )}
     </>
   )
 }

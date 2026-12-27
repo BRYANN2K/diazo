@@ -1,11 +1,12 @@
 import { useT, type PlainMessageKey } from '../../lib/i18n'
-import { TOOLS, type DrawingTool } from '../../lib/tools'
+import { TOOLS, type ToolWithLine } from '../../lib/tools'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { XIcon } from '../ui/icons'
 import { Tag } from '../ui/tag'
 
-const HOW: Record<DrawingTool, PlainMessageKey> = {
+const HOW: Record<ToolWithLine, PlainMessageKey> = {
+  mark: 'stage.howMark',
   frame: 'stage.howFrame',
   rectangle: 'stage.howRectangle',
   circle: 'stage.howCircle',
@@ -25,10 +26,10 @@ export interface PathInHand {
 const LINE =
   'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
 
-/** How the drawing tool in use works, just above the bar: its name, its key, one
+/** How the tool in use works, just above the bar: its name, its key, one
  *  sentence. When the room is short, only the sentence gives way. The canvas is
  *  under it, so nothing but its two buttons takes the pointer. */
-export function ToolLine({ tool, path }: { tool: DrawingTool; path: PathInHand | null }) {
+export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand | null }) {
   const t = useT()
   const { label, key } = TOOLS.find(({ id }) => id === tool)!
   return (
@@ -96,7 +97,7 @@ export function CommentLine({ onDismiss }: { onDismiss: () => void }) {
 
 /** The same words for a screen reader. The region is always there and follows the
  *  tool alone, so they are said once, when the tool changes. */
-export function ToolLineSaid({ tool }: { tool: DrawingTool | null }) {
+export function ToolLineSaid({ tool }: { tool: ToolWithLine | null }) {
   const t = useT()
   const meta = TOOLS.find(({ id }) => id === tool)
   return (

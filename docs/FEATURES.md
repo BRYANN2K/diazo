@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -428,27 +428,29 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   REST, MCP and resident tools share one service. Installers and real local engines
   are pending; unpinned catalog downloads are blocked. Contract: [speech-api.md](speech-api.md).
 
-- **Review Ink** — the Mark tool (the bar, key M) draws on frames: a smoothed pen, a straight arrow
-  with Shift, and three inks, red fix, green keep and blue idea (keys 1, 2, 3). Ink sits above the
-  frames in canvas space and never changes their HTML. Strokes drawn close together in time and
-  space form one numbered mark with a note. Each mark is a root comment thread with `ink`,
-  `intent`, `targets`, `refs` and `review_id`, kept as a draft in its author's review (`reviews`
-  table) until "Send review" hands every mark to the agents. The hit-test records the elements a
-  mark encloses, crosses or points at (`data-doop-id` or a selector, tag, text, box in frame px),
-  an image region on a pasted screenshot, and the frame a stroke ran on to. `get_review` gives
-  agents a JSON brief plus one picture per frame with the ink and badges and a 2× close-up per
-  mark, numbered as on the canvas; `claim: true` takes the open marks. `get_comments` adds an
-  `ink` summary, and `reply_to_comment` and `resolve_comment` work on marks as on any thread.
+- **Drawing on the page** — the Mark tool (the bar, key M) draws over the frames: a smoothed pen, or a
+  straight arrow with Shift. What one draws is a comment at once: strokes close together in time and
+  space (1.4 s, 90px, forty at most) are one open comment, saved as soon as the pen rests or its person
+  does anything else. There is nothing to send, and no agent starts. Ink sits above the frames in canvas
+  space and never changes how they look; the first thing under it takes its `data-doop-id`, as under a click.
+  It is yellow for who drew it and pink for everybody else. Its words come after, in its note: a person
+  or a role they name with @ is told then, once. Its author may change the words or delete the drawing until
+  somebody answers or an agent has it. The hit-test records the elements the ink encloses, crosses or points
+  at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
+  the frame a stroke ran on to. `get_comments` gives agents an `ink` summary, and `reply_to_comment` and
+  `resolve_comment` work on a drawing as on any thread. A **review**, marks in three colours sent together,
+  is from before: those already sent stay, and `get_review` still reads them (`claim: true` takes the open
+  marks). The marks of one never sent are open comments of their author.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
   as Approved / Ready for review (`workspaces.frame_statuses`, migration 0084). The Inspector's
   status chip picks one; its shape is over the frame and in Layers, with who set it and when under the pointer.
-  A frame changed after its approval says "Look again". Sending a
-  review moves each frame with a fix mark to Changes requested; resolving its last open mark moves
+  A frame changed after its approval says "Look again". Drawing and writing never move a frame.
+  Solving the last open comment of a frame in Changes requested, drawn or left by a click, moves
   it to Ready for review; nothing reaches Approved on its own. Agents see the status in
   `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a
-  person asks. The loop: `doop wait`, `get_review`, fix, `check_frame`, `resolve_comment`.
+  person asks. The loop: `doop wait`, `get_comments`, fix, `check_frame`, `resolve_comment`.
 
 ## Merged upstream PRs
 
@@ -496,8 +498,7 @@ Dropped: **#299** (older component library). Merging it would add a second compo
 to upstream's.
 
 Partial: **#707** copies one layer per ⌥-drag; a multi-pick of layers moves instead, since Diazo
-lacks upstream's multi-layer copy. **#594** sends the picked ids with comments and replies only: a
-Review Ink note stores its text alone, so a name several people share reaches nobody there.
+lacks upstream's multi-layer copy.
 **#748** (interactive crop mode) is not merged: it targets every image and CSS background inside
 a frame through runtime messages Diazo's single-file frame runtime does not have yet.
 

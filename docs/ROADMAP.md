@@ -1,7 +1,7 @@
 # Diazo roadmap
 
 What is being built, what comes after, and what is not decided. Read by anyone who wants to follow the project or help.
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 The team plans its work in Linear (team `DIA`, project `diazo/dev`). **The state of an issue lives there.** This page is the short version: if the two disagree, Linear is right. The issue links open for team members only. To propose something from outside, read [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -32,8 +32,9 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-100] | The bar at the bottom holds the tools and nothing else.             | next  |
 | [DIA-101] | A line above the bar says how a tool works.                         | now   |
 | [DIA-130] | A comment stays until somebody solves it, with all its answers.     | now   |
+| [DIA-131] | What you draw is a comment at once, with nothing to send.           | now   |
 
-The first eight are the look, the next ten the shell of the editor. [DIA-130] is the first step of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next ten the shell of the editor. [DIA-130] and [DIA-131] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -153,3 +154,4 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-100]: https://linear.app/bryann2k/issue/DIA-100
 [DIA-101]: https://linear.app/bryann2k/issue/DIA-101
 [DIA-130]: https://linear.app/bryann2k/issue/DIA-130
+[DIA-131]: https://linear.app/bryann2k/issue/DIA-131

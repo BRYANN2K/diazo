@@ -1,3 +1,4 @@
+import { isMark, type ReviewStatus } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
 /** A canvas keeps this many of its newest comments, answers included. */
@@ -117,4 +118,27 @@ export function elementCommentPosition(
   )
     return { x: comment.x, y: comment.y }
   return { x: origin.x, y: origin.y }
+}
+
+/** Why a drawing may no longer be changed or deleted by this person. */
+export type DrawingLock = 'author' | 'click' | 'answered' | 'agent'
+
+/**
+ * Who may change the words of a drawing, or delete it: its author, while nobody
+ * has answered and no agent has it. An agent's answer is an answer, and so is
+ * the author's own. The marks of a review that was sent are with the agents.
+ * Undefined when nothing stands in the way. The server decides with it; the
+ * browser asks it to know what to show.
+ */
+export function drawingLock(
+  comment: ElementComment,
+  comments: readonly ElementComment[],
+  review: ReviewStatus | undefined,
+  userId: string | undefined,
+): DrawingLock | undefined {
+  if (!userId || comment.fromUserId !== userId) return 'author'
+  if (!isMark(comment)) return 'click'
+  if (comments.some((c) => c.parentId === comment.id)) return 'answered'
+  if (review === 'sent' || review === 'done' || (comment.claimedBy && !comment.failedAt)) return 'agent'
+  return undefined
 }

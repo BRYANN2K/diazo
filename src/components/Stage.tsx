@@ -51,7 +51,7 @@ import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
 import { ToolLine, ToolLineSaid } from './editor/ToolLine'
-import { isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
+import { hasToolLine, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
 import { FrameLabelLayer } from './FrameLabelLayer'
@@ -1276,11 +1276,11 @@ export function Stage({
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
 
-        {/* how the drawing tool in use works, with the vector pen's Finish and Cancel:
+        {/* how the tool in use works, with the vector pen's Finish and Cancel:
             above the bar on a computer, under the top line on a phone */}
-        {toolSlot && <ToolLineSaid tool={isDrawingTool(tool) && !uiHidden ? tool : null} />}
+        {toolSlot && <ToolLineSaid tool={hasToolLine(tool) && !uiHidden ? tool : null} />}
         {toolSlot &&
-          isDrawingTool(tool) &&
+          hasToolLine(tool) &&
           createPortal(
             <ToolLine
               tool={tool}

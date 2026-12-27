@@ -57,11 +57,10 @@ import {
   VectorIcon,
   ZoomInIcon,
 } from '../ui/icons'
-import { ReviewBar } from './ReviewBar'
 import { BarSeparator, askPill, barButton, barSurface } from './barParts'
 
 /* The bar's tools, in the order Bryan approved on mockup 08: Select and
-   Hand, Mark (Review Ink), then the drawing tools, then Comment. The vector
+   Hand, Mark, then the drawing tools, then Comment. The vector
    pen and the held Zoom live in "…" and keep their keys (P, Z). */
 const BAR_TOOLS: { id: Tool; icon: ReactNode }[] = [
   { id: 'select', icon: <CursorIcon /> },
@@ -103,8 +102,7 @@ export interface EditorBarMenu {
  * The one bar of the editor, centred at the bottom on glass: Talk and Ask,
  * then the canvas tools, then "…" with everything else (undo and redo, the
  * vector pen, import, export, Motion, find, history, Connect AI, canvas
- * info). While the Mark tool is on it becomes Review Ink's bar. Tools a role
- * cannot use are left out; a guest gets no Talk or Ask.
+ * info). Tools a role cannot use are left out; a guest gets no Talk or Ask.
  */
 export function EditorBar({
   canvasId,
@@ -132,8 +130,6 @@ export function EditorBar({
   const tools = BAR_TOOLS.filter((entry) => toolAllowed(entry.id, role))
   /* the menu's own tools: the bar's "…" lights up while one of them is on */
   const menuTool = tool === 'path' || tool === 'zoom'
-
-  if (tool === 'mark') return <ReviewBar className={className} />
 
   return (
     <Toolbar aria-label={t('stage.canvasTools')} data-editor-bar="" className={cn(barSurface, className)}>

@@ -6,7 +6,7 @@ import type { ElementComment, Frame } from '../shared/types'
 import { pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 
-/* Review notes on the real canvas page: in the margin beside their frame,
+/* The notes of a review from before, and of drawings, on the real canvas page: in the margin beside their frame,
    level with their mark, one under the other (src/lib/noteColumns.ts decides
    the side, the browser stacks the column). */
 
@@ -314,7 +314,7 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
 
     const saved = page.waitForRequest((r) => r.url().endsWith('/api/comments/a/mark') && r.method() === 'PATCH')
     await page.keyboard.press('Enter')
-    expect(JSON.parse((await saved).postData()!)).toEqual({ note: 'First and more' })
+    expect(JSON.parse((await saved).postData()!)).toEqual({ note: 'First and more', mentions: [] })
     await page.waitForFunction(() => !document.querySelector('[data-mark-note-open]'))
   })
 
@@ -428,6 +428,38 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
       await look({ ...ROOMY, zoom: 0.045 })
       expect(await shown()).toMatchObject({ counts: ['2'], nameCut: true })
     })
+  })
+
+  it('says who drew, in place of a number and an intent, in the note and on the badge of a drawing', async () => {
+    const drawn = { reviewId: undefined, intent: undefined }
+    await review([
+      { id: 'mine', x: 100, y: 200, text: 'Too long', over: { ...drawn, from: 'Alex Martin' } },
+      { id: 'theirs', x: 700, y: 200, over: { ...drawn, from: 'Zoe', fromUserId: 'v' } },
+    ])
+    const paint = (selector: string, css: 'backgroundColor' | 'stroke') =>
+      page.$$eval(selector, (all, css) => all.map((el) => getComputedStyle(el)[css]), css)
+    const [you, others] = ['rgb(255, 255, 45)', 'rgb(243, 196, 212)']
+    for (const dark of [false, true]) {
+      await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), dark)
+      expect(await paint('[data-ink] g', 'stroke')).toEqual([you, others])
+      expect(await paint('[data-ink-badge]', 'backgroundColor')).toEqual([you, others])
+    }
+    expect(await page.$$eval('[data-ink-badge]', (all) => all.map((el) => el.textContent))).toEqual(['AM', 'Z'])
+    expect(await page.$eval('[data-mark-note="mine"]', (el) => (el as HTMLElement).innerText)).toMatch(
+      /^Alex Martin\s[^]*Too long$/,
+    )
+    expect(await page.$$eval('[data-note-count]', (all) => all.map((el) => el.textContent))).toEqual(['2'])
+  })
+
+  it('draws the ink of an old mark in the colour of who drew it', async () => {
+    await review([
+      { id: 'a', x: 100, y: 200 },
+      { id: 'b', x: 700, y: 200, intent: 'idea', over: { fromUserId: 'v' } },
+    ])
+    expect(await page.$$eval('[data-ink] g', (all) => all.map((el) => getComputedStyle(el).stroke))).toEqual([
+      'rgb(255, 255, 45)',
+      'rgb(243, 196, 212)',
+    ])
   })
 
   it('signs a note with a first name and a short time, and says both in full', async () => {

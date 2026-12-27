@@ -37,7 +37,7 @@ import { normalizePageBackground } from '../shared/pageBackground.ts'
 import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
-import type { CommentAnchorInput } from '../shared/comments.ts'
+import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
 import { localAgentRouter, handleLocalAgentMcp, wake as wakeUserWork } from './localAgent.ts'
@@ -243,7 +243,7 @@ import type {
   Presence,
   ServerMessage,
 } from '../shared/types.ts'
-import { parseMarkInput, parseMarkPatch } from './reviewInput.ts'
+import { parseMarkInput, parseWords } from './reviewInput.ts'
 
 const PORT = env.PORT
 
@@ -4465,8 +4465,8 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
   const found = actions.findComment(req.params.id)
   if (!found) return res.status(404).json({ error: 'comment not found' })
   if (!requireCanvas(req, res, found.canvasId, 'comment')) return
-  /* a mark is pinned where its ink is */
-  if (found.ink) return res.status(400).json({ error: 'a mark stays where it was drawn' })
+  /* a drawing is pinned where its ink is */
+  if (found.ink) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
   const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
   let anchor: CommentAnchorInput
   if (typeof frameId === 'string') {
@@ -4489,86 +4489,99 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
   res.json(moved)
 })
 
-/* ---- Review Ink (shared/reviewInk.ts): marks are drafts in their author's
-   review until it is sent. Drawing one needs what a comment needs; sending
-   asks agents to change the canvas, so it needs edit access. Agents
-   connected over MCP read a sent review whatever the meter says; the Diazo
-   Agent is woken for it only when a resident task is available, and that
-   send spends one, like an @mention. ---- */
+/* ---- Ink (shared/reviewInk.ts): what a person draws is a comment, saved at
+   once. Drawing needs what a comment needs, asks no agent and spends nothing.
+   Its author may change its words or delete it for as long as
+   `drawingLock` (shared/comments.ts) says so. ---- */
 
-app.post('/api/canvases/:id/marks', (req, res) => {
+/* what a tab opened before December 2026 is told when it uses what is gone */
+const RELOAD = 'Reload the page. What you draw is saved at once.'
+
+app.post('/api/canvases/:id/marks', async (req, res) => {
   const canvas = requireCanvas(req, res, req.params.id, 'comment')
   if (!canvas) return
   const frameOf = (id: string) => {
     const frame = store.getFrame(id)
     return frame?.canvasId === canvas.id ? frame : undefined
   }
-  const parsed = parseMarkInput(req.body, frameOf)
+  const parsed = parseMarkInput(req.body, frameOf, (id) => !store.getFrame(id))
   if ('error' in parsed) return res.status(400).json(parsed)
-  const mark = actions.addMark(canvas.id, parsed, req.user!.name, req.user!.id)
-  if (!mark) return res.status(400).json({ error: 'page not found' })
-  res.json(mark)
+  const drawn = await actions.addDrawnComment(canvas.id, parsed, req.user!.name, req.user!.id)
+  if (!drawn) return res.status(409).json({ error: 'This page is gone, so the drawing could not be saved.' })
+  res.json(drawn)
 })
 
-/** The draft mark the caller may change: theirs, in a review not yet sent. */
-function ownDraftMark(req: express.Request, res: express.Response): ElementComment | undefined {
+const LOCKED: Record<DrawingLock, { status: number; error: string }> = {
+  author: { status: 403, error: 'Only the person who drew this can change or delete it.' },
+  click: { status: 409, error: 'Only a drawing can be changed or deleted.' },
+  answered: { status: 409, error: 'Somebody has answered, so this drawing stays as it is.' },
+  agent: { status: 409, error: 'An agent has this drawing, so it stays as it is.' },
+}
+
+/** The drawing the caller may change or delete; answers the refusal itself. */
+function ownDrawing(req: express.Request, res: express.Response): ElementComment | undefined {
   const found = actions.findComment(String(req.params.id))
   if (!found) {
-    res.status(404).json({ error: 'mark not found' })
+    res.status(404).json({ error: 'This comment is gone.' })
     return undefined
   }
   if (!requireCanvas(req, res, found.canvasId, 'comment')) return undefined
-  const draft = actions.draftMark(found.id)
-  if (!draft) {
-    res.status(409).json({ error: 'only a mark of a review not yet sent can change' })
-    return undefined
-  }
-  if (draft.mark.fromUserId !== req.user!.id) {
-    res.status(403).json({ error: 'only the person who drew a mark can change it' })
-    return undefined
-  }
-  return draft.mark
+  const lock = actions.lockOf(found, req.user!.id)
+  if (!lock) return found
+  const { status, error } = LOCKED[lock]
+  res.status(status).json({ error, lock })
+  return undefined
 }
 
-app.patch('/api/comments/:id/mark', (req, res) => {
-  const mark = ownDraftMark(req, res)
-  if (!mark) return
-  const patch = parseMarkPatch(req.body)
-  if ('error' in patch) return res.status(400).json(patch)
-  res.json(actions.updateMark(mark.id, patch))
-})
+/** Give back the task a drawing spent, to the account that paid, if one did. */
+async function giveTaskBack(payer: string | undefined): Promise<void> {
+  if (!payer) return
+  await allowance.giveBackResidentTask(payer).catch((err) => {
+    console.error(`[comments] could not give a resident task back to ${payer}:`, err)
+  })
+}
 
-app.delete('/api/comments/:id/mark', (req, res) => {
-  const mark = ownDraftMark(req, res)
-  if (!mark) return
-  res.json({ ok: actions.deleteMark(mark.id) })
-})
-
-app.post('/api/canvases/:id/reviews/:reviewId/send', async (req, res) => {
-  const canvas = requireCanvas(req, res, req.params.id, 'edit')
-  if (!canvas) return
-  const review = actions.findReview(req.params.reviewId)
-  if (!review || review.canvasId !== canvas.id) return res.status(404).json({ error: 'review not found' })
-  if (review.authorUserId !== req.user!.id) return res.status(403).json({ error: 'only its author can send a review' })
-  if (review.status !== 'draft') return res.status(409).json({ error: 'this review was already sent' })
-  if (!actions.reviewMarks(review).length) return res.status(400).json({ error: 'a review needs at least one mark' })
-  const gate = await allowance.consumeResidentTask(req.user!.id)
-  /* the people each mark's note @mentions, read by name now the review goes out */
-  const mentions = new Map(
-    await Promise.all(
-      actions
-        .reviewMarks(review)
-        .map(async (mark) => [mark.id, await resolveCommentMentions(canvas, mark.text)] as const),
-    ),
-  )
-  const sent = actions.sendReview(review.id, req.user!.name, { wakeResident: gate.ok, userId: req.user!.id, mentions })
-  if (!sent) {
-    await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
-      console.error(`[reviews] could not refund a resident task for ${req.user!.id}:`, err)
-    })
-    return res.status(409).json({ error: 'this review changed meanwhile' })
+/* the words of a drawing: a role they name gets the request and spends one task,
+   as in any comment, however often they change afterwards */
+app.patch('/api/comments/:id/mark', async (req, res) => {
+  const found = ownDrawing(req, res)
+  if (!found) return
+  if (req.body?.intent !== undefined && req.body?.note === undefined) return res.status(409).json({ error: RELOAD })
+  const words = parseWords(req.body)
+  if ('error' in words) return res.status(400).json(words)
+  if (words.text === found.text) return res.json(found)
+  const canvas = store.getCanvas(found.canvasId)!
+  const user = req.user!
+  const [mentions, before] = await Promise.all([
+    resolveCommentMentions(canvas, words.text, { picked: req.body?.mentions }),
+    resolveCommentMentions(canvas, found.text),
+  ])
+  if (refuseAgentMention(req, res, canvas.id, mentions.roleText)) return
+  const asks = (c: ElementComment) => !!mentionedRole(mentions.roleText) && !c.forAgent && !c.resolvedAt
+  const gate = asks(found) ? await allowance.consumeResidentTask(user.id) : undefined
+  if (gate && !gate.ok) {
+    return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
   }
-  res.json(sent)
+  const held = gate && allowance.heldTask(gate, user.id)
+  /* somebody may have answered, or taken it, while the names and the meter were read */
+  const current = ownDrawing(req, res)
+  if (!current) return giveTaskBack(held)
+  if (!asks(current)) await giveTaskBack(held)
+  await giveTaskBack(actions.rewordDrawing(current, words.text, mentions, before.ids, held))
+  res.json(current)
+})
+
+app.delete('/api/comments/:id/mark', async (req, res) => {
+  const found = ownDrawing(req, res)
+  if (!found) return
+  await giveTaskBack(actions.deleteDrawing(found))
+  res.json({ ok: true })
+})
+
+/* Send went with the review. A tab opened before still has the button. */
+app.post('/api/canvases/:id/reviews/:reviewId/send', (req, res) => {
+  if (!requireCanvas(req, res, req.params.id, 'comment')) return
+  res.status(409).json({ error: RELOAD })
 })
 
 app.post('/api/comments/:id/retry', async (req, res) => {

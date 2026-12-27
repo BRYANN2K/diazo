@@ -16,7 +16,7 @@ const PEEK = 14
 const SHRINK = 0.05
 const PEEKS = 2
 const STANDS_ABOVE =
-  '[data-access-note], [data-tool-line], [data-comment-line], [data-review-hint], [data-review-chip], [data-runs-more], [data-runs-folded], [data-run-card] > *'
+  '[data-access-note], [data-tool-line], [data-comment-line], [data-runs-more], [data-runs-folded], [data-run-card] > *'
 
 /** From the bottom of the window, and from its right edge. */
 interface Box {

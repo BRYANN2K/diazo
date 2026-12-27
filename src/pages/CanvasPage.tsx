@@ -27,7 +27,6 @@ import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
 import { AskSheet } from '../components/editor/AskSheet'
-import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
@@ -106,7 +105,7 @@ import { createCenteredFrame } from '../lib/framePlacement'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, SETTINGS_W, TOOL_LINE, editorShell } from '../lib/editorShell'
-import { isDrawingTool } from '../lib/tools'
+import { hasToolLine } from '../lib/tools'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -815,15 +814,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
         '--line-room': `${shell.line.room}px`,
-        '--under-ask': `${chromeBottom + (isDrawingTool(tool) ? TOOL_LINE : 0)}px`,
+        '--under-ask': `${chromeBottom + (hasToolLine(tool) ? TOOL_LINE : 0)}px`,
       }
   /* the line of the tool in use, which the Stage draws in the stack above the bar */
   const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null)
   /* what a commenter may do, in the same place, until they put it away or a tool says
-     how it works: a drawing tool there, Mark over its own bar */
+     how it works */
   const [accessRead, setAccessRead] = useState(false)
   const limited = useLimitedTo(guest)
-  const commentLine = limited === 'comment' && !accessRead && !askShown && tool !== 'mark' && !isDrawingTool(tool)
+  const commentLine = limited === 'comment' && !accessRead && !askShown && !hasToolLine(tool)
   /* toasts and the update card are mounted outside this page's layers
      (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
      the top of the bar up, or higher where they would lie on what stands above it */
@@ -1076,7 +1075,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {...(readOnly ? {} : { onConnect: openConnect })}
               />
             )}
-            {isMobile && <ReviewDraftChip />}
             {!guest && (
               <RunCardStack
                 key={canvasId}
@@ -1090,7 +1088,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             {!isMobile && (
               <>
-                {!askShown && <ReviewDraftChip />}
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
                 {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}

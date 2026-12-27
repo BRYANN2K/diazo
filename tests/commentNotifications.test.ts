@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas, Frame } from '../shared/types.ts'
+import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* The notifier sits on the canvas event bus behind the real action layer, so
    these tests post real comments and only stub what leaves the process:
@@ -8,19 +8,33 @@ const mocks = vi.hoisted(() => ({
   sendMail: vi.fn(async (_mail: { to: string; subject: string; text: string }) => {}),
   mailable: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, name: id, email: `${id}@example.com` }))),
   workspaceMembers: vi.fn((_id: string): string[] => []),
+  saveComment: vi.fn((_comment: ElementComment) => {}),
+  wake: vi.fn(),
 }))
-vi.mock('../server/db/persist.ts', () => ({
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
+/* the last test keeps its comment in a database of its own, by the real writes */
+const real = vi.hoisted(() => ({ persist: undefined as typeof import('../server/db/persist.ts') | undefined }))
+vi.mock('../server/db/index.ts', async () => {
+  const { PGlite } = await import('@electric-sql/pglite')
+  const { drizzle } = await import('drizzle-orm/pglite')
+  return { db: drizzle(new PGlite(), { schema: await import('../server/db/schema.ts') }) }
+})
+vi.mock('../server/db/persist.ts', async (importOriginal) => {
+  real.persist = await importOriginal<typeof import('../server/db/persist.ts')>()
+  return {
+    saveFrame: () => {},
+    saveFrameNow: async () => {},
+    saveCanvas: () => {},
+    saveTask: () => {},
+    saveFeedback: () => {},
+    saveComment: mocks.saveComment,
+    deleteComment: () => {},
+    moveDrawnVersion: async () => {},
+    saveActivity: () => {},
+    saveDecision: () => {},
+    saveProposal: () => {},
+  }
+})
+vi.mock('../server/resident.ts', () => ({ onFeedback: mocks.wake }))
 vi.mock('../server/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
 vi.mock('../server/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))
 vi.mock('../server/workspaces.ts', () => ({
@@ -91,6 +105,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   unsubscribe()
+  if (!vi.isFakeTimers()) vi.useFakeTimers()
   /* drain anything a test left in the window so it cannot leak into the next */
   await vi.advanceTimersByTimeAsync(notify.COALESCE_MS)
   vi.useRealTimers()
@@ -322,6 +337,94 @@ describe('@mentions', () => {
     await deliver()
     const toCarol = mails().find((m) => m.to === 'carol@example.com')!
     expect(toCarol.text.indexOf('first')).toBeLessThan(toCarol.text.indexOf('second'))
+  })
+})
+
+describe('a drawing', () => {
+  const mails = () => mocks.sendMail.mock.calls.map(([m]) => m)
+  const toBob = () => mails().filter((m) => m.to === 'bob@example.com')
+
+  async function draw(frame: Frame | null = FRAME) {
+    const bbox = { x: 1, y: 1, width: 5, height: 5 }
+    const strokes = [{ kind: 'pen' as const, points: [{ x: 1, y: 1 }] }]
+    const on = frame ? { frameId: frame.id, frameVersion: 0, localBbox: bbox } : {}
+    const input = { pageId: 'p1', ink: { strokes, bbox, ...on }, targets: [], refs: [] }
+    return (await actions.addDrawnComment(CANVAS.id, input, 'alice', 'alice'))!
+  }
+  const say = (drawn: Awaited<ReturnType<typeof draw>>, text: string, ids: string[] = [], named: string[] = []) =>
+    actions.rewordDrawing(drawn, text, { ids, roleText: text }, named)
+
+  it('is in one email, with the words written after the stroke', async () => {
+    const drawn = await draw()
+    await vi.advanceTimersByTimeAsync(notify.COALESCE_MS / 2)
+    say(drawn, 'Too smal')
+    say(drawn, 'Too small')
+    await deliver()
+    await deliver()
+    expect(sentTo()).toEqual(['bob@example.com', 'carol@example.com'])
+    const [mail] = toBob()
+    expect(mail!.subject).toBe('alice drew on “Landing”')
+    expect(mail!.text).toContain('alice drew on “Hero”:\n\n  “Too small”')
+    expect(mail!.text).toContain(`&comment=${drawn.id}`)
+  })
+
+  it('says where it is when it has no words, and quotes nothing', async () => {
+    await draw()
+    await draw(null)
+    await deliver()
+    const [mail] = toBob()
+    expect(mail!.subject).toBe('alice left 2 comments on “Landing”')
+    expect(mail!.text).toContain('alice drew on “Hero”\n')
+    expect(mail!.text).toContain('alice drew on the canvas\n')
+    expect(mail!.text).not.toMatch(/“\s*”/)
+  })
+
+  it('tells a person its words name later at once, and once', async () => {
+    const drawn = await draw()
+    say(drawn, '@bob look', ['bob'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mails().map((m) => [m.to, m.subject])).toEqual([['bob@example.com', 'alice mentioned you on “Landing”']])
+    say(drawn, '@bob look again', ['bob'], ['bob'])
+    await deliver()
+    expect(toBob()).toHaveLength(1)
+    expect(mails().find((m) => m.to === 'carol@example.com')?.text).toContain('“@bob look again”')
+  })
+
+  it('is in no email once it is deleted, and leaves the others in', async () => {
+    const drawn = await draw()
+    await comment('Too small')
+    actions.deleteDrawing(drawn)
+    await deliver()
+    expect(toBob().map((m) => m.subject)).toEqual(['alice commented on “Landing”'])
+    mocks.sendMail.mockClear()
+    actions.deleteDrawing(await draw())
+    expect(notify.pendingBatches()).toBe(0)
+    await deliver()
+    expect(mocks.sendMail).not.toHaveBeenCalled()
+  })
+
+  it('keeps the role its words name when the server starts again', async () => {
+    /* the database works in real time */
+    vi.useRealTimers()
+    const { db } = await import('../server/db/index.ts')
+    const schema = await import('../server/db/schema.ts')
+    const { migrate } = await import('drizzle-orm/pglite/migrator')
+    await migrate(db as unknown as Parameters<typeof migrate>[0], { migrationsFolder: 'server/db/migrations' })
+    await db
+      .insert(schema.canvases)
+      .values({ id: CANVAS.id, name: CANVAS.name, pages: PAGES, createdAt: 1, updatedAt: 1 })
+    mocks.saveComment.mockImplementation(real.persist!.saveComment)
+    const drawn = await draw(null)
+    say(drawn, '@ux tighten')
+    await vi.waitFor(() => expect(mocks.wake).toHaveBeenCalledTimes(1))
+    /* one connection: what was asked before this is in */
+    await vi.waitFor(async () => expect((await db.select().from(schema.comments))[0]?.targetAgent).toBe('UX Lead'))
+    const { comments, ...rest } = await real.persist!.hydrate()
+    actions.hydrateLogs({ ...rest, comments })
+    const back = actions.findComment(drawn.id)!
+    expect(back).not.toBe(drawn)
+    expect(back).toMatchObject({ text: '@ux tighten', forAgent: true, targetAgent: 'UX Lead', ink: drawn.ink })
+    expect(mocks.wake).toHaveBeenCalledTimes(1)
   })
 })
 

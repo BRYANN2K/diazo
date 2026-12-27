@@ -28,15 +28,6 @@ export const editor: Catalog['editor'] = {
   memory: 'Memória',
   versionHistoryReason: 'Selecione um frame para ver as versões dele',
 
-  reviewBar: 'Ferramentas de revisão',
-  reviewHint: 'Modo revisão · desenhe em qualquer frame',
-  reviewColour: 'cor',
-  reviewExit: 'sair',
-  reviewErase: 'Apagar a última marca',
-  reviewClose: 'Sair do modo revisão',
-  reviewCount: { one: '{count} marca', other: '{count} marcas' },
-  reviewDelete: 'Apagar a marca',
-
   frameDrafting: 'rascunhando',
   frameDraftingStep: 'rascunhando, {index} de {total}',
 

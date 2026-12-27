@@ -19,6 +19,7 @@ const KEY = `${LINE} [data-slot="tag"]`
 const HOW = `${LINE} [data-tool-how]`
 const SAID = '[data-tool-said]'
 const TOOLS = [
+  ['m', 'Mark', 'M'],
   ['f', 'Frame', 'F'],
   ['r', 'Rectangle', 'R'],
   ['o', 'Circle', 'O'],
@@ -87,9 +88,9 @@ describe.skipIf(!findBrowserPath())('the line of a tool', { timeout: 30_000 }, (
     expect(high).toEqual([])
   })
 
-  it('has none for Select, Hand, Comment and Mark, and goes with ⌘.', async () => {
+  it('has none for Select, Hand and Comment, and goes with ⌘.', async () => {
     await head.open()
-    for (const key of ['v', 'h', 'c', 'm'] as const) {
+    for (const key of ['v', 'h', 'c'] as const) {
       await page.keyboard.press(key)
       await nextFrames(page)
       expect(await page.$(LINE), key).toBeNull()

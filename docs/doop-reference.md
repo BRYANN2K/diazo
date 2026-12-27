@@ -260,9 +260,8 @@ Changing the HTML or frame dimensions moves a signed-off screen to **Ready for r
 between pages keeps the status. Copies start as drafts. A sign-off checks the frame revision so a
 concurrent edit cannot accidentally be approved, and waits for live design streams to finish.
 
-Review ink moves statuses on its own, never to sign-off. Sending a review moves each frame with a
-red (fix) mark to **Changes requested**. Resolving the last open mark on a frame in a draft status
-moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
+Drawing on a frame or writing about it never moves its status. Solving the last open comment of a frame
+in **Changes requested**, drawn or left by a click, moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
 person asked.
 
 Agents read `status`, `statusCategory`, `approvalStatus` (`draft`, `ready_for_dev`,

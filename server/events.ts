@@ -28,6 +28,10 @@ export type CanvasEvent =
       actorKind: ActorKind
       mentions?: string[]
     }
+  /** the words of a drawing changed and now name these people, who were not told before */
+  | { type: 'comment.mentioned'; comment: ElementComment; frame: Frame | undefined; mentions: string[] }
+  /** a drawing was deleted by its author */
+  | { type: 'comment.deleted'; comment: ElementComment }
   /** the root of a thread (or a lone reply) was resolved; `by` is a display name */
   | { type: 'comment.resolved'; comment: ElementComment; frame: Frame | undefined; by: string }
   | { type: 'frame.created'; frame: Frame; actor: Actor }
@@ -41,6 +45,13 @@ export type CanvasEvent =
   | { type: 'task.failed'; task: AgentTask; reason: string }
   /** an image landed in object storage for a canvas (fonts, avatars and svg are not events) */
   | { type: 'asset.stored'; asset: { id: string; mime: string; ext: string; size: number; canvasId: string } }
+
+/** What only the server itself listens to: never sent to a webhook. */
+export type InternalEvent = Extract<CanvasEvent, { type: 'asset.stored' | 'comment.mentioned' | 'comment.deleted' }>
+
+export function isInternalEvent(event: CanvasEvent): event is InternalEvent {
+  return event.type === 'asset.stored' || event.type === 'comment.mentioned' || event.type === 'comment.deleted'
+}
 
 export type CanvasEventListener = (canvasId: string, event: CanvasEvent) => void
 

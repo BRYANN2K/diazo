@@ -3,26 +3,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames, pagePerTest } from './browser'
-import {
-  CARDS,
-  CHIP,
-  COMMENT_LINE,
-  LINE,
-  NEW_VERSION,
-  NOTICE,
-  VERSION,
-  boxesOf,
-  draftReview,
-  runs,
-} from './barStackRig'
+import { CARDS, COMMENT_LINE, LINE, NEW_VERSION, NOTICE, VERSION, boxesOf, runs } from './barStackRig'
 import { headOf, type Box } from './rightHeadRig'
 
 /* The notices and the card of a new version keep the bottom right corner, and
    cover nothing of what stands above the bar: where one would, they go up. */
 
 const NOTE = '[data-access-note="bar"]'
-const HINT = '[data-review-hint]'
-const STANDS = [LINE, COMMENT_LINE, NOTE, HINT, CHIP, CARDS].join(', ')
+const STANDS = [LINE, COMMENT_LINE, NOTE, CARDS].join(', ')
 const SHORT = 'Saved'
 /* what a refused drawing says, and an answer of the server as long as a notice gets */
 const LONGEST = 'Couldn’t add the drawing: its frame was deleted, locked, or hidden. '.repeat(2).trim()
@@ -40,12 +28,11 @@ const ABOVE: Record<string, { guest?: boolean; selector: string; state: State }>
   'the line of a tool': { selector: LINE, state: (head) => head.set({ tool: 'rectangle' }) },
   'the line of a commenter': { selector: COMMENT_LINE, state: (head) => head.canvas({ role: 'comment' }) },
   'the note of a guest': { guest: true, selector: NOTE, state: (head) => head.canvas({ role: 'view' }) },
-  'the hint of Mark': { selector: HINT, state: (head) => head.set({ tool: 'mark' }) },
-  'the chip of a review': { selector: CHIP, state: (head) => head.set({ ...draftReview, ...view }) },
+  'the line of Mark': { selector: LINE, state: (head) => head.set({ tool: 'mark' }) },
   'two cards': { selector: CARDS, state: (head) => head.set(runs(2)) },
   'all of it': {
     selector: CARDS,
-    state: (head) => head.set({ ...draftReview, ...runs(5), ...view, tool: 'rectangle' }),
+    state: (head) => head.set({ ...runs(5), ...view, tool: 'rectangle' }),
   },
 }
 const notice = (text: string) => ({ notice: { text, at: 1 } })
@@ -143,7 +130,7 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
     const head = headOf(page, NEW_VERSION)
     for (const height of [760, 680, 600]) {
       await head.open({ width: 1024, height })
-      await head.set({ ...draftReview, ...runs(5), ...view, tool: 'rectangle', ...notice(SHORT) })
+      await head.set({ ...runs(5), ...view, tool: 'rectangle', ...notice(SHORT) })
       await page.waitForSelector(VERSION)
       expect(await expectClear(`${height}px`, height), `${height}px`).toBeGreaterThan(0)
     }
@@ -152,7 +139,7 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
   it('stays in the corner of a window too low to go up', async () => {
     const head = headOf(page, NEW_VERSION)
     await head.open({ width: 1024, height: 400 })
-    await head.set({ ...draftReview, ...runs(5), ...view, tool: 'rectangle', ...notice(LONGEST) })
+    await head.set({ ...runs(5), ...view, tool: 'rectangle', ...notice(LONGEST) })
     await page.waitForSelector(VERSION)
     const { said } = await settled()
     expect(Math.round(400 - said[0]!.bottom)).toBe(CORNER)

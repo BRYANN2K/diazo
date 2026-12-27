@@ -69,20 +69,17 @@ export function useMentionPicker({
   value,
   onChange,
   fieldRef,
-  agents = true,
 }: {
   value: string
   onChange: (text: string) => void
   fieldRef: RefObject<Field | null>
-  /** offer the agents too (a Review Ink note is read by people only) */
-  agents?: boolean
 }): MentionPicker {
   const t = useT()
   const whoOf = useWhoIs()
   const id = useId()
   const people = useMentionPeople()
   /* asking an agent takes edit access (the server refuses it otherwise) */
-  const canAskAgents = useStore(canEditOpenCanvas) && agents
+  const canAskAgents = useStore(canEditOpenCanvas)
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)

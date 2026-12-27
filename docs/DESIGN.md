@@ -206,14 +206,12 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
 - What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: a
-  guest's note, the line of a tool or of a commenter, the chip of a review, the cards of the agents. The film's
-  timeline lifts all of it. The air between two things is the canvas's.
+  guest's note, the line of a tool or of a commenter, the cards of the agents. The film's timeline lifts all of it. The air between two things is the canvas's.
 - The notices and the card of a new version keep the bottom right corner. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
-- `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
-  Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
-  Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
+- `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
+  Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none. While a path is being drawn it ends with Finish and Cancel, the only two things
   in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
@@ -223,7 +221,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   it above the bar, and a viewer has "View only" in the head.
 - `CommentLine` is for somebody who can only comment: the place and the look of a tool's line, "You can comment
   here" in 500, one sentence, and a cross that puts it away until the next visit. The sentence alone gives way.
-  It leaves its place to the line of a tool, to the hint of Mark and to Ask. `AccessBanner` is the note of a phone.
+  It leaves its place to the line of a tool and to Ask. `AccessBanner` is the note of a phone.
 - `RightHead` is the head at the top right, 268 by 48px: who is here, the zoom and its menu, the comments with
   how many are open, Play, Share. It never moves. Docked it is in the corner, floating it has 12px of air. A guest
   has the faces of the others, the zoom, and Play with its word.
@@ -236,7 +234,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The settings go up to the top of the window, behind that head, and their first row starts right under it.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
-  Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
+  Layers. The hint of a drawing tool is under the top line, and the notes are where they were. Mark has
+  no hint there.
 
 ## Marks over the frames
 
@@ -275,12 +274,24 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   them and stops. The border goes round the canvas between the columns, and the tab hangs lower when it
   would run into an island or the head of the column.
 
+## What one draws
+
+- With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
+- Ink (`CanvasInk.tsx`) is `WHO_COLOR` of who signed it: yellow for you, pink for somebody else, whatever colour a
+  mark had before. It shows with the pen on, or while its note is open, until DIA-136.
+- Its badge is 22px with corners of 4: the letter of its author on their colour, with a 1px black edge. A mark of a
+  review from before keeps its number on the colour of its intent.
+- Its note starts with a `RowMark` and the name of who drew it. Its author has a field, Save and Delete until
+  somebody answers or an agent has it; then one line says why it stays.
+- On the title line of its frame, drawings are one white figure on black (`FrameNoteCounts`), beside the counts of a
+  review.
+
 ## The line over a frame
 
 The rules are in [interface.md, Statuses](design/interface.md#statuses).
 
 - `FrameTitle` draws it all, in this order: the name, the lock, the marks of a synced and of a GitHub frame, LIVE,
-  the words of an agent, the counts of a review, who is in the frame, what the checks found, then the status.
+  the words of an agent, the counts of what is drawn on it, who is in the frame, what the checks found, then the status.
 - `StatusShape` is the shape, 12px: `ring`, `disc`, `half`, `tick` or `square`. `statusLook()`
   (`FrameApproval.tsx`) picks it: the five default statuses keep theirs, a status that a workspace made has the
   one of its category in its own colour. `FrameStatusMark` adds the name for a screen reader, and who and when
@@ -291,7 +302,7 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
   the colours of a workspace and `--fix` too. Tags and counts keep theirs.
 - On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
   name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
-  the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+  the count of ideas. The count of drawings and the shape never go. A new thing on the line takes its place there with `titlePart()`.
 - What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
 - In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
   them.

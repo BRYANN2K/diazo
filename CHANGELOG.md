@@ -9,6 +9,19 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- What you draw with Mark is a comment as soon as you lift the pen. Everybody sees it, there is nothing to send,
+  and no agent starts by itself. Strokes drawn close together are one comment. Write its words after, in its
+  note: a person or a role you name with @ is told then. Change them or delete the drawing until somebody
+  answers or an agent has it.
+- The bar of a review is gone, with its three colours, its eraser, Send and the keys 1, 2 and 3. With the pen on
+  you keep the tools. Ink is yellow when you drew it, and pink when somebody else did.
+- Solving the last open comment of a frame in Changes requested puts it in Ready for review, whether it was
+  drawn or left by a click. Drawing and writing never change a status.
+- The marks of a review nobody sent are now open comments of who drew them, for everybody to read. A review
+  already sent stays as it is, and the agent that has it can finish.
+- If a tab was open before this change, reload it: what you draw there is saved but does not show, and its Send
+  asks nobody. The `review.sent` webhook does not leave for now, and `diazo wait` wakes only for a comment that
+  names a role.
 - An open comment stays until somebody solves it, with all its answers, however many came after it. Before, a canvas
   showed its newest hundred comments, and an older one went even when it was open. An old one that is still open
   comes back when the server starts. If it had asked an agent and none took it, it reads as stopped, with Retry:
