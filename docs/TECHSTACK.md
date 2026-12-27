@@ -541,15 +541,22 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   HTTP, as a person's own provider or as the server's tier.
 - Ask on the client (`src/components/ask/`, in the tab Agent of the right column, `RightColumn.tsx`, or in a
   phone's sheet). `src/lib/askOpen.ts` is the one truth for "the agent is in view" and the one way to open it;
-  `rightTab.ts` keeps the tab used last, and `keepAskKeys` in `RightColumn.tsx` says what the keys do there.
+  `rightTab.ts` keeps the tab used last, and `keepAskKeys.ts` says what the keys do there.
   `src/lib/askThreads.ts` cuts the chat log into threads, `askRun.ts` a run's events into steps, words
   and time, `askMenu.ts` finds the `@` or the `/` being typed and `askText.ts` reads the agent's words
   (never as HTML); all four are pure. `askField.ts` holds what the next ask carries and sends it.
+  `askRequest.ts` puts one request on the server, for that field and for the line below.
   `use-stick-to-end.ts` follows the end of a thread, `use-keep-focus.ts` gives the keyboard back to the
   field when the control it was on goes away. Tests: one file for each of these in `tests/`,
   `askField.test.tsx`, `askPanel.test.tsx`, and `askPanelBrowser.test.ts` on the real server and a stub
   model (the keyboard alone, two people, a guest), `agentTabBrowser.test.ts` (the tab, each way to it, the
   keys, what it keeps) and `agentTabRolesBrowser.test.ts` (who has it).
+- The line beside what is picked (`src/components/ask/AskBeside.tsx`, an editor's on a computer). `askBeside.ts` holds
+  the line, the words of each thing and the requests on their way, and shares nothing with `askField.ts`.
+  `askThing.ts` says what it is about and finds it again in a later save, by its `data-doop-id`, else by its markup;
+  `besidePlace.ts` says where it stands. Both are pure. The id of an element is asked for at the first letter; that
+  save goes to the room with `annotation: true`, so no screen shows it as an edit. Tests: one file for each,
+  `slashKeys.test.ts` (`/` on eight kinds of keyboard) and `askBesideBrowser.test.ts`.
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution

@@ -842,7 +842,13 @@ export async function commitElementStamps(
   }
   /* deleted meanwhile: an update now would put it back on every screen */
   if (!store.getFrame(frame.id)) return undefined
-  broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor: resolveActor({ name: by, kind }) })
+  /* nothing anybody would see changed: no screen shows it as an edit */
+  broadcast(next.canvasId, {
+    type: 'frame:updated',
+    frame: next,
+    actor: resolveActor({ name: by, kind }),
+    annotation: true,
+  })
   return next
 }
 
@@ -1714,6 +1720,8 @@ export function chatThread(canvasId: string, rootId: string): ChatMessage[] {
 }
 
 export interface ChatPostInput {
+  /** the line's own id, checked by the caller; a new one when absent */
+  id?: string
   from: string
   /** absent on the agent's own lines */
   fromUserId?: string
@@ -1806,7 +1814,7 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
      after a restart, so two messages must never share a timestamp */
   const at = Math.max(Date.now(), (list[0]?.at ?? 0) + 1)
   const message: ChatMessage = {
-    id: nanoid(8),
+    id: input.id ?? nanoid(8),
     canvasId,
     ...(threadId ? { threadId } : {}),
     from: input.from,

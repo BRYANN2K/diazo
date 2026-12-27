@@ -244,7 +244,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         ['the tab', () => choose('agent')],
         ['back', () => choose('settings')],
         ['folded', fold],
-        ['a door that opens it', () => page.locator('[data-ask]').click()],
+        ['a door that opens it', () => press(page, '/', 'Meta')],
       ]
       for (const [step, go] of steps) {
         await go()
@@ -439,11 +439,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
     })
 
-    it('is opened by Ask in the bar, "/", ⌘/ and the palette, the cursor in the field', async () => {
+    it('is opened by ⌘/ and the palette, the cursor in the field', async () => {
       await open()
       const DOORS: [string, () => Promise<unknown>][] = [
-        ['Ask', () => page.locator('[data-ask]').click()],
-        ['/', () => press(page, '/')],
         ['⌘/', () => press(page, '/', 'Meta')],
         ['the palette', () => fromPalette('Ask the agent')],
       ]
@@ -456,9 +454,27 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         await expect.poll(() => onField(page), { message: door }).toBe(true)
         expect(await kept(), door).toEqual(['agent', 'open'])
       }
-      /* used again, the button closes nothing */
-      await page.locator('[data-ask]').click()
+      /* used again, the key closes nothing */
+      await press(page, '/', 'Meta')
       expect(await tabs(page)).toEqual(AGENT)
+    })
+
+    it('stays as it is when Ask in the bar or "/" opens the line beside what is picked', async () => {
+      await open()
+      await FROM[from]!()
+      const [before, choice] = [await tabs(page), await kept()]
+      for (const [door, go] of [
+        ['Ask', () => page.locator('[data-ask]').click()],
+        ['/', () => press(page, '/')],
+      ] as const) {
+        await letGoOfKeyboard(page)
+        await go()
+        await page.waitForSelector('[data-ask-beside]')
+        expect(await tabs(page), door).toEqual(before)
+        await press(page, 'Escape')
+        await page.waitForSelector('[data-ask-beside]', { hidden: true })
+        expect(await kept(), door).toEqual(choice)
+      }
     })
 
     it('is opened by the suggestion of Memory and by "Saved to Memory"', async () => {
@@ -521,7 +537,6 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   it('comes back with the interface that ⌘. hid', async () => {
     await open()
     const DOORS: [string, () => Promise<unknown>][] = [
-      ['/', () => press(page, '/')],
       ['⌘/', () => press(page, '/', 'Meta')],
       ['the palette', () => fromPalette('Ask the agent')],
       ['View menu', () => viewMenu('agents')],
@@ -701,7 +716,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await open()
       await pickTitle('two')
       const before = await drawn()
-      await press(page, '/')
+      await press(page, '/', 'Meta')
       await page.keyboard.type('@')
       await page.waitForSelector('[data-ask-menu]')
       await press(page, 'Escape')
@@ -735,7 +750,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await expect.poll(drawn).not.toEqual(before)
       const moved = await drawn()
       const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
-      await press(page, '/')
+      await press(page, '/', 'Meta')
       await page.keyboard.type('warmer')
       await press(page, 'z', mod)
       expect(await drawn()).toEqual(moved)
@@ -831,7 +846,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       for (const leave of Object.values(FROM)) {
         await leave()
         await letGoOfKeyboard(page)
-        await press(page, '/')
+        await press(page, '/', 'Meta')
         expect(await draft()).toBe('half a thought')
         expect(await seen(page, `${COLUMN} [data-ask-field] img`)).toBe(true)
         expect(await model()).toBe(before)
@@ -1142,7 +1157,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
 
   it('loses no word across 900px, and no sheet opens by itself', async () => {
     await open()
-    await press(page, '/')
+    await press(page, '/', 'Meta')
     await page.keyboard.type('half a thought')
     await page.setViewport({ width: 800, height: 900 })
     await page.waitForSelector(COLUMN, { hidden: true })

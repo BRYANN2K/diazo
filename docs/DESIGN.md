@@ -117,9 +117,10 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - **Weights**: 500 for a button, a tab, a name and a title, 400 for the rest. There is no 600, and a `<b>`
   or a `<th>` is 500 too.
 - No word of the interface is ever cut. A name somebody typed may end in "…"; a word of ours beside it stays
-  whole (`PersonRow`'s `tag`). `tests/cutWordsBrowser.test.ts` opens the screens in English and Portuguese at
-  1440, 1024 and 375px, and fails on a cut word or on anything that sticks out of its row or of the window. A
-  new screen is one more entry of its `SCREENS`.
+  whole (`PersonRow`'s `tag`). `tests/cutWordsBrowser.test.ts` and, for the screens with the right column,
+  `tests/cutWordsRightBrowser.test.ts` open them in English and Portuguese, each at the widths where it changes
+  (`tests/cutWordsRig.ts`), and fail on a cut word or on anything that sticks out of its row or of the window. A
+  new screen is one more entry of one of the two.
 - Icons: `src/components/ui/icons.tsx` and nowhere else, stroke 1.6 (`ICON_STROKE`), 14 / 16 / 20px
   (18px on the editor bar's tools). The glyphs the Abyss mockups draw have their own paths there
   (`drawn`), the others come from Lucide (`icon`). No arrows in the UI (abyss.md, rule 4): no arrow icon in a button or link, no
@@ -232,7 +233,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - A `RowMark` on the tab says where the agents stand, whoever asked, also while the tab is open (`agentsStand()` in
   `src/lib/runs.ts`): yellow when a run waits for an answer, else cyan while one works. The name of the tab says it to a
   screen reader. Finished work that waits for a look has its black dot on Runs, and nothing on the tab.
-- `src/lib/askOpen.ts` is the only way in. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
+- `src/lib/askOpen.ts` is the only way in to the tab. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
   `openAskField()` puts the cursor in its field too, and used twice they close nothing. `openSettings()` is the same for
   the other tab. Ask in the View menu goes back to Settings the second time (`toggleAsk()`). While the agent is not in
   view, the cards above the bar tell what it does.
@@ -273,6 +274,29 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
   Layers.
+
+## The line beside what is picked
+
+- `/` or Ask in the bar opens it for an editor on a computer (`AskBeside.tsx`), and Ask again closes it. ⌘/ opens the
+  tab Agent. Nothing opens it by itself, and it moves nothing: not the canvas, not a column, not the open tab.
+- It is `glass-strong` with corners of 12, on two lines: a yellow `Tag`, the field and Send, the one black button; then
+  the menu of the model, at the right. The field grows to 5 lines, then scrolls.
+- The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
+  request carries, or the open page. A long name ends in "…" and is whole under the pointer. The label of the field says
+  it to a screen reader.
+- **It never hides what it is about** (`src/lib/besidePlace.ts`). It is 440px wide, or the room between the columns less
+  12px on each side. It stands 12px under the thing, on its left edge; above it when there is no room; and 12px above
+  the bar when there is room for neither, when the thing is out of view or when nothing is picked. The thing is the
+  upright box round all that is picked. Two heads, two columns and the bar stay clear.
+- It keeps its side while it fits there, and goes back to a better one once that one has 24px to spare. So it does not
+  shake at a limit.
+- While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
+  bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
+  opens on the side away from the thing.
+- Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
+  it does. A pan does not close it. Words that were not sent wait for the same thing, as long as the page stays open.
+- It says "Sending…" and closes once the server has the request. When it cannot be sent, one line in danger says why and
+  Send is "Try again". Left meanwhile, a notice says it. The camera never moves.
 
 ## Marks over the frames
 

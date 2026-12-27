@@ -9,6 +9,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- `/`, or Ask in the bar, opens one line right beside what you picked: a frame, several, an element, or the page when
+  nothing is. A yellow tag says what will change. Type, press Enter, and the agent starts. The line never covers what
+  it is about, and follows it when you pan or zoom.
+- Each request from that line starts a conversation of its own, listed in Agent. The canvas stays where it is, and you
+  can ask for something else while the first is on its way.
+- What you wrote and did not send comes back on the same thing, as long as the page stays open. A request that could
+  not be sent says why, keeps your words and can be tried again, without ever being sent twice.
+- ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
 - The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
   second one, and nothing covers the canvas any more. Runs, the activity, the comments, Memory and Usage open there
   too. Settings is open the first time, then your browser opens the tab you used last.

@@ -97,6 +97,18 @@ export const ask = {
   remove: 'Remove {name}',
   targetGone: 'What you pointed at is no longer on the canvas. It is off the field: send again when ready.',
 
+  /* the line beside what is picked */
+  besideLabel: 'Ask about {name}',
+  besidePlaceholder: 'What should change?',
+  besidePlaceholderPage: 'What should change on this page?',
+  besideAgain: 'Try again',
+  besideGone: 'This was deleted. Nothing is sent, and your words stay here.',
+  besideOffline: 'You are offline. Your words stay here.',
+  besideMissing: 'Something here was just deleted. Try again.',
+  besideDrawing: 'An agent is drawing this frame. Try again in a moment.',
+  besideLeftFailed: 'Could not send what you asked about “{name}”. Your words are still there.',
+  besideLeftLost: 'Could not send what you asked about “{name}”.',
+
   /* its two lists */
   pointAt: 'Point at a frame or a page',
   act: 'Skills and actions',

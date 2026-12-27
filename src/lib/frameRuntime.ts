@@ -738,9 +738,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return { width: w * s.x, height: h * s.y }
   }
 
-  function hitInfo(el) {
+  function excerpt(el) {
     var snippet = el.outerHTML || ''
-    if (snippet.length > 400) snippet = snippet.slice(0, 397) + '...'
+    return snippet.length > 400 ? snippet.slice(0, 397) + '...' : snippet
+  }
+
+  function hitInfo(el) {
     var canSize = sizable(el)
     return {
       selector: cssPath(el),
@@ -748,7 +751,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       elementId: el.getAttribute('data-doop-id') || undefined,
       tag: el.tagName.toLowerCase(),
       text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-      snippet: snippet,
+      snippet: excerpt(el),
       rect: designRect(el),
       /* the stage's resize grips: shown only where a drag can change the box */
       sizable: canSize,
@@ -1356,6 +1359,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       fontFamilies: fontFamilies,
       textAlign: cs.textAlign,
       direction: cs.direction,
+      snippet: excerpt(el),
     }
   }
 
