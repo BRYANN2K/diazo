@@ -10,8 +10,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 ## [Unreleased]
 
 - A notice never passes in front of the buttons of the timeline, on its way in or when the timeline opens under it.
-- The small bar above an element that is picked stays between the two columns on a computer. In a small window its words
-  go and its icons stay, each with its name under the pointer.
+- The small bar above what you picked is about half as wide, with everything one click away: Ask first, then a comment, the
+  words, the code, the link, and "…" for the menu of a right click. Ask opens the line right beside the thing and leaves no
+  comment. It stays between the two columns on a computer, and while you write only the bar of the text is there.
+- In Prototype mode you pull a yellow square from what you picked to another frame, and its link is yellow too.
 - With the Comment tool, one click opens the box on a frame that is tiny on the screen. It took two.
 - "Edit text" opens the text of a box that has a `<style>` before it. It opened nothing.
 - Signing up asks for the name that people will see.

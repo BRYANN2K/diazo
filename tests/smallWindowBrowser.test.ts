@@ -48,7 +48,8 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
   async function pick(id: string) {
     await head.set({ selectedId: null, selectedIds: [], selectedElement: null })
     await head.set({
-      ...{ selectedId: 'a', selectedIds: ['a'] },
+      selectedId: 'a',
+      selectedIds: ['a'],
       selectedElement: { frameId: 'a', selector: `[data-doop-id="${id}"]` },
     })
     await page.waitForSelector(BAR)
@@ -83,7 +84,6 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
         ]
       }),
     )
-  const isFolded = () => page.$eval(BAR, (el) => !!el.closest('[data-folded]'))
   /** Puts the corner of an element at a point of the window. */
   const putAt = async (x: number, y: number, zoom: number, corner: { x: number; y: number }) =>
     head.set({ viewport: { x: x - corner.x * zoom, y: y - corner.y * zoom, zoom } })
@@ -92,8 +92,15 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     ['en', en],
     ['pt-BR', ptBR],
   ] as const)('keeps the small bar of a text between the columns, in %s', async (locale, words) => {
-    const { stage } = words
-    const names = [stage.elementComment, stage.askAi, stage.code, stage.copyLinkToElement, stage.editText]
+    const { stage, editor } = words
+    const names = [
+      `${editor.ask}/`,
+      stage.elementComment,
+      stage.editText,
+      stage.code,
+      stage.copyLinkToElement,
+      editor.more,
+    ]
     await head.open({ width: 1024, storage: { 'doop-locale': locale }, frames: [frame()] })
     for (const width of [901, 1024, 1100]) {
       await page.setViewport({ width, height: 900 })
@@ -116,14 +123,14 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     await page.setViewport({ width: 901, height: 900 })
     await putAt(300, 400, 0.5, { x: 0, y: 150 })
     await pick('left')
-    await page.click(`${BAR} button:last-of-type`)
+    await page.click(`${BAR} button[aria-label="${stage.editText}"]`)
     const typed = async () => (await inside()).evaluate(() => (document.activeElement as HTMLElement).innerText)
     await expect.poll(typed).toBe('Left')
     await page.keyboard.type('Bonjour')
     await expect.poll(typed).toBe('Bonjour')
-    /* the row of the text's format stands on it */
-    await expectBetween('[role="group"][aria-label="' + stage.textFormatting + '"]', 'the format')
-    await expectBetween(BAR, 'the bar while one edits')
+    /* the bar of the text is in its place */
+    await expectBetween(`[role="group"][aria-label="${stage.textFormatting}"]`, 'the bar of the text')
+    expect(await page.$(BAR)).toBeNull()
   })
 
   it('keeps it there at every zoom, turned, floating, under the heads and with the columns folded', async () => {
@@ -145,7 +152,6 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     for (const x of [30, 700]) {
       await putAt(x, 70, 0.5, { x: 0, y: 150 })
       await pick('left')
-      expect(await isFolded(), 'there is room for the words').toBe(false)
       expect((await buttons()).every(([, isHit]) => isHit)).toBe(true)
     }
     /* what opens from it: the code, then the box of a comment */
@@ -153,36 +159,30 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     const [, to] = (await room()) as [number, number]
     await putAt(to - 30, 400, 0.5, { x: 0, y: 150 })
     await pick('left')
-    await page.click(`${BAR} button:nth-of-type(3)`)
+    await page.click(`${BAR} button[aria-label="${en.stage.code}"]`)
     await page.waitForSelector('[data-comment-ui] pre')
     await nextFrames(page)
     await expectBetween('[data-comment-ui] div:has(> pre)', 'the code')
-    await page.click(`${BAR} button:nth-of-type(1)`)
+    await page.click(`${BAR} button[aria-label="${en.stage.elementComment}"]`)
     await page.waitForSelector(FIELD)
     await nextFrames(page)
     await expectBetween('[data-comment-ui] div:has(> div > textarea)', 'the box of a comment')
   })
 
-  it('follows the camera, folds and unfolds with the room, and does not move where it fits', async () => {
+  it('follows the camera and the room, and does not move where it fits', async () => {
     await head.open({ width: 1440, frames: [frame()] })
     await putAt(500, 400, 0.5, { x: 0, y: 150 })
     await pick('left')
-    expect(await isFolded()).toBe(false)
     /* 8px over the corner of the text, or 30 with its grips */
     const free = await boxOf(page, BAR)
     /* the frame keeps the bar 4px in from its own edge */
     expect([free.left, free.bottom].map(Math.round)).toEqual([502, 370])
     await page.setViewport({ width: 1024, height: 900 })
     await nextFrames(page)
-    expect(await isFolded()).toBe(true)
-    /* a glyph alone says its name in a tip, where there is a pointer that hovers */
-    if (await page.evaluate(() => matchMedia('(hover: hover)').matches))
-      expect(await head.tip(`${BAR} button:last-of-type`)).toBe(en.stage.editText)
     await head.set({ viewport: { x: 660, y: 325, zoom: 0.5 } })
     await expectBetween(BAR, 'after a pan')
     await page.setViewport({ width: 1440, height: 900 })
     await head.set({ viewport: { x: 500, y: 325, zoom: 0.5 } })
-    expect(await isFolded()).toBe(false)
     expect(await boxOf(page, BAR)).toEqual(free)
   })
 
@@ -277,7 +277,10 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     for (const [what, end] of Object.entries(ends)) {
       await head.canvas({}, both)
       await head.set({
-        ...{ selectedId: null, selectedIds: [], selectedElement: null, tool: 'comment' },
+        selectedId: null,
+        selectedIds: [],
+        selectedElement: null,
+        tool: 'comment',
         viewport: { x: 500, y: 400, zoom: 0.02 },
       })
       await page.evaluate(() => window.canvasPageHarness.settled())

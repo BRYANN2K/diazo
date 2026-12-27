@@ -145,7 +145,7 @@ layers of that frame, so agents read and edit them like any other markup.
   move it within or across frames. The **Design** tab edits fill, stroke, text (font, size, weight,
   alignment), opacity, corner radius, rotation, position, flex layout (direction, gap, padding,
   wrap, alignment) and image fills; **HTML** shows its source; **Prototype** wires interactions. The
-  floating toolbar adds Comment, **Ask AI** (pre-fills an `@mention`), Code, Edit text and Copy link.
+  small bar over it has **Ask**, Comment, Edit text, Code, Copy link and "…", the menu of a right click.
 - **Rich text** — double-click text to edit it. Select words and use the formatting toolbar for
   bold, italic, underline, strikethrough, bulleted lists or numbered lists. ⌘/Ctrl+B, I and U toggle
   inline formatting; ⌘/Ctrl+⇧+7 or 8 toggles numbered or bulleted lists. Enter continues a list;
@@ -237,8 +237,8 @@ Integrations page shows Linear, Slack and Meta Ads.
 comment is created, replied to or resolved, when a frame is created, or when an agent finishes or
 fails a board card, with retries and a test ping ([events and signatures](webhooks.md)).
 
-To reference a specific element in feedback, select it and choose **Copy link**
-in its floating toolbar, or right-click its Layers row and choose **Copy link to
+To reference a specific element in feedback, select it and choose **Copy link to
+element** in the small bar over it, or right-click its Layers row and choose **Copy link to
 element**. Opening the link selects the element and opens its properties on the
 correct page. The URL includes the canvas ID, frame ID and URL-encoded CSS
 `selector`, so an AI agent can locate it in the frame HTML. Canvas access rules
