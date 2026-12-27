@@ -968,6 +968,7 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
         await Promise.all([edited.render(last), fresh.render(last)])
         for (const when of ['before the click', 'after the click']) {
           await pause(1550)
+          await Promise.all([settle(edited.frame), settle(fresh.frame)])
           expect(await look(edited.frame), `${name}, ${when}`).toEqual(await look(fresh.frame))
           if (when === 'before the click') await Promise.all([press(edited), press(fresh)])
         }
@@ -1017,6 +1018,8 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
       await fresh.render(versions.at(-1)!)
       for (const when of ['before the click', 'after the click']) {
         await pause(220)
+        /* a busy browser gives a page its next frame up to a second later */
+        await Promise.all([settle(edited.frame), settle(fresh.frame)])
         const [seen, wanted] = [await look(edited.frame), await look(fresh.frame)]
         const differ = seen.flatMap((one, i) => (JSON.stringify(one) === JSON.stringify(wanted[i]) ? [] : [i]))
         expect(differ, `${what}, ${when}: the canvases that differ`).toEqual([])
