@@ -32,6 +32,8 @@ export function installActionKeys() {
     present: noop,
     toggleHideUi: noop,
     toggleAgents: noop,
+    motionOpen: false,
+    toggleMotion: noop,
   })
   window.addEventListener('keydown', (e) => dispatchActionKey(e, isTypingTarget(e.target)))
 }

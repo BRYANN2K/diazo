@@ -303,6 +303,18 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
       await page.keyboard.type('Else')
       await press(page, 'Escape')
       expect(await focused()).toBe('Page 1')
+      /* the click before the name showed the settings of the page; Esc ends the name alone */
+      expect(await page.$('[data-right-column="page"]')).not.toBeNull()
+    })
+
+    it('lets go of nothing on Esc in a name asked for from the menu', async () => {
+      await onPage()
+      await page.click(`${PAGES} [aria-current="page"]`, { button: 'right' })
+      await page.locator('::-p-xpath(//*[@role="menuitem"][contains(.,"Rename")])').click()
+      await page.waitForSelector('input[aria-label="Page name"]')
+      await page.keyboard.type('Else')
+      await press(page, 'Escape')
+      expect(await focused()).toBe('Page 1')
       expect(await pickedRow()).toEqual(['two'])
     })
 
@@ -465,7 +477,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
     expect(await tabs(page)).toEqual(['Layers', 'Assets (open)', 'Components', 'Tokens (open)'])
   })
 
-  it('fit the narrowest column in Portuguese, with room for a third', async () => {
+  it('fit the narrowest column in Portuguese, with room to spare', async () => {
     await open({
       storage: { 'doop-locale': 'pt-BR', 'doop:canvas-panel-widths': '{"layers":264}' },
       canvas: { library: {} },
@@ -478,7 +490,6 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
     const column = await boxOf(page, COLUMN)
     expect(column.right).toBe(264)
     expect(right).toBeLessThanOrEqual(column.right - 10)
-    /* Ask comes before them (DIA-94): "Perguntar" is 60px of words and 20px of air */
     expect((await boxOf(page, tab('Recursos'))).right + 80 + 4).toBeLessThanOrEqual(column.right - 10)
   })
 })
@@ -511,7 +522,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column and who looks',
     await page.reload()
     await page.waitForSelector('[role="treeitem"]')
     expect(await tabs(page)).toEqual(['Layers (open)', 'Assets'])
-    expect(await offers(page)).toEqual(['Collapse all'])
+    expect(await offers(page)).toEqual(['About this canvas', 'Collapse all'])
     /* no menu on a page or a frame, and no name to type */
     await page.click('[aria-current="page"]', { button: 'right' })
     await page.click('[aria-current="page"]', { count: 2 })

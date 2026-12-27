@@ -15,6 +15,7 @@ import { useWorkspaceName } from '../../lib/workspaceName'
 import { useRunReview } from '@/hooks/use-run-review'
 import { isPending, ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
+import { YesButton } from '../ask/YesButton'
 import { Button } from '../ui/button'
 import { StopIcon } from '../ui/icons'
 import { RunRoute } from './RunRoute'
@@ -100,22 +101,25 @@ export function RunActions({
         <ReviewNotes review={review} />
       </div>
       {(acts || left.length > 0) && (
-        <footer data-run-actions="" className="flex flex-none flex-col border-t border-line-soft px-5 py-3">
+        <footer
+          data-run-actions=""
+          className="flex flex-none flex-col border-t border-line-soft px-5 py-3 in-data-right-column:sticky in-data-right-column:bottom-0 in-data-right-column:bg-paper"
+        >
           {problem && (
             <p role="alert" data-run-problem="" className="m-0 pb-2 text-meta break-words text-danger">
               {problem}
             </p>
           )}
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 in-data-right-column:flex-wrap">
             {planThread && (
-              <Button variant="action" data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
+              <YesButton data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
                 {t('runs.openPlan')}
-              </Button>
+              </YesButton>
             )}
             {keeps && (
-              <Button variant="action" data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
+              <YesButton data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
                 {t(several ? 'panels.runKeepAll' : 'panels.runKeep')}
-              </Button>
+              </YesButton>
             )}
             {stops && (
               <Button

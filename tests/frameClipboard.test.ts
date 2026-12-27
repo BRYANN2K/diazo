@@ -68,6 +68,19 @@ describe('multi-frame copy and paste', () => {
     expect(b).toMatchObject({ name: 'b', html: '<p>b</p>', x: 575, y: 400, width: 50, height: 50 })
   })
 
+  it('keeps the sliders of a frame that is pasted or duplicated, to the letter', async () => {
+    const html =
+      '<style data-doop-slider="Time" data-min="5" data-max="21" data-step="1" data-left="16" data-set-by="u1">:root{--time:9}</style>\r\n<p>Hi'
+    const own = { ...frame('a'), html }
+    seed(own)
+    clipboard.copyFrames([own])
+    clipboard.pasteFrameCentered('c1')
+    await flush()
+    clipboard.duplicateFrames([own])
+    await flush()
+    expect(api.createFrame.mock.calls.map(([, sent]) => sent.html)).toEqual([html, html])
+  })
+
   it('selects all pasted frames and undoes the paste as one step', async () => {
     clipboard.copyFrames([frame('a', 100, 100), frame('b', 300, 150)])
     clipboard.pasteFrameCentered('c1')

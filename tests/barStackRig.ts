@@ -8,24 +8,24 @@ import type { Box } from './rightHeadRig'
 
 export const BAR = '[data-editor-bar]'
 export const LINE = '[data-tool-line]'
+/** the line that asks, when it stands there */
+export const ASKS = '[data-ask-beside]'
 export const COMMENT_LINE = '[data-comment-line]'
 export const MORE = '[data-runs-more]'
 /* the box one sees: the air over a card is inside its own element */
 export const CARDS = '[data-runs-more], [data-run-card] > *'
-export const FOLDED = '[data-runs-folded]'
 export const NOTICE = '[data-slot="toast"]'
 export const VERSION = 'section[aria-labelledby="server-update-title"]'
 
 const LATEST = 'b'.repeat(40)
-/** The answer of a server with a newer version to offer. */
-export const NEW_VERSION: Record<string, unknown> = {
-  '/api/update-status': {
-    ...{ state: 'behind', install: 'docker', repo: 'example/diazo', branch: 'main', source: 'image' },
-    ...{ running: 'a'.repeat(40), latest: LATEST, behindBy: 1, aheadBy: 0, compareUrl: 'https://example.com/compare' },
-    commits: [{ sha: LATEST, title: 'fix: one thing', url: 'https://example.com/commit' }],
-    checkedAt: '2026-12-01T10:00:00.000Z',
-  } satisfies UpdateStatus,
-}
+const NEW_VERSION = {
+  ...{ state: 'behind', install: 'docker', repo: 'example/diazo', branch: 'main', source: 'image' },
+  ...{ running: 'a'.repeat(40), latest: LATEST, behindBy: 1, aheadBy: 0, compareUrl: 'https://example.com/compare' },
+  commits: [{ sha: LATEST, title: 'fix: one thing', url: 'https://example.com/commit' }],
+  checkedAt: '2026-12-01T10:00:00.000Z',
+} satisfies UpdateStatus
+/** The answers of a server with a newer version to offer. */
+export const newVersion = (path: string) => (path === '/api/update-status' ? NEW_VERSION : undefined)
 
 const run = (at: number, state: RunState): Run => ({
   ...{ id: `r${at}`, canvasId: 'c', kind: 'task', agent: 'Diazo', owner: { name: 'Tester' }, state },
@@ -59,14 +59,14 @@ export async function groupOf(page: Page, selector: string): Promise<Box | null>
   }
 }
 
-/** Everything has entered and has its place: each card and the sheet of Ask come in by
+/** Everything has entered and has its place: each card and the line that asks come in by
  *  themselves, so every entrance is waited for. What loops never ends, and is let be. */
 export async function still(page: Page): Promise<void> {
   await nextFrames(page)
   await page.evaluate(async () => {
     const entrances = document.getAnimations().filter(({ effect }) => {
       const { target } = effect as KeyframeEffect
-      const inStack = target?.closest('[data-bar-dock], [data-slot="toast-stack"], [aria-live]')
+      const inStack = target?.closest('[data-bar-dock], [data-ask-beside], [data-slot="toast-stack"], [aria-live]')
       return inStack && Number.isFinite(effect!.getComputedTiming().endTime)
     })
     await Promise.allSettled(entrances.map((one) => one.finished))

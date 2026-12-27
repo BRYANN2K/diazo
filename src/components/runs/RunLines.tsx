@@ -1,12 +1,13 @@
-import { memo, useState, type ComponentType } from 'react'
+import { memo, useContext, useState, type ComponentType } from 'react'
 import { isRunState } from '../../../shared/runs'
 import { openAskThread } from '../../lib/askField'
+import { lastWords } from '../../lib/askText'
 import { goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import type { RunLine, RunLineIcon } from '../../lib/runLines'
 import { fullDate, secondWords, type FrameNames } from '../../lib/runWords'
 import { cn } from '@/lib/utils'
-import { AskChip } from '../ask/AskParts'
+import { AskChip, AskHostContext } from '../ask/AskParts'
 import { AskProse } from '../ask/AskProse'
 import { Button } from '../ui/button'
 import { Pressable } from '../ui/pressable'
@@ -109,13 +110,15 @@ function LineText({ line, ends }: { line: RunLine; ends: { id: string; name: str
 /** The agent's own words: folded when long, its newest ones while it writes. */
 function Words({ text, writing }: { text: string; writing: boolean }) {
   const t = useT()
+  const inColumn = useContext(AskHostContext).in === 'column'
   const [whole, setWhole] = useState(false)
+  const newest = () => (inColumn ? lastWords(text, FOLD_AT) : `…${text.slice(-FOLD_AT)}`)
   const long = text.length > FOLD_AT
   const folded = long && !whole
   return (
     <>
       <div data-run-words="" className={cn('min-w-0', folded && !writing && 'line-clamp-4')}>
-        <AskProse text={folded && writing ? `…${text.slice(-FOLD_AT)}` : text.trimEnd()} streaming={writing} />
+        <AskProse text={folded && writing ? newest() : text.trimEnd()} streaming={writing} />
       </div>
       {long && !writing && (
         <Button
@@ -176,7 +179,10 @@ const Line = memo(
               </span>
             )}
             {line.detail && (
-              <span title={line.detail} className="line-clamp-3 min-w-0 text-meta break-words text-ink-3">
+              <span
+                title={line.detail}
+                className="line-clamp-3 min-w-0 text-meta break-words text-ink-3 in-data-right-column:line-clamp-none"
+              >
                 {line.detail}
               </span>
             )}

@@ -37,6 +37,8 @@ function stubHost(overrides: Partial<ActionHost> = {}): ActionHost {
     present: vi.fn(),
     toggleHideUi: vi.fn(),
     toggleAgents: vi.fn(),
+    motionOpen: false,
+    toggleMotion: vi.fn(),
     ...overrides,
   }
 }
@@ -206,6 +208,33 @@ describe('the shell bridge', () => {
     expect(sent[0]).toBe('app_menu_state')
     expect(sent[1].items).toContainEqual(['shortcuts', true, null])
     expect(sent[1].items.length).toBeLessThan(nativeStates().length)
+  })
+
+  it('sends the menus again when a row comes or goes with the role, and ticks Motion while it is open', () => {
+    vi.stubGlobal('__DOOP_APP_MENU__', true)
+    const views = () => items(nativeMenus().find((m) => m.id === 'view')!).map((i) => i.id)
+    initAppMenu()
+    expect(views()).toContain('motion')
+    invoke.mockClear()
+
+    setActionHost(stubHost({ guest: true }))
+    syncAppMenu()
+    expect(invoke.mock.calls[0]).toEqual(['app_menu_set', { menus: nativeMenus() }])
+    expect(views()).toContain('prototype-mode')
+    expect(views()).not.toContain('motion')
+    expect(nativeStates().map(([id]) => id)).not.toContain('motion')
+
+    setActionHost(stubHost())
+    syncAppMenu()
+    expect(invoke.mock.calls.filter(([command]) => command === 'app_menu_set')).toHaveLength(2)
+    invoke.mockClear()
+    setActionHost(stubHost({ motionOpen: true }))
+    useStore.setState({ prototypeMode: true })
+    syncAppMenu()
+    const { items: moved } = invoke.mock.calls[0]![1] as { items: unknown[] }
+    expect(moved).toContainEqual(['motion', true, true])
+    expect(moved).toContainEqual(['prototype-mode', true, true])
+    useStore.setState({ prototypeMode: false })
   })
 
   it('runs what the menu picks', () => {

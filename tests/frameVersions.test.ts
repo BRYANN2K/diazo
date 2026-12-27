@@ -127,6 +127,42 @@ describe('frame version history', () => {
     expect(versions[1]!.id).toBe(original!.id)
   })
 
+  it('keeps the sliders of a frame through every write, and gives an older version back to the letter', async () => {
+    const slider =
+      '<style data-doop-slider="Sign" data-kind="word" data-left="&quot;a&quot;" data-by="Diazo">:root{--sign:"b \\\\ } <\\/style> é"}</style>'
+    const html = `<!doctype html>\r\n<html><head>\t${slider}</head><body><p class="a">One</p></body></html>`
+    const frame = await newFrame('sliders', html)
+    expect(frame.html).toBe(html)
+    const now = async (id: string) => (await (await client.get(`/api/frames/${id}`)).json()).html as string
+
+    /* new tokens, one of them with the name of the slider */
+    await client.post(`/api/canvases/${canvasId}/tokens`, {
+      tokens: [{ name: '--sign', type: 'fontFamily', value: 'Georgia' }],
+    })
+    expect(await now(frame.id)).toBe(html)
+
+    /* an id for a link to an element, a lock and an instance's worth of markup never reach the slider */
+    const pinned = await client.post(`/api/frames/${frame.id}/element-id`, { selector: 'p' })
+    expect(pinned.status).toBe(200)
+    expect(await now(frame.id)).toContain(slider)
+
+    await client.patch(`/api/frames/${frame.id}`, { html: DOC_B })
+    const [first] = await versionsOf(client, frame.id, 1)
+    await client.post(`/api/frames/${frame.id}/versions/${first!.id}/restore`)
+    expect(await now(frame.id)).toContain(slider)
+
+    /* streamed in pieces that cut the slider in two */
+    const streamed = await newFrame('sliders streamed', DOC_A)
+    await client.post(`/api/frames/${streamed.id}/append`, { html_chunk: html.slice(0, 60), start: true })
+    await client.post(`/api/frames/${streamed.id}/append`, { html_chunk: html.slice(60), done: true })
+    expect(await now(streamed.id)).toBe(html)
+
+    /* a copy of the whole canvas */
+    const copy = await (await client.post(`/api/canvases/${canvasId}/duplicate`)).json()
+    const copied = await (await client.get(`/api/canvases/${copy.id}`)).json()
+    expect(copied.frames.find((f: { name: string }) => f.name === 'sliders streamed').html).toBe(html)
+  })
+
   it('keeps the same document at another size as a state of its own', async () => {
     const frame = await newFrame('resized', DOC_A)
     /* a collaborator's tweak opens a burst (A is filed at 640×480), is typed

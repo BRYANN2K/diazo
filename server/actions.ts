@@ -6,6 +6,8 @@ import { prepareChunk, prepareFrameHtml, referencesComponent } from './component
 import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../shared/components.ts'
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
+import { noteAnswer, noteHeld } from './sliderAnswers.ts'
+import { guardSliders, signedByHand, type AgentWrite } from './sliderGuard.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
 import * as runFrames from './runFrames.ts'
@@ -20,6 +22,7 @@ import {
   runForTask,
   setRunEffort,
   setRunRoute,
+  slidersPut,
 } from './runs.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
@@ -93,6 +96,15 @@ import { hasElementId, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
+import {
+  differByQuestionsAlone,
+  isSameValue,
+  readSliders,
+  shownValue,
+  slidersAdded,
+  withQuestionsOf,
+  writeSlider,
+} from '../shared/sliders.ts'
 import { withWebFontLinks } from '../shared/webFonts.ts'
 import {
   MAX_TOKENS,
@@ -903,7 +915,13 @@ export async function commitElementStamps(
   }
   /* deleted meanwhile: an update now would put it back on every screen */
   if (!store.getFrame(frame.id)) return undefined
-  broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor: resolveActor({ name: by, kind }) })
+  /* nothing anybody would see changed: no screen shows it as an edit */
+  broadcast(next.canvasId, {
+    type: 'frame:updated',
+    frame: next,
+    actor: resolveActor({ name: by, kind }),
+    annotation: true,
+  })
   return next
 }
 
@@ -1936,6 +1954,8 @@ export function chatThread(canvasId: string, rootId: string): ChatMessage[] {
 }
 
 export interface ChatPostInput {
+  /** the line's own id, checked by the caller; a new one when absent */
+  id?: string
   from: string
   /** absent on the agent's own lines */
   fromUserId?: string
@@ -2028,7 +2048,7 @@ export function postChatMessage(canvasId: string, input: ChatPostInput): ChatMes
      after a restart, so two messages must never share a timestamp */
   const at = Math.max(Date.now(), (list[0]?.at ?? 0) + 1)
   const message: ChatMessage = {
-    id: nanoid(8),
+    id: input.id ?? nanoid(8),
     canvasId,
     ...(threadId ? { threadId } : {}),
     from: input.from,
@@ -3258,12 +3278,15 @@ export function applyFrameVersion(version: FrameVersion, by: Actor): RestoredFra
   const replaced = { html: before.html, width: before.width, height: before.height }
   if (before.html === version.html && before.width === version.width && before.height === version.height)
     return { frame: before, replaced }
+  const finished = lastFinished(before)
   /* whoever restores takes over: any live stream or playback ends */
   finishStream(frameId, false)
   finishReveal(frameId)
   const prior = priorState(before)
   const prepared = prepareWrite(before.canvasId, frameId, version.html, before.html, actor.name)
-  const patch = { html: prepared.html, width: version.width, height: version.height }
+  const write = { before: { html: before.html, finished }, actor, frame: before, isOlder: true }
+  const html = guarded(prepared.html, write)
+  const patch = { html, width: version.width, height: version.height }
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
   const replacedVersionId = noteHtmlChange(prior, actor, { tweak: false })
@@ -3321,7 +3344,7 @@ export async function bringBackFrame(
       html: version.html,
     },
     actor,
-    { reveal: false, id: frameId },
+    { reveal: false, id: frameId, copyOf: version.html },
   )
 }
 
@@ -3344,9 +3367,79 @@ interface StreamState {
   /** the opening chunk was HTML-escaped: decode every chunk of this stream */
   escaped: boolean
   lastActivity: number
+  /** the frame as it was before the drawing began, which its first piece took away */
+  finished: string
 }
 
 const streams = new Map<string, StreamState>() // frameId -> state
+
+/** Drawings that went quiet for too long: what their stream knew, and the `updatedAt` it left.
+ *  An agent slow to write its next piece goes on with the same drawing, not with a new one. */
+const quietStreams = new Map<string, { finished: string; updatedAt: number; since: number }>()
+/** After this long, a drawing that went quiet was left for good. */
+const QUIET_FOR_GOOD_MS = 60 * 60_000
+
+/** The last finished HTML of a frame: while a drawing arrives in pieces, the one from before it. */
+function lastFinished(frame: Frame): string {
+  return streams.get(frame.id)?.finished ?? frame.html
+}
+
+function finishedBeforePiece(frame: Frame, start: boolean | undefined): string {
+  const quiet = quietStreams.get(frame.id)
+  const goesOn = !start && !streams.has(frame.id) && quiet?.updatedAt === frame.updatedAt
+  return goesOn ? quiet.finished : lastFinished(frame)
+}
+
+interface GuardedWrite {
+  /** what the frame holds now, and the last finished drawing: in the middle of a stream, the one from before it */
+  before: { html: string; finished: string }
+  actor: Actor
+  /** where the answer to the agent says a value was held */
+  frame?: Frame
+  stage?: AgentWrite['stage']
+  /** an older version is put back */
+  isOlder?: boolean
+  /** the sliders that ⌘Z puts back with what was asked about them */
+  givenBack?: readonly string[]
+}
+
+/** The run that an agent works for is told which sliders this write added to the finished frame. Before the
+ *  room has the frame: whoever waits for one knows whose it is as they see it. */
+function tellSliders(frame: Frame, finished: string, actor: Actor) {
+  if (actor.kind !== 'agent' || !actor.runId || finished === frame.html) return
+  const put = slidersAdded(finished, frame.html)
+  if (put) slidersPut(actor.runId, { frameId: frame.id, ...put })
+}
+
+/** The one door between what is written in a frame and what is kept. An agent never changes a value that a
+ *  person set (server/sliderGuard.ts). The command line is the hand of the person whose key it has. What a
+ *  person saves keeps its values, and the questions are those of the frame. */
+function guarded(html: string, { before, actor, frame, stage, isOlder, givenBack }: GuardedWrite): string {
+  const hand = actor.kind === 'agent' && actor.name === COMMAND_LINE ? externalRuns.accountOf(actor) : undefined
+  if (hand && !isOlder) return signedByHand(html, before.finished, hand)
+  if (actor.kind !== 'agent' || hand) return withQuestionsOf(html, before.html, givenBack)
+  const { finished, html: now } = before
+  const write: AgentWrite = { finished, now, agent: actor.name, at: Date.now(), stage, isOlder }
+  const { html: kept, held } = guardSliders(html, write)
+  if (frame) noteHeld(frame.canvasId, frame, held)
+  return kept
+}
+
+/** The name that `diazo push` signs with (cli/src/frames.ts). */
+const COMMAND_LINE = 'Diazo CLI'
+
+/** Frames whose last write was an agent's first finished drawing in them. */
+const newDrawings = new Set<string>()
+
+function noteDrawing(frame: Frame, finished: string, actor: Actor) {
+  if (actor.kind === 'agent' && !finished.trim() && frame.html.trim()) newDrawings.add(frame.id)
+  else newDrawings.delete(frame.id)
+}
+
+/** Whether the last write to this frame was the first drawing in it; reading clears it. */
+export function takeNewDrawing(frameId: string): boolean {
+  return newDrawings.delete(frameId)
+}
 
 interface RevealState {
   actor: Actor
@@ -3488,10 +3581,17 @@ export function expireIdleStreams(now = Date.now()) {
     if (now - s.lastActivity <= STREAM_IDLE_MS) continue
     const before = store.getFrame(frameId)
     const prepared = before ? prepareWrite(before.canvasId, frameId, before.html, before.html, s.actor.name) : undefined
-    if (before && prepared && prepared.html !== before.html) {
+    const html =
+      before && prepared
+        ? guarded(prepared.html, { before: { html: before.html, finished: s.finished }, actor: s.actor, stage: 'cut' })
+        : ''
+    /* its pieces were signed as they came: when nothing is left to write, what it added is told all the same */
+    if (before && html === before.html) tellSliders(before, s.finished, s.actor)
+    if (before && prepared && html !== before.html) {
       const prior = priorState(before)
-      const frame = store.updateFrame(frameId, { html: prepared.html }, s.actor.name)!
+      const frame = store.updateFrame(frameId, { html }, s.actor.name)!
       noteHtmlChange(prior, s.actor, { tweak: true })
+      tellSliders(frame, s.finished, s.actor)
       /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
       broadcast(frame.canvasId, {
         type: 'frame:updated',
@@ -3500,8 +3600,12 @@ export function expireIdleStreams(now = Date.now()) {
       })
     }
     finishStream(frameId, false)
+    if (before) quietStreams.set(frameId, { finished: s.finished, updatedAt: before.updatedAt, since: now })
     if (before && prepared?.changed.length) propagateComponents(before.canvasId, prepared.changed, s.actor, frameId)
   }
+  for (const [frameId, { updatedAt, since }] of quietStreams)
+    if (now - since > QUIET_FOR_GOOD_MS || store.getFrame(frameId)?.updatedAt !== updatedAt)
+      quietStreams.delete(frameId)
 }
 
 /** A deleted frame held a component's main: the component points at another
@@ -3675,7 +3779,11 @@ export function appendFrameHtml(
   const prepared = opts.done
     ? prepareWrite(before.canvasId, frameId, joined, before.html, actor.name)
     : { html: joined, changed: [] as ComponentDef[] }
-  const html = prepared.html
+  const finished = finishedBeforePiece(before, opts.start)
+  quietStreams.delete(frameId)
+  /* piece by piece, so whatever cuts the drawing off finds its sliders signed */
+  const stage = opts.done ? 'whole' : 'piece'
+  const html = guarded(prepared.html, { before: { html: before.html, finished }, actor, frame: before, stage })
   const prior = priorState(before)
   const frame = store.updateFrame(frameId, { html }, actor.name)!
   /* the opening chunk replaces the design; every later one extends this burst */
@@ -3683,7 +3791,7 @@ export function appendFrameHtml(
 
   if (starting) {
     finishReveal(frameId) /* a live stream overrides any one-shot playback in flight */
-    streams.set(frameId, { actor, escaped, lastActivity: Date.now() })
+    streams.set(frameId, { actor, escaped, lastActivity: Date.now(), finished })
     broadcast(frame.canvasId, { type: 'frame:streaming', frameId, active: true, actor })
     logActivity(frame.canvasId, actor, `is designing “${frame.name}” live…`, frameId)
     autoTask(frame.canvasId, actor, `Designing “${frame.name}”`, frameId)
@@ -3692,6 +3800,7 @@ export function appendFrameHtml(
   s.lastActivity = Date.now()
   s.escaped = escaped
 
+  if (opts.done) tellSliders(frame, finished, actor)
   /* the chunk renders the moment it arrives — viewers see the agent's real progress */
   broadcast(frame.canvasId, {
     type: 'frame:updated',
@@ -3699,6 +3808,7 @@ export function appendFrameHtml(
     actor,
   })
   if (opts.done) {
+    noteDrawing(frame, finished, actor)
     finishStream(frameId, true)
     if (prepared.changed.length) propagateComponents(frame.canvasId, prepared.changed, actor, frameId)
     emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
@@ -3859,19 +3969,21 @@ export function createFrame(
   by: Actor,
   /** `reveal: false` shows an agent's frame at once: a placed image is not a
    *  design to watch being written, and is no task on the board. `id` is the
-   *  one a frame brought back had (bringBackFrame). */
-  { reveal = true, id }: { reveal?: boolean; id?: string } = {},
+   *  one a frame brought back had (bringBackFrame). `copyOf` is the HTML
+   *  this one is a copy of: who left or set its sliders stays as it was there. */
+  { reveal = true, id, copyOf = '' }: { reveal?: boolean; id?: string; copyOf?: string } = {},
 ): Frame | undefined {
   const actor = underClaim(canvasId, by)
   if (input.html !== undefined) {
     /* no id yet: a main marker arriving in a new frame is a copy of that main */
     const prepared = prepareWrite(canvasId, '', repairEscapedHtml(input.html), '', actor.name)
-    input = { ...input, html: prepared.html }
+    input = { ...input, html: guarded(prepared.html, { before: { html: '', finished: copyOf }, actor }) }
   }
   const frame = store.createFrame(canvasId, input, actor.name, id)
   if (!frame) return undefined
   const createIssues = takeComponentIssues('')
   if (createIssues.length) componentIssues.set(frame.id, createIssues)
+  noteDrawing(frame, copyOf, actor)
   bursts.set(frame.id, { actor, lastAt: frame.createdAt })
   runFrames.noteCreated(actor.runId, frame)
   if (reveal && actor.kind === 'agent' && frame.html.length > 0) {
@@ -3898,15 +4010,24 @@ export function updateFrame(
     Pick<Frame, 'name' | 'pageId' | 'x' | 'y' | 'width' | 'height' | 'html' | 'hidden' | 'locked' | 'z' | 'rotation'>
   >,
   by: Actor,
-  opts: { replace?: boolean } = {},
+  opts: { replace?: boolean; givenBack?: readonly string[] } = {},
 ): Frame | undefined {
   const before = store.getFrame(frameId)
   if (!before) return undefined
   const actor = underClaim(before.canvasId, by)
   let changedComponents: ComponentDef[] = []
+  const finished = lastFinished(before)
   if (patch.html !== undefined) {
     const prepared = prepareWrite(before.canvasId, frameId, repairEscapedHtml(patch.html), before.html, actor.name)
-    patch = { ...patch, html: prepared.html }
+    const now = { html: before.html, finished }
+    const html = guarded(prepared.html, { before: now, actor, frame: before, givenBack: opts.givenBack })
+    if (Object.keys(patch).length === 1 && !streams.has(frameId)) {
+      /* all that was new was held back */
+      const isHeld = html === before.html && prepared.html !== before.html && actor.kind === 'agent'
+      if (isHeld || differByQuestionsAlone(html, before.html)) return askQuietly(before, html, actor)
+    }
+    if (actor.kind !== 'agent') noteAnswers(before, html, actor)
+    patch = { ...patch, html }
     changedComponents = prepared.changed
   }
   const prevName = before.name
@@ -3919,6 +4040,11 @@ export function updateFrame(
   if (!frame) return undefined
 
   const htmlChanged = patch.html !== undefined && patch.html !== prevHtml
+  if (patch.html !== undefined) {
+    noteDrawing(frame, finished, actor)
+    tellSliders(frame, finished, actor)
+    quietStreams.delete(frameId)
+  }
   const { prefix, shared } = htmlChanged ? sharedSpan(prevHtml, frame.html) : { prefix: 0, shared: 0 }
   /* mostly-unchanged replace (small tweak): the client morphs the live DOM
      in place, so a reveal would only add churn — and the design history
@@ -3971,6 +4097,54 @@ export function updateFrame(
   if (htmlChanged || reshaped) emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
   touch(frame.canvasId, actor, frame.id)
   return frame
+}
+
+/** Only a question came or went: nobody changed the drawing. No version, no line in the activity, no webhook, an
+ *  approved frame stays approved, and "changed by" stays who it was. The room gets the frame. */
+function askQuietly(before: Frame, html: string, actor: Actor): Frame {
+  touch(before.canvasId, actor, before.id)
+  if (html === before.html) return before
+  const frame = store.updateFrame(before.id, { html }, actor.name, { annotation: true, quiet: true })!
+  /* the end of a playback sends the whole frame */
+  if (!reveals.has(frame.id)) broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
+  return frame
+}
+
+/** A person's save that ends a question by another value, for whoever answers it a moment later. */
+function noteAnswers(before: Frame, html: string, { name }: Actor) {
+  const asked = readSliders(before.html).sliders.filter((slider) => slider.ask)
+  if (!asked.length) return
+  const now = readSliders(html).sliders
+  for (const { variable, ask } of asked) {
+    const slider = now.find((one) => one.variable === variable)
+    if (!slider || slider.ask) continue
+    const isMoved = !slider.setBy && isSameValue(slider, slider.text, ask!.text)
+    noteAnswer(before.id, variable, ask!.at, { how: isMoved ? 'moved' : 'changed', name, shown: shownValue(slider) })
+  }
+}
+
+export type AnsweredSlider = { frame: Frame } | { refusal: 'locked' | 'drawn' | 'over' }
+
+/** A person answers what an agent asks about a slider: the agent's value goes in and is the agent's, or the
+ *  person's stays. `asked` names the question: an answer to an older one changes nothing. */
+export function answerSlider(
+  frame: Frame,
+  { variable, asked, move }: { variable: string; asked: number; move: boolean },
+  actor: Actor,
+): AnsweredSlider {
+  const slider = readSliders(frame.html).sliders.find((one) => one.variable === variable)
+  const ask = slider?.ask
+  if (streams.has(frame.id)) return { refusal: 'drawn' }
+  if (!ask || ask.at !== asked) return { refusal: 'over' }
+  if (frame.locked) return { refusal: 'locked' }
+  const html = move
+    ? writeSlider(frame.html, variable, ask.text, { left: ask.text, by: ask.by, setBy: null, ask: null, refused: null })
+    : writeSlider(frame.html, variable, slider.text, { ask: null, refused: ask.text })
+  const answered = html === null ? undefined : updateFrame(frame.id, { html }, actor, { givenBack: [variable] })
+  if (!answered) return { refusal: 'over' }
+  const shown = shownValue(slider, move ? ask.text : slider.text)
+  noteAnswer(frame.id, variable, asked, { how: move ? 'moved' : 'kept', name: actor.name, shown })
+  return { frame: answered }
 }
 
 /** Several frames' places in the stack at once (the Layers panel renumbering
@@ -4094,7 +4268,7 @@ export function setFrameLint(frameId: string, lint: Frame['lint'], actor: Actor)
  *  bookkeeping path as setFrameLint. */
 export function setFrameChecks(frameId: string, checks: Frame['checks'], actor: Actor): Frame | undefined {
   const frame = store.setFrameChecks(frameId, checks)
-  if (frame && checks) broadcast(frame.canvasId, { type: 'frame:checks', frameId, checks, actor })
+  if (frame?.checks) broadcast(frame.canvasId, { type: 'frame:checks', frameId, checks: frame.checks, actor })
   return frame
 }
 
@@ -4127,6 +4301,8 @@ export function deleteFrame(
   const actor = underClaim(frame.canvasId, by)
   unsavedStamps.delete(frameId)
   bursts.delete(frameId)
+  quietStreams.delete(frameId)
+  newDrawings.delete(frameId)
   thumbs.purge(frameId)
   broadcast(frame.canvasId, { type: 'frame:deleted', frameId, actor })
   releaseMains(frame.canvasId, frameId, actor)
@@ -4489,6 +4665,8 @@ function restyleTokenFrames(canvasId: string, actor: Actor, rename?: TokenRename
 }
 
 function renameTokenRefs(html: string, from: string, to: string): string {
+  /* a slider of this name is what the frame reads, not the token */
+  if (readSliders(html).sliders.some(({ variable }) => variable === from)) return html
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return html.replace(new RegExp(`var\\(\\s*${escaped}(?=\\s*[,)])`, 'g'), `var(${to}`)
 }
