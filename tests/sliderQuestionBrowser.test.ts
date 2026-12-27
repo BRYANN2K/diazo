@@ -3,6 +3,7 @@ import type { HTTPRequest, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders, writeSlider } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH } from './gripRig.ts'
 import { RunBoard } from './runRig.ts'
@@ -54,6 +55,7 @@ describe.skipIf(!findBrowserPath())('the question of an agent, under a slider', 
       'doop:right-column': 'open',
     })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector(ROW)
     await page.waitForSelector(`[data-grip="${TIME}"]`)
     return page
@@ -256,6 +258,7 @@ describe.skipIf(!findBrowserPath())('the question of an agent, under a slider', 
       'doop:right-column': 'open',
     })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector(`[data-tune="shared"] ${ROW}`)
     /* the name of the frame says it, and the row of all three does not */
     await page.waitForSelector('[data-title-asks]')
