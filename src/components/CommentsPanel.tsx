@@ -1,5 +1,6 @@
 import { useContext, useMemo, useRef, useState } from 'react'
 import { useKept } from '../hooks/use-kept'
+import { useUnsentHere } from '../hooks/use-open-threads'
 import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
@@ -11,7 +12,7 @@ import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter, keepEscape } from '../lib/keys'
-import { pageThreads, threadState, useUnsentHere, type CommentThreadGroup, type ThreadState } from '../lib/comments'
+import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
 import { hasNoConnection, useNoConnection } from '../lib/connection'
 import {
   commentOf,

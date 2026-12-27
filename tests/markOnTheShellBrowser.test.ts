@@ -226,8 +226,16 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     expect(await page.$(ASKS)).toBeNull()
   })
 
-  it('keeps the window whose words are not saved, and never brings it back on the line that asks', async () => {
+  it('keeps the window whose words nobody has, and never brings it back on the line that asks', async () => {
     const { page } = await board()
+    /* a browser whose room is full: it keeps no comment, so the window has to */
+    await page.evaluate(() => {
+      const { setItem } = Storage.prototype
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('doop:comment:')) throw new DOMException('full', 'QuotaExceededError')
+        setItem.call(this, key, value)
+      }
+    })
     await pickTitle(page)
     const wrong = `${WINDOW} [role="alert"]`
     let failed = 0
@@ -374,9 +382,12 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     await pull('--space', { x: 40, y: -40 })
     await expect.poll(() => saved('--space')).toEqual({ text: '40', isSet: true })
 
+    /* the server has a value before the page knows, and until then a ⌘Z may be lost */
+    await page.waitForNetworkIdle()
     await undo(page)
     await expect.poll(() => saved('--space')).toEqual({ text: LEFT_BY_AGENT['--space'], isSet: false })
     expect(await saved('--water')).toEqual({ text: '60', isSet: true })
+    await page.waitForNetworkIdle()
     await undo(page)
     await expect.poll(() => saved('--water')).toEqual({ text: LEFT_BY_AGENT['--water'], isSet: false })
     expect((await comments()).map((c) => c.text).sort()).toEqual(['More room', 'Warmer'])
