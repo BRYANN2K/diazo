@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>The whole app, with the door of the sliders on its window</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      /* No screen has a slider yet, so a test pulls one through the door. These are the
+         modules the app itself runs on: `?canvas=` names the canvas it opens. */
+      import { giveSlidersBack, keepSliders, showSliders, useShownSliders } from '/src/lib/sliderEdits.ts'
+      import { snapshotFrame } from '/src/lib/frameBridge.ts'
+      import { useStore } from '/src/lib/store.ts'
+
+      history.replaceState(null, '', '/c/' + new URLSearchParams(location.search).get('canvas'))
+      window.sliderApp = { giveSlidersBack, keepSliders, showSliders, useShownSliders, snapshotFrame, useStore }
+      await import('/src/main.tsx')
+    </script>
+  </body>
+</html>

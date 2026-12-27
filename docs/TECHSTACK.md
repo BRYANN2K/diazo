@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 ## 1. Language and Runtime
 
@@ -370,9 +370,27 @@ Status: current, updated 2026-12-26
   document inside an SVG (`frameSvg`, `renderLayerSvg`). `withTokenBlock` leaves out a token that has the
   variable of a slider, and a renamed token leaves that frame alone. An element that is copied or moved
   (`src/lib/styleCarry.ts`) takes the value, never the slider, and not even the value where the destination has this
-  slider. No screen shows them yet. Tests: `sliders.test.ts`, and a part of `designTokens`, `designTokenWrites`,
-  `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameRaster`, `layerExport`,
-  `elementContextMenu`, `frameVersions`, `components`, `componentTools`, `findText`, `reuseNotes` and `elementPanelBrowser`.
+  slider. No screen shows them yet; how one is pulled is the next entry. Tests: `sliders.test.ts`, and a part of
+  `designTokens`, `designTokenWrites`, `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameRaster`,
+  `layerExport`, `elementContextMenu`, `frameVersions`, `components`, `componentTools`, `findText`, `reuseNotes` and
+  `elementPanelBrowser`.
+- Pulling a slider (`src/lib/sliderEdits.ts`, the only door): `showSliders` shows values, `keepSliders` saves them for
+  an account, `giveSlidersBack` lets go. Each takes a list, one gesture for one frame or for several. Call `showSliders`
+  on the press too: it notes the value ⌘Z goes back to, and ends the step of another slider.
+  - A value that shows is in an adopted sheet of the frame's runtime (`frameTuneRuntime.ts`), sent as `doop:tune` and
+    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that shows
+    one is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
+  - `sliderSaves.ts` saves, one queue for each frame: wait while an agent draws (`streams`), then for the texts and
+    styles of this page that are on their way (`useFrameSaves`), then a save on the condition of `expectedUpdatedAt`.
+    A 409 brings the newer frame: the value is written in that one, and saved again three times at most. `drawnFrames`
+    in the store says that a drawing passed by here, so the HTML of the page may be a mended part of it: the frame is
+    read from the server first.
+  - Two versions of a frame that differ by their sliders alone (`differBySlidersAlone`) are not rendered again:
+    `FrameView` and `PrototypePlayer` send `doop:sliders`, which changes the `<style>` elements and tells the scripts. A frame where
+    a text is edited gets them as well, and `withKeptSliders` puts them in that text's save.
+  - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
+  - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
+    door on `window`).
 - Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
   `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
   or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished
