@@ -38,7 +38,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
   info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
-  into the tab Agent of the right column. Agents' runs are cards above the bar (two, then
+  into the tab Agent of the right column, whose field has the same microphone. A "…" beside the tabs of the left
+  column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of
+  the canvas. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
   folds it: Settings, of what is picked or of the page when nothing is, and Agent, with a yellow or a cyan square when a run
   waits or works. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
@@ -153,7 +155,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   few asks tied to the canvas to start from and the recent conversations to go back to. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
   scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks and their
-  activity are views of the same tab, in the bar's "…" menu. The comments, Memory and the usage open from there too, in
+  activity are views of the same tab, in the bar's "…" menu, and the activity, Memory and the usage in the "…" of the
+  left column too. The comments, Memory and the usage open in
   the place of the two tabs of the right column, and give it back when you pick something or press their cross. On a
   phone all of them are views of one sheet.
   See [runs.md, The thread](runs.md#the-thread).

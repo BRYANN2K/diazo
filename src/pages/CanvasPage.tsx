@@ -33,9 +33,11 @@ import { ensureTab, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
 import { Inspector } from '../components/Inspector'
+import { AskDictation, useAskDictation } from '../components/ask/AskDictation'
 import { AskPanel } from '../components/ask/AskPanel'
 import { ConnectModal } from '../components/ConnectModal'
 import { LimitWall, isResidentLimit } from '../components/TeamAllowance'
+import { ColumnMenu } from '../components/editor/ColumnMenu'
 import { LeftColumn } from '../components/editor/LeftColumn'
 import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
@@ -179,7 +181,9 @@ interface CanvasPageProps {
 export function CanvasPage(props: CanvasPageProps) {
   return (
     <ControlScale scale="editor">
-      <CanvasEditor {...props} />
+      <AskDictation canvasId={props.canvasId} guest={!!props.guest}>
+        <CanvasEditor {...props} />
+      </AskDictation>
     </ControlScale>
   )
 }
@@ -211,9 +215,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   /* the conversation with the agent: in the column at the right, or in a phone's
      sheet (lib/askOpen.ts). A guest has none: it is not sent to them */
   const askShown = useAskInView() && !guest
-  /* Talk: the draft as it was when dictation began, so the transcript
-     replaces only what was heard */
-  const dictationBase = useRef('')
   /* ?connect=1 (the "connect your agent" email) lands on the Connect AI
      modal; the flag comes off the URL once the page is up so a reload or a
      copied link does not reopen it */
@@ -279,6 +280,11 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const [showShare, setShowShare] = useState(false)
   /* the frame the player was launched on, while presenting */
   const [presenting, setPresenting] = useState<string | null>(null)
+  /* the player covers the field */
+  const { stop: stopDictation } = useAskDictation()
+  useEffect(() => {
+    if (presenting && !isMobile) stopDictation()
+  }, [presenting, isMobile, stopDictation])
   /* ⌘. acts only over the canvas view, outside PresentMode */
   const hideUiActive = canHideUi({ view: 'canvas', presenting: !!presenting })
   const activePageId = useStore((s) => s.activePageId)
@@ -601,25 +607,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     openRun(canvasId, runId)
   }
 
-  /* Talk heard something: each update rewrites what this session added to the
-     draft. On a phone the first words open Ask; on a computer the press did, and
-     words that come after it was put away bring nothing back */
-  function dictate(text: string, start: boolean) {
-    const state = useStore.getState()
-    if (start) {
-      dictationBase.current = (state.composerDrafts[canvasId] ?? '').trim()
-      if (isMobile) openAgent()
-    }
-    const base = dictationBase.current
-    state.setComposerDraft(canvasId, base ? `${base} ${text}` : text)
-  }
-
   function copyText(text: string, done: string) {
     navigator.clipboard
       .writeText(text)
       .then(() => showToast(done))
       .catch(() => showToast(translate('canvas.copyFailed')))
   }
+  const copyCanvasId = () => copyText(canvasId, translate('canvas.idCopied'))
+  const copyCanvasLink = () => copyText(`${location.origin}/c/${canvasId}`, translate('canvas.linkCopied'))
 
   /* lend the action registry what only this page holds, fresh every render */
   useEffect(() => {
@@ -671,6 +666,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       },
       toggleHideUi,
       toggleAgents: toggleAsk,
+      motionOpen,
+      toggleMotion: () => setMotionOpen((open) => !open),
     }
     setActionHost(host)
   })
@@ -891,6 +888,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           place={shell.column}
           docked={docked}
           hidden={uiHidden}
+          menu={
+            <ColumnMenu
+              canvasId={canvasId}
+              guest={guest}
+              onConnect={openConnect}
+              onCopyLink={copyCanvasLink}
+              onCopyId={copyCanvasId}
+            />
+          }
           onAddFrame={addFrame}
           onResize={(width) => {
             /* a press on the edge that moves nothing chooses nothing: the column
@@ -1061,23 +1067,17 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             <EditorBar
               canvasId={canvasId}
               guest={guest}
-              composerOpen={askShown}
               /* the button opens and closes: the sheet on a phone, the line on a computer */
-              {...(isMobile
-                ? { askPressed: askShown }
-                : { onTalk: openAgent, ...(readOnly ? {} : { askPressed: lineOpen }) })}
+              {...(isMobile ? { askPressed: askShown } : readOnly ? {} : { askPressed: lineOpen })}
               onAsk={() => {
                 if (isMobile && askShown) return toggleAsk()
                 if (!canEditOpenCanvas(useStore.getState())) openView('comments')
                 else if (isMobile) openAgent()
                 else toggleBeside()
               }}
-              onDictate={dictate}
               menu={{
                 onConnectAi: readOnly ? undefined : openConnect,
                 onPresent: isMobile && playFrom ? () => setPresenting(playFrom) : undefined,
-                motionOpen,
-                onToggleMotion: guest || readOnly || isMobile ? undefined : () => setMotionOpen((open) => !open),
                 onPageSettings:
                   readOnly || isMobile
                     ? undefined
@@ -1086,7 +1086,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                         openSettings()
                       },
                 onOpenView: openView,
-                onCopy: copyText,
+                onCopyId: copyCanvasId,
+                onCopyLink: copyCanvasLink,
               }}
             />
           </div>

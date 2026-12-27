@@ -11,6 +11,7 @@ export const canvas = {
   toolComment: 'Comment',
   toolMark: 'Mark',
   toolZoom: 'Zoom',
+  zoomToolRow: 'Zoom tool',
 
   /* top bar */
   untitled: 'Untitled',

@@ -22,6 +22,23 @@ export function useAskInView(): boolean {
   return useStore((s) => inView(s, phone))
 }
 
+/** The view of the conversation there is to see. In the column the comments, Memory and
+ *  Usage are lists of their own: one that a phone's sheet left open is the conversation
+ *  here. In that sheet, people who cannot edit read three of them. */
+export function askViewShown(s: ReturnType<typeof useStore.getState>, inSheet: boolean): AskView {
+  const edits = canEditOpenCanvas(s)
+  if (inSheet) return edits || READ.includes(s.askView) ? s.askView : 'comments'
+  return s.askView === 'runs' || (s.askView === 'activity' && edits) ? s.askView : 'ask'
+}
+const READ: readonly AskView[] = ['ask', 'runs', 'comments']
+
+/** Whether the field of the conversation is in view: not while the runs, one of them or
+ *  the activity are in its place. What must not outlive it asks here. */
+export function useAskFieldInView(): boolean {
+  const phone = useIsMobile()
+  return useStore((s) => inView(s, phone) && !s.uiHidden && askViewShown(s, phone) === 'ask')
+}
+
 /** What the keyboard is on, when it is in the column. */
 function focusedInColumn(): HTMLElement | null {
   const focused = document.activeElement
@@ -63,9 +80,22 @@ export function openAsk(): void {
  *  Usage are lists, and the others are views of the conversation. */
 export function openAskView(canvasId: string, view: AskView): void {
   if (isRightList(view) && !phoneLayout()) return openList(view)
+  const from = document.activeElement?.closest('[role="menu"]') ? pressedByKey() : null
   if (view === 'runs') showRuns(canvasId)
   else useStore.getState().setAskView(view)
   openAsk()
+  if (!from || phoneLayout()) return
+  opener = from
+  focusRight('[data-right-panel]')
+}
+
+/** The keyboard goes to what a key opened in the column, once it is drawn. */
+function focusRight(selector: string): void {
+  requestAnimationFrame(() =>
+    [...document.querySelectorAll<HTMLElement>(selector)]
+      .find((panel) => panel.checkVisibility())
+      ?.focus({ preventScroll: true }),
+  )
 }
 
 /* ---- the lists ---- */
@@ -92,7 +122,7 @@ function openList(list: RightList): void {
     s.setReaderShows('comments')
     s.setReaderColumnOpen(true)
   }
-  if (from) requestAnimationFrame(() => document.querySelector<HTMLElement>(LIST)?.focus({ preventScroll: true }))
+  if (from) focusRight(LIST)
 }
 
 /** The cross of a list, and of the column of somebody who cannot edit. An editor has

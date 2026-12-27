@@ -190,6 +190,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   used last in this browser opens next time, and so does the part of Assets (`src/lib/leftTabs.ts`). The strips
   stay in place and the lists scroll under them. Layers stays mounted while Assets is open, so its open rows, its
   scroll and its search are kept; a part of Assets starts again.
+- **The "…" at the end of the row of the tabs** (`ColumnMenu`, "About this canvas") has what is about the whole canvas, in
+  three groups: Memory, Usage, Everything that happened; Connect an agent, the linked folder; Copy the canvas link, Copy
+  the canvas ID, with the ID whole at the end of its row. Somebody who cannot edit has Conversation, then the two copies,
+  and a guest the two copies. Folded, the column has none, and neither has the sheet of a phone.
+- The row of the folder has its name, cut with "…" and whole under the pointer, and a screen reader hears "Linked folder"
+  before it. It opens Memory, at the top. The menu keeps what was known as it opened, so no row moves in an open menu: a
+  folder linked or unlinked meanwhile shows the next time. No folder, no row. A folder of another computer has its row,
+  and Memory says the rest. A server that does not answer leaves what was known.
+- A row that opens something at the right gives it the keyboard. Esc gives it back to "…", and lets go of nothing.
 - Layers is the pages, then the layers, each under a heading of 28px with its own actions. The pages take 40% of
   the tab at most and the layers the rest, and each list scrolls by itself, so neither hides the other. "Move
   selection…" is in the heading of the pages: nothing moves when something is picked.
@@ -255,7 +264,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
   else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
-  (`src/lib/keys.ts`), so that Esc closes it alone.
+  (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
+- **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
+  computer whose browser can listen; anywhere else it is not there. It is the same session as Talk (`AskDictation`), so
+  the two light and stop together. It writes after what is there. What one types meanwhile, before the words or after
+  them, stays there once; words that one corrects are left as they are, and the next ones go at the end.
+- It listens while the field is in view, and no longer: `useAskFieldInView()` (`src/lib/askOpen.ts`) is the one place that
+  says so. Send ends it, and a word that comes late goes nowhere. It says "Listening" in the empty field, with fill 2 and
+  a glyph that pulses, or holds still for who asked for less motion. A screen reader hears "Listening" and "Dictation is off".
 - Behind the other tab, each keeps its scroll and what was half typed. Settings also stops following the canvas
   (`<Activity>`), so that it costs nothing while an agent draws, and catches up when it is back. A figure typed and not
   confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model
@@ -612,6 +628,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   said in Settings, never in brackets after the name. Its lists hold still while a search runs, and
   fade where they go on (`MenuScroll`). A popover that must not cover its own field takes a
   `PopoverAnchor` over that field.
+  **The bare keys pressed in an open menu are the menu's** (`keepMenuKeys`, in the two pieces that draw a menu): the
+  arrows, Home, End and the letters never reach the canvas.
+  A row that is off and has a `reason` (`ActionRow`) can be reached with the pointer and with the arrows. It is in soft
+  ink with `aria-disabled`, its tip says why, and choosing it does nothing. A command that is not for this person, or for
+  this window, has no row at all (`there`, in `src/lib/actions/registry.ts`).
   A right-click menu is 220px wide, or up to 280px, by the same rule: `menu-grow` in `src/styles.css`. In both,
   a label that needs more goes on a second line, and its key stays whole at the right, level with its middle. Off a
   Mac, ⌘ is written Ctrl+, so `tests/menuWidthsBrowser.test.ts` reads the dropdowns that carry keys as on both.

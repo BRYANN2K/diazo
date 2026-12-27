@@ -61,6 +61,8 @@ function stubHost(): ActionHost {
     present: vi.fn(),
     toggleHideUi: vi.fn(),
     toggleAgents: vi.fn(),
+    motionOpen: false,
+    toggleMotion: vi.fn(),
   }
 }
 

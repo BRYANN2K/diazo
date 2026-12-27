@@ -11,6 +11,7 @@ export const canvas: Catalog['canvas'] = {
   toolComment: 'Comentário',
   toolMark: 'Marcar',
   toolZoom: 'Zoom',
+  zoomToolRow: 'Ferramenta de zoom',
 
   untitled: 'Sem título',
   allCanvases: 'Todos os canvases',

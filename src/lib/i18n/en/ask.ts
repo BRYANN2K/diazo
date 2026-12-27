@@ -90,6 +90,7 @@ export const ask = {
   sendHint: 'Send (Enter)',
   sendFailed: 'Could not send. Try again.',
   attach: 'Attach images',
+  dictate: 'Dictate',
   drop: 'Drop images to attach them',
   imageTooBig: '“{name}” is over 5 MB',
   imagesTooMany: { one: 'Up to {count} image at a time', other: 'Up to {count} images at a time' },
