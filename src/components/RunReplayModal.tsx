@@ -101,6 +101,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
         )}
       </ModalActions>
       <ConfirmDialog
+        onEscapeKeyDown={keepEscape}
         open={conflicts !== null}
         onOpenChange={(open) => !open && setConflicts(null)}
         title={t('replay.rollbackConflictTitle')}
