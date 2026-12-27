@@ -84,11 +84,10 @@ export class EditorPerson {
   }
 
   /** The canvas in a page of its own, ready for the keyboard: the bar is there
-   *  before the canvas, whose name is an ellipsis until it is in. */
+   *  before the canvas, whose name is an ellipsis until it is in. In English,
+   *  as the browser keeps the language of the last `visit`. */
   async open(canvasId: string, viewport = { width: 1400, height: 900 }): Promise<Page> {
-    const page = await this.page()
-    await page.setViewport(viewport)
-    await page.goto(`${this.origin}/c/${canvasId}`)
+    const page = await this.visit(`/c/${canvasId}`, viewport, 'en')
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(() => {
       const name = document.querySelector('[data-top-island="left"]')?.textContent
