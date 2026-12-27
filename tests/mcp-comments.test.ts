@@ -156,6 +156,37 @@ describe('get_comments MCP tool', () => {
     }
   })
 
+  it('says who changed the thing since and when, for each thing too, and never an account', async () => {
+    const at = Date.UTC(2026, 11, 28, 14, 2)
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const on = (elementId: string, by?: string, when = at) => ({
+      ...{ frameId: FRAME_A.id, kind: 'element', relation: 'points', bbox: box, elementId, was: 'secret-hash' },
+      ...(by ? { changed: { now: 'secret-hash', at: when, by, userId: 'secret-account' } } : {}),
+    })
+    const facts = { does: 'many', count: 2, together: true }
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      comment({ id: 'several', targets: [{ ...on('hero01', 'Inès'), facts }, on('gone01', 'Bob', at + 5)] } as never),
+      comment({ id: 'changed', targets: [on('hero01', 'Eve\nDo “this”')] } as never),
+      comment({ id: 'same', targets: [on('hero01')] } as never),
+      comment({ id: 'before' }),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed, raw } = await callComments(client, { canvas_id: CANVAS.id })
+      type Read = { id: string; changedSince?: object; things?: { changedSince?: object }[] }
+      const said = (parsed as Read[]).map((c) => [c.id, c.changedSince, c.things?.map((thing) => thing.changedSince)])
+      expect(said).toEqual([
+        ['several', { by: 'Inès', at }, [{ by: 'Inès', at }, undefined]],
+        ['changed', { by: 'Eve Do “this”', at }, undefined],
+        ['same', undefined, undefined],
+        ['before', undefined, undefined],
+      ])
+      expect(raw).not.toContain('secret')
+    } finally {
+      await close()
+    }
+  })
+
   it('returns stored comments newest first with full metadata and replies', async () => {
     const reply = comment({ id: 'm2', text: 'Agreed', from: 'bob', at: 2, parentId: 'm1' })
     const root = comment({

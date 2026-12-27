@@ -1288,6 +1288,16 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   in memory (500 at most), so it is lost when the server starts again. A page deeper than 1,000 levels or with
   more than 200,000 elements is saved as it is written. Tests: `keptThings.test.ts`,
   `goneThings.test.ts`, `commentsPanel.test.tsx`, `elementCommentPositionBrowser.test.ts`, `pointAgainBrowser.test.ts`.
+- Who changed the thing of a comment since (`server/changedThings.ts`): each of its `targets` keeps `was`, a short hash of
+  its HTML when somebody commented on it, and `changed` (the hash since, who, when) while it is not that. The hash is made
+  from the parsed page, without `data-doop-*`, spaces, quotes, the order of attributes or HTML comments. `noteHtmlChange` only
+  gives the page before and who wrote; two seconds after the last write, and never while a page is drawn in pieces, the page is
+  read once. Who made a thing what it is now is found by reading the pages between the turns of the writers. No name is guessed:
+  without one, nothing is said. A server that stops notes what it waits for (`settleThings`); one that was killed reads the
+  frames written in the last ten minutes as it starts (`catchUpThings`). A comment from before has no `was`, and gets it at the
+  first write. `shared/changedThings.ts` says which change is told, for the browser (`src/lib/changedThing.ts`) and for the
+  agents (`server/changedWords.ts`); the account in `changed` is never given to an agent. Tests: `changedThings.test.ts`,
+  `comments.test.ts`, `commentsPanel.test.tsx`, `mcp-comments.test.ts`.
 - Whether a comment is on the canvas now (`isOnCanvas` in `shared/comments.ts`, `commentsOnCanvas` for a list): one
   about a frame, clicked or drawn (`commentFrameId`), goes with its frame, and an answer goes with its root. Nothing is
   deleted. The server asks it in `actions.getComments` (the first message of a room, `get_comments`), `reviewMarks`

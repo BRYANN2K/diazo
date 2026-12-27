@@ -1380,4 +1380,122 @@ describe('a comment that comes late', () => {
       })
     })
   })
+
+  /* Each rule by itself, with a clock of its own: tests/changedThings.test.ts. */
+  describe('who changed the thing since', () => {
+    const PAGE = '<!doctype html><html><head></head><body><h1>Tea</h1><button>Buy</button></body></html>'
+    let key: string
+    let made = 0
+
+    async function tool(name: string, args: object): Promise<string> {
+      const res = await fetch(`${server.base}/mcp`, {
+        method: 'POST',
+        headers: {
+          ...{ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          ...{ jsonrpc: '2.0', id: 1, method: 'tools/call' },
+          params: { name, arguments: { agent_name: 'Codex', ...args } },
+        }),
+      })
+      const said = await res.text()
+      expect([res.status, said.includes('"isError":true')], said.slice(0, 400)).toEqual([200, false])
+      return said
+    }
+    /** A frame of Ada's with her comment on its button. */
+    async function commented(html = PAGE, selector = 'body > button') {
+      const frame = await json(ada.post(`/api/canvases/${canvasId}/frames`, { name: 'Since', html }))
+      const on = String(frame.body.id)
+      const id = `since-${String(++made).padStart(3, '0')}`
+      const place = { id, selector, x: 5, y: 5, text: 'Bigger' }
+      expect((await json(ada.post(`/api/frames/${on}/comments`, place))).status).toBe(200)
+      const html_ = async () => String((await json(ada.get(`/api/frames/${on}`))).body.html)
+      const put = async (html: string, by: Client) =>
+        expect((await json(by.patch(`/api/frames/${on}`, { html }))).status).toBe(200)
+      return {
+        ...{ id, frameId: on, html: html_, put },
+        swap: async (from: string, to: string, by: Client) => put((await html_()).replace(from, to), by),
+      }
+    }
+    const changeOf = async (id: string) => (await kept(id))?.targets?.[0]?.changed
+    const whoOf = async (ids: string[]) => {
+      const all = await comments()
+      return ids.map((id) => all.find((c) => c.id === id)?.targets?.[0]?.changed?.by)
+    }
+    const rested = () => new Promise((resolve) => setTimeout(resolve, 2_600))
+
+    beforeAll(async () => {
+      key = String((await json(ada.post('/api/agent-keys', { name: 'Codex' }))).body.secret)
+    })
+
+    it('is told of each way to write it, of nobody when it is what it was, and is there after a restart', async () => {
+      const button = '<button>Buy</button>'
+      const main = await json(ada.post(`/api/canvases/${canvasId}/components`, { name: 'Since', html: button }))
+      const byPerson = await commented()
+      const byAgent = await commented()
+      const inTurn = await commented()
+      const byComponent = await commented(PAGE.replace(button, '<doop-use component="Since"></doop-use>'))
+      const putBack = await commented()
+      const elsewhere = await commented()
+      const inPieces = await commented()
+      const all = [byPerson, byAgent, inTurn, byComponent, putBack, elsewhere, inPieces].map(({ id }) => id)
+
+      await byPerson.swap('>Buy<', '>Buy now<', bob)
+      /* an agent writes the whole page again, with the ids that it read */
+      const again = async (one: typeof byAgent) => (await one.html()).replace('>Buy<', '>Buy now<')
+      await tool('set_frame_html', { frame_id: byAgent.frameId, html: await again(byAgent) })
+      await inTurn.swap('>Buy<', '>Buy it<', bob)
+      await inTurn.swap('>Buy it<', '>Buy now<', ada)
+      await inTurn.swap('Tea', 'Coffee', bob)
+      const component = String((main.body.component as { id: string }).id)
+      const next = { html: '<button class="big">Buy</button>' }
+      expect((await bob.patch(`/api/canvases/${canvasId}/components/${component}`, next)).status).toBe(200)
+      const before = await putBack.html()
+      await putBack.swap('>Buy<', '>Buy now<', bob)
+      await elsewhere.swap('Tea', 'Coffee', bob)
+      const [head, foot] = (await again(inPieces)).split('<button') as [string, string]
+      await tool('append_frame_html', { frame_id: inPieces.frameId, html_chunk: head, start: true })
+      await rested()
+      const [, , , , back, , drawn] = await whoOf(all)
+      expect([back, drawn]).toEqual(['Bob', undefined])
+      await tool('append_frame_html', { frame_id: inPieces.frameId, html_chunk: `<button${foot}`, done: true })
+      await putBack.put(before, ada)
+      await rested()
+
+      const said = ['Bob', 'Codex', 'Ada', 'Bob', undefined, undefined, 'Codex']
+      expect(await whoOf(all)).toEqual(said)
+      const { userId } = (await changeOf(inTurn.id))!
+      expect(userId).toBe((await kept(inTurn.id))!.fromUserId)
+      const read = await tool('get_comments', { canvas_id: canvasId })
+      expect(read).toContain('changedSince')
+      expect(read).not.toContain((await changeOf(byPerson.id))!.userId)
+      await restart()
+      expect(await whoOf(all)).toEqual(said)
+      /* and it goes on from there */
+      await elsewhere.swap('>Buy<', '>Buy now<', bob)
+      await byPerson.swap('>Buy now<', '>Buy<', bob)
+      await rested()
+      expect(await whoOf([elsewhere.id, byPerson.id])).toEqual(['Bob', undefined])
+    }, 60_000)
+
+    it('is noted by a server that stops, or is killed, in those two seconds', async () => {
+      const [stopped, killed] = [await commented(), await commented()]
+      await stopped.swap('>Buy<', '>Buy now<', bob)
+      server.stop({ keepData: true })
+      await server.stopped
+      server = await boot(env, server.dataDir)
+      expect(await whoOf([stopped.id])).toEqual(['Bob'])
+      await killed.swap('>Buy<', '>Buy now<', bob)
+      await until(
+        async () =>
+          (await database.pg.query("select 1 from frames where id = $1 and html like '%Buy now%'", [killed.frameId]))
+            .length,
+        'the page to be written',
+      )
+      await restart()
+      await until(async () => (await whoOf([killed.id]))[0], 'the change to be noted')
+      expect(await whoOf([killed.id])).toEqual(['Bob'])
+    }, 60_000)
+  })
 })

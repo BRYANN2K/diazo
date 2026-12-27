@@ -134,6 +134,21 @@ export interface MarkTarget {
   alone?: StrokeFacts
   /** where this one was clicked, in the px of its frame */
   click?: ThingClick
+  /** a short hash of its HTML when somebody commented on it (server/changedThings.ts) */
+  was?: string
+  /** set while its HTML is not what it was then */
+  changed?: ThingChange
+}
+
+/** The last change of a thing. */
+export interface ThingChange {
+  /** the hash of its HTML since */
+  now: string
+  at: number
+  /** who made it; missing when nobody knows, and then nothing is said */
+  by?: string
+  /** their account, for a person */
+  userId?: string
 }
 
 /** A click on a thing: its point, where the thing was then, and the start of its HTML. */

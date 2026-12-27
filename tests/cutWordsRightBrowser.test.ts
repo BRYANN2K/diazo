@@ -260,6 +260,25 @@ async function openGone(visit: Visit, words: Words): Promise<Page> {
   return page
 }
 
+/** The list, with a comment on a thing that an agent with a long name changed since. */
+async function openChanged(visit: Visit, words: Words): Promise<Page> {
+  const board = await RunBoard.open(words.person.client, ASKING)
+  const at = { x: 0, y: 0, width: 600, height: 400 }
+  const html = '<h1 data-doop-id="title1">Boats</h1>'
+  const made = await board.client.post(`/api/canvases/${board.canvasId}/frames`, { ...at, name: FRAME, html })
+  const { id } = (await made.json()) as { id: string }
+  const on = { elementId: 'title1', selector: 'h1', snippet: html, x: 5, y: 5, text: REMARK }
+  await board.client.post(`/api/frames/${id}/comments`, on)
+  await agentCalls(words.person, 'set_frame_html', {
+    frame_id: id,
+    html: html.replace('Boats', FRAME),
+    agent_name: AGENT,
+  })
+  const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
+  await page.waitForSelector('[data-changed-thing] button')
+  return page
+}
+
 async function openInColumn(page: Page, view: string): Promise<Page> {
   const first = ['memory', 'usage', 'activity']
   if (view === 'runs') await toRuns(page)
@@ -446,6 +465,7 @@ const SCREENS: Record<string, Screen> = {
   },
   /* the name of the thing gives way, and the sentence after it never */
   'a comment whose thing left the page': { views: [WIDE, ...NARROW.slice(-1)], open: openGone },
+  'a comment whose thing somebody changed': { views: [WIDE, ...NARROW.slice(-1)], open: openChanged },
   'the line that says to point at the thing again': {
     views: NARROW.slice(-1),
     async open(visit, words) {

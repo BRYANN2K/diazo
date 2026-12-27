@@ -398,6 +398,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     Promise.all([agentRunner.drain(), drainJobs(env.DOOP_RUNNER_GRACE_MS)])
       .catch((err) => console.error('runner drain on shutdown failed', err))
       .then(() => Promise.all([flushRuns(), flushRunFrames()]))
+      .then(() => actions.settleThings())
       .then(() => persist.flush((id) => store.getFrame(id)))
       .catch((err) => console.error('flush on shutdown failed', err))
       .finally(() => process.exit(0))
@@ -1356,11 +1357,13 @@ app.post('/api/mcp-consent/:code', async (req, res, next) => {
  *  tab's own writes from everyone else's (the remote-edit flash). */
 function userActor(req: express.Request) {
   const clientId = req.body?.actor?.clientId
-  return actions.resolveActor({
+  const actor = actions.resolveActor({
     name: req.user!.name,
     kind: 'user',
     clientId: typeof clientId === 'string' ? clientId.slice(0, 64) : undefined,
   })
+  /* on a symbol key: nobody is sent it */
+  return externalRuns.actingFor(actor, req.user!.id)
 }
 
 function requireCanvas(req: express.Request, res: express.Response, canvasId: string, need: CanvasRole) {
@@ -5674,6 +5677,7 @@ server.listen(PORT, () => {
     },
     Math.min(60_000, Math.max(1_000, env.CANVAS_IDLE_MS / 2)),
   ).unref()
+  actions.catchUpThings().catch((err) => console.error('[comments] who changed what, at the start, failed:', err))
   /* comments anchored before element ids: stamped now, while serving, so a
      slow or failing row can never keep the server from coming up */
   if (data.legacyCommentSelectors.size > 0) {
