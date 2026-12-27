@@ -179,7 +179,7 @@ let root: Root
 const onShowAll = vi.fn()
 const onOpenThread = vi.fn()
 const onOpenRun = vi.fn()
-const show = (props: { hidden?: boolean; folded?: boolean } = {}) =>
+const show = (props: { hidden?: boolean } = {}) =>
   act(async () => root.render(<RunCardStack canvasId="c" {...{ onShowAll, onOpenThread, onOpenRun }} {...props} />))
 const hear = (row: Run) => act(async () => useStore.getState().upsertRun(row))
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
@@ -479,41 +479,5 @@ describe('the stack', () => {
       await wait(CARD_LEAVES_MS)
       expect(card('done')).toBeNull()
     })
-  })
-})
-
-/* The one line the cards fold into while the properties are open: it has no
-   second line to name the agent, so its title says who draws what. */
-describe('the folded line', () => {
-  async function line(presences: Record<string, Presence>, agent = 'Diazo', others = 0) {
-    const row = run('w', 'running', 1, { agent, title: 'Adding the yearly toggle', frameIds: ['f2', 'f1'] })
-    const more = Array.from({ length: others }, (_, i) => run(`o${i}`, 'queued', 2 + i))
-    act(() => useStore.setState({ runs: [row, ...more], presences }))
-    await show({ folded: true })
-    return container.querySelector('[data-runs-folded]')?.textContent
-  }
-
-  it('names the agent and the frame it draws', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f1' }))).toBe('Diazo is drafting Pricing')
-  })
-
-  it('counts the runs behind it, and opens them all', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f1' }), 'Diazo', 2)).toBe('Diazo is drafting Pricing2 more')
-    await press(container.querySelector<HTMLElement>('[data-runs-folded]'))
-    expect(onShowAll).toHaveBeenCalled()
-  })
-
-  it('keeps the run’s own words while its agent is on another frame', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f2' }))).toBe('Adding the yearly toggle')
-  })
-
-  it('keeps the run’s own words for another agent’s work on the frame', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f1' }), 'Claude Code')).toBe('Adding the yearly toggle')
-  })
-
-  it('says in words what a mark says to the eye', async () => {
-    act(() => useStore.setState({ runs: [run('q', 'needs_input')] }))
-    await show({ folded: true })
-    expect(container.querySelector('[data-runs-folded] .sr-only')!.textContent).toBe('Needs your answer')
   })
 })

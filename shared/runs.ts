@@ -32,6 +32,7 @@ export const RUN_EVENT_TYPES = [
   'step_start',
   'step_end',
   'frame_touched',
+  'sliders',
   'steps',
   'plan',
   'question',
@@ -151,6 +152,17 @@ export interface RunFrameTouchedPayload {
   created?: boolean
 }
 
+/** The sliders the run put in a frame, told at the write, before anybody sees the frame. */
+export interface RunSlidersPayload {
+  frameId: string
+  /** the variables that its last finished version did not have */
+  added: string[]
+  /** those that nobody can pull, by their names (`readSliders` skips them) */
+  skipped: string[]
+  /** they are skipped because the frame has as many as it can */
+  isFull?: true
+}
+
 /** The steps the agent said it goes through, and the one it is on: once when
  *  it says them, then each time it moves to another. */
 export interface RunStepsPayload {
@@ -223,6 +235,7 @@ export type RunEventBody =
   | { type: 'step_start'; payload: RunStepStartPayload }
   | { type: 'step_end'; payload: RunStepEndPayload }
   | { type: 'frame_touched'; payload: RunFrameTouchedPayload }
+  | { type: 'sliders'; payload: RunSlidersPayload }
   | { type: 'steps'; payload: RunStepsPayload }
   | { type: 'plan'; payload: RunPlanPayload }
   | { type: 'question'; payload: RunQuestionPayload }

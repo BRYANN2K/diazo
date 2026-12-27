@@ -1373,7 +1373,7 @@ export const runEvents = pgTable(
     runId: text('run_id').notNull(),
     seq: integer('seq').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
-    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
+    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'sliders' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
   },

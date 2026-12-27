@@ -13,6 +13,8 @@
  * write and again on every frame that names a token whose value changes.
  */
 
+import { readSliders } from './sliders.ts'
+
 export const TOKEN_BLOCK_ATTR = 'data-doop-tokens'
 
 export const TOKEN_TYPES = [
@@ -271,15 +273,17 @@ function allThemes(tokens: readonly DesignToken[], order: readonly string[]): st
 
 /** The HTML with the values of the tokens it names in its own
  *  `<style data-doop-tokens>` block, replaced when they differ and removed
- *  when it names none. Returns the input itself when nothing changes, so
- *  callers can compare by identity. */
+ *  when it names none. A token never writes over a slider of the frame: the block
+ *  leaves its variable out, so neither a theme nor the order of the two decides.
+ *  Returns the input itself when nothing changes, so callers can compare by identity. */
 export function withTokenBlock(
   html: string,
   tokens: readonly DesignToken[],
   themeOrder: readonly string[] = [],
 ): string {
   const existing = BLOCK_RE.exec(html)
-  const used = tokensUsedBy(html, tokens)
+  const sliders = new Set(readSliders(html).sliders.map(({ variable }) => variable))
+  const used = tokensUsedBy(html, tokens).filter(({ name }) => !sliders.has(name))
   if (!used.length) return existing ? html.replace(BLOCK_RE, '') : html
   const tag = `<style ${TOKEN_BLOCK_ATTR}>${tokensCss(used, themeOrder)}</style>`
   if (existing) {

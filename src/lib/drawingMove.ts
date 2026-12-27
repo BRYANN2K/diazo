@@ -7,7 +7,7 @@ import { recordCreate, recordDrawingTransfer, recordUpdates } from './history'
 import { currentPageCanvas } from './pages'
 import { useStore } from './store'
 import { elementPath, uniqueIdsIn } from './layers'
-import { carriedCss, newScope, renameInCss, SCOPE_ATTR, withCarriedCss } from './styleCarry'
+import { carriedCss, newScope, renameInCss, SCOPE_ATTR, withCarriedCss, withoutSliders } from './styleCarry'
 
 export interface DrawingRect extends Point {
   width: number
@@ -208,6 +208,7 @@ export function moveDrawing(
     let css = carriedCss(source.html, elementPath(original), scope)
     original.remove()
     const sourceHtml = serialize(sourceDoc)
+    withoutSliders(el)
     el.setAttribute(SCOPE_ATTR, scope)
     placeDrawing(el, rect, target, hit?.geometry)
     const destinationDoc = target ? parse(target.html) : parse(drawingDocument({ tool: 'frame', ...rect }))

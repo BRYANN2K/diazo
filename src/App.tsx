@@ -28,7 +28,8 @@ import { Integrations } from './pages/Integrations'
 import { Workspace } from './pages/Workspace'
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
-import { setComposerDraftOwner } from './lib/composerDrafts'
+import { setWordsOwner } from './lib/parkedWords'
+import { forgetSliderAsks } from './lib/sliderAsks'
 import { setName } from './lib/identity'
 import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWhileImpersonating } from './lib/posthog'
 import { useMe } from './lib/me'
@@ -64,7 +65,7 @@ export function App() {
      render, not in an effect: the composer reads its parked draft from a
      mount effect, which runs before this component's own. A session that
      failed to load is not a sign-out, so it leaves the owner alone. */
-  const draftOwnerChanged = !isPending && !sessionError && setComposerDraftOwner(session?.user.id ?? null)
+  const draftOwnerChanged = !isPending && !sessionError && setWordsOwner(session?.user.id ?? null)
   /* a signed-out guest on a share link asked for the sign-in form */
   const [guestAuth, setGuestAuth] = useState<'signin' | 'signup' | null>(null)
   const signInRequired = useStore((s) => s.signInRequired)
@@ -133,7 +134,9 @@ export function App() {
 
   /* another account's in-memory drafts must not show either */
   useEffect(() => {
-    if (draftOwnerChanged) useStore.setState({ composerDrafts: {} })
+    if (!draftOwnerChanged) return
+    useStore.setState({ composerDrafts: {} })
+    forgetSliderAsks()
   }, [draftOwnerChanged])
 
   /* the desktop tab strip is per-account state: restore this user's tabs,

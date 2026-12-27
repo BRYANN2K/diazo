@@ -71,7 +71,9 @@ function PersonTurn({ lines, meId }: { lines: readonly ChatMessage[]; meId: stri
         <span className="sr-only">{t('ask.you')}</span>
       ) : (
         <span className="flex max-w-full items-baseline gap-2 px-0.5">
-          <span className="min-w-0 truncate text-meta text-ink-2">{first.from}</span>
+          <span title={first.from} className="min-w-0 truncate text-meta text-ink-2">
+            {first.from}
+          </span>
           <Age at={first.at} />
         </span>
       )}
@@ -178,10 +180,10 @@ function Turn({
     <div data-ask-turn="agent" className="flex gap-3">
       <AgentTile name={name} working={working} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 in-data-right-column:flex-wrap in-data-right-column:gap-y-1">
           <span
             title={at === undefined ? undefined : new Date(at).toLocaleString()}
-            className="max-w-[50%] flex-none truncate text-body font-medium text-ink"
+            className="max-w-[50%] flex-none truncate in-data-right-column:max-w-full text-body font-medium text-ink"
           >
             {name}
           </span>
