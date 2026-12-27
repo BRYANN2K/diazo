@@ -248,7 +248,12 @@ export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice
     reviews: sentReviews(canvas.id),
     withAnotherAgent: choice.withAnother.map((c) => {
       const asked = keptFor(c)
-      return { ...placeOf(c), claimedBy: c.claimedBy, ...(asked ? { asked } : {}) }
+      return {
+        ...placeOf(c),
+        claimedBy: c.claimedBy,
+        ...(asked ? { asked } : {}),
+        ...(choice.withNamesake.has(c.id) ? { forAnotherAccount: true } : {}),
+      }
     }),
     notInThisAnswer: choice.others.map(placeOf),
     ...(review ? { how: isAskId(review.id) ? HOW_AN_ASK_WORKS : HOW_A_REVIEW_WORKS } : {}),

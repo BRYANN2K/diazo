@@ -605,6 +605,9 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
   gone says "This comment is not here any more." A guest, who has no list, reads the notice without "Show it".
 - A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
+- **Who is on it has Stop at its right** (`AskRunLine.tsx`), in a thread and in the Comments list, for who can edit. Stop ends the
+  whole ask, and its tip says how many comments that is. Then a square in soft ink, "Claude Code stopped" in 500, and under it at
+  12px "By Noé, after 2 min. Nothing changed." with "Ask again", outlined, 28px. It goes once somebody is asked again, or solves it.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for
@@ -995,6 +998,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
   action. In a small window the title gives way, then the name of the agent, then the time, never the state or the action. Its time
   runs while an agent works, and any other age is told to the minute.
+- `RunTitle` (`src/components/runs/`) - the title of a run on one line, in a row and on a card. In the title of an ask the
+  names give way, and our words stay whole.
+- `RunComments` (`src/components/runs/`) - the comments of an ask, under the title of its run: a tick, a cyan `RowMark` or a white one,
+  then its words on one line, whole under the pointer. The one its agent is on is in ink, the others in soft ink. Past eight
+  lines they scroll.
 - `StatusShape` (`status-shape.tsx`) - where a frame stands, a 12px shape (`kind` ring, disc, half, tick or square,
   `color` a CSS colour). It says nothing to a screen reader: its caller gives the name of the status.
 - `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge (10px in all),

@@ -4,6 +4,7 @@ import { openAsk, type Run, type RunEvent, type RunFrame } from '../../../shared
 import { isFirstClick } from '../../lib/agentUi'
 import { threadOfRun } from '../../lib/runThread'
 import { api } from '../../lib/api'
+import { isAsked, leftToAsk } from '../../lib/askedRun'
 import { openAskThread } from '../../lib/askField'
 import { goToFrames } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
@@ -11,8 +12,10 @@ import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
 import { useFrameNames } from '../../lib/runFacts'
 import { framesLeft, isRetryable, isStoppable } from '../../lib/runWords'
+import { useStore } from '../../lib/store'
 import { useWorkspaceName } from '../../lib/workspaceName'
 import { useRunReview } from '@/hooks/use-run-review'
+import { AskAgain } from '../AskRunLine'
 import { isPending, ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { YesButton } from '../ask/YesButton'
@@ -59,7 +62,8 @@ export function RunActions({
   const stops = canEdit && isStoppable(run) && ask?.type !== 'plan'
   const retries = canEdit && isRetryable(run)
   const routes = canEdit && run.state === 'queued' && run.kind === 'task' && taskId
-  const acts = !!planThread || stops || retries || !!routes || reverts
+  const asksAgain = useStore((s) => canEdit && isAsked(run) && leftToAsk(run, s.comments).length > 0)
+  const acts = !!planThread || stops || retries || asksAgain || !!routes || reverts
 
   const act = async (work: Promise<unknown>) => {
     setBusy(true)
@@ -130,9 +134,10 @@ export function RunActions({
                 }}
               >
                 {run.state !== 'queued' && <StopIcon size={14} />}
-                {t(run.state === 'queued' ? 'runs.cancel' : 'runs.stop')}
+                {t(run.state === 'queued' && !run.asked ? 'runs.cancel' : 'runs.stop')}
               </Button>
             )}
+            {canEdit && isAsked(run) && <AskAgain run={run} />}
             {retries && (
               <Button
                 data-run-retry=""

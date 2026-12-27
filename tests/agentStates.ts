@@ -1,7 +1,7 @@
 import type { AgentRunners } from '../shared/agentRunner'
 import type { UsageReport } from '../shared/agentRuns'
 import type { DuelView } from '../shared/duel'
-import type { Run, RunEvent, RunEventBody, RunFrame, RunState } from '../shared/runs'
+import type { AskedState, Run, RunEvent, RunEventBody, RunFrame, RunState } from '../shared/runs'
 import type { ActivityItem, Canvas, ChatMessage, ChatPlan, ElementComment, Frame } from '../shared/types'
 import type { useStore } from '../src/lib/store'
 import { aFrame, aPlan, aRun, asked, eventsOf, moved, said, told } from './askRows'
@@ -33,6 +33,8 @@ export const IMAGE = 'northern-region-hero-photograph.png'
 const ELEMENT = 'Pay yearly and save two months of the twelve'
 const RULE = 'Buttons and calls to action'
 const REFERENCE = 'The hero that everybody liked in the spring round'
+/** No space to break it at. */
+export const LONG_WORD = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter'
 export const TYPED = [
   FRAME,
   OTHER_FRAME,
@@ -47,11 +49,11 @@ export const TYPED = [
   ELEMENT,
   RULE,
   REFERENCE,
+  /* what a person wrote in a comment, on one line in a run */
+  `Closer to ${LONG_WORD}`,
 ]
 
 /* ---- what the agent wrote: it is never cut ---- */
-/** No space to break it at. */
-export const LONG_WORD = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter'
 const PATH = 'src/components/marketing/northern-region/LandingHeroWithTwoCallsToAction.tsx'
 export const TABLE = [
   '| Plan | Price a month | What it holds |',
@@ -230,6 +232,19 @@ export const ANSWERS = {
 }
 
 const card = (id: string, extra: Partial<Run> = {}) => ({ kind: 'task', taskId: `card_${id}`, ...extra }) as const
+/** An outside agent does comments that a person asked it for: `<letter>1`, `<letter>2`… */
+function anAsk(letter: string, stand: AskedState[]): Partial<Run> {
+  const comments = stand.map((is, at) => ({ id: `${letter}${at + 1}`, label: `Closer to ${LONG_WORD}`, is }))
+  const isOver = !stand.includes('next')
+  return {
+    kind: 'review',
+    agent: OUTSIDER,
+    title: `${stand.length} comments`,
+    asked: { id: `ask_${letter}`, comments, ...(isOver ? { stopped: { by: PERSON, changed: false } } : {}) },
+    progress: { index: 2, total: stand.length, label: comments[1]!.label },
+  }
+}
+
 /** The cards of a launched plan, and every state of the list. */
 export const CARDS = {
   queued: aStory('run_4f1c9a72e0b85d36', 'queued', card('queued', { route: { to: 'outside' } })),
@@ -252,6 +267,8 @@ export const CARDS = {
   failed: aStory('c_failed', 'failed', card('failed', { error: FAILURE }), TOOLS),
   stopped: aStory('c_stopped', 'stopped', card('stopped')),
   outside: aStory('c_outside', 'running', { kind: 'external', agent: OUTSIDER }, TOOLS),
+  comments: aStory('c_comments', 'running', anAsk('w', ['done', 'on', 'next'])),
+  commentsStopped: aStory('c_stopped_ask', 'stopped', anAsk('s', ['done', 'on'])),
 }
 export const cardRuns = Object.values(CARDS).map(({ run }) => run)
 
@@ -354,6 +371,15 @@ export const COMMENTS: ElementComment[] = [
   aComment('m1', { text: `The button is too close to ${LONG_WORD}` }),
   aComment('m2', { resolvedBy: PERSON, resolvedAt: NOW, text: `The title is too close to ${LONG_WORD}` }),
   aComment('m3', { parentId: 'm2', text: 'Done in the last round', from: 'Diazo' }),
+]
+
+/** Of the two asks of `CARDS`: one an agent is on, and one it was stopped on. */
+export const ASKED_COMMENTS: ElementComment[] = [
+  aComment('w2', {
+    text: `Closer to ${LONG_WORD}`,
+    ...{ reviewId: 'ask_w', forAgent: true, targetAgent: OUTSIDER, claimedBy: OUTSIDER, claimedAt: NOW },
+  }),
+  aComment('s2', { text: `Closer to ${LONG_WORD}` }),
 ]
 
 export const MEMORY = {

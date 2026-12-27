@@ -9,6 +9,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The comments you ask an agent to do are one run, from the moment you ask. The card above the bar says "Claude Code on your
+  comments", then the comment it is on and how far it is: "A softer title, 2 of 3". In Runs you see each comment: done, being
+  done, next.
+- Stop an agent on your comments from the run, the list or the thread. What is solved stays solved, and nobody is asked for
+  the others any more. The thread says who stopped it, after how long, and "Nothing changed." when it wrote nothing. "Ask
+  again" is right there.
+- When you tell your own agent in its own window to do comments, that is a run too, and it is yours.
+- Your own agent does one thing at a time on a canvas, a card or an ask. After ten minutes without a sign of it, its comments
+  wait for it again. They stay with it when the server restarts; before, a restart stopped them all.
 - Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
   of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and

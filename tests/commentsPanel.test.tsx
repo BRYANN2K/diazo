@@ -716,6 +716,8 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(rest).toEqual([])
     expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
     expect(asked).not.toHaveBeenCalled()
+    /* the menu that closes gives the keyboard back a moment later, which would close a new one */
+    await vi.waitFor(() => expect(document.activeElement).toBe(button()))
     copied.mockRejectedValue(new Error('refused'))
     /* a menu that closes gives the keyboard back a moment later: that would close the next one */
     await expect.poll(() => document.activeElement).toBe(button())
