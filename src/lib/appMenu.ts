@@ -26,7 +26,7 @@ import {
   type MenuId,
 } from './actions/registry'
 import { onLocaleChange, t } from './i18n'
-import { isTypingTarget } from './keys'
+import { isTypingTarget, leavesUndoToCanvas } from './keys'
 import { useStore } from './store'
 
 /** One row of a native menu; `null` in a menu's items is a separator. */
@@ -146,7 +146,9 @@ export function runNativeItem(id: string, key: boolean) {
   const action = ACTIONS.find((a) => a.id === id)
   if (!action) return
   const focused = document.activeElement
-  if (key && !takesKey(action, isTypingTarget(focused) || focused instanceof HTMLIFrameElement)) return
+  const typing = isTypingTarget(focused) || focused instanceof HTMLIFrameElement
+  const undoes = (id === 'undo' || id === 'redo') && leavesUndoToCanvas(focused)
+  if (key && !takesKey(action, typing && !undoes)) return
   runAction(action)
 }
 

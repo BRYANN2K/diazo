@@ -3,6 +3,8 @@ import type { Catalog } from '..'
 export const editor: Catalog['editor'] = {
   layersToggle: 'Camadas',
   columnToggle: 'Camadas, recursos',
+  rightColumnFold: 'Recolher a coluna direita',
+  rightColumnOpen: 'Abrir a coluna direita',
   pageSettings: 'Configurações da página',
 
   barLabel: 'Ferramentas do canvas',

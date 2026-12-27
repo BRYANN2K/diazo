@@ -175,7 +175,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
   return (
     /* the bottom left corner, above the Motion timeline when it is open. In a
        window where it would reach the bar, it sits above the bar instead */
-    <div className="glass pointer-events-auto absolute bottom-[calc(var(--chrome-bottom,0px)+12px)] left-3 z-40 flex w-[340px] flex-col gap-3 rounded-panel px-5 pt-4 pb-5 max-[1240px]:bottom-[calc(var(--chrome-bottom,0px)+72px)]">
+    <div className="glass pointer-events-auto absolute bottom-[calc(var(--chrome-bottom,0px)+12px)] left-3 z-40 flex w-[340px] flex-col gap-3 rounded-panel px-5 pt-4 pb-5 max-[1280px]:bottom-[calc(var(--chrome-bottom,0px)+72px)]">
       <header className="flex items-center justify-between">
         <span className="text-heading font-medium">{t('canvas.gettingStarted')}</span>
         <IconButton size="sm" className="-mr-1" aria-label={t('canvas.dismiss')} onClick={dismiss}>

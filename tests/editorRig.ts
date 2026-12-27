@@ -98,13 +98,20 @@ export class EditorPerson {
   }
 
   /** Any address of the app, in the language this browser would have picked. */
-  async visit(path: string, viewport: Viewport, locale: Locale): Promise<Page> {
+  async visit(
+    path: string,
+    viewport: Viewport,
+    locale: Locale,
+    /** what this browser keeps beside the language */
+    kept: Record<string, string> = {},
+  ): Promise<Page> {
     const page = await this.page()
     await page.setViewport(viewport)
     await page.evaluateOnNewDocument(
-      (key, picked) => localStorage.setItem(key, picked),
-      LOCALE_STORAGE_KEY,
-      locale as string,
+      (kept) => {
+        for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
+      },
+      { ...kept, [LOCALE_STORAGE_KEY]: locale as string },
     )
     await page.goto(`${this.origin}${path}`)
     return page
