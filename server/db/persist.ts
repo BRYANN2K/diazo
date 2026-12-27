@@ -995,7 +995,7 @@ const MAX_FRAME_VERSIONS = 50
    One queue per frame; deleteCanvas waits for every frame of the canvas. */
 const versionWrites = new Map<string, { canvasId: string; queued: Promise<unknown> }>()
 
-function queueVersionWrite(frameId: string, canvasId: string, work: () => Promise<unknown>) {
+function queueVersionWrite(frameId: string, canvasId: string, work: () => Promise<unknown>): Promise<unknown> {
   const previous = versionWrites.get(frameId)?.queued ?? Promise.resolve()
   const queued = previous.then(work, work)
   versionWrites.set(frameId, { canvasId, queued })
@@ -1003,12 +1003,114 @@ function queueVersionWrite(frameId: string, canvasId: string, work: () => Promis
     queued.finally(() => versionWrites.get(frameId)?.queued === queued && versionWrites.delete(frameId)),
     work,
   )
+  return queued
 }
 
-/** `always` files it even when the newest version holds the same state: its id
- *  is written elsewhere (a run's "before", server/runFrames.ts). */
-export function saveFrameVersion(version: FrameVersion, { always = false }: { always?: boolean } = {}) {
-  queueVersionWrite(version.frameId, version.canvasId, () => appendFrameVersion(version, always))
+interface VersionWrite {
+  /** file it even when the newest version holds the same state: its id is written
+   *  elsewhere (a run's "before", server/runFrames.ts) */
+  always?: boolean
+  /** it is the page before a comment, by this row: the two are written together, or none */
+  before?: BeforeRow
+}
+
+/** Settles once the database has it, for a caller that must know. */
+export function saveFrameVersion(
+  version: FrameVersion,
+  { always = false, before }: VersionWrite = {},
+): Promise<unknown> {
+  return queueVersionWrite(version.frameId, version.canvasId, () => appendFrameVersion(version, always, before))
+}
+
+/* ---- the page before a comment (server/runFrames.ts): rows of run_frames
+   that go by the id of a comment ---- */
+
+export type BeforeRow = typeof t.runFrames.$inferInsert
+
+/** A frame has one "before" for a comment, and the first one stays, also when a process
+ *  that does not know of it writes another. Once the comment was put back, the next one
+ *  takes its place. */
+const writeBefore = (rows: BeforeRow[], on: Pick<typeof db, 'insert'> = db) =>
+  on
+    .insert(t.runFrames)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [t.runFrames.runId, t.runFrames.frameId],
+      set: {
+        name: sql`excluded.name`,
+        created: sql`excluded.created`,
+        beforeVersionId: sql`excluded.before_version_id`,
+        afterVersionId: null,
+        executions: sql`excluded.executions`,
+        decision: sql`excluded.decision`,
+        decidedBy: null,
+        decidedByName: null,
+        decidedAt: null,
+        removed: null,
+        touchedAt: sql`excluded.touched_at`,
+      },
+      /* the same write made again finds its own row, put back or not */
+      setWhere: sql`${t.runFrames.decision} = 'reverted' and ${t.runFrames.touchedAt} < excluded.touched_at`,
+    })
+
+/** Write the row of a "before" whose version is filed already, or that needs none. */
+export function saveBefore(row: BeforeRow): Promise<unknown> {
+  return queueVersionWrite(row.frameId, row.canvasId, () => writeBefore([row]))
+}
+
+/** A comment solved with nothing written takes the "before" of the one solved just before
+ *  it: all its frames, or none when one of them is not in `untouched`. */
+export async function shareBefore(from: string, to: string, untouched: ReadonlySet<string>, at: number): Promise<void> {
+  await pendingVersionWrites(() => true)
+  const rows = await db
+    .select()
+    .from(t.runFrames)
+    .where(inArray(t.runFrames.runId, [from, to]))
+  const isKept = (row: (typeof rows)[number]) => row.decision === 'kept'
+  const taken = rows.filter((row) => row.runId === from)
+  if (!taken.length || rows.some((row) => row.runId === to && isKept(row))) return
+  if (taken.every((row) => isKept(row) && untouched.has(row.frameId)))
+    await writeBefore(taken.map((row) => ({ ...row, runId: to, touchedAt: at })))
+}
+
+/** One frame that an agent wrote for a comment. */
+export interface PageBefore {
+  frameId: string
+  canvasId: string
+  name: string
+  /** the agent made the frame for this comment: before it, there was none */
+  created: boolean
+  /** the comment was put back since */
+  isPutBack: boolean
+  /** the version that holds the frame as it was. Neither this nor `created`: it is lost,
+   *  with the frame, or as one of more than fifty */
+  versionId?: string
+}
+
+/** The page as it was before an agent did this comment, frame by frame, the first one
+ *  written first. Empty when no agent wrote for it, and when a person solved it. */
+export async function pageBefore(commentId: string): Promise<PageBefore[]> {
+  await pendingVersionWrites(() => true)
+  await commentWrites.get(commentId)?.catch(() => {})
+  const bySameAgent = sql`lower(trim(${t.comments.resolvedBy})) = lower(trim(${t.comments.claimedBy}))`
+  const rows = await db
+    .select({ row: t.runFrames, versionId: t.frameVersions.id })
+    .from(t.runFrames)
+    .innerJoin(t.comments, eq(t.comments.id, t.runFrames.runId))
+    .leftJoin(
+      t.frameVersions,
+      and(eq(t.frameVersions.id, t.runFrames.beforeVersionId), eq(t.frameVersions.frameId, t.runFrames.frameId)),
+    )
+    .where(and(eq(t.runFrames.runId, commentId), sql`(${t.comments.resolvedAt} is null or ${bySameAgent})`))
+    .orderBy(t.runFrames.touchedAt, t.runFrames.frameId)
+  return rows.map(({ row, versionId }) => ({
+    frameId: row.frameId,
+    canvasId: row.canvasId,
+    name: row.name,
+    created: row.created,
+    isPutBack: row.decision === 'reverted',
+    ...(versionId ? { versionId } : {}),
+  }))
 }
 
 /** Settles once every queued version write the filter picks has landed. */
@@ -1017,7 +1119,7 @@ function pendingVersionWrites(pick: (frameId: string, canvasId: string) => boole
   return Promise.allSettled(queued)
 }
 
-async function appendFrameVersion(version: FrameVersion, always: boolean) {
+async function appendFrameVersion(version: FrameVersion, always: boolean, before?: BeforeRow) {
   /* a burst that ended where it began (an edit typed and reverted) would
      snapshot the same state twice — the newest row already holds it. Size
      counts: the same document at another frame size is a state of its own */
@@ -1042,21 +1144,28 @@ async function appendFrameVersion(version: FrameVersion, always: boolean) {
     (latest.runId ?? undefined) === version.runId
   )
     return
-  await db
-    .insert(t.frameVersions)
-    .values({
-      id: version.id,
-      frameId: version.frameId,
-      canvasId: version.canvasId,
-      html: version.html,
-      width: version.width,
-      height: version.height,
-      savedAt: version.savedAt,
-      savedBy: version.savedBy,
-      savedByKind: version.savedByKind ?? null,
-      runId: version.runId ?? null,
+  const insert = (on: Pick<typeof db, 'insert'>) =>
+    on
+      .insert(t.frameVersions)
+      .values({
+        id: version.id,
+        frameId: version.frameId,
+        canvasId: version.canvasId,
+        html: version.html,
+        width: version.width,
+        height: version.height,
+        savedAt: version.savedAt,
+        savedBy: version.savedBy,
+        savedByKind: version.savedByKind ?? null,
+        runId: version.runId ?? null,
+      })
+      .onConflictDoNothing()
+  if (before)
+    await db.transaction(async (tx) => {
+      await insert(tx)
+      await writeBefore([before], tx)
     })
-    .onConflictDoNothing()
+  else await insert(db)
   const excess = await db
     .select({ id: t.frameVersions.id })
     .from(t.frameVersions)
@@ -1232,7 +1341,11 @@ export function deleteCanvas(canvasId: string) {
       .where(inArray(t.runEvents.runId, db.select({ id: t.runs.id }).from(t.runs).where(eq(t.runs.canvasId, canvasId))))
       .then(() => db.delete(t.runs).where(eq(t.runs.canvasId, canvasId))),
   )
-  swallow(db.delete(t.runFrames).where(eq(t.runFrames.canvasId, canvasId)))
+  swallow(
+    pendingVersionWrites((_, c) => c === canvasId).then(() =>
+      db.delete(t.runFrames).where(eq(t.runFrames.canvasId, canvasId)),
+    ),
+  )
   swallow(db.delete(t.modelDuels).where(eq(t.modelDuels.canvasId, canvasId)))
   swallow(db.delete(t.canvasMembers).where(eq(t.canvasMembers.canvasId, canvasId)))
   /* dev tasks and their stored handoff packs go with the canvas */
@@ -1250,7 +1363,7 @@ export function deleteFrame(frameId: string, { keepHistory = false }: { keepHist
   const remove = () => inFrameTurn(frameId, () => deleteFrameRow(frameId))
   swallow(remove(), remove)
   if (keepHistory) return
-  queueVersionWrite(frameId, versionWrites.get(frameId)?.canvasId ?? '', () =>
+  void queueVersionWrite(frameId, versionWrites.get(frameId)?.canvasId ?? '', () =>
     db.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId)),
   )
 }
