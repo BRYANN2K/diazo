@@ -9,10 +9,10 @@ import {
   copyForAnotherAgent,
   frameOfMost,
   lastHereWords,
-  readOutsideAgents,
   useAsking,
   useOutsideAgents,
 } from '../lib/askAgent'
+import { readOutsideAgents } from '../lib/knownNames'
 import { useClock } from '../lib/clock'
 import type { ThreadState } from '../lib/comments'
 import { useNoConnection } from '../lib/connection'
