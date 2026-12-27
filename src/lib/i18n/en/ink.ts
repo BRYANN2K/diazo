@@ -43,5 +43,4 @@ export const ink = {
   intentKeep: 'Keep',
   intentIdea: 'Idea',
   imageRegion: 'image region',
-  noNote: 'No words',
 } as const

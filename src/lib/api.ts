@@ -1121,6 +1121,7 @@ export const api = {
       x: number
       y: number
       elementOrigin?: { x: number; y: number }
+      targets?: readonly MarkTarget[]
     } & NewWords,
     outlive = false,
   ) =>

@@ -15,16 +15,22 @@ import {
   type MarkTarget,
 } from '../shared/reviewInk.ts'
 import { normalizeRotation, type TurnedRect } from '../shared/frameRotation.ts'
+import type { MovePlace } from '../shared/commentFacts.ts'
+import { isElementId } from '../shared/elementId.ts'
+import { parseFacts, type StrokeFacts } from '../shared/strokeWords.ts'
 import { inkBox, inkNow } from '../shared/commentPlace.ts'
 import { MAX_ELEMENT_SELECTOR_CHARS, type DrawingInput } from './actions.ts'
 import { pickedIds } from './canvasPeople.ts'
 import { MAX_WORDS } from '../shared/comments.ts'
 
-/** What a drawing's frame must offer: where it is now, and its revision. */
+/** What a drawing's frame must offer: where it is now, its name and its revision. */
 export interface MarkFrame extends TurnedRect {
   id: string
+  name?: string
   updatedAt: number
 }
+
+type FrameOf = (id: string) => MarkFrame | undefined
 
 const MAX_TARGETS = 12
 const MAX_REFS = 8
@@ -95,7 +101,7 @@ function stroke(value: unknown): InkStroke | null {
     : { kind: 'pen', points: simplifyStroke(clean, 0.75), ...ground }
 }
 
-function target(value: unknown, frameOf: (id: string) => MarkFrame | undefined): MarkTarget | null {
+function target(value: unknown, frameOf: FrameOf): MarkTarget | null {
   if (!isRecord(value) || typeof value.frameId !== 'string' || !frameOf(value.frameId)) return null
   if (value.kind !== 'element' && value.kind !== 'image-region') return null
   if (value.relation !== 'encloses' && value.relation !== 'crosses' && value.relation !== 'points') return null
@@ -116,7 +122,56 @@ function target(value: unknown, frameOf: (id: string) => MarkFrame | undefined):
   }
 }
 
-function ref(value: unknown, frameOf: (id: string) => MarkFrame | undefined): MarkRef | null {
+/**
+ * What the ink or the click says, as the browser measured it: known fields, short, on
+ * one line. No sentence is taken from a browser, and neither is the name of a frame:
+ * they are the ones the frames have here. `reached` is the names of the frames that the
+ * strokes go to. Facts that lie are dropped, or lose what is not true in them; the
+ * comment is saved all the same.
+ */
+function factsOf(value: unknown, on: MarkFrame | undefined, reached: readonly string[]): StrokeFacts | undefined {
+  const facts = parseFacts(value)
+  if (!facts) return undefined
+  const { frame, ...deed } = facts
+  const own = frame !== undefined && on?.name ? { frame: on.name } : {}
+  if (deed.does !== 'open' && deed.does !== 'line') return { ...deed, ...own }
+  const to = deed.to !== undefined && reached.includes(deed.to) ? deed.to : reached[0]
+  if (to) return { ...deed, to, ...own }
+  /* the frame it goes to is gone, or was never there */
+  const { thing } = deed
+  return { does: 'line', ...(thing ? { thing } : {}), ...own }
+}
+
+/** Where a move goes, in the frame of what moves. */
+function placeOf(value: unknown): MovePlace | undefined {
+  if (!isRecord(value) || (value.side !== 'over' && value.side !== 'under')) return undefined
+  const bbox = box(value.bbox)
+  const selector = shortText(value.selector, MAX_ELEMENT_SELECTOR_CHARS)
+  const way = isElementId(value.elementId) ? { elementId: value.elementId } : selector ? { selector } : {}
+  return bbox ? { side: value.side, ...way, bbox } : undefined
+}
+
+/** The first target with its facts, from what the browser sent as the first. */
+function withFacts([first, ...rest]: MarkTarget[], sent: unknown, frameOf: FrameOf, reached: readonly string[]) {
+  if (!first || !isRecord(sent)) return first ? [first, ...rest] : []
+  const facts = factsOf(sent.facts, frameOf(first.frameId), reached)
+  const goes = facts?.does === 'move' ? placeOf(sent.goes) : undefined
+  return [{ ...first, ...(facts ? { facts } : {}), ...(goes ? { goes } : {}) }, ...rest]
+}
+
+/** What a click, or a pin that was dragged, is about, with its facts. A click says one
+ *  thing: which one it is on, or the whole page. Undefined without facts. */
+export function parseClicked(targets: unknown, frame: MarkFrame): MarkTarget | undefined {
+  const sent: unknown = Array.isArray(targets) ? targets[0] : undefined
+  const frameOf: FrameOf = (id) => (id === frame.id ? frame : undefined)
+  const first = target(sent, frameOf)
+  if (!first || first.kind !== 'element') return undefined
+  const [clicked] = withFacts([{ ...first, relation: 'points' }], sent, frameOf, [])
+  const does = clicked?.facts?.does
+  return does === 'point' || does === 'page' ? clicked : undefined
+}
+
+function ref(value: unknown, frameOf: FrameOf): MarkRef | null {
   if (!isRecord(value) || typeof value.frameId !== 'string' || !frameOf(value.frameId)) return null
   const region = box(value.region)
   if (!region) return null
@@ -185,11 +240,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100
  * are kept to known shapes on frames of this canvas. `gone` says that a frame is
  * deleted: what was drawn on it stays, on its page.
  */
-export function parseMarkInput(
-  body: unknown,
-  frameOf: (id: string) => MarkFrame | undefined,
-  gone: (id: string) => boolean = () => false,
-): Parsed {
+export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: string) => boolean = () => false): Parsed {
   if (!isRecord(body)) return { error: 'body required' }
   const arrival = parseArrival(body)
   if ('error' in arrival) return arrival
@@ -215,12 +266,13 @@ export function parseMarkInput(
     strokesIn && held
       ? inkOnFrame(clean, held, seenVersion(version, held))
       : inkOnCanvas(clean, held && seenFrame(body.frame, held))
-  const targets = (Array.isArray(body.targets) ? body.targets.slice(0, MAX_TARGETS) : [])
-    .map((t) => target(t, frameOf))
-    .filter((t): t is MarkTarget => t !== null)
   const refs = (Array.isArray(body.refs) ? body.refs.slice(0, MAX_REFS) : [])
     .map((r) => ref(r, frameOf))
     .filter((r): r is MarkRef => r !== null)
+  const reached = refs.flatMap((r) => frameOf(r.frameId)?.name || [])
+  const [sent, ...others]: unknown[] = Array.isArray(body.targets) ? body.targets.slice(0, MAX_TARGETS) : []
+  const known = (t: unknown): MarkTarget[] => [target(t, frameOf) ?? []].flat()
+  const targets = [...withFacts(known(sent), sent, frameOf, reached), ...others.flatMap(known)]
   const like = shortText(body.snippet, MAX_SNIPPET)
   /* a page that closes sends the drawing and its words at once */
   const text = arrival.unfinished && typeof body.note === 'string' ? body.note.trim() : ''

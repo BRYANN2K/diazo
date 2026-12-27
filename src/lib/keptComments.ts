@@ -2,7 +2,7 @@ import { nanoid } from 'nanoid'
 import { create } from 'zustand'
 import type { ElementComment } from '../../shared/types'
 import type { CommentPlace } from '../../shared/commentPlace'
-import { isMark, type MarkInk } from '../../shared/reviewInk'
+import { isMark, type MarkInk, type MarkTarget } from '../../shared/reviewInk'
 import type { Point } from './commentMove'
 import { ApiError, api } from './api'
 import {
@@ -42,6 +42,8 @@ export interface ClickPlace {
   x: number
   y: number
   elementOrigin?: Point
+  /** what it is about, with the facts, when the frame said it */
+  targets?: readonly MarkTarget[]
 }
 
 export interface Kept {
@@ -116,10 +118,10 @@ function portOf(kept: () => Kept): CommentPort {
         const body = JSON.stringify({ ...drawingBody({ ...kept().drawing!, id }), ...named(words), done: false })
         return land(api.addDrawing(canvasId, body, body.length < OUTLIVE_BYTES))
       }
-      const { pageId, frameId, selector, elementId, snippet = '', x, y, elementOrigin } = place!
+      const { pageId, frameId, selector, elementId, snippet = '', x, y, elementOrigin, targets } = place!
       const said = { id, done: false, text: words.text, ...(words.picked ? { mentions: words.picked } : {}) } as const
       if (!frameId) return land(api.addCanvasComment(canvasId, { pageId, x, y, ...said }, last))
-      const on = { ...(selector ? { selector } : {}), ...(elementId ? { elementId } : {}), snippet }
+      const on = { ...(selector ? { selector } : {}), ...(elementId ? { elementId } : {}), snippet, targets }
       return land(api.addComment(frameId, { ...on, x, y, ...(elementOrigin ? { elementOrigin } : {}), ...said }, last))
     },
     change: (id, words, done, last) => land(api.rewordComment(id, { ...(words ? named(words) : {}), done }, last)),

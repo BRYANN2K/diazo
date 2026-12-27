@@ -9,6 +9,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- What you draw or click says what it shows, in a few words: "Small line, goes away", "Card, moves to the top", "Start
+  free, opens Pricing". The window for two words says it over the field. The list, the thread and the pin say it when
+  nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
+- An agent reads the same in English, with what it means: "Small line, Landing Hero. Struck: take it away". A comment
+  made before this change goes by the name of its thing, as it did.
 - Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
   words, in pictures and with the code each one touches, and takes only those you named: yours, those of
   somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.
