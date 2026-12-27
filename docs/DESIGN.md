@@ -583,6 +583,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   Enter sends, Shift and Enter starts a line.
 - What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
   and did not send waits in its thread until the tab closes.
+- **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
+  of the list under its answers, plain (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
+  open, a notice says why.
+- **A link to a solved comment** goes to its place, opens no thread, and a notice says "This comment is solved" with "Show
+  it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
+  gone says "This comment is not here any more." A guest, who has no list, reads the notice without "Show it".
 - A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.

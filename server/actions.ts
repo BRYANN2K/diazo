@@ -62,7 +62,9 @@ import {
 import {
   FRAME_COMMENT_SELECTOR,
   FRAME_WAS_GONE_REASON,
+  SOLVED_TOGETHER_MS,
   asksInAnswer,
+  closedWith,
   commentsOnCanvas,
   drawingLock,
   isCanvasComment,
@@ -73,7 +75,9 @@ import {
   wasAsked,
   type CanvasNow,
   type CommentAnchorInput,
+  type CommentStanding,
   type DrawingLock,
+  type StaysSolved,
 } from '../shared/comments.ts'
 import {
   commentFrameId,
@@ -151,6 +155,7 @@ import { env } from './env.ts'
 import { emitCanvasEvent } from './events.ts'
 import {
   alreadyTold,
+  areClosed,
   changed,
   interrupted,
   lives,
@@ -1743,13 +1748,14 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
       ...(c.parentId ? [] : wordsThatAsked(c)),
       ...closing.filter((x) => x.parentId && wasAsked(x)),
     ])
+    const resolvedAt = momentToSolve(c, by)
     for (const item of closing) {
       item.resolvedBy = by
-      item.resolvedAt = Date.now()
+      item.resolvedAt = resolvedAt
       heldTasks.delete(item.id)
       persist.saveComment(item)
       broadcast(canvasId, { type: 'comment', comment: item })
-      if (asked.has(item) && item.text.trim()) {
+      if (asked.has(item) && item.text.trim() && !isRemembered(item)) {
         captureDecision(canvasId, {
           text: item.text,
           source: 'comment',
@@ -1773,6 +1779,84 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
     return c
   }
   return undefined
+}
+
+/** One time for a comment and the answers that close with it. It is later than the answers
+ *  that this person closed before by themselves, so that these are told apart (`closedWith`). */
+function momentToSolve(comment: ElementComment, by: string): number {
+  const before = commentThread(comment).flatMap((c) =>
+    c.parentId === comment.id && c.resolvedAt && c.resolvedBy === by ? [c.resolvedAt + SOLVED_TOGETHER_MS + 1] : [],
+  )
+  return Math.max(Date.now(), ...before)
+}
+
+/** Whether Memory has the words of this comment since it was solved before: opened again, and
+ *  asked for again, it does not write them twice. Another comment with the same words, of the
+ *  same person on the same frame, has a decision of its own. */
+function isRemembered(comment: ElementComment): boolean {
+  const { id, canvasId, text, from, frameId } = comment
+  const says = (one: { text: string; from: string; frameId?: string }) =>
+    one.text === text && one.from === from && one.frameId === frameId
+  const decisions = getDecisions(canvasId).filter((d) => d.source === 'comment' && d.at >= comment.at && says(d))
+  const others = allComments(canvasId).filter((c) => c.id !== id && (c.resolvedAt ?? 0) >= comment.at && says(c))
+  return decisions.length > others.length
+}
+
+/** The first comment of the thread that this one is in. */
+function rootOf(commentId: string): ElementComment | undefined {
+  const found = findComment(commentId)
+  return found?.parentId ? findComment(found.parentId) : found
+}
+
+/** Why a comment cannot open again. Undefined for one that can, and for one that is open. */
+export function whyStaysSolved(commentId: string): StaysSolved | undefined {
+  const root = rootOf(commentId)
+  if (!root) return 'comment'
+  return root.resolvedAt ? lostPlace(root) : undefined
+}
+
+/**
+ * Open a solved comment again, with the answers that closed with it. Nobody is asked and
+ * nobody is told: no event leaves, so no email and no webhook, and the status of its frame
+ * stays. What they kept of an earlier ask goes before anything is sent. An answer stands for
+ * its comment. One that is open, or that cannot open (`whyStaysSolved`), is answered as it is.
+ */
+export function openAgain(commentId: string, by: string): ElementComment | undefined {
+  const root = rootOf(commentId)
+  if (!root?.resolvedAt || whyStaysSolved(commentId)) return root
+  const { canvasId } = root
+  const opening = [root, ...closedWith(root, allComments(canvasId))]
+  keepWhoWasAsked(root)
+  for (const item of opening) {
+    delete item.resolvedBy
+    delete item.resolvedAt
+    dropRequest(item)
+    /* of a review from before a drawing was a comment, which `dropRequest` leaves */
+    delete item.reviewId
+  }
+  /* the comment first: a page that let the thread go drops an answer without its comment */
+  for (const item of opening) {
+    persist.saveComment(item)
+    broadcast(canvasId, { type: 'comment', comment: item })
+  }
+  logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'opened a comment again', commentFrameId(root))
+  return root
+}
+
+/** The words of this comment asked their agent already, or were closed before they could:
+ *  once it is open again only another name in them asks (`requestInWords`). */
+function keepWhoWasAsked(root: ElementComment) {
+  const life = lifeOf(root)
+  const { before: asked = life.asked } = askedInWords(root)
+  /* the words of a click that came whole never change: nothing is kept for it */
+  if (lives.has(root.id) || root.ink) stepLife(root, { ...life, ...(asked ? { asked } : {}), closedAt: life.change })
+}
+
+/** What a link learns of a comment of this canvas: a word, for whoever may look at it. */
+export function commentStanding(canvasId: string, commentId: string): CommentStanding {
+  const root = rootOf(commentId)
+  if (!root || root.canvasId !== canvasId || lostPlace(root)) return 'gone'
+  return root.resolvedAt ? 'solved' : 'open'
 }
 
 /* ------------------------------------------------------------------ */
@@ -2125,7 +2209,7 @@ export function requestInWords(comment: ElementComment, agent: string | undefine
   const request = requestAfter({
     ...askedInWords(comment),
     agent,
-    closed: !!comment.resolvedAt || isTaken(comment),
+    closed: !!comment.resolvedAt || isTaken(comment) || areClosed(lifeOf(comment)),
   })
   return request === 'ask' && agent && waitsFor(comment, agent, comment.fromUserId) ? undefined : request
 }
@@ -2155,9 +2239,9 @@ export function tellWords(commentId: string, read: WordsRead): { asked: boolean 
     comment.targetAgent = agent
     holdTask(comment, held)
   }
-  /* solved or taken, they ask nobody else, and nobody less */
-  const isClosed = !!comment.resolvedAt || isTaken(comment)
-  stepLife(comment, { ...step.life, asked: isClosed ? step.life.asked : agent })
+  /* taken, they ask nobody else, and nobody less. Solved, whom they name is kept: opened
+     again, only another name asks */
+  stepLife(comment, { ...step.life, asked: isTaken(comment) ? step.life.asked : agent })
   /* before the comment is told: `comment.created` says whom it asks */
   if (request === 'ask' && agent && ask) placeAsk(ask, agent, [commentId], { how: 'name' })
   persist.saveComment(comment)

@@ -501,6 +501,10 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   `resolve_comment` work on a drawing as on any thread. A **review**, marks in three colours sent together,
   is from before: those already sent stay, and `get_review` still reads one by its id. The marks of one never
   sent are open comments of their author.
+- **Open a solved comment again** — in its line of the Comments list and in its thread, for whoever can comment. The
+  comment comes back for everybody with its pin and the answers that closed with it. Nobody is asked, nobody is told, and
+  the status of its frame stays. A link to a solved comment goes to its place and says so, with "Show it" for its line in
+  the list; a link to one that is gone says that too.
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
   `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
   what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for
