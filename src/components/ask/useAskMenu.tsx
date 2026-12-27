@@ -35,6 +35,8 @@ const GROUP_MAX = 40
 export interface AskMenu {
   /** the list, to render in a `relative` box around the field */
   list: ReactNode
+  /** its name and how many rows it has, for a live region; empty while it is closed */
+  said: string
   /** call first from the field's onKeyDown: true when the key was the list's */
   onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean
   /** call from the field's onChange, so the list follows the caret */
@@ -56,6 +58,7 @@ export function useAskMenu({
   fieldRef,
   points,
   acts,
+  place = 'bottom-full mb-1.5 max-h-[min(288px,40dvh)]',
 }: {
   value: string
   onChange: (text: string) => void
@@ -64,6 +67,8 @@ export function useAskMenu({
   points: readonly AskMenuEntry[]
   /** what `/` offers */
   acts: readonly AskMenuEntry[]
+  /** where the list stands and how tall it may be: over the field, unless told */
+  place?: string
 }): AskMenu {
   const t = useT()
   const id = useId()
@@ -71,8 +76,9 @@ export function useAskMenu({
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)
   /* the trigger whose list was closed (Esc) or answered (a pick), and the
-     query it closed on: it stays closed while that query goes on */
-  const [closed, setClosed] = useState<{ start: number; query: string } | null>(null)
+     query it closed on: it stays closed while that query goes on, and opens
+     again once its key was taken away and typed anew */
+  const [closed, setClosed] = useState<{ start: number; key: string; query: string } | null>(null)
   /* where a pick puts the caret: it goes there with the text, before the next
      key */
   const placing = useRef<number | null>(null)
@@ -117,7 +123,7 @@ export function useAskMenu({
     onChange(next.text)
     setCaret(next.caret)
     setHighlight(0)
-    setClosed(writes === undefined ? null : { start: trigger.start, query: writes.slice(1) })
+    setClosed(writes === undefined ? null : { start: trigger.start, key: writes.charAt(0), query: writes.slice(1) })
     placing.current = next.caret
     entry.onPick?.()
   }
@@ -140,7 +146,7 @@ export function useAskMenu({
     }
     if (e.key === 'Escape') {
       e.preventDefault()
-      setClosed({ start: trigger.start, query: trigger.query })
+      setClosed({ start: trigger.start, key: value.charAt(trigger.start), query: trigger.query })
       return true
     }
     return false
@@ -151,18 +157,23 @@ export function useAskMenu({
        caret from before, which would open the list again */
     if (placing.current !== null) return
     const el = e.currentTarget
+    if (closed && el.value.charAt(closed.start) !== closed.key) setClosed(null)
     const at = el.selectionStart === el.selectionEnd ? el.selectionStart : null
     if (at !== caret) setHighlight(0)
     setCaret(at)
   }
 
+  const label = t(trigger?.kind === 'act' ? 'ask.act' : 'ask.pointAt')
   const list = open ? (
     <div
       id={`${id}-list`}
       role="listbox"
-      aria-label={t(trigger?.kind === 'act' ? 'ask.act' : 'ask.pointAt')}
+      aria-label={label}
       data-ask-menu={trigger?.kind}
-      className="glass-strong absolute inset-x-0 bottom-full z-20 mb-1.5 max-h-[min(288px,40dvh)] overflow-y-auto overscroll-contain rounded-menu p-1.5"
+      className={cn(
+        'glass-strong absolute inset-x-0 z-20 overflow-y-auto overscroll-contain rounded-menu p-1.5',
+        place,
+      )}
       /* a press on the list must not blur the field */
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -175,6 +186,8 @@ export function useAskMenu({
             id={optionId(i)}
             role="option"
             aria-selected={i === index}
+            aria-setsize={entries.length}
+            aria-posinset={i + 1}
             tabIndex={-1}
             className={cn(
               'flex min-h-8 min-w-0 items-center gap-2.5 rounded-row px-2.5 text-body text-ink',
@@ -212,6 +225,7 @@ export function useAskMenu({
 
   return {
     list,
+    said: open ? t('ask.listSaid', { name: label, count: entries.length }) : '',
     onKeyDown,
     onCaret,
     fieldProps: {

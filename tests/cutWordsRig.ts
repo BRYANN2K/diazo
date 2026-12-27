@@ -48,6 +48,7 @@ export const FRAME = 'Landing page with the long hero and two calls to action'
 const PHONE_FRAME = `${FRAME}, on a phone`
 export const QUESTION = 'Make the landing page warmer and keep one call to action'
 const ANSWER = 'The landing page is warmer.'
+export const ASKING = 'A card that asks'
 export const REMARK = 'The button is too close to the title'
 /* the page's own name, which gives way first at the head of the column */
 const PAGE = 'Page 1'
@@ -86,6 +87,7 @@ const TYPED = [
   TOKEN,
   PAGE,
   BUSY,
+  ASKING,
   REMEMBERED,
   RULE,
   RULE_TEXT,
@@ -102,6 +104,8 @@ const TYPED = [
   QUESTION,
   ANSWER,
   REMARK,
+  /* the name of the agent on a card above the bar, with its dot: it gives way before the time and the state */
+  'Diazo ·',
 ]
 
 export type Visit = (path: string) => Promise<Page>

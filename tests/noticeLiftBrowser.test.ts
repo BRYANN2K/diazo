@@ -23,7 +23,9 @@ import { headOf, type Box } from './rightHeadRig'
 
 const NOTE = '[data-access-note="bar"]'
 const HINT = '[data-review-hint]'
-const STANDS = [ASKS, LINE, COMMENT_LINE, NOTE, HINT, CHIP, CARDS].join(', ')
+/** the key of the line that asks, until somebody has opened it */
+const KEY = '[data-ask-hint]'
+const STANDS = [ASKS, KEY, LINE, COMMENT_LINE, NOTE, HINT, CHIP, CARDS].join(', ')
 const SHORT = 'Saved'
 /* what a refused drawing says, and an answer of the server as long as a notice gets */
 const LONGEST = 'Couldn’t add the drawing: its frame was deleted, locked, or hidden. '.repeat(2).trim()
@@ -39,6 +41,10 @@ type State = (head: Head) => Promise<void>
 const view = { viewport: { x: 400, y: 700, zoom: 0.36 } }
 const ABOVE: Record<string, { guest?: boolean; selector: string; state: State }> = {
   'the line of a tool': { selector: LINE, state: (head) => head.set({ tool: 'rectangle' }) },
+  'the key of the line that asks': {
+    selector: KEY,
+    state: (head) => head.set({ selectedId: 'one', selectedIds: ['one'] }),
+  },
   'the line of a commenter': { selector: COMMENT_LINE, state: (head) => head.canvas({ role: 'comment' }) },
   'the note of a guest': { guest: true, selector: NOTE, state: (head) => head.canvas({ role: 'view' }) },
   'the hint of Mark': { selector: HINT, state: (head) => head.set({ tool: 'mark' }) },
