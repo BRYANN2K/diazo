@@ -3,6 +3,7 @@ import type { CanvasSkill } from '../../shared/skills'
 import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
+import { withKnownTrial } from '../../shared/sliderTrial'
 import type { MarkColor, Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
@@ -392,6 +393,20 @@ function readRulers(): boolean {
 /** ends a follow: the leader and, for an agent, its last-seen record */
 const UNFOLLOW = { following: null, followedAgent: null }
 
+/** A frame that arrives, with the trial of its sliders that this page already had when its own checks
+ *  have none or an older one: the checks come from several places, in any order. */
+function keepingTrial(frame: Frame, held: Frame | undefined): Frame {
+  if (!frame.checks || !held?.checks || frame.checks === held.checks) return frame
+  const checks = withKnownTrial(frame.checks, held.checks)
+  return checks === frame.checks ? frame : { ...frame, checks }
+}
+
+function withHeldTrials(canvas: Canvas, before: Canvas | null): Frame[] {
+  if (before?.id !== canvas.id) return canvas.frames
+  const held = new Map(before.frames.map((frame) => [frame.id, frame]))
+  return canvas.frames.map((frame) => keepingTrial(frame, held.get(frame.id)))
+}
+
 export const useStore = create<State>((set, get) => ({
   canvas: null,
   activePageId: null,
@@ -461,7 +476,7 @@ export const useStore = create<State>((set, get) => ({
   setCanvas: (canvas, pageId) =>
     set((s) => ({
       /* the stage paints frames in array order: back to front */
-      canvas: canvas && { ...canvas, frames: sortByStack(canvas.frames) },
+      canvas: canvas && { ...canvas, frames: sortByStack(withHeldTrials(canvas, s.canvas)) },
       /* leaving a canvas (CanvasPage unmounts or its id changes) ends ⌘.
          hide-UI, so the next canvas never opens with its chrome gone; a
          re-join of the same canvas keeps it */
@@ -643,7 +658,7 @@ export const useStore = create<State>((set, get) => ({
       if (!s.canvas || f.canvasId !== s.canvas.id) return {}
       const frames = sortByStack(
         s.canvas.frames.some((x) => x.id === f.id)
-          ? s.canvas.frames.map((x) => (x.id === f.id ? f : x))
+          ? s.canvas.frames.map((x) => (x.id === f.id ? keepingTrial(f, x) : x))
           : [...s.canvas.frames, f],
       )
       const hidden = s.selectedIds.includes(f.id) && framePageId(s.canvas, f) !== s.activePageId
@@ -662,7 +677,7 @@ export const useStore = create<State>((set, get) => ({
   patchFrameLocal: (frameId, patch) =>
     set((s) => {
       if (!s.canvas) return {}
-      const frames = s.canvas.frames.map((f) => (f.id === frameId ? { ...f, ...patch } : f))
+      const frames = s.canvas.frames.map((f) => (f.id === frameId ? keepingTrial({ ...f, ...patch }, f) : f))
       return { canvas: { ...s.canvas, frames: 'z' in patch ? sortByStack(frames) : frames } }
     }),
   mergeFrameHtml: (loaded) =>

@@ -399,6 +399,21 @@ Status: current, updated 2026-12-27
   `sliderReading.ts` the words of `get_frame` and of the request of Diazo's agent, where they are quoted as data. Tests:
   `sliderGuidance.test.ts`, `sliderStamps.test.ts`, `sliderReading.test.ts`, and a part of `reuseNotes`, `mcp-tools`,
   `frameToCode` and `chatActions`.
+- The trial of the sliders (`server/sliderTrial.ts`): how far each number may go before something breaks. `trySliders`
+  drives one page: `shared/sliderTrialCollect.ts` shows a value as the editor does, lets the page draw once, and runs the
+  collectors of the checks with their trial argument. Two values are compared by `issueKey`, never by a count. What it
+  finds is measured again at the start before it is kept, so a page that moves by itself has no limit.
+  - `tryAndStore` runs one trial at a time for a frame, stops it when the HTML or the size changes, and keeps the result in
+    `FrameChecks.sliders` (`SliderTrial`, `shared/sliderTrial.ts`), told in a second `frame:checks`. `POST
+/api/frames/:id/checks` starts it after its answer when `sliders` is true, and `check_frame` waits ten seconds for it.
+  - Its page has the priority `idle`: it opens when nobody waits, and is closed the moment somebody needs the slot. The
+    trial goes on with another page.
+  - A trial speaks of a frame (`speaksOf`) while the HTML without the values of its sliders, and the size, are the same.
+    `withKnownTrial` keeps it when checks arrive without it, in the store of the server and in the one of the page.
+  - In the page, `watchSliderTrial` (`src/lib/frameChecks.ts`) asks for the frame whose rows show, once for a document, and
+    `breakSentence` writes the sentence.
+  - Tests: `sliderTrial.test.ts`, and a part of `frameChecksRunner`, `frameChecksBrowser`, `frameChecksHttp`,
+    `frameChecksUi`, `checkFrameTool` and `renderBrowser`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks

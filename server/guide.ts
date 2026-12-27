@@ -308,7 +308,9 @@ water is, what time it is, which season. It is one <style> that holds one variab
 - Which: what one would want to dose in this drawing, with a name from everyday life ("The sun",
   "Mist", "Corners", never "Primary spacing") and an effect one sees at once. Not a general list, nor
   what one changes by picking the thing, like its text or its place. Both ends give a drawing one
-  could keep. Give one or two of them a grip on the thing they move: data-doop-grip="--water".
+  could keep: check_frame says where a number breaks the layout, on a phone too. Bring that end in, to
+  the last value that holds. Give one or two of them a grip on the thing they move:
+  data-doop-grip="--water".
 - Frames that go together share two or three: the same variable, the same kind, the same ends. A
   frame that joins others takes the values they have now.
 - What comes from the system follows too. A component reads the variable in its own CSS, with a value

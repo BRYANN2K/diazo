@@ -4,11 +4,21 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Frame } from '../shared/types'
 import { FRAME_CHECKS_VERSION, htmlFingerprint, type FrameChecks } from '../shared/frameChecks'
+import {
+  sliderlessFingerprint,
+  speaksOf,
+  type BreakRule,
+  type SliderBreak,
+  type SliderTrial,
+} from '../shared/sliderTrial'
+import { writeSlider } from '../shared/sliders'
 import type { FrameLint } from '../shared/slopRules'
 import { checksWords, FrameChecksBadge } from '../src/components/FrameChecksBadge'
 import { Inspector } from '../src/components/Inspector'
 import { TooltipProvider } from '../src/components/ui/tooltip'
-import { translateIn } from '../src/lib/i18n'
+import { api } from '../src/lib/api'
+import { breakSentence, runFrameChecksNow, scheduleFrameChecks, watchSliderTrial } from '../src/lib/frameChecks'
+import { translateIn, type Translate } from '../src/lib/i18n'
 import { useStore } from '../src/lib/store'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -184,4 +194,129 @@ it('selects the blamed element when an issue is clicked', () => {
   const button = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('120px past'))
   act(() => button!.click())
   expect(useStore.getState().selectedElement).toEqual({ frameId: 'f', selector: '[data-doop-id="grid"]' })
+})
+
+/* the red of a slider: its words, when it is asked for, and what it outlives */
+describe('where a slider breaks the layout', () => {
+  const say =
+    (locale: 'en' | 'pt-BR'): Translate =>
+    (key, ...vars) =>
+      translateIn(locale, key, ...vars)
+  const broken = (ruleId: BreakRule, onPhone: boolean, more: Partial<SliderBreak> = {}): SliderBreak => ({
+    holds: 72,
+    ruleId,
+    onPhone,
+    ...more,
+  })
+  const boats = { label: 'Boats leave at ten' }
+
+  it.each([
+    [
+      broken('FC-OVERFLOW', true, { title: true }),
+      'the title is wider than a phone.',
+      'o título fica mais largo que um celular.',
+    ],
+    [
+      broken('FC-OVERFLOW', true, { title: true, hidden: true }),
+      'the title is cut on a phone.',
+      'o título aparece cortado no celular.',
+    ],
+    [
+      broken('FC-CLIP', true, boats),
+      '“Boats leave at ten” is cut on a phone.',
+      '“Boats leave at ten” aparece cortado no celular.',
+    ],
+    [broken('FC-CLIP', false), 'something is cut.', 'algo aparece cortado.'],
+    [
+      broken('FC-OFF-FRAME', false, boats),
+      '“Boats leave at ten” goes past the edge of the frame.',
+      '“Boats leave at ten” passa da borda do frame.',
+    ],
+    [broken('FC-OVERLAP', false), 'something is partly covered.', 'algo fica parcialmente coberto.'],
+  ])('is said in one sentence, in English and in Portuguese (%#)', (limit, en, pt) => {
+    expect(breakSentence(say('en'), 'past', limit, '72')).toBe(`Past 72, ${en}`)
+    expect(breakSentence(say('en'), 'under', limit, '18:45')).toBe(`Under 18:45, ${en}`)
+    expect(breakSentence(say('pt-BR'), 'past', limit, '72')).toBe(`Acima de 72, ${pt}`)
+    expect(breakSentence(say('pt-BR'), 'under', limit, '18:45')).toBe(`Abaixo de 18:45, ${pt}`)
+  })
+
+  const html =
+    '<style data-doop-slider="Title" data-min="0" data-max="100" data-step="1">:root{--t:48}</style><h1>A</h1>'
+  const trialOf = (of: string, triedAt = 1): SliderTrial => ({
+    htmlHash: htmlFingerprint(of),
+    sliderlessHash: sliderlessFingerprint(of),
+    width: frame.width,
+    height: frame.height,
+    triedAt,
+    limits: { '--t': { past: broken('FC-CLIP', true, { title: true }) } },
+  })
+  const checksOf = (of: string, sliders?: SliderTrial): FrameChecks => ({
+    ...checks,
+    htmlHash: htmlFingerprint(of),
+    ...(sliders && { sliders }),
+  })
+  const tuned: Frame = { ...frame, html, checks: checksOf(html) }
+  const held = () => useStore.getState().canvas!.frames[0]!
+  const put = (next: Frame) =>
+    useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames: [next], createdAt: 1, updatedAt: 10 })
+  const settled = () => act(() => vi.advanceTimersByTimeAsync(4_100))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    mount(null)
+    useStore.getState().setCanvas(null)
+    put(tuned)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const pulled = writeSlider(html, '--t', '80', { setBy: 'maya' })!
+
+  it('outlives the checks that come without it after a pull, by any way in, and no other change', () => {
+    const s = useStore.getState()
+    const red = trialOf(html)
+    const hasRed = () => !!held().checks?.sliders && speaksOf(held().checks!.sliders!, held())
+    s.patchFrameLocal('f', { checks: checksOf(html, red) })
+    s.patchFrameLocal('f', { checks: checksOf(html) })
+    expect(hasRed()).toBe(true)
+    s.upsertFrame({ ...tuned, html: pulled, checks: checksOf(html) })
+    expect(hasRed()).toBe(true)
+    s.patchFrameLocal('f', { checks: checksOf(pulled) })
+    expect(hasRed()).toBe(true)
+    put({ ...tuned, html: pulled, checks: checksOf(pulled) })
+    expect(hasRed()).toBe(true)
+    s.patchFrameLocal('f', { html: html.replace('<h1>A', '<h1>B') })
+    expect(hasRed()).toBe(false)
+  })
+
+  it('is asked for once its rows show, once for a document, and at each new one', async () => {
+    const run = vi
+      .spyOn(api, 'runFrameChecks')
+      .mockImplementation(async () => ({ ok: true, checks: checksOf(held().html), reused: true }))
+    const stop = watchSliderTrial(held())
+    await settled()
+    expect(run.mock.calls).toEqual([['f', { force: false, sliders: true }]])
+    /* the answer has no red, and is a new frame: nobody asks again for it */
+    scheduleFrameChecks(held())
+    await settled()
+    expect(run).toHaveBeenCalledTimes(1)
+    useStore.getState().patchFrameLocal('f', { html: pulled })
+    scheduleFrameChecks(held())
+    await settled()
+    expect(run).toHaveBeenCalledTimes(2)
+    stop()
+    await runFrameChecksNow('f')
+    expect(run).toHaveBeenLastCalledWith('f', { force: true, sliders: false })
+  })
+
+  it('is not asked for without rows, when it is there, or without a number', async () => {
+    const run = vi.spyOn(api, 'runFrameChecks')
+    scheduleFrameChecks(held())
+    await settled()
+    put({ ...tuned, checks: checksOf(html, trialOf(html)) })
+    watchSliderTrial(held())()
+    put({ ...tuned, html: '<h1>A</h1>', checks: checksOf('<h1>A</h1>') })
+    watchSliderTrial(held())()
+    await settled()
+    expect(run).not.toHaveBeenCalled()
+  })
 })

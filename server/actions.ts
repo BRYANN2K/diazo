@@ -3928,7 +3928,7 @@ export function setFrameLint(frameId: string, lint: Frame['lint'], actor: Actor)
  *  bookkeeping path as setFrameLint. */
 export function setFrameChecks(frameId: string, checks: Frame['checks'], actor: Actor): Frame | undefined {
   const frame = store.setFrameChecks(frameId, checks)
-  if (frame && checks) broadcast(frame.canvasId, { type: 'frame:checks', frameId, checks, actor })
+  if (frame?.checks) broadcast(frame.canvasId, { type: 'frame:checks', frameId, checks: frame.checks, actor })
   return frame
 }
 

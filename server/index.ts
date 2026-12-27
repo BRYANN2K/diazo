@@ -114,6 +114,7 @@ import { messageWithoutCost, pageWithoutCost, withoutCost } from './runCost.ts'
 import { parseRunListQuery, runList, RunListError } from './runList.ts'
 import { parseCardRoute } from '../shared/cardRoute.ts'
 import { checkAndStore } from './frameChecks.ts'
+import { tryAndStore } from './sliderTrial.ts'
 import { liveActivitiesRouter, logLiveActivityRequests, startLiveActivityDelivery } from './liveActivities.ts'
 import { onCanvasEvent } from './events.ts'
 import * as imageDescriptions from './imageDescriptions.ts'
@@ -3770,7 +3771,7 @@ app.put('/api/frames/:id/lint', (req, res) => {
 
 /* run the frame checks (375 / 768 / 1440 + keyboard walk) in the server's
    renderer; an unchanged document answers from the stored result unless
-   `force` is set. Clients call this once a frame's document settles. */
+   `force` is set. `sliders` asks for the trial of its sliders too. Clients call this once a frame's document settles. */
 app.post('/api/frames/:id/checks', async (req, res) => {
   if (!requireFrame(req, res, req.params.id, 'edit')) return
   const force = req.body?.force === true
@@ -3778,7 +3779,12 @@ app.post('/api/frames/:id/checks', async (req, res) => {
     force,
     priority: force ? 'interactive' : 'background',
   })
-  if (outcome.ok) return res.json({ ok: true, checks: outcome.checks, reused: outcome.reused })
+  if (outcome.ok) {
+    res.json({ ok: true, checks: outcome.checks, reused: outcome.reused })
+    /* the red of its sliders comes after, as a second `frame:checks`, and only for who shows them */
+    if (req.body?.sliders === true) void tryAndStore(req.params.id, userActor(req), { force })
+    return
+  }
   if (outcome.reason === 'not_found') return res.status(404).json({ error: 'frame not found' })
   if (outcome.reason === 'no_renderer')
     return res.status(503).json({ error: 'no renderer configured for frame checks' })

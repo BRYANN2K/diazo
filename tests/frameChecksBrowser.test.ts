@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { runChecksOnPage } from '../server/frameChecks'
+import { trySliders } from '../server/sliderTrial'
+import { readSliders, type NumberSlider } from '../shared/sliders'
 import { pagePerTest } from './browser'
 
 /* The collectors in a real Chromium: layout, computed styles and real Tab
@@ -58,5 +60,118 @@ describe.skipIf(!findBrowserPath())('frame checks in Chromium', { timeout: 30_00
     const rules = checks.issues.map((i) => i.ruleId)
     expect(rules).toContain('FC-FOCUS-VISIBLE')
     expect(rules).toContain('FC-TAB-ORDER')
+  })
+
+  describe('the trial of the sliders', () => {
+    const slider = (name: string, value: number, min = 0, max = 100) =>
+      `<style data-doop-slider="${name}" data-min="${min}" data-max="${max}" data-step="1">:root{--${name.toLowerCase()}:${value}}</style>`
+
+    async function trial(head: string, body: string, ms = 5_000) {
+      const html = `<!doctype html><html><head>${head}</head><body style="margin:0;font:16px Arial">${body}</body></html>`
+      await page.setContent(html)
+      const sliders = readSliders(html).sliders as readonly NumberSlider[]
+      const until = Date.now() + ms
+      return trySliders(page, { html, width: 640, height: 400 }, sliders, { until, isWanted: () => true })
+    }
+    /** The last value that holds, found one by one: the size where `selector` starts to pass `edge`. */
+    const lastThatHolds = (variable: string, from: number, to: number, isBroken: string) =>
+      page.evaluate(
+        `(function () {
+          var step = ${Math.sign(to - from)}
+          for (var at = ${from}; at !== ${to} + step; at += step) {
+            document.documentElement.style.setProperty('${variable}', at)
+            document.dispatchEvent(new CustomEvent('doop:tune', { detail: { name: '${variable}', value: String(at) } }))
+            if (${isBroken}) return at - step
+          }
+          return null
+        })()`,
+      )
+
+    it('finds a title that a phone cuts, in a card that hides what goes past, and nothing at the size of the frame', async () => {
+      const { limits, done } = await trial(
+        `${slider('Title', 48, 24, 96)}<style>h1{margin:0;font-size:calc(var(--title)*1px);transition:font-size 2s}</style>`,
+        '<div style="overflow:hidden;margin:16px"><h1>Brightside</h1></div>',
+      )
+      await page.setViewport({ width: 375, height: 812 })
+      await page.addStyleTag({ content: 'h1{transition:none!important}' })
+      const holds = await lastThatHolds(
+        '--title',
+        48,
+        96,
+        "(function(){var r=document.createRange();r.selectNodeContents(document.querySelector('h1'));return r.getBoundingClientRect().right>360})()",
+      )
+      expect(done).toEqual(['--title'])
+      expect(limits).toEqual({ '--title': { past: { holds, ruleId: 'FC-CLIP', onPhone: true, title: true } } })
+      expect(holds).toBeGreaterThan(48)
+    })
+
+    it.each([
+      ['is wider than a phone', '', {}],
+      ['is cut on a phone when the page hides what goes past', 'body{overflow-x:hidden}', { hidden: true }],
+    ])('finds a word too long for its box, which %s', async (_, css, more) => {
+      const { limits } = await trial(
+        `${slider('Title', 48, 24, 96)}<style>h1{margin:0 16px;font-size:calc(var(--title)*1px)}${css}</style>`,
+        '<h1>Brightside</h1>',
+      )
+      expect(limits['--title']).toEqual({
+        past: { holds: expect.any(Number), ruleId: 'FC-OVERFLOW', onPhone: true, title: true, ...more },
+      })
+    })
+
+    it('finds a card that leaves the frame under a value, and two texts that meet past another', async () => {
+      const { limits } = await trial(
+        `${slider('Card', 40)}${slider('Water', 20)}<style>
+          p{position:absolute;margin:0;width:100px;height:20px}
+          .card{left:calc(var(--card)*1px - 12px);top:40px}
+          .low{left:300px;top:200px}.high{left:300px;top:calc(100px + var(--water)*1px)}</style>`,
+        '<p class="card">Boats leave</p><p class="high">High</p><p class="low">Low</p>',
+      )
+      expect(limits['--card']).toEqual({
+        under: { holds: 11, ruleId: 'FC-OFF-FRAME', onPhone: false, label: 'Boats leave' },
+      })
+      expect(limits['--water']).toEqual({
+        past: { holds: expect.any(Number), ruleId: 'FC-OVERLAP', onPhone: false, label: 'High' },
+      })
+    })
+
+    const DRAWS = `<div id="stage"></div><script>
+      function draw(size) { document.querySelector('#stage').innerHTML = '<h1 style="margin:0;font-size:' + size + 'px">Brightside</h1>' }
+      draw(Number(getComputedStyle(document.documentElement).getPropertyValue('--title')))
+      document.addEventListener('doop:tune', function (event) {
+        var size = Number(event.detail.value)
+        requestAnimationFrame(function () { draw(size) })
+      })
+    </script>`
+
+    it('follows a script that draws again at the next picture', async () => {
+      const { limits } = await trial(slider('Title', 48, 24, 96), DRAWS)
+      expect(limits['--title']!.past).toMatchObject({ ruleId: 'FC-OVERFLOW', title: true })
+      expect(limits['--title']!.under).toBeUndefined()
+    })
+
+    it('says nothing false when a script throws, or never stops', async () => {
+      const css = '<style>h1{margin:0;font-size:calc(var(--title)*1px)}</style>'
+      const onTune = (code: string) =>
+        `<h1>Brightside</h1><script>document.addEventListener('doop:tune', function (event) { ${code} })</script>`
+      const thrown = await trial(slider('Title', 48, 24, 96) + css, onTune("throw new Error('no')"))
+      expect(thrown.limits['--title']!.past).toMatchObject({ ruleId: 'FC-OVERFLOW' })
+      const start = Date.now()
+      const endless = await trial(slider('Title', 48, 24, 96) + css, onTune('for (;;) {}'), 600)
+      expect(Date.now() - start).toBeLessThan(3_000)
+      expect(endless).toEqual({ limits: {}, done: [] })
+    })
+
+    it('waits for a face that a value asks for, and does not take one that arrives late for a break', async () => {
+      const late = `<script>
+        setTimeout(function () {
+          document.body.style.letterSpacing = '30px'
+        }, 150)
+      </script>`
+      const { limits } = await trial(
+        `${slider('Mist', 40)}<style>h1{margin:0;font-size:40px;opacity:calc(1 - var(--mist)/200)}</style>`,
+        `<h1>Brightside</h1>${late}`,
+      )
+      expect(limits).toEqual({})
+    })
   })
 })
