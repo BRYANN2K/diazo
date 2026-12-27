@@ -178,6 +178,8 @@ export function useAskMenu({
             tabIndex={-1}
             className={cn(
               'flex min-h-8 min-w-0 items-center gap-2.5 rounded-row px-2.5 text-body text-ink',
+              /* in the column the name wraps, and what it is for goes under it */
+              'in-data-right-column:flex-wrap in-data-right-column:gap-y-0 in-data-right-column:py-1',
               i === index && 'bg-fill-2',
             )}
             onMouseMove={() => i !== index && setHighlight(i)}
@@ -186,8 +188,22 @@ export function useAskMenu({
             <span aria-hidden className="grid size-4 flex-none place-items-center text-ink-2">
               {entry.icon}
             </span>
-            <span className={cn('min-w-0 truncate', entry.hint && 'flex-none')}>{entry.name}</span>
-            {entry.hint && <span className="min-w-0 truncate text-ink-2">{entry.hint}</span>}
+            <span
+              className={cn(
+                'min-w-0 truncate in-data-right-column:flex-1 in-data-right-column:break-words in-data-right-column:whitespace-normal',
+                entry.hint && 'flex-none',
+              )}
+            >
+              {entry.name}
+            </span>
+            {entry.hint && (
+              <span
+                title={entry.hint}
+                className="min-w-0 truncate text-ink-2 in-data-right-column:basis-full in-data-right-column:pl-6.5"
+              >
+                {entry.hint}
+              </span>
+            )}
           </Pressable>
         </div>
       ))}

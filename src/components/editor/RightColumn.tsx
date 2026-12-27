@@ -27,6 +27,7 @@ export function RightColumn({
   hidden = false,
   shown,
   agent,
+  onConnect,
 }: {
   place: EditorShell['rightColumn']
   docked: boolean
@@ -35,6 +36,8 @@ export function RightColumn({
   shown: RightTab
   /** the conversation and its other views */
   agent: ReactNode
+  /** opens Connect AI, from the settings of the page */
+  onConnect: () => void
 }) {
   const view = useRightView()
   const canEdit = useStore(canEditOpenCanvas)
@@ -46,7 +49,7 @@ export function RightColumn({
       style={{ ...place, paddingTop: HEAD_H }}
     >
       {canEdit ? (
-        <RightTabs shown={shown} agent={agent} />
+        <RightTabs shown={shown} agent={agent} onConnect={onConnect} />
       ) : (
         <div data-right-panel="" className="flex min-h-0 flex-1 flex-col" onKeyDown={keepAskKeys}>
           {agent}
@@ -58,7 +61,7 @@ export function RightColumn({
 
 /** Both tabs keep what they hold while the other one is open: a scroll, an open
  *  section, an answer half typed. */
-function RightTabs({ shown, agent }: { shown: RightTab; agent: ReactNode }) {
+function RightTabs({ shown, agent, onConnect }: { shown: RightTab; agent: ReactNode; onConnect: () => void }) {
   const t = useT()
   /* the conversation is not built until it is asked for */
   const [asked, setAsked] = useState(shown === 'agent')
@@ -86,7 +89,7 @@ function RightTabs({ shown, agent }: { shown: RightTab; agent: ReactNode }) {
         className="flex min-h-0 flex-col data-[state=inactive]:hidden"
       >
         <Activity mode={shown === 'settings' ? 'visible' : 'hidden'}>
-          <Settings shown={shown === 'settings'} />
+          <Settings shown={shown === 'settings'} onConnect={onConnect} />
         </Activity>
       </TabsContent>
       <TabsContent
@@ -122,14 +125,14 @@ function AgentTab() {
  *  again at each line. Activity takes their subscriptions away, memo what comes from
  *  above, and they catch up on return. */
 const Settings = memo(
-  function Settings(_: { shown: boolean }) {
+  function Settings({ onConnect }: { shown: boolean; onConnect: () => void }) {
     const view = useRightView()
     const frame = useStore((s) =>
       'frameId' in view ? s.canvas?.frames.find((frame) => frame.id === view.frameId) : undefined,
     )
     return (
       <>
-        {view.of === 'page' && <PagePanel />}
+        {view.of === 'page' && <PagePanel onConnect={onConnect} />}
         {view.of === 'frames' && <FramesPicked count={view.count} />}
         {view.of === 'frame' && frame && <Inspector frame={frame} />}
         {view.of === 'element' && frame && (

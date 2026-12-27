@@ -73,9 +73,12 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
       className="flex min-w-0 flex-col gap-2 rounded-field bg-fill px-3 py-2.5 text-body"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <h3 className={cn('m-0 text-body font-medium', past ? 'text-ink-2' : 'text-ink')}>{t('ask.planTitle')}</h3>
-        <span className="min-w-0 truncate text-caption text-ink-3">
-          {plan.launchedBy ? t('ask.planLaunchedBy', { name: plan.launchedBy }) : t(`ask.planStatus_${plan.status}`)}
+        {/* in the column, the second goes under the first when both do not fit */}
+        <span className="contents in-data-right-column:flex in-data-right-column:min-w-0 in-data-right-column:flex-1 in-data-right-column:flex-wrap in-data-right-column:items-center in-data-right-column:gap-x-2">
+          <h3 className={cn('m-0 text-body font-medium', past ? 'text-ink-2' : 'text-ink')}>{t('ask.planTitle')}</h3>
+          <span className="min-w-0 truncate text-caption text-ink-3 in-data-right-column:break-words in-data-right-column:whitespace-normal">
+            {plan.launchedBy ? t('ask.planLaunchedBy', { name: plan.launchedBy }) : t(`ask.planStatus_${plan.status}`)}
+          </span>
         </span>
         {past && (
           <IconButton
@@ -221,7 +224,10 @@ function PlanScreen({
               {screen.outline}
             </p>
             {screen.reuse && screen.reuse.length > 0 && (
-              <p className="m-0 truncate text-meta text-ink-3" title={screen.reuse.join(', ')}>
+              <p
+                className="m-0 truncate text-meta text-ink-3 in-data-right-column:break-words in-data-right-column:whitespace-normal"
+                title={screen.reuse.join(', ')}
+              >
                 {t('ask.planReuse', { items: screen.reuse.join(', ') })}
               </p>
             )}
@@ -295,13 +301,13 @@ function PlanCard({
           size="inline"
           disabled={!frameId}
           title={frameId ? t('panels.activityGoTo', { name }) : name}
-          className="block min-w-0 truncate text-left text-body font-normal text-ink disabled:opacity-100"
+          className="block min-w-0 truncate text-left text-body font-normal text-ink disabled:opacity-100 in-data-right-column:shrink in-data-right-column:break-words in-data-right-column:whitespace-normal"
           onClick={() => goToFrame(frameId)}
         >
           {name}
         </Button>
         {frame && <FrameNotes frame={frame} />}
-        <span className="ml-auto flex min-w-0 flex-none items-center gap-1">
+        <span className="ml-auto flex min-w-0 flex-none items-center gap-1 in-data-right-column:shrink in-data-right-column:flex-wrap in-data-right-column:justify-end in-data-right-column:gap-y-1.5">
           <AskState
             state={state}
             run={run}
@@ -309,7 +315,7 @@ function PlanCard({
             {...(state === 'stopped' ? { by: stoppedBy(events) } : {})}
           />
           {frame && (
-            <span className="ml-1 flex min-w-[104px] flex-none items-center justify-end gap-0.5">
+            <span className="ml-1 flex min-w-[104px] flex-none items-center justify-end gap-0.5 in-data-right-column:min-w-0">
               <FrameDecision
                 frame={frame}
                 keeps={keeps}
@@ -407,8 +413,12 @@ function PlanReference({
           loading="lazy"
           className="block aspect-[4/3] w-full object-cover object-top"
         />
-        <span className="block truncate px-1.5 pt-0.5 text-caption font-medium text-ink">{reference.label}</span>
-        <span className="block truncate px-1.5 pb-1 text-micro text-ink-3">{reference.frameId}</span>
+        <span className="block truncate px-1.5 pt-0.5 text-caption font-medium text-ink in-data-right-column:break-words in-data-right-column:whitespace-normal">
+          {reference.label}
+        </span>
+        <span className="block truncate px-1.5 pb-1 text-micro text-ink-3 in-data-right-column:break-all in-data-right-column:whitespace-normal">
+          {reference.frameId}
+        </span>
       </a>
       {removable && (
         <IconButton

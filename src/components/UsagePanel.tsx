@@ -13,6 +13,9 @@ import { Button } from './ui/button'
 import { ReloadIcon } from './ui/icons'
 import { modelNameForId } from '../../shared/agentRunner'
 
+/** In the column a line of ours goes on under itself, rather than end in “…”. */
+const WRAPS = 'in-data-right-column:break-words in-data-right-column:whitespace-normal'
+
 /** The Usage tab of the agents panel: what every resident run on this canvas
  *  consumed, totalled per model and listed per run, newest first. Read when
  *  the tab opens; Refresh re-reads after a run ends. */
@@ -69,12 +72,12 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
           <span className="sr-only">{t('usage.totalCost', { cost: formatCost(total.costUsd) })}</span>
           <NumberRoll value={formatCost(total.costUsd)} aria-hidden />
         </ListTitle>
-        <ListSummary>
+        <ListSummary className={WRAPS}>
           {t('usage.tokensInOut', { input: formatTokens(total.inputTokens), output: formatTokens(total.outputTokens) })}
           {' · '}
           {t('usage.totalTime', { time: formatDuration(total.durationMs) })}
         </ListSummary>
-        {notes.length > 0 && <ListMeta>{notes.join(' · ')}</ListMeta>}
+        {notes.length > 0 && <ListMeta className={WRAPS}>{notes.join(' · ')}</ListMeta>}
       </ListItem>
       <ListSection>{t('usage.byModel')}</ListSection>
       {/* per model: its name, its share of the spend as a quiet bar
@@ -83,8 +86,8 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
         const share = total.costUsd > 0 ? Math.min(1, m.costUsd / total.costUsd) : 0
         return (
           <ListItem key={m.model}>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(48px,40%)_auto] items-center gap-3">
-              <ListTitle className="truncate" title={m.model}>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(48px,40%)_auto] items-center gap-3 in-data-right-column:grid-cols-[minmax(0,1fr)_48px_auto]">
+              <ListTitle className={WRAPS} title={m.model}>
                 {modelNameForId(m.model)}
               </ListTitle>
               <span aria-hidden className="h-1.5 overflow-hidden bg-fill-3">
@@ -94,7 +97,7 @@ export function UsagePanel({ canvasId }: { canvasId: string }) {
                 {formatCost(m.unpriced && m.costUsd === 0 ? undefined : m.costUsd)}
               </span>
             </div>
-            <ListMeta>
+            <ListMeta className={WRAPS}>
               {t('usage.tokensInOut', { input: formatTokens(m.inputTokens), output: formatTokens(m.outputTokens) })}
               {' · '}
               {t('usage.runCount', { count: m.runs })}
@@ -122,12 +125,12 @@ function RunRow({ run, onOpen }: { run: AgentRunRecord; onOpen: () => void }) {
         : t('usage.outcomeFailed')
   return (
     <ListRow onClick={onOpen} title={t('replay.openRun')}>
-      <ListTitle className="truncate">
+      <ListTitle className={WRAPS}>
         {run.agent}
         {run.kind === 'chat' && ` · ${t('usage.kindChat')}`}
       </ListTitle>
-      <ListSummary>{run.label}</ListSummary>
-      <ListMeta className="in-data-right-column:whitespace-normal">
+      <ListSummary className={WRAPS}>{run.label}</ListSummary>
+      <ListMeta className={WRAPS}>
         {[
           formatCost(run.costUsd),
           t('usage.tokensInOut', {

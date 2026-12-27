@@ -46,6 +46,8 @@ export const ask = {
 
   /* its steps */
   steps: 'Steps',
+  tableBox: 'Table',
+  codeBox: 'Block of code',
   noSteps: 'It answered without touching the canvas.',
   step_waiting: 'waiting',
   step_failed: 'failed',
