@@ -820,7 +820,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   zoom (in the head at the right, or in a phone's pill above the bar) opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
   pixel grid (⇧'), other people's cursors (⌘⌥\ / Ctrl+Alt+\) and the comment pins (⇧C), each read
   by `code` (registry actions `pixel-grid`, `comments`, `cursors`). Hidden pins still show under
-  the Comment tool and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.
+  Mark and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.
 - Live frames (`src/lib/frameLod.ts`, `src/hooks/use-frame-lods.ts`): every frame is an iframe, so
   once the camera settles `Stage` gives a document only to the frames worth one: on screen (a
   quarter screen of margin), at least 96px on their shorter side, the largest first, within a
@@ -1098,7 +1098,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   its padding, divided by the element's render scale, and re-anchored while a pinch owns the
   finger. Shift keeps the aspect ratio (letting go puts the other axis back); Esc, or the grips
   leaving mid-drag, cancels. The runtime's hit info carries `sizable` and `locked`, so inline
-  text runs, rotated or skewed elements, locked layers, locked frames and the Comment tool get no
+  text runs, rotated or skewed elements, locked layers, locked frames and every tool but Select get no
   grips. `tests/elementResize.test.ts` covers the geometry and `tests/elementResizeBrowser.test.ts`
   drags the grips in Chromium.
 - A selected frame wears the same furniture as a selected element (`FrameResizeHandles.tsx`,
@@ -1257,7 +1257,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 
 - Comment anchors (`shared/comments.ts`): an element comment is `frameId` + `elementId` (the
   element's `data-doop-id`) + `snippet`; a frame comment is `frameId` + design-px `x`/`y` and no
-  `elementId` (the Comment tool makes one on the frame's background, or from its name, which
+  `elementId` (a click with Mark makes one on the frame's background, or from its name, which
   outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps the
   frame and snippet only and is listed without a pin. The browser still sends the runtime's
   positional selector (plus `elementId` when the element already wears one, and always the
@@ -1347,7 +1347,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
   `residentComments.test.ts`, `reviewTools.test.ts`.
 - A drawing is a comment at once (`shared/reviewInk.ts`, `isMark`: a root comment with ink). In the browser
-  `CanvasInk.tsx` holds the pen and the strokes that may still be joined (`joinsMark`), and
+  `CanvasInk.tsx` takes every press of Mark before the frames do, and holds the strokes that may still be joined
+  (`joinsMark`). `markPress` (`src/lib/tools.ts`) says whether a press was a click, a stroke or a dot of the last drawing.
+  A click goes through `placeOfClick` (`src/lib/commentMove.ts`), which asks the frame what is there for one second at
+  most, then `keepClick`; a press meanwhile, or another tool or page, drops it. The dot of a drawing takes nothing from what `readStrokes` says of its strokes.
   `src/lib/drawings.ts` says what a save holds: the page, its frames and what is under the ink are read when the
   pen is lifted. Each stroke
   keeps what it lies on (`ground` in `ink.strokes`, `src/lib/inkGround.ts`): the frame's runtime says what is
@@ -1363,7 +1366,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `comment.deleted`, which takes the drawing out of the mail that waits, and `comment.restored`, which puts it back. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
-  `inkPinsBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
+  `inkPinsBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`; for the click, `tools.test.ts`,
+  `commentMove.test.ts` and `onePenBrowser.test.ts`.
 - The words one writes on a comment, drawn or clicked (`src/components/MarkWindow.tsx`). Its author's one place to
   write; answers are written in the thread.
   - `src/lib/commentQueue.ts` saves one comment, and knows neither React nor the network. It holds what its author wants

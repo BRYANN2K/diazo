@@ -8,7 +8,6 @@ export const canvas = {
   toolCircle: 'Circle',
   toolPath: 'Vector path',
   toolText: 'Text',
-  toolComment: 'Comment',
   toolMark: 'Mark',
   toolZoom: 'Zoom',
   zoomToolRow: 'Zoom tool',

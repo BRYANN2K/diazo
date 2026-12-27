@@ -6,9 +6,11 @@ import { useStore } from './store'
 import { api } from './api'
 import { requestFrame } from './frameBridge'
 import { clickedOn, type PickedThing } from './frameThings'
+import type { ClickPlace } from './keptComments'
 
 /**
- * Moving a comment pin. The pin's pointer gesture lives in CommentPin; this
+ * What a comment is on, from a point of the canvas: a click with Mark (CanvasInk.tsx), or
+ * a pin that was dragged. The pin's pointer gesture lives in CommentPins; this
  * module turns the drop point into the thread's new anchor: the element
  * under the pointer in the frame there, the frame as a whole when no element
  * is, or the canvas itself off every frame. A pin can change kind either
@@ -83,8 +85,41 @@ export async function resolveCommentDrop(
   return { frameId: frame.id, snippet: '', x, y, ...about }
 }
 
-async function probeFrame(frameId: string, x: number, y: number): Promise<PickedThing | null | undefined> {
-  const reply = await requestFrame(frameId, 'doop:probe', { x, y })
+/* a click opens its window even when the frame does not say what is there */
+const CLICK_WAIT_MS = 1_000
+/* a comment left on the name of a frame is just inside its top-left corner, under that name */
+const NAME_INSET = 12
+
+/** Where a click leaves its comment. `named` is the frame whose name was clicked: the
+ *  comment is on the whole of it, also when its layers leave no ground to click on. A frame
+ *  that is a picture, or that does not answer, has the comment on it as a whole. */
+export async function placeOfClick(
+  canvas: Pick<Canvas, 'id' | 'pages' | 'frames' | 'components'>,
+  pageId: string,
+  point: Point,
+  named?: string,
+): Promise<ClickPlace> {
+  const frame = named === undefined ? undefined : canvas.frames.find((f) => f.id === named)
+  const anchor = frame
+    ? {
+        frameId: frame.id,
+        x: Math.min(NAME_INSET, frame.width / 2),
+        y: Math.min(NAME_INSET, frame.height / 2),
+        targets: clickedOn(frame, null, canvas.components).targets,
+      }
+    : await resolveCommentDrop(canvas, pageId, point, (id, x, y) => probeFrame(id, x, y, CLICK_WAIT_MS))
+  if (!('frameId' in anchor)) return { pageId, x: anchor.x, y: anchor.y }
+  const { x, y } = anchor
+  return { pageId, selector: FRAME_COMMENT_SELECTOR, elementOrigin: { x, y }, ...anchor }
+}
+
+async function probeFrame(
+  frameId: string,
+  x: number,
+  y: number,
+  waitMs?: number,
+): Promise<PickedThing | null | undefined> {
+  const reply = await requestFrame(frameId, 'doop:probe', { x, y }, waitMs)
   if (!reply) return undefined
   const hit = reply.hit as PickedThing | null | undefined
   return hit && typeof hit.selector === 'string' ? { ...hit, snippet: hit.snippet ?? '' } : null
@@ -96,7 +131,7 @@ export async function dropComment(root: ElementComment, point: Point): Promise<v
   const s = useStore.getState()
   if (!s.canvas) return
   const pageId = s.activePageId ?? canvasPages(s.canvas)[0]!.id
-  const anchor = await resolveCommentDrop(s.canvas, pageId, point, probeFrame)
+  const anchor = await resolveCommentDrop(s.canvas, pageId, point, (id, x, y) => probeFrame(id, x, y))
   if (sameCommentAnchor(root, anchor)) return
   try {
     await api.moveComment(root.id, anchor)

@@ -237,7 +237,7 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
   it('gives the place of a commenter’s line to what says how a tool works, and not to the comments', async () => {
     await openAs('comment')
     /* the tools with a line are not a commenter's: their keys do nothing */
-    for (const key of ['f', 'r', 'o', 'p', 't', 'c', 'h', 'v'] as const) {
+    for (const key of ['f', 'r', 'o', 'p', 't', 'h', 'v'] as const) {
       await page.keyboard.press(key)
       await nextFrames(page)
       expect(await page.$('[data-tool-line]'), key).toBeNull()

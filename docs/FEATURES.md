@@ -34,7 +34,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
   that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top
   right has presence, Play and Share, and one 44px bar at the bottom centre holds the tools and nothing else: Select, Hand,
-  Mark, then Frame, Rectangle, Circle, Vector path, Text, then Comment and Prototype mode, then Ask, the
+  Mark, then Frame, Rectangle, Circle, Vector path, Text, then Prototype mode, then Ask, the
   one black button. Where the room is too small the tools scroll sideways and Ask stays. What acts on the canvas as a
   whole is in the main menu, and the Zoom tool in the menu of the zoom. On a phone the bar also has Talk and "…".
   The chrome is 13px, its meta 12px. The field of the tab Agent has a microphone: dictation through the browser's
@@ -476,14 +476,17 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   REST, MCP and resident tools share one service. Installers and real local engines
   are pending; unpinned catalog downloads are blocked. Contract: [speech-api.md](speech-api.md).
 
-- **Drawing on the page** — the Mark tool (the bar, key M) draws over the frames: a smoothed pen, or a
-  straight arrow with Shift. What one draws is a comment at once: strokes close together in time and
+- **One tool to click and to draw** — Mark (the bar, key M or C) comments on what one clicks and draws where one
+  drags: under 4px of the screen, 8 with a finger, a press is a click on the thing, on the frame for its ground or its
+  name, or on the page. It picks nothing. The pointer is a yellow pencil. Ask AI over a thing that is picked opens
+  the line that asks beside it, and leaves no comment.
+- **Drawing on the page** — Mark draws over the frames with a smoothed pen. What one draws is a comment at once: strokes close together in time and
   space (1.4 s, 90px, forty at most) are one open comment, saved as soon as the pen rests or its person
   does anything else. There is nothing to send, and no agent starts. Ink sits above the frames in canvas
   space and never changes how they look; the first thing under it takes its `data-doop-id`, as under a click.
   It is yellow for who drew it and pink for everybody else, and on something light one reads the words under
   it. Its words come after, in the window for two words.
-- **The window for two words** — it opens beside what one drew, or clicked with the Comment tool: one field and a
+- **The window for two words** — it opens beside what one drew, or clicked with Mark: one field and a
   bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
   leaves for another page, Home or another site. A person or a role they name with @ is told once, when the
   window closes or two minutes after the last key. What the server does not take stays in the window, which says why.

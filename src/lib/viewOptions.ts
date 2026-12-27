@@ -3,7 +3,7 @@
    browser:
    - pixelGrid (⇧'): the hairline grid that fades in from 300%
    - cursors (⌘⌥\ / Ctrl+Alt+\): everyone else's pointer
-   - comments (⇧C): the comment pins; the Comment tool still shows them */
+   - comments (⇧C): the comment pins; Mark still shows them */
 
 export interface ViewOptions {
   pixelGrid: boolean

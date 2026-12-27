@@ -1185,10 +1185,10 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       },
     )
 
-    it('keeps what is typed when the Comment tool takes the click', async () => {
+    it('keeps what is typed when Mark takes the click', async () => {
       await open()
       await PICKS.element()
-      await page.keyboard.press('c')
+      await page.keyboard.press('m')
       const width = `${COLUMN} input[aria-label="Width"]`
       await page.click(width, { count: 3 })
       await page.keyboard.type('123')

@@ -103,8 +103,8 @@ describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout:
         {},
         said,
       )
-    await page.keyboard.press('c')
-    await page.waitForSelector('[data-tool="comment"][aria-pressed="true"]')
+    await page.keyboard.press('m')
+    await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7)
     await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, field)
     await page.keyboard.type('Too small')

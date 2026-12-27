@@ -325,8 +325,8 @@ export interface State {
   toggleSelect(id: string): void
   /** marquee: replace the selection with these frames */
   selectMany(ids: string[]): void
-  /** picks a tool the caller's role allows; drawing needs edit, the
-   *  Comment tool needs comment — anything else is ignored */
+  /** picks a tool the caller's role allows; drawing needs edit, Mark
+   *  needs comment — anything else is ignored */
   setTool(tool: Tool): void
   /** the share link changed under an open canvas: the caller's role now */
   setRole(role: CanvasRole): void
@@ -1096,10 +1096,10 @@ export function canCommentOpenCanvas(s: Pick<State, 'canvas'>): boolean {
   return roleAllows(roleOf(s), 'comment')
 }
 
-/** Select, Hand and the Comment tool for commenters; every tool for editors. */
+/** Select, Hand and Mark for commenters; every tool for editors. */
 export function toolAllowed(tool: Tool, role: CanvasRole): boolean {
   if (isDrawingTool(tool)) return roleAllows(role, 'edit')
-  /* a mark is a comment with ink: the same right */
-  if (tool === 'comment' || tool === 'mark') return roleAllows(role, 'comment')
+  /* what Mark leaves is a comment: the same right */
+  if (tool === 'mark') return roleAllows(role, 'comment')
   return true
 }
