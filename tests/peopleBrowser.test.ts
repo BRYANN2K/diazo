@@ -103,4 +103,32 @@ describe.skipIf(!findBrowserPath())('two people on one canvas', { timeout: 60_00
       .poll(() => faces(workspace, '[data-slot=person-row]'), SOON)
       .toEqual(expect.arrayContaining([MY_FACE, RUI_FACE]))
   })
+
+  it('shows names alone in Share to somebody who came by the link, each in the middle of its row', async () => {
+    await maya.client.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const visitor = await rig.signUp('vera-people@test.dev', 'Vera Lind')
+    /** The two people of the window: their words, and how far the name is from the middle of the row. */
+    const rows = async (person: EditorPerson) => {
+      const page = await person.open(board.canvasId)
+      await page.locator('[data-share]').click()
+      await page.waitForFunction(() => document.querySelectorAll('[data-slot=modal] [data-slot=avatar]').length === 2)
+      return page.$$eval('[data-slot=modal] [data-slot=person-row]:has([data-slot=avatar])', (all) =>
+        all.map((row) => {
+          const box = row.getBoundingClientRect()
+          const [name, ...under] = [...row.children[1]!.children]
+          const line = name!.getBoundingClientRect()
+          const off = line.top + line.height / 2 - (box.top + box.height / 2)
+          return [name!.textContent, under.map((el) => el.textContent), Math.abs(off) < 1]
+        }),
+      )
+    }
+    expect(await rows(visitor)).toEqual([
+      ['Maya Olsen', [], true],
+      ['Rui Costa', [], true],
+    ])
+    expect(await rows(rui)).toEqual([
+      ['Maya Olsen', [MAYA], false],
+      ['Rui Costa(you)', [RUI], false],
+    ])
+  })
 })
