@@ -63,14 +63,19 @@ export function selectionKey(selection: AskSelection): string {
   return selection.frames.map((frame) => frame.id).join(',')
 }
 
-/** The selection in words, for whoever asks about it. */
-export function selectionName(selection: AskSelection, t: ReturnType<typeof useT>): string {
+/** The selection in words, for whoever asks about it. `room` is how many of its frames
+ *  go with the ask, when others are named beside them. */
+export function selectionName(
+  selection: AskSelection,
+  t: ReturnType<typeof useT>,
+  room: number = MAX_CONTEXT_FRAMES,
+): string {
   if (selection.kind === 'element') return selection.label || t('ask.element')
   const { frames } = selection
   if (frames.length === 1) return frames[0]!.name
   /* one ask carries so many: say how many of them it takes */
-  return frames.length > MAX_CONTEXT_FRAMES
-    ? t('ask.framesOf', { count: MAX_CONTEXT_FRAMES, total: frames.length })
+  return frames.length > room
+    ? t('ask.framesOf', { count: room, total: frames.length })
     : t('ask.frames', { count: frames.length })
 }
 
@@ -85,7 +90,7 @@ export function askContextInput(
   const element = selection?.kind === 'element' ? selection : undefined
   const pointed = selection?.kind === 'frames' ? selection.frames.map((frame) => frame.id) : []
   const frames = [...new Set([...of('frame'), ...pointed])].slice(0, MAX_CONTEXT_FRAMES)
-  const pages = of('page').slice(0, MAX_CONTEXT_PAGES)
+  const pages = [...new Set(of('page'))].slice(0, MAX_CONTEXT_PAGES)
   const input: AskContextInput = {
     ...(frames.length ? { frames } : {}),
     ...(element ? { element: { frameId: element.frameId, selector: element.selector } } : {}),

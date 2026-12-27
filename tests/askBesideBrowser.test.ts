@@ -1,9 +1,13 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { HTTPRequest, KeyInput, Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
 import { aRun, asked } from './askRows'
+import { CARDS as RUN_CARDS, CHIP, LINE as TOOL_LINE, draftReview, runs, still } from './barStackRig'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { HEAD } from './rightHeadRig'
@@ -18,6 +22,11 @@ const FIELD = `${LINE} textarea`
 const TAG = '[data-ask-beside-tag]'
 const SEND = '[data-ask-beside-send]'
 const PROBLEM = '[data-ask-beside-problem]'
+const LIST = `${LINE} [data-ask-menu]`
+const ROW = `${LIST} [role="option"]`
+const CHIPS = `${LINE} [data-ask-chip]`
+const KEPT = '[data-ask-beside-kept]'
+const HINT = '[data-ask-hint]'
 const LEFT = '[data-layers-panel]'
 const COLUMN = '[data-right-column]'
 const AIR = 12
@@ -354,6 +363,116 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     }
   })
 
+  /** Skills enough for a list taller than there is room for. */
+  const skills = (count: number) =>
+    page.evaluate((count) => {
+      const { canvas } = window.canvasPageHarness.get()
+      const skill = (_: unknown, i: number) => ({ name: `skill-${i}`, description: 'What it is for', body: '' })
+      window.canvasPageHarness.set({ canvas: { ...canvas, skills: Array.from({ length: count }, skill) } as never })
+    }, count)
+
+  it.each([
+    [1440, 900],
+    [901, 600],
+  ])('opens its list away from the thing, whole and never on the line, at %i by %i', async (width, height) => {
+    await open([frame('a', 0, 0, 200, 100)], { width, height })
+    await skills(12)
+    const { left, right } = await boxOf(page, LEFT).then(async (column) => ({
+      left: column.right,
+      right: (await boxOf(page, COLUMN)).left,
+    }))
+    const places = [
+      [left + 40, 60],
+      [right - 100, height / 2 - 50],
+      [left - 150, height / 3],
+      [left + 40, height - 190],
+      [left + 40, height - 60],
+    ]
+    const sides: string[] = []
+    for (const [x, y] of places) {
+      await set({ viewport: { x, y, zoom: 1 } })
+      await pick('a')
+      await ask(page)
+      await page.keyboard.type('/')
+      await page.waitForSelector(`${LIST}[data-at]`)
+      await nextFrames(page)
+      const line = await standsClear()
+      const list = await boxOf(page, LIST)
+      expect(meet(line, list), 'it covers the line').toBe(false)
+      for (const selector of [LEFT, COLUMN, '[data-editor-bar]', HEAD])
+        for (const box of await boxesOf(page, selector)) expect(meet(list, box), `it covers ${selector}`).toBe(false)
+      expect(list.top).toBeGreaterThanOrEqual(0)
+      expect([list.left, list.right]).toEqual([line.left, line.right])
+      expect(list.bottom - list.top).toBeGreaterThan(80)
+      sides.push(`${await side()}: ${await page.$eval(LIST, (el) => (el as HTMLElement).dataset.at)}`)
+      /* the last row comes in view with the key that goes up from the first */
+      await press(page, 'ArrowUp')
+      const last = await boxOf(page, `${ROW}[aria-selected="true"]`)
+      expect(last.bottom).toBeLessThanOrEqual(list.bottom)
+      expect(last.top).toBeGreaterThanOrEqual(list.top)
+      await press(page, 'Escape')
+      await page.waitForSelector(LIST, { hidden: true })
+      expect(await words(page)).toBe('/')
+      await press(page, 'Backspace')
+      await press(page, 'Escape')
+      await closed(page)
+    }
+    expect(sides[0]).toBe('under: below')
+    if (height === 900) expect(sides).toContain('above: above')
+  })
+
+  it('closes its list with a press on the canvas, which picks what it is on', async () => {
+    await open([frame('a', 40, 40, 300, 200), frame('b', 520, 400, 200, 200)])
+    await pick('a')
+    await ask(page)
+    await page.keyboard.type('bigger @')
+    await page.waitForSelector(LIST)
+    await page.click('::-p-xpath(//*[@data-frame-name][.="Frame b"])')
+    await closed(page)
+    expect(await page.evaluate(() => window.canvasPageHarness.get().selectedId)).toBe('b')
+    await pick('a')
+    await ask(page)
+    expect(await words(page)).toBe('bigger @')
+  })
+
+  it('is never covered by the cards, the chip of a review or the line of a tool', async () => {
+    await open([frame('a', 40, 40, 300, 560)], { at: { x: 500, y: 60 } })
+    await set({ ...draftReview, ...runs(5) })
+    /* a path begun, whose line has two buttons */
+    await press(page, 'p')
+    await page.mouse.click(400, 300)
+    await page.waitForSelector(`${TOOL_LINE} button`)
+    const covered = async () => {
+      await still(page)
+      const line = await boxOf(page, LINE)
+      const stack = await Promise.all([RUN_CARDS, CHIP, TOOL_LINE].map((selector) => boxesOf(page, selector)))
+      expect(stack.map((boxes) => boxes.length > 0)).toEqual([true, true, true])
+      return stack.flat().some((box) => meet(line, box))
+    }
+    const seen = new Set<string>()
+    for (const y of [60, 30, 0, -40, -100, -200, -300, 200, 300, 400]) {
+      await set({ viewport: { x: 500, y, zoom: 1 } })
+      await pick('a')
+      await ask(page)
+      expect(await covered(), `with the thing at ${y}`).toBe(false)
+      await standsClear()
+      seen.add((await side())!)
+      /* what one sees is what the pointer finds */
+      const { left, right, top } = await boxOf(page, FIELD)
+      const onTop = ([x, y]: number[]) => !!document.elementFromPoint(x!, y!)?.closest('[data-ask-beside]')
+      expect(await page.evaluate(onTop, [(left + right) / 2, top + 5])).toBe(true)
+      await press(page, 'Escape')
+      await closed(page)
+    }
+    expect([...seen].sort()).toEqual(['above', 'bar', 'under'])
+    /* cards that come while it stands low */
+    await set({ runs: [], viewport: { x: 500, y: 60, zoom: 1 } })
+    await pick('a')
+    await ask(page)
+    await set(runs(5))
+    await expect.poll(covered).toBe(false)
+  })
+
   it('while it is closed, lets one press of Esc let go of what is picked, a tooltip open or not', async () => {
     await open([frame('a', 40, 40, 300, 200)])
     await pick('a')
@@ -416,6 +535,76 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     expect(await words(page)).toBe('wider')
     await page.click('[data-ask]')
     await closed(page)
+  })
+
+  describe('the first times', () => {
+    const hint = () => page.$eval(HINT, (el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ')).catch(() => null)
+
+    /** As in a browser where nobody opened the line: the tests of a file share one. */
+    async function openFresh(frames: Frame[], width?: number) {
+      await open(frames, width ? { width } : {})
+      await page.evaluate(() => localStorage.removeItem('doop:beside-opened'))
+      await showCanvasPage(page, frames, '', 'stored')
+      await page.evaluate(() => window.canvasPageHarness.settled())
+    }
+
+    it('says the key, over the bar, for what is picked with Select, until the line has opened', async () => {
+      await openFresh([frame('a', 40, 40, 300, 200), frame('b', 400, 40, 300, 200)])
+      expect(await hint()).toBeNull()
+      await pick('a')
+      expect(await hint()).toBe('Frame a / to ask for a change, right beside it.')
+      await still(page)
+      const [line, bar] = [await boxOf(page, HINT), await boxOf(page, '[data-editor-bar]')]
+      expect(bar.top - line.bottom).toBeCloseTo(AIR, 0)
+      expect(Math.abs((line.left + line.right - bar.left - bar.right) / 2)).toBeLessThan(1)
+      /* it is only words: the canvas is under it */
+      const under = ([x, y]: number[]) => !!document.elementFromPoint(x!, y!)?.closest('.stage')
+      expect(await page.evaluate(under, [line.left + 30, line.top + 10])).toBe(true)
+      await pick('a', 'b')
+      expect(await hint()).toContain('2 frames /')
+      /* another tool, or a field: "/" is not that there */
+      await press(page, 'h')
+      expect(await hint()).toBeNull()
+      await press(page, 'v')
+      expect(await hint()).not.toBeNull()
+      await pick('a')
+      await page.waitForSelector(`${COLUMN} input`)
+      await page.focus(`${COLUMN} input`)
+      await page.waitForSelector(HINT, { hidden: true })
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+      await page.waitForSelector(HINT)
+      /* from its button as from its key, and never again */
+      await page.click('[data-ask]')
+      await page.waitForSelector(LINE)
+      expect(await hint()).toBeNull()
+      await press(page, 'Escape')
+      await closed(page)
+      await showCanvasPage(page, [frame('a', 40, 40, 300, 200)], '', 'stored')
+      await pick('a')
+      await nextFrames(page)
+      expect(await hint()).toBeNull()
+    })
+
+    it.each(['en', 'pt-BR'])('is whole between two columns at 901px, in %s', async (locale) => {
+      await page.evaluateOnNewDocument((locale) => {
+        localStorage.setItem('doop-locale', locale)
+        localStorage.setItem('doop:panel-layout', 'floating')
+        localStorage.setItem('doop:rulers', '1')
+      }, locale)
+      const long = 'Landing page with the long hero and two calls to action'
+      await openFresh([frame('a', 40, 40, 300, 200, { name: long })], 901)
+      await pick('a')
+      await page.waitForSelector(HINT)
+      await still(page)
+      const at = await boxOf(page, HINT)
+      for (const selector of [LEFT, COLUMN, '[data-editor-bar]'])
+        for (const box of await boxesOf(page, selector)) expect(meet(at, box), selector).toBe(false)
+      const cut = await page.$eval(HINT, (el) =>
+        [...el.children].map((one) => one.scrollWidth > one.clientWidth + 1 || one.scrollHeight > one.clientHeight + 1),
+      )
+      /* a long name ends in "…", our words never do */
+      expect(cut).toEqual([true, false, false])
+    })
   })
 })
 
@@ -676,5 +865,218 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     if (await isOpen(page)) await press(page, 'Enter')
     await closed(page)
     expect((await asks()).map((line) => line.text)).toEqual(['bolder'])
+  })
+
+  /* ---- its lists, its pictures and its memory (DIA-129) ---- */
+
+  const chips = () => page.$$eval(CHIPS, (all) => all.map((el) => el.textContent))
+  const rows = () => page.$$eval(ROW, (all) => all.map((el) => el.textContent))
+  const addSkill = async (name: string, description: string) => {
+    const made = await person.client.put(`/api/canvases/${board.canvasId}/skills/${name}`, {
+      description,
+      markdown: name,
+    })
+    expect(made.ok).toBe(true)
+  }
+
+  it('finds a skill and a frame with the keys alone, and sends them with the thing', async () => {
+    await addSkill('contrast-check', 'Can everybody read it')
+    const other = await addFrame('Pricing', 900)
+    await page.waitForSelector(row('Pricing'))
+    await openFrame()
+    await pickTitle('Bravo')
+    await ask(page)
+    /* the one that opened it is not written, and the next one is */
+    expect(await words(page)).toBe('')
+    await page.keyboard.type('/')
+    await page.waitForSelector(LIST)
+    expect((await rows())[0]).toContain('contrast-check')
+    expect(await page.$eval(LIST, (el) => el.getAttribute('aria-label'))).toBe('Skills and actions')
+    await page.keyboard.type('contr')
+    await press(page, 'Enter')
+    expect(await words(page)).toBe('/contrast-check ')
+    await page.keyboard.type('docs/a')
+    expect(await page.$(LIST)).toBeNull()
+    await page.keyboard.type(' like @')
+    await page.waitForSelector(LIST)
+    await page.keyboard.type('pri')
+    await press(page, 'Tab')
+    expect(await chips()).toEqual(['Pricing'])
+    await press(page, 'Enter')
+    await closed(page)
+    const [sent] = await asks()
+    expect(sent!.text).toBe('/contrast-check docs/a like')
+    expect(sent!.context).toMatchObject({ element: { frameId, label: 'Bravo' }, frames: [{ id: other.id }] })
+  })
+
+  it('opens the windows of its list, and is there with its words once they close', async () => {
+    await openFrame()
+    await pickTitle('Bravo')
+    await ask(page)
+    await page.keyboard.type('two ideas /')
+    for (const query of ['compare', 'connect']) {
+      await page.keyboard.type(query)
+      await page.waitForFunction((row) => document.querySelectorAll(row).length === 1, {}, ROW)
+      await press(page, 'Enter')
+      await page.waitForSelector('[role="dialog"]')
+      await press(page, 'Escape')
+      await page.waitForSelector('[role="dialog"]', { hidden: true })
+      expect(await words(page)).toBe('two ideas ')
+      await expect.poll(() => onField(page)).toBe(true)
+      await page.keyboard.type('/')
+    }
+  })
+
+  describe('with a picture', () => {
+    let folder: string
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const file = (name: string) => {
+      writeFileSync(join(folder, name), Buffer.from(PNG, 'base64'))
+      return join(folder, name)
+    }
+    beforeAll(() => void (folder = mkdtempSync(join(tmpdir(), 'beside-'))))
+    afterAll(() => rmSync(folder, { recursive: true, force: true }))
+    /** A file dragged from the desktop and let go there, by the browser itself. */
+    async function dropAt(x: number, y: number, path: string) {
+      const session = await page.createCDPSession()
+      const data = { items: [], files: [path], dragOperationsMask: 1 }
+      for (const type of ['dragEnter', 'dragOver'] as const)
+        await session.send('Input.dispatchDragEvent', { type, x, y, data })
+      const said = await page.$('[data-ask-drop]')
+      await session.send('Input.dispatchDragEvent', { type: 'drop', x, y, data })
+      await session.detach()
+      return !!said
+    }
+    const paste = (text: string) =>
+      page.$eval(
+        FIELD,
+        (field, png, text) => {
+          const bytes = Uint8Array.from(atob(png), (one) => one.charCodeAt(0))
+          const clipboardData = new DataTransfer()
+          clipboardData.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }))
+          if (text) clipboardData.setData('text/plain', text)
+          const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData })
+          field.dispatchEvent(event)
+          return event.defaultPrevented
+        },
+        PNG,
+        text,
+      )
+    const names = async () => (await board.frames()).map(({ name }) => name).sort()
+
+    it('takes it by "+", by a drop and by a paste, and leaves the canvas what is let go beside it', async () => {
+      await openFrame()
+      await pickTitle('Bravo')
+      await ask(page)
+      const plus = `${LINE} [data-ask-beside-attach]`
+      const [at, model] = [await boxOf(page, plus), await boxOf(page, `${LINE} [data-model-chip]`)]
+      expect(at.right).toBeLessThanOrEqual(model.left)
+      const before = await boxOf(page, LINE)
+      const chooser = page.waitForFileChooser()
+      await page.click(plus)
+      await (await chooser).accept([file('poster.png')])
+      await expect.poll(chips).toEqual(['poster.png'])
+      const line = await boxOf(page, LINE)
+      expect([line.left, line.top]).toEqual([before.left, before.top])
+      expect(await dropAt(line.left + 200, line.top + 20, file('mood.png'))).toBe(true)
+      await expect.poll(chips).toEqual(['poster.png', 'mood.png'])
+      expect(await page.$('[data-ask-drop]')).toBeNull()
+      expect(await paste('')).toBe(true)
+      await expect.poll(chips).toEqual(['poster.png', 'mood.png', 'pasted.png'])
+      /* a cell of a sheet brings its picture, and is its words */
+      expect(await paste('42 calls')).toBe(false)
+      expect(await chips()).toHaveLength(3)
+      await page.click('[aria-label="Remove mood.png"]')
+      expect(await chips()).toEqual(['poster.png', 'pasted.png'])
+      expect(await onField(page)).toBe(true)
+      /* nothing is on the canvas until it is sent, but for what is let go there */
+      expect(await names()).toEqual(['Cards'])
+      expect(await dropAt(line.right + 60, line.top + 20, file('beside.png'))).toBe(false)
+      await expect.poll(names).toEqual(['Cards', 'beside'])
+    })
+
+    it('sends it again when it failed, and puts it on the canvas once', async () => {
+      await openFrame()
+      await pickTitle('Bravo')
+      await ask(page)
+      const chooser = page.waitForFileChooser()
+      await page.keyboard.type('like on this poster /att')
+      await page.waitForSelector(LIST)
+      await press(page, 'Enter')
+      await (await chooser).accept([file('poster.png')])
+      await expect.poll(chips).toEqual(['poster.png'])
+      const line = await boxOf(page, LINE)
+      const camera = () => page.$eval('.stage .world', (el) => (el as HTMLElement).style.transform)
+      const seen = await camera()
+      const server = await cutOff()
+      await press(page, 'Enter')
+      await server.fail()
+      await page.waitForSelector(PROBLEM)
+      expect([await words(page), await chips()]).toEqual(['like on this poster ', ['poster.png']])
+      await expect.poll(names).toEqual(['Cards', 'poster'])
+      expect([await tag(), await camera()]).toEqual(['Bravo', seen])
+      const now = await boxOf(page, LINE)
+      expect([now.left, now.top]).toEqual([line.left, line.top])
+      /* left, and opened again */
+      await press(page, 'Escape')
+      await closed(page)
+      await server.mend()
+      await ask(page)
+      expect(await chips()).toEqual(['poster.png'])
+      await press(page, 'Enter')
+      await closed(page)
+      expect(await names()).toEqual(['Cards', 'poster'])
+      const poster = (await board.frames()).find(({ name }) => name === 'poster')!
+      expect(await asks()).toHaveLength(1)
+      expect((await asks())[0]!.context).toMatchObject({
+        element: { label: 'Bravo' },
+        attachments: [{ id: poster.id }],
+      })
+    })
+  })
+
+  it('has the words after a reload, on the same thing, and never for another account', async () => {
+    const cat = await rig.guest()
+    await cat.client.signUp(`cat-${board.canvasId}@test.dev`, 'Cat')
+    await person.client.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    await openFrame()
+    await pickTitle('Bravo')
+    await ask(page)
+    await page.keyboard.type('bigger, and closer')
+    await stamped()
+    /* at once: the last letters are not lost */
+    await page.reload()
+    await openFrame()
+    await pickTitle('Bravo')
+    expect(await isOpen(page), 'it does not open by itself').toBe(false)
+    await ask(page)
+    expect(await words(page)).toBe('bigger, and closer')
+    expect(await page.$eval(KEPT, (el) => el.textContent)).toMatch(/^Kept from \d\d:\d\d$/)
+    await page.keyboard.type(' to the edge')
+    expect(await page.$(KEPT)).toBeNull()
+    await press(page, 'Escape')
+    await closed(page)
+    await pickTitle('Charlie')
+    await ask(page)
+    expect(await words(page)).toBe('')
+    await page.reload()
+    await page.waitForSelector('[data-frame-surface]')
+
+    /* signed out by the button, then somebody else in the same browser */
+    const parked = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('beside-draft')))
+    expect((await parked()).filter((key) => key.includes(board.canvasId))).toHaveLength(1)
+    await page.evaluate(() => (location.href = '/'))
+    await page.waitForNavigation()
+    await page.locator('[aria-label="Account"]').click()
+    await page.click('::-p-xpath(//*[@role="menuitem"][contains(., "Log out")])')
+    await expect.poll(() => parked().catch(() => null)).toEqual([])
+    await person.signIn(`cat-${board.canvasId}@test.dev`)
+    page = await person.open(board.canvasId, { width: 1440, height: 900 })
+    await page.waitForSelector('[data-frame-surface]')
+    await openFrame()
+    await pickTitle('Bravo')
+    await ask(page)
+    expect(await words(page)).toBe('')
+    await person.signIn('beside@test.dev')
   })
 })

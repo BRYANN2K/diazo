@@ -267,7 +267,7 @@ under reduced motion.
   client uploads it and places it as a frame first, so it lands on the canvas as a reference.
 - Every id must be on this canvas now. One that is not answers 400 with `error` and `missing`, the
   ids to drop; nothing is posted and no task is spent.
-- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askContext.ts`). What is
+- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askExtras.ts`, `src/lib/askContext.ts`). What is
   selected on the canvas attaches itself and can be taken off before sending. `@` lists the frames of
   the page, then the pages. Images come from the paperclip, a paste or a drop. A send that fails
   leaves the words and the chips in the field.
@@ -280,7 +280,9 @@ under reduced motion.
   only, looks at their frames with `screenshot_frame`.
 - The line beside what is picked (`src/lib/askBeside.ts`) sends the same `context`: one element, the frames, or the
   open page when nothing is picked. It names an element by its id, `[data-doop-id="..."]`. An id that is no longer in
-  the saved HTML answers 400, with that selector in `missing`: the element was deleted.
+  the saved HTML answers 400, with that selector in `missing`: the element was deleted. What one names there with `@` goes
+  first in `frames` and `pages`, within the same limits, and one place is always left for the thing itself. Its pictures
+  are `attachments`, uploaded when one sends. Each remembers its frame, so a second try never adds another.
 - `id`, 16 to 32 letters, figures, `-` or `_`, is optional: the id the line will have. Sent again with the same one,
   because the answer was lost, a request is still one line, one run and one task, and the answer is the line made the
   first time. An id that another person or another canvas used answers 409.

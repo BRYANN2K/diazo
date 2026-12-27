@@ -9,6 +9,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The line beside what you picked has the lists of Agent: `/` for the skills and the actions, `@` for a frame or a page.
+  What you name goes with the thing. The list opens away from it, and never lies on the line.
+- That line takes pictures: paste one, drop it on the line, or choose it with "+". When a request fails they stay with
+  your words, and trying again does not put them on the canvas twice.
+- What you wrote there and did not send comes back after a reload too, on the same thing, with its hour: "Kept from
+  14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
+  not come back after a reload.
+- Until you have opened that line once, picking something shows its key above the bar.
+- Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
+  line of a tool leave it its place.
+- A file that is not an image says so when you attach it to a request. It was left out without a word.
 - A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
   Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
   comment or read, it has the conversation and the two copies, and with a link and no account the two copies.
@@ -41,8 +52,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   it is about, and follows it when you pan or zoom.
 - Each request from that line starts a conversation of its own, listed in Agent. The canvas stays where it is, and you
   can ask for something else while the first is on its way.
-- What you wrote and did not send comes back on the same thing, as long as the page stays open. A request that could
-  not be sent says why, keeps your words and can be tried again, without ever being sent twice.
+- A request that could not be sent from that line says why, keeps your words and can be tried again, without ever being
+  sent twice.
 - ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
 - The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
   second one, and nothing covers the canvas any more. Runs and the activity open there

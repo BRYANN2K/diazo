@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from '../../lib/askField'
 import { askViewShown } from '../../lib/askOpen'
@@ -12,6 +12,7 @@ import type { RightList } from '../../lib/rightTab'
 import { keepAskKeys } from '../../lib/keepAskKeys'
 import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
+import { useImageDrop } from '@/hooks/use-image-drop'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
 import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
@@ -21,7 +22,7 @@ import { Tooltip } from '../ui/tooltip'
 import { UsagePanel } from '../UsagePanel'
 import { AskActivity } from './AskActivity'
 import { AskField } from './AskField'
-import { AskHeader, AskHostContext, HeaderAction, type AskHost } from './AskParts'
+import { AskHeader, AskHostContext, DropHere, HeaderAction, type AskHost } from './AskParts'
 import { AskRuns } from './AskRuns'
 import { AskStart } from './AskStart'
 import { AskThread } from './AskThread'
@@ -98,7 +99,11 @@ function Conversation({ canvasId, onConnect }: AskPanelProps) {
 
   const boxRef = useRef<HTMLDivElement>(null)
   useKeepFocus(boxRef, focusField)
-  const drop = useImageDrop(canEdit)
+  const drop = useImageDrop({
+    on: canEdit,
+    isBusy: () => useStore.getState().composerSend?.status === 'busy',
+    onFiles: attachImages,
+  })
   /* the tab of an editor says it already */
   const title = inSheet ? t('editor.askHeading') : canEdit ? undefined : t('ask.log')
   const fresh = (
@@ -136,11 +141,7 @@ function Conversation({ canvasId, onConnect }: AskPanelProps) {
       ) : (
         <div className="h-4 flex-none" />
       )}
-      {drop.over && (
-        <div className="glass-strong pointer-events-none absolute inset-1.5 z-30 grid place-items-center rounded-card text-body text-ink">
-          {t('ask.drop')}
-        </div>
-      )}
+      {drop.over && <DropHere className="inset-1.5 rounded-card" />}
     </div>
   )
 }
@@ -165,36 +166,6 @@ function RunsAction({ canvasId, runs, canEdit }: { canvasId: string; runs: reado
       )}
     </HeaderAction>
   )
-}
-
-/** Images dropped anywhere on the panel attach like pasted ones; claiming the
- *  drag keeps the canvas, which listens on the window, from making frames of
- *  them. */
-function useImageDrop(on: boolean) {
-  const [over, setOver] = useState(false)
-  if (!on) return { over: false, handlers: {} }
-  const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
-  const busy = () => useStore.getState().composerSend?.status === 'busy'
-  return {
-    over,
-    handlers: {
-      onDragOver: (e: DragEvent) => {
-        if (!carriesFiles(e)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = busy() ? 'none' : 'copy'
-        setOver(!busy())
-      },
-      onDragLeave: (e: DragEvent) => {
-        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setOver(false)
-      },
-      onDrop: (e: DragEvent) => {
-        if (!carriesFiles(e)) return
-        e.preventDefault()
-        setOver(false)
-        if (!busy()) attachImages(e.dataTransfer.files)
-      },
-    },
-  }
 }
 
 /* ---- the other views ---- */

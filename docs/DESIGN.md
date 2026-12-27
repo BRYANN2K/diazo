@@ -344,10 +344,22 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `/` or Ask in the bar opens it for an editor on a computer (`AskBeside.tsx`), and Ask again closes it. ⌘/ opens the
   tab Agent. Nothing opens it by itself, and it moves nothing: not the canvas, not a column, not the open tab.
 - It is `glass-strong` with corners of 12, on two lines: a yellow `Tag`, the field and Send, the one black button; then
-  the menu of the model, at the right. The field grows to 5 lines, then scrolls.
+  "+" for a picture at the left and the menu of the model at the right. The field grows to 5 lines, then scrolls.
+- What goes with the words stands between the two, a chip each with its cross (`ExtraChips`, as in Agent): the frames and
+  pages named with `@`, then the pictures. Past three lines of chips, they scroll.
+- `@` and `/` open the two lists of Agent (`useAskMenu`, `askEntries.tsx`), with the same rows, search and keys. The list
+  is as wide as the line and 6px from it, on the side away from the thing, or on the other when there is no room
+  (`listPlace`). It is 288px tall at most, or 40% of the window, then it scrolls. It may lie on the canvas and on what
+  stands above the bar, never on the line, a column, a head or the bar. Esc closes it alone.
+- Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
+  the tag says "11 of 12 frames".
+- A picture is pasted, let go over the line, or chosen with "+". What is wrong with one is one line, in the words of
+  Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
   request carries, or the open page. A long name ends in "…" and is whole under the pointer. The label of the field says
   it to a screen reader.
+- **It is never covered.** What stands above the bar is a floor for it: with a thing low on the page it goes above the
+  thing, or takes its place on the bar and lifts the rest. The notices go over it too.
 - **It never hides what it is about** (`src/lib/besidePlace.ts`). It is 440px wide, or the room between the columns less
   12px on each side. It stands 12px under the thing, on its left edge; above it when there is no room; and 12px above
   the bar when there is room for neither, when the thing is out of view or when nothing is picked. The thing is the
@@ -358,7 +370,13 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
   opens on the side away from the thing.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
-  it does. A pan does not close it. Words that were not sent wait for the same thing, as long as the page stays open.
+  it does. A pan does not close it. A window that the line opened, Compare models or Connect an agent, leaves it open under it.
+- Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
+  "Kept from 14:02", until one types. Another day has its date before the hour. Pictures do not outlive a reload, and
+  the line says so. The words are one account's, and go when it signs out.
+- **Until somebody has opened it in this browser**, `AskHint` stands at the place of a tool's line as soon as something is
+  picked with Select: the name, `/` on yellow, "to ask for a change, right beside it." The name alone may end in "…"; our
+  words take a second line. It stays while one drags or has the film open, and is away while one types.
 - It says "Sending…" and closes once the server has the request. When it cannot be sent, one line in danger says why and
   Send is "Try again". Left meanwhile, a notice says it. The camera never moves.
 

@@ -1,11 +1,13 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { AskPick } from '../../lib/askContext'
+import type { AskAttachment } from '../../lib/askExtras'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Avatar } from '../ui/avatar'
 import { ColumnLine } from '../editor/ColumnLine'
 import { Button } from '../ui/button'
-import { ChevronDownIcon, XIcon } from '../ui/icons'
+import { ChevronDownIcon, FrameIcon, PageIcon, XIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 
@@ -190,5 +192,71 @@ export function AskChip({
         </IconButton>
       )}
     </span>
+  )
+}
+
+/** How tall a chip in a field is. */
+export const FIELD_CHIP = 'h-6.5'
+
+/** The frames and pages named with `@`, then the pictures: one chip each, with its way
+ *  off the field. */
+export function ExtraChips({
+  picks,
+  attachments,
+  disabled,
+  onDropPick,
+  onDropImage,
+  className,
+}: {
+  picks: readonly AskPick[]
+  attachments: readonly AskAttachment[]
+  disabled: boolean
+  onDropPick: (pick: AskPick) => void
+  onDropImage: (attachment: AskAttachment) => void
+  className?: string
+}) {
+  const t = useT()
+  const chip = (name: string) => ({
+    className: cn(FIELD_CHIP, className),
+    label: name,
+    title: name,
+    removeLabel: t('ask.remove', { name }),
+    disabled,
+  })
+  return (
+    <>
+      {picks.map((pick) => (
+        <AskChip
+          key={pick.id}
+          {...chip(pick.name)}
+          onRemove={() => onDropPick(pick)}
+          icon={pick.kind === 'frame' ? <FrameIcon className="size-[13px]" /> : <PageIcon className="size-[13px]" />}
+        />
+      ))}
+      {attachments.map((attachment) => (
+        <AskChip
+          key={attachment.preview}
+          {...chip(attachment.file.name)}
+          onRemove={() => onDropImage(attachment)}
+          icon={<img src={attachment.preview} alt="" className="size-4.5 rounded-tag object-cover" />}
+        />
+      ))}
+    </>
+  )
+}
+
+/** Over a field, while files are held over it. */
+export function DropHere({ className }: { className?: string }) {
+  const t = useT()
+  return (
+    <div
+      data-ask-drop=""
+      className={cn(
+        'glass-strong pointer-events-none absolute z-30 grid place-items-center text-body text-ink',
+        className,
+      )}
+    >
+      {t('ask.drop')}
+    </div>
   )
 }

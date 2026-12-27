@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
+import { en } from '../src/lib/i18n/en'
 import type { Locale } from '../src/lib/i18n/locale'
+import { ptBR } from '../src/lib/i18n/pt-BR'
 import type { RightList } from '../src/lib/rightTab'
 import {
   ACTIVITY,
@@ -344,6 +346,7 @@ let nothingRan = false
 const NO_RUN = { canvasId: 'c', runs: [], byModel: [], total: {}, members: [], agents: [] }
 
 const LOCALES: Locale[] = ['en', 'pt-BR']
+const COMMENT_SENTENCES = [en.canvas.commentLineHow, ptBR.canvas.commentLineHow]
 type Role = 'edit' | 'comment' | 'view'
 
 describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { timeout: 120_000 }, () => {
@@ -386,7 +389,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
     if (await first!.evaluate((el) => el.matches('[data-ask-recent]'))) await first!.click()
   }
 
-  async function problemsOf(states: Record<string, State>, name: string) {
+  async function problemsOf(states: Record<string, State>, name: string, typed = [...TYPED, PROJECT]) {
     const problems: string[] = []
     const widths = [...WIDTHS].reverse()
     for (const [at, state] of Object.entries(states)) {
@@ -403,11 +406,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
           )
           await settled(page)
           if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name} ${at.replace('/', 'slash')} ${column}.png` })
-          const found = [
-            ...(await cutWords(page, [...TYPED, PROJECT])),
-            ...(await sideways(page)),
-            ...(await untold(page)),
-          ]
+          const found = [...(await cutWords(page, typed)), ...(await sideways(page)), ...(await untold(page))]
           /* the head at the left has tests of its own, in cutWordsRightBrowser */
           const here = found.filter((problem) => !problem.startsWith(`"${CANVAS_NAME}"`))
           problems.push(...here.map((problem) => `${at}, ${column}px: ${problem}`))
@@ -432,7 +431,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
     'holds what somebody whose link says "$role" may read, in $locale',
     async ({ role, locale }) => {
       await openAs(role, locale)
-      const problems = await problemsOf(READING, `${role} ${locale}`)
+      /* the line above the bar: its sentence alone ends in "…" when the room is short */
+      const typed = [...TYPED, PROJECT, ...(role === 'comment' ? COMMENT_SENTENCES : [])]
+      const problems = await problemsOf(READING, `${role} ${locale}`, typed)
       expect(problems, problems.join('\n')).toEqual([])
     },
   )

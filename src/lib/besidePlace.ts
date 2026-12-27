@@ -32,6 +32,9 @@ export interface BesideRoom {
   heads: readonly Box[]
   /** the middle of the bar */
   middle: number
+  /** what stands above the bar, where it is with no line under it: the cards of the
+   *  agents, the chip of a review, the line of a tool */
+  stack?: readonly Box[]
 }
 
 /** 440px, or what the room between the columns leaves. */
@@ -51,9 +54,16 @@ function inView(thing: Box, view: Box): number {
   return Math.min(wide, high) >= Math.min(whole, BESIDE_SPARE) ? BESIDE_SPARE : Math.min(wide, high) + 0.5
 }
 
+/** Under the heads, or under the top of the view where none is over these columns. */
+function ceilingOver(left: number, width: number, { view, heads }: BesideRoom): number {
+  const over = heads.filter((head) => head.left < left + width && head.right > left)
+  return Math.max(view.top, ...over.map((head) => head.bottom)) + BESIDE_AIR
+}
+
 /**
  * Under the thing, else above it, else just above the bar: also when the thing is out
- * of view, or when there is none. `was` is the side it is on, which it keeps while
+ * of view, or when there is none. What stands above the bar is a floor for the first
+ * two; just above the bar the line has its place, and all of that goes up over it. `was` is the side it is on, which it keeps while
  * it fits there; it goes back to a better one once that one has `BESIDE_SPARE` more
  * than it needs.
  */
@@ -64,7 +74,7 @@ export function besidePlace(
   was: BesideSide | null = null,
 ): BesidePlace {
   const width = besideWidth(room.view)
-  const { view, heads, middle } = room
+  const { view, middle, stack = [] } = room
   const floor = view.bottom - BESIDE_AIR
   const across = (left: number) =>
     within(left, view.left + BESIDE_AIR, Math.max(view.left + BESIDE_AIR, view.right - BESIDE_AIR - width))
@@ -75,17 +85,55 @@ export function besidePlace(
   if (!seen || (was === 'bar' && seen < BESIDE_SPARE)) return onBar
 
   const left = across(thing.left)
-  const over = heads.filter((head) => head.left < left + width && head.right > left)
-  const ceiling = Math.max(view.top, ...over.map((head) => head.bottom)) + BESIDE_AIR
+  const ceiling = ceilingOver(left, width, room)
+  const below = stack.filter((box) => box.left < left + width + BESIDE_AIR && box.right > left - BESIDE_AIR)
+  const ground = Math.min(floor, ...below.map((box) => box.top - BESIDE_AIR))
   const under: BesidePlace = { side: 'under', left, top: thing.bottom + BESIDE_AIR }
   const above: BesidePlace = { side: 'above', left, top: thing.top - BESIDE_AIR - height }
   const fits = ({ side, top }: BesidePlace) => {
     const spare = was && was !== side && !(was === 'under' && side === 'above') ? BESIDE_SPARE : 0
-    return top >= ceiling + spare && top + height <= floor - spare
+    return top >= ceiling + spare && top + height <= ground - spare
   }
   if (fits(under)) return under
   if (fits(above)) return above
   return onBar
+}
+
+/* ---- its list ---- */
+
+/** between the line and its list */
+export const LIST_GAP = 6
+
+export type ListSide = 'above' | 'below'
+
+export interface ListPlace {
+  side: ListSide
+  /** how tall it may be: past this it scrolls */
+  height: number
+}
+
+/**
+ * Where the list of the line stands: on the side away from the thing, else on the other,
+ * else where there is more room, and never past the heads and the bar. It keeps the side
+ * it is on (`was`) while it fits there, or it would jump as its rows go. `wanted` is how
+ * tall it would like to be.
+ */
+export function listPlace(
+  { side, left, top }: BesidePlace,
+  height: number,
+  wanted: number,
+  room: BesideRoom,
+  was: ListSide | null = null,
+): ListPlace {
+  const spare: Record<ListSide, number> = {
+    above: top - LIST_GAP - ceilingOver(left, besideWidth(room.view), room),
+    below: room.view.bottom - BESIDE_AIR - (top + height + LIST_GAP),
+  }
+  const away: ListSide = side === 'under' ? 'below' : 'above'
+  const other: ListSide = away === 'below' ? 'above' : 'below'
+  const fitting = [was, away, other].find((one) => one && spare[one] >= wanted)
+  const chosen = fitting ?? (spare[other] > spare[away] ? other : away)
+  return { side: chosen, height: Math.max(0, Math.min(wanted, spare[chosen])) }
 }
 
 /** The upright box round all of these points. */
