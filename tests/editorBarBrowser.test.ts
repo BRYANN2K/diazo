@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/screenshot'
 import type { Locale } from '../src/lib/i18n/locale'
 import { aPlan, aRun, asked, told } from './askRows'
 import { nextFrames, pagePerTest } from './browser'
+import { openSettings } from './doors'
 import { installEar, listens } from './fakeEar'
 import { boxOf, FLOATING, headOf } from './rightHeadRig'
 
@@ -365,6 +366,8 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     })
     await open()
     await head.set({ ...chat(plan('a'), plan('b')), rightTab: 'agent', askView: 'ask' })
+    /* the canvas opened on a new conversation: this one came after */
+    await page.click('[data-right-column] [data-ask-recent]')
     const go = '[data-right-column] ::-p-xpath(.//button[contains(.,"Go design")])'
     await page.waitForSelector(go)
     await page.mouse.move(700, 450)
@@ -446,7 +449,16 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     await isWhole('Vector path')
     expect(await page.$('[data-editor-more], [data-editor-menu]')).toBeNull()
 
-    /* Talk, begun on a phone, does not go on where nothing shows that it listens */
+    /* Talk, begun on a phone, goes on in the field of Agent, which shows that it listens */
+    await resize(900)
+    await page.click('[data-talk]')
+    await expect.poll(() => listens(page)).toBe(true)
+    await resize(901)
+    await page.waitForSelector('[data-right-column] [data-ask-mic][aria-pressed="true"]')
+    expect(await listens(page)).toBe(true)
+    /* and not where nothing shows it */
+    await openSettings(page)
+    await expect.poll(() => listens(page)).toBe(false)
     await resize(900)
     await page.click('[data-talk]')
     await expect.poll(() => listens(page)).toBe(true)
