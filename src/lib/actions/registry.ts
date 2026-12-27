@@ -9,6 +9,7 @@ import { useStore } from '../store'
 import { currentPageCanvas } from '../pages'
 import { readingOrder } from '../../../shared/frameOrder'
 import { redo, undo } from '../history'
+import { keepSlidersNow } from '../sliderEdits'
 import { runViewCommand } from '../viewMenu'
 import { downloadFramesPdf } from '../frameExport'
 import { duplicateFrames, hasFrameClip, pasteFramesOver, replaceFramesWithClip } from '../frameClipboard'
@@ -295,7 +296,19 @@ export const ACTIONS: readonly CanvasAction[] = [
   },
 
   /* ---- Edit ---- */
-  { id: 'undo', label: 'actions.undo', menu: 'edit', section: 0, keys: [mod('z')], edit: true, run: () => void undo() },
+  {
+    id: 'undo',
+    label: 'actions.undo',
+    menu: 'edit',
+    section: 0,
+    keys: [mod('z')],
+    edit: true,
+    run: () => {
+      /* the value of a held arrow is the last thing one did, saved or not */
+      keepSlidersNow()
+      void undo()
+    },
+  },
   {
     id: 'redo',
     label: 'actions.redo',

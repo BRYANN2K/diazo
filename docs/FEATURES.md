@@ -81,7 +81,12 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   it is let go, in the HTML as it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the
   value from before. An agent leaves three to five in each new frame it draws, without being asked, and one that comes
   later reads their values and who set them. A component follows the slider of the frame it is in, and a pull writes no
-  other frame. No screen shows them yet.
+  other frame.
+- **Tune** — with one frame picked, its sliders are the first group of its settings, a row for each number: its name,
+  its value, a line and a square. Pull the row sideways (⇧ ten steps at a time, ⌥ ten times slower, Esc back), type the
+  number ("18:45", "31 %"), or use the arrows, Home and End. The square has the colour of who set the value and says it
+  in words; a tick stays where the agent had left it, and goes back there. Off while an agent draws, and in a locked
+  frame. On a computer only; the other kinds of slider have no row yet.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

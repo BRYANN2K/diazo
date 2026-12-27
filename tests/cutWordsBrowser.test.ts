@@ -70,7 +70,14 @@ const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display
 /* the sentence of a tool's line, the one text of ours that ends in "…" when the room is
    short: its own words alone are let be, so the name, the key and the buttons are not */
 const TOOL_SENTENCES = [en.stage.howPathDrawn, ptBR.stage.howPathDrawn]
+/* what an agent may call its sliders, and the longest values with their units */
+const SLIDERS = ['Height of the water at the foot of the mountain', 'Zeit']
+const TUNED = `<!doctype html><html><head>
+<style data-doop-slider="${SLIDERS[0]}" data-min="0" data-max="100000000" data-step="0.5" data-unit=" millimetres" data-left="16" data-set-by="nobody" data-by="${PERSON}">:root{--water:98765432.5}</style>
+<style data-doop-slider="${SLIDERS[1]}" data-min="0" data-max="24" data-step="0.25" data-unit="time">:root{--time:18.75}</style>
+</head><body><p>Boats</p></body></html>`
 const TYPED = [
+  ...SLIDERS,
   ...TOOL_SENTENCES,
   SETTINGS,
   WRAPPER,
@@ -97,6 +104,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   let busy: RunBoard
   let longest: RunBoard
   let longestId: string
+  let tunedId: string
 
   beforeAll(async () => {
     rig = await EditorRig.start()
@@ -110,6 +118,8 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     const frames = `/api/canvases/${longest.canvasId}/frames`
     const made = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: LONGEST })
     longestId = ((await made.json()) as { id: string }).id
+    const tuned = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: TUNED })
+    tunedId = ((await tuned.json()) as { id: string }).id
     await person.client.post(`/api/canvases/${longest.canvasId}/tokens`, {
       tokens: [{ name: TOKEN, type: 'color', value: '#aa3311' }],
     })
@@ -228,6 +238,19 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     async 'the settings of a frame'(visit) {
       const page = await openSettings(visit, '', '[data-frame-touched]')
       await page.locator('[data-quality-summary]').click()
+      return page
+    },
+    async 'the settings of a frame with sliders'(visit) {
+      const page = await openCanvas(visit, `?frame=${tunedId}`, longest, SETTINGS)
+      if (page.viewport()!.width <= 900) return page
+      const values = await page
+        .waitForSelector('[data-tune]')
+        .then(() =>
+          page.$$eval('[data-tune-number]', (all) =>
+            all.map((el) => (el.scrollWidth > el.clientWidth ? `${el.textContent} is cut` : el.textContent)),
+          ),
+        )
+      expect(values).toEqual(['98765432.5 millimetres', '18:45'])
       return page
     },
     ...Object.fromEntries(

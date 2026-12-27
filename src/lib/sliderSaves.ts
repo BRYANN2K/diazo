@@ -221,6 +221,26 @@ async function run(work: Work) {
   works.delete(work.frameId)
 }
 
+/** What a browser lets a page send while it closes, in bytes, with room for the rest of the request. */
+const MOST_LEAVING = 60_000
+
+/** Whether the frame is short enough to be sent while the page closes. */
+export function canLeave(frameId: string): boolean {
+  return new Blob([JSON.stringify(openFrame(frameId)?.html ?? '')]).size < MOST_LEAVING
+}
+
+/** The page closes: each value leaves in the frame as this page has it, and nobody waits for the answer.
+ *  A frame that an agent draws is not whole here, so nothing of it is sent. */
+export function sendLeavingSliders(values: readonly { frameId: string; variable: string; text: string }[], by: string) {
+  for (const { frameId, variable, text } of values) {
+    const frame = openFrame(frameId)
+    if (!frame || frame.htmlDeferred || frameId in useStore.getState().streams) continue
+    const html = withValue(frame.html, { frameId, variable, name: variable, by, value: { text, setBy: by } })
+    if (isFault(html) || html === frame.html) continue
+    void api.updateFrame(frameId, { html }, frame.updatedAt, { keepalive: true }).catch(console.error)
+  }
+}
+
 /** A style that has not left the frame yet leaves now, and every save of this frame ends before ours starts. */
 async function ownEditsSaved(frameId: string) {
   await requestFrame(frameId, 'doop:settle', {})
