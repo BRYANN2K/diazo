@@ -1,4 +1,5 @@
 import { useContext, useMemo, useRef, useState } from 'react'
+import { useKept } from '../hooks/use-kept'
 import type { ElementComment } from '../../shared/types'
 import { markNumbers } from '../../shared/reviewInk'
 import { MARK_FILL } from '../lib/inkColors'
@@ -36,7 +37,7 @@ export function CommentsPanel() {
   const reviews = useStore((s) => s.reviews)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
-  const [filter, setFilter] = useState<ThreadState>('open')
+  const [filter, setFilter] = useKept<ThreadState>('comments', 'open')
   const t = useT()
 
   const threads = useMemo(
@@ -112,11 +113,11 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   const canComment = useStore(canCommentOpenCanvas)
   const t = useT()
   const inColumn = useContext(AskHostContext).in === 'column'
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useKept(`reply ${root.id}`, '')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const fieldRef = useRef<HTMLInputElement>(null)
-  const mentions = useMentionPicker({ value: draft, onChange: setDraft, fieldRef })
+  const mentions = useMentionPicker({ value: draft, onChange: setDraft, fieldRef, keep: `reply ${root.id} people` })
 
   /* fly to the pin (its frame, or its point on the canvas) and pop it — the
      pin shows the whole conversation, this row is the index entry */

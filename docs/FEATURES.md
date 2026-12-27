@@ -152,8 +152,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
   few asks tied to the canvas to start from and the recent conversations to go back to. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
-  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks, their
-  activity, Memory, the usage and the comments are views of the same sheet, in the bar's "…" menu.
+  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks and their
+  activity are views of the same tab, in the bar's "…" menu. The comments, Memory and the usage open from there too, in
+  the place of the two tabs of the right column, and give it back when you pick something or press their cross. On a
+  phone all of them are views of one sheet.
   See [runs.md, The thread](runs.md#the-thread).
 - **Ask beside what is picked** — `/`, or Ask in the bar, opens one line beside the frame, the frames or the element you
   picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of

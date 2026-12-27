@@ -16,6 +16,7 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
 import { api } from '../lib/api'
 import { copyElementLink } from '../lib/elementLink'
@@ -552,7 +553,11 @@ export const FrameView = memo(function FrameView({
       /* the frame stays selected: a drag moves it, a click picks */
     } else if (mode === 'move' && e.shiftKey && !e.altKey) {
       useStore.getState().toggleSelect(frame.id)
-      if (!useStore.getState().selectedIds.includes(frame.id)) return
+      if (!useStore.getState().selectedIds.includes(frame.id)) {
+        /* it may leave one frame picked */
+        window.addEventListener('pointerup', pickedByHand, { once: true })
+        return
+      }
     } else if (!useStore.getState().selectedIds.includes(frame.id)) {
       /* clicking a frame already in a group keeps the group — the drag
          moves all of them */
@@ -563,6 +568,7 @@ export const FrameView = memo(function FrameView({
       useStore.getState().pickElement(null)
       closePopovers() // and its outline, so a stale target never lingers
     }
+    const wasPicked = s.selectedIds.includes(frame.id)
     setDragging(true)
     clearHover()
     const start = { x: e.clientX, y: e.clientY }
@@ -999,6 +1005,7 @@ export const FrameView = memo(function FrameView({
       else if (moved) closePopovers()
       /* a click (no drag) on the frame name opens the details panel */
       if (!moved && panelOnClick) useStore.getState().setInspectorOpen(true)
+      if (mode === 'move' && (!moved || !wasPicked)) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -2055,7 +2062,9 @@ export const FrameView = memo(function FrameView({
         if (!open) {
           menuRequest.current++
           setMenuProbe(null)
-          return store.closeCtxMenu()
+          store.closeCtxMenu()
+          /* what the menu was opened on, unless the menu took it away */
+          return pickedByHand()
         }
         /* deferPanel: when this right-click is what selects the frame, the
            settings wait until the menu closes — the column must not open

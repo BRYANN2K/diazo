@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import type { Locale } from '../src/lib/i18n/locale'
+import type { RightList } from '../src/lib/rightTab'
 import {
   ACTIVITY,
   ANSWERS,
@@ -28,7 +29,7 @@ import { nextFrames, pagePerTest } from './browser'
 import { prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { cutWords } from './cutWords'
 
-/* Everything the tab Agent may hold, in the real column, at the two widths it has: 320px,
+/* Everything the tab Agent may hold, and the three lists that take its place, in the real column, at the two widths it has: 320px,
    and the 268px of a small window with Floating and the rulers. Each state is opened once
    and read at both. No word of ours is cut, and nothing in the column moves sideways but
    a table or a block of code. The same rows over the real server are in
@@ -109,6 +110,16 @@ const view = (askView: AppState['askView'], ready: string, more: Partial<AppStat
     await shown(page, ready)
   },
 })
+/** The lists in the place of the tabs. Both roles are told: each reads its own. No run:
+ *  the cards above the bar, which show beside a list, are read elsewhere. */
+const list = (of: RightList, ready: string, more: Partial<AppState> = {}): State => ({
+  async open(page) {
+    await set(page, { rightList: { of, folded: false }, readerShows: 'comments', runs: [], ...more })
+    await shown(page, `[data-ask-view="${of}"] ${ready}`)
+  },
+  close: noList,
+})
+const noList = (page: Page) => set(page, { rightList: null, readerShows: 'agent' })
 const aMenu = (trigger: string): State => ({
   async open(page) {
     await press(page, trigger)
@@ -149,7 +160,7 @@ const READING: Record<string, State> = {
   'the list of runs': view('runs', '[data-run-row]', ROOM),
   'a run that waits for an answer': oneRun('asks', '[data-run-option]'),
   'a run that failed': oneRun('failed'),
-  'the comments': view('comments', '[data-ask-view="comments"] [role="group"]', { comments: COMMENTS }),
+  'the comments': list('comments', '[role="group"]', { comments: COMMENTS }),
 }
 
 /** What only somebody who can edit has. */
@@ -246,13 +257,65 @@ const EDITING: Record<string, State> = {
   'the activity': view('activity', '[data-ask-view="activity"]', { activity: ACTIVITY }),
   'the resolved comments': {
     async open(page) {
-      await view('comments', '[data-ask-view="comments"] [role="group"]', { comments: COMMENTS }).open(page)
+      await list('comments', '[role="group"]', { comments: COMMENTS }).open(page)
       await press(page, '[data-ask-view="comments"] [role="group"] button:nth-of-type(2)')
       await press(page, '[data-ask-view="comments"] [aria-expanded="false"]')
     },
+    async close(page) {
+      await press(page, '[data-ask-view="comments"] [role="group"] button:nth-of-type(1)')
+      await noList(page)
+    },
   },
-  Memory: view('memory', '[data-slot="list-row"]', MEMORY as unknown as Partial<AppState>),
-  'the usage': view('usage', '[data-slot="list-row"]'),
+  'the list of @ in a reply': {
+    async open(page) {
+      await list('comments', '[role="group"]', { comments: COMMENTS }).open(page)
+      await press(page, '[data-ask-view="comments"] input')
+      await page.keyboard.type('@')
+      await page.waitForSelector('[role="listbox"]', { visible: true })
+    },
+    async close(page) {
+      await page.keyboard.press('Backspace')
+      await noList(page)
+    },
+  },
+  Memory: list('memory', '[data-slot="list-row"]', MEMORY as unknown as Partial<AppState>),
+  'Memory with nothing in it': {
+    async open(page) {
+      const bare = { ...theCanvas('edit'), guidelines: [], skills: [], references: [] }
+      await list('memory', 'ul', { canvas: bare, decisions: [], proposals: [] }).open(page)
+    },
+    async close(page) {
+      await set(page, { canvas: theCanvas('edit') })
+      await noList(page)
+    },
+  },
+  'a rule being written': {
+    async open(page) {
+      await list('memory', '[data-slot="list-row"]', MEMORY as unknown as Partial<AppState>).open(page)
+      await press(page, '::-p-text(One black button per view.)')
+      const edit = '[role="dialog"] [data-slot="button"]:last-of-type'
+      await page.waitForSelector(edit)
+      await page.$$eval(edit, (all) => (all.at(-1) as HTMLElement).click())
+      await page.waitForSelector('[role="dialog"] textarea', { visible: true })
+    },
+    async close(page) {
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[role="dialog"]', { hidden: true })
+      await noList(page)
+    },
+  },
+  'the usage': list('usage', '[data-slot="list-row"]'),
+  'the usage before any run': {
+    async open(page) {
+      nothingRan = true
+      await list('usage', 'div').open(page)
+      await page.waitForFunction(() => !document.querySelector('[data-ask-view="usage"] [data-slot="skeleton"]'))
+    },
+    async close(page) {
+      nothingRan = false
+      await noList(page)
+    },
+  },
   'the wall': {
     async open(page) {
       await set(page, { limitWall: true })
@@ -273,6 +336,10 @@ const EDITING: Record<string, State> = {
     tasks: [{ id: 't', agentName: OUTSIDER.name, color: '', status: '', startedAt: 1 }],
   }),
 }
+
+/** The server has no run to tell, for the state that asks for it. */
+let nothingRan = false
+const NO_RUN = { canvasId: 'c', runs: [], byModel: [], total: {}, members: [], agents: [] }
 
 const LOCALES: Locale[] = ['en', 'pt-BR']
 type Role = 'edit' | 'comment' | 'view'
@@ -298,7 +365,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
       }
       for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
     }, locale)
-    await prepareCanvasPage(page, undefined, answerOf)
+    await prepareCanvasPage(page, undefined, (path) =>
+      nothingRan && path.endsWith('/usage') ? NO_RUN : answerOf(path),
+    )
     /* the fixture's own canvas has no pages to put a frame on */
     await showCanvasPage(
       page,
@@ -307,9 +376,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
       'stored',
     )
     await set(page, { chat: TALK, canvas: theCanvas(role), activePageId: 'p', connected: true })
-    /* a change of role closes it */
     await nextFrames(page)
-    await set(page, { readerColumnOpen: true })
+    await set(page, { readerColumnOpen: true, readerShows: 'agent' })
     /* a column that was there before the log is on its list of threads */
     const first = await shown(page, ':is([data-ask-recent], [data-ask-thread])')
     if (await first!.evaluate((el) => el.matches('[data-ask-recent]'))) await first!.click()

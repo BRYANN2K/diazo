@@ -90,12 +90,91 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
     await page.waitForSelector('[data-run-card]', { hidden: true })
   })
 
+  it('keeps a list open through what the app makes and picks by itself, and forgets it on another canvas', async () => {
+    const [frame] = await board.frames()
+    const page = await maya.open(board.canvasId)
+    await choose(page, 'settings')
+    const LIST = `${COLUMN} [data-ask-view="comments"]`
+    const letGo = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    const count = async () => (await board.frames()).length
+    await page.locator('[data-head-comments]').click()
+    await page.waitForSelector(LIST, { visible: true })
+    const there = async (what: string) => {
+      await nextFrames(page)
+      expect(await page.$(LIST), what).not.toBeNull()
+    }
+
+    /* a corner of the canvas with nothing on it */
+    const free = await page.evaluate(() => {
+      const empty = (x: number, y: number) => {
+        const at = document.elementFromPoint(x, y)
+        return !!at?.closest('.stage') && !at.closest('[data-frame-surface], [data-frame-title], [data-comment-ui]')
+      }
+      for (let y = 100; y < 760; y += 20)
+        for (let x = 320; x < 960; x += 20)
+          if ([0, 60, 120].every((dx) => [0, 40, 80].every((dy) => empty(x + dx, y + dy)))) return { x, y }
+      throw new Error('the frames cover the whole canvas')
+    })
+
+    /* a rectangle drawn on the canvas, which is picked once it is there */
+    const before = await count()
+    await press(page, 'r')
+    await page.mouse.move(free.x, free.y)
+    await page.mouse.down()
+    await page.mouse.move(free.x + 60, free.y + 40, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(count).toBe(before + 1)
+    await page.waitForSelector('[data-slot="size-tag"]')
+    await there('drawn')
+    await press(page, 'd', 'Meta')
+    await expect.poll(count).toBe(before + 2)
+    await there('duplicated')
+    await press(page, 'Backspace')
+    await expect.poll(count).toBe(before + 1)
+    await there('deleted')
+    await press(page, 'z', 'Meta')
+    await expect.poll(count).toBe(before + 2)
+    await there('brought back')
+    await board.addFrame('From an agent')
+    await expect.poll(count).toBe(before + 3)
+    await there('made by an agent')
+
+    /* a comment one leaves on the canvas goes to the list */
+    await letGo()
+    await press(page, 'c')
+    await page.mouse.click(free.x + 110, free.y + 70)
+    await page.waitForSelector('[data-comment-ui] textarea')
+    await page.keyboard.type('Closer together')
+    await press(page, 'Enter', 'Meta')
+    await page.waitForSelector(`${LIST} ::-p-text(Closer together)`)
+    await press(page, 'Escape')
+    await there('commented')
+
+    const go = (path: string) =>
+      page.evaluate((path) => {
+        history.pushState(null, '', path)
+        dispatchEvent(new PopStateEvent('popstate'))
+      }, path)
+    const other = await RunBoard.open(maya.client, 'Another')
+    await go(`/c/${other.canvasId}`)
+    await page.waitForSelector(LIST, { hidden: true })
+    expect(await tabs(page)).toEqual(SETTINGS)
+
+    /* a link to a comment opens its thread on the canvas, and no list */
+    const comment = await board.comment('By its link')
+    const linked = await maya.open(`${board.canvasId}?comment=${comment.id}`)
+    await linked.waitForSelector('[data-comment-popover] ::-p-text(By its link)', { visible: true })
+    expect(await tabs(linked)).toEqual(SETTINGS)
+    /* so does one to a frame, with its settings */
+    const pointed = await maya.open(`${board.canvasId}?frame=${frame!.id}`)
+    await pointed.waitForSelector('[data-right-column="frame"]')
+  })
+
   it('gives somebody who can only comment a column with a name and a cross, whose field writes to the room', async () => {
     await link('comment')
     const runs = (await board.runs()).length
     const page = await ben.open(board.canvasId)
     expect(await page.$(COLUMN)).toBeNull()
-    expect(await page.$('[data-right-toggle]')).toBeNull()
 
     await page.locator('[data-editor-bar] ::-p-text(Comments)').click()
     await page.waitForSelector(`${COLUMN} [data-ask-view="comments"]`, { visible: true })
@@ -116,6 +195,8 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
     await press(page, 'Enter')
     await expect.poll(async () => (await board.chat()).at(-1)).toMatchObject({ from: 'Ben', text: 'Yearly for me' })
     expect(await board.runs()).toHaveLength(runs)
+    /* this browser keeps what it left */
+    await close(page)
   })
 
   it('gives somebody who can only look the threads to read, and no field', async () => {
@@ -160,14 +241,13 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
     await page.locator('[data-head-comments]').click()
     await page.waitForSelector(COLUMN)
     expect(await kept(page)).toEqual(asEditor)
+    /* its own choice, which a reload finds again */
     await page.reload()
-    /* its name is an ellipsis until the canvas is in, and the role with it */
-    await page.waitForFunction(() => {
-      const name = document.querySelector('[data-canvas-title]')?.textContent
-      return !!name && !name.includes('…')
-    })
-    await nextFrames(page)
-    expect(await page.$(COLUMN)).toBeNull()
+    await page.waitForSelector(`${COLUMN} [data-ask-view="comments"]`, { visible: true })
+    expect(await tabs(page)).toEqual([])
+    await page.locator('[data-right-toggle]').click()
+    await page.waitForSelector(COLUMN, { hidden: true })
+    expect(await kept(page)).toEqual(asEditor)
 
     page = await ben.open(own.canvasId)
     await page.waitForSelector(COLUMN)

@@ -49,6 +49,8 @@
         ],
       })
       useStore.getState().select('f')
+      /* the column shows the tab that the store has */
+      useStore.setState({ rightColumnOpen: true, rightTab: 'agent' })
       useAskField.setState({ canvasId: 'c', threadId: 'm1' })
       /* one run to list and to open, waiting for an answer */
       const run = {
@@ -80,6 +82,7 @@
           TooltipProvider,
           null,
           h(RightColumn, {
+            canvasId: 'c',
             place: { top: 0, right: 0, bottom: 0, width: 268 },
             docked: false,
             shown: 'agent',
