@@ -226,7 +226,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
           expect(part.left).toBeGreaterThanOrEqual(index ? all[index - 1]!.right : box.left + 10)
           expect(part.right).toBeLessThanOrEqual(box.right - 12)
         }
-        expect(!!(await page.$(FOLD))).toBe(role === 'edit')
+        expect(!!(await page.$(FOLD))).toBe(!guest)
         /* nothing after the faces slides when the zoom, the comments and the people change */
         const after = guest ? 1 : 3
         expect((await places()).slice(-after)).toEqual(one.slice(-after))
