@@ -28,12 +28,15 @@ export function ModelPicker({
   disabled = false,
   over,
   side,
+  follows,
   onCompare,
 }: {
   disabled?: boolean
   /** the field it sits in: its menu opens above all of it, or under it (`side`) */
   over?: RefObject<HTMLElement | null>
   side?: 'top' | 'bottom'
+  /** that field moves with the camera, and the menu goes with it */
+  follows?: boolean
   /** opens a duel, where there is a canvas to draw it on */
   onCompare?: () => void
 }) {
@@ -65,6 +68,7 @@ export function ModelPicker({
     <ModelMenu
       over={over}
       {...(side ? { side } : {})}
+      {...(follows ? { follows } : {})}
       runners={answer?.runners ?? null}
       failed={failed}
       onRetry={() => void loadRunners()}

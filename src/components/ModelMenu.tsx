@@ -21,6 +21,7 @@ import {
   type UnlistedReason,
 } from '../../shared/agentRunner'
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
+import { useBesideMenu } from '@/hooks/use-beside-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
 import { keepEscape } from '@/lib/keys'
@@ -90,6 +91,9 @@ const UNLISTED: Record<UnlistedReason, PlainMessageKey> = {
   oldApp: 'modelMenu.unlistedOldApp',
   noAnswer: 'modelMenu.unlistedNoAnswer',
 }
+
+/** The most the menu is, in px, where the window has the room. */
+const TALLEST = 600
 
 const isTyping = (target: EventTarget) => target instanceof HTMLInputElement
 
@@ -255,6 +259,7 @@ export function ModelMenu({
   trigger,
   over,
   side = 'top',
+  follows = false,
   footer,
   onModel,
   ...panel
@@ -266,6 +271,8 @@ export function ModelMenu({
   over?: RefObject<HTMLElement | null>
   /** where it opens from that field; on the other side when there is no room */
   side?: 'top' | 'bottom'
+  /** that field moves with the camera (the line beside a thing): the menu goes with it */
+  follows?: boolean
   /** closes the menu when it leads away */
   footer?: (close: () => void) => ReactNode
 }) {
@@ -281,6 +288,13 @@ export function ModelMenu({
       const field = over?.current?.getBoundingClientRect() ?? chip
       return new DOMRect(chip.x, field.y, chip.width, field.height)
     },
+  })
+
+  const beside = useBesideMenu({
+    line: follows ? over : undefined,
+    trigger: chipRef,
+    away: side,
+    tallest: TALLEST,
   })
 
   const show = (next: boolean) => {
@@ -329,7 +343,7 @@ export function ModelMenu({
     <Popover open={open} onOpenChange={show}>
       {/* set again at each opening: when React mounts twice (StrictMode) Radix
           is left with the chip of the first mount, which is gone */}
-      <PopoverAnchor key={String(open)} virtualRef={anchor} />
+      {!follows && <PopoverAnchor key={String(open)} virtualRef={anchor} />}
       <PopoverTrigger ref={chipRef} asChild>
         {trigger}
       </PopoverTrigger>
@@ -341,6 +355,7 @@ export function ModelMenu({
         onOpenAutoFocus={onOpenAutoFocus}
         onEscapeKeyDown={keepEscape}
         className={cn(FLOAT, 'max-h-[min(600px,var(--radix-popover-content-available-height))] w-72')}
+        {...beside}
       >
         {content}
       </PopoverContent>
@@ -514,11 +529,23 @@ function Providers({
 
 /** The second panel, its first model on the provider's line. */
 function ModelsBeside({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
+  const [panel, setPanel] = useState<HTMLElement | null>(null)
+  /* once it had to go to the other side it stays there while it fits: the menu may move
+     with the camera, and at the limit it would jump from side to side */
+  const [side, setSide] = useState<'left' | 'right'>('right')
+  useEffect(() => {
+    if (!panel) return
+    const flipped = new MutationObserver(() => setSide(panel.dataset.side === 'left' ? 'left' : 'right'))
+    flipped.observe(panel, { attributeFilter: ['data-side'] })
+    return () => {
+      flipped.disconnect()
+      setSide('right')
+    }
+  }, [panel])
   return (
     <PopoverContent
-      ref={ref}
-      side="right"
+      ref={setPanel}
+      side={side}
       align="start"
       sideOffset={10}
       alignOffset={-32}
@@ -527,7 +554,7 @@ function ModelsBeside({ label, children }: { label: string; children: ReactNode 
       onEscapeKeyDown={keepEscape}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
-        if (ref.current) focusPick(ref.current)
+        focusPick(event.currentTarget as HTMLElement)
       }}
       onCloseAutoFocus={(event) => {
         /* another connection's models took its place: the keyboard is theirs */

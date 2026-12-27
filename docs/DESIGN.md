@@ -405,6 +405,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
   bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
   opens on the side away from the thing.
+- **A menu of the line stays 8px from it** as the camera moves, and changes side with 24px to spare, as the line does.
+  Spread `useBesideMenu()` (`src/hooks/use-beside-menu.ts`) on its content, a `PopoverContent` or a
+  `DropdownMenuContent` whose menu is `modal={false}`. Where no side has room for its foot and a few lines, the whole
+  menu scrolls, foot included.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
   it does. A pan does not close it. A window that the line opened, Compare models or Connect an agent, leaves it open under it.
 - Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
@@ -696,6 +700,10 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   re-skin, `DropdownMenuCaption` over a group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one
   rows (the check is drawn for you), and `description` on an item or radio item for the caption sub-line under
   its label. A menu with no key keeps its width, and a `description` never widens one.
+  **Whatever floats stays whole under the strip at the top of the window**, the tabs of the desktop app or the banner of a
+  borrowed session: `UnderStrip` (`app-inset.tsx`) says its height once, to the page and to the five pieces that float
+  (`useStripPadding`). A menu of a right click is no taller than the room, and scrolls, only where there is a strip
+  (`useStripHeight`).
   The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
   the same 28px rows, each a star then a name, with a second panel beside it for a connection's
   models, a sheet on a phone. A connection goes by its own name with its logo before it, in the

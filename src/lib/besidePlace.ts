@@ -143,3 +143,27 @@ export function boxRound(points: readonly { x: number; y: number }[]): Box | nul
   const ys = points.map(({ y }) => y)
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
 }
+
+/* ---- its menus ---- */
+
+export type MenuSide = 'top' | 'bottom'
+
+/**
+ * Which side of the line a menu opens on, `wanted` px tall: `away` from the thing, else
+ * the other, else where there is more room, and there it scrolls. It leaves the side it is
+ * on (`was`) only for one with `BESIDE_SPARE` to gain, as the line does.
+ */
+export function menuSide(
+  spare: Record<MenuSide, number>,
+  wanted: number,
+  away: MenuSide,
+  was: MenuSide | null = null,
+): MenuSide {
+  const now = was ?? away
+  const other: MenuSide = now === 'top' ? 'bottom' : 'top'
+  const gain = was ? BESIDE_SPARE : 1
+  if (now !== away && spare[away] >= wanted + gain) return away
+  if (spare[now] >= wanted) return now
+  const isRoomy = now === away && spare[other] >= wanted
+  return isRoomy || spare[other] - spare[now] >= gain ? other : now
+}

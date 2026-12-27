@@ -6,9 +6,11 @@ import {
   besideWidth,
   boxRound,
   listPlace,
+  menuSide,
   type BesideRoom,
   type BesideSide,
   type Box,
+  type MenuSide,
 } from '../src/lib/besidePlace'
 
 /* Where the line beside what is picked stands, one rule at a time. In the real page:
@@ -194,4 +196,31 @@ it('takes the upright box round every corner', () => {
       { x: 3, y: 12 },
     ]),
   ).toEqual({ left: -2, top: 4, right: 5, bottom: 12 })
+})
+
+describe('the side of its menu', () => {
+  it('is away from the thing, else the other, else the roomier one', () => {
+    expect(menuSide({ top: 500, bottom: 300 }, 300, 'bottom')).toBe('bottom')
+    expect(menuSide({ top: 300, bottom: 299 }, 300, 'bottom')).toBe('top')
+    expect(menuSide({ top: 200, bottom: 250 }, 300, 'top')).toBe('bottom')
+    expect(menuSide({ top: 250, bottom: 250 }, 300, 'top')).toBe('top')
+  })
+
+  it.each([
+    ['one side has room', 700, 300],
+    ['they have just enough', 599, 300],
+    ['neither has', 500, 300],
+  ])('changes once as the line crosses the window trembling, when %s', (_, both, wanted) => {
+    for (const away of ['top', 'bottom'] as const) {
+      let was: MenuSide | null = null
+      const seen: MenuSide[] = []
+      for (let step = 0; step < both; step++) {
+        const top = away === 'top' ? both - step : step
+        const shaken = top + (step % 2 ? 5 : -5)
+        was = menuSide({ top: shaken, bottom: both - shaken }, wanted, away, was)
+        if (seen.at(-1) !== was) seen.push(was)
+      }
+      expect(seen.length).toBeLessThanOrEqual(2)
+    }
+  })
 })
