@@ -65,11 +65,22 @@ describe.skipIf(!findBrowserPath())('two people on one canvas', { timeout: 60_00
     await expect.poll(() => squares(theirs), SOON).toEqual({ count: 4, colours: [PINK] })
     expect(await there.$$eval('[data-frame-resize-handle]', (all) => all.length)).toBe(0)
 
-    /* the same three faces at the top of the canvas, each seen from its own side */
-    await expect.poll(() => faces(here, '[data-presence]'), SOON).toHaveLength(3)
-    expect(await faces(here, '[data-presence]')).toEqual(expect.arrayContaining([MY_FACE, MY_FACE, RUI_FACE]))
-    await expect.poll(() => faces(theirs, '[data-presence]'), SOON).toHaveLength(3)
-    const seenByRui = await faces(theirs, '[data-presence]')
+    /* the same three faces at the top of the canvas, each seen from its own side:
+       yours, then a number, whose list has them all */
+    const everybody = async (page: Page) => {
+      await expect
+        .poll(async () => (await faces(page, '[data-presence]')).map(([letters]) => letters), SOON)
+        .toEqual([expect.any(String), '+2'])
+      await page.bringToFront()
+      await page.click('[data-everybody]')
+      await page.waitForSelector('[data-people-list]')
+      return faces(page, '[data-people-list]')
+    }
+    const seenByMaya = await everybody(here)
+    expect(seenByMaya[0]).toEqual(MY_FACE)
+    expect(seenByMaya).toHaveLength(3)
+    expect(seenByMaya).toEqual(expect.arrayContaining([MY_FACE, MY_FACE, RUI_FACE]))
+    const seenByRui = await everybody(theirs)
     expect(seenByRui[0]).toEqual(['RC', YELLOW, BLACK, true])
     expect(seenByRui.slice(1)).toEqual([
       ['MO', PINK, BLACK, true],

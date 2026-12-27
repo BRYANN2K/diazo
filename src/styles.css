@@ -769,9 +769,10 @@
   --status-color: var(--trace);
 }
 
-/* The head of a closed left column, over a page with a colour of its own: it is
-   painted with that colour, and everything in it is black or white. */
-[data-canvas-head][data-page-colour] {
+/* The head of a closed column, at the left or at the right, over a page with a
+   colour of its own: it is painted with that colour, and everything in it is
+   black or white. */
+:is([data-canvas-head], [data-people-head])[data-page-colour] {
   --paper: var(--head-ground);
   --ink: var(--trace);
   --ink-2: var(--trace);

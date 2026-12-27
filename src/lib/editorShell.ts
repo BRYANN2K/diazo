@@ -8,14 +8,14 @@ import type { StageInsets } from './viewFit'
    here and nowhere else: the camera, the bar, the rulers and the notices all
    read this. */
 
-/** the air round a floating column, and round the island at the right */
+/** the air round a floating column, and round its head */
 export const EDGE = 12
-/** the head of the left column */
+/** the head of each column */
 export const HEAD_H = 48
-/** down to here the head and the island cover the top of the canvas */
-const TOP_H = 52
-/** the first row under the island at the right */
-export const PANEL_TOP = 60
+/** the head at the right, always this wide */
+export const HEAD_W = 268
+/** what the canvas keeps free under the heads */
+const HEAD_AIR = 4
 export const SETTINGS_W = 288
 export const RULER_PX = 20
 /* the bar: 44px tall, 16px off the bottom; what stands on it starts 12px higher */
@@ -26,9 +26,6 @@ export const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
 const BAR_AIR = 8
 /* the narrowest canvas the left column squeezes, while its minimum allows */
 const CANVAS_MIN = 320
-/* the zoom figure in the bottom right corner: its place, and its room at 1600% */
-const ZOOM_EDGE = 14
-const ZOOM_W = 60
 
 export interface ShellState {
   /** the window's width */
@@ -48,6 +45,8 @@ export interface ShellState {
 export interface EditorShell {
   /** the left column, open or not: its head keeps this place */
   column: { left: number; top: number; bottom: number; width: number; max: number }
+  /** the head at the right, which nothing moves */
+  head: { top: number; right: number }
   /** how far the floating chrome steps in past the rulers */
   step: number
   /** what the columns take of the canvas at each side, rulers left out */
@@ -59,8 +58,6 @@ export interface EditorShell {
   insets: StageInsets
   /** the bar's middle, and the widest thing that can stand there clear of the columns */
   bar: { middle: number; room: number }
-  /** the bar reaches the zoom figure's corner, which then goes above it */
-  zoomRaised: boolean
 }
 
 export function editorShell(state: ShellState): EditorShell {
@@ -84,8 +81,7 @@ export function editorShell(state: ShellState): EditorShell {
     to: viewport - side(true, SETTINGS_W),
   }
   const bar = placeBar(state.barWidth, bothOpen, between)
-  const barEnd = bar.middle + Math.min(state.barWidth, bar.room) / 2
-  const zoomStart = viewport - (docked ? sides.right : 0) - ZOOM_EDGE - ZOOM_W
+  const air = docked ? 0 : EDGE
 
   return {
     column: {
@@ -94,17 +90,17 @@ export function editorShell(state: ShellState): EditorShell {
       bottom: docked ? 0 : EDGE,
       ...column,
     },
+    head: { top: step + air, right: air },
     step,
     sides,
     canvas: docked ? sides : { left: 0, right: 0 },
     insets: {
-      top: TOP_H + step,
+      top: step + air + HEAD_H + HEAD_AIR,
       right: sides.right,
       bottom: bottom + ABOVE_BAR,
       left: sides.left + (docked ? ruler : 0),
     },
     bar,
-    zoomRaised: barEnd + BAR_AIR > zoomStart,
   }
 }
 
