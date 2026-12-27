@@ -289,8 +289,8 @@ describe.skipIf(!findBrowserPath())('one tool to click and to draw', { timeout: 
   it('keeps Comment over a thing that is picked, and asks beside it with Ask AI, which leaves no comment', async () => {
     const { id, comments } = await board('comment')
     const small = (words: string) => `::-p-xpath(//*[@data-comment-ui]//button[contains(., "${words}")])`
-    const pickTitle = async (page: Page) => {
-      const { x, y } = await onScreen(page, { x: 200, y: 70 })
+    const pickTitle = async (page: Page, at = { x: 200, y: 70 }) => {
+      const { x, y } = await onScreen(page, at)
       await page.mouse.click(x, y)
       await nextFrames(page)
       /* the first click may only pick the frame */
@@ -307,7 +307,8 @@ describe.skipIf(!findBrowserPath())('one tool to click and to draw', { timeout: 
     await closed(page)
     await expect.poll(comments, { timeout: 8_000 }).toMatchObject([{ text: 'Bigger', elementId: 'title1' }])
 
-    await (await pickTitle(page))!.click()
+    /* beside the pin, which lies where one clicked and opens its thread */
+    await (await pickTitle(page, { x: 300, y: 70 }))!.click()
     await page.waitForSelector(`${ASKS} textarea`)
     expect(await page.$eval(`${ASKS} [data-ask-beside-tag]`, (el) => el.textContent)).toBe('Hero')
     expect(await page.$(WINDOW)).toBeNull()
