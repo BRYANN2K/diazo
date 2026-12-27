@@ -5,6 +5,7 @@ import {
   besidePlace,
   besideWidth,
   boxRound,
+  listPlace,
   type BesideRoom,
   type BesideSide,
   type Box,
@@ -126,6 +127,61 @@ describe('wherever the thing is', () => {
             expect(where.heads.some((head) => hits(line, head))).toBe(false)
             if (at.side !== 'bar') expect(hits(line, thing)).toBe(false)
           }
+  })
+})
+
+describe('over what stands above the bar', () => {
+  /* a card and the chip of a review, on the middle of the bar */
+  const stack = [box(560, 730, 290, 48), box(640, 790, 130, 32)]
+  const withStack = { ...room, stack }
+
+  it('it goes above the thing, or takes its place on the bar, and never lies on them', () => {
+    const low = box(500, 600, 300, 100)
+    expect(besidePlace(low, LINE, room).side).toBe('under')
+    expect(besidePlace(low, LINE, withStack)).toMatchObject({ side: 'above', top: 508 })
+    /* no room above either: they go up over it */
+    expect(besidePlace(box(500, 60, 300, 640), LINE, withStack).side).toBe('bar')
+    /* above a thing that is lower than they are is no place either */
+    expect(besidePlace(box(500, 800, 300, 30), LINE, withStack).side).toBe('bar')
+  })
+
+  it('it stays under a thing that is beside them', () => {
+    const narrow = { ...room, stack: [box(900, 730, 200, 48)] }
+    expect(besidePlace(box(310, 600, 100, 100), LINE, narrow).side).toBe('under')
+    /* 12px of air between the two */
+    expect(besidePlace(box(310, 600, 100, 100), LINE, { ...room, stack: [box(755, 730, 200, 48)] }).side).toBe('above')
+  })
+})
+
+describe('the list of the line', () => {
+  const under = { side: 'under', left: 400, top: 200 } as const
+  const above = { side: 'above', left: 400, top: 600 } as const
+
+  it('is on the side away from the thing', () => {
+    expect(listPlace(under, LINE, 288, room)).toEqual({ side: 'below', height: 288 })
+    expect(listPlace(above, LINE, 288, room)).toEqual({ side: 'above', height: 288 })
+    expect(listPlace({ side: 'bar', left: 486, top: 748 }, LINE, 288, room)).toEqual({ side: 'above', height: 288 })
+  })
+
+  it('is on the other when there is no room, and as tall as its rows', () => {
+    /* 828 - (600 + 80 + 6) = 142 under it */
+    expect(listPlace({ ...under, top: 600 }, LINE, 288, room)).toEqual({ side: 'above', height: 288 })
+    expect(listPlace({ ...under, top: 600 }, LINE, 142, room)).toEqual({ side: 'below', height: 142 })
+    expect(listPlace({ ...above, top: 200 }, LINE, 288, room)).toEqual({ side: 'below', height: 288 })
+  })
+
+  it('has the larger one and scrolls when neither has room, under the heads', () => {
+    const short = { ...closed, view: { ...closed.view, bottom: 400 } }
+    /* on the left, a head of 48px lies over it: 200 - 6 - 48 - 12 */
+    expect(listPlace({ ...under, left: 12 }, LINE, 288, short)).toEqual({ side: 'above', height: 134 })
+    expect(listPlace({ ...under, left: 500, top: 150 }, LINE, 288, short)).toEqual({ side: 'below', height: 152 })
+  })
+
+  it('keeps its side as its rows go, and leaves it when it does not fit there any more', () => {
+    const at = { ...under, top: 600 }
+    expect(listPlace(at, LINE, 100, room, 'above').side).toBe('above')
+    expect(listPlace(at, LINE, 100, room).side).toBe('below')
+    expect(listPlace({ ...at, top: 100 }, LINE, 200, room, 'above').side).toBe('below')
   })
 })
 

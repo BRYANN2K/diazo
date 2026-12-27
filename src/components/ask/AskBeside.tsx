@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,47 +13,110 @@ import { MAX_CHAT_TEXT_CHARS } from '../../../shared/chat'
 import { frameWorldPoint, rotateVector } from '../../../shared/frameRotation'
 import type { Frame } from '../../../shared/types'
 import { autosize } from '../../lib/agentUi'
-import { closeBeside, leaveBeside, sendBeside, useAskBeside, writeBeside, type BesideLine } from '../../lib/askBeside'
+import {
+  attachBeside,
+  clearBeside,
+  closeBeside,
+  dropBesideImage,
+  dropBesidePick,
+  focusBeside,
+  leaveBeside,
+  pickBeside,
+  sendBeside,
+  useAskBeside,
+  writeBeside,
+  type BesideLine,
+} from '../../lib/askBeside'
+import { IMAGE_TYPES, type AskAttachment } from '../../lib/askExtras'
 import type { AskThing } from '../../lib/askThing'
-import { besidePlace, besideWidth, boxRound, type BesideRoom, type BesideSide, type Box } from '../../lib/besidePlace'
+import {
+  besidePlace,
+  besideWidth,
+  boxRound,
+  listPlace,
+  type BesideRoom,
+  type BesideSide,
+  type Box,
+  type ListSide,
+} from '../../lib/besidePlace'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { inspectElement, onFrameChange, type ElementInfo } from '../../lib/frameBridge'
-import { useT } from '../../lib/i18n'
+import { useT, type Translate } from '../../lib/i18n'
 import { keepAskKeys } from '../../lib/keepAskKeys'
 import { isComposingEnter, isTypingTarget } from '../../lib/keys'
+import { showRuns } from '../../lib/runsView'
+import { minuteWords } from '../../lib/runWords'
 import { pickedSelectors, useStore } from '../../lib/store'
 import { resolvePointerAction } from '../../lib/tools'
+import { useImageDrop } from '@/hooks/use-image-drop'
+import { STANDS_ABOVE, boxAboveBar } from '@/hooks/use-notice-lift'
 import { cn } from '@/lib/utils'
+import { DuelDialog } from '../DuelDialog'
 import { ModelPicker } from '../ModelPicker'
 import { useAllowance } from '../TeamAllowance'
 import { Button } from '../ui/button'
+import { IconButton } from '../ui/icon-button'
+import { PlusIcon } from '../ui/icons'
+import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Tag } from '../ui/tag'
 import { Textarea, composerTextClass } from '../ui/textarea'
+import { useActEntries, usePointEntries } from './askEntries'
+import { DropHere, ExtraChips } from './AskParts'
+import { useAskMenu } from './useAskMenu'
 
 /** The field grows with the words up to this many lines, then scrolls. */
 const MAX_LINES = 5
+/** Its list: which side, and how tall, is worked out as it opens (usePlace). */
+const LIST = 'data-[at=above]:bottom-full data-[at=above]:mb-1.5 data-[at=below]:top-full data-[at=below]:mt-1.5'
+/** the tallest a list is, in px and as a part of the window */
+const LIST_MAX = 288
+const LIST_SHARE = 0.4
 
 /**
  * The line that asks right beside what is picked: a tag that names it, the field and
- * Send, then the model. It stands under the thing, above it, or just above the bar
- * (besidePlace.ts), and follows it as one pans or zooms.
+ * Send, what goes with the words, then "+" and the model. `@` and `/` open the two lists
+ * of Agent. It stands under the thing, above it, or just above the bar (besidePlace.ts),
+ * and follows it as one pans or zooms.
  */
-export function AskBeside({ shell }: { shell: EditorShell }) {
+export function AskBeside({
+  shell,
+  onConnect,
+  connecting,
+}: {
+  shell: EditorShell
+  /** opens Connect AI, which stands over the line while `connecting` */
+  onConnect: () => void
+  connecting: boolean
+}) {
   const line = useAskBeside((s) => s.line)
-  return line && <Line key={line.opening} line={line} shell={shell} />
+  return line && <Line key={line.opening} line={line} shell={shell} onConnect={onConnect} connecting={connecting} />
 }
 
-function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
+function Line({
+  line,
+  shell,
+  onConnect,
+  connecting,
+}: {
+  line: BesideLine
+  shell: EditorShell
+  onConnect: () => void
+  connecting: boolean
+}) {
   const t = useT()
   const { allowance } = useAllowance()
   const boxRef = useRef<HTMLFormElement>(null)
   const fieldRef = useRef<HTMLTextAreaElement>(null)
-  const { thing, text, name, error, gone, focusAt } = line
+  const fileRef = useRef<HTMLInputElement>(null)
+  const { thing, text, name, gone, focusAt, picks, attachments } = line
   const { side, placed } = usePlace(boxRef, thing, shell)
   const sending = !!line.sending
-  useClosing(boxRef)
+  const [duel, setDuel] = useState(false)
+  useClosing(boxRef, duel || connecting)
   useWheelThrough(boxRef)
+  const drop = useImageDrop({ on: true, isBusy: () => sending, onFiles: attach })
+  const keptId = useId()
 
   useEffect(() => {
     fieldRef.current?.focus({ preventScroll: true })
@@ -67,13 +131,39 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
   useLayoutEffect(() => {
     if (fieldRef.current) autosize(fieldRef.current, MAX_LINES)
   }, [text, width])
+  /* a window it opened closed: the words are there, and so is the cursor */
+  const away = duel || connecting
+  useEffect(() => {
+    if (!away) focusBeside()
+  }, [away])
 
-  const empty = !text.trim()
-  const problem = gone ? t('ask.besideGone') : error
+  const menu = useAskMenu({
+    value: text,
+    onChange: writeBeside,
+    fieldRef,
+    points: usePointEntries(picks, pickBeside),
+    acts: useActEntries({
+      canEdit: true,
+      onAttach: () => fileRef.current?.click(),
+      onDuel: () => setDuel(true),
+      onConnect,
+    }),
+    place: LIST,
+  })
+
+  /* the key of a list alone asks for nothing */
+  const empty = !text.trim() || /^[/@]$/.test(text.trim())
+  const problem = gone ? t('ask.besideGone') : (line.attachError ?? line.error)
+  const kept = line.back && !problem ? keptWords(line, t) : null
+
+  function attach(files: FileList | File[]) {
+    attachBeside(files)
+    focusBeside()
+  }
 
   function submit(e?: FormEvent) {
     e?.preventDefault()
-    void sendBeside(allowance)
+    if (!empty) void sendBeside(allowance)
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -93,11 +183,13 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
       data-ask-beside=""
       data-side={side ?? undefined}
       aria-label={t('actions.askBeside')}
-      className={cn('absolute top-0 left-0 z-40', !placed && 'opacity-0')}
+      className={cn('absolute top-0 left-0 z-[45]', !placed && 'opacity-0')}
       onSubmit={submit}
       onKeyDown={onKeyDown}
+      {...drop.handlers}
     >
-      <div className="glass-strong flex animate-enter flex-col rounded-bar">
+      {menu.list}
+      <div className="glass-strong relative flex animate-enter flex-col rounded-bar">
         <div
           className="flex cursor-text items-start gap-2 py-2 pr-2 pl-3"
           onMouseDown={(e) => {
@@ -118,15 +210,27 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
             maxLength={MAX_CHAT_TEXT_CHARS}
             readOnly={sending}
             aria-label={t('ask.besideLabel', { name })}
+            aria-describedby={kept ? keptId : undefined}
             placeholder={t(thing.kind === 'page' ? 'ask.besidePlaceholderPage' : 'ask.besidePlaceholder')}
             className={cn('mt-[5px] block min-w-0 flex-1 placeholder:truncate', composerTextClass)}
             value={text}
-            onChange={(e) => writeBeside(e.target.value)}
+            onChange={(e) => {
+              writeBeside(e.target.value)
+              menu.onCaret(e)
+            }}
+            onPaste={(e) => {
+              const files = pastedImages(e.clipboardData)
+              if (!files.length) return
+              e.preventDefault()
+              attach(files)
+            }}
             onKeyDown={(e) => {
+              if (menu.onKeyDown(e)) return
               if (e.key !== 'Enter' || e.shiftKey || isComposingEnter(e)) return
               e.preventDefault()
               submit()
             }}
+            {...menu.fieldProps}
           />
           <Button
             variant="action"
@@ -136,7 +240,7 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
             disabled={empty || sending || gone}
             className="flex-none"
           >
-            {t(sending ? 'ask.sending' : error && !gone ? 'ask.besideAgain' : 'ask.send')}
+            {t(sending ? 'ask.sending' : line.error && !gone ? 'ask.besideAgain' : 'ask.send')}
           </Button>
         </div>
         {problem && (
@@ -144,14 +248,113 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
             {problem}
           </Note>
         )}
-        <div className="flex h-9 items-center justify-end border-t border-line px-1.5">
-          <ModelPicker disabled={sending} over={boxRef} side={side === 'under' ? 'bottom' : 'top'} />
+        {kept && (
+          <p id={keptId} data-ask-beside-kept="" className="mx-3 mb-2 text-body text-ink-2">
+            {kept}
+          </p>
+        )}
+        {(picks.length > 0 || attachments.length > 0) && (
+          <div
+            data-ask-beside-extras=""
+            /* three lines of them, then it scrolls: the words stay near the thing */
+            className="mx-3 mb-2 flex max-h-[90px] flex-wrap gap-1.5 overflow-y-auto overscroll-contain"
+          >
+            <ExtraChips
+              picks={picks}
+              attachments={attachments}
+              disabled={sending}
+              className="max-w-[200px]"
+              onDropPick={(pick) => {
+                dropBesidePick(pick)
+                focusBeside()
+              }}
+              onDropImage={(image) => {
+                dropBesideImage(image)
+                focusBeside()
+              }}
+            />
+          </div>
+        )}
+        <div className="flex h-9 items-center justify-between gap-2 border-t border-line px-1.5">
+          <Input
+            ref={fileRef}
+            type="file"
+            accept={IMAGE_TYPES}
+            multiple
+            hidden
+            tabIndex={-1}
+            onChange={(e) => {
+              attach(e.target.files ?? [])
+              e.target.value = '' // the same file can be picked again once removed
+            }}
+          />
+          <IconButton
+            aria-label={t('ask.attach')}
+            title={t('ask.attach')}
+            data-ask-beside-attach=""
+            disabled={sending}
+            onClick={() => fileRef.current?.click()}
+          >
+            <PlusIcon className="size-4" />
+          </IconButton>
+          <ModelPicker
+            disabled={sending}
+            over={boxRef}
+            side={side === 'under' ? 'bottom' : 'top'}
+            onCompare={() => setDuel(true)}
+          />
         </div>
+        {drop.over && <DropHere className="inset-0 rounded-bar" />}
         <span role="status" className="sr-only">
-          {sending && t('ask.sending')}
+          {sending ? t('ask.sending') : menu.said}
         </span>
+        <PicturesSaid attachments={attachments} />
       </div>
+      {duel && (
+        <DuelDialog
+          canvasId={line.canvasId}
+          brief={text}
+          onClose={() => setDuel(false)}
+          onStarted={() => {
+            showRuns(line.canvasId)
+            clearBeside()
+          }}
+        />
+      )}
     </form>
+  )
+}
+
+/** "Kept from 14:02", with its day when it is not today's; and that the pictures did not
+ *  stay, when there were some. */
+function keptWords({ at, lost, attachments }: BesideLine, t: Translate): string {
+  const time = minuteWords(at, Date.now())
+  return lost && !attachments.length ? t('ask.keptWithout', { time, count: lost }) : t('ask.keptFrom', { time })
+}
+
+/** The pictures of a paste, unless it has words of its own, as a cell of a sheet does:
+ *  those are what one pastes. A file copied in the Finder has its name for words. */
+function pastedImages(data: DataTransfer): File[] {
+  const images = [...data.files].filter((file) => file.type.startsWith('image/'))
+  const names = [...data.files].map((file) => file.name)
+  const typed = data.getData('text/plain').split(/[\r\n]+/)
+  return typed.every((words) => !words.trim() || names.includes(words.trim())) ? images : []
+}
+
+/** Says the name of each picture that arrives to a screen reader. */
+function PicturesSaid({ attachments }: { attachments: AskAttachment[] }) {
+  const t = useT()
+  const [seen, setSeen] = useState(attachments)
+  const [added, setAdded] = useState('')
+  if (seen !== attachments) {
+    const fresh = attachments.filter((one) => !seen.some(({ preview }) => preview === one.preview))
+    setSeen(attachments)
+    setAdded(fresh.map(({ file }) => file.name).join(', '))
+  }
+  return (
+    <span role="status" className="sr-only">
+      {added && t('ask.added', { name: added })}
+    </span>
   )
 }
 
@@ -160,6 +363,27 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
 interface Size {
   width: number
   height: number
+}
+
+/** What stands above the bar, where it is when no line lifts it, in px of the stage. */
+function stackOf(stage: HTMLElement): Box[] {
+  const dock = stage.querySelector<HTMLElement>('[data-bar-dock]')
+  if (!dock) return []
+  /* CanvasPage lifts it by this much while the line stands just above the bar */
+  const lifted = parseFloat(stage.style.getPropertyValue('--asks-on-bar')) || 0
+  const { top: stageTop } = stage.getBoundingClientRect()
+  return [...dock.querySelectorAll<HTMLElement>(STANDS_ABOVE)]
+    .filter((el) => el.offsetHeight > 0 && !el.matches('[data-beside-place], [data-ask-hint]'))
+    .map((el) => {
+      const box = boxAboveBar(el, dock)
+      const top = window.innerHeight - stageTop - box.top + lifted
+      return {
+        left: window.innerWidth - box.left,
+        right: window.innerWidth - box.right,
+        top,
+        bottom: top + el.offsetHeight,
+      }
+    })
 }
 
 /** What the columns, the bar and the heads leave of a stage of this size. */
@@ -209,6 +433,7 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
   /** the corners of what is picked, in the px of its frame; null until they are known */
   const corners = useRef<Point[] | null>(null)
   const was = useRef<BesideSide | null>(null)
+  const listWas = useRef<ListSide | null>(null)
   const element = thing.kind === 'element' ? thing : null
   const frameId = element?.frameId
   const selectors = useStore((s) => (element ? pickedSelectors(s).join('\n') : ''))
@@ -217,19 +442,29 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     const box = boxRef.current
     const stage = box?.parentElement
     if (!box || !stage || (frameId && !corners.current)) return
-    const room = roomOf(shell, { width: stage.clientWidth, height: stage.clientHeight })
+    const room = { ...roomOf(shell, { width: stage.clientWidth, height: stage.clientHeight }), stack: stackOf(stage) }
     box.style.width = `${besideWidth(room.view)}px`
     const height = box.offsetHeight
     const at = besidePlace(onScreen(thing, corners.current), height, room, was.current)
     was.current = at.side
     box.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`
+    const list = box.querySelector<HTMLElement>('[data-ask-menu]')
+    if (list) {
+      /* its line is not in what it scrolls */
+      const full = list.scrollHeight + list.offsetHeight - list.clientHeight
+      const wanted = Math.min(full, LIST_MAX, stage.clientHeight * LIST_SHARE)
+      const spot = listPlace(at, height, wanted, room, listWas.current)
+      list.dataset.at = spot.side
+      list.style.maxHeight = `${spot.height}px`
+      listWas.current = spot.side
+    } else listWas.current = null
     const now = useAskBeside.getState()
     if (now.side !== at.side || now.height !== height) useAskBeside.setState({ side: at.side, height })
     setPlaced(true)
   }, [boxRef, thing, frameId, shell])
 
   /* the elements themselves are the frame's to measure */
-  const [measured, setMeasured] = useState(0)
+  const [, setMeasured] = useState(0)
   useEffect(() => {
     if (!frameId) return
     let latest = 0
@@ -253,7 +488,8 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     }
   }, [frameId, selectors])
 
-  useLayoutEffect(place, [place, measured])
+  /* also when a list opens, or has other rows */
+  useLayoutEffect(place)
   useEffect(() => {
     const box = boxRef.current
     const off = useStore.subscribe((s, before) => {
@@ -263,9 +499,17 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     const resized = new ResizeObserver(place)
     resized.observe(box)
     if (box.parentElement) resized.observe(box.parentElement)
+    /* a card, the chip of a review or the line of a tool comes or goes */
+    const dock = box.parentElement?.querySelector('[data-bar-dock]')
+    const inside = new MutationObserver(place)
+    if (dock) {
+      resized.observe(dock)
+      inside.observe(dock, { subtree: true, childList: true })
+    }
     return () => {
       off()
       resized.disconnect()
+      inside.disconnect()
     }
   }, [boxRef, place])
 
@@ -291,9 +535,11 @@ function onScreen(thing: AskThing, corners: Point[] | null): Box | null {
 const OWN = '[data-ask-beside], [data-model-menu], [data-model-list], [data-ask]'
 
 /** A press anywhere else closes it and does what it does: there is nothing over the page
- *  to catch it. Only a pan leaves it open. */
-function useClosing(boxRef: RefObject<HTMLElement | null>) {
+ *  to catch it. Only a pan leaves it open, and `away`, a window that it opened itself:
+ *  what one does there is not a press beside the line. */
+function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
   useEffect(() => {
+    if (away) return
     let timer = 0
     const closeAfter = () => (timer = window.setTimeout(closeBeside))
     /* the wall that says that no task is left stands over it */
@@ -347,18 +593,21 @@ function useClosing(boxRef: RefObject<HTMLElement | null>) {
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [boxRef])
+  }, [boxRef, away])
 }
 
-/** The wheel over the line moves the canvas under it, as beside it, unless the words
- *  have something to scroll. */
+/** The wheel over the line moves the canvas under it, as beside it, unless the words or
+ *  what goes with them have something to scroll. Over a list it is the list's. */
 function useWheelThrough(boxRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const box = boxRef.current
     if (!box) return
     const onWheel = (e: WheelEvent) => {
-      const field = e.target instanceof HTMLTextAreaElement ? e.target : null
-      if (field && !e.ctrlKey && !e.metaKey && field.scrollHeight > field.clientHeight + 1) return
+      const zooms = e.ctrlKey || e.metaKey
+      const over = e.target instanceof Element ? e.target : null
+      if (!zooms && over?.closest('[data-ask-menu]')) return
+      const own = over?.closest('textarea, [data-ask-beside-extras]')
+      if (own && !zooms && own.scrollHeight > own.clientHeight + 1) return
       e.preventDefault()
       document.querySelector('.stage')?.dispatchEvent(new WheelEvent('wheel', e))
     }

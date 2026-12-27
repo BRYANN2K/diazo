@@ -89,6 +89,8 @@ export const ask: Catalog['ask'] = {
   drop: 'Solte as imagens para anexá-las',
   imageTooBig: '“{name}” passa de 5 MB',
   imagesTooMany: { one: 'Até {count} imagem por vez', other: 'Até {count} imagens por vez' },
+  notAnImage: '“{name}” não é uma imagem',
+  added: '{name} anexada',
   element: 'elemento',
   frames: { one: '{count} frame', other: '{count} frames' },
   framesOf: '{count} de {total} frames',
@@ -105,6 +107,14 @@ export const ask: Catalog['ask'] = {
   besideDrawing: 'Um agente está desenhando este frame. Tente de novo em instantes.',
   besideLeftFailed: 'Não foi possível enviar seu pedido sobre “{name}”. Suas palavras continuam lá.',
   besideLeftLost: 'Não foi possível enviar seu pedido sobre “{name}”.',
+  keptFrom: 'Rascunho de {time}',
+  keptWithout: {
+    one: 'Rascunho de {time}, sem a imagem',
+    other: 'Rascunho de {time}, sem as {count} imagens',
+  },
+  hint: 'para pedir uma mudança, bem ao lado.',
+  hintSaid: 'Pressione / para pedir uma mudança, bem ao lado do que está selecionado.',
+  listSaid: { one: '{name}, {count} opção', other: '{name}, {count} opções' },
 
   pointAt: 'Apontar um frame ou uma página',
   act: 'Skills e ações',

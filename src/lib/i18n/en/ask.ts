@@ -94,6 +94,8 @@ export const ask = {
   drop: 'Drop images to attach them',
   imageTooBig: '“{name}” is over 5 MB',
   imagesTooMany: { one: 'Up to {count} image at a time', other: 'Up to {count} images at a time' },
+  notAnImage: '“{name}” is not an image',
+  added: '{name} added',
   element: 'element',
   frames: { one: '{count} frame', other: '{count} frames' },
   framesOf: '{count} of {total} frames',
@@ -111,8 +113,17 @@ export const ask = {
   besideDrawing: 'An agent is drawing this frame. Try again in a moment.',
   besideLeftFailed: 'Could not send what you asked about “{name}”. Your words are still there.',
   besideLeftLost: 'Could not send what you asked about “{name}”.',
+  keptFrom: 'Kept from {time}',
+  keptWithout: {
+    one: 'Kept from {time}, without its picture',
+    other: 'Kept from {time}, without its {count} pictures',
+  },
+  /* after the name of what is picked and the key */
+  hint: 'to ask for a change, right beside it.',
+  hintSaid: 'Press / to ask for a change, right beside what is picked.',
 
   /* its two lists */
+  listSaid: { one: '{name}, {count} choice', other: '{name}, {count} choices' },
   pointAt: 'Point at a frame or a page',
   act: 'Skills and actions',
   listFrames: 'Frames on this page',

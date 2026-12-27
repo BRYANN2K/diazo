@@ -120,8 +120,10 @@ describe.skipIf(!findBrowserPath())('what stands above the bar', { timeout: 30_0
     await head.open()
     await head.set({ ...draftReview, ...runs(5), viewport: { x: 400, y: 700, zoom: 0.36 } })
     const before = (await boxOf(page, BAR)).bottom
-    await page.click(`${BAR} [aria-label="More"]`)
-    await page.locator('[role="menuitemcheckbox"]::-p-text(Motion)').click()
+    /* the main menu, then View */
+    await page.click('[data-canvas-title] [aria-haspopup="menu"]')
+    for (const name of ['View', 'Motion'])
+      await page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(.,"${name}")])`).click()
     await page.waitForFunction(
       (bar, before) => document.querySelector(bar)!.getBoundingClientRect().bottom < before,
       {},

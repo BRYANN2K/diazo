@@ -193,7 +193,10 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
       await still(page)
       const cut = () =>
         page.$eval(COMMENT_LINE, (el) => [...el.children].map((one) => one.scrollWidth > one.clientWidth))
-      expect(await cut()).toEqual([false, false, false])
+      /* since DIA-100 the bar of a commenter is small: at 901px it fits between the two
+         columns and keeps its place there when one closes. The line is on its middle, so it
+         has the room of that place alone */
+      expect(await cut(), `${width}`).toEqual([false, width === 901, false])
       /* a commenter has no settings at the right, so the room is made short here */
       await page.$eval(COMMENT_LINE, (el) => ((el as HTMLElement).style.maxWidth = '260px'))
       expect(await cut()).toEqual([false, true, false])

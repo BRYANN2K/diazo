@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas } from '../shared/types'
+import type { Canvas, Frame } from '../shared/types'
 import { aCanvas, aFrame, aRun, asked, told } from './askRows'
 
 /**
@@ -52,7 +52,7 @@ const { ApiError } = await import('../src/lib/api')
 const { useAskField } = await import('../src/lib/askField')
 const { useRunnerPick } = await import('../src/lib/runnerPick')
 const { useStore } = await import('../src/lib/store')
-const { flushComposerDrafts, setComposerDraftOwner } = await import('../src/lib/composerDrafts')
+const { flushWords, setWordsOwner } = await import('../src/lib/parkedWords')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { AskDictation } = await import('../src/components/ask/AskDictation')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
@@ -125,17 +125,21 @@ beforeEach(() => {
   mocks.sendChat.mockImplementation((canvasId: string, { text }: { text: string }) =>
     Promise.resolve(asked('sent', text, Date.now(), { canvasId, fromUserId: 'alice' })),
   )
-  mocks.uploadImageFrames.mockImplementation((canvasId: string, files: File[]) =>
-    Promise.resolve(files.map((file) => aFrame(`ref-${file.name}`, { canvasId, name: file.name }))),
+  mocks.uploadImageFrames.mockImplementation(
+    (canvasId: string, files: File[], { onFrame }: { onFrame?: (frame: Frame, index: number) => void }) => {
+      const frames = files.map((file) => aFrame(`ref-${file.name}`, { canvasId, name: file.name }))
+      frames.forEach((frame, index) => onFrame?.(frame, index))
+      return Promise.resolve(frames)
+    },
   )
   let previews = 0
   URL.createObjectURL = vi.fn(() => `blob:${++previews}`)
   URL.revokeObjectURL = vi.fn()
   /* a write still inside its debounce window from the last test lands now,
      then the wipe takes it with the parked drafts */
-  flushComposerDrafts()
+  flushWords()
   localStorage.clear()
-  setComposerDraftOwner('alice')
+  setWordsOwner('alice')
   useAskField.setState({
     canvasId: null,
     threadId: undefined,
@@ -324,7 +328,7 @@ describe('the draft', () => {
   it('is parked and restored after a reload', async () => {
     await render()
     await type('half a thought')
-    flushComposerDrafts()
+    flushWords()
     expect(localStorage.getItem('doop:composer-draft:alice:c1')).toContain('half a thought')
 
     /* a reload forgets memory but keeps storage; the next mount restores */
@@ -337,7 +341,7 @@ describe('the draft', () => {
   it('is no longer parked once the line is sent', async () => {
     await render()
     await type('a hero')
-    flushComposerDrafts()
+    flushWords()
     await press('Enter')
     expect(field().value).toBe('')
     expect(localStorage.getItem('doop:composer-draft:alice:c1')).toBeNull()
@@ -346,7 +350,7 @@ describe('the draft', () => {
   it('is each canvas’s own across reloads', async () => {
     await render('c1')
     await type('first canvas')
-    flushComposerDrafts()
+    flushWords()
     await unmount()
 
     /* canvas two after a reload: fresh memory, its own empty field */
@@ -354,7 +358,7 @@ describe('the draft', () => {
     await render('c2')
     expect(field().value).toBe('')
     await type('second canvas')
-    flushComposerDrafts()
+    flushWords()
     await unmount()
 
     /* back on canvas one after another reload: its draft is still there */
@@ -374,11 +378,11 @@ describe('the draft', () => {
   it('is never shown to another account', async () => {
     await render()
     await type('alice was writing this')
-    flushComposerDrafts()
+    flushWords()
     await unmount()
 
     /* bob signs in on the same browser: fresh memory, alice's text gone */
-    setComposerDraftOwner('bob')
+    setWordsOwner('bob')
     useStore.setState({ composerDrafts: {} })
     await render()
     expect(field().value).toBe('')

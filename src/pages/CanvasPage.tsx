@@ -61,6 +61,7 @@ import { ShortcutsSheet } from '../components/ShortcutsSheet'
 import { ConvertToLibraryModal } from '../components/library/ConvertToLibraryModal'
 import { FindBar } from '../components/FindBar'
 import { AskBeside } from '../components/ask/AskBeside'
+import { AskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
@@ -789,7 +790,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const layerStart = shell.step ? { top: shell.step, left: shell.step } : undefined
   /* the line beside what is picked, while it stands just above the bar: what else stands
      there is over it */
-  const lineOpen = useAskBeside((s) => !!s.line)
+  const lineOpened = useAskBeside((s) => s.line?.opening)
+  const lineOpen = lineOpened !== undefined
   const lineOnBar = useAskBeside((s) => (s.side === 'bar' ? s.height : 0))
   const lineWidth = besideWidth({ left: shell.shows.left, right: viewportWidth - shell.shows.right })
   const chromeVars: Record<`--${string}`, string> = isMobile
@@ -843,7 +845,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     on: !isMobile && !uiHidden,
     base: floatBottom,
     right: floatRight,
-    shown: `${storeNotice?.text ?? ''}|${toast ?? ''}|${updateReady}`,
+    shown: `${storeNotice?.text ?? ''}|${toast ?? ''}|${updateReady}|${lineOpened ?? ''}`,
   })
   const meFace = {
     name: me.name,
@@ -990,7 +992,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           zoomSlot={zoomSlot}
           toolSlot={toolSlot}
         />
-        {lineFits && <AskBeside shell={shell} />}
+        {lineFits && <AskBeside shell={shell} onConnect={openConnect} connecting={showConnect} />}
         <div
           data-chrome-layer=""
           className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
@@ -1089,6 +1091,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               <>
                 <ReviewDraftChip />
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
+                {!readOnly && <AskHint on={lineFits && !uiHidden} />}
                 {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from
