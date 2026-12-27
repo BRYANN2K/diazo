@@ -4,6 +4,7 @@ import type { CanvasGuide } from '../../shared/types'
 import { currentPageCanvas } from '../lib/pages'
 import { commitGuide, newGuide, visibleGuides } from '../lib/guides'
 import { isTypingTarget } from '../lib/keys'
+import { layerOpen } from '../lib/layerEscape'
 import { RULER_PX } from '../lib/editorShell'
 import { boundsOf, formatRulerValue, rulerTicks } from '../lib/rulers'
 import { snapFrame } from '../lib/snap'
@@ -444,7 +445,7 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
       const s = useStore.getState()
       const id = s.selectedGuideId
       if (!id || isTypingTarget(e.target)) return
-      if (e.key === 'Escape') return s.selectGuide(null)
+      if (e.key === 'Escape') return layerOpen() ? undefined : s.selectGuide(null)
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat) return
       /* a guide out of sight (rulers off, chrome hidden, another page, a
          phone) is not there to delete: let go of it and leave the key be */

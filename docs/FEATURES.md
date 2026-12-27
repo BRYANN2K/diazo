@@ -42,8 +42,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of
   the canvas. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
-  folds it: Settings, of what is picked or of the page when nothing is, and Agent, with a yellow or a cyan square when a run
-  waits or works. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
+  folds it: Agent, open each time a canvas opens, with a yellow or a cyan square when a run waits or works, and Settings, of
+  what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge

@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 import { screenPixels } from './screenPixels.ts'
@@ -82,10 +83,10 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     const page = await person.visit(`/c/${board.canvasId}${query}`, { width, height: 900 }, 'en', {
       /* one of the tests folds it, and a browser remembers */
       'doop:right-column': 'open',
-      'doop:right-tab': 'settings',
     })
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('iframe[title="Lake"]')
+    if (width > 900) await openSettings(page)
     if (picked === frame.id && width > 900) await page.waitForSelector('[data-tune-row]')
     return page
   }
