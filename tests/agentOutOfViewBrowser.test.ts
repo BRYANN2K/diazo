@@ -150,7 +150,9 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       await head.open()
       for (const role of ['comment', 'view'] as const) {
         await page.evaluate((role) => window.canvasPageHarness.get().setRole(role), role)
-        await head.set({ readerColumnOpen: true })
+        /* on the conversation, where an editor has it: the comments would not have it anyway */
+        await head.set({ readerColumnOpen: true, readerShows: 'agent' })
+        await page.waitForSelector(`${COLUMN} [data-ask-start]`, { visible: true })
         expect(await page.evaluate(() => document.body.innerText.includes('Getting started'))).toBe(false)
       }
       await head.open({ width: 390, height: 800 })
