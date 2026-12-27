@@ -754,15 +754,16 @@ export function transferLayer(pressed: Frame, selector: string, over: Frame, tar
           saved && !shell && remote?.id === source.id ? elementFate(source.html, remote.html, selector) : null
         if (remote && fate && fate !== 'kept') {
           keepTransferDestination(entry)
-          s.upsertFrame(remote)
+          s.refreshFrame(remote)
           if (fate === 'unsure') s.pushNotice(changedDuringMove(source))
           return
         }
         dropEntry(entry)
-        s.patchFrameLocal(dest.id, { html: dest.html })
-        if (shell) s.upsertFrame(source)
-        else s.patchFrameLocal(source.id, { html: source.html })
-        if (remote) s.upsertFrame(remote)
+        const written = (saved ?? dest).updatedAt
+        putBack(dest, dest.html, written)
+        if (!shell) putBack(source, source.html, source.updatedAt, selector)
+        else if (!s.canvas?.frames.some((f) => f.id === source.id)) s.upsertFrame(source)
+        if (remote) s.refreshFrame(remote)
         s.pushNotice(errorMessage(err, `Couldn’t move the layer to “${dest.name}”`))
         if (!saved) return
         /* the restore is conditional on the version this move wrote: a
@@ -770,12 +771,24 @@ export function transferLayer(pressed: Frame, selector: string, over: Frame, tar
            duplicate the server holds rather than hiding it */
         await api.updateFrame(dest.id, { html: dest.html }, saved.updatedAt).catch((restoreErr: unknown) => {
           const theirs = restoreErr instanceof ApiError ? (restoreErr.body.frame as Frame | undefined) : undefined
-          if (theirs?.id === dest.id) useStore.getState().upsertFrame(theirs)
-          else useStore.getState().patchFrameLocal(dest.id, { html: placed.html })
+          if (theirs?.id === dest.id) useStore.getState().refreshFrame(theirs)
+          else putBack(dest, placed.html, written)
         })
       }),
   )
   return true
+}
+
+/* A save of a move failed: the frame shows `html` again, unless somebody
+   else changed it since `version`, the one the move read or wrote. A source
+   whose newer version has lost the element (`moved`) goes back all the same:
+   the element would be nowhere. */
+function putBack(frame: Frame, html: string, version: number, moved?: string) {
+  const s = useStore.getState()
+  const held = s.canvas?.frames.find((f) => f.id === frame.id)
+  if (!held) return
+  const lost = moved !== undefined && elementFate(frame.html, held.html, moved) === 'gone'
+  if (held.updatedAt <= version || lost) s.patchFrameLocal(frame.id, { html })
 }
 
 function changedDuringMove(source: Frame): string {
@@ -877,15 +890,15 @@ async function lift(pressed: Frame, selector: string, room?: StackRoom): Promise
       const fate = remote?.id === source.id ? elementFate(source.html, remote.html, selector) : null
       if (remote && fate && fate !== 'kept') {
         keepTransferDestination(entry)
-        s.upsertFrame(remote)
+        s.refreshFrame(remote)
         if (fate === 'unsure') s.pushNotice(changedDuringMove(source))
         return
       }
       dropEntry(entry)
       /* the lift is off, but the room made for it was saved: undoable alone */
       if (room?.stack) recordStack(source.canvasId, room.stack.before, room.stack.after)
-      s.patchFrameLocal(source.id, { html: source.html })
-      if (remote?.id === source.id) s.upsertFrame(remote)
+      putBack(source, source.html, source.updatedAt, selector)
+      if (remote?.id === source.id) s.refreshFrame(remote)
       s.pushNotice(errorMessage(err, `Couldn’t take the layer out of “${source.name}”`))
       s.removeFrame(created.id)
       await dropCreated(created)
