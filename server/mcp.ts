@@ -11,6 +11,7 @@ import { liveFrameHtml, parseLiveUrl } from '../shared/liveFrame.ts'
 import { normalizePageBackground } from '../shared/pageBackground.ts'
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import type { Request, Response } from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { z } from 'zod'
@@ -22,7 +23,8 @@ import { describeTokens, tokensBrief, NO_TOKENS_BRIEF } from '../shared/designTo
 import { webFontFamilies, webFontsBrief } from '../shared/webFonts.ts'
 import * as actions from './actions.ts'
 import * as externalRuns from './externalRuns.ts'
-import { loadRunFrames } from './runFrames.ts'
+import { acting, mayChangeCanvas } from './agentSteps.ts'
+import { beforesKept, loadRunFrames } from './runFrames.ts'
 import { MCP_BRIEF_TOOLS, cardBrief } from './cardBrief.ts'
 import { answersBrief } from './runAnswers.ts'
 import { canvasRole, hasDurableCanvasAccess } from './access.ts'
@@ -507,17 +509,33 @@ export function buildMcpServer(
   /* whichever tool writes a frame, its answer says which values a person set and it did not
      change; whichever tool is called, its answer says what a person asked this agent for */
   const register = server.registerTool.bind(server) as (name: string, config: object, call: ToolCall) => RegisteredTool
-  server.registerTool = ((name: string, config: object, call: ToolCall) =>
-    register(name, config, async (...given) => {
+  /* a call that names no canvas may change any, and one that names nobody may be any agent of the account */
+  const counted = (input: unknown, call: () => Promise<ToolContent>) => {
+    const { canvas_id, frame_id, agent_name } = (input ?? {}) as Record<string, unknown>
+    const canvas =
+      typeof canvas_id === 'string'
+        ? store.getCanvas(canvas_id)?.id
+        : typeof frame_id === 'string'
+          ? store.getFrame(frame_id)?.canvasId
+          : undefined
+    const name = typeof agent_name === 'string' && agent_name.trim() ? actorFrom(agent_name).name : undefined
+    return acting(canvas, { name, account: ownerId }, call)
+  }
+  server.registerTool = ((name: string, config: { annotations?: ToolAnnotations }, call: ToolCall) => {
+    const mayChange = mayChangeCanvas(name, config.annotations?.readOnlyHint)
+    return register(name, config, async (...given) => {
       const caller = askable(given[0])
       const withNote = (result: ToolContent, note: string): ToolContent => ({
         ...result,
         content: [...result.content, { type: 'text', text: note }],
       })
-      const result = await withHeldNotes(() => call(...given), withNote)
+      const run = () => withHeldNotes(() => call(...given), withNote)
+      const result = await (mayChange ? counted(given[0], run) : run())
+      await beforesKept()
       const asked = caller && askNote(caller.canvasId, caller.agent)
       return asked ? withNote(result, asked) : result
-    })) as typeof server.registerTool
+    })
+  }) as typeof server.registerTool
   /* registers a tool of the shared registry here, in this place of the list */
   const shared = (name: string) => {
     const tool = requireSharedTool(name)

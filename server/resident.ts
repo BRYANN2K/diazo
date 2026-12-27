@@ -11,6 +11,7 @@ import { tokensBrief, NO_TOKENS_BRIEF } from '../shared/designTokens.ts'
 import { pickModel, type AgentModel } from './agentModel.ts'
 import { RESIDENT_TASK_LIMIT } from './allowance.ts'
 import * as actions from './actions.ts'
+import { acting, mayChangeCanvas } from './agentSteps.ts'
 import { inspectFrame } from './screenshot.ts'
 import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName, roleName } from '../shared/agents.ts'
 import type { AgentRole } from '../shared/agents.ts'
@@ -1878,8 +1879,11 @@ export function toolsNamed(names: readonly string[]): Anthropic.Tool[] {
 /** A tool that may run a second time with nothing to undo: it only reads, or
  *  what it writes is saved with its answer. */
 export function isRepeatable(tool: string): boolean {
+  return REPEATABLE_TOOLS.has(tool) || isMarkedReadOnly(tool)
+}
+
+function isMarkedReadOnly(tool: string): boolean {
   return (
-    REPEATABLE_TOOLS.has(tool) ||
     sharedTool(tool)?.annotations.readOnlyHint === true ||
     [...COMPONENT_TOOLS, ...DESIGN_LIBRARY_TOOLS, ...SPEECH_TOOLS, ...BLENDER_TOOLS].some(
       (t) => t.name === tool && t.readOnly,
@@ -3184,8 +3188,10 @@ function residentContext(canvasId: string, actor: Actor, runState: RunState): To
 /** Runs one tool call of the resident's loop, and says which values a person set and it did not change.
  *  Exported for tests. */
 export function execTool(...call: Parameters<typeof runTool>): Promise<Anthropic.ToolResultBlockParam> {
+  const [{ name }, canvasId, actor] = call
+  const mayChange = mayChangeCanvas(name, isMarkedReadOnly(name))
   return withHeldNotes(
-    () => runTool(...call),
+    () => (mayChange ? acting(canvasId, { name: actor.name }, () => runTool(...call)) : runTool(...call)),
     (result, note) => {
       const { content = '' } = result
       const added = { type: 'text' as const, text: note }
