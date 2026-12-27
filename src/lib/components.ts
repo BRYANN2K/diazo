@@ -115,8 +115,12 @@ function notifyFailure(error: unknown, fallback: string) {
   useStore.getState().pushNotice(error instanceof Error && error.message ? error.message : fallback)
 }
 
+/** A frame as the page has it now: undefined once somebody deleted it. */
+const heldFrame = (id: string) => useStore.getState().canvas?.frames.find((frame) => frame.id === id)
+
 /** A server-side change to one frame, adopted locally as one undo step. */
 function adopt(before: Frame, after: Frame) {
+  if (!heldFrame(after.id)) return
   useStore.getState().upsertFrame(after)
   if (before.html !== after.html) recordUpdate(after.id, { html: before.html }, { html: after.html }, true)
 }
@@ -140,6 +144,8 @@ export async function makeComponent(frame: Frame, selector: string, name: string
     })
     const items = frames.flatMap((after) => {
       const before = framesBefore.find((candidate) => candidate.id === after.id)
+      /* deleted while the answer was on its way: it stays deleted */
+      if (!heldFrame(after.id)) return []
       useStore.getState().upsertFrame(after)
       /* undo would write over what somebody else did in this frame meanwhile: it stays linked */
       return before && before.html !== after.html && !edited.includes(after.id)
@@ -249,7 +255,7 @@ export async function dropComponent(componentId: string, client: { x: number; y:
       }
       const { frame: next } = await api.insertInstance(frame.id, { component: def.id })
       adopt(frame, next)
-      s.select(frame.id)
+      if (heldFrame(frame.id)) s.select(frame.id)
       return
     }
     const main = def.mainFrameId ? s.canvas.frames.find((candidate) => candidate.id === def.mainFrameId) : undefined
