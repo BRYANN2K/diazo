@@ -362,7 +362,7 @@ describe('who is on a comment', () => {
   it('has a white square for one that waits, cyan for the one it is on, white for each one after', async () => {
     await show([
       click('free', {}),
-      click('w', CLAUDE),
+      click('w', { ...CLAUDE, at: Date.now() }),
       click('a', taken(1)),
       click('b', taken(2)),
       click('c', taken(3)),
@@ -372,9 +372,60 @@ describe('who is on a comment', () => {
         ['bg-life', 'Claude Code is on it', 'Claude Code is on it'],
         ['bg-white', 'Next', 'Next for Claude Code'],
         ['bg-white', 'Next', 'Next for Claude Code'],
-        ['bg-white', 'Waiting for Claude Code', 'Waiting for Claude Code'],
+        ['bg-white', 'Waiting for Claude CodeGive it to Diazo', 'Waiting for Claude CodeGive it to Diazo'],
       ].sort(),
     )
+  })
+
+  const giveButtons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-give-to-diazo]')]
+
+  it('one that waits for an outside agent goes to Diazo with one press, for who can edit', async () => {
+    const { api } = await import('../src/lib/api')
+    const ask = vi.spyOn(api, 'askAgent').mockResolvedValue({ asked: ['w'], notFree: [] })
+    const diazo = { forAgent: true, targetAgent: 'Diazo' }
+    await show([click('w', CLAUDE), click('d', diazo), click('a', taken(1)), click('free', {})])
+    expect(giveButtons().map((el) => el.textContent)).toEqual(['Give it to Diazo'])
+    await act(async () => {
+      giveButtons()[0]!.click()
+      giveButtons()[0]!.click()
+    })
+    expect(ask.mock.calls).toEqual([['c6', 'Diazo', ['w'], 'Claude Code']])
+    expect(useStore.getState().notice?.text).toBe('1 comment asked.')
+
+    /* who can only comment reads the line alone */
+    await show([click('w', CLAUDE)], 'comment')
+    expect(giveButtons()).toEqual([])
+    expect(lines()[0]![1]).toContain('Waiting for Claude Code')
+    ask.mockRestore()
+  })
+
+  it('opens the wall when no task is left, and the button stays', async () => {
+    const { api, ApiError: Refused } = await import('../src/lib/api')
+    const limit = new Refused(403, JSON.stringify({ error: 'resident_limit', used: 25, limit: 25 }))
+    const ask = vi.spyOn(api, 'askAgent').mockRejectedValue(limit)
+    await show([click('w', CLAUDE)])
+    await act(async () => useStore.setState({ notice: null, limitWall: false }))
+    await act(async () => giveButtons()[0]!.click())
+    expect(giveButtons()).toHaveLength(1)
+    expect([useStore.getState().limitWall, useStore.getState().notice]).toEqual([true, null])
+    await act(async () => useStore.setState({ limitWall: false }))
+    ask.mockRestore()
+  })
+
+  it('says after ten minutes that nobody has come, on a list that stays open', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 27, 12) })
+    try {
+      await show([click('w', { ...CLAUDE, at: Date.now() })])
+      const seen = () => lines()[0]![1]
+      await act(async () => void vi.advanceTimersByTime(9 * 60_000 + 58_000))
+      expect(seen()).toBe('Waiting for Claude CodeGive it to Diazo')
+      await act(async () => void vi.advanceTimersByTime(3_000))
+      expect(seen()).toBe('Waiting for Claude CodeAsked 10 min ago, not picked up yet.Give it to Diazo')
+      await act(async () => void vi.advanceTimersByTime(14 * 60_000))
+      expect(seen()).toContain('Asked 24 min ago')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('has a danger square for one that failed, why, and Retry for who can edit', async () => {

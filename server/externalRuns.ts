@@ -47,6 +47,9 @@ interface LiveRun {
   touched: Set<string>
   /** the agent's last tool call on this canvas */
   lastSeenAt: number
+  /** the connection of its last call by that name (`oauthConnection`, `keyConnection`). In
+   *  memory: after a restart it is known again from the agent's next call */
+  connection?: string
   /** when a claim's lease was last written: renewals are spaced out */
   savedAt: number
 }
@@ -59,6 +62,10 @@ interface RunNote {
   runId: string
   text: string
 }
+
+/** How an agent is connected, as the settings of its account list it and take it away. */
+export const oauthConnection = (userId: string, clientId: string): string => `oauth:${userId}:${clientId}`
+export const keyConnection = (keyId: string): string => `key:${keyId}`
 
 const live = new Map<string, LiveRun>() // runId -> its live entry
 /** the notes not read yet, oldest first */
@@ -171,15 +178,18 @@ export function leaveNote(note: RunNote) {
 }
 
 /** The agent called a tool on this canvas: its claim is still alive. A tool that is not told
- *  the name of its caller speaks for every agent of the account. */
-export function seen(canvasId: string, agent: string | undefined, account?: string) {
+ *  the name of its caller speaks for every agent of the account, and says nothing of the
+ *  `connection` of one of them. */
+export function seen(canvasId: string, agent: string | undefined, account?: string, connection?: string) {
   if (agent === undefined && account === undefined) return
   for (const entry of live.values()) {
     const isHis =
       agent === undefined
         ? entry.canvasId === canvasId && entry.ownerId === account
         : isOf(entry, canvasId, agent, account)
-    if (isHis) stayAlive(entry, Date.now())
+    if (!isHis) continue
+    if (agent !== undefined && connection !== undefined) entry.connection = connection
+    stayAlive(entry, Date.now())
   }
 }
 
@@ -197,9 +207,9 @@ export function idleClaims(now = Date.now()): { canvasId: string; agent: string 
   return [...live.values()].filter((entry) => isIdle(entry, now)).map(({ canvasId, agent }) => ({ canvasId, agent }))
 }
 
-/** Let these silent agents go. The caller puts what they held, by the ids of the runs, back in
- *  the queue; a note waits for each in case it comes back. */
-function letGo(entries: readonly LiveRun[]): string[] {
+/** Let these agents go, silent for too long unless `why` says otherwise. The caller puts what they
+ *  held, by the ids of the runs, back in the queue; a note waits for each in case it comes back. */
+function letGo(entries: readonly LiveRun[], why = 'you were silent for over ten minutes'): string[] {
   for (const entry of entries) {
     const { runId, canvasId, agent, ownerId } = entry
     const isCard = runs.getRun(runId)?.taskId !== undefined
@@ -211,9 +221,9 @@ function letGo(entries: readonly LiveRun[]): string[] {
       ...(ownerId ? { ownerId } : {}),
       runId,
       text: isCard
-        ? `CARD RELEASED: you were silent for over ten minutes, so run ${runId} went back to the queue for another agent. ` +
+        ? `CARD RELEASED: ${why}, so run ${runId} went back to the queue for another agent. ` +
           `Stop working on it. If it is still queued, you may claim it again with claim_card.`
-        : `COMMENTS RELEASED: you were silent for over ten minutes, so the comments of run ${runId} wait for you again. ` +
+        : `COMMENTS RELEASED: ${why}, so the comments of run ${runId} wait for you again. ` +
           `Take them again with get_review before you go on.`,
     })
   }
@@ -223,6 +233,14 @@ function letGo(entries: readonly LiveRun[]): string[] {
 /** Let every agent go that has been silent for too long: the runs that they held. */
 export const releaseIdle = (now = Date.now()): string[] =>
   letGo([...live.values()].filter((entry) => isIdle(entry, now)))
+
+/** A connection was taken away: its agent lets go of the comments it had, and the runs are
+ *  returned. A card stays with it until it has been silent for CLAIM_IDLE_MS. */
+export const releaseConnection = (connection: string): string[] =>
+  letGo(
+    [...live.values()].filter((entry) => entry.connection === connection && runs.getRun(entry.runId)?.asked),
+    'your connection was taken away',
+  )
 
 /** The run an agent's status lines and frame edits feed now. */
 export function liveRunOf(canvasId: string, agent: string, account?: string): Run | undefined {
@@ -422,6 +440,8 @@ export function stopNote(run: Run, by: string | undefined): string {
 /* A run whose work ends or goes back to the queue stops being fed. A Stop,
    from whichever route, leaves the agent a note for its next tool result. */
 runs.onRunMoved((run, _from, options) => {
+  /* an ask that is over does not wait for the agent that let it go */
+  if (run.asked && isWorkOver(run.state)) dropNotes(run.id)
   const entry = live.get(run.id)
   if (!entry || (run.state !== 'queued' && !isWorkOver(run.state))) return
   drop(entry)

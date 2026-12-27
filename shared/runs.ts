@@ -76,6 +76,10 @@ export interface RunAsked {
   comments: AskedComment[]
   /** the account behind the outside agent that took it last */
   account?: string
+  /** the connection of that agent was taken away while it had them: they wait for it again */
+  disconnected?: true
+  /** a person gave the last one it had to somebody else */
+  given?: { by: string; to: string }
   /** a person stopped it, and whether the agent had written anything by then */
   stopped?: { by: string; changed: boolean }
 }

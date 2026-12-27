@@ -86,13 +86,19 @@ function toldOf({ asked, notFree }: AskAnswer): string {
   return notFree.length ? `${done} ${t('stage.askNotFree', { count: notFree.length })}` : done
 }
 
-/** Ask this agent for these comments, and say what came of it. One request at a time. */
-export async function askForComments(canvasId: string, agent: string, commentIds: readonly string[]): Promise<void> {
+/** Ask this agent for these comments, and say what came of it. One request at a time. `insteadOf`
+ *  is the outside agent that they wait for, when they are taken from it. */
+export async function askForComments(
+  canvasId: string,
+  agent: string,
+  commentIds: readonly string[],
+  insteadOf?: string,
+): Promise<void> {
   if (useAsking.getState().agent !== null || !commentIds.length) return
   useAsking.setState({ agent })
   const { pushNotice } = useStore.getState()
   try {
-    pushNotice(toldOf(await api.askAgent(canvasId, agent, commentIds)))
+    pushNotice(toldOf(await api.askAgent(canvasId, agent, commentIds, ...(insteadOf === undefined ? [] : [insteadOf]))))
   } catch (err) {
     reportLimit(err)
     if (!isResidentLimit(err)) pushNotice(t('stage.askFailed'))

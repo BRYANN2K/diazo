@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react'
-import { askedAt, type AgentWork, type WorkState } from '../../shared/agentWork'
+import { useShallow } from 'zustand/react/shallow'
+import { type AgentWork, type WorkState } from '../../shared/agentWork'
 import { reportLimit } from '../lib/agentUi'
-import { askedAgo, whyStopped, workName, workWords } from '../lib/agentWork'
+import { whyStopped, workName, workWords } from '../lib/agentWork'
 import { api } from '../lib/api'
-import { useClock } from '../lib/clock'
 import { useT } from '../lib/i18n'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { cn } from '../lib/utils'
+import { waitSaid, waitWords, waitsOutside } from '../lib/waitingAsk'
+import { useClock } from '../lib/clock'
+import { GiveToDiazo } from './GiveToDiazo'
 import { OnlineButton } from './OnlineButton'
 import { RowMark } from './ui/row-mark'
 
@@ -20,7 +23,9 @@ export function AgentSquare({ is, className }: { is: WorkState; className?: stri
 
 /**
  * The one line that says who is on a comment, in the list and in its thread: the square, the
- * words, and when it stopped, why, with Retry for who can edit. `since` adds how long it waits.
+ * words, and when it stopped, why, with Retry for who can edit. One that waits for an outside
+ * agent can be given to Diazo. `since` adds how long it waits, from the first minute; without it
+ * that is said once nobody has come for ten.
  */
 export function AgentLine({ work, since, className }: { work: AgentWork; since?: boolean; className?: string }) {
   const t = useT()
@@ -44,7 +49,14 @@ export function AgentLine({ work, since, className }: { work: AgentWork; since?:
             />
           )}
         </span>
-        {since && work.is === 'waiting' && <AskedSince work={work} />}
+        {work.is === 'waiting' && <AskedSince work={work} isAlways={since} />}
+        {canEdit && waitsOutside(work) && (
+          <GiveToDiazo
+            canvasId={work.request.canvasId}
+            from={work.agent}
+            commentIds={[work.request.parentId ?? work.request.id]}
+          />
+        )}
         {isFailed && <span className="max-w-full break-words text-ink-2">{whyStopped(work, t)}</span>}
         {isFailed && canEdit && (
           <OnlineButton size="sm" onClick={() => void api.retryComment(work.request.id).catch(reportLimit)}>
@@ -66,8 +78,9 @@ function Said({ words, children }: { words: string; children: ReactNode }) {
   )
 }
 
-function AskedSince({ work }: { work: AgentWork }) {
+function AskedSince({ work, isAlways = false }: { work: AgentWork; isAlways?: boolean }) {
   const t = useT()
-  const at = useStore((s) => askedAt(work, s.reviews))
-  return <span className="text-ink-2">{useClock((now) => askedAgo(at, now, t))}</span>
+  const wait = useStore(useShallow((s) => waitSaid(work, s)))
+  const words = useClock((now) => waitWords(wait, { now, isAlways }, t))
+  return words && <span className="max-w-full break-words text-ink-2">{words}</span>
 }

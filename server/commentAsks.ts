@@ -6,7 +6,7 @@ import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
 import { loggable } from './db/failure.ts'
 import { agentOn } from '../shared/comments.ts'
-import { canBeAsked, isAskId, isResident, keptFor, newAskId, type AskAnswer, type NotFree } from '../shared/asks.ts'
+import { canBeGiven, isAskId, isResident, keptFor, newAskId, type AskAnswer, type NotFree } from '../shared/asks.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { commentPageId } from '../shared/commentPlace.ts'
 import { canvasPages } from '../shared/pages.ts'
@@ -28,6 +28,8 @@ interface AskRequest {
   /** an answer stands for its thread */
   commentIds: readonly string[]
   by: { id: string; name: string }
+  /** the outside agent they may still wait for: the person takes them from it */
+  insteadOf?: string
   /** asked from the thread itself: no status moves, and no `review.sent` */
   again?: boolean
 }
@@ -59,7 +61,7 @@ interface Made {
 
 /** The first comments of the threads that were named, once each: those that can be asked
  *  for now, and why the others cannot. */
-function choose({ canvas, commentIds }: AskRequest): { free: ElementComment[]; notFree: NotFree[] } {
+function choose({ canvas, commentIds, insteadOf }: AskRequest): { free: ElementComment[]; notFree: NotFree[] } {
   const free = new Map<string, ElementComment>()
   const notFree = new Map<string, NotFree>()
   for (const id of commentIds) {
@@ -69,8 +71,9 @@ function choose({ canvas, commentIds }: AskRequest): { free: ElementComment[]; n
       notFree.set(id, { id, why: 'gone' })
       continue
     }
-    const { is, agent } = actions.standingOf(root)
-    if (canBeAsked(is)) free.set(root.id, root)
+    const standing = actions.standingOf(root)
+    const { is, agent } = standing
+    if (is === 'free' || is === 'failed' || canBeGiven(standing, insteadOf)) free.set(root.id, root)
     else notFree.set(root.id, { id: root.id, why: is, ...(agent ? { agent } : {}) })
   }
   return { free: [...free.values()], notFree: [...notFree.values()] }
@@ -79,7 +82,7 @@ function choose({ canvas, commentIds }: AskRequest): { free: ElementComment[]; n
 /** The database first, then everybody. Undefined when nothing was left to ask for: nothing
  *  is saved then. Throws when the database refused, and then nobody heard of it. */
 async function save(request: AskRequest, held: string | undefined): Promise<Made | undefined> {
-  const { canvas, agent, by, again } = request
+  const { canvas, agent, by, again, insteadOf } = request
   /* chosen here again: the meter is in the database too, and took its time */
   const { free } = choose(request)
   const [first] = free
@@ -88,7 +91,7 @@ async function save(request: AskRequest, held: string | undefined): Promise<Made
   const ids = free.map((c) => c.id)
   const now = () => ids.flatMap((id) => actions.findComment(id) ?? [])
   const rewritten = await persist.saveAsk(ask, agent, now)
-  const asked = actions.placeAsk(ask, agent, ids, { held, how: again ? 'again' : 'button' })
+  const asked = actions.placeAsk(ask, agent, ids, { held, how: again ? 'again' : 'button', insteadOf })
   if (!asked.length) {
     persist.forgetAsk(ask.id, now)
     return undefined

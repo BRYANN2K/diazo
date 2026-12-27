@@ -278,4 +278,27 @@ export const stage = {
   askPaste: 'Call {call} with your name and these ids, do what each comment says, then close it with resolve_comment.',
   askPasteMany:
     'Call {call} with your name and {count} of these ids at a time, do what each comment says, then close it with resolve_comment.',
+
+  /* an ask that waits for an outside agent */
+  lessThanAMinute: 'less than a minute',
+  forMinutes: { one: '{count} minute', other: '{count} minutes' },
+  forHours: { one: '{count} hour', other: '{count} hours' },
+  forDays: { one: '{count} day', other: '{count} days' },
+  notLookedYet: '{agent} has not looked yet',
+  wasDisconnected: '{agent} was disconnected',
+  yoursWaited: { one: 'Your comment has waited {time}.', other: 'Your {count} comments have waited {time}.' },
+  theirsWaited: {
+    one: '{owner}’s comment has waited {time}.',
+    other: '{owner}’s {count} comments have waited {time}.',
+  },
+  yoursStay: { one: 'Your comment is still on the page.', other: 'Your {count} comments are still on the page.' },
+  theirsStay: {
+    one: '{owner}’s comment is still on the page.',
+    other: '{owner}’s {count} comments are still on the page.',
+  },
+  itWentQuiet: 'It went quiet. This has waited {time} since.',
+  itWasDisconnected: 'It was disconnected.',
+  giveTo: { one: 'Give it to {agent}', other: 'Give them to {agent}' },
+  connectAgain: 'Connect it again',
+  gaveThemTo: '{name} gave the comments to {agent}',
 } as const

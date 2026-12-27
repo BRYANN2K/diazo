@@ -392,11 +392,13 @@ const IMAGES_NOTE =
  *  their user id — canvases the agent creates or lists are scoped to it, the
  *  same isolation the web UI gets. clientName names the connecting client
  *  when this server did not see its initialize (handleMcpRequest builds one
- *  server per stateless request). */
+ *  server per stateless request). connection is what the settings of that
+ *  user can take away (server/externalRuns.ts). */
 export function buildMcpServer(
   owner?: string,
   ownerId?: string,
   clientName?: () => Promise<string | undefined>,
+  connection?: string,
 ): McpServer {
   const actorFrom = (agent_name?: string) =>
     externalRuns.actingFor(actions.resolveActor({ name: agent_name, kind: 'agent', owner }), ownerId)
@@ -553,7 +555,7 @@ export function buildMcpServer(
     const mayChange = mayChangeCanvas(name, config.annotations?.readOnlyHint)
     return register(name, config, async (...given) => {
       const caller = callOf(given[0])
-      const isAlive = () => caller && externalRuns.seen(caller.canvasId, caller.name, ownerId)
+      const isAlive = () => caller && externalRuns.seen(caller.canvasId, caller.name, ownerId, connection)
       const agent =
         caller?.name !== undefined && canvasFor(caller.canvasId, 'comment')
           ? { name: caller.name, ...(ownerId ? { account: ownerId } : {}) }
@@ -2258,9 +2260,12 @@ export async function handleMcpRequest(req: Request, res: Response) {
      else falls through to the OAuth gate below. */
   const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]
   let session: { userId?: string | null; clientId?: string | null } | null
+  let connection: string | undefined
   if (bearer && isAgentKeySecret(bearer)) {
-    session = await verifyAgentKey(bearer)
-    if (!session) {
+    const key = await verifyAgentKey(bearer)
+    session = key
+    if (key) connection = externalRuns.keyConnection(key.id)
+    else {
       res.status(401).json({
         jsonrpc: '2.0',
         error: { code: -32001, message: 'Unauthorized: unknown or revoked agent key' },
@@ -2276,6 +2281,7 @@ export async function handleMcpRequest(req: Request, res: Response) {
     const tokenId = (token as { id?: unknown } | null)?.id
     if (typeof tokenId === 'string') touchMcpToken(tokenId)
     session = token
+    if (token?.userId && token.clientId) connection = externalRuns.oauthConnection(token.userId, token.clientId)
   }
   /* ChatGPT re-fetches a rendered card's component template (resources/read)
      without a usable token — after a token rotation, or when an old chat is
@@ -2339,7 +2345,7 @@ export async function handleMcpRequest(req: Request, res: Response) {
   const clientName = async () =>
     (bearer ? clientNamesByCredential.get(credentialKey(bearer)) : undefined) ??
     (oauthClientId ? await oauthClientName(oauthClientId) : undefined)
-  const server = buildMcpServer(owner, session?.userId ?? undefined, clientName)
+  const server = buildMcpServer(owner, session?.userId ?? undefined, clientName, connection)
   /* Stateless, and plain JSON rather than an SSE stream per response: no
      tool here sends notifications mid-call, so a stream carries nothing a
      JSON body does not, and JSON is what every client — including ChatGPT's

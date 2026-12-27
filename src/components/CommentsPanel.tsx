@@ -283,7 +283,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   }, [shownRow])
 
   return (
-    <div className="mx-1.5 py-1">
+    <div data-thread-row="" className="mx-1.5 py-1">
       <ContextMenu>
         {/* a resolved thread has no pin for a link to open */}
         <ContextMenuTrigger asChild disabled={resolved}>

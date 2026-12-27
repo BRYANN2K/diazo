@@ -233,6 +233,66 @@ export async function playsSilence(rig: AskRunRig): Promise<void> {
   }
 }
 
+/** Its key is taken away in the settings, then one of its comments goes to Diazo: the agent that
+ *  comes back with another key reads who has it, and goes on with the others. */
+export async function playsDisconnected(rig: AskRunRig): Promise<void> {
+  const scene = await setTheScene(rig)
+  const { board, comments } = scene
+  const [title, air, corners] = comments
+  const newKey = async () =>
+    (await (await rig.owner.post('/api/agent-keys', { name: 'Laptop' })).json()) as { id: string; secret: string }
+  const key = await newKey()
+  let agent = await Outside.connect(rig, key.secret, board.canvasId)
+  const ask = await askFor(scene, comments)
+  await agent.take({ review_id: ask.id })
+  expect(await theRun(board)).toMatchObject({ state: 'running' })
+  expect((await rig.owner.delete(`/api/agent-keys/${key.id}`)).status).toBe(200)
+  const waits = await theRun(board)
+  expect(waits).toMatchObject({ state: 'queued', attempt: 2, asked: { disconnected: true } })
+  expect((await board.commentNow(air.id))?.claimedBy).toBeUndefined()
+  await expect(agent.call('get_canvas')).rejects.toThrow()
+  await agent.close()
+
+  /* what it says is on the row: a restart changes nothing */
+  await rig.restart()
+  expect(await theRun(board)).toMatchObject({ id: waits.id, state: 'queued', asked: { disconnected: true } })
+
+  const give = () =>
+    rig.owner.post(`/api/canvases/${board.canvasId}/asks`, {
+      agent: 'Diazo',
+      commentIds: [air.id],
+      insteadOf: AGENT,
+    })
+  expect(await (await give()).json()).toMatchObject({ asked: [air.id], notFree: [] })
+  /* pressed again: Diazo has it, and it is not asked a second time */
+  await give()
+  const given = (await askRuns(board)).filter((run) => run.agent === 'Diazo')
+  expect(given.map((run) => run.asked!.comments.map((c) => c.id))).toEqual([[air.id]])
+
+  agent = await Outside.connect(rig, (await newKey()).secret, board.canvasId)
+  try {
+    const { text } = await agent.call('get_canvas')
+    expect(text).toContain(`gave comment ${air.id}`)
+    expect(text).toContain('to “Diazo”')
+    expect((await agent.call('get_canvas')).text).not.toContain('NOT YOURS')
+    for (const late of [
+      await agent.solve(air),
+      await agent.call('reply_to_comment', { comment_id: air.id, text: 'Ok' }),
+    ]) {
+      expect(late.isError).toBe(true)
+      expect(late.text).toContain('“Diazo” was asked for this comment')
+    }
+    await agent.take({ review_id: ask.id })
+    await agent.solve(title)
+    await agent.solve(corners)
+    const ended = (await askRuns(board)).find((run) => run.id === waits.id)
+    expect(ended).toMatchObject({ state: 'done', title: '2 comments' })
+    expect(ended!.asked!.disconnected).toBeUndefined()
+  } finally {
+    await agent.close()
+  }
+}
+
 /** A card in hand when an ask comes: one thing at a time, and the end of it says what waits. */
 export async function playsOneThing(rig: AskRunRig): Promise<void> {
   const scene = await setTheScene(rig)

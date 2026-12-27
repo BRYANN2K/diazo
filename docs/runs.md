@@ -523,7 +523,8 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
     nobody has begun. `diazo wait` wakes too ([cli.md](cli.md)).
   - Nobody else takes it. `get_review` lists it apart, and `resolve_comment` and `reply_to_comment` refuse, with the name of
     the one that was asked. Capitals in a name do not count. A person can still answer, solve or delete it.
-  - An agent that never comes keeps it. Solve it, or name another one in an answer.
+  - An agent that never comes keeps it, until somebody solves it, names another one in an answer, or
+    [gives it to Diazo](#an-agent-that-does-not-come).
 - **A comment that names it.** A person who can edit asks an agent by its name, `@Claude Code`, in a comment or in an
   answer (`shared/personMentions.ts`, then `askByName` in `server/commentAsks.ts`). It is the same ask, for one comment, with
   an id that starts with `ask_name.`.
@@ -589,6 +590,7 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
   (`attempt` + 1). The ask has a new `sentAt`, so `diazo wait` wakes, once. No second webhook leaves. The agent reads "COMMENTS
   RELEASED" if it comes back, and can take them again.
 - **A restart** changes nothing: the comments stay with the agent, and the ten minutes count from its last call that was saved.
+- **An agent that does not come** has its [own rules](#an-agent-that-does-not-come).
 - **An ask that waited before this** has its run at the next start. Comments that an outside agent had taken before it have
   none, and stop at that start with their Retry.
 
@@ -596,6 +598,35 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
 In a thread and in the Comments list, Stop is beside who is on it. Then "Claude Code stopped", who stopped it and after how
 long, "Nothing changed." when the agent wrote nothing, and "Ask again". In a thread and in a row that asks for this comment
 alone; at the foot of the run, for all that is left.
+
+### An agent that does not come
+
+An ask waits for an outside agent as long as it takes. One reads that nobody has come, and one press gives its comments to
+Diazo. The words are in `src/lib/waitingAsk.ts`.
+
+- **"Give it to Diazo"** is under each comment that waits for an outside agent, in the list and in the thread, from the first
+  moment, for who can edit. It is the same `POST /api/canvases/:id/asks`, with `insteadOf`: the name of the agent that the
+  person read. The server gives a comment only while it still waits for that agent. One that the agent took meanwhile, or that
+  somebody gave a moment before, is "not free", and costs nothing. Without `insteadOf`, a comment that waits is never free.
+- **One task** of the person who presses, however many comments, and a run of its own for Diazo, which starts at once. With no
+  task left the wall opens, and the comments stay with the agent they had. `review.sent` leaves once, as for any ask.
+- **The first run** goes on with the comments it still has, and its total goes down. With none left it ends `stopped`, with
+  "Noé gave its comments to Diazo." as its reason, and `asked.given` says by whom and to whom.
+- **The agent that comes back** reads "NOT YOURS ANY MORE" once, with the name of the one that has the comment, in the result of
+  its next tool. If it had begun, what it drew stays. `resolve_comment` and `reply_to_comment` refuse with that name.
+- **After ten minutes** (`NOBODY_CAME_MS`) with no agent on it, the run says "Claude Code has not looked yet" and "Your 3 comments
+  have waited 24 minutes.". The time is counted from `sentAt`: the ask, or the moment it went back to waiting. The page has its
+  own clock, so the words come on a page that nobody touches. The server sends nothing for it.
+- **Its connection is taken away** in the settings (`DELETE /api/mcp-connections/:clientId` or `DELETE /api/agent-keys/:id`) while
+  it has the comments: they wait again at once, `asked.disconnected` is set, and the run says "Claude Code was disconnected". The
+  server knows which connection called last, for each agent and account, so another person's agent of the same name keeps its
+  comments. A board card keeps its ten minutes.
+- **It is back.** `asked.disconnected` goes at the first call of that agent, for the same account, or when it takes them again.
+- **An ask that nobody took** says "has not looked yet", whatever was disconnected: no connection is known for it.
+- **A restart** keeps "was disconnected", which is on the run. Which connection has the comments is in memory. So when the server
+  restarts, and the connection is taken away before the agent called again, the comments wait after its ten minutes, and then the
+  run says "has not looked yet".
+- "Connect it again" opens Connect AI. Only the person whose agent it was has it: nobody else can connect it for them.
 
 ## The queue
 

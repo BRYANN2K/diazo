@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Give a comment that waits to Diazo. While your own agent has not taken it, "Give it to Diazo" is under the comment, in the
+  list and in its thread, for who can edit. Diazo starts at once, for one task of whoever presses. If the other agent comes back,
+  it reads who has the comment and leaves it alone.
+- After ten minutes with nobody on it, a request says so: "Claude Code has not looked yet", and how long your comments have
+  waited. When its connection is taken away in the settings while it has comments, it says "Claude Code was disconnected" at
+  once, and the comments wait again.
 - Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
   of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
