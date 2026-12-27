@@ -4,6 +4,7 @@ import type { LibraryListEntry } from '../../shared/library'
 import { api } from '../lib/api'
 import { navigate } from '../lib/navigate'
 import { useT } from '../lib/i18n'
+import { MOD_KEY } from '../lib/keys'
 import { AppRail, railLayout } from '../components/AppRail'
 import { ConvertToLibraryModal } from '../components/library/ConvertToLibraryModal'
 import { CurateLibraryModal } from '../components/library/CurateLibraryModal'
@@ -65,7 +66,7 @@ export function Libraries() {
           ) : libraries.length === 0 ? (
             <EmptyState
               title={t('library.emptyTitle')}
-              description={t('library.emptyDescription')}
+              description={t('library.emptyDescription', { mod: MOD_KEY })}
               action={<Button onClick={() => setPicking(true)}>{t('library.emptyAction')}</Button>}
             />
           ) : (

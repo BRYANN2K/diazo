@@ -6,6 +6,7 @@ import { replaceLibraryBlock } from '../../lib/findInsert'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { navigate } from '../../lib/navigate'
 import { useT } from '../../lib/i18n'
+import { MOD_KEY } from '../../lib/keys'
 import { ConfirmDialog } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
 
@@ -81,7 +82,7 @@ export function LibrarySourceSection({ frame, selector }: { frame: Frame; select
         open={confirming}
         onOpenChange={setConfirming}
         title={t('library.updateTitle')}
-        description={t('library.updateDescription')}
+        description={t('library.updateDescription', { mod: MOD_KEY })}
         confirmLabel={t('library.update')}
         onConfirm={() => void replaceLibraryBlock(frame.id, block)}
       />

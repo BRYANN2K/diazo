@@ -60,6 +60,9 @@ export function isComposingEnter(e: {
 /** ⌥ on Mac, Alt elsewhere — for the shortcut hints in menus. */
 export const ALT_KEY = /mac/i.test(navigator.platform) ? '⌥' : 'Alt+'
 
+/** ⇧ on Mac, Shift elsewhere — for the shortcut hints in menus. */
+export const SHIFT_KEY = /mac/i.test(navigator.platform) ? '⇧' : 'Shift+'
+
 /** The hint for ⌘⌥↩ / Ctrl+Alt+Enter, as a tooltip shows it. */
 export const PRESENT_SHORTCUT_HINT = `${MOD_KEY}${ALT_KEY}↩`
 

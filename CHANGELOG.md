@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- On a phone, "Getting started" can be read and opened: it is under the name of the canvas, no longer behind it. A
+  menu row that is off says why in the row, and a long menu scrolls. On Windows and Linux, every shortcut is written
+  with Ctrl, Alt and Shift, also in a sentence.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What

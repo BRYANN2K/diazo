@@ -58,7 +58,7 @@ export const library = {
   newLibrary: 'New library',
   emptyTitle: 'No design library yet',
   emptyDescription:
-    'A library is a canvas whose frames become items you search from ⌘F, browse here and insert into any frame.',
+    'A library is a canvas whose frames become items you search from {mod}F, browse here and insert into any frame.',
   emptyAction: 'Turn a canvas into a library',
   pickCanvasTitle: 'Which canvas?',
   pickCanvasLede: 'Its frames become the library’s items. Nothing in it is changed.',
@@ -225,7 +225,7 @@ export const library = {
   updateAvailable: 'A newer version is in the library (revision {rev}).',
   updateTitle: 'Replace this block with the library’s newer version?',
   updateDescription:
-    'The block is copied again from its item, in the same place. Changes made to it here are lost. ⌘Z undoes it.',
+    'The block is copied again from its item, in the same place. Changes made to it here are lost. {mod}Z undoes it.',
   promote: 'Promote to component',
   /* organising several canvases into one library with AI */
   curateOpen: 'Organise with AI…',

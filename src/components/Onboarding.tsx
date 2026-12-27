@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
+import { isDrawingTool } from '../lib/tools'
 import { roleByAgentName } from '../../shared/agents'
 import { useIsMobile } from '../hooks/use-mobile'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from './ui/sheet'
@@ -44,6 +45,7 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
   const t = useT()
   const isMobile = useIsMobile()
   const layersOpen = useStore((s) => s.layersOpen)
+  const drawing = useStore((s) => isDrawingTool(s.tool))
   const tasks = useStore((s) => s.tasks)
   const presences = useStore((s) => s.presences)
   const [progress, setProgress] = useState<Progress>(load)
@@ -142,12 +144,20 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
       <>
         {connect}
         <Sheet>
-          <SheetTrigger asChild>
-            <Button variant="glass" className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2">
-              <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
-              <span className="text-micro text-ink-3">{done}/2</span>
-            </Button>
-          </SheetTrigger>
+          {/* under the top line, where the run cards never come. Memory's notices go below it
+              (CanvasPage), and the hint of a drawing tool has this place while the tool is in hand */}
+          {!drawing && (
+            <SheetTrigger asChild>
+              <Button
+                variant="glass"
+                data-getting-started=""
+                className="pointer-events-auto absolute left-2 top-[calc(var(--chrome-top,56px)+8px)] z-30 h-10 gap-2"
+              >
+                <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
+                <span className="text-micro text-ink-3">{done}/2</span>
+              </Button>
+            </SheetTrigger>
+          )}
           <SheetContent side="bottom" className="max-h-[min(78svh,620px)] gap-0 overflow-y-auto p-0">
             <div className="px-5 pt-5 pb-1 pr-14">
               <SheetTitle>{t('canvas.gettingStarted')}</SheetTitle>

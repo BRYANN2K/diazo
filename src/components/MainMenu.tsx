@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import { useT } from '../lib/i18n'
+import { useIsMobile } from '../hooks/use-mobile'
 import { chordHint, firstChord } from '../lib/actions/chords'
 import { ACTIONS, MENUS, isEnabled, runAction, type CanvasAction, type MenuId } from '../lib/actions/registry'
 import {
@@ -59,8 +60,8 @@ export function MenuKeys({ children }: { children: ReactNode }) {
 
 /** One registry command as a menu row: the glyph column (when the menu has
  *  one), its label, its chord as a key cap, and its check in the end slot.
- *  An unavailable command says why in a tooltip when it is given a `reason`,
- *  never as a bare grey row. */
+ *  An unavailable command says why when it is given a `reason`, never as a
+ *  bare grey row: in a tooltip, or in the row on a phone. */
 export function ActionRow({
   action,
   label,
@@ -70,13 +71,19 @@ export function ActionRow({
   action: CanvasAction
   label: string
   icon?: ReactNode
-  /** why the row is unavailable, shown on hover while it is */
+  /** why the row is unavailable, shown while it is */
   reason?: string
 }) {
+  const isMobile = useIsMobile()
   const chord = firstChord(action.keys)
   const hint = chord && <MenuKeys>{chordHint(chord)}</MenuKeys>
   const disabled = !isEnabled(action)
-  const text = <span className="min-w-0 flex-1">{label}</span>
+  const text = (
+    <span className="min-w-0 flex-1">
+      {label}
+      {isMobile && disabled && reason && <MenuReason>{reason}</MenuReason>}
+    </span>
+  )
   if (action.checked) {
     return (
       <DropdownMenuCheckboxItem
@@ -103,12 +110,18 @@ export function ActionRow({
       {hint}
     </DropdownMenuItem>
   )
-  if (!disabled || !reason) return row
+  if (!disabled || !reason || isMobile) return row
   return (
     <Tooltip label={reason} side="left">
       <div data-menu-reason="">{row}</div>
     </Tooltip>
   )
+}
+
+/** Why a row is off, under its label: on a phone, where a finger opens no
+ *  tooltip. It wraps at the menu's width and never widens it. */
+export function MenuReason({ children }: { children: ReactNode }) {
+  return <span className="block w-0 min-w-full text-caption text-ink-2">{children}</span>
 }
 
 /** A menu row's leading glyph: 16px, in the label's ink, one column for every row. */

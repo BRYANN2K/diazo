@@ -18,8 +18,8 @@ export const replay = {
   rollback: 'Roll back this run',
   rollingBack: 'Rolling back…',
   rollbackDone: {
-    one: 'Rolled back {count} frame — ⌘Z puts it back',
-    other: 'Rolled back {count} frames — ⌘Z puts them back',
+    one: 'Rolled back {count} frame — {mod}Z puts it back',
+    other: 'Rolled back {count} frames — {mod}Z puts them back',
   },
   rollbackNothing: 'Nothing to roll back: every frame this run touched is gone.',
   rollbackFailed: 'Could not roll back this run.',

@@ -92,6 +92,9 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - Every stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
+- A shortcut is written for the reader's system: `chordHint` for a command of the registry, and `MOD_KEY`,
+  `ALT_KEY` and `SHIFT_KEY` (`src/lib/keys.ts`) elsewhere. A sentence takes them as `{mod}` and `{shift}`.
+  `tests/shortcutWords.test.tsx` refuses a ⌘, ⌥ or ⇧ written by hand.
 - Rows and menu items stay 28px (30px on a phone), chips 28px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`), so figures have one width.
 - **The scale** has four sizes. The `--text-*` role tokens resolve onto them, and each carries its line height
@@ -457,7 +460,9 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   a label that needs more goes on a second line, and its key stays whole at the right, level with its middle. Off a
   Mac, ⌘ is written Ctrl+, so `tests/menuWidthsBrowser.test.ts` reads the dropdowns that carry keys as on both.
   The rows of a right-click menu are `ContextMenuRow`s: the glyph, the label, the chord, and `blocked`, the
-  reason a command cannot run, told in a tooltip.
+  reason a command cannot run, told in a tooltip. On a phone, where a finger opens no tooltip, the reason is in the
+  row, under its label (`MenuReason`, also for the `reason` of an `ActionRow`), and a menu taller than the screen
+  scrolls.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way

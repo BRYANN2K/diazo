@@ -988,13 +988,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         )}
         <div
           data-chrome-layer=""
-          className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
+          className={cn('group/chrome pointer-events-none absolute inset-0', uiHidden && 'hidden')}
           /* moving this layer past the rulers moves every panel with it */
           style={rulerInset ? { top: rulerInset, left: rulerInset } : undefined}
         >
-          {/* Memory's suggestions and decisions, top right under the line */}
+          {/* Memory's suggestions and decisions, top right under the line; on a phone, under
+              "Getting started" while that is there */}
           <div
-            className="pointer-events-none absolute right-[var(--chrome-right)] z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
+            className="pointer-events-none absolute right-[var(--chrome-right)] z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2 max-md:group-has-[[data-getting-started]]/chrome:pt-12"
             style={{ top: topH + 8 }}
           >
             {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
