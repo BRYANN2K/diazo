@@ -235,15 +235,21 @@ export function UpgradeModal({
               )}
             </div>
             {error && <p className="mt-2 text-label text-danger">{error}</p>}
-            {session?.user.email && (
-              <p className="mt-3 text-caption text-ink-faint">
-                {t('home.receipts', { email: session.user.email })}{' '}
-                <a className="font-medium text-ink underline underline-offset-2" href={ENTERPRISE_CONTACT}>
+            <p className="mt-3 text-caption text-ink-faint">
+              <span className="inline-block">
+                {t('home.needMore')}{' '}
+                <a
+                  className="whitespace-nowrap font-medium text-ink underline underline-offset-2"
+                  href={ENTERPRISE_CONTACT}
+                >
                   {t('home.talkToUs')}
                 </a>
-                {t('home.receiptsEnd')}
-              </p>
-            )}
+                {t('home.needMoreEnd')}
+              </span>{' '}
+              {canBuy && session?.user.email && (
+                <span className="inline-block wrap-anywhere">{t('home.receipts', { email: session.user.email })}</span>
+              )}
+            </p>
           </>
         )}
       </>
