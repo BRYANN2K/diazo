@@ -255,6 +255,9 @@ interface State {
   /** a run left a frame to decide on, or somebody decided */
   markPendingFrame(mark: PendingMark): void
   upsertFrame(f: Frame): void
+  /** a frame the page held when it asked, as the reply brings it: left out when the room
+   *  brought a newer one meanwhile, or took the frame away */
+  refreshFrame(f: Frame): void
   patchFrameLocal(frameId: string, patch: Partial<Frame>): void
   /** the HTML of frames that arrived deferred; a frame already holding its own is left alone */
   mergeFrameHtml(frames: FrameHtml[]): void
@@ -642,6 +645,10 @@ export const useStore = create<State>((set, get) => ({
           : {}),
       }
     }),
+  refreshFrame: (f) => {
+    const held = get().canvas?.frames.find((x) => x.id === f.id)
+    if (held && held.updatedAt <= f.updatedAt) get().upsertFrame(f)
+  },
   patchFrameLocal: (frameId, patch) =>
     set((s) => {
       if (!s.canvas) return {}
