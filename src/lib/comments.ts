@@ -64,7 +64,7 @@ export function openThreadCount(
   return pageThreads(comments, canvas, pageId).filter((t) => threadState(t) === 'open').length
 }
 
-/** Open threads on the page in view, told in the editor bar's menu. */
+/** Open threads on the page in view, told by the comments button of the head and in a phone's "…". */
 export function useOpenThreadCount(): number {
   return useStore((s) => openThreadCount(s.comments, s.canvas, s.activePageId))
 }

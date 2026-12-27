@@ -4,6 +4,7 @@ import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { XIcon } from '../ui/icons'
 import { Tag } from '../ui/tag'
+import { cn } from '@/lib/utils'
 
 const HOW: Record<ToolWithLine, PlainMessageKey> = {
   mark: 'stage.howMark',
@@ -23,17 +24,19 @@ export interface PathInHand {
 
 /* white on black, a little tighter with a button at its end, and tighter again where the
    room is short (data-short, on the slot of the line) */
-const LINE =
+export const LINE =
   'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
 
 /** How the tool in use works, just above the bar: its name, its key, one
- *  sentence. When the room is short, only the sentence gives way. The canvas is
- *  under it, so nothing but its two buttons takes the pointer. */
+ *  sentence. When the room is short, only the sentence gives way: Mark's takes a second
+ *  line, the others end in "…". The canvas is under it, so nothing but its two buttons
+ *  takes the pointer. */
 export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand | null }) {
   const t = useT()
   const { label, key } = TOOLS.find(({ id }) => id === tool)!
+  const wraps = tool === 'mark'
   return (
-    <div data-tool-line={tool} className={LINE}>
+    <div data-tool-line={tool} className={cn(LINE, wraps && 'h-auto min-h-8 py-1.5')}>
       {/* ToolLineSaid is what a screen reader hears */}
       <span aria-hidden data-tool-name="" className="flex-none font-medium text-ink">
         {t(label)}
@@ -41,7 +44,7 @@ export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand 
       <Tag aria-hidden tone="you" className="flex-none">
         {key}
       </Tag>
-      <span aria-hidden data-tool-how="" className="min-w-0 truncate text-ink-2">
+      <span aria-hidden data-tool-how="" className={cn('min-w-0 text-ink-2', wraps ? 'whitespace-normal' : 'truncate')}>
         {t(path ? 'stage.howPathDrawn' : HOW[tool])}
       </span>
       {path && (

@@ -66,6 +66,7 @@ export function LibrarySourceSection({ frame, selector }: { frame: Frame; select
         <Button
           size="inline"
           className="min-w-0 truncate"
+          title={block.ref}
           onClick={() => navigate(`/l/${block.libraryId}/i/${encodeURIComponent(block.ref)}`)}
         >
           {block.ref}

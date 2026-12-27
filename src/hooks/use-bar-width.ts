@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
-/** How wide the bar in `dock` asks to be, whatever cuts it: its tools change
- *  with the role. */
+/** How wide the bar in `dock` asks to be, whatever cuts it: the tools of a
+ *  computer scroll in a part of their own, and they change with the role. */
 export function useBarWidth(dock: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -10,7 +10,9 @@ export function useBarWidth(dock: RefObject<HTMLElement | null>): number {
     const bar = () => root.querySelector<HTMLElement>('[data-slot="toolbar"]')
     const read = () => {
       const el = bar()
-      if (el) setWidth(Math.max(el.offsetWidth, el.scrollWidth))
+      if (!el) return
+      const cut = el.querySelector<HTMLElement>('[data-bar-tools]') ?? el
+      setWidth(el.offsetWidth + cut.scrollWidth - cut.clientWidth)
     }
     const sizes = new ResizeObserver(read)
     /* a cut bar keeps its size when what it holds grows, so its children are watched too */

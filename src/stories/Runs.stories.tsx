@@ -146,7 +146,7 @@ function seed(runs: ListedRun[] = RUNS) {
 const sheet = (
   <TooltipProvider>
     <div className="glass-strong flex h-[672px] w-[680px] max-w-full flex-col rounded-sheet">
-      <AskRuns canvasId={CANVAS} onClose={() => {}} onAsk={() => {}} />
+      <AskRuns canvasId={CANVAS} onAsk={() => {}} />
     </div>
   </TooltipProvider>
 )
@@ -226,16 +226,14 @@ export const Cards: Story = {
   ),
 }
 
-const stack = (folded: boolean) => (
-  <TooltipProvider>
-    <div className="flex w-[495px] max-w-full flex-col items-center">
-      <RunCardStack canvasId={CANVAS} folded={folded} onShowAll={nothing} onOpenThread={nothing} onOpenRun={nothing} />
-    </div>
-  </TooltipProvider>
-)
-
 /** Above the bar: the two most pressing, then how many more. */
-export const Stack: Story = { beforeEach: () => seed(), render: () => stack(false) }
-
-/** The same while the properties are open: the first run, and how many more. */
-export const Folded: Story = { beforeEach: () => seed(), render: () => stack(true) }
+export const Stack: Story = {
+  beforeEach: () => seed(),
+  render: () => (
+    <TooltipProvider>
+      <div className="flex w-[495px] max-w-full flex-col items-center">
+        <RunCardStack canvasId={CANVAS} onShowAll={nothing} onOpenThread={nothing} onOpenRun={nothing} />
+      </div>
+    </TooltipProvider>
+  ),
+}

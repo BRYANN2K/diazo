@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { useKept } from '../hooks/use-kept'
 import {
   hasLocalRepo,
   linkLocalProject,
@@ -11,6 +12,7 @@ import {
 import { FolderIcon, FolderPlusIcon } from './ui/icons'
 import { Dot } from './ui/dot'
 import type { GuidelineDoc, MemoryProposal, MemoryReference } from '../../shared/types'
+import { keepEscape } from '../lib/keys'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, errorMessage } from '../lib/api'
 import { timeAgo } from '../lib/time'
@@ -57,6 +59,9 @@ function slugify(title: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
 }
+
+/** In the column a line of ours goes on under itself, rather than end in “…”. */
+const WRAPS = 'in-data-right-column:break-words in-data-right-column:whitespace-normal'
 
 /** The Memory tab in the side panel: the canvas's design brain. References
  *  (pinned exemplar frames), Rules (the style guides), Decisions (captured
@@ -121,7 +126,7 @@ export function MemoryPanel() {
             <ListTitle className="mt-1.5" title={r.title}>
               {r.title}
             </ListTitle>
-            <ListMeta>
+            <ListMeta className={WRAPS}>
               {r.pinnedBy} · {timeAgo(r.pinnedAt)}
             </ListMeta>
           </ListRow>
@@ -139,9 +144,9 @@ export function MemoryPanel() {
       {docs.length === 0 && <ListHint>{t('panels.memoryRulesHint')}</ListHint>}
       {docs.map((d) => (
         <ListRow key={d.name} onClick={() => setOpenGuide(d.name)}>
-          <ListTitle>{guideTitle(d)}</ListTitle>
-          <ListSummary>{summarize(d.markdown)}</ListSummary>
-          <ListMeta>
+          <ListTitle title={guideTitle(d)}>{guideTitle(d)}</ListTitle>
+          <ListSummary title={summarize(d.markdown)}>{summarize(d.markdown)}</ListSummary>
+          <ListMeta className={WRAPS}>
             {d.updatedBy} · {timeAgo(d.updatedAt)}
           </ListMeta>
         </ListRow>
@@ -158,9 +163,9 @@ export function MemoryPanel() {
       {skills.length === 0 && <ListHint>{t('panels.skillsHint')}</ListHint>}
       {skills.map((skill) => (
         <ListRow key={skill.name} onClick={() => setOpenSkill(skill.name)}>
-          <ListTitle>/{skill.name}</ListTitle>
-          <ListSummary>{skill.description}</ListSummary>
-          <ListMeta>
+          <ListTitle title={`/${skill.name}`}>/{skill.name}</ListTitle>
+          <ListSummary title={skill.description}>{skill.description}</ListSummary>
+          <ListMeta className={WRAPS}>
             {skill.updatedBy} · {timeAgo(skill.updatedAt)}
           </ListMeta>
         </ListRow>
@@ -178,7 +183,7 @@ export function MemoryPanel() {
               title={d.summary ? `${d.from}: “${d.text}”` : undefined}
             >
               <span className="text-body break-words text-ink">{d.summary ?? `“${d.text}”`}</span>
-              <ListMeta>
+              <ListMeta className={WRAPS}>
                 {d.from}
                 {d.agentName ? ` ${t('panels.memoryToAgent', { agent: d.agentName })}` : ''} · {timeAgo(d.at)}
                 {d.distilledAt ? ` · ${t('panels.memoryDistilled')}` : ''}
@@ -236,7 +241,7 @@ function SuggestionCard({ canvasId, proposal }: { canvasId: string; proposal: Me
       </Badge>
       <p className="m-0 text-body font-medium break-words text-ink">{proposal.rule.replace(/^-\s*/, '')}</p>
       <p className="m-0 text-caption break-words text-ink-2">{proposal.rationale}</p>
-      <p className="m-0 truncate text-caption text-ink-2" title={guide}>
+      <p className={cn('m-0 truncate text-caption text-ink-2', WRAPS)} title={guide}>
         {t('panels.memoryFromDecisions', { count: proposal.basedOn.length })} ·{' '}
         <span className="font-medium text-ink">{guide}</span>
       </p>
@@ -311,7 +316,7 @@ function RefModal({
   const t = useT()
   if (!reference) {
     return (
-      <Modal size="xl" onClose={onClose}>
+      <Modal size="xl" onClose={onClose} onEscapeKeyDown={keepEscape}>
         <ModalTitle className="sr-only">{t('panels.memoryReference')}</ModalTitle>
         <ModalLede>{t('panels.memoryReferenceGone')}</ModalLede>
         <ModalActions>
@@ -323,7 +328,7 @@ function RefModal({
     )
   }
   return (
-    <Modal size="xl" onClose={onClose}>
+    <Modal size="xl" onClose={onClose} onEscapeKeyDown={keepEscape}>
       <>
         <ModalTitle
           className="break-words"
@@ -374,21 +379,37 @@ function RefModal({
   )
 }
 
-type Mode = 'read' | 'edit' | 'history'
+/** A rule being written: it is kept until it is saved or given up. */
+interface GuideDraft {
+  title: string
+  markdown: string
+}
 
 /** One design guide in a modal: read, edit (title + markdown), version
  *  history with restore, delete. name = null opens in create mode. */
-function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: string | null; onClose: () => void }) {
+function GuideModal({
+  canvasId,
+  name,
+  onClose: close,
+}: {
+  canvasId: string
+  name: string | null
+  onClose: () => void
+}) {
   const doc = useStore((s) => s.canvas?.guidelines?.find((d) => d.name === name) ?? null)
   const creating = name === null
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
-  const [mode, setMode] = useState<Mode>('read')
-  const [titleDraft, setTitleDraft] = useState('')
-  const [draft, setDraft] = useState('')
+  const [history, setHistory] = useState(false)
+  const [written, setWritten] = useKept<GuideDraft | null>(`rule ${name ?? ''}`, null)
+  const { title: titleDraft, markdown: draft } = written ?? { title: '', markdown: '' }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const t = useT()
+  function onClose() {
+    setWritten(null)
+    close()
+  }
 
   async function save(slug: string, markdown: string, title?: string) {
     if (busy) return
@@ -396,8 +417,9 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
     setError(null)
     try {
       await api.setGuideline(canvasId, slug, markdown, title)
-      if (markdown.trim() && !creating) setMode('read')
-      else onClose()
+      if (!markdown.trim() || creating) return onClose()
+      setWritten(null)
+      setHistory(false)
     } catch (e) {
       setError(errorMessage(e, t('panels.memorySaveFailed')))
     } finally {
@@ -405,10 +427,10 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
     }
   }
 
-  const editing = creating || mode === 'edit'
+  const editing = creating || written !== null
 
   return (
-    <Modal size="xl" onClose={() => !busy && onClose()}>
+    <Modal size="xl" onClose={() => !busy && onClose()} onEscapeKeyDown={keepEscape}>
       <>
         {editing ? (
           <>
@@ -426,7 +448,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
                   value={titleDraft}
                   maxLength={MAX_TITLE_CHARS}
                   disabled={busy}
-                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onChange={(e) => setWritten({ title: e.target.value, markdown: draft })}
                 />
               </Field>
               <Field label={t('panels.memoryRule')}>
@@ -439,7 +461,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
                   value={draft}
                   maxLength={MAX_GUIDELINE_CHARS}
                   disabled={busy}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => setWritten({ title: titleDraft, markdown: e.target.value })}
                 />
               </Field>
             </div>
@@ -455,7 +477,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
                 onClick={() => {
                   setError(null)
                   if (creating) onClose()
-                  else setMode('read')
+                  else setWritten(null)
                 }}
               >
                 {t('common.cancel')}
@@ -484,13 +506,13 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
               </Button>
             </ModalActions>
           </>
-        ) : mode === 'history' ? (
+        ) : history ? (
           <GuideHistory
             canvasId={canvasId}
             doc={doc}
             busy={busy}
             onRestore={(markdown) => save(doc.name, markdown)}
-            onBack={() => setMode('read')}
+            onBack={() => setHistory(false)}
           />
         ) : (
           <>
@@ -512,6 +534,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
                 </Button>
               )}
               <ConfirmDialog
+                onEscapeKeyDown={keepEscape}
                 open={confirmDelete}
                 onOpenChange={setConfirmDelete}
                 title={t('panels.memoryDeleteTitle', { title: guideTitle(doc) })}
@@ -524,7 +547,7 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
               <Button variant="ghost" disabled={busy} onClick={onClose}>
                 {t('common.close')}
               </Button>
-              <Button variant="ghost" disabled={busy} onClick={() => setMode('history')}>
+              <Button variant="ghost" disabled={busy} onClick={() => setHistory(true)}>
                 {t('panels.memoryHistory')}
               </Button>
               {!readOnly && (
@@ -532,10 +555,8 @@ function GuideModal({ canvasId, name, onClose }: { canvasId: string; name: strin
                   variant="action"
                   disabled={busy}
                   onClick={() => {
-                    setTitleDraft(guideTitle(doc))
-                    setDraft(doc.markdown)
+                    setWritten({ title: guideTitle(doc), markdown: doc.markdown })
                     setError(null)
-                    setMode('edit')
                   }}
                 >
                   {t('panels.memoryEdit')}

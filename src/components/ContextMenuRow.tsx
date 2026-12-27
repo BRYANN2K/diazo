@@ -4,7 +4,7 @@ import { Tooltip } from './ui/tooltip'
 import { MenuGlyph, MenuKeys } from './MainMenu'
 
 /**
- * A right-click menu's row, drawn as the bar's "…" draws its own: the glyph
+ * A right-click menu's row, drawn as the main menu draws its own: the glyph
  * column, the label, its shortcut at the end. A command that cannot run says
  * why in a tooltip, never as a bare grey row.
  */

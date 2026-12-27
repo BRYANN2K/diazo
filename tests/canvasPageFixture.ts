@@ -1,6 +1,8 @@
 import type { Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types'
 import type { useStore } from '../src/lib/store'
+import type { InsertedItem } from '../src/lib/findInsert'
+import type { ViewCommand } from '../src/lib/viewMenu'
 import { fixtureUrl } from './browser'
 
 type AppState = ReturnType<typeof useStore.getState>
@@ -12,6 +14,11 @@ declare global {
       frames: () => Frame[]
       /** sets app state the room, a person or the camera would have set */
       set: (state: Partial<AppState>) => void
+      get: () => AppState
+      /** the box beside a block that the search just added to a frame */
+      inserted: (item: InsertedItem) => void
+      /** an item of the desktop app's View menu */
+      viewCommand: (command: ViewCommand) => void
       /** resolves once the stage has done what the last camera move asked:
        *  level of detail applied, pictures asked for and landed */
       settled: () => Promise<void>
@@ -45,12 +52,13 @@ export type FixtureResponse =
 export type FixtureResponder = (path: string) => FixtureResponse | Promise<FixtureResponse>
 
 /** The stubs alone, for a test that has something to do before the page
- *  loads. `respond` answers other paths the test serves itself (frame images),
- *  `api` gives the answers of the API that are not an empty object, by path. */
+ *  loads. `respond` answers other paths the test serves itself (frame images), and
+ *  `api` the paths under `/api/` that a test needs its own answer from: undefined
+ *  leaves the usual one. */
 export async function prepareCanvasPage(
   page: Page,
   respond?: FixtureResponder,
-  api: Record<string, unknown> = {},
+  api?: (path: string) => unknown,
 ): Promise<void> {
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(window, 'WebSocket', {
@@ -72,7 +80,7 @@ export async function prepareCanvasPage(
       return
     }
     const body =
-      api[path] ??
+      api?.(path) ??
       (path === '/api/auth/get-session'
         ? { user: { id: 'u', name: 'Tester', email: 'tester@test.dev' }, session: { id: 's', userId: 'u' } }
         : path === '/api/canvases/c/fonts' || path === '/api/canvases/c/people'
@@ -83,17 +91,18 @@ export async function prepareCanvasPage(
 }
 
 /** Load the fixture, or load it again, on a prepared page. Most scenes are drawn
- *  on the whole window, so the left column starts closed; 'stored' leaves it as
- *  this browser would have it: open, until somebody closed it. */
+ *  on the whole window, so the two columns start closed; 'stored' leaves them as
+ *  this browser would have them: open, until somebody closed them. */
 export async function showCanvasPage(
   page: Page,
   frames: Frame[],
   search = '',
-  column: 'closed' | 'stored' = 'closed',
+  columns: 'closed' | 'stored' = 'closed',
 ): Promise<void> {
   await page.goto(fixtureUrl(`canvasPage.html${search}`))
   await page.waitForFunction(() => !!window.canvasPageHarness && !!document.querySelector('.stage'))
-  if (column === 'closed') await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: false }))
+  if (columns === 'closed')
+    await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: false, rightColumnOpen: false }))
   await page.evaluate((frames) => window.canvasPageHarness.seed(frames), frames)
   await page.waitForSelector('[data-frame-title]')
 }

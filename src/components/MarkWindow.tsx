@@ -3,6 +3,7 @@ import { drawingLock, MAX_WORDS } from '../../shared/comments'
 import { frameWorldPoint } from '../../shared/frameRotation'
 import { unionBox } from '../../shared/reviewInk'
 import { authClient } from '../lib/auth'
+import { useAskBeside } from '../lib/askBeside'
 import { hasWords } from '../lib/commentWords'
 import { getIdentity } from '../lib/identity'
 import { useT } from '../lib/i18n'
@@ -10,7 +11,7 @@ import { binComment, giveUp, inkOf, mayTryAgain, useKept, whyWords, type Kept } 
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { closeWindow, leaveWindow, useMarkWindow, useShownWindow } from '../lib/markWindow'
 import { WHO_COLOR } from '../lib/presence'
-import { TOOL_LINE } from '../lib/editorShell'
+import { EDGE, TOOL_LINE } from '../lib/editorShell'
 import { stageRoom } from '../lib/stageRoom'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { thingName } from '../lib/thingName'
@@ -47,7 +48,10 @@ const LIST_H = 250
 export function MarkWindow({ stage }: { stage: RefObject<HTMLElement | null> }) {
   const kept = useShownWindow()
   const pageId = useStore((s) => s.activePageId ?? s.canvas?.pages?.[0]?.id)
-  if (!kept || (pageId && kept.pageId !== pageId)) return null
+  /* a save that fails after the window closed brings it back: once the line that asks is closed,
+     never on the words one is typing there */
+  const asks = useAskBeside((s) => s.line !== null)
+  if (asks || !kept || (pageId && kept.pageId !== pageId)) return null
   return <OpenWindow key={kept.key} kept={kept} stage={stage} />
 }
 
@@ -439,11 +443,13 @@ function followView(stage: RefObject<HTMLElement | null>, apply: () => void): ()
   }
 }
 
-/** The room the window has: what the columns and the bar leave, and what stands on the bar. */
+/** The room the window has: what the columns and the bar leave, and the line of the tool
+ *  on the bar, which takes a second line between two columns. */
 function windowRoom(stage: HTMLElement) {
   const room = stageRoom(stage)
-  const line = hasToolLine(useStore.getState().tool) ? TOOL_LINE : 0
-  return { ...room, height: Math.max(1, room.height - line) }
+  if (!hasToolLine(useStore.getState().tool)) return room
+  const drawn = document.querySelector<HTMLElement>('[data-bar-dock] [data-tool-line]')?.offsetHeight ?? 0
+  return { ...room, height: Math.max(1, room.height - Math.max(TOOL_LINE, drawn + EDGE)) }
 }
 
 function usePlace(kept: Kept, stage: RefObject<HTMLElement | null>, root: RefObject<HTMLDivElement | null>) {
