@@ -4,7 +4,7 @@ import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canva
 import { answer, finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
-import { isTaken } from '../../shared/comments.ts'
+import { isTaken, wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
 import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
 import {
@@ -74,16 +74,18 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
 }
 
 /** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts), or that a
- *  person asked for once more since this run took it. */
+ *  person asked for once more, or opened again, since this run took it. */
 function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
   if (!ctx.run?.hasLost(root.id)) return undefined
+  if (ctx.run.threads.awaitingThreads.has(root.id))
+    return failure('You asked a question in this thread. Leave it to the person, and go on with the next comment.')
   return failure(
-    ctx.run.threads.awaitingThreads.has(root.id)
-      ? 'You asked a question in this thread. Leave it to the person, and go on with the next comment.'
-      : 'A person asked for this comment again. Leave it to the next run.',
+    wasAsked(root)
+      ? 'A person asked for this comment again. Leave it to the next run.'
+      : 'This comment was solved, and a person opened it again. Nobody is asked to do it. Leave it.',
   )
 }
 

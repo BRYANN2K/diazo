@@ -13,11 +13,13 @@ import {
   type MarkInk,
   type MarkRef,
   type MarkTarget,
+  type ThingClick,
 } from '../shared/reviewInk.ts'
 import { normalizeRotation, type TurnedRect } from '../shared/frameRotation.ts'
 import type { MovePlace } from '../shared/commentFacts.ts'
 import { isElementId } from '../shared/elementId.ts'
-import { parseFacts, type StrokeFacts } from '../shared/strokeWords.ts'
+import { gathered, isSameThing, isTogether, uncounted } from '../shared/commentThings.ts'
+import { MAX_TARGETS, parseFacts, type StrokeFacts } from '../shared/strokeWords.ts'
 import { inkBox, inkNow } from '../shared/commentPlace.ts'
 import { MAX_ELEMENT_SELECTOR_CHARS, type DrawingInput } from './actions.ts'
 import { pickedIds } from './canvasPeople.ts'
@@ -32,7 +34,6 @@ export interface MarkFrame extends TurnedRect {
 
 type FrameOf = (id: string) => MarkFrame | undefined
 
-const MAX_TARGETS = 12
 const MAX_REFS = 8
 const MAX_TEXT = 300
 /* the excerpt of an element, as a click sends it */
@@ -178,6 +179,50 @@ export function parseClicked(targets: unknown, frame: MarkFrame): MarkTarget | u
   return does === 'point' || does === 'page' ? clicked : undefined
 }
 
+function clickOf(value: unknown): ThingClick | undefined {
+  const at = point(value)
+  if (!at || !isRecord(value)) return undefined
+  const origin = point(value.origin)
+  const snippet = shortText(value.snippet, MAX_SNIPPET)
+  return { ...at, ...(origin ? { origin } : {}), ...(snippet ? { snippet } : {}) }
+}
+
+/** One of the things of a comment on several, with what was said of it alone. */
+function oneThing(value: unknown, frameOf: FrameOf, reached: readonly string[]): MarkTarget[] {
+  const thing = target(value, frameOf)
+  if (!thing || !isRecord(value)) return []
+  const alone = factsOf(value.alone, frameOf(thing.frameId), reached)
+  const goes = alone?.does === 'move' ? placeOf(value.goes) : undefined
+  const click = clickOf(value.click)
+  return [{ ...thing, ...(alone ? { alone } : {}), ...(goes ? { goes } : {}), ...(click ? { click } : {}) }]
+}
+
+/** The things that somebody put together before the comment came, or null for one that
+ *  says nothing of the kind. */
+export function parseTogether(
+  targets: unknown,
+  frame: MarkFrame | undefined,
+  reached: readonly string[] = [],
+): MarkTarget[] | null {
+  if (!frame || !Array.isArray(targets) || !isTogether({ targets: targets as MarkTarget[] })) return null
+  const more = uncounted({ targets: targets as MarkTarget[] })
+  const frameOf: FrameOf = (id) => (id === frame.id ? frame : undefined)
+  const things = targets.slice(0, MAX_TARGETS).flatMap((t) => oneThing(t, frameOf, reached))
+  return things.length ? gathered(things, more) : null
+}
+
+const HOW_MANY = { error: `A comment is on 1 to ${MAX_TARGETS} things of one frame.` }
+
+/** What a comment is on from now on: all of its things, which are of its frame. Its author
+ *  added one or took one out. */
+export function parseThings(sent: unknown, frame: MarkFrame): { things: MarkTarget[] } | { error: string } {
+  if (!Array.isArray(sent) || !sent.length || sent.length > MAX_TARGETS) return HOW_MANY
+  const read = sent.map((value) => oneThing(value, (id) => (id === frame.id ? frame : undefined), []))
+  if (read.some((one) => !one.length)) return HOW_MANY
+  const things = read.flat()
+  return { things: things.filter((thing, i) => things.findIndex((other) => isSameThing(other, thing)) === i) }
+}
+
 function ref(value: unknown, frameOf: FrameOf): MarkRef | null {
   if (!isRecord(value) || typeof value.frameId !== 'string' || !frameOf(value.frameId)) return null
   const region = box(value.region)
@@ -279,7 +324,10 @@ export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: strin
   const reached = refs.flatMap((r) => frameOf(r.frameId)?.name || [])
   const [sent, ...others]: unknown[] = Array.isArray(body.targets) ? body.targets.slice(0, MAX_TARGETS) : []
   const known = (t: unknown): MarkTarget[] => [target(t, frameOf) ?? []].flat()
-  const targets = [...withFacts(known(sent), sent, frameOf, reached), ...others.flatMap(known)]
+  const targets = parseTogether(body.targets, held, reached) ?? [
+    ...withFacts(known(sent), sent, frameOf, reached),
+    ...others.flatMap(known),
+  ]
   const like = shortText(body.snippet, MAX_SNIPPET)
   /* a page that closes sends the drawing and its words at once */
   const text = arrival.unfinished && typeof body.note === 'string' ? body.note.trim() : ''
@@ -294,15 +342,16 @@ export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: strin
   }
 }
 
-/** New words for a comment, `note`, and whether they are finished: `done` false
- *  says that they may still change. Without it they are, as from an older tab. With
+/** New words for a comment, `note`, new things for it, `targets` (`parseThings`), or both,
+ *  and whether its words are finished: `done` false says that they may still change. Without it they are, as from an older tab. With
  *  `done: true` alone, the words that are saved are finished. */
 export function parseWords(
   body: unknown,
 ): { text?: string; done: boolean; picked?: readonly string[] } | { error: string; limit?: number } {
-  const { note, done, mentions } = isRecord(body) ? body : {}
+  const { note, done, mentions, targets } = isRecord(body) ? body : {}
   if (done !== undefined && typeof done !== 'boolean') return { error: 'done must be true or false' }
-  if (typeof note !== 'string' && !(note === undefined && done)) return { error: 'note must be text' }
+  const isAlone = note === undefined && (done === true || targets !== undefined)
+  if (typeof note !== 'string' && !isAlone) return { error: 'note must be text' }
   if (typeof note === 'string' && note.trim().length > MAX_WORDS) return TOO_LONG
   return {
     ...(typeof note === 'string' ? { text: note.trim() } : {}),

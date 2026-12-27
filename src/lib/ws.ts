@@ -1,5 +1,6 @@
 import { framePageId } from '../../shared/pages'
 import { MAX_LOAD_FRAME_IDS } from '../../shared/frameHtml'
+import type { CommentStanding } from '../../shared/comments'
 import type { Actor, ClientMessage, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
@@ -56,6 +57,27 @@ export function sendWs(msg: ClientMessage): boolean {
   if (socket?.readyState !== WebSocket.OPEN) return false
   socket.send(JSON.stringify(msg))
   return true
+}
+
+/** Whether this tab looks at the canvas without an account. */
+export const isGuestHere = () => joinedAsGuest
+
+/* the comments whose standing was asked for, and who waits for the word */
+const standings = new Map<string, (is?: CommentStanding) => void>()
+const STANDING_WAIT_MS = 5000
+
+/** Ask the room where a comment stands, for a guest, who is sent none. Undefined when no
+ *  answer comes: the network is gone, or the server is older than this page. */
+export function askCommentStanding(id: string): Promise<CommentStanding | undefined> {
+  return new Promise((resolve) => {
+    if (!sendWs({ type: 'comment:standing', id })) return resolve(undefined)
+    const timer = setTimeout(() => standings.get(id)?.(), STANDING_WAIT_MS)
+    standings.set(id, (is) => {
+      clearTimeout(timer)
+      standings.delete(id)
+      resolve(is)
+    })
+  })
 }
 
 /** An actor names a tab; the roster knows the account behind it. */
@@ -253,6 +275,9 @@ function handle(msg: ServerMessage) {
       break
     case 'comment:deleted':
       s.removeComment(msg.id)
+      break
+    case 'comment:standing':
+      standings.get(msg.id)?.(msg.is)
       break
     case 'comments:unfinished':
       s.setUnfinishedComments(msg.ids)

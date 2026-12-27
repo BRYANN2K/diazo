@@ -525,6 +525,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   name under the pointer puts a line round the whole frame.
 - **It picks nothing**: what is picked, the settings and the list at the right stay as they are. It closes the window
   that is open and opens its own. No ink shows before a press is a stroke.
+- **Shift and a click adds a thing** of the same frame to the comment whose window is open, or takes it out
+  (`commentToAddTo`, `src/lib/addThing.ts`, is the only place that says which comment a press adds to). The window stays, with
+  its words and the keyboard. The comment's own pin lets that press through. The frame itself, by its ground or its name, is a thing like another. A card and the
+  title in it are two. With no window open, on another frame, on the canvas, on the pin of another comment, or when the comment is not one's own
+  to change any more, it is a plain click.
 - Space, the middle button and two fingers move the page, and a right click opens its menu: none of them leaves a dot. A
   press on a button in the line over a frame, on a ruler or on the small bar of a thing is theirs.
 - Mark moves no pin: a press on one opens it, and a stroke may start there. Select drags it.
@@ -558,7 +563,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner
   (`pin-shape`), a 1px black edge, one letter, on the colour of who wrote it. It has no number, no colour of an
   intent, and one size at every zoom. A mark from before that was green or blue says "Keep" or "Idea" before its words.
-- The pin of a click is on its point, and can be dragged. The pin of a drawing is off the top right corner of its
+- The pin of a click is on its point, and can be dragged. With several things it is on the last one added, and goes back when that
+  one is taken out. Dragged to another thing of the frame, it takes that one in place of the last. The pin of a drawing is off the top right corner of its
   ink, and moves only with its frame.
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
   they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
@@ -592,6 +598,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   Enter sends, Shift and Enter starts a line.
 - What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
   and did not send waits in its thread until the tab closes.
+- **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
+  of the list under its answers, plain (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
+  open, a notice says why.
+- **A link to a solved comment** goes to its place, opens no thread, and a notice says "This comment is solved" with "Show
+  it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
+  gone says "This comment is not here any more." A guest, who has no list, reads the notice without "Show it".
 - A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
@@ -613,6 +625,12 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   the line is too long the name is cut first, down to four letters, and "goes away" never. A thing whose frame did not
   answer has its name in Layers (`src/lib/thingName.ts`). Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
   the words.
+- It stands beside its thing, so it may lie on the next one to add. When the pointer moves over it with Shift held, or is pressed there, it is out
+  of sight and lets the click through (`useStepAside`). It keeps the keyboard, and is back as soon as Shift is let go or the
+  pointer has left. Over a field that has words it stays, since Shift and a click selects there.
+- With several things, its head counts them, "2 buttons" then "one comment for both", or "3 things" then "one comment for all"
+  when they are not of one kind. Each has its line. The last one cannot be taken out: the bin is for that. After twelve, the
+  foot says "Twelve things at most." until the next key or the next change.
 - It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
   its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
   follows its thing when the view moves. It goes over the cards of the agents, never under one, unless
@@ -632,6 +650,16 @@ One window for what one drew and what one clicked, at every width until DIA-153:
 - A person has a round and "here now" or "away". An agent has a square, cyan when it is here and white when not, and
   "drew this page", "connected" or when it was last here. Diazo has its square, and each role says what it does. A long name ends in "…",
   and what is said of it stays whole.
+- **A name in a comment is a tag** (`NameTags.tsx`): black words on `--you` for whoever reads, `--others` for somebody else,
+  `--life` for an agent, in the face, the size and the weight of the words around it. So one comment has two looks for two
+  readers. It is so in the window, a thread, the list and the fields of the three. The tip of a pin keeps plain words.
+- A name has its colour when whoever wrote it can call the one it names (`src/lib/nameTags.ts`, over `namedPieces`). An
+  agent's name stays plain in the words of somebody who can only comment, and an outside agent's in the words of an agent.
+  So does a name that two people share, once it is sent, and a name inside an e-mail address.
+- The ground takes no room. It goes 2px past the letters on a side where there is a space, and a name on two lines has it on both.
+- In a field the tags are a layer behind it (`NamedTextarea`, `NamedInput`), hidden from a screen reader. The layer draws all the
+  letters, since those of a name are black in the dark too, and those of the field are see-through (`letters-behind`).
+  It scrolls with the field. While one composes letters, the field shows its own, and in the dark no tag.
 - The letters narrow the three groups at once. The first line is on fill 2. Up and Down move it, Enter and Tab pick it, and Esc
   closes the list alone. A mouse at rest does not take the line from the keys, one that moves does. The
   keyboard stays in the field. The agent that drew the page comes first, and one that nobody saw for thirty days has no line until

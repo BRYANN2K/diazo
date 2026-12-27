@@ -13,6 +13,7 @@ import {
   type Mentionable,
   type Nameable,
 } from '../shared/personMentions.ts'
+import { callsOf, mayAsk, taggedPieces, type Callable } from '../src/lib/nameTags.ts'
 
 const ana = { id: 'u1', name: 'Ana Souza' }
 const anaB = { id: 'u2', name: 'Ana' }
@@ -177,5 +178,77 @@ describe('withoutAgentMentions', () => {
     expect(withoutAgentMentions(`@${DEFAULT_ROLE_ID} asked; cc @${DEFAULT_ROLE_ID} Fan`, [fan])).toBe(
       `${DEFAULT_ROLE_ID} asked; cc @${DEFAULT_ROLE_ID} Fan`,
     )
+  })
+})
+
+describe('the colour of a name', () => {
+  const agents = ['Claude Code', 'Design Bot']
+  const reader = (userId?: string) => ({ ...(userId ? { userId } : {}), clientId: 'tab', name: 'Ana Souza' })
+  /** Each name that has a colour, for this reader. */
+  const colours = (text: string, calls: Callable = 'all', on: Nameable = {}, me = reader('u1')) =>
+    taggedPieces(text, { people, agents, calls, ...on }, me).flatMap(({ text, who }) => (who ? [[text, who]] : []))
+
+  it('is yellow for the reader, pink for somebody else and cyan for an agent, in the same comment', () => {
+    const text = '@Claude Code asks @Ana Souza and @Bo.'
+    expect(colours(text)).toEqual([
+      ['@Claude Code', 'agent'],
+      ['@Ana Souza', 'you'],
+      ['@Bo', 'others'],
+    ])
+    expect(colours(text, 'all', {}, reader('u3'))).toEqual([
+      ['@Claude Code', 'agent'],
+      ['@Ana Souza', 'others'],
+      ['@Bo', 'you'],
+    ])
+    /* without an account it is somebody else's name, even spelled as one's own */
+    expect(colours(text, 'all', {}, reader()).map(([, who]) => who)).toEqual(['agent', 'others', 'others'])
+  })
+
+  it('keeps every letter, and gives none to a name that belongs to nobody', () => {
+    const text = 'ana@bo.dev, @Nobody, @Bobby and @Ana Souza!'
+    const pieces = taggedPieces(text, { people, agents, calls: 'all' }, reader('u3'))
+    expect(pieces).toEqual([
+      { text: 'ana@bo.dev, @Nobody, @Bobby and ' },
+      { text: '@Ana Souza', who: 'others' },
+      { text: '!' },
+    ])
+    const namesakes = { people: [bo, { id: 'u4', name: 'Bo' }] }
+    expect(colours('@Bo look', 'all', namesakes)).toEqual([])
+    expect(colours('@Bo look', 'all', { ...namesakes, picked: ['u4'] })).toEqual([['@Bo', 'others']])
+  })
+
+  it('goes to each agent that whoever writes can call, and the first one is asked', () => {
+    const text = '@Claude Code, then @Design Bot and @ux'
+    const on = { people, agents }
+    expect(colours(text).map(([, who]) => who)).toEqual(['agent', 'agent', 'agent'])
+    expect(resolveMentions(text, on).agents[0]).toBe('Claude Code')
+    /* an agent calls a role alone, and somebody who can only comment nobody */
+    expect(colours(text, 'roles')).toEqual([['@ux', 'agent']])
+    expect(colours('@Claude Code and @Bo', 'none')).toEqual([['@Bo', 'others']])
+  })
+
+  it('knows by its author which agents a comment can call', () => {
+    const given = { targetAgent: 'Gemini' }
+    expect(callsOf(given, { byAgent: false, canAsk: true })).toEqual({ calls: 'all', picked: [`${AGENT_PICK}Gemini`] })
+    expect(callsOf(given, { byAgent: true, canAsk: true }).calls).toBe('roles')
+    /* given to an agent since, by somebody else: the words of its author still call nobody */
+    expect(callsOf(given, { byAgent: false, canAsk: false })).toEqual({ calls: 'none', picked: [] })
+    /* one that has left since had the comment all the same */
+    expect(colours('@Gemini bigger', 'all', callsOf(given, { byAgent: false, canAsk: true }))).toEqual([
+      ['@Gemini', 'agent'],
+    ])
+  })
+
+  it('lets the people of the canvas ask, and those whom its link lets edit', () => {
+    const canvas = { ownerId: 'o', memberIds: ['m'] }
+    expect(['o', 'm', 'u1', 'x', undefined].map((id) => mayAsk(id, canvas, people))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
+    expect(mayAsk('x', { ...canvas, linkAccess: 'comment' }, people)).toBe(false)
+    expect(mayAsk('x', { ...canvas, linkAccess: 'edit' }, people)).toBe(true)
   })
 })

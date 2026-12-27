@@ -30,7 +30,7 @@ export const WHAT_IT_ASKS: Readonly<Record<MarkIntent, string>> = {
   idea: 'a question',
 }
 
-type Gesture = 'circled' | 'crossed' | 'an arrow to' | 'an arrow from'
+type Gesture = 'circled' | 'crossed' | 'an arrow to' | 'an arrow from' | 'clicked'
 
 function near(point: { x: number; y: number } | undefined, { bbox }: MarkTarget): boolean {
   const slack = 6
@@ -46,6 +46,7 @@ function near(point: { x: number; y: number } | undefined, { bbox }: MarkTarget)
 /** An arrow is about the thing under its head, or, when it runs on to another frame,
  *  about the thing it leaves. */
 function gestureOf(mark: MarkComment, target: MarkTarget): Gesture {
+  if (target.click) return 'clicked'
   if (target.relation === 'encloses') return 'circled'
   if (target.relation === 'crosses') return 'crossed'
   if (!mark.refs?.length) return 'an arrow to'

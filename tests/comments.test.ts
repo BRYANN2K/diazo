@@ -1,12 +1,13 @@
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import WebSocket from 'ws'
 import { openThreadCount, pageThreads, shownComments, threadState } from '../src/lib/comments'
 import { isComposingEnter } from '../src/lib/keys'
 import { leavingComments } from '../src/lib/leavingComments'
 import { useStore } from '../src/lib/store'
 import { COMMENT_WINDOW, keptComments } from '../shared/comments'
-import type { Canvas, ElementComment, Frame } from '../shared/types'
+import type { ActivityItem, Canvas, ElementComment, Frame } from '../shared/types'
 import { boot, Client, startServer, until, type Room, type Server } from './harness'
 import { openPost, type Post } from './post'
 import { RunBoard } from './runRig'
@@ -1158,4 +1159,225 @@ describe('a comment that comes late', () => {
       expect(body).not.toHaveProperty('why')
     }
   }, 40_000)
+
+  /* The action by itself, with every request and run that it lets go: tests/openAgain.test.ts. */
+  describe('solved, then opened again', () => {
+    let cat: Client
+    let key: string
+    let made = 0
+
+    const open = (id: string, by = ada) => json(by.post(`/api/comments/${id}/open-again`))
+    const solve = (id: string, by = ada) => json(by.post(`/api/comments/${id}/resolve`))
+    const answer = async (id: string, text: string, by = ada) =>
+      String((await json(by.post(`/api/comments/${id}/replies`, { text }))).body.id)
+    const link = (linkAccess: string) => ada.patch(`/api/canvases/${canvasId}`, { linkAccess })
+    const frameNow = async () => ((await opened()).canvas as Canvas).frames.find((f) => f.id === frameId)
+    const runs = async () => (await json(ada.get(`/api/canvases/${canvasId}/runs`))).body as unknown as unknown[]
+    const solvedNow = async (...ids: string[]) => {
+      const all = await comments()
+      return ids.map((id) => !!all.find((c) => c.id === id)?.resolvedAt)
+    }
+    /** All that opening a comment must leave alone, once it is quiet. */
+    const world = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      return [post.events.length, post.mails.length, await spent(), (await runs()).length, await frameNow()]
+    }
+    const linesOf = (room: Room) =>
+      room.messages.flatMap((m) => (m.type === 'activity' ? [m.item as ActivityItem] : []))
+    const agentSolves = async (comment_id: string) => {
+      const res = await fetch(`${server.base}/mcp`, {
+        method: 'POST',
+        headers: {
+          ...{ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          ...{ jsonrpc: '2.0', id: 1, method: 'tools/call' },
+          params: { name: 'resolve_comment', arguments: { canvas_id: canvasId, comment_id, agent_name: 'Reader' } },
+        }),
+      })
+      expect(res.status).toBe(200)
+    }
+    /** A comment on the frame, with Ada's words and an answer of Bob. */
+    const thread = async (text: string) => {
+      const id = `again-${String(++made).padStart(3, '0')}`
+      const place = { id, selector: 'h1', x: 5, y: 5, text }
+      expect((await json(ada.post(`/api/frames/${frameId}/comments`, place))).status).toBe(200)
+      return [id, await answer(id, 'Yes', bob)] as const
+    }
+
+    beforeAll(async () => {
+      cat = await new Client(server).signUp('again-cat@late.test', 'Cat')
+      key = String((await json(ada.post('/api/agent-keys', { name: 'Reader' }))).body.secret)
+      await link('comment')
+    })
+
+    it('comes back for everybody with the answers that closed with it, and tells nobody', async () => {
+      const [id, late] = await thread('@Bob too small')
+      const early = await answer(id, 'Not this')
+      await solve(early)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const before = await kept(id)
+      await solve(id)
+      expect(await solvedNow(id, late, early)).toEqual([true, true, true])
+      const was = await world()
+      const room = await bob.room(canvasId)
+
+      expect(await open(id, cat)).toMatchObject({ status: 200, body: { id } })
+      await until(() => linesOf(room).length, 'the line of activity')
+      const heard = room.messages.flatMap((m) => (m.type === 'comment' ? [m.comment as ElementComment] : []))
+      expect(heard.map((c) => [c.id, c.resolvedAt])).toEqual([[id, undefined], [late, undefined]]) // prettier-ignore
+      expect(linesOf(room)).toMatchObject([{ actorName: 'Cat', message: 'opened a comment again' }])
+      expect(await world()).toEqual(was)
+      room.close()
+      await restart()
+      /* on its place, with its words, as if nobody had closed it */
+      expect(await kept(id)).toEqual(before)
+      expect(await solvedNow(id, late, early)).toEqual([false, false, true])
+    }, 30_000)
+
+    it('opens once when two people ask at once, and changes nothing when it is open', async () => {
+      const [id] = await thread('Of two')
+      await solve(id)
+      const room = await bob.room(canvasId)
+      const both = await Promise.all([open(id), open(id, cat)])
+      expect(both.map(({ status, body }) => [status, body.resolvedAt])).toEqual([[200, undefined], [200, undefined]]) // prettier-ignore
+      expect((await open(id, bob)).status).toBe(200)
+      const was = await world()
+      expect(linesOf(room)).toHaveLength(1)
+      expect((await open(id)).status).toBe(200)
+      expect(await world()).toEqual(was)
+      expect(linesOf(room)).toHaveLength(1)
+      room.close()
+    }, 30_000)
+
+    it('opens after an agent solved it, and asks no agent', async () => {
+      const [id, reply] = await thread('@Reader too dark')
+      await agentSolves(id)
+      expect(await solvedNow(id, reply)).toEqual([true, true])
+      const was = await world()
+      expect((await open(id)).status).toBe(200)
+      expect(await solvedNow(id, reply)).toEqual([false, false])
+      const now = await kept(id)
+      for (const field of [
+        'forAgent',
+        'targetAgent',
+        'claimedBy',
+        'claimedAt',
+        'failedAt',
+        'failureReason',
+        'reviewId',
+      ])
+        expect(now, field).not.toHaveProperty(field)
+      expect(await world()).toEqual(was)
+    }, 30_000)
+
+    it('stays solved for who can only look, and for who has no account', async () => {
+      const [id] = await thread('Not for you')
+      await solve(id)
+      await link('view')
+      expect((await open(id, cat)).status).toBe(403)
+      expect((await open(id, new Client(server))).status).toBe(401)
+      await link('none')
+      expect((await open(id, cat)).status).toBe(403)
+      await link('comment')
+      expect(await solvedNow(id)).toEqual([true])
+    })
+
+    it('says why when it cannot: its frame is deleted, or nobody has it any more', async () => {
+      const frame = await json(ada.post(`/api/canvases/${canvasId}/frames`, { name: 'Gone', html: '<p>Hi</p>' }))
+      const at = { id: 'again-gone', x: 1, y: 1, snippet: '', text: 'Here' }
+      await ada.post(`/api/frames/${String(frame.body.id)}/comments`, at)
+      await solve('again-gone')
+      await ada.delete(`/api/frames/${String(frame.body.id)}`)
+      expect(await open('again-gone')).toMatchObject({ status: 409, body: { gone: 'frame' } })
+      expect(await open('again-never')).toMatchObject({ status: 404, body: { gone: 'comment' } })
+    })
+
+    it('is not said to be open while the database refuses it, and is written when one asks again', async () => {
+      const [id, reply] = await thread('Not written')
+      await solve(id)
+      const solvedInRows = async () =>
+        (
+          await database.pg.query('select 1 from comments where id in ($1, $2) and resolved_at is not null', [
+            id,
+            reply,
+          ])
+        ).length
+      await until(async () => (await solvedInRows()) === 2, 'Solve to be written')
+      const allow = await refuse()
+      expect((await open(id)).status).toBe(503)
+      await allow()
+      expect((await open(id)).status).toBe(200)
+      expect(await solvedInRows()).toBe(0)
+    }, 30_000)
+
+    /* What a link says to a guest, who is sent no comment. In the page: tests/commentLink.test.ts. */
+    describe('the word that a link asks for', () => {
+      /** Somebody in the room: the answers they get, and the code it closed with. */
+      const visit = async (canvas: string, by = new Client(server)) => {
+        const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: by.header() } })
+        const heard: Array<Record<string, unknown>> = []
+        let closed: number | undefined
+        ws.on('message', (data) => heard.push(JSON.parse(String(data)) as Record<string, unknown>))
+        ws.on('close', (code) => (closed = code))
+        const send = (message: object) => ws.send(JSON.stringify(message))
+        ws.on('open', () => send({ type: 'join', canvasId: canvas, clientId: `w-${++made}`, name: 'w', kind: 'user' }))
+        await until(() => closed ?? heard.some((m) => m.type === 'init'), 'the room')
+        const words = () => heard.filter((m) => m.type === 'comment:standing')
+        return {
+          words,
+          closed: () => closed,
+          close: () => ws.close(),
+          send,
+          async ask(id: string) {
+            const had = words().length
+            send({ type: 'comment:standing', id })
+            await until(() => closed ?? words().length > had, 'a word')
+            return words()[had]
+          },
+        }
+      }
+
+      it('is open, solved or gone for a guest, and nothing else', async () => {
+        const [id, reply] = await thread('Between us')
+        const [solved] = await thread('Between us too')
+        await solve(solved)
+        const elsewhere = String((await json(bob.post('/api/canvases', { name: 'Elsewhere' }))).body.id)
+        const guest = await visit(canvasId)
+        const is = (of: string, word: string) => ({ type: 'comment:standing', id: of, is: word })
+        expect(await guest.ask(id)).toEqual(is(id, 'open'))
+        expect(await guest.ask(reply)).toEqual(is(reply, 'open'))
+        expect(await guest.ask(solved)).toEqual(is(solved, 'solved'))
+        for (const none of ['again-gone', 'again-never']) expect(await guest.ask(none)).toEqual(is(none, 'gone'))
+        /* what is not an id has no answer */
+        guest.send({ type: 'comment:standing', id: { id } })
+        expect(await guest.ask(id)).toEqual(is(id, 'open'))
+        expect(guest.words()).toHaveLength(6)
+        guest.close()
+        /* asked from another canvas, it is like one that never was */
+        const other = await visit(elsewhere, bob)
+        expect(await other.ask(solved)).toEqual(is(solved, 'gone'))
+        other.close()
+      })
+
+      it('is for who may look, and the right is read again at each message', async () => {
+        const [id] = await thread('For who may look')
+        await link('none')
+        const guest = await visit(canvasId)
+        expect([guest.closed(), guest.words()]).toEqual([4401, []])
+        /* a member who is taken out keeps the room open until it says something */
+        const { userId } = Object.values((await json(ada.get(`/api/canvases/${canvasId}/members`))).body)
+          .flat()
+          .find((m) => (m as { email?: string }).email === 'bob@late.test') as { userId: string }
+        const member = await visit(canvasId, bob)
+        expect(await member.ask(id)).toMatchObject({ is: 'open' })
+        await ada.delete(`/api/canvases/${canvasId}/members/${userId}`)
+        expect(await member.ask(id)).toBeUndefined()
+        expect([member.closed(), member.words().length]).toEqual([4403, 1])
+        await ada.post(`/api/canvases/${canvasId}/members`, { email: 'bob@late.test' })
+        await link('comment')
+      })
+    })
+  })
 })

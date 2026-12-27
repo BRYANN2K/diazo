@@ -63,7 +63,9 @@ import { commentInHand as firstInHand, oldestFirst } from '../shared/agentWork.t
 import {
   FRAME_COMMENT_SELECTOR,
   FRAME_WAS_GONE_REASON,
+  SOLVED_TOGETHER_MS,
   asksInAnswer,
+  closedWith,
   commentsOnCanvas,
   drawingLock,
   isCanvasComment,
@@ -74,7 +76,9 @@ import {
   wasAsked,
   type CanvasNow,
   type CommentAnchorInput,
+  type CommentStanding,
   type DrawingLock,
+  type StaysSolved,
 } from '../shared/comments.ts'
 import {
   commentFrameId,
@@ -88,6 +92,16 @@ import {
 } from '../shared/reviewInk.ts'
 import { settledInk } from '../shared/commentPlace.ts'
 import { isWholeFrame, type MovePlace } from '../shared/commentFacts.ts'
+import {
+  gathered,
+  isSameThing,
+  isTogether,
+  onThings,
+  pinnedOn,
+  thingsOf,
+  uncounted,
+  type ThingFields,
+} from '../shared/commentThings.ts'
 import { isElementId } from '../shared/elementId.ts'
 import {
   changesRequestedStatus,
@@ -115,7 +129,7 @@ import {
   type CanvasSkill,
 } from '../shared/skills.ts'
 import { parseRunnerPick, runnerKey, type RunnerPick } from '../shared/agentRunner.ts'
-import { describeSnippet, hasElementId, isAnotherElement, stampElementId } from './elementIds.ts'
+import { describeSnippet, hasElementId, isAnotherElement, stampElementId, standsAt } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
@@ -152,6 +166,7 @@ import { env } from './env.ts'
 import { emitCanvasEvent } from './events.ts'
 import {
   alreadyTold,
+  areClosed,
   changed,
   interrupted,
   lives,
@@ -874,6 +889,8 @@ type CommentAnchor =
       /** what was clicked, with its facts; or, without a way to it, the thing that
        *  the frame does not have any more */
       about?: MarkTarget
+      /** instead of it, for a click on several: all of them, the pinned one last */
+      things?: MarkTarget[]
       point?: { x: number; y: number }
       elementOrigin?: { x: number; y: number }
     }
@@ -889,7 +906,8 @@ export interface FrameAnchorInput {
   x?: unknown
   y?: unknown
   elementOrigin?: unknown
-  /** checked (`parseClicked`): what it is about, with its facts */
+  /** checked (`parseClicked`): what it is about, with its facts. Several were put
+   *  together before the comment came (`parseTogether`) */
   targets?: readonly MarkTarget[]
 }
 
@@ -1058,6 +1076,54 @@ export async function ensureElementId(
   return next ? { id: stamped.id, frame: next } : undefined
 }
 
+/** Give an id to each of these elements of a frame, in one write. Undefined for one that
+ *  is not there, or not the one its browser saw; all of them are when the frame is gone,
+ *  is being streamed into or could not be written. The HTML is read and changed in one
+ *  step, so nothing that somebody else edits is lost. */
+async function ensureElementIds(
+  frameId: string,
+  wanted: readonly { selector: string; like?: string }[],
+  by: string,
+): Promise<Array<string | undefined>> {
+  const frame = store.getFrame(frameId)
+  const none = wanted.map(() => undefined)
+  if (!frame || isFrameStreaming(frameId)) return none
+  let html = frame.html
+  const fresh: string[] = []
+  const ids = wanted.map(({ selector, like }) => {
+    const stamped = stampElementId(html, selector.slice(0, MAX_ELEMENT_SELECTOR_CHARS), like ? { like } : {})
+    if (stamped && stamped.html !== html) fresh.push(stamped.id)
+    html = stamped?.html ?? html
+    return stamped?.id
+  })
+  if (fresh.length && !(await commitElementStamps(frame, html, fresh, by))) return none
+  const saved = await Promise.all(ids.map((id) => id !== undefined && stampSaved(frameId, id)))
+  return ids.map((id, i) => (saved[i] ? id : undefined))
+}
+
+/** The things of one frame, each by the id of its element. One that cannot have an id
+ *  keeps its path, but no path to something else that took its place. */
+export async function nameThings(frameId: string, things: readonly MarkTarget[], by: string): Promise<MarkTarget[]> {
+  const paths = things.flatMap((thing) => {
+    const { selector, elementId, kind, click } = thing
+    if (elementId || !selector || kind !== 'element' || isWholeFrame(thing)) return []
+    /* what a loop went round has no excerpt: its tag and its words say whether it is there */
+    if (!click?.snippet && !standsAt(store.getFrame(frameId)?.html ?? '', selector, thing)) return []
+    return [{ thing, selector, ...(click?.snippet ? { like: click.snippet } : {}) }]
+  })
+  const ids = await ensureElementIds(frameId, paths, by)
+  const html = store.getFrame(frameId)?.html ?? ''
+  return things.map((thing) => {
+    const at = paths.findIndex((path) => path.thing === thing)
+    const path = paths[at]
+    if (!path) return thing
+    const elementId = ids[at]
+    const { selector, ...own } = thing
+    if (elementId) return { ...own, elementId }
+    return path.like && isAnotherElement(html, selector!, path.like) ? own : thing
+  })
+}
+
 /** An anchor inside a frame, as a client sent it. An element is kept by the
  *  id it carries, else stamped from the positional selector; when neither
  *  works (the element left or changed meanwhile, it came from a script, or the
@@ -1083,6 +1149,7 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
   const snippet = String(input.snippet ?? '').slice(0, 400)
   const selector = String(input.selector ?? '').trim()
   const onElement = selector !== '' && selector !== FRAME_COMMENT_SELECTOR
+  if (isTogether(input)) return togetherAnchor(frame, input.targets ?? [], by)
   const clicked = input.targets?.[0]
   if (
     isElementId(input.elementId) &&
@@ -1109,6 +1176,20 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
   /* the thing left, and what one clicked is still true */
   const facts = clicked?.facts?.does === 'point' ? { facts: clicked.facts } : {}
   return { frame, snippet, ...(lost ? { about: { ...lost, ...facts } } : {}), ...(point ? { point } : {}) }
+}
+
+/** Several things of a frame that one comment is on: its pin is on the last. */
+async function togetherAnchor(frame: Frame, targets: readonly MarkTarget[], by: string): Promise<CommentAnchor> {
+  const named = await nameThings(frame.id, thingsOf({ targets }), by)
+  const { snippet = '', elementId, x, y, elementOrigin } = pinnedOn(named) ?? {}
+  return {
+    frame: store.getFrame(frame.id) ?? frame,
+    ...(elementId ? { elementId } : {}),
+    snippet,
+    things: gathered(named, uncounted({ targets })),
+    ...(x !== undefined && y !== undefined ? { point: { x, y } } : {}),
+    ...(elementOrigin ? { elementOrigin } : {}),
+  }
 }
 
 /** What was clicked, by the id that its element has now. */
@@ -1167,7 +1248,7 @@ function anchorFields(
       frameId: anchor.frame.id,
       ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
       snippet: anchor.snippet,
-      ...(anchor.about ? { targets: [anchor.about] } : {}),
+      ...(anchor.things ? { targets: anchor.things } : anchor.about ? { targets: [anchor.about] } : {}),
       ...anchor.point,
       ...(anchor.elementOrigin ? { elementOrigin: anchor.elementOrigin } : {}),
     }
@@ -1283,6 +1364,7 @@ export async function moveComment(
     if (!frame || frame.canvasId !== root.canvasId) return undefined
     anchor = await frameAnchor(frame, input, by)
     if (!store.getFrame(frame.id)) return undefined
+    if (frame.id === root.frameId) anchor = movedAmong(findComment(root.id) ?? root, anchor)
   } else {
     if (!canvasPages(canvas).some((page) => page.id === input.pageId)) return undefined
     anchor = { pageId: input.pageId, x: input.x, y: input.y }
@@ -1319,6 +1401,19 @@ export async function moveComment(
     frame?.id,
   )
   return moved
+}
+
+/** Where a pin was let go on its own frame: a comment on several things keeps the others,
+ *  and what it is on now is the last. A thing it was on already is not there twice, and
+ *  then none goes. */
+function movedAmong(comment: ElementComment, anchor: CommentAnchor): CommentAnchor {
+  if (!isTogether(comment) || !('frame' in anchor)) return anchor
+  const [onto] = thingsOf(anchorFields(anchor))
+  if (!onto) return anchor
+  const before = thingsOf(comment)
+  const others = before.filter((thing) => !isSameThing(thing, onto))
+  const kept = others.length < before.length ? others : before.slice(0, -1)
+  return { ...anchor, things: gathered([...kept, onto], uncounted(comment)) }
 }
 
 /** Whether two times are a range inside the composition of a page. */
@@ -1745,13 +1840,14 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
       ...(c.parentId ? [] : wordsThatAsked(c)),
       ...closing.filter((x) => x.parentId && wasAsked(x)),
     ])
+    const resolvedAt = momentToSolve(c, by)
     for (const item of closing) {
       item.resolvedBy = by
-      item.resolvedAt = Date.now()
+      item.resolvedAt = resolvedAt
       heldTasks.delete(item.id)
       persist.saveComment(item)
       broadcast(canvasId, { type: 'comment', comment: item })
-      if (asked.has(item) && item.text.trim()) {
+      if (asked.has(item) && item.text.trim() && !isRemembered(item)) {
         captureDecision(canvasId, {
           text: item.text,
           source: 'comment',
@@ -1775,6 +1871,84 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
     return c
   }
   return undefined
+}
+
+/** One time for a comment and the answers that close with it. It is later than the answers
+ *  that this person closed before by themselves, so that these are told apart (`closedWith`). */
+function momentToSolve(comment: ElementComment, by: string): number {
+  const before = commentThread(comment).flatMap((c) =>
+    c.parentId === comment.id && c.resolvedAt && c.resolvedBy === by ? [c.resolvedAt + SOLVED_TOGETHER_MS + 1] : [],
+  )
+  return Math.max(Date.now(), ...before)
+}
+
+/** Whether Memory has the words of this comment since it was solved before: opened again, and
+ *  asked for again, it does not write them twice. Another comment with the same words, of the
+ *  same person on the same frame, has a decision of its own. */
+function isRemembered(comment: ElementComment): boolean {
+  const { id, canvasId, text, from, frameId } = comment
+  const says = (one: { text: string; from: string; frameId?: string }) =>
+    one.text === text && one.from === from && one.frameId === frameId
+  const decisions = getDecisions(canvasId).filter((d) => d.source === 'comment' && d.at >= comment.at && says(d))
+  const others = allComments(canvasId).filter((c) => c.id !== id && (c.resolvedAt ?? 0) >= comment.at && says(c))
+  return decisions.length > others.length
+}
+
+/** The first comment of the thread that this one is in. */
+function rootOf(commentId: string): ElementComment | undefined {
+  const found = findComment(commentId)
+  return found?.parentId ? findComment(found.parentId) : found
+}
+
+/** Why a comment cannot open again. Undefined for one that can, and for one that is open. */
+export function whyStaysSolved(commentId: string): StaysSolved | undefined {
+  const root = rootOf(commentId)
+  if (!root) return 'comment'
+  return root.resolvedAt ? lostPlace(root) : undefined
+}
+
+/**
+ * Open a solved comment again, with the answers that closed with it. Nobody is asked and
+ * nobody is told: no event leaves, so no email and no webhook, and the status of its frame
+ * stays. What they kept of an earlier ask goes before anything is sent. An answer stands for
+ * its comment. One that is open, or that cannot open (`whyStaysSolved`), is answered as it is.
+ */
+export function openAgain(commentId: string, by: string): ElementComment | undefined {
+  const root = rootOf(commentId)
+  if (!root?.resolvedAt || whyStaysSolved(commentId)) return root
+  const { canvasId } = root
+  const opening = [root, ...closedWith(root, allComments(canvasId))]
+  keepWhoWasAsked(root)
+  for (const item of opening) {
+    delete item.resolvedBy
+    delete item.resolvedAt
+    dropRequest(item)
+    /* of a review from before a drawing was a comment, which `dropRequest` leaves */
+    delete item.reviewId
+  }
+  /* the comment first: a page that let the thread go drops an answer without its comment */
+  for (const item of opening) {
+    persist.saveComment(item)
+    broadcast(canvasId, { type: 'comment', comment: item })
+  }
+  logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'opened a comment again', commentFrameId(root))
+  return root
+}
+
+/** The words of this comment asked their agent already, or were closed before they could:
+ *  once it is open again only another name in them asks (`requestInWords`). */
+function keepWhoWasAsked(root: ElementComment) {
+  const life = lifeOf(root)
+  const { before: asked = life.asked } = askedInWords(root)
+  /* the words of a click that came whole never change: nothing is kept for it */
+  if (lives.has(root.id) || root.ink) stepLife(root, { ...life, ...(asked ? { asked } : {}), closedAt: life.change })
+}
+
+/** What a link learns of a comment of this canvas: a word, for whoever may look at it. */
+export function commentStanding(canvasId: string, commentId: string): CommentStanding {
+  const root = rootOf(commentId)
+  if (!root || root.canvasId !== canvasId || lostPlace(root)) return 'gone'
+  return root.resolvedAt ? 'solved' : 'open'
 }
 
 /* ------------------------------------------------------------------ */
@@ -1882,7 +2056,7 @@ export async function addDrawnComment(
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
   if (!pageOfDrawing(canvasId, input)) return undefined
-  const named = await nameFirstTarget(input, from)
+  const named = isTogether(input) ? await nameTogether(input, from) : await nameFirstTarget(input, from)
   const pageId = pageOfDrawing(canvasId, input)
   if (!pageId) return undefined
   const { ink } = input
@@ -1929,6 +2103,19 @@ async function nameFirstTarget(
   if (stamped) return { targets: [{ ...thing, elementId: stamped.id }, ...rest] }
   const isReplaced = !!frame && isChanged() && !!like && isAnotherElement(frame.html, selector, like)
   return { targets: [isReplaced ? thing : first, ...rest], ...seen }
+}
+
+/** The same for a drawing whose author added a thing before it came: each takes its id. */
+async function nameTogether(input: DrawingInput, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+  const [first, ...clicked] = thingsOf(input)
+  if (!first) return { targets: [] }
+  /* the first is what the ink is on, when it was not taken out */
+  const { targets: drawn, snippet } = await nameFirstTarget(
+    { ...input, targets: [first], ...(first.click ? { like: first.click.snippet } : {}) },
+    by,
+  )
+  const others = await nameThings(first.frameId, clicked, by)
+  return { targets: gathered([...drawn, ...others], uncounted(input)), ...(snippet ? { snippet } : {}) }
 }
 
 /** Where a move goes, with the way to the thing beside it only when it is the right one:
@@ -2098,6 +2285,18 @@ export function writeWords(comment: ElementComment, text: string, picked?: reado
   broadcast(comment.canvasId, { type: 'comment', comment })
 }
 
+/** What a comment is on from now on. Nobody is told but who looks at it: its words are the
+ *  same, whether or not they are finished. */
+export function writeThings(comment: ElementComment, on: ThingFields) {
+  if (isUnfinished(comment.id)) startRest(comment.id)
+  const next = onThings(comment, on)
+  const list = commentLog.get(comment.canvasId) ?? []
+  const at = list.findIndex((c) => c.id === comment.id)
+  if (at >= 0) list[at] = next
+  persist.saveComment(next)
+  broadcast(next.canvasId, { type: 'comment', comment: next })
+}
+
 /** What was read in the words of one change (`CommentLife.change`). */
 export interface WordsRead {
   change: number
@@ -2127,7 +2326,7 @@ export function requestInWords(comment: ElementComment, agent: string | undefine
   const request = requestAfter({
     ...askedInWords(comment),
     agent,
-    closed: !!comment.resolvedAt || isTaken(comment),
+    closed: !!comment.resolvedAt || isTaken(comment) || areClosed(lifeOf(comment)),
   })
   return request === 'ask' && agent && waitsFor(comment, agent, comment.fromUserId) ? undefined : request
 }
@@ -2157,9 +2356,9 @@ export function tellWords(commentId: string, read: WordsRead): { asked: boolean 
     comment.targetAgent = agent
     holdTask(comment, held)
   }
-  /* solved or taken, they ask nobody else, and nobody less */
-  const isClosed = !!comment.resolvedAt || isTaken(comment)
-  stepLife(comment, { ...step.life, asked: isClosed ? step.life.asked : agent })
+  /* taken, they ask nobody else, and nobody less. Solved, whom they name is kept: opened
+     again, only another name asks */
+  stepLife(comment, { ...step.life, asked: isTaken(comment) ? step.life.asked : agent })
   /* before the comment is told: `comment.created` says whom it asks */
   if (request === 'ask' && agent && ask) placeAsk(ask, agent, [commentId], { how: 'name' })
   persist.saveComment(comment)
