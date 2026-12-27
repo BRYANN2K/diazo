@@ -15,10 +15,10 @@ describe('readPage', () => {
       'aaaaa1',
       'aaaaa2',
     ])
-    /* the first of two is the one, and what is no id is none */
-    expect(ids(`<a data-doop-id="aaaaa1" data-doop-id="aaaaa2"></a><b data-doop-id="Toolong1"></b>`)).toEqual([
-      'aaaaa1',
-    ])
+    /* the first of two is the one, an empty one is none, and one written by hand is one */
+    expect(
+      ids(`<a data-doop-id="aaaaa1" data-doop-id="aaaaa2"></a><i data-doop-id=""></i><b data-doop-id="title"></b>`),
+    ).toEqual(['aaaaa1', 'title'])
   })
 
   it('reads none in what is not a tag of the page', () => {

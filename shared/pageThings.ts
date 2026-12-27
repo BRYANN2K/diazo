@@ -1,5 +1,5 @@
 import { isWholeFrame } from './commentFacts.ts'
-import { ELEMENT_ID_ATTR, isElementId } from './elementId.ts'
+import { ELEMENT_ID_ATTR } from './elementId.ts'
 import type { MarkTarget } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
@@ -10,7 +10,7 @@ import type { ElementComment } from './types.ts'
  */
 
 export interface PageThings {
-  /** every `data-doop-id` of the page */
+  /** every `data-doop-id` of the page, one written by hand as well */
   ids: ReadonlySet<string>
   /** the picture somebody pasted: it has parts, and no things */
   isImage: boolean
@@ -138,7 +138,7 @@ function scan(html: string): PageThings {
       tags.add(name)
       if (name === 'body' && attrs.has('data-doop-canvas-element')) image = 'body'
       const id = attrs.get(ELEMENT_ID_ATTR)
-      if (!templates && isElementId(id)) ids.add(id)
+      if (!templates && id) ids.add(id)
       if (name === 'template') templates++
     },
   })
