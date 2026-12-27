@@ -41,6 +41,7 @@ import { useStore } from '../../lib/store'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { JellyGlyph } from '../abyss/JellyGlyph'
+import { NobodyCameActions, useNobodyCame } from '../runs/NobodyCame'
 import { useAskedLabels } from '../runs/RunComments'
 import { RunTitle } from '../runs/RunTitle'
 import { Button } from '../ui/button'
@@ -278,6 +279,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const [busy, setBusy] = useState(false)
   const { state } = run
   const step = stepOn(run)
+  const nobody = useNobodyCame(run, reader.meId)
 
   const act = (work: (run: Run) => Promise<unknown>) => (e: React.MouseEvent) => {
     /* the second click of a double one may land on the next card */
@@ -324,6 +326,41 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     failed: isRetryable(run) && action(t('runs.retry'), act(retryRun)),
     stopped: action(t('runs.cardOpen'), () => onOpen(run)),
   }
+
+  /* two sentences and their button: no room on the one line of the others */
+  if (nobody)
+    return (
+      <div data-run-card={state} data-run-id={run.id} data-nobody-came={nobody.is} className="relative pt-2">
+        <div className="glass pointer-events-auto flex animate-enter flex-col gap-2 rounded-bar p-2 pl-1.5">
+          <Pressable
+            layout="inline"
+            focus="ring"
+            onClick={() => onOpen(run)}
+            className="min-w-0 cursor-pointer items-start gap-3 rounded-control pr-1 pl-0.5 text-left max-sm:gap-2"
+          >
+            <CardTile run={run} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <b data-run-card-title="" className="text-body font-medium break-words text-ink">
+                {nobody.title}
+              </b>
+              <span
+                data-run-card-meta=""
+                title={nobody.detail}
+                className="text-caption break-words text-ink-2 tabular-nums"
+              >
+                {nobody.detail}
+              </span>
+            </span>
+          </Pressable>
+          {reader.canEdit && (
+            <div className="flex flex-wrap gap-1.5 pl-11.5 max-sm:pl-10.5">
+              <NobodyCameActions run={run} is={nobody.is} meId={reader.meId} />
+              {actions.queued}
+            </div>
+          )}
+        </div>
+      </div>
+    )
 
   return (
     <div

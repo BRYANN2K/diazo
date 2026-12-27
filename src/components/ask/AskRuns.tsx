@@ -13,7 +13,15 @@ import { AskHeader, AskHostContext, HeaderAction } from './AskParts'
  * stays behind it, so going back (the word in the head, or Esc) finds the
  * filter, the scroll and the keyboard where they were.
  */
-export function AskRuns({ canvasId, onAsk }: { canvasId: string; onAsk: () => void }) {
+export function AskRuns({
+  canvasId,
+  onAsk,
+  onConnect,
+}: {
+  canvasId: string
+  onAsk: () => void
+  onConnect?: () => void
+}) {
   const t = useT()
   const { runId } = useRunsPlace(canvasId)
   const canEdit = useStore(canEditOpenCanvas)
@@ -80,7 +88,7 @@ export function AskRuns({ canvasId, onAsk }: { canvasId: string; onAsk: () => vo
         className={cn('@container relative flex min-h-0 flex-1 flex-col overflow-hidden', inSheet && 'rounded-b-sheet')}
       >
         <RunsList ref={listRef} canvasId={canvasId} away={!!runId} onOpen={open} />
-        {runId && <RunDetail key={runId} canvasId={canvasId} runId={runId} />}
+        {runId && <RunDetail key={runId} canvasId={canvasId} runId={runId} onConnect={onConnect} />}
       </div>
     </div>
   )

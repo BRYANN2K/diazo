@@ -50,7 +50,7 @@ export function AskPanel({ host, ...panel }: AskPanelProps & { host: AskHost }) 
       {view === 'ask' ? (
         <Conversation {...panel} />
       ) : view === 'runs' ? (
-        <AskRuns canvasId={panel.canvasId} onAsk={backToAsk} />
+        <AskRuns canvasId={panel.canvasId} onAsk={backToAsk} onConnect={panel.onConnect} />
       ) : (
         <OtherView view={view} canvasId={panel.canvasId} />
       )}

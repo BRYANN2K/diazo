@@ -2303,6 +2303,7 @@ function backInQueue(runIds: readonly string[]) {
  *  asks that agent, also when no person had: it had been told in its own window. */
 function releaseAskRun(run: Run, askId: string, { disconnected = false } = {}) {
   for (const comment of commentsOfRun(run).filter(isTaken)) {
+    begunIn.set(comment.id, askId)
     takenFor.delete(comment.id)
     dropClaim(comment)
     comment.forAgent = true
@@ -2773,7 +2774,7 @@ export function placeAsk(
     persist.saveReview(ask)
   }
   const before = new Set(comments.flatMap((c) => c.reviewId ?? []))
-  for (const comment of comments) moveTo(agent, comment, authorName)
+  for (const comment of comments) moveTo(agent, comment, { by: authorName, how })
   reviewLog.set(canvasId, [ask, ...getReviews(canvasId)])
   if (held) heldAsks.set(ask.id, held)
   for (const comment of comments) {
@@ -2797,16 +2798,19 @@ export function placeAsk(
 }
 
 /** The comment leaves whoever has it, for this agent: a request that nobody had begun gives
- *  its task back, and an outside agent that had it, or that it waited for, hears who has it now. */
-function moveTo(agent: string, comment: ElementComment, by: string) {
+ *  its task back, and an outside agent that had it hears who has it now. One that it only waited for
+ *  hears it when a person gave it away with the button, and nothing when another is named. */
+function moveTo(agent: string, comment: ElementComment, { by, how }: { by: string; how: AskedHow }) {
   const { is, agent: had = '' } = whoHas(comment)
   if ((is === 'taken' || is === 'waiting') && externalRuns.isOutsideName(had) && !isSameAgent(had, agent)) {
     const run = comment.reviewId === undefined ? undefined : runOfAsk(comment.reviewId)
     const account = takenFor.get(comment.id) ?? run?.asked?.account
-    noteMoved({ comment, agent: had, account, hasBegun: is === 'taken' || account !== undefined, to: agent, by })
+    const hasBegun = is === 'taken' || (run?.asked !== undefined && begunIn.get(comment.id) === run.asked.id)
+    if (hasBegun || how === 'button') noteMoved({ comment, agent: had, account, hasBegun, to: agent, by })
     if (run) runLifecycle.askGiven(run, { by, to: agent })
   }
   takenFor.delete(comment.id)
+  begunIn.delete(comment.id)
   leaveRequest(comment)
   /* an answer that waits by itself is from before an answer asked for its comment */
   for (const answer of commentThread(comment)) {
@@ -2825,7 +2829,7 @@ export interface MovedAway {
   /** who had it, and the account that agent works for, once it took it */
   agent: string
   account?: string
-  /** it was at work on it, then or before it went quiet */
+  /** it was at work on this very comment, then or before it went quiet */
   hasBegun: boolean
   /** who has it now, and who asked */
   to: string
@@ -2875,6 +2879,10 @@ export function asksWaitingFor(canvasId: string, agent: string): { ask: Review; 
    have an agent of the same name. In memory: a start of the server reads it back from
    the claim (hydrateAsks). */
 const takenFor = new Map<string, string>()
+
+/** The comments that wait again since their agent went quiet or was disconnected, each with the ask
+ *  it had begun. In memory, as `takenFor`. */
+const begunIn = new Map<string, string>()
 
 /** An agent from outside, as it reads and takes comments. */
 export interface OutsideAgent {
