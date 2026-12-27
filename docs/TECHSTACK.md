@@ -441,7 +441,7 @@ Status: current, updated 2026-12-27
   - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
-  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsRightBrowser`.
 - One slider of several frames (`src/components/tune/SharedTune.tsx`), for the frames picked (`FramesPicked`) and for the
   open page (`PagePanel`):
   - `src/lib/sharedSliders.ts` has the sums, with no DOM: `sharedSliders` says what is shared, with which ends, step and
@@ -455,7 +455,7 @@ Status: current, updated 2026-12-27
   - `showValues` marks a frame that is pulled alone, and `use-frame-lods.ts` makes only that one live: of several, a
     picture stays a picture, so a page of fifty keeps its budget of live frames.
   - Tests: `sharedSliders.test.ts`, `sharedTune.test.tsx`, `severalSlidersBrowser.test.ts`, a part of `sliderHistory`, and two
-    screens of `cutWordsBrowser`.
+    screens of `cutWordsRightBrowser`.
 - Asking for one more slider (`src/components/tune/TuneAsks.tsx`), in both groups:
   - `src/lib/askForSlider.ts` has the states, with no React and no store. A request keeps a step alone (written, sending,
     refused, sent). The rest is read again each time from its run: whose turn it is, a question, the end. A new state
