@@ -1116,7 +1116,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `CanvasInk.tsx` holds the pen and the strokes that may still be joined (`joinsMark`), and
   `src/lib/drawings.ts` saves them: the page, its frames and what is under the ink are read when the pen
   is lifted, so another page, another canvas, Home or a closed tab loses nothing. The browser chooses the
-  id, so a save made twice is one comment; one that fails is made again and its person is told. On the
+  id, so a save made twice is one comment; one that fails is made again and its person is told. Each stroke
+  keeps what it lies on (`ground` in `ink.strokes`, `src/lib/inkGround.ts`): the frame's runtime says what is
+  behind the first thing under it (`doop:ink-elements`), and what is at a point (`doop:ink-ground`) for the pen
+  before it goes down and for any other frame the stroke meets. The server drops a ground it does not know. On the
   server `parseMarkInput` (`server/reviewInput.ts`) reads the post, and `actions.addDrawnComment` gives
   the first thing under the ink its id (`ensureElementId`), then goes through `postComment` like a click. The
   id is a new version of the frame and no change of its design: `carryDrawings` brings `ink.frameVersion` of
@@ -1127,7 +1130,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `comment.deleted`, which takes the drawing out of the mail that waits. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
-  `reviewNotesBrowser.test.ts`.
+  `reviewNotesBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks

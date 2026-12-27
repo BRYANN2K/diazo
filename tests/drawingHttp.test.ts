@@ -105,6 +105,16 @@ describe('drawing', () => {
     expect((await comments()).filter(({ id }) => id === 'group-0001')).toHaveLength(1)
   })
 
+  it('keeps what each stroke lies on, and drops a value that nobody knows with the drawing saved', async () => {
+    const grounds = ['light', 'dark', 'page', undefined, 'white', '', null, 1, { light: true }]
+    const strokes = grounds.map((ground) => ({ ...stroke().strokes[0], ground }))
+    const drawn = await draw(owner, { strokes })
+    const kept = ['light', 'dark', 'page', ...Array(6).fill(undefined)]
+    const saved = (await comments()).find(({ id }) => id === drawn.id)
+    for (const one of [drawn, saved]) expect(one!.ink!.strokes.map((s) => s.ground)).toEqual(kept)
+    expect(saved!.ink!.strokes[3]).not.toHaveProperty('ground')
+  })
+
   it('says why when its page is gone', async () => {
     expect(await json(owner.post(`/api/canvases/${canvasId}/marks`, stroke({ pageId: 'gone' })))).toEqual({
       status: 409,

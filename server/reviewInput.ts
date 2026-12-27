@@ -2,6 +2,7 @@ import {
   MAX_POINTS,
   MAX_STROKES,
   boxOf,
+  isInkGround,
   roundBox,
   simplifyStroke,
   toLocal,
@@ -64,10 +65,12 @@ function stroke(value: unknown): InkStroke | null {
   const points = value.points.map(point)
   if (points.some((p) => p === null)) return null
   const clean = points as InkPoint[]
+  /* a ground nobody knows, or none (a tab opened before December 2026), is ink that hides what is under it */
+  const ground = isInkGround(value.ground) ? { ground: value.ground } : {}
   /* an arrow is its two ends; a pen is kept to the detail a reader can see */
   return value.kind === 'arrow'
-    ? { kind: 'arrow', points: [clean[0]!, clean[clean.length - 1]!] }
-    : { kind: 'pen', points: simplifyStroke(clean, 0.75) }
+    ? { kind: 'arrow', points: [clean[0]!, clean[clean.length - 1]!], ...ground }
+    : { kind: 'pen', points: simplifyStroke(clean, 0.75), ...ground }
 }
 
 function target(value: unknown, frameOf: (id: string) => MarkFrame | undefined): MarkTarget | null {

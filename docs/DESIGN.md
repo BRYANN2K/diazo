@@ -279,6 +279,16 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
 - Ink (`CanvasInk.tsx`) is `WHO_COLOR` of who signed it: yellow for you, pink for somebody else, whatever colour a
   mark had before. It shows with the pen on, or while its note is open, until DIA-136.
+- It is 6px wide with round ends, 6 on the screen when one zooms out, and has no edge and no shadow. The head of an
+  arrow grows with its line.
+- On something light it multiplies, so one reads the words under it. On something dark, or when nobody can tell (a
+  picture, a gradient, a frame shown as a picture, an old mark), it is plain. Each stroke keeps what it lies on:
+  `light`, `dark` or `page`, read when it is drawn (`src/lib/inkGround.ts`). `page` is the colour of the page for
+  whoever looks: the theme, or the page's own.
+- A stroke that meets several frames is plain as soon as one of them is dark or unknown. When all are light and it
+  crosses the page, it is `page`.
+- All the ink is in two elements straight in `.world`, one that multiplies and one that is plain (`InkSheets`): in
+  `[data-ink-layer]`, which has a `z-index`, there is nothing to multiply with. The badges and the notes lie over both.
 - Its badge is 22px with corners of 4: the letter of its author on their colour, with a 1px black edge. A mark of a
   review from before keeps its number on the colour of its intent.
 - Its note starts with a `RowMark` and the name of who drew it. Its author has a field, Save and Delete until

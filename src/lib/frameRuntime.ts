@@ -719,12 +719,25 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      document's own canvas, null when a picture or a filter hides the answer */
   function backdropFrom(node) {
     for (; node && node.nodeType === 1; node = node.parentElement) {
-      var cs = getComputedStyle(node)
-      if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
-      var colour = opaqueColour(cs.backgroundColor)
-      if (colour) return colour
+      var paint = paintOf(node)
+      if (paint !== undefined) return paint
     }
     return 'open'
+  }
+
+  /* what one element paints behind what it holds; undefined when it lets it through */
+  function paintOf(node) {
+    var cs = getComputedStyle(node)
+    if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
+    return opaqueColour(cs.backgroundColor) || undefined
+  }
+
+  /* what the pen lies on at a point; a picture has no colour one can know */
+  function groundAt(x, y) {
+    var el = document.elementFromPoint(x, y)
+    /* the colour of the body goes on under it, down to the end of the frame */
+    if (!el || el === document.documentElement) el = document.body
+    return el instanceof SVGElement || /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el)
   }
 
   /* the element's rendered box before its own turn: what the selection
@@ -934,6 +947,16 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   function inkElements(box) {
     var out = []
     var index = new Map()
+    /* backdropFrom for many elements: each one is read once */
+    var grounds = new Map()
+    function groundOf(node) {
+      if (!node || node.nodeType !== 1) return 'open'
+      if (!grounds.has(node)) {
+        var paint = paintOf(node)
+        grounds.set(node, paint === undefined ? groundOf(node.parentElement) : paint)
+      }
+      return grounds.get(node)
+    }
     var skip = { SCRIPT: 1, STYLE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, NOSCRIPT: 1, TEMPLATE: 1 }
     var all = document.body ? document.body.querySelectorAll('*') : []
     var bx = box && typeof box.x === 'number' ? box : null
@@ -963,7 +986,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         selector: cssPath(el),
         tag: el.tagName.toLowerCase(),
         text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-        box: { x: x, y: y, width: r.width, height: r.height }
+        box: { x: x, y: y, width: r.width, height: r.height },
+        ground: groundOf(el),
+        backdrop: groundOf(el.parentElement)
       })
     }
     return out
@@ -1780,7 +1805,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
     }
     if (d.type === 'doop:ink-elements') {
-      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box) }, '*')
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box), ground: backdropFrom(document.body) }, '*')
+    }
+    if (d.type === 'doop:ink-ground') {
+      parent.postMessage({ type: 'doop:ink-ground-result', reqId: d.reqId, ground: groundAt(d.x, d.y) }, '*')
     }
     if (d.type === 'doop:probe') {
       parent.postMessage({ type: 'doop:probe-result', reqId: d.reqId, hit: probe(d.x, d.y) }, '*')
