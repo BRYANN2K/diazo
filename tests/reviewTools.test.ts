@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { inkOnFrame } from '../shared/commentPlace.ts'
 import { INTENT_OF_COLOR, type InkGround, type MarkColor, type Review } from '../shared/reviewInk.ts'
+import { commentPlace, inkBox } from '../shared/commentPlace.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* Ink end to end below the browser: a drawing goes through the action layer
@@ -20,13 +21,18 @@ vi.mock('../server/db/persist.ts', () => ({
   saveComment: () => {},
   deleteComment: () => {},
   readComment: async () => undefined,
+  saveCommentNow: async () => {},
+  isDeletedComment: () => false,
   saveReview: () => {},
   deleteReview: () => {},
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
 }))
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/resident.ts', async (importOriginal) => ({
+  describeCommentAnchor: (await importOriginal<typeof import('../server/resident.ts')>()).describeCommentAnchor,
+  onFeedback: () => {},
+}))
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 const rendered: Array<{ id: string; scale: number }> = []
 function white(frame: Frame, scale: number) {
@@ -48,6 +54,7 @@ vi.mock('../server/screenshot.ts', async (importOriginal) => ({
 
 const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
+const { describeCommentAnchor } = await import('../server/resident.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
 const { parseMarkInput } = await import('../server/reviewInput.ts')
 const { drawOverlay, overlaySvg, numberPath, numberWidth, badgeCenter } = await import('../server/reviewImages.ts')
@@ -322,7 +329,7 @@ describe('a drawing', () => {
   it('saved twice under one id is one comment, at once or later, and is nobody else’s', async () => {
     const input = parseMarkInput({ pageId: PAGE, ...LOOP, id: 'drawing-1' }, (id) => store.getFrame(id))
     if ('error' in input) throw new Error(input.error)
-    const { once } = await import('../server/commentWords.ts')
+    const { once } = await import('../server/commentWrites.ts')
     const save = (user: string) =>
       once(input.id, { canvasId: CANVAS.id, userId: user, drawn: true }, async () => ({
         made: await actions.addDrawnComment(CANVAS.id, input, user, user),
@@ -366,6 +373,145 @@ describe('a drawing', () => {
   })
 })
 
+describe('what comes late', () => {
+  /** The frame as it was when the browser lost its network, and the loop in its px. */
+  const SEEN = { ...DESIGN, updatedAt: 42 }
+  const OWN = LOOP.strokes[0]!.points.map(({ x, y }) => ({ x: x - DESIGN.x, y: y - DESIGN.y }))
+  const late = (now: Frame, more: Record<string, unknown> = {}) => {
+    const body = { frameId: now.id, frame: { updatedAt: 42 }, strokesIn: 'frame', ...more }
+    return parseMarkInput({ strokes: [{ kind: 'pen', points: OWN }], ...body }, (id) =>
+      id === now.id ? now : undefined,
+    )
+  }
+  /** Stand the frame there instead: `CANVAS` is one object for the file. */
+  function become(now: Partial<Frame>) {
+    const frames = CANVAS.frames.map((f) => (f.id === DESIGN.id ? { ...f, ...now } : f))
+    const canvas = { ...CANVAS, pages: [{ id: PAGE, name: 'Page 1' }, { id: 'p2', name: 'Page 2' }], frames } // prettier-ignore
+    vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? canvas : undefined))
+    vi.spyOn(store, 'getFrame').mockImplementation((id) => frames.find((f) => f.id === id))
+    return { canvas, frame: frames.find((f) => f.id === DESIGN.id)! }
+  }
+  const save = async (input: ReturnType<typeof parseMarkInput>) => {
+    if ('error' in input) throw new Error(input.error)
+    return (await actions.addDrawnComment(CANVAS.id, input, 'Bryan', 'user-bryan'))!
+  }
+
+  it.each<[string, Partial<Frame>]>([
+    ['is where it was', {}],
+    ['was moved', { x: 900, y: -250 }],
+    ['was turned', { rotation: 90 }],
+    ['was turned by little', { rotation: 33 }],
+    ['has another size, and is turned', { width: 900, height: 120, rotation: 200 }],
+    ['is on another page, moved and turned', { pageId: 'p2', x: -40, y: 700, rotation: 315 }],
+    ['is hidden', { hidden: true, x: 500 }],
+  ])('has its ink where one that came in time has it, when its frame %s', async (_what, change) => {
+    const onTime = await draw(LOOP)
+    const { canvas, frame } = become({ ...change, updatedAt: 50 })
+    const drawn = await save(late(frame))
+    const [there, here] = [onTime, drawn].map((c) => commentPlace(canvas, c)!)
+    expect(here!.pageId).toBe(frame.pageId)
+    expect(here!.hidden).toBe(there!.hidden)
+    for (const [i, point] of here!.strokes![0]!.points.entries()) {
+      expect(point.x).toBeCloseTo(there!.strokes![0]!.points[i]!.x, 1)
+      expect(point.y).toBeCloseTo(there!.strokes![0]!.points[i]!.y, 1)
+    }
+    /* what is kept beside it says the same: the ink in the world's px, its box, the pin, the page */
+    expect(drawn.ink!.strokes).toEqual(here!.strokes)
+    const box = inkBox(here!.strokes!)
+    expect(drawn.ink!.bbox.x).toBeCloseTo(box.x, 0)
+    expect(drawn.ink!.bbox.width).toBeCloseTo(box.width, 0)
+    expect(drawn).toMatchObject({ pageId: frame.pageId, ink: { frameId: 'f1', turn: frame.rotation ?? 0 } })
+    expect(drawn.ink!.localBbox).toEqual(onTime.ink!.localBbox)
+  })
+
+  it('says which version the pen was on, so an agent reads that the frame changed since', async () => {
+    const { frame, canvas } = become({ updatedAt: 50 })
+    const drawn = await save(late(frame))
+    expect(drawn.ink?.frameVersion).toBe(42)
+    expect(describeCommentAnchor(drawn, canvas)).toContain('(the frame changed since)')
+    const { call, close } = await connect()
+    const [read] = json(await call('get_comments', { canvas_id: CANVAS.id })) as unknown as Array<{ ink: unknown }>
+    await close()
+    expect(read!.ink).toMatchObject({ frameVersion: 42, frameChanged: true })
+    /* never one that the frame has not had yet */
+    const ahead = late(frame, { frame: { updatedAt: 9_999 } })
+    expect('ink' in ahead && ahead.ink.frameVersion).toBe(50)
+    for (const updatedAt of [undefined, '42', 4.2, -1, NaN])
+      expect(late(frame, { frame: { updatedAt } })).toHaveProperty('error')
+  })
+
+  it('refuses strokes in the pixels of a frame that is gone, or of none, and an unknown way to say it', () => {
+    const goneInput = { strokes: LOOP.strokes, frameId: 'left', frame: { updatedAt: 1 }, strokesIn: 'frame' }
+    const gone = parseMarkInput(
+      goneInput,
+      () => undefined,
+      () => true,
+    )
+    expect(gone).toMatchObject({ gone: 'frame' })
+    expect(late(SEEN, { frameId: undefined })).toEqual({ error: 'frameId required with strokes in its pixels' })
+    expect(late(SEEN, { strokesIn: 'page' })).toEqual({ error: "strokesIn can only be 'frame'" })
+  })
+
+  it('is on the page of its frame when the page it names is gone, and nowhere without a frame', async () => {
+    const input = parseMarkInput({ ...LOOP, pageId: 'gone' }, (id) => store.getFrame(id))
+    expect(await save(input)).toMatchObject({ pageId: PAGE, ink: { frameId: 'f1' } })
+    const off = parseMarkInput({ strokes: LOOP.strokes, pageId: 'gone' }, () => undefined)
+    if ('error' in off) throw new Error(off.error)
+    expect(await actions.addDrawnComment(CANVAS.id, off, 'Bryan', 'user-bryan')).toBeUndefined()
+  })
+
+  const BADGE = '<span class="old" data-doop-id="badge">164</span>'
+
+  it('keeps the name and the HTML of a thing that was drawn on and left, and no way to another one', async () => {
+    const on = (more: Record<string, unknown>) => ({
+      snippet: BADGE,
+      targets: [{ frameId: 'f1', kind: 'element', relation: 'encloses', tag: 'span', text: '164', bbox: { x: 320, y: 18, width: 40, height: 24 }, ...more }], // prettier-ignore
+    })
+    const { frame, canvas } = become({ html: '<header><b>New</b></header>', updatedAt: 50 })
+    for (const way of [{ elementId: 'badge' }, { selector: 'body > header > b' }]) {
+      const drawn = await save(late(frame, on(way)))
+      expect(drawn).toMatchObject({
+        snippet: BADGE,
+        targets: [{ tag: 'span', text: '164' }],
+        ink: { frameVersion: 42 },
+      })
+      expect(drawn.targets![0]).not.toHaveProperty('selector')
+      expect(describeCommentAnchor(drawn, canvas)).toContain(BADGE)
+    }
+  })
+
+  it('keeps a click on a thing that left on its frame, at its point, with its name and its HTML', async () => {
+    const { frame, canvas } = become({ html: '<header><b>New</b></header>', updatedAt: 50 })
+    const click = {
+      elementId: 'badge',
+      selector: 'body > header > span',
+      snippet: BADGE,
+      x: 330,
+      y: 20,
+      text: 'Shorter',
+    }
+    const left = (await actions.addElementComment(frame.id, click, 'Bryan', 'user-bryan'))!
+    expect(left).toMatchObject({ frameId: 'f1', x: 330, y: 20, snippet: BADGE })
+    expect(left.targets).toEqual([
+      { frameId: 'f1', kind: 'element', relation: 'points', tag: 'span', text: '164', bbox: { x: 330, y: 20, width: 0, height: 0 } }, // prettier-ignore
+    ])
+    expect(left).not.toHaveProperty('elementId')
+    expect(left).not.toHaveProperty('ink')
+    const read = describeCommentAnchor(left, canvas)
+    expect(read).toContain('no longer in the frame')
+    expect(read).toContain(BADGE)
+    /* moved to a place of its own, it is about that */
+    const moved = await actions.moveComment(left.id, { pageId: PAGE, x: 1, y: 2 }, 'Bryan')
+    expect(moved).not.toHaveProperty('targets')
+    expect(moved?.snippet).toBe('')
+    /* a click on the frame itself lost nothing */
+    const whole = { selector: 'body', snippet: '<body>', x: 1, y: 1, text: 'All' }
+    const onFrame = await actions.addElementComment(frame.id, whole, 'Bryan', 'user-bryan')
+    expect(onFrame).toMatchObject({ snippet: '' })
+    expect(onFrame).not.toHaveProperty('targets')
+  })
+})
+
 describe('changing one’s mind', () => {
   /** Finished words, as the route writes and tells them. Returns who gets a task back. */
   function reword(
@@ -393,12 +539,12 @@ describe('changing one’s mind', () => {
     const answer = actions.replyToComment(mine.id, 'On it', 'Claude', OWNER_ID, 'agent')!
     expect(actions.lockOf(mine, 'user-bryan')).toBe('answered')
     expect(actions.lockOf(answer, OWNER_ID)).toBe('click')
-    const clicked = actions.addCanvasComment(
+    const clicked = (await actions.addCanvasComment(
       CANVAS.id,
       { pageId: PAGE, x: 1, y: 1, text: 'Hi' },
       'Bryan',
       'user-bryan',
-    )!
+    ))!
     expect(actions.lockOf(clicked, 'user-bryan')).toBe('click')
   })
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', () => ({
   saveComment: () => {},
+  saveCommentNow: async () => {},
   saveFrameNow: async () => {},
   saveCanvas: () => {},
   saveFrame: () => {},

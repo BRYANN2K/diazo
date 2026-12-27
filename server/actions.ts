@@ -98,7 +98,7 @@ import {
   type CanvasSkill,
 } from '../shared/skills.ts'
 import { parseRunnerPick, runnerKey, type RunnerPick } from '../shared/agentRunner.ts'
-import { hasElementId, stampElementId } from './elementIds.ts'
+import { describeSnippet, hasElementId, isAnotherElement, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
@@ -805,6 +805,8 @@ type CommentAnchor =
       frame: Frame
       elementId?: string
       snippet: string
+      /** the thing that was clicked, when the frame does not have it any more */
+      lost?: MarkTarget
       point?: { x: number; y: number }
       elementOrigin?: { x: number; y: number }
     }
@@ -830,8 +832,10 @@ export const MAX_ELEMENT_SELECTOR_CHARS = 1_000
    it and whether or not that first write failed. */
 const unsavedStamps = new Map<string, { ids: Set<string>; drawn: Set<string>; write?: Promise<void> }>()
 
-/* The versions of a frame that differ only by an id given to an element, and
-   the one they led to: ink drawn on any of them was drawn on this design. */
+/* The versions of a frame that show one design, and the one they led to: between them an
+   element was given its id, or the frame was moved, turned, renamed or given a status. Ink
+   drawn on any of them was drawn on this design. In memory: after a start, a drawing that
+   comes late from before such a change says that the frame changed. */
 const stampedVersions = new Map<string, { from: Set<number>; to: number }>()
 
 /** The version of a frame its ink was drawn on, brought up to the last one that
@@ -839,6 +843,17 @@ const stampedVersions = new Map<string, { from: Set<number>; to: number }>()
 function drawnVersion(frameId: string, seen: number): number {
   const stamped = stampedVersions.get(frameId)
   return stamped?.from.has(seen) ? stamped.to : seen
+}
+
+/** Bring the version of a drawing up to the last one with the design it was drawn on, for
+ *  one that was in no list while its frame moved. False when it is that one already. */
+function keepVersion(comment: ElementComment): boolean {
+  const { ink } = comment
+  if (!ink?.frameId || ink.frameVersion === undefined) return false
+  const version = drawnVersion(ink.frameId, ink.frameVersion)
+  if (version === ink.frameVersion) return false
+  comment.ink = { ...ink, frameVersion: version }
+  return true
 }
 
 /** The frame has a new version and the same design: an element was given its id, or the
@@ -970,8 +985,9 @@ export async function ensureElementId(
 
 /** An anchor inside a frame, as a client sent it. An element is kept by the
  *  id it carries, else stamped from the positional selector; when neither
- *  works (the element came from a script, or the frame is mid-stream) the
- *  comment lands on the frame at the point instead, so it is never lost. A
+ *  works (the element left or changed meanwhile, it came from a script, or the
+ *  frame is mid-stream) the comment lands on the frame at the point instead,
+ *  with the HTML and the name the element had, so it is never lost. A
  *  client that sends no point (older apps) still gets a frame comment, one
  *  that is listed without a pin. */
 async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): Promise<CommentAnchor> {
@@ -1003,7 +1019,26 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
     const stamped = await ensureElementId(frame.id, selector, by, snippet || undefined)
     if (stamped) return { frame: stamped.frame, elementId: stamped.id, snippet, ...placement }
   }
-  return { frame, snippet: '', ...(point ? { point } : {}) }
+  const isLost = snippet !== '' && (onElement || isElementId(input.elementId))
+  if (!isLost) return { frame, snippet: '', ...(point ? { point } : {}) }
+  const lost = point && lostThing(frame.id, snippet, point)
+  return { frame, snippet, ...(lost ? { lost } : {}), ...(point ? { point } : {}) }
+}
+
+/** What was clicked, by its tag and its words, like the target of a drawing. It has no
+ *  path: something else may stand there now. */
+function lostThing(frameId: string, snippet: string, { x, y }: { x: number; y: number }): MarkTarget | undefined {
+  const thing = describeSnippet(snippet)
+  return (
+    thing && {
+      frameId,
+      kind: 'element',
+      relation: 'points',
+      tag: thing.tag.slice(0, 40),
+      ...(thing.text ? { text: thing.text.slice(0, 80) } : {}),
+      bbox: { x, y, width: 0, height: 0 },
+    }
+  )
 }
 
 export async function addElementComment(
@@ -1018,15 +1053,10 @@ export async function addElementComment(
   const anchor = await frameAnchor(frame, input, from)
   /* a frame deleted while its element was being stamped takes no comment */
   if (!store.getFrame(frameId)) return undefined
-  return postComment(frame.canvasId, anchor, {
-    text: input.text,
-    from,
-    fromUserId,
-    kind,
-    id: input.id,
-    unfinished: input.unfinished,
-    mentions: input.mentions,
-  })
+  const { text, id, unfinished, mentions } = input
+  const words = { text, from, fromUserId, kind, id, unfinished, mentions }
+  /* an agent does not wait for the database, a person does */
+  return kind === 'agent' ? postComment(frame.canvasId, anchor, words) : postWritten(frame.canvasId, anchor, words)
 }
 
 /** The anchor as it is written onto a comment; what the anchor does not
@@ -1035,13 +1065,14 @@ function anchorFields(
   anchor: CommentAnchor,
 ): Pick<
   ElementComment,
-  'frameId' | 'elementId' | 'snippet' | 'pageId' | 'x' | 'y' | 'elementOrigin' | 'timeStart' | 'timeEnd'
+  'frameId' | 'elementId' | 'snippet' | 'targets' | 'pageId' | 'x' | 'y' | 'elementOrigin' | 'timeStart' | 'timeEnd'
 > {
   if ('frame' in anchor) {
     return {
       frameId: anchor.frame.id,
       ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
       snippet: anchor.snippet,
+      ...(anchor.lost ? { targets: [anchor.lost] } : {}),
       ...anchor.point,
       ...(anchor.elementOrigin ? { elementOrigin: anchor.elementOrigin } : {}),
     }
@@ -1170,6 +1201,7 @@ export async function moveComment(
       frameId: _frameId,
       elementId: _elementId,
       elementOrigin: _elementOrigin,
+      targets: _targets,
       pageId: _pageId,
       x: _x,
       y: _y,
@@ -1193,10 +1225,17 @@ export async function moveComment(
   return moved
 }
 
+/** Whether two times are a range inside the composition of a page. */
+export function isSceneTime(canvasId: string, pageId: string, start: unknown, end: unknown): boolean {
+  const comp = store.getComposition(canvasId, pageId)
+  if (!comp || typeof start !== 'number' || typeof end !== 'number') return false
+  return start >= 0 && end > start && end <= comp.duration
+}
+
 /** A comment pinned to a point on the canvas (world coordinates on one of
  *  its pages) rather than to an element — a note about the layout, a gap
  *  between frames, or a spot where something should go. */
-export function addCanvasComment(
+export async function addCanvasComment(
   canvasId: string,
   input: {
     pageId: string
@@ -1208,27 +1247,14 @@ export function addCanvasComment(
   } & ArrivingWords,
   from: string,
   fromUserId?: string,
-): ElementComment | undefined {
+): Promise<ElementComment | undefined> {
   const canvas = store.getCanvas(canvasId)
   if (!canvas || !canvasPages(canvas).some((page) => page.id === input.pageId)) return undefined
   if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) return undefined
-  /* a scene-time anchor is sane only as a range inside the composition */
-  const comp = store.getComposition(canvasId, input.pageId)
-  if (input.timeStart !== undefined || input.timeEnd !== undefined) {
-    const { timeStart: s, timeEnd: e } = input
-    if (
-      typeof s !== 'number' ||
-      typeof e !== 'number' ||
-      !Number.isFinite(s) ||
-      !Number.isFinite(e) ||
-      !(s >= 0) ||
-      !(e > s) ||
-      !comp ||
-      e > comp.duration
-    )
-      return undefined
-  }
-  return postComment(
+  const { timeStart, timeEnd } = input
+  if ((timeStart !== undefined || timeEnd !== undefined) && !isSceneTime(canvasId, input.pageId, timeStart, timeEnd))
+    return undefined
+  return postWritten(
     canvasId,
     {
       pageId: input.pageId,
@@ -1291,7 +1317,7 @@ export function openThread(commentId: string): { root: ElementComment; frame?: F
 
 /** How the words of a comment come. */
 interface ArrivingWords {
-  /** chosen by the browser, and free (server/commentWords.ts, `once`) */
+  /** chosen by the browser, and free (server/commentWrites.ts, `once`) */
   id?: string
   /** they may still change: nothing leaves before `tellWords`. `picked` is who
    *  their author chose in the list of names */
@@ -1306,8 +1332,9 @@ interface NewComment extends ArrivingWords {
   fromUserId?: string
   kind?: ActorKind
   parentId?: string
-  /** what was drawn: such a comment may have no words */
-  drawn?: { ink: MarkInk; targets: MarkTarget[]; refs: MarkRef[] }
+  /** what was drawn: such a comment may have no words. `snippet` is the HTML of a
+   *  thing that the frame does not have any more */
+  drawn?: { ink: MarkInk; targets: MarkTarget[]; refs: MarkRef[]; snippet?: string }
 }
 
 /* The moments of a canvas's comments, each later than the one before: when one
@@ -1321,43 +1348,88 @@ function nextMoment(canvasId: string): number {
   return at
 }
 
-/** The one way in for a comment, clicked, drawn or an answer. */
-function postComment(
+/** The one way in for an answer, and for the comment of an agent: it is told at once,
+ *  and its write goes on by itself. */
+function postComment(canvasId: string, anchor: CommentAnchor, words: NewComment): ElementComment | undefined {
+  const comment = compose(canvasId, anchor, words)
+  if (!comment) return undefined
+  persist.saveComment(comment)
+  tellNew(comment, words)
+  return comment
+}
+
+/** The one way in for what a person clicks or draws: the database has it first, then
+ *  everybody hears of it. Throws when the database refuses, and then nobody did.
+ *  Undefined when its place went away meanwhile. */
+async function postWritten(
   canvasId: string,
   anchor: CommentAnchor,
-  { id, text, from, fromUserId, kind = 'user', parentId, mentions, unfinished, drawn }: NewComment,
+  words: NewComment,
+): Promise<ElementComment | undefined> {
+  const comment = compose(canvasId, anchor, words)
+  if (!comment) return undefined
+  await persist.saveCommentNow(comment, words.unfinished && untold(words.unfinished.picked))
+  if (lostPlace(comment)) {
+    persist.forgetComment(comment.id)
+    return undefined
+  }
+  /* something newer was told while the database wrote: this one comes after it. Its frame
+     may have been moved, or an element given its id, which is no change of the design */
+  const isLater = lastMoment.get(canvasId) !== comment.at
+  const isCarried = keepVersion(comment)
+  if (isLater) comment.at = nextMoment(canvasId)
+  if (isLater || isCarried) persist.saveComment(comment)
+  tellNew(comment, words)
+  return comment
+}
+
+/** What a comment is about that is gone, clicked or drawn. The page counts only for
+ *  one that is off every frame. */
+export function lostPlace(comment: ElementComment): 'frame' | 'page' | undefined {
+  if (!isCommentShown(comment)) return 'frame'
+  if (commentFrameId(comment)) return undefined
+  const canvas = store.getCanvas(comment.canvasId)
+  return canvas && canvasPages(canvas).some((page) => page.id === comment.pageId) ? undefined : 'page'
+}
+
+/** A new comment, which nobody knows of yet. */
+function compose(
+  canvasId: string,
+  anchor: CommentAnchor,
+  { id, text, from, fromUserId, parentId, mentions, unfinished, drawn }: NewComment,
 ): ElementComment | undefined {
   const clean = text.trim()
   if (!clean && !drawn) return undefined
   /* @Diazo, @brand, @a11y… — whichever resident agent is mentioned picks it
      up; a person's name (`@Brand Smith`) is not an agent's */
   const mentioned = unfinished ? undefined : mentionedRole(mentions?.roleText ?? clean)
-  const list = commentLog.get(canvasId) ?? []
-  const at = nextMoment(canvasId)
   /* a reply in a mark's thread belongs to its review, so it stays in memory as long as the review */
   const reviewId = parentId ? findComment(parentId)?.reviewId : undefined
-  const comment: ElementComment = {
+  return {
     id: id ?? nanoid(8),
     canvasId,
     ...anchorFields(anchor),
     from,
     ...(fromUserId ? { fromUserId } : {}),
     text: clean,
-    at,
+    at: nextMoment(canvasId),
     ...(mentioned ? { forAgent: true, targetAgent: mentioned.name } : {}),
     ...(parentId ? { parentId } : {}),
     ...(reviewId ? { reviewId } : {}),
-    ...(drawn ? { ink: drawn.ink, targets: drawn.targets, refs: drawn.refs } : unfinished ? { changes: true } : {}),
+    ...(drawn ?? (unfinished ? { changes: true } : {})),
   }
-  commentLog.set(canvasId, trimCommentLog([comment, ...list]))
+}
+
+/** A comment is on its canvas from here on, for everybody. */
+function tellNew(comment: ElementComment, { kind = 'user', mentions, unfinished }: NewComment) {
+  const { canvasId } = comment
+  commentLog.set(canvasId, trimCommentLog([comment, ...allComments(canvasId)]))
   if (unfinished) {
     lives.set(comment.id, untold(unfinished.picked))
     startRest(comment.id)
   }
-  persist.saveComment(comment)
   broadcast(canvasId, { type: 'comment', comment })
   if (!unfinished) announce(comment, kind, mentions?.ids)
-  return comment
 }
 
 /** What leaves once for a comment: its line in the activity, its request to a
@@ -1577,7 +1649,8 @@ export interface DrawingInput {
   id?: string
   /** its words are on their way (`ArrivingWords`) */
   unfinished?: { picked: readonly string[] }
-  pageId: string
+  /** absent: the page its frame is on now */
+  pageId?: string
   ink: MarkInk
   targets: MarkTarget[]
   refs: MarkRef[]
@@ -1616,51 +1689,71 @@ function saveTurns(frame: Frame, patch: Partial<Pick<Frame, 'width' | 'height' |
   }
 }
 
+/** The page a drawing is on: the one it names, else the one of its frame, which may
+ *  have left the page that is gone. Undefined when there is none. */
+function pageOfDrawing(canvasId: string, { pageId, ink }: DrawingInput): string | undefined {
+  const canvas = store.getCanvas(canvasId)
+  if (!canvas) return undefined
+  if (canvasPages(canvas).some((page) => page.id === pageId)) return pageId
+  const frame = ink.frameId ? store.getFrame(ink.frameId) : undefined
+  return frame && framePageId(canvas, frame)
+}
+
 /** Save what a person drew as one open comment on its page. Its words come later
- *  (`writeWords`). Undefined when the page is gone. */
+ *  (`writeWords`). Undefined when its place is gone. */
 export async function addDrawnComment(
   canvasId: string,
   input: DrawingInput,
   from: string,
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
-  const hasPage = () => {
-    const canvas = store.getCanvas(canvasId)
-    return !!canvas && canvasPages(canvas).some((page) => page.id === input.pageId)
-  }
-  if (!hasPage()) return undefined
-  const targets = await nameFirstTarget(input, from)
-  if (!hasPage()) return undefined
+  if (!pageOfDrawing(canvasId, input)) return undefined
+  const named = await nameFirstTarget(input, from)
+  const pageId = pageOfDrawing(canvasId, input)
+  if (!pageId) return undefined
   const { ink } = input
   /* read after the id was given, so the version is the frame's as it is now */
   const version =
     ink.frameId !== undefined && ink.frameVersion !== undefined
       ? { frameVersion: drawnVersion(ink.frameId, ink.frameVersion) }
       : {}
-  return postComment(
+  return postWritten(
     canvasId,
-    { pageId: input.pageId, ...markPin(ink) },
+    { pageId, ...markPin(ink) },
     {
       text: input.text ?? '',
       from,
       fromUserId,
       id: input.id,
       unfinished: input.unfinished,
-      drawn: { ink: { ...ink, ...version }, targets, refs: input.refs },
+      drawn: { ink: { ...ink, ...version }, ...named, refs: input.refs },
     },
   )
 }
 
 /** The first thing under the ink takes a stable id, as it does under a click, so
  *  the comment finds it after an edit. When it cannot (an agent is drawing the
- *  frame, a script made the element, the write failed) the comment keeps its path. */
-async function nameFirstTarget({ targets, like }: DrawingInput, by: string): Promise<MarkTarget[]> {
+ *  frame, a script made the element, the write failed) the comment keeps its path,
+ *  and the HTML it had. It keeps no path to something else that took its place. */
+async function nameFirstTarget(
+  { ink, targets, like }: DrawingInput,
+  by: string,
+): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [first, ...rest] = targets
-  if (!first || first.kind !== 'element' || !first.selector) return targets
-  const stamped = await ensureElementId(first.frameId, first.selector, by, like)
-  if (!stamped) return targets
-  const { selector: _selector, ...named } = first
-  return [{ ...named, elementId: stamped.id }, ...rest]
+  if (!first || first.kind !== 'element') return { targets }
+  const seen = like ? { snippet: like } : {}
+  const { selector, ...thing } = first
+  const frame = store.getFrame(first.frameId)
+  if (!selector) {
+    const isThere = !!frame && !!first.elementId && hasElementId(frame.html, first.elementId)
+    return { targets, ...(isThere ? {} : seen) }
+  }
+  const stamped = await ensureElementId(first.frameId, selector, by, like)
+  if (stamped) return { targets: [{ ...thing, elementId: stamped.id }, ...rest] }
+  const changed =
+    !!frame && ink.frameVersion !== undefined && drawnVersion(frame.id, ink.frameVersion) !== frame.updatedAt
+  const isReplaced = changed && !!like && isAnotherElement(frame.html, selector, like)
+  return { targets: isReplaced ? [thing, ...rest] : targets, ...seen }
 }
 
 /** Why this person may not change or delete a comment here, if they may not. */
@@ -1873,6 +1966,18 @@ export const wasDeleted = (commentId: string): boolean => deleted.has(commentId)
 /** What is left of a deleted comment, for its author to bring back. */
 export const removedComment = (commentId: string): Readonly<Removed> | undefined => deleted.get(commentId)
 
+/** Keep what a deleted comment was, for as long as its author may bring it back. */
+export function keepForUndo(
+  comment: ElementComment,
+  life: CommentLife | undefined,
+  request: Partial<Pick<Removed, 'askedAt' | 'payer'>> = {},
+) {
+  deleted.set(comment.id, { comment, life, askedAt: request.askedAt, payer: request.payer })
+  setTimeout(() => {
+    if (deleted.has(comment.id)) deleted.set(comment.id, undefined)
+  }, UNDO_MS).unref?.()
+}
+
 /** Take a comment away, with its ink and its pin, for everybody. Returns the
  *  account to give a task back to: its request waited and no agent had started. */
 export function deleteDrawing(comment: ElementComment): string | undefined {
@@ -1883,12 +1988,9 @@ export function deleteDrawing(comment: ElementComment): string | undefined {
   /* its frame is deleted, so its task went back: undone later, it asks nobody by itself */
   if (!isCommentShown(comment)) stopRequest(comment)
   const payer = releaseTask(comment.id)
-  deleted.set(comment.id, { comment, life: lives.get(comment.id), askedAt: askedAt.get(comment.id), payer })
-  setTimeout(() => {
-    if (deleted.has(comment.id)) deleted.set(comment.id, undefined)
-  }, UNDO_MS).unref?.()
+  keepForUndo(comment, lives.get(comment.id), { askedAt: askedAt.get(comment.id), payer })
   forgetLife(comment.id)
-  persist.deleteComment(comment.id)
+  persist.deleteComment(comment)
   broadcast(comment.canvasId, { type: 'comment:deleted', id: comment.id })
   emitCanvasEvent(comment.canvasId, { type: 'comment.deleted', comment })
   return payer
@@ -1906,6 +2008,8 @@ export function restoreComment(
   if (!removed) return undefined
   const { comment, life } = removed
   deleted.delete(commentId)
+  /* its frame may have been moved meanwhile, which is no change of the design */
+  keepVersion(comment)
   if (life) lives.set(commentId, life)
   if (removed.askedAt !== undefined && !unasked) askedAt.set(commentId, removed.askedAt)
   if (unasked) dropRequest(comment)

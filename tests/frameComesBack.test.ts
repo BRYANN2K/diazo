@@ -329,7 +329,7 @@ describe('the comments of a deleted frame', () => {
     const aside = actions.replyToComment(drawn.id, 'Yes', 'Ben', 'ben')!
     const solved = await say('Done')
     actions.resolveComment(solved.id, 'Ann')
-    const onPage = actions.addCanvasComment(canvasId, { pageId, x: 1, y: 2, text: 'Page' }, 'Ann', 'ann')!
+    const onPage = (await actions.addCanvasComment(canvasId, { pageId, x: 1, y: 2, text: 'Page' }, 'Ann', 'ann'))!
     const before = structuredClone(actions.getComments(canvasId))
     remove()
     expect(given()).toEqual([onPage.id])
@@ -353,7 +353,7 @@ describe('the comments of a deleted frame', () => {
     actions.resolveComment(old.id, 'Ann')
     remove()
     for (let i = 0; i < 101; i++)
-      actions.addCanvasComment(canvasId, { pageId, x: 1, y: 2, text: `Later ${i}` }, 'Ann', 'ann')
+      await actions.addCanvasComment(canvasId, { pageId, x: 1, y: 2, text: `Later ${i}` }, 'Ann', 'ann')
     await bringBack()
     expect(given()).toContain(kept.id)
     expect(given()).not.toContain(old.id)

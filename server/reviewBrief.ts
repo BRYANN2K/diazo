@@ -118,14 +118,16 @@ function frameStatuses(canvasId: string, reads: readonly ReadComment[]) {
 
 const briefFrame = ({ name, updatedAt }: Frame): BriefFrame => ({ name, updatedAt })
 
-/** The things of a comment, as it kept them. */
+/** The things of a comment, as it kept them. A click has the id of its thing, or, when the
+ *  thing had left before it came, what it was: no way to it, so it is never found. */
 function thingsOf(comment: ElementComment): ThingRef[] {
-  if (isMark(comment)) return (comment.targets ?? []).filter((t) => t.kind === 'element')
-  return comment.elementId ? [{ elementId: comment.elementId }] : []
+  if (!isMark(comment) && comment.elementId) return [{ elementId: comment.elementId }]
+  return (comment.targets ?? []).filter((t) => t.kind === 'element')
 }
 
 function clickedTarget(comment: ElementComment, found: FoundThing | undefined): BriefTarget[] {
-  if (!comment.frameId || !comment.elementId) return []
+  if (!comment.frameId) return []
+  if (!comment.elementId) return (comment.targets ?? []).map((target) => ({ ...target, relation: 'clicked' }))
   const { frameId, elementId } = comment
   const seen = found && { tag: found.tag, ...(found.text ? { text: found.text } : {}) }
   return [{ frameId, elementId, kind: 'element', relation: 'clicked', ...seen }]
@@ -155,7 +157,8 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
     const frame = frameId ? store.getFrame(frameId) : undefined
     const things = thingsOf(comment).map((_, k) => found.get(key(comment, k)))
     const pageName = frame ? undefined : pages.find((p) => p.id === commentPageId(canvas, comment))?.name
-    /* a click whose thing left the frame has no pin, so it has no place either */
+    /* a click whose thing left the frame has no pin, so it has no place either. One that
+       came after its thing had left is on its frame, at its point */
     const isGone = !isMark(comment) && comment.elementId !== undefined && !things[0]
     return {
       comment,

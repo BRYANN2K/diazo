@@ -38,6 +38,7 @@ import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
 import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
+import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
 import { localAgentRouter, handleLocalAgentMcp, wake as wakeUserWork } from './localAgent.ts'
@@ -118,7 +119,9 @@ import { liveActivitiesRouter, logLiveActivityRequests, startLiveActivityDeliver
 import { onCanvasEvent } from './events.ts'
 import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
+import { answered, answerInTime } from './commentAnswers.ts'
 import * as commentWords from './commentWords.ts'
+import * as commentWrites from './commentWrites.ts'
 import { mentionablePeople, threadAuthorIds } from './canvasPeople.ts'
 import { notificationsRouter } from './notifications.ts'
 import * as webhooks from './webhooks.ts'
@@ -1140,6 +1143,12 @@ app.get('/api/integrations/:provider/callback', relayDesktopCallback)
    and is left alone by the middleware */
 app.use('/api', compression())
 app.use('/api/live-activities', logLiveActivityRequests)
+/* what a browser asks of a comment is written before it is answered: it does not
+   wait for ever for a database that is slow, the one behind the session included */
+app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
+app.post('/api/comments/:id/restore', answerInTime())
+app.patch('/api/comments/:id/mark', answerInTime())
+app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
   try {
     /* a server render's token stands in for a session on exactly the two
@@ -1326,7 +1335,7 @@ function userActor(req: express.Request) {
 function requireCanvas(req: express.Request, res: express.Response, canvasId: string, need: CanvasRole) {
   const c = store.getCanvas(canvasId)
   if (!c) {
-    res.status(404).json({ error: 'not found' })
+    res.status(404).json({ error: 'not found', ...mayNot(need) })
     return null
   }
   return checkRole(req, res, c, need) ? c : null
@@ -1346,15 +1355,18 @@ function requireCanvasOrRenderGrant(req: express.Request, res: express.Response,
 function checkRole(req: express.Request, res: express.Response, canvas: Canvas, need: CanvasRole): boolean {
   const role = canvasRole(req.user!.id, canvas)
   if (!role) {
-    res.status(403).json({ error: 'this canvas is private — ask the owner for access' })
+    res.status(403).json({ error: 'this canvas is private — ask the owner for access', ...mayNot(need) })
     return false
   }
   if (!roleAllows(role, need)) {
-    res.status(403).json({ error: ROLE_DENIED[need], role })
+    res.status(403).json({ error: ROLE_DENIED[need], role, ...mayNot(need) })
     return false
   }
   return true
 }
+
+/** The word of a refusal, for whoever comes to comment. */
+const mayNot = (need: CanvasRole): { why?: CommentRefusal } => (need === 'comment' ? { why: 'access' } : {})
 
 /** What runs cost is for editors, like the usage panel (server/runCost.ts). */
 const readsCost = (req: express.Request, canvas: Canvas) => roleAllows(canvasRole(req.user!.id, canvas), 'edit')
@@ -3852,12 +3864,12 @@ type ClickWords = { text: string } & Pick<
   'id' | 'unfinished' | 'mentions'
 >
 
-const REFUSED: Record<commentWords.Refused, { status: number; error: string }> = {
+const REFUSED: Record<commentWrites.Refused, { status: number; error: string }> = {
   taken: { status: 409, error: 'This id is taken. Send the comment again under another one.' },
   deleted: { status: 410, error: 'This comment was deleted.' },
 }
 
-function refuseId(res: express.Response, refused: commentWords.Refused) {
+function refuseId(res: express.Response, refused: commentWrites.Refused) {
   const { status, error } = REFUSED[refused]
   res.status(status).json({ error })
 }
@@ -3876,7 +3888,7 @@ async function answerClick(
   req: express.Request,
   res: express.Response,
   canvas: Canvas,
-  gone: { status: number; error: string; gone: 'frame' | 'page' },
+  gone: Gone,
   add: (words: ClickWords) => ElementComment | undefined | Promise<ElementComment | undefined>,
 ) {
   const user = req.user!
@@ -3884,47 +3896,80 @@ async function answerClick(
   const arrival = parseArrival(req.body)
   if ('error' in arrival) return res.status(400).json(arrival)
   const { id, unfinished } = arrival
-  const made = await commentWords.once(id, { canvasId: canvas.id, userId: user.id, drawn: false }, async () => {
+  const made = await commentWrites.once(id, { canvasId: canvas.id, userId: user.id, drawn: false }, async () => {
     if (unfinished) return { comment: await add({ text, id, unfinished }) }
     const read = await commentWords.readNames(canvas, user.id, text, { picked: req.body?.mentions })
-    const comment = await add({ text, id, mentions: read.mentions })
-    /* its place went away while the names and the meter were read */
-    if (comment) actions.holdTask(comment, read.held)
-    else await commentWords.giveTaskBack(read.held)
+    let comment: ElementComment | undefined
+    try {
+      comment = await add({ text, id, mentions: read.mentions })
+      if (comment) actions.holdTask(comment, read.held)
+    } finally {
+      /* its place went away meanwhile, or the database refused it */
+      if (!comment) await commentWords.giveTaskBack(read.held)
+    }
     return { comment, limit: read.limit }
   })
   if ('refused' in made) return refuseId(res, made.refused)
-  if ('again' in made) return res.json(made.again)
-  if (!made.comment) {
-    const { status, ...why } = gone
-    return res.status(status).json(why)
-  }
-  answerComment(res, made.comment, made.limit)
+  if ('again' in made) return answerStored(res, made.again)
+  if (!made.comment) return refuseGone(res, gone)
+  await answerStored(res, made.comment, made.limit)
 }
 
-const FRAME_GONE = {
+/** The same answer, once the database has the comment as it is now. */
+async function answerStored(res: express.Response, comment: ElementComment, limit?: commentWords.TaskLimit) {
+  await persist.commentStored(comment)
+  answerComment(res, comment, limit)
+}
+
+interface Gone {
+  status: number
+  error: string
+  gone: 'frame' | 'page'
+}
+const FRAME_GONE: Gone = {
   status: 404,
   error: 'This frame is gone, so the comment could not be saved.',
   gone: 'frame',
-} as const
-const PAGE_GONE = { status: 409, error: 'This page is gone, so the comment could not be saved.', gone: 'page' } as const
+}
+const PAGE_GONE: Gone = {
+  status: 409,
+  error: 'This page is gone, so the comment could not be saved.',
+  gone: 'page',
+}
 
-app.post('/api/frames/:id/comments', async (req, res) => {
-  /* said in the window that has the words, which keeps them */
-  if (!store.getFrame(req.params.id)) return res.status(404).json({ error: FRAME_GONE.error, gone: 'frame' })
-  const frame = requireFrame(req, res, req.params.id, 'comment')
-  if (!frame) return
-  const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
-  const canvas = store.getCanvas(frame.canvasId)!
-  await answerClick(req, res, canvas, FRAME_GONE, (words) =>
-    actions.addElementComment(
-      frame.id,
-      { selector, elementId, snippet, x, y, elementOrigin, ...words },
-      req.user!.name,
-      req.user!.id,
-    ),
-  )
-})
+function refuseGone(res: express.Response, { status, error, gone }: Gone) {
+  const why: CommentRefusal = gone
+  res.status(status).json({ error, gone, why })
+}
+
+/** The place of a new comment is gone. When the comment was saved before that, and this is
+ *  the same request again, it is the answer: nothing was lost. */
+async function answerGone(req: express.Request, res: express.Response, gone: Gone) {
+  const id = typeof req.body?.id === 'string' ? req.body.id : undefined
+  const made = await commentWrites.madeBefore(id, req.user!.id)
+  if (!made) return refuseGone(res, gone)
+  if (requireCanvas(req, res, made.canvasId, 'comment')) await answerStored(res, made)
+}
+
+app.post(
+  '/api/frames/:id/comments',
+  answered<{ id: string }>(async (req, res) => {
+    /* said in the window that has the words, which keeps them */
+    if (!store.getFrame(req.params.id)) return answerGone(req, res, FRAME_GONE)
+    const frame = requireFrame(req, res, req.params.id, 'comment')
+    if (!frame) return
+    const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
+    const canvas = store.getCanvas(frame.canvasId)!
+    await answerClick(req, res, canvas, FRAME_GONE, (words) =>
+      actions.addElementComment(
+        frame.id,
+        { selector, elementId, snippet, x, y, elementOrigin, ...words },
+        req.user!.name,
+        req.user!.id,
+      ),
+    )
+  }),
+)
 
 /* the stable id of an element inside a frame — stamped as data-doop-id into
    the frame HTML if it has none yet — for a link that outlives edits around
@@ -4005,37 +4050,42 @@ app.post('/api/frames/:id/drift/:driftId/analyze', async (req, res) => {
 
 /* a comment pinned to a point on the canvas (world coordinates on one of its
    pages) rather than to an element — metered exactly like an element comment */
-app.post('/api/canvases/:id/comments', async (req, res) => {
-  const canvas = requireCanvas(req, res, req.params.id, 'comment')
-  if (!canvas) return
-  const { pageId, x, y, text, timeStart, timeEnd } = req.body ?? {}
-  if (typeof pageId !== 'string' || !canvasPages(canvas).some((page) => page.id === pageId)) {
-    return res.status(400).json({ error: 'page not found', gone: 'page' })
-  }
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-  if (
-    (timeStart !== undefined || timeEnd !== undefined) &&
-    (!Number.isFinite(timeStart) || !Number.isFinite(timeEnd))
-  ) {
-    return res.status(400).json({ error: 'timeStart/timeEnd must both be seconds on the page composition' })
-  }
-  if (!String(text ?? '').trim()) return res.status(400).json({ error: 'empty text' })
-  await answerClick(req, res, canvas, PAGE_GONE, (words) =>
-    actions.addCanvasComment(
-      canvas.id,
-      {
-        pageId,
-        x: Number(x),
-        y: Number(y),
-        ...(Number.isFinite(timeStart) ? { timeStart: Number(timeStart) } : {}),
-        ...(Number.isFinite(timeEnd) ? { timeEnd: Number(timeEnd) } : {}),
-        ...words,
-      },
-      req.user!.name,
-      req.user!.id,
-    ),
-  )
-})
+app.post(
+  '/api/canvases/:id/comments',
+  answered<{ id: string }>(async (req, res) => {
+    const canvas = requireCanvas(req, res, req.params.id, 'comment')
+    if (!canvas) return
+    const { pageId, x, y, text, timeStart, timeEnd } = req.body ?? {}
+    if (typeof pageId !== 'string') return res.status(400).json({ error: 'page not found' })
+    if (!canvasPages(canvas).some((page) => page.id === pageId))
+      return answerGone(req, res, { status: 400, error: 'page not found', gone: 'page' })
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+    if (
+      (timeStart !== undefined || timeEnd !== undefined) &&
+      (!Number.isFinite(timeStart) || !Number.isFinite(timeEnd))
+    ) {
+      return res.status(400).json({ error: 'timeStart/timeEnd must both be seconds on the page composition' })
+    }
+    if (timeStart !== undefined && !actions.isSceneTime(canvas.id, pageId, timeStart, timeEnd))
+      return res.status(400).json({ error: 'timeStart/timeEnd must be a range inside the page composition' })
+    if (!String(text ?? '').trim()) return res.status(400).json({ error: 'empty text' })
+    await answerClick(req, res, canvas, PAGE_GONE, (words) =>
+      actions.addCanvasComment(
+        canvas.id,
+        {
+          pageId,
+          x: Number(x),
+          y: Number(y),
+          ...(Number.isFinite(timeStart) ? { timeStart: Number(timeStart) } : {}),
+          ...(Number.isFinite(timeEnd) ? { timeEnd: Number(timeEnd) } : {}),
+          ...words,
+        },
+        req.user!.name,
+        req.user!.id,
+      ),
+    )
+  }),
+)
 
 app.post('/api/comments/:id/replies', async (req, res) => {
   const found = actions.findComment(req.params.id)
@@ -4528,25 +4578,38 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
 /* what a tab opened before December 2026 is told when it uses what is gone */
 const RELOAD = 'Reload the page. What you draw is saved at once.'
 
-app.post('/api/canvases/:id/marks', async (req, res) => {
-  const canvas = requireCanvas(req, res, req.params.id, 'comment')
-  if (!canvas) return
-  const frameOf = (id: string) => {
-    const frame = store.getFrame(id)
-    return frame?.canvasId === canvas.id ? frame : undefined
-  }
-  const parsed = parseMarkInput(req.body, frameOf, (id) => !store.getFrame(id))
-  if ('error' in parsed) return res.status(400).json(parsed)
-  const { id: userId, name } = req.user!
-  const made = await commentWords.once(parsed.id, { canvasId: canvas.id, userId, drawn: true }, async () => ({
-    drawn: await actions.addDrawnComment(canvas.id, parsed, name, userId),
-  }))
-  if ('refused' in made) return refuseId(res, made.refused)
-  const drawn = 'again' in made ? made.again : made.drawn
-  if (!drawn)
-    return res.status(409).json({ error: 'This page is gone, so the drawing could not be saved.', gone: 'page' })
-  res.json(drawn)
-})
+app.post(
+  '/api/canvases/:id/marks',
+  answered<{ id: string }>(async (req, res) => {
+    const canvas = requireCanvas(req, res, req.params.id, 'comment')
+    if (!canvas) return
+    const frameOf = (id: string) => {
+      const frame = store.getFrame(id)
+      return frame?.canvasId === canvas.id ? frame : undefined
+    }
+    const parsed = parseMarkInput(req.body, frameOf, (id) => !store.getFrame(id))
+    if ('error' in parsed) {
+      const { error, gone } = parsed
+      return gone ? answerGone(req, res, { status: 404, error, gone }) : res.status(400).json(parsed)
+    }
+    const { id: userId, name } = req.user!
+    const made = await commentWrites.once(parsed.id, { canvasId: canvas.id, userId, drawn: true }, async () => ({
+      drawn: await actions.addDrawnComment(canvas.id, parsed, name, userId),
+    }))
+    if ('refused' in made) return refuseId(res, made.refused)
+    const drawn = 'again' in made ? made.again : made.drawn
+    if (drawn) return answerStored(res, drawn)
+    /* its frame can only have gone while the drawing was being saved */
+    const { frameId } = parsed.ink
+    const gone = frameId && !store.getFrame(frameId) ? 'frame' : 'page'
+    const error = `This ${gone} is gone, so the drawing could not be saved.`
+    refuseGone(res, { status: gone === 'frame' ? 404 : 409, error, gone })
+  }),
+)
+
+/** A request about one comment, after those that came before it. */
+const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
+  answered<{ id: string }>((req, res) => commentWrites.inOrder(req.params.id, () => route(req, res)))
 
 const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => string }> = {
   author: {
@@ -4565,83 +4628,120 @@ const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => s
   agent: { status: 409, error: (drawn) => `An agent has this ${drawn ? 'drawing' : 'comment'}, so it stays as it is.` },
 }
 
-/** The comment the caller may change or delete: a drawing, or a click that came with
- *  the sign that its words were not finished. Answers the refusal itself. */
-function ownWords(req: express.Request, res: express.Response): ElementComment | undefined {
-  const found = actions.findComment(String(req.params.id))
+function refuseLocked(res: express.Response, comment: ElementComment, lock: DrawingLock) {
+  const { status, error } = LOCKED[lock]
+  const why: { why?: CommentRefusal } = lock === 'author' || lock === 'click' ? {} : { why: lock }
+  res.status(status).json({ error: error(!!comment.ink), lock, ...why })
+}
+
+/** Whether the caller may change or delete this comment: a drawing, or a click that came
+ *  with the sign that its words were not finished. Answers the refusal itself. */
+function mayChange(req: express.Request, res: express.Response, found: ElementComment): boolean {
+  if (!requireCanvas(req, res, found.canvasId, 'comment')) return false
+  const lock = actions.lockOf(found, req.user!.id)
+  if (lock) refuseLocked(res, found, lock)
+  return !lock
+}
+
+/** The comment the caller changes, if they may. Answers the refusal itself. */
+async function ownWords(req: express.Request, res: express.Response): Promise<ElementComment | undefined> {
+  const found = await commentWrites.findWritten(String(req.params.id))
   if (!found) {
     res.status(404).json({ error: 'This comment is gone.' })
     return undefined
   }
-  if (!requireCanvas(req, res, found.canvasId, 'comment')) return undefined
-  const lock = actions.lockOf(found, req.user!.id)
-  if (!lock) return found
-  const { status, error } = LOCKED[lock]
-  res.status(status).json({ error: error(!!found.ink), lock })
-  return undefined
+  return mayChange(req, res, found) ? found : undefined
 }
 
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
    `done: false` says that they may still change, and `done: true` that they are
    finished, with new words or alone. Without `done` they are, as from an older tab.
    They are saved in every case; who they name is told once they are finished. */
-app.patch('/api/comments/:id/mark', async (req, res) => {
-  if (req.body?.intent !== undefined && req.body?.note === undefined) {
-    if (ownWords(req, res)) res.status(409).json({ error: RELOAD })
-    return
-  }
-  const words = parseWords(req.body)
-  if ('error' in words) return res.status(400).json(words)
-  /* the last words of a page that closes may overtake the comment itself */
-  await commentWords.arrived(req.params.id)
-  /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
-  const said = actions.findComment(req.params.id)
-  if (words.text === undefined && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
-    if (requireCanvas(req, res, said.canvasId, 'comment')) res.json(said)
-    return
-  }
-  const found = ownWords(req, res)
-  if (!found) return
-  const { text = found.text, picked } = words
-  /* only ink says something by itself */
-  if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
-  const what = commentWords.lostPlace(found)
-  if (words.text !== undefined && what) {
-    return res.status(409).json({ error: `This ${what} is gone, so the words could not be saved.`, gone: what })
-  }
-  const waiting = actions.isUnfinished(found.id)
-  const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
-  if (text !== found.text || others) actions.writeWords(found, text, picked)
-  if (!words.done) return res.json(found)
-  const limit = await commentWords.finishWords(found.id)
-  answerComment(res, actions.findComment(found.id) ?? found, limit)
-})
+app.patch(
+  '/api/comments/:id/mark',
+  inTurn(async (req, res) => {
+    if (req.body?.intent !== undefined && req.body?.note === undefined) {
+      if (await ownWords(req, res)) res.status(409).json({ error: RELOAD })
+      return
+    }
+    const words = parseWords(req.body)
+    if ('error' in words) return res.status(400).json(words)
+    /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
+    const said = actions.findComment(req.params.id)
+    if (words.text === undefined && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
+      if (requireCanvas(req, res, said.canvasId, 'comment')) await answerStored(res, said)
+      return
+    }
+    const found = await ownWords(req, res)
+    if (!found) return
+    const { text = found.text, picked } = words
+    /* only ink says something by itself */
+    if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
+    const what = actions.lostPlace(found)
+    if (words.text !== undefined && what)
+      return refuseGone(res, {
+        status: 409,
+        error: `This ${what} is gone, so the words could not be saved.`,
+        gone: what,
+      })
+    const waiting = actions.isUnfinished(found.id)
+    const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
+    if (text !== found.text || others) {
+      const lock = await commentWrites.saveWords(found, text, picked, req.user!.id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    const limit = words.done ? await commentWords.finishWords(found.id) : undefined
+    await answerStored(res, actions.findComment(found.id) ?? found, limit)
+  }),
+)
 
-app.delete('/api/comments/:id/mark', async (req, res) => {
-  const found = ownWords(req, res)
-  if (!found) return
-  await commentWords.giveTaskBack(actions.deleteDrawing(found))
-  res.json({ ok: true })
-})
+/* A comment that is not here is deleted already, or never came: that is what was asked.
+   One that is only in the database, since it could not say that it had written it, is
+   deleted there: it would be back after the next start. */
+app.delete(
+  '/api/comments/:id/mark',
+  inTurn(async (req, res) => {
+    const { id } = req.params
+    const found = await commentWrites.findWritten(id)
+    const untold = found ? undefined : await commentWrites.findUntold(id, req.user!.id)
+    if (untold) {
+      if (!requireCanvas(req, res, untold.canvasId, 'comment')) return
+      await commentWrites.removeUntold(untold)
+    } else if (!found) commentWrites.neverCame(id, req.user!.id)
+    else {
+      if (!mayChange(req, res, found)) return
+      const lock = await commentWrites.remove(found, req.user!.id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    res.json({ ok: true })
+  }),
+)
 
 /* Undo of that deletion, for the person who made it, while the server remembers the
    comment (server/actions.ts, `UNDO_MS`). Asked twice, it is the comment as it stands. */
-app.post('/api/comments/:id/restore', async (req, res) => {
-  const id = req.params.id
-  const comment = actions.removedComment(id)?.comment ?? actions.findComment(id)
-  if (!comment) return res.status(410).json({ error: 'This comment cannot come back any more.' })
-  if (!requireCanvas(req, res, comment.canvasId, 'comment')) return
-  if (comment.fromUserId !== req.user!.id)
-    return res.status(403).json({ error: LOCKED.author.error(!!comment.ink), lock: 'author' })
-  const what = commentWords.lostPlace(comment)
-  if (what) {
-    return res.status(409).json({ error: `This ${what} is gone, so the comment cannot come back.`, gone: what })
-  }
-  const back = await commentWords.undoDeletion(id)
-  const here = back?.comment ?? actions.findComment(id)
-  if (!here) return res.status(410).json({ error: 'This comment cannot come back any more.' })
-  answerComment(res, here, back?.limit)
-})
+app.post(
+  '/api/comments/:id/restore',
+  inTurn(async (req, res) => {
+    const id = req.params.id
+    commentWrites.mayCome(id, req.user!.id)
+    const comment = actions.removedComment(id)?.comment ?? actions.findComment(id)
+    if (!comment) return res.status(410).json({ error: 'This comment cannot come back any more.' })
+    if (!requireCanvas(req, res, comment.canvasId, 'comment')) return
+    if (comment.fromUserId !== req.user!.id)
+      return res.status(403).json({ error: LOCKED.author.error(!!comment.ink), lock: 'author' })
+    const what = actions.lostPlace(comment)
+    if (what)
+      return refuseGone(res, {
+        status: 409,
+        error: `This ${what} is gone, so the comment cannot come back.`,
+        gone: what,
+      })
+    const back = await commentWrites.undoDeletion(id)
+    const here = back?.comment ?? actions.findComment(id)
+    if (!here) return res.status(410).json({ error: 'This comment cannot come back any more.' })
+    await answerStored(res, here, back?.limit)
+  }),
+)
 
 /* Send went with the review. A tab opened before still has the button. */
 app.post('/api/canvases/:id/reviews/:reviewId/send', (req, res) => {

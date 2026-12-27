@@ -116,41 +116,46 @@ beforeEach(async () => {
 })
 afterEach(() => quiet())
 
-const say = (text: string) => actions.addCanvasComment(CANVAS, { pageId: PAGE, x: 1, y: 2, text }, 'Ann', 'ann')!
-const sayLater = () => Array.from({ length: LATER }, (_, i) => say(`Later ${i}`).id)
+const say = async (text: string) =>
+  (await actions.addCanvasComment(CANVAS, { pageId: PAGE, x: 1, y: 2, text }, 'Ann', 'ann'))!
+async function sayLater() {
+  const ids: string[] = []
+  for (let i = 0; i < LATER; i++) ids.push((await say(`Later ${i}`)).id)
+  return ids
+}
 
 describe('while the server runs', () => {
-  it('keeps an open comment and its two answers, a hundred and twenty comments later', () => {
-    const root = say('Too small')
+  it('keeps an open comment and its two answers, a hundred and twenty comments later', async () => {
+    const root = await say('Too small')
     const answers = ['Agreed', 'Me too'].map((text) => actions.replyToComment(root.id, text, 'Ben', 'ben')!.id)
-    const after = sayLater()
+    const after = await sayLater()
     expect(kept()).toEqual([...after.reverse(), ...answers.reverse(), root.id])
     /* and it still takes an answer, and an end */
     expect(actions.replyToComment(root.id, 'Done', 'Ann', 'ann')?.parentId).toBe(root.id)
     expect(actions.resolveComment(root.id, 'Ann')?.resolvedAt).toBeTruthy()
   })
 
-  it('lets a solved one go whole, and never cuts one whose answer is among the newest', () => {
-    const solved = say('Too small')
+  it('lets a solved one go whole, and never cuts one whose answer is among the newest', async () => {
+    const solved = await say('Too small')
     actions.replyToComment(solved.id, 'Agreed', 'Ben', 'ben')
     actions.replyToComment(solved.id, 'Me too', 'Ben', 'ben')
-    const straddles = say('Too big')
-    for (let i = 0; i < 60; i++) say(`Between ${i}`)
+    const straddles = await say('Too big')
+    for (let i = 0; i < 60; i++) await say(`Between ${i}`)
     const answer = actions.replyToComment(straddles.id, 'No', 'Ben', 'ben')!
     actions.resolveComment(solved.id, 'Ann')
     actions.resolveComment(straddles.id, 'Ann')
-    for (let i = 0; i < 60; i++) say(`Then ${i}`)
+    for (let i = 0; i < 60; i++) await say(`Then ${i}`)
     expect(actions.commentThread(solved)).toEqual([])
     expect(kept()).not.toContain(solved.id)
     expect(actions.commentThread(straddles).map(({ id }) => id)).toEqual([straddles.id, answer.id])
     /* forty more push the answer past the newest hundred: both go */
-    for (let i = 0; i < 40; i++) say(`Last ${i}`)
+    for (let i = 0; i < 40; i++) await say(`Last ${i}`)
     expect(actions.commentThread(straddles)).toEqual([])
   })
 
-  it('leaves a request waiting its turn, and gives it to the agent', () => {
-    const asked = say(`@${DEFAULT_ROLE_ID} make it bigger`)
-    sayLater()
+  it('leaves a request waiting its turn, and gives it to the agent', async () => {
+    const asked = await say(`@${DEFAULT_ROLE_ID} make it bigger`)
+    await sayLater()
     expect(actions.nextWork(CANVAS, AGENT)).toMatchObject({ payer: 'ann' })
     expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'ann').map(({ id }) => id)).toEqual([asked.id])
   })

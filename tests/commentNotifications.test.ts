@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CommentLife } from '../server/commentLife.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* The notifier sits on the canvas event bus behind the real action layer, so
@@ -9,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   mailable: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, name: id, email: `${id}@example.com` }))),
   workspaceMembers: vi.fn((_id: string): string[] => []),
   saveComment: vi.fn((_comment: ElementComment) => {}),
+  saveCommentNow: vi.fn(async (_comment: ElementComment, _life?: CommentLife) => {}),
+  deleteCommentNow: vi.fn(async (_comment: ElementComment) => {}),
+  forgetComment: vi.fn((_id: string) => {}),
   wake: vi.fn(),
   /* the free tasks: how many are left, and what was spent and given back */
   tasks: { left: 5, spent: 0 },
@@ -31,6 +35,10 @@ vi.mock('../server/db/persist.ts', async (importOriginal) => {
     saveTask: () => {},
     saveFeedback: () => {},
     saveComment: mocks.saveComment,
+    saveCommentNow: mocks.saveCommentNow,
+    isDeletedComment: real.persist.isDeletedComment,
+    deleteCommentNow: mocks.deleteCommentNow,
+    forgetComment: mocks.forgetComment,
     deleteComment: () => {},
     readComment: (id: string) => real.persist!.readComment(id),
     moveDrawnVersion: async () => {},
@@ -78,7 +86,8 @@ vi.mock('../server/workspaces.ts', () => ({
 const actions = await import('../server/actions.ts')
 const events = await import('../server/events.ts')
 const notify = await import('../server/commentNotifications.ts')
-const { finishWords, once, readNames, finishBeforeAnswer } = await import('../server/commentWords.ts')
+const { finishWords, readNames, finishBeforeAnswer } = await import('../server/commentWords.ts')
+const { once, remove, saveWords } = await import('../server/commentWrites.ts')
 const { store } = await import('../server/store.ts')
 
 const CANVAS: Canvas = {
@@ -253,12 +262,12 @@ describe('the email itself', () => {
   const person = { id: 'bob', name: 'Bob', email: 'bob@example.com' }
 
   it('says "the canvas" for a comment pinned to the canvas and links to its page', async () => {
-    const root = actions.addCanvasComment(
+    const root = (await actions.addCanvasComment(
       CANVAS.id,
       { pageId: 'p1', x: 10, y: 20, text: 'Gap here' },
       'alice',
       'alice',
-    )!
+    ))!
     await deliver()
     const toBob = mocks.sendMail.mock.calls.map(([m]) => m).find((m) => m.to === 'bob@example.com')!
     expect(toBob.subject).toBe('alice commented on “Landing”')
@@ -482,6 +491,7 @@ describe('a drawing', () => {
       .insert(schema.canvases)
       .values({ id: CANVAS.id, name: CANVAS.name, pages: PAGES, createdAt: 1, updatedAt: 1 })
     mocks.saveComment.mockImplementation(real.persist!.saveComment)
+    mocks.saveCommentNow.mockImplementation(real.persist!.saveCommentNow)
     const drawn = await draw(null)
     say(drawn, '@ux tighten')
     await vi.waitFor(() => expect(mocks.wake).toHaveBeenCalledTimes(1))
@@ -518,8 +528,10 @@ describe('words that are not finished', () => {
   afterEach(() => quiet())
 
   const written = () => activity().length - lines
-  const click = (text: string, who = 'alice') =>
-    actions.addCanvasComment(CANVAS.id, { pageId: 'p1', x: 1, y: 2, text, unfinished: { picked: [] } }, who, who)!
+  async function click(text: string, who = 'alice') {
+    const input = { pageId: 'p1', x: 1, y: 2, text, unfinished: { picked: [] } }
+    return (await actions.addCanvasComment(CANVAS.id, input, who, who))!
+  }
   async function stroke() {
     const bbox = { x: 1, y: 1, width: 5, height: 5 }
     const ink = { strokes: [{ kind: 'pen' as const, points: [{ x: 1, y: 1 }] }], bbox }
@@ -540,7 +552,7 @@ describe('words that are not finished', () => {
       },
       () => {},
     )
-    const root = click('@bob')
+    const root = await click('@bob')
     await vi.advanceTimersByTimeAsync(REST - 1)
     actions.writeWords(root, 'Too small')
     await vi.advanceTimersByTimeAsync(REST - 1)
@@ -558,7 +570,7 @@ describe('words that are not finished', () => {
   })
 
   it('does not say that it moved before anybody was told of it', async () => {
-    const { id } = click('Too small')
+    const { id } = await click('Too small')
     const move = (x: number) => actions.moveComment(id, { pageId: 'p1', x, y: 50 }, 'alice')
     await move(40)
     expect([heard, written()]).toEqual([[], 0])
@@ -570,7 +582,7 @@ describe('words that are not finished', () => {
 
   it('tells each person once, and only somebody new when the words change twice more', async () => {
     const named = (who: string) => to(who).filter((m) => m.subject.includes('mentioned you'))
-    const root = click('@bob')
+    const root = await click('@bob')
     actions.writeWords(root, '@bob look at the title')
     await finishWords(root.id)
     expect(named('bob')).toHaveLength(1)
@@ -608,18 +620,18 @@ describe('words that are not finished', () => {
   })
 
   it('counts, for an agent, from the moment its role was asked', async () => {
-    const root = click('@ux tighter')
-    const later = click('Fine', 'bob')
+    const root = await click('@ux tighter')
+    const later = await click('Fine', 'bob')
     expect(actions.agentMoment(root)).toBe(root.at)
     await vi.advanceTimersByTimeAsync(1000)
     await finishWords(root.id)
     expect(actions.agentMoment(root)).toBeGreaterThan(later.at)
-    expect(click('Next').at).toBeGreaterThan(actions.agentMoment(root))
+    expect((await click('Next')).at).toBeGreaterThan(actions.agentMoment(root))
     expect(actions.getComments(CANVAS.id).map((c) => c.text)).toEqual(['Next', 'Fine', '@ux tighter'])
   })
 
   it('does not tell the names of older words when the look-up answers late', async () => {
-    const root = click('@bob and @ux')
+    const root = await click('@bob and @ux')
     let answer = () => {}
     mocks.lookup.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
     const first = finishWords(root.id)
@@ -634,7 +646,7 @@ describe('words that are not finished', () => {
   })
 
   it('leaves before an answer that comes before the two minutes, with its role asked', async () => {
-    const root = click('@bob ask @ux')
+    const root = await click('@bob ask @ux')
     await finishBeforeAnswer(root)
     actions.replyToComment(root.id, 'Agreed', 'carol', 'carol')
     await vi.advanceTimersByTimeAsync(REST)
@@ -649,9 +661,9 @@ describe('words that are not finished', () => {
   })
 
   it('leaves before an answer whoever posts it, and before Solve, which asks no role', async () => {
-    const answered = click('@bob first')
+    const answered = await click('@bob first')
     actions.replyToComment(answered.id, 'Done', 'Diazo', undefined, 'agent')
-    const solved = click('@bob second @ux')
+    const solved = await click('@bob second @ux')
     actions.resolveComment(solved.id, 'carol')
     await vi.advanceTimersByTimeAsync(REST)
     expect(heard.filter((type) => type !== 'comment.mentioned')).toEqual([
@@ -666,7 +678,7 @@ describe('words that are not finished', () => {
   })
 
   it('ends its wait when an agent takes it, and leaves the request as it is', async () => {
-    const root = click('@ux tighter')
+    const root = await click('@ux tighter')
     await finishWords(root.id)
     actions.writeWords(root, 'tighter @bob')
     expect(actions.isUnfinished(root.id)).toBe(true)
@@ -679,13 +691,13 @@ describe('words that are not finished', () => {
   })
 
   it('tells nobody when it is deleted, or when its page or its canvas is gone', async () => {
-    actions.deleteDrawing(click('@bob look @ux'))
+    actions.deleteDrawing(await click('@bob look @ux'))
     /* deleted while its names are read: the task goes back */
-    const root = click('@bob look @ux')
+    const root = await click('@bob look @ux')
     const telling = finishWords(root.id)
     actions.deleteDrawing(root)
     await telling
-    click('@bob look @ux')
+    await click('@bob look @ux')
     vi.spyOn(store, 'getCanvas').mockReturnValue({ ...CANVAS, pages: [{ id: 'p2', name: 'Page 2' }] })
     await vi.advanceTimersByTimeAsync(REST)
     vi.spyOn(store, 'getCanvas').mockReturnValue(undefined)
@@ -694,7 +706,7 @@ describe('words that are not finished', () => {
   })
 
   it('asks nobody when its author cannot edit any more, and still tells the people', async () => {
-    const root = click('@bob ask @ux', 'dave')
+    const root = await click('@bob ask @ux', 'dave')
     vi.spyOn(store, 'getCanvas').mockReturnValue({ ...CANVAS, pages: PAGES, linkAccess: 'comment' })
     await vi.advanceTimersByTimeAsync(REST)
     expect(to('bob')).toHaveLength(1)
@@ -704,7 +716,7 @@ describe('words that are not finished', () => {
 
   it('is saved with nobody asked when no task is left, and asks once there is one', async () => {
     mocks.tasks.left = 0
-    const root = click('@ux tighter')
+    const root = await click('@ux tighter')
     expect(await finishWords(root.id)).toEqual({ used: 0, limit: 0 })
     expect(root.forAgent).toBeUndefined()
     expect(heard).toEqual(['comment.created'])
@@ -718,10 +730,15 @@ describe('words that are not finished', () => {
     const canvas = store.getCanvas(CANVAS.id)!
     const { mentions } = await readNames(canvas, 'alice', '@bob ask @ux')
     const at = { pageId: 'p1', x: 1, y: 2 }
-    const whole = actions.addCanvasComment(CANVAS.id, { ...at, text: '@bob ask @ux', mentions }, 'alice', 'alice')!
+    const whole = (await actions.addCanvasComment(
+      CANVAS.id,
+      { ...at, text: '@bob ask @ux', mentions },
+      'alice',
+      'alice',
+    ))!
     expect(heard).toEqual(['comment.created'])
     expect(whole.forAgent).toBe(true)
-    actions.addCanvasComment(CANVAS.id, { ...at, text: 'Checked' }, 'Diazo')
+    await actions.addCanvasComment(CANVAS.id, { ...at, text: 'Checked' }, 'Diazo')
     actions.replyToComment(whole.id, 'Yes', 'carol', 'carol')
     expect(heard).toEqual(['comment.created', 'comment.created', 'comment.replied'])
     await settled()
@@ -729,6 +746,49 @@ describe('words that are not finished', () => {
     expect([written(), mocks.tasks.spent]).toEqual([3, 1])
     await vi.advanceTimersByTimeAsync(REST)
     expect(heard).toHaveLength(3)
+  })
+})
+
+describe('while the database writes', () => {
+  const input = { pageId: 'p1', x: 1, y: 2, unfinished: { picked: [] } }
+  const leave = async (text: string) =>
+    (await actions.addCanvasComment(CANVAS.id, { ...input, text }, 'alice', 'alice'))!
+
+  it('somebody else’s comment is told first, so this one takes a later moment', async () => {
+    let other: ElementComment | undefined
+    mocks.saveCommentNow.mockImplementationOnce(async () => {
+      expect(actions.getComments(CANVAS.id).some((c) => c.text === 'Slow')).toBe(false)
+      other = await leave('Quick')
+    })
+    const slow = await leave('Slow')
+    expect(slow.at).toBeGreaterThan(other!.at)
+    expect(mocks.saveComment).toHaveBeenLastCalledWith(slow)
+    expect(actions.getComments(CANVAS.id).map((c) => c.text)).toEqual(['Slow', 'Quick'])
+  })
+
+  it('its page is deleted: nobody hears of it, and its row goes', async () => {
+    mocks.saveCommentNow.mockImplementationOnce(async () => {
+      vi.spyOn(store, 'getCanvas').mockReturnValue({ ...CANVAS, pages: [{ id: 'p2', name: 'Page 2' }] })
+    })
+    const id = 'page-left-1'
+    const made = await actions.addCanvasComment(CANVAS.id, { ...input, text: 'Late', id }, 'alice', 'alice')
+    expect(made).toBeUndefined()
+    expect(actions.findComment(id)).toBeUndefined()
+    expect(mocks.forgetComment).toHaveBeenCalledWith(id)
+  })
+
+  it('somebody answers: the words stay, the comment too, and the row is as it was', async () => {
+    const answer = async (to: ElementComment) => void actions.replyToComment(to.id, 'Agreed', 'bob', 'bob')
+    const root = await leave('First')
+    mocks.saveCommentNow.mockImplementationOnce(() => answer(root))
+    expect(await saveWords(root, 'Second', undefined, 'alice')).toBe('answered')
+    expect(actions.findComment(root.id)?.text).toBe('First')
+    expect(mocks.saveCommentNow).toHaveBeenLastCalledWith(root)
+    const other = await leave('Third')
+    mocks.deleteCommentNow.mockImplementationOnce(() => answer(other))
+    expect(await remove(other, 'alice')).toBe('answered')
+    expect(actions.findComment(other.id)).toBe(other)
+    expect(mocks.saveCommentNow).toHaveBeenLastCalledWith(other)
   })
 })
 
@@ -759,8 +819,13 @@ describe('in the database', () => {
     const heard: string[] = []
     const quiet = events.onCanvasEvent((_id, event) => void ('comment' in event && heard.push(event.type)))
     const input = { pageId: 'p1', x: 1, y: 2, unfinished: { picked: [] } }
-    const { id: waiting } = actions.addCanvasComment(CANVAS.id, { ...input, text: '@ux and @bob' }, 'alice', 'alice')!
-    const { id: told } = actions.addCanvasComment(CANVAS.id, { ...input, text: '@bob' }, 'alice', 'alice')!
+    const { id: waiting } = (await actions.addCanvasComment(
+      CANVAS.id,
+      { ...input, text: '@ux and @bob' },
+      'alice',
+      'alice',
+    ))!
+    const { id: told } = (await actions.addCanvasComment(CANVAS.id, { ...input, text: '@bob' }, 'alice', 'alice'))!
     await finishWords(told)
     actions.writeWords(actions.findComment(told)!, 'nobody')
     await finishWords(told)
@@ -786,7 +851,8 @@ describe('in the database', () => {
   it('writes over nobody’s comment, in memory or not, with two requests at once', async () => {
     const { db, schema } = await ready()
     const theirs = { id: 'theirs-01', canvasId: 'other', snippet: '', fromName: 'Bob', fromUserId: 'bob', at: 1 }
-    await db.insert(schema.comments).values({ ...theirs, text: 'Mine' })
+    /* solved: an open one is always in memory */
+    await db.insert(schema.comments).values({ ...theirs, text: 'Mine', resolvedAt: 2 })
     expect(actions.findComment(theirs.id)).toBeUndefined()
     const make = vi.fn(async () => ({ made: true }))
     const as = (userId: string, canvasId: string = CANVAS.id) =>
@@ -796,6 +862,9 @@ describe('in the database', () => {
     )
     expect(make).not.toHaveBeenCalled()
     expect(await as('bob', 'other')).toMatchObject({ again: { text: 'Mine' } })
+    /* the row landed and the answer of the database did not: nobody was told, so it is made again */
+    await db.update(schema.comments).set({ resolvedAt: null })
+    expect(await as('bob', 'other')).toEqual({ made: true })
 
     /* and the write itself is a second lock */
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -820,7 +889,7 @@ describe('a deletion undone in the database', () => {
     await migrate(db as unknown as Parameters<typeof migrate>[0], { migrationsFolder: 'server/db/migrations' })
     const written = { id: 'undone-01', canvasId: CANVAS.id, snippet: '', from: 'alice', fromUserId: 'alice', at: 3 }
     real.persist!.saveComment({ ...written, text: 'Back' })
-    real.persist!.deleteComment(written.id)
+    real.persist!.deleteComment({ ...written, text: 'Back' })
     real.persist!.saveComment({ ...written, text: 'Back' })
     await real.persist!.flush(() => undefined)
     await vi.waitFor(async () => expect((await real.persist!.readComment(written.id))?.text).toBe('Back'))

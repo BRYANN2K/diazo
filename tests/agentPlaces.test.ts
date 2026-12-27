@@ -20,6 +20,9 @@ vi.mock('../server/db/persist.ts', () => {
     saveFrameNow: later,
     saveCanvas: nothing,
     saveComment: nothing,
+    saveCommentNow: async () => whileWriting(),
+    forgetComment: nothing,
+    deleteComment: nothing,
     saveActivity: nothing,
     saveTask: nothing,
     saveFrameVersion: later,
@@ -28,6 +31,9 @@ vi.mock('../server/db/persist.ts', () => {
 })
 vi.mock('../server/resident.ts', () => ({ onFeedback: () => {}, onCardStopped: () => {} }))
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
+
+/* what happens while the database writes a comment */
+let whileWriting = () => {}
 
 type Box = { x: number; y: number; width: number; height: number }
 /* where the thing is in the page that was rendered; null once it is not there */
@@ -71,6 +77,7 @@ beforeEach(() => {
     () => {},
   )
   thing = THING
+  whileWriting = () => {}
   const made = store.createCanvas('Notes', 'ann')
   canvasId = made.id
   first = made.pages![0]!.id
@@ -86,8 +93,8 @@ const CORNERS: InkPoint[] = [
   { x: 300, y: 130 },
   { x: 290, y: 210 },
 ]
-async function draw(world: InkPoint[]): Promise<ElementComment> {
-  const { x, y, width, height, rotation, updatedAt } = frame()
+async function draw(world: InkPoint[], seen = frame()): Promise<ElementComment> {
+  const { x, y, width, height, rotation, updatedAt } = seen
   const input = parseMarkInput(
     {
       pageId: first,
@@ -100,7 +107,11 @@ async function draw(world: InkPoint[]): Promise<ElementComment> {
   if ('error' in input) throw new Error(input.error)
   return (await actions.addDrawnComment(canvasId, input, 'Ann', 'ann'))!
 }
-const drawOnFrame = () => draw(CORNERS.map((p) => ({ x: p.x + frame().x, y: p.y + frame().y })))
+const drawOnFrame = (seen = frame()) =>
+  draw(
+    CORNERS.map((p) => ({ x: p.x + seen.x, y: p.y + seen.y })),
+    seen,
+  )
 const click = async (over: object = {}) => {
   const at = { ...POINT, elementId: 'price1', elementOrigin: { x: THING.x, y: THING.y }, text: 'Softer', ...over }
   return (await actions.addElementComment(frameId, at, 'Ann', 'ann'))!
@@ -240,6 +251,45 @@ describe('a drawing, for an agent', () => {
     expect(other.mark.frameChanged).toBe(true)
     expect(other.words).toContain('The frame changed since it was drawn.')
   })
+
+  const saysChanged = async () => {
+    const { mark, words } = await review()
+    const [read] = JSON.parse((await callTool('get_comments', {}))[0]!.text!) as Array<{ ink: object }>
+    return [mark.frameChanged === true, words.includes('The frame changed'), 'frameChanged' in read!.ink]
+  }
+  const NO = [false, false, false]
+  const YES = [true, true, true]
+
+  it('that comes late does not say that its frame changed when it was only moved since', async () => {
+    const seen = { ...frame() }
+    for (const patch of [{ x: 5 }, { rotation: 10 }, { pageId: second }, { name: 'Home' }]) change(patch)
+    await drawOnFrame(seen)
+    expect(await saysChanged()).toEqual(NO)
+    /* and goes on with it */
+    change({ y: 7 })
+    expect(await saysChanged()).toEqual(NO)
+    change({ width: 500 })
+    expect(await saysChanged()).toEqual(YES)
+  })
+
+  it('that comes late says it for a new design, whatever was moved before and after', async () => {
+    const seen = { ...frame() }
+    change({ x: 5 })
+    change({ html: '<p>Another</p>' })
+    change({ x: 9 })
+    await drawOnFrame(seen)
+    expect(await saysChanged()).toEqual(YES)
+  })
+
+  it('says nothing of a frame that was moved while it was written, or while it was deleted', async () => {
+    whileWriting = () => change({ x: 640 })
+    const drawn = await drawOnFrame()
+    expect(await saysChanged()).toEqual(NO)
+    actions.deleteDrawing(drawn)
+    change({ x: 30 })
+    actions.restoreComment(drawn.id)
+    expect(await saysChanged()).toEqual(NO)
+  })
 })
 
 describe('a click, for an agent', () => {
@@ -273,6 +323,24 @@ describe('a click, for an agent', () => {
     expect(mark.bbox).toBeNull()
     expect(isRed(RING)).toBe(false)
     expect(captions).toHaveLength(1)
+  })
+
+  it('that came after its thing had left keeps its point, and the words of the thing', async () => {
+    const lost = { elementId: 'gone01', snippet: '<p data-doop-id="gone01">9 € a month</p>' }
+    const clicked = await click(lost)
+    expect(clicked).not.toHaveProperty('elementId')
+    change({ x: 700, rotation: 45, name: 'Prices' })
+    const { mark, isRed, words, captions } = await review()
+    near(mark.bbox!, POINT)
+    near(mark.bbox!, frameDesignPoint(commentPlace(canvas(), clicked)!.point, frame()))
+    expect(isRed(RING)).toBe(true)
+    expect(mark).toMatchObject({ targets: [{ kind: 'element', relation: 'clicked', tag: 'p', text: '9 € a month' }] })
+    expect(words).toContain('1 “9 € a month”, Prices')
+    expect(words).toContain('It is not in the frame any more, so there is no code.')
+    expect(words).not.toContain('The whole frame')
+    /* the frame, and a close-up round the point */
+    expect(captions).toHaveLength(2)
+    expect(captions[1]).toContain('“9 € a month”')
   })
 
   it('on the whole frame keeps its point in it', async () => {
