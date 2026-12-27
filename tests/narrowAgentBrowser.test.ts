@@ -334,11 +334,10 @@ const EDITING: Record<string, State> = {
     },
     close: (page) => set(page, { limitWall: false }),
   },
-  /* "Getting started", in the tab beside it */
+  /* "Getting started", over the start of Agent */
   'the first steps, none done': {
     async open(page) {
-      await page.evaluate(() => window.canvasPageHarness.get().select(null))
-      await set(page, { rightTab: 'settings', tasks: [], presences: {}, runs: [] })
+      await set(page, { askView: 'ask', chat: [], tasks: [], presences: {}, runs: [] })
       await shown(page, '[data-getting-started]')
     },
   },
@@ -372,7 +371,6 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
         'doop-locale': locale,
         'doop:panel-layout': 'floating',
         'doop:rulers': '1',
-        'doop:right-tab': 'agent',
         'doop:onboarding': '{}',
       }
       for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)

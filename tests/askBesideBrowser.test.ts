@@ -9,6 +9,7 @@ import { entered, nextFrames, pagePerTest } from './browser'
 import { aRun, asked } from './askRows'
 import { CARDS as RUN_CARDS, CHIP, LINE as TOOL_LINE, draftReview, runs, still } from './barStackRig'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { fromMore, openSettings } from './doors'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { HEAD } from './rightHeadRig'
 import { RunBoard } from './runRig'
@@ -174,6 +175,7 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     const mark = { id: 'm', canvasId: 'c', pageId: 'c:page1', reviewId: 'r', intent: 'fix', text: 'Warmer' }
     const review = { id: 'r', canvasId: 'c', pageId: 'c:page1', status: 'draft', authorName: 'Tester' }
     await set({
+      rightTab: 'settings', // a card is there while Agent is not in view
       comments: [{ ...mark, from: 'Tester', at: 1, x: 5, y: 5, ink, targets: [], refs: [] }],
       reviews: [{ ...review, authorUserId: 'u', createdAt: 0 }],
       chat: [asked('q1', 'Design it', Date.now())],
@@ -568,8 +570,9 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
       await press(page, 'v')
       expect(await hint()).not.toBeNull()
       await pick('a')
-      await page.waitForSelector(`${COLUMN} input`)
-      await page.focus(`${COLUMN} input`)
+      await openSettings(page)
+      await page.waitForSelector(`${COLUMN} input[aria-label="Width"]`)
+      await page.focus(`${COLUMN} input[aria-label="Width"]`)
       await page.waitForSelector(HINT, { hidden: true })
       await page.evaluate(() => (document.activeElement as HTMLElement).blur())
       await page.waitForSelector(HINT)
@@ -651,6 +654,13 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await page.waitForSelector('[data-element-size]')
     await letGo()
   }
+  /** Where the first frame stands on the screen. The transform of the page would not do: it
+   *  changes for the same view once the zoom has settled and the page is laid out again. */
+  const camera = () =>
+    page.$eval('[data-frame-surface]', (el) => {
+      const { left, top, width } = el.getBoundingClientRect()
+      return [left, top, width].map(Math.round)
+    })
   const letGo = () => page.evaluate(() => (document.activeElement as HTMLElement).blur())
   /** The frame and what is in it, open in Layers. */
   const openFrame = async () => {
@@ -744,7 +754,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     }
   })
 
-  it('sends about what it names, in a conversation of its own, and never moves the camera', async () => {
+  it('sends about what it names, never moves the camera, and leaves Agent on what one writes there', async () => {
     /* Agent first: it leaves a watch for the next frame, and words in its field */
     const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
     await press(page, '/', mod)
@@ -762,7 +772,6 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await openFrame()
     await pickTitle('Bravo')
     await ask(page)
-    const camera = () => page.$eval('.stage .world', (el) => (el as HTMLElement).style.transform)
     const still = await camera()
     await page.keyboard.type('bigger')
     await press(page, 'Enter')
@@ -771,7 +780,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await addFrame('New', 5000)
     await page.waitForSelector(row('New'))
     await nextFrames(page)
-    expect(await camera()).toBe(still)
+    expect(await camera()).toEqual(still)
 
     const [first, second] = await asks()
     expect(second).toMatchObject({ text: 'bigger', context: { element: { frameId, label: 'Bravo' } } })
@@ -779,7 +788,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     expect(second!.context!.element!.selector).toBe(`[data-doop-id="${id}"]`)
     expect(second!.threadId).toBeUndefined()
     expect(first!.id).not.toBe(second!.id)
-    /* Agent shows what it had, and lists the new one */
+    /* Agent keeps what it had: something is written for it, and not sent */
     expect(await thread()).toBe(before)
     expect(await page.$eval(agent, (el) => (el as HTMLTextAreaElement).value)).toBe('half a thought')
 
@@ -817,6 +826,97 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await pickTitle('Charlie')
     await ask(page)
     expect([await tag(), await words(page)]).toEqual(['Charlie', 'bigger'])
+  })
+
+  it('is the conversation of Agent as soon as it is sent, in view or behind what is in view', async () => {
+    const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+    const shown = () =>
+      page.evaluate((at) => {
+        const column = document.querySelector(at)
+        if (!column) return 'folded'
+        const views = [...column.querySelectorAll('[data-ask-view], [data-run-detail], [data-ask-thread]')]
+        const view = views.find((el) => el.checkVisibility())
+        const name = ['data-run-detail', 'data-ask-thread', 'data-ask-view'].find((one) => view?.hasAttribute(one))
+        return `${column.getAttribute('data-right-column')} ${name === 'data-ask-view' ? view!.getAttribute(name) : name}`
+      }, COLUMN)
+    const thread = () => page.$eval(`${COLUMN} [data-ask-thread]`, (el) => el.textContent)
+    await openFrame()
+    await pickTitle('Bravo')
+    /** Asks for `words` beside the thing: what is in view, the camera and the keyboard stay. */
+    async function sends(words: string, before = '') {
+      before ||= await shown()
+      const still = await camera()
+      await letGo()
+      await ask(page)
+      await page.keyboard.type(words)
+      await press(page, 'Enter')
+      await closed(page)
+      expect(await onCanvas(page), words).toBe(true)
+      if (before) await expect.poll(shown, { message: words }).toBe(before)
+      expect(await camera(), words).toEqual(still)
+    }
+
+    await sends('warmer, on Agent', 'agent data-ask-thread')
+    await expect.poll(thread).toMatch(/warmer, on Agent.*done.*Done\./)
+    /* what the agent makes then leaves the camera alone too */
+    const still = await camera()
+    await addFrame('Made', 5000)
+    await page.waitForSelector(row('Made'))
+    await nextFrames(page)
+    expect(await camera()).toEqual(still)
+
+    const WAYS: [string, () => Promise<unknown>][] = [
+      ['Settings', () => openSettings(page)],
+      ['Runs', () => page.locator(`${COLUMN} [data-ask-runs]`).click()],
+      ['one run', () => page.locator(`${COLUMN} [data-run-row]`).click()],
+      ['the comments', () => page.locator('[data-head-comments]').click()],
+      ['Memory', () => fromMore(page, 'Memory')],
+      ['Usage', () => fromMore(page, 'Usage')],
+      ['the folded column', () => page.locator('[data-right-toggle]').click()],
+    ]
+    for (const [name, go] of WAYS) {
+      if (name === 'Runs') await press(page, '/', mod)
+      await go()
+      await nextFrames(page)
+      const words = `calmer, on ${name}`
+      await sends(words)
+      if (name === 'Runs') continue // the next one opens a run of that list
+      /* and Agent, once it is back, is on it */
+      await press(page, '/', mod)
+      await page.waitForSelector(`${COLUMN} [data-ask-thread]`, { visible: true })
+      expect(await thread(), name).toContain(words)
+      await page.keyboard.press('Escape')
+    }
+    expect(await asks()).toHaveLength(8)
+  })
+
+  it('is the last one sent, though one from the field of Agent took longer to leave', async () => {
+    await openFrame()
+    /* the first request leaves the browser when the test says so */
+    let first: HTTPRequest | undefined
+    await page.setRequestInterception(true)
+    page.on('request', (request) => {
+      if (!first && request.method() === 'POST' && request.url().endsWith('/chat')) first = request
+      else void request.continue()
+    })
+    const field = `${COLUMN} [data-ask-field] textarea`
+    const thread = () => page.$eval(`${COLUMN} [data-ask-thread]`, (el) => el.textContent)
+    await page.type(field, 'from the field')
+    await press(page, 'Enter')
+    await expect.poll(() => !!first).toBe(true)
+
+    await pickTitle('Bravo')
+    await ask(page)
+    await page.keyboard.type('from the line')
+    await press(page, 'Enter')
+    await closed(page)
+    await page.waitForSelector(`${COLUMN} [data-ask-thread] ::-p-text(from the line)`)
+    await first!.continue()
+    await page.waitForFunction((at) => !document.querySelector<HTMLTextAreaElement>(at)!.value, {}, field)
+    await nextFrames(page)
+    expect(await thread()).toContain('from the line')
+    expect(await thread()).not.toContain('from the field')
+    expect((await asks()).map(({ text }) => text)).toEqual(['from the line', 'from the field'])
   })
 
   it('opens Agent, never opened here, on what the line asked', async () => {
@@ -1006,7 +1106,6 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
       await (await chooser).accept([file('poster.png')])
       await expect.poll(chips).toEqual(['poster.png'])
       const line = await boxOf(page, LINE)
-      const camera = () => page.$eval('.stage .world', (el) => (el as HTMLElement).style.transform)
       const seen = await camera()
       const server = await cutOff()
       await press(page, 'Enter')
@@ -1042,8 +1141,12 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await openFrame()
     await pickTitle('Bravo')
     await ask(page)
-    await page.keyboard.type('bigger, and closer')
+    await page.keyboard.type('bigger, and')
     await stamped()
+    /* the page knows whose words they are and what the thing is called: it keeps them from here on */
+    const isKept = () => Object.keys(localStorage).some((key) => key.includes('beside-draft'))
+    await page.waitForFunction(isKept)
+    await page.keyboard.type(' closer')
     /* at once: the last letters are not lost */
     await page.reload()
     await openFrame()
