@@ -417,14 +417,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It keeps its side while it fits there, and goes back to a better one once that one has 24px to spare. So it does not
   shake at a limit.
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
-  bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
-  opens on the side away from the thing.
+  bar, the chip of a review, the cards of the agents and the notices go up over it. The menus of "+" and of
+  the model open on the side away from the thing, one at a time.
 - **A menu of the line stays 8px from it** as the camera moves, and changes side with 24px to spare, as the line does.
   Spread `useBesideMenu()` (`src/hooks/use-beside-menu.ts`) on its content, a `PopoverContent` or a
   `DropdownMenuContent` whose menu is `modal={false}`. Where no side has room for its foot and a few lines, the whole
   menu scrolls, foot included.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
-  it does. A pan does not close it. A window that the line opened, Compare models, Connect an agent or New skill, leaves it open under it.
+  it does. A pan does not close it. A window that the line opened, Compare models, Connect an agent or New skill, leaves
+  it open under it.
 - Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
   "Kept from 14:02", until one types. Another day has its date before the hour. Pictures do not outlive a reload, and
   the line says so. The words are one account's, and go when it signs out.

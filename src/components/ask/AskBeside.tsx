@@ -115,7 +115,7 @@ function Line({
   const [duel, setDuel] = useState(false)
   const [newSkill, setNewSkill] = useState(false)
   const away = duel || newSkill || connecting
-  useClosing(boxRef, away)
+  useClosing(away)
   useWheelThrough(boxRef)
   const drop = useImageDrop({ on: true, isBusy: () => sending, onFiles: attach })
   const keptId = useId()
@@ -297,6 +297,7 @@ function Line({
               onSign={menu.openList}
               disabled={sending}
               side={side === 'under' ? 'bottom' : 'top'}
+              line={boxRef}
             />
             <Button
               variant="ghost"
@@ -539,7 +540,7 @@ const OWN = `[data-ask-beside], ${MENUS}, [data-model-list], [data-ask]`
 /** A press anywhere else closes it and does what it does: there is nothing over the page
  *  to catch it. Only a pan leaves it open, and `away`, a window that it opened itself:
  *  what one does there is not a press beside the line. */
-function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
+function useClosing(away: boolean) {
   useEffect(() => {
     if (away) return
     let timer = 0
@@ -571,11 +572,12 @@ function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
     function onBlur() {
       if (document.activeElement instanceof HTMLIFrameElement) closeBeside()
     }
-    /* Esc with the keyboard on the canvas, after a pan: the line first, the pick next */
+    /* Esc with the keyboard on the canvas, after a pan: the line first, the pick next. Also
+       on a button of the line, where the tip of the button would take the key */
     function onKey(e: globalThis.KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       const { target } = e
-      if (boxRef.current?.contains(target as Node) || isTypingTarget(target)) return
+      if (isTypingTarget(target)) return
       if (target instanceof Element && target.closest('[role="menu"], [role="dialog"]')) return
       /* its menu closes first, also when the keyboard has not reached it */
       if (document.querySelector(MENUS)) return
@@ -595,7 +597,7 @@ function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [boxRef, away])
+  }, [away])
 }
 
 /** The wheel over the line moves the canvas under it, as beside it, unless the words or
