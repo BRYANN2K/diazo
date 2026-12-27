@@ -8,6 +8,8 @@ export const tune: Catalog['tune'] = {
   asLeft: 'Como {name} deixou',
   asAgentLeft: 'Como o agente deixou',
   justMoved: '{name} acabou de mover',
+  isMoving: '{name} está movendo',
+  pulls: '{name} está movendo {slider}',
   back: 'Voltar para {value}, como {name} deixou',
   backUnnamed: 'Voltar para {value}, como o agente deixou',
   ends: 'De {min} a {max}',

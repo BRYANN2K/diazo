@@ -21,7 +21,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
 - While somebody pulls a slider, the frame follows on the screen of everybody who has it open, also of people who can
-  only look. Nothing is saved until they let go, and the saved value is back if they leave in the middle.
+  only look. In "Tune", the square of that row is pink with their name beside it. Nothing is saved until they let go,
+  and the saved value is back if they leave in the middle.
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.

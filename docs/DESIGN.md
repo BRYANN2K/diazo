@@ -468,7 +468,9 @@ Each has a story.
   ink around it, with the focus a ring of 2px, 2px away. `SliderTick` is 1px by 10, where the agent had left the value,
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
-  in words, never by its colour alone. A name gives way before a value.
+  in words, never by its colour alone. A name gives way before a value. While somebody else pulls it (`hand`), the square
+  has their colour and the 2px of ink, and `SliderHand` puts their name in a `Tag` on the line, 6px from the square, on
+  the side with more room. It takes no room and no click, ends in "…" when it is long, and a screen reader hears it once.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by

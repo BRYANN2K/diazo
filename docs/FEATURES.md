@@ -83,7 +83,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Tune** — with one frame picked, its sliders are the first group of its settings, a row for each number: its name,
   its value, a line and a square. Pull the row sideways (⇧ ten steps at a time, ⌥ ten times slower, Esc back), type the
   number ("18:45", "31 %"), or use the arrows, Home and End. The square has the colour of who set the value and says it
-  in words; a tick stays where the agent had left it, and goes back there. Off while an agent draws, and in a locked
+  in words; a tick stays where the agent had left it, and goes back there. While somebody else pulls, the row follows, pink,
+  with their name beside the square. Off while an agent draws, and in a locked
   frame. On a computer only; the other kinds of slider have no row yet.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from

@@ -1,9 +1,11 @@
 import { memo, useLayoutEffect, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { isSameValue, readSliders, shownValue, type NumberSlider } from '../../../shared/sliders'
 import type { Frame } from '../../../shared/types'
 import { useMentionPeople } from '@/hooks/use-mention-people'
 import { moverOf, useAgentMoves } from '../../lib/agentMoves'
 import { useT } from '../../lib/i18n'
+import { handOn, useOtherHands } from '../../lib/otherHands'
 import { useMyself, whoIs, type Who } from '../../lib/presence'
 import { giveSlidersBack, keepSliders, keepSlidersNow, keepSlidersSoon, showSliders } from '../../lib/sliderEdits'
 import { useShownSliders } from '../../lib/sliderSaves'
@@ -46,7 +48,8 @@ const FrameNumber = memo(function FrameNumber({
   const { userId } = useMyself()
   const { name, variable } = slider
   const shown = useShownSliders((s) => s.shown[frameId]?.[variable])
-  const text = shown ?? slider.text
+  const other = useOther(frameId, slider, shown === undefined && !off)
+  const text = shown ?? other?.text ?? slider.text
   const hand = useMemo(() => {
     const target = { frameId, variable, name }
     const by = userId ?? ''
@@ -60,13 +63,14 @@ const FrameNumber = memo(function FrameNumber({
   }, [frameId, variable, name, userId])
   /* a row that goes away loses the focus without a word */
   useLayoutEffect(() => keepSlidersNow, [])
-  const setter = useSetter(frameId, slider, text)
+  const setter = useSetter(frameId, slider, text, other)
   const tick = useTick(slider, text, setter.who)
   return (
     <NumberRow
       slider={slider}
       text={text}
       {...setter}
+      hand={other && !other.isKept ? other.name : undefined}
       tick={tick}
       /* a value is kept with the account of who set it: a moment, until the session is here */
       off={off ?? (userId ? null : '')}
@@ -75,8 +79,32 @@ const FrameNumber = memo(function FrameNumber({
   )
 })
 
+interface Other {
+  /** the account */
+  userId: string | undefined
+  name: string
+  text: string
+  /** it has let go, and its save is on the way */
+  isKept: boolean
+}
+
+/** What somebody else shows on this slider, unless one's own hand has it, or the row is off. */
+function useOther(frameId: string, slider: NumberSlider, isSeen: boolean): Other | undefined {
+  return useOtherHands(
+    useShallow((s) => {
+      const on = isSeen ? handOn(s.hands, frameId, slider) : undefined
+      return on && { userId: on.hand.userId, name: on.hand.name, text: on.value.text, isKept: !!on.value.kept }
+    }),
+  )
+}
+
 /** Whose value it is, and the words for it. */
-function useSetter(frameId: string, slider: NumberSlider, text: string): { who: Who | null; says: string } {
+function useSetter(
+  frameId: string,
+  slider: NumberSlider,
+  text: string,
+  other: Other | undefined,
+): { who: Who | null; says: string } {
   const t = useT()
   const me = useMyself()
   const mover = useAgentMoves((s) => moverOf(s, frameId, slider))
@@ -84,6 +112,11 @@ function useSetter(frameId: string, slider: NumberSlider, text: string): { who: 
   /* it shows and is not saved yet: only this hand has it, unless it is back where the agent left it */
   const isInHand = text !== slider.text
   const isLeft = isInHand && slider.left !== null && isSameValue(slider, text, slider.left)
+  if (other && !(other.isKept && isLeft)) {
+    const who = whoIs({ userId: other.userId, name: other.name }, me)
+    if (!other.isKept) return { who, says: t('tune.isMoving', { name: other.name }) }
+    return { who, says: who === 'you' ? t('tune.setByYou') : t('tune.setBy', { name: other.name }) }
+  }
   if (isInHand && !isLeft) return { who: 'you', says: t('tune.setByYou') }
   if (!isInHand && mover) return { who: 'agent', says: t('tune.justMoved', { name: mover }) }
   if (!isInHand && slider.setBy) {

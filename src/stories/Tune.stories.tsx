@@ -51,6 +51,9 @@ type Story = StoryObj<typeof Row>
 export const AsTheAgentLeftIt: Story = {}
 export const SetByYou: Story = { args: { start: '18.75' } }
 export const SetBySomebodyElse: Story = { args: { start: '12', who: 'others', says: 'Set by Noé' } }
+export const PulledBySomebodyElse: Story = {
+  args: { start: '12', who: 'others', says: 'Inês is moving it', hand: 'Inês' },
+}
 export const JustMovedByAnAgent: Story = {
   args: { who: 'agent', says: 'Claude Code has just moved it', tick: null },
 }
