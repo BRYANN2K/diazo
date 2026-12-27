@@ -442,6 +442,18 @@ Status: current, updated 2026-12-27
     picture stays a picture, so a page of fifty keeps its budget of live frames.
   - Tests: `sharedSliders.test.ts`, `sharedTune.test.tsx`, `severalSlidersBrowser.test.ts`, a part of `sliderHistory`, and two
     screens of `cutWordsBrowser`.
+- Asking for one more slider (`src/components/tune/TuneAsks.tsx`), in both groups:
+  - `src/lib/askForSlider.ts` has the states, with no React and no store. A request keeps a step alone (written, sending,
+    refused, sent). The rest is read again each time from its run: whose turn it is, a question, the end. A new state
+    goes there, and its words in `sliderAskWords.ts`.
+  - The slider that answers is the one that the run says it added: the event `sliders` ([runs.md](runs.md)), which
+    `tellSliders` (`server/actions.ts`) writes where an agent's HTML is finished. Its name plays no part.
+  - `src/lib/sliderAsks.ts` sends, once for each id (`putRequest`), and keeps: one entry of `parkedWords.ts` for each
+    request, 24 on a canvas, 12 canvases, thirty days. `sliderAsksMet` forgets, once the room is in, a request whose run
+    the server gives no more. `watchSliderAsks` follows them while the canvas is open, whatever is picked.
+  - While a slider of the group is in the hand, no row comes (`use-still.ts`). `tunable.ts` says which frames take sliders.
+  - Tests: `askForSlider.test.ts`, `tuneAsks.test.tsx`, `runSliders.test.ts` (the event, on a real server),
+    `askSliderBrowser.test.ts`, and two screens of `cutWordsRightBrowser`.
 - Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
   - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
     the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half
@@ -456,7 +468,7 @@ Status: current, updated 2026-12-27
     a person ever changed one in this browser (`doop:slider-pulled`), which `sliderEdits.ts` alone says, for every kind. `playing.ts` says when a prototype or a film plays.
   - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
-  in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  in hand, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.
 - Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
   slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.

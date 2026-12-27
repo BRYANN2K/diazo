@@ -72,7 +72,11 @@ const WIRES = [
 const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display:flex;flex-direction:column;gap:1000px 20px">${Object.values(FACES).join('')}<a data-doop-id="elwire" data-doop-interactions='${JSON.stringify(WIRES)}'>Wired</a></body></html>`
 /* the sentence of a tool's line, the one text of ours that ends in "…" when the room is
    short: its own words alone are let be, so the name, the key and the buttons are not */
-const TOOL_SENTENCES = [en.stage.howPathDrawn, ptBR.stage.howPathDrawn]
+const TOOL_SENTENCES = [
+  en.stage.howPathDrawn,
+  ptBR.stage.howPathDrawn,
+  ...[en, ptBR].map(({ tune }) => tune.askHow.replace('{name}', 'Diazo')),
+]
 /* what an agent may call its sliders, and an option as long as one may be */
 export const SLIDERS = [
   'Height of the water at the foot of the mountain',
@@ -81,7 +85,13 @@ export const SLIDERS = [
   'Name on the sign over the door',
 ]
 export const WEATHERS = ['Snow on the mountain top', 'Clear sky']
+/* what one may type to ask for a slider, and what the agent says when none came */
+export const WANTED = 'the colour of the evening sky over the mountain, and the sea'
+export const REFUSAL =
+  'There is no sky on this page: the picture ends at the top of the mountain, and I left it as it is until you say more.'
 const TYPED = [
+  WANTED,
+  REFUSAL,
   ...SLIDERS,
   ...WEATHERS,
   ...TOOL_SENTENCES,
@@ -103,7 +113,8 @@ const TYPED = [
   REMARK,
 ]
 
-export type Visit = (path: string) => Promise<Page>
+/** `kept`: what this browser has besides the layout. */
+export type Visit = (path: string, kept?: Record<string, string>) => Promise<Page>
 
 export interface Screen {
   open: (visit: Visit, words: Words) => Promise<Page>
@@ -151,8 +162,8 @@ export class Words {
     return new Words(rig, person, board, frameId, runId, busy, longest, longestId)
   }
 
-  async openCanvas(visit: Visit, query = '', on = this.board, name = CANVAS): Promise<Page> {
-    const page = await visit(`/c/${on.canvasId}${query}`)
+  async openCanvas(visit: Visit, query = '', on = this.board, name = CANVAS, asked = {}): Promise<Page> {
+    const page = await visit(`/c/${on.canvasId}${query}`, asked)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(
       (name) => document.querySelector('[data-canvas-title]')?.textContent?.includes(name),
@@ -167,8 +178,8 @@ export class Words {
     const viewport = { width, height: width === PHONE.width ? 812 : 900 }
     /* the pages share one browser, which keeps the tab that another one opened */
     const tab = { 'doop:right-tab': name.startsWith('Agent') ? 'agent' : 'settings' }
-    const page = await screen.open(async (path) => {
-      const opened = await this.person.visit(path, viewport, locale, { ...tab, ...kept })
+    const page = await screen.open(async (path, more) => {
+      const opened = await this.person.visit(path, viewport, locale, { ...tab, ...kept, ...more })
       opened.setDefaultTimeout(15_000)
       return opened
     }, this)

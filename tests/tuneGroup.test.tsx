@@ -152,14 +152,15 @@ afterEach(async () => {
 })
 
 describe('the rows', () => {
-  it('are the sliders of the frame that work, in its order, and there is no group without one', () => {
+  it('are the sliders of the frame that work, in its order, and a frame without one says so', () => {
     expect([...box.querySelectorAll<HTMLElement>('[data-tune-row]')].map((el) => el.dataset.tuneRow)).toEqual([
       '--time',
       '--mist',
     ])
     expect(box.querySelector('h3')!.textContent).toBe('Tune')
     write('<p>Boats</p>')
-    expect(box.innerHTML).toBe('')
+    expect(box.querySelector('[data-tune]')).toBeNull()
+    expect(box.querySelector('[data-tune-none]')!.textContent).toBe('No sliders on this page yet.Give me some')
   })
 
   it('tell a screen reader the name, the value as it is written, the two ends and who set it', () => {
@@ -174,7 +175,8 @@ describe('the rows', () => {
   })
 
   it('are one stop of Tab each, and the tick is another', async () => {
-    const stops = () => [...box.querySelectorAll<HTMLElement>('*')].filter((el) => el.tabIndex >= 0).length
+    const rows = () => box.querySelector('[data-tune]')!.querySelectorAll<HTMLElement>('*')
+    const stops = () => [...rows()].filter((el) => el.tabIndex >= 0).length
     expect(stops()).toBe(2)
     act(() => square().focus())
     press('ArrowRight')

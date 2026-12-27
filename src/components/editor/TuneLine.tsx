@@ -2,6 +2,7 @@ import type { SlidersToPull } from '../../hooks/use-sliders-to-pull'
 import { useT, type Translate } from '../../lib/i18n'
 import { MOD_KEY } from '../../lib/keys'
 import type { HeldSlider } from '../../lib/sliderHand'
+import { Tag } from '../ui/tag'
 import { LINE } from './ToolLine'
 
 /** What the line says: of the slider in the hand, or of those one could pull. */
@@ -34,6 +35,27 @@ export function TuneLine({ words }: { words: TuneWords }) {
       </span>
       <span aria-hidden data-tune-how="" className="min-w-0 truncate text-ink-2">
         {how}
+      </span>
+    </div>
+  )
+}
+
+/** What one types in the field that asks for a slider, and what comes of it. The field says the same to a screen
+ *  reader. */
+export function AskSliderLine({ words, agent }: { words: string; agent: string }) {
+  const t = useT()
+  return (
+    <div data-tune-says="ask" className={LINE}>
+      {words.trim() && (
+        <span aria-hidden data-tune-what="" className="max-w-1/2 min-w-8 truncate font-medium text-ink">
+          {words}
+        </span>
+      )}
+      <Tag aria-hidden tone="you" className="flex-none">
+        Enter
+      </Tag>
+      <span aria-hidden data-tune-how="" className="min-w-0 truncate text-ink-2">
+        {t('tune.askHow', { name: agent })}
       </span>
     </div>
   )

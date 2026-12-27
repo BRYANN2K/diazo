@@ -5,6 +5,7 @@ import { ChoiceRow } from '../components/tune/ChoiceRow'
 import { ColourRow } from '../components/tune/ColourRow'
 import { NumberRow, type NumberRowProps } from '../components/tune/NumberRow'
 import { SwitchRow } from '../components/tune/SwitchRow'
+import { NoSliders, TuneAsks, type GroupAsks } from '../components/tune/TuneAsks'
 import { WordRow } from '../components/tune/WordRow'
 import { ControlScale } from '../components/ui/control-scale'
 
@@ -139,3 +140,44 @@ function OtherRows({ off = null, width = 288 }: { off?: string | null; width?: n
 export const TheOtherKinds: StoryObj<typeof OtherRows> = { render: () => <OtherRows /> }
 export const TheOtherKindsNarrow: StoryObj<typeof OtherRows> = { render: () => <OtherRows width={236} /> }
 export const TheOtherKindsOff: StoryObj<typeof OtherRows> = { render: () => <OtherRows off="This frame is locked" /> }
+
+const PLACE = { kind: 'frames', frameIds: ['lake'] } as const
+const WAITS = { agent: 'Diazo' }
+const REQUESTS: [string, GroupAsks['rows'][number]['state']][] = [
+  ['birds', { is: 'making', ...WAITS }],
+  ['the snow on the mountain', { is: 'next', ...WAITS }],
+  [
+    'the light',
+    { is: 'asks', ...WAITS, runId: 'r', question: { text: 'Which light?', options: ['Morning', 'Evening'] } },
+  ],
+  ['the season', { is: 'plan', ...WAITS }],
+  ['clouds', { is: 'over', ...WAITS, why: { kind: 'said', text: 'The sky is one picture: nothing in it can move.' } }],
+]
+const ofPlace: GroupAsks = {
+  place: PLACE,
+  rows: REQUESTS.map(([words, state], at) => ({
+    ask: { id: `ask${at}`, place: PLACE, words, step: 'sent', at },
+    state,
+  })),
+  field: null,
+  some: null,
+}
+/** What one asked for, in each place it may stand. */
+export const Requests: StoryObj = {
+  render: () => (
+    <ControlScale scale="editor">
+      <div className="w-72">
+        <TuneAsks asks={ofPlace} isEmpty={false} />
+      </div>
+    </ControlScale>
+  ),
+}
+export const NoSliderYet: StoryObj = {
+  render: () => (
+    <ControlScale scale="editor">
+      <div className="w-72">
+        <NoSliders asks={{ ...ofPlace, rows: [] }} off={null} />
+      </div>
+    </ControlScale>
+  ),
+}

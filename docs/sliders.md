@@ -226,6 +226,13 @@ Two frames or more share a slider when it has the same variable, the same `data-
   stays approved. **If the tab closes meanwhile**, the browser asks first. The frames that were not saved yet keep the
   value they had.
 
+## Ask for one more
+
+"+" beside the title of "Tune" asks Diazo for a slider, in a few words, for the frame, for the frames picked or for the
+page. For several frames the request ends with "the same on each of them": it is over when one variable is in all of
+them. A slider that is skipped is no answer, and the row says so. How the browser knows which slider came:
+[runs.md](runs.md), `sliders`.
+
 ## What leaves Diazo
 
 These give a frame, or an element, as it looks:

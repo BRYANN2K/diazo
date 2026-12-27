@@ -20,6 +20,7 @@ import {
   runForTask,
   setRunEffort,
   setRunRoute,
+  slidersPut,
 } from './runs.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
@@ -86,7 +87,7 @@ import { hasElementId, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
-import { readSliders, withAgentStamps } from '../shared/sliders.ts'
+import { readSliders, slidersAdded, withAgentStamps } from '../shared/sliders.ts'
 import { withWebFontLinks } from '../shared/webFonts.ts'
 import {
   MAX_TOKENS,
@@ -3161,6 +3162,14 @@ function signSliders(html: string, before: { html: string; finished: string }, a
   return actor.kind === 'agent' ? withAgentStamps(html, [before.finished, before.html], actor.name) : html
 }
 
+/** The run that an agent works for is told which sliders this write added to the finished frame. Before the
+ *  room has the frame: whoever waits for one knows whose it is as they see it. */
+function tellSliders(frame: Frame, finished: string, actor: Actor) {
+  if (actor.kind !== 'agent' || !actor.runId || finished === frame.html) return
+  const put = slidersAdded(finished, frame.html)
+  if (put) slidersPut(actor.runId, { frameId: frame.id, ...put })
+}
+
 /** Frames whose last write was an agent's first finished drawing in them. */
 const newDrawings = new Set<string>()
 
@@ -3319,6 +3328,7 @@ export function expireIdleStreams(now = Date.now()) {
       const prior = priorState(before)
       const frame = store.updateFrame(frameId, { html }, s.actor.name)!
       noteHtmlChange(prior, s.actor, { tweak: true })
+      tellSliders(frame, s.finished, s.actor)
       /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
       broadcast(frame.canvasId, {
         type: 'frame:updated',
@@ -3526,6 +3536,7 @@ export function appendFrameHtml(
   s.lastActivity = Date.now()
   s.escaped = escaped
 
+  if (opts.done) tellSliders(frame, finished, actor)
   /* the chunk renders the moment it arrives — viewers see the agent's real progress */
   broadcast(frame.canvasId, {
     type: 'frame:updated',
@@ -3759,6 +3770,7 @@ export function updateFrame(
   const htmlChanged = patch.html !== undefined && patch.html !== prevHtml
   if (patch.html !== undefined) {
     noteDrawing(frame, finished, actor)
+    tellSliders(frame, finished, actor)
     quietStreams.delete(frameId)
   }
   const { prefix, shared } = htmlChanged ? sharedSpan(prevHtml, frame.html) : { prefix: 0, shared: 0 }

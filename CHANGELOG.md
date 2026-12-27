@@ -9,6 +9,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Ask for a slider where it is missing. "+" beside "Tune" opens a field under the last row: write "birds", press Enter,
+  and Diazo makes it. A row says so meanwhile, also after a reload, and the slider takes its place. If Diazo has a
+  question, you answer it there. If no slider comes, the row says why. It works for one frame, for several and for the
+  whole page.
+- A frame without sliders says so, with one button: "Give me some".
 - Pull one slider for several frames. Pick a few frames, or none for the whole page, and what they share has one row:
   "Tune", or "Tune the whole app". It says "12 to 20px" when they differ, and all of them follow your hand. Letting go
   is one step of ⌘Z, and each frame gets its own value back. Locked frames are left alone, and the line above the bar

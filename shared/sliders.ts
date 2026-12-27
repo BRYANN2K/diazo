@@ -473,7 +473,7 @@ function readSlider(
   const text = css.slice(value.start, value.end)
   const problem = valueProblem(shape, text)
   if (problem) return problem
-  if (before.length === MAX_SLIDERS) return `a frame has ${MAX_SLIDERS} sliders at most`
+  if (before.length === MAX_SLIDERS) return TOO_MANY
   const setBy = attr(SET_BY_ATTR) || null
   const written = attr(LEFT_ATTR)
   const isKnown = written !== undefined && !valueProblem(shape, written)
@@ -485,6 +485,25 @@ function readSlider(
 export function readSliders(html: string): { sliders: readonly Slider[]; skipped: readonly SkippedSlider[] } {
   const { found, skipped } = findSliders(html)
   return { sliders: found.map(({ slider }) => slider), skipped }
+}
+
+const TOO_MANY = `a frame has ${MAX_SLIDERS} sliders at most`
+
+/** What a write added, against the last finished version of the frame: the new variables, and the names of the new
+ *  ones that nobody can pull. Null when it added none. */
+export function slidersAdded(
+  before: string,
+  after: string,
+): { added: string[]; skipped: string[]; isFull?: true } | null {
+  if (!HAS_SLIDERS.test(after)) return null
+  const [old, next] = [readSliders(before), readSliders(after)]
+  const had = new Set(old.sliders.map(({ variable }) => variable))
+  const wasSkipped = new Set(old.skipped.map(({ name, reason }) => `${name}\n${reason}`))
+  const added = next.sliders.flatMap(({ variable }) => (had.has(variable) ? [] : [variable]))
+  const skipped = next.skipped.filter(({ name, reason }) => !wasSkipped.has(`${name}\n${reason}`))
+  if (!added.length && !skipped.length) return null
+  const isFull = skipped.some(({ reason }) => reason === TOO_MANY)
+  return { added, skipped: skipped.map(({ name }) => name), ...(isFull ? { isFull } : {}) }
 }
 
 /* ---- writing ---- */

@@ -279,8 +279,10 @@ describe('which frames are part of it', () => {
     expect(square().getAttribute('aria-valuetext')).toBe('12 to 30px')
   })
 
-  it('is no group when they share nothing', async () => {
+  it('is a group without a row when they share nothing', async () => {
     await open(corners(12), '<p>Nothing</p>')
-    expect(titles()).toEqual(['Getting started', 'Background'])
+    expect(titles()).toEqual(['Getting started', 'Background', 'Tune the whole app'])
+    expect(box.querySelector('[data-tune]')).toBeNull()
+    expect(box.querySelector('[data-tune-none]')).not.toBeNull()
   })
 })

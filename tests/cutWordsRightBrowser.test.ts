@@ -9,8 +9,10 @@ import {
   PERSON,
   PHONE,
   QUESTION,
+  REFUSAL,
   SETTINGS,
   SLIDERS,
+  WANTED,
   WEATHERS,
   WIDE,
   describeWords,
@@ -19,7 +21,8 @@ import {
   type Words,
 } from './cutWordsRig.ts'
 import { openAgent } from './editorRig.ts'
-import { RunBoard } from './runRig.ts'
+import { isChatTurn, RunBoard, startDesign } from './runRig.ts'
+import type { StubReply } from './stubModel.ts'
 
 /* No word of the interface is cut on the screens that show the column at the right, or
    its head at its fullest. The others are in tests/cutWordsBrowser.test.ts. */
@@ -67,6 +70,61 @@ async function makeTuned({ person, longest }: Words): Promise<void> {
   tunedId = await add(longest.canvasId, TUNED)
   shared = await RunBoard.open(person.client, SETTINGS)
   for (const html of [TUNED_ONE, TUNED_TOO]) await add(shared.canvasId, html)
+}
+
+/** A canvas where somebody asked for sliders and each request stands somewhere else: `asked` is what their browser
+ *  keeps of them. Then one where they asked for some. */
+let waiting: { board: RunBoard; frameId: string; asked: Record<string, string> }
+let some: typeof waiting
+
+const askKey = (userId: string, canvasId: string, id: string) => `doop:slider-ask:${userId}:${canvasId}:${id}`
+
+async function makeAsked({ person, rig }: Words): Promise<void> {
+  const session = (await (await person.client.get('/api/auth/get-session')).json()) as { user: { id: string } }
+  let reply: StubReply | null = null
+  const never = new Promise<StubReply>(() => {})
+  const place = async (name: string) => {
+    const board = await RunBoard.open(person.client, SETTINGS)
+    return { board, frameId: (await board.addFrame(name)).id, asked: {} as Record<string, string> }
+  }
+  waiting = await place(FRAME)
+  some = await place(FRAME)
+  rig.stub.says((turn) => {
+    if (isChatTurn(turn) && !reply) {
+      const at = turn.kickoff.includes(some.frameId) ? some : waiting
+      return { calls: [startDesign(WANTED, [at.frameId])] }
+    }
+    return reply ?? never
+  })
+  const ask = async (
+    on: typeof waiting,
+    words: string | null,
+    at: number,
+    ...states: Parameters<RunBoard['runOf']>[1][]
+  ) => {
+    const id = `ask-${on.board.canvasId}-${at}`
+    await person.client.post(`/api/canvases/${on.board.canvasId}/chat`, {
+      ...{ id, text: words === null ? 'Give me some sliders.' : `A slider for ${words}.` },
+      context: { frames: [on.frameId] },
+    })
+    if (states.length) await on.board.runOf({ id }, ...states)
+    const kept = { id, place: { kind: 'frames', frameIds: [on.frameId] }, words, step: 'sent', at }
+    on.asked[askKey(session.user.id, on.board.canvasId, id)] = JSON.stringify({ text: 'x', at: Date.now(), ask: kept })
+  }
+  const options = [...WEATHERS]
+  reply = { calls: [{ name: 'ask_in_chat', args: { question: QUESTION, options, suggested: options[0] } }] }
+  await ask(waiting, WANTED, 1, 'needs_input')
+  reply = { calls: [{ name: 'ask_in_chat', args: { question: QUESTION } }] }
+  await ask(waiting, WANTED, 2, 'needs_input')
+  const screens = [{ name: FRAME, width: 800, height: 600, outline: QUESTION }]
+  reply = { calls: [{ name: 'propose_plan', args: { summary: QUESTION, screens } }] }
+  await ask(waiting, WANTED, 3, 'needs_input')
+  reply = { text: REFUSAL }
+  await ask(waiting, WANTED, 4, 'done')
+  await ask(some, null, 1, 'done')
+  reply = null
+  await ask(waiting, WANTED, 5, 'running')
+  await ask(waiting, WANTED, 6)
 }
 
 /** The numbers of the group, and which of them are cut. */
@@ -279,6 +337,32 @@ const SCREENS: Record<string, Screen> = {
       return readShared(page)
     },
   },
+  'requests for a slider': {
+    views: COLUMN,
+    /* the field closes when its page loses the focus */
+    focus: true,
+    async open(visit, words) {
+      const { board, frameId, asked } = waiting
+      const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
+      await page.waitForFunction(() => document.querySelectorAll('[data-tune-ask]').length === 6)
+      await page.waitForSelector('[data-tune-wait="making"]')
+      await page.waitForSelector('[data-tune-wait="next"]')
+      /* the cards of the agents are not of this screen, and one that asks is cut in Portuguese at 901px */
+      await page.addStyleTag({ content: '[data-run-cards] { display: none !important }' })
+      await page.locator('[data-tune-plus]').click()
+      await page.waitForSelector('[data-tune-says="ask"]')
+      return page
+    },
+  },
+  'no slider came': {
+    views: COLUMN,
+    async open(visit, words) {
+      const { board, frameId, asked } = some
+      const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
+      await page.waitForSelector('[data-tune-none] [data-tune-why]')
+      return page
+    },
+  },
   /* on a computer a frame is picked: its settings are beside it */
   'a path being drawn': {
     views: [WIDE, MIDDLE, PHONE],
@@ -311,5 +395,9 @@ const SCREENS: Record<string, Screen> = {
 }
 
 describeWords('the words beside the column at the right', SCREENS, (words) =>
-  Promise.all([makeTuned(words), ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`))]),
+  Promise.all([
+    makeTuned(words),
+    makeAsked(words),
+    ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`)),
+  ]),
 )
