@@ -6,6 +6,7 @@ import * as persist from './db/persist.ts'
 import { store } from './store.ts'
 import { mentionedRole } from '../shared/agents.ts'
 import type { ResolvedMentions } from '../shared/personMentions.ts'
+import { isTaken } from '../shared/comments.ts'
 import { canvasPages } from '../shared/pages.ts'
 import type { Canvas, ElementComment } from '../shared/types.ts'
 
@@ -103,7 +104,8 @@ async function tell(commentId: string): Promise<TaskLimit | undefined> {
   if (!comment || !canvas || lostPlace(comment)) return undefined
   const life = actions.lifeOf(comment)
   const authorIds = comment.parentId ? threadAuthorIds(comment) : []
-  const asked = comment.forAgent === true || !!comment.resolvedAt
+  /* solved, or taken by an agent: its words ask nobody any more */
+  const asked = comment.forAgent === true || !!comment.resolvedAt || isTaken(comment)
   const [before, read] = await Promise.all([
     life.before ? resolveCommentMentions(canvas, life.before, { authorIds }) : undefined,
     readNames(canvas, comment.fromUserId, comment.text, { authorIds, picked: life.picked, asked }),

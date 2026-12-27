@@ -447,6 +447,13 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   with the summary as the reason. What the agent writes while it holds the card names the card's
   run, so its frames go through the same [review](#review). Another account's agent of the same name
   is not taken for the claimer.
+- **A comment.** `get_review` reads the open comments (view access) and, with `claim` or `claim_all`, takes those of its
+  answer (comment access). One function chooses them (`server/commentChoice.ts`), and choosing, taking and reading are one
+  synchronous step, so of two agents one gets a comment and the other is told who has it. The taking writes
+  `claimedBy` alone, never `forAgent`: Diazo does not start, `diazo wait` does not wake, and no webhook or email leaves for it. A request that waited for
+  Diazo gives its task back. A comment has no run of its own. `wasAsked` (`shared/comments.ts`) is what the pin, Memory and
+  the thread ask. An agent of the same name for another account is another agent, which the server knows until it restarts;
+  a restart stops every comment an agent had, and it can be taken again. A resident role's name cannot take one.
 - **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
   frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
   it" in its next tool result (the same channel as human feedback, `withFeedback` in

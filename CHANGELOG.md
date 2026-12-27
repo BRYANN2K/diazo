@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
+  words, in pictures and with the code each one touches, and takes only those you named: yours, those of
+  somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.
+  A comment that an agent took has its ring, goes to Memory once solved, and Retry gives it to Diazo.
+- For who wrote prompts or scripts around `get_review`: without a `review_id` it reads the open comments now, `review` is
+  null, and `claim` without anything that says which comments takes nothing. A review sent before is read by its id.
 - Undo the deletion of a frame and its comments come back with it: every thread, open or solved, what was drawn over
   it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
   agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given

@@ -23,6 +23,8 @@ const persist = await import('../server/db/persist.ts')
 const actions = await import('../server/actions.ts')
 const events = await import('../server/events.ts')
 const { store } = await import('../server/store.ts')
+const { chooseComments } = await import('../server/commentChoice.ts')
+const { readableReview } = await import('../server/reviewBrief.ts')
 
 const CANVAS = 'c1'
 const PAGE = 'p1'
@@ -135,9 +137,13 @@ it('leaves the marks of the draft to their author, and those of the others as th
 })
 
 it('lets an agent finish the sent review, and asks for nothing from the draft', () => {
-  expect(actions.latestOpenReview(CANVAS)?.id).toBe('sent')
-  expect(actions.claimMarks('draft', 'Claude')).toEqual([])
-  expect(actions.claimMarks('sent', 'Claude').map(({ id }) => id)).toEqual(['sent-open'])
+  expect(readableReview(CANVAS, 'draft')).toBeUndefined()
+  const review = readableReview(CANVAS, 'sent')!
+  const agent = { name: 'Claude' }
+  const { comments } = chooseComments(store.getCanvas(CANVAS)!, {}, { agent, review })
+  expect(comments.map(({ id }) => id)).toEqual(['sent-failed', 'sent-open', 'sent-solved'])
+  /* the one that failed is taken again, the solved one is not */
+  expect(actions.takeComments(comments, agent).map(({ id }) => id)).toEqual(['sent-failed', 'sent-open'])
   const statusOfReview = () => actions.getReviews(CANVAS).find((r) => r.id === 'sent')?.status
   actions.resolveComment('sent-open', 'Claude')
   expect(statusOfReview()).toBe('sent')

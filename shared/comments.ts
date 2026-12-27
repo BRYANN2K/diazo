@@ -161,6 +161,25 @@ export function elementCommentPosition(
  *  closes fits in what a browser lets out (64 KB). */
 export const MAX_WORDS = 10_000
 
+/** Whether an agent was asked for this comment: its words name a role, or an agent
+ *  took it because a person told it to, in its own window. What shows an agent at
+ *  work, or keeps what was decided, asks this. What starts an agent does not: it
+ *  reads `forAgent`, the request itself. */
+export function wasAsked(comment: Pick<ElementComment, 'forAgent' | 'claimedBy'>): boolean {
+  return comment.forAgent === true || comment.claimedBy !== undefined
+}
+
+/** The agent on a comment: the one that took it, else the one it was meant for.
+ *  Undefined for the default agent, and for a comment that asked nobody. */
+export function agentOn(comment: Pick<ElementComment, 'claimedBy' | 'targetAgent'>): string | undefined {
+  return comment.claimedBy ?? comment.targetAgent
+}
+
+/** Whether an agent has it now: it took it, and did not stop. */
+export function isTaken(comment: Pick<ElementComment, 'claimedBy' | 'failedAt' | 'resolvedAt'>): boolean {
+  return comment.claimedBy !== undefined && !comment.failedAt && !comment.resolvedAt
+}
+
 /** Why a comment may no longer be changed or deleted by this person. */
 export type DrawingLock = 'author' | 'click' | 'solved' | 'answered' | 'agent'
 

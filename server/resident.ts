@@ -103,6 +103,7 @@ import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
+import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
 import { isMark, type MarkComment } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { runRepoCards } from './githubRecon.ts'
@@ -583,15 +584,12 @@ function describeMark(m: MarkComment): string {
   )
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = m.ink.localBbox ?? m.ink.bbox
-  const intent =
-    m.intent &&
-    {
-      fix: 'fix (red ink)',
-      keep: 'keep, do not regress (green ink)',
-      idea: 'idea or question (blue ink): reply before changing',
-    }[m.intent]
+  const what = whatWasDrawn(m, (id) => store.getFrame(id)?.name)
+  const asks = m.intent
+    ? `, it asks: ${WHAT_IT_ASKS[m.intent]}${m.intent === 'idea' ? ', reply before changing' : ''}`
+    : ''
   return [
-    `${intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}, ${intent ? `intent ${intent}, ` : ''}${m.ink.strokes.map((s) => s.kind).join(' + ')} strokes`,
+    `${m.intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
     ...targets,
     ...refs,
     `  the ink spans (${Math.round(b.x)}, ${Math.round(b.y)}) ${Math.round(b.width)}×${Math.round(b.height)} ${frame ? 'in the frame' : 'on the canvas'}`,

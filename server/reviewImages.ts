@@ -13,9 +13,9 @@ import {
 } from '../shared/reviewInk.ts'
 
 /**
- * The pictures `get_review` returns: a frame with the review's ink drawn on
- * it and every mark's number in a badge (the numbers of the JSON brief), and
- * one close-up per mark. The overlay is an SVG composited onto the frame's
+ * The pictures `get_review` returns: a frame with the ink and the clicks of its
+ * comments drawn on it, each with its number in a badge (the numbers of the JSON
+ * brief), and one close-up per comment. The overlay is an SVG composited onto the frame's
  * render with sharp. Digits are drawn as stroked paths, not text, so the
  * badges read the same on a server without fonts.
  */
@@ -25,6 +25,14 @@ export interface OverlayMark {
   n: number
   color: MarkColor
   ink: MarkInk
+}
+
+/** A comment left by a click: the box of its thing when it is still there, and the point. */
+export interface OverlayPin {
+  n: number
+  color: MarkColor
+  box?: InkBox
+  at?: InkPoint
 }
 
 /** Another mark's ref landing on this frame: a dashed box carrying that mark's number. */
@@ -118,12 +126,35 @@ function badge(n: number, color: MarkColor, at: InkPoint): string {
   )
 }
 
-/** The overlay of one frame, in its px: every mark drawn over it, then the refs landing on it, then the badges on top. */
+/** Where the number of a click goes: at the corner of its thing, or beside the point. */
+const pinBox = ({ box, at }: OverlayPin): InkBox | undefined => box ?? (at && { ...at, width: 0, height: 0 })
+
+/** A click has no ink: its thing is in a box just outside its edge, and a ring says where
+ *  the click was, so that a word in a long paragraph is found too. */
+function pinMarks({ color, box, at }: OverlayPin): string[] {
+  const hex = INK_HEX[color]
+  const drawn: string[] = []
+  if (box) {
+    const { x, y, width, height } = padBox(box, 4)
+    drawn.push(
+      `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(width)}" height="${r1(height)}" fill="none" stroke="${hex}" stroke-width="${STROKE}"/>`,
+    )
+  }
+  if (at)
+    drawn.push(
+      `<circle cx="${r1(at.x)}" cy="${r1(at.y)}" r="7" fill="${hex}" fill-opacity="0.25" stroke="${hex}" stroke-width="2"/>`,
+    )
+  return drawn
+}
+
+/** The overlay of one frame, in its px: every mark drawn over it and every click on it,
+ *  then the refs landing on it, then the badges on top. */
 export function overlaySvg(
   size: { width: number; height: number },
   marks: readonly OverlayMark[],
   refs: readonly OverlayRef[] = [],
   scale = 1,
+  pins: readonly OverlayPin[] = [],
 ): string {
   const ink: string[] = []
   const badges: string[] = []
@@ -144,6 +175,12 @@ export function overlaySvg(
         )
     })
     if (mark.ink.localBbox) badges.push(badge(mark.n, mark.color, badgeCenter(mark.ink.localBbox, size)))
+  }
+  for (const pin of pins) {
+    const box = pinBox(pin)
+    if (!box) continue
+    ink.push(...pinMarks(pin))
+    badges.push(badge(pin.n, pin.color, badgeCenter(box, size)))
   }
   for (const { n, color, ref } of refs) {
     const r = ref.region
@@ -170,9 +207,10 @@ export async function drawOverlay(
   scale: number,
   marks: readonly OverlayMark[],
   refs: readonly OverlayRef[] = [],
+  pins: readonly OverlayPin[] = [],
 ): Promise<Buffer> {
   const base = await sharp(png).metadata()
-  const svg = Buffer.from(overlaySvg(size, marks, refs, scale))
+  const svg = Buffer.from(overlaySvg(size, marks, refs, scale, pins))
   const drawn = await sharp(svg).png().toBuffer({ resolveWithObject: true })
   /* the render may stop short of the frame's bottom (pixel budget): cut the overlay to it */
   const layer = await sharp(drawn.data)
@@ -216,4 +254,40 @@ export async function cropMark(png: Buffer, box: InkBox, scale: number, maxEdge 
     .resize(maxEdge, maxEdge, { fit: 'inside', withoutEnlargement: true })
     .png()
     .toBuffer()
+}
+
+/** The longest side of a picture of the empty canvas. */
+const PLACE_EDGE = 1200
+
+/** A comment on the canvas, off every frame, on plain ground with the edges of the frames
+ *  around it: there is nothing under it to render. `mark` has its strokes in `local`. */
+export async function placePicture(
+  area: InkBox,
+  frames: readonly InkBox[],
+  { mark, pin }: { mark?: OverlayMark; pin?: OverlayPin },
+): Promise<{ png: Buffer; scale: number }> {
+  const scale = Math.min(2, PLACE_EDGE / Math.max(area.width, area.height, 1))
+  const shift = (p: InkPoint) => ({ x: p.x - area.x, y: p.y - area.y })
+  const size = { width: area.width, height: area.height }
+  const edges = frames.map(
+    (f) =>
+      `<rect x="${r1(f.x - area.x)}" y="${r1(f.y - area.y)}" width="${r1(f.width)}" height="${r1(f.height)}" fill="#ffffff" stroke="#8a8a90" stroke-width="2"/>`,
+  )
+  const marks = mark
+    ? [
+        {
+          ...mark,
+          ink: {
+            ...mark.ink,
+            local: mark.ink.strokes.map((s) => s.points.map(shift)),
+            localBbox: { ...mark.ink.bbox, ...shift(mark.ink.bbox) },
+          },
+        },
+      ]
+    : []
+  const pins = pin?.at ? [{ ...pin, at: shift(pin.at) }] : []
+  const overlay = overlaySvg(size, marks, [], scale, pins)
+  const ground = `<rect width="${size.width}" height="${size.height}" fill="#f5f5f5"/>${edges.join('')}`
+  const svg = overlay.replace(/^(<svg[^>]*>)/, (open) => open + ground)
+  return { png: await sharp(Buffer.from(svg)).png().toBuffer(), scale }
 }

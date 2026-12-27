@@ -648,40 +648,64 @@ export function markStatus(c: ElementComment): MarkStatus {
   return 'open'
 }
 
+/** What a comment is about, for an agent: what was drawn on it, or a click. */
+export type BriefTarget = MarkTarget | (Omit<MarkTarget, 'relation' | 'bbox'> & { relation: 'clicked' })
+
+/** One line of the thread under a comment. */
+export interface BriefAnswer {
+  commentId: string
+  author: string
+  text: string
+  at: string
+}
+
 export interface BriefEntry {
   n: number
-  intent: MarkIntent
-  color: MarkColor
-  /** the frame the mark was drawn over; null off every frame */
+  /** only an old mark has the two */
+  intent?: MarkIntent
+  color?: MarkColor
+  /** the frame the comment is about; null off every frame */
   frame: string | null
   frameName?: string
   frameVersion?: number
   /** the frame changed since the mark was drawn */
   frameChanged?: boolean
-  targets: MarkTarget[]
+  targets: BriefTarget[]
   refs: MarkRef[]
   note: string
+  author: string
   status: MarkStatus
+  /** the agent that has it, or had it when it stopped */
+  claimedBy?: string
   commentId: string
-  /** the mark's bounds in its frame's px (world px off every frame) */
-  bbox: InkBox
+  /** the ink's bounds, or the point of a click, in the px of the frame (world px off
+   *  every frame); null when an old click kept no point */
+  bbox: InkBox | null
   strokes: Array<{ kind: InkStrokeKind; points: number }>
   replies: number
+  answers: BriefAnswer[]
 }
 
-export interface ReviewBrief {
-  review: {
-    id: string
-    canvasId: string
-    pageId: string
-    status: ReviewStatus
-    author: string
-    sentAt?: string
+export interface ReviewHead {
+  id: string
+  canvasId: string
+  pageId: string
+  status: ReviewStatus
+  author: string
+  sentAt?: string
+}
+
+export function reviewHead(review: Review): ReviewHead {
+  return {
+    id: review.id,
+    canvasId: review.canvasId,
+    pageId: review.pageId,
+    status: review.status,
+    author: review.authorName,
+    ...(review.sentAt ? { sentAt: new Date(review.sentAt).toISOString() } : {}),
   }
-  marks: BriefEntry[]
 }
 
-/** The review as an agent reads it: one entry per mark, numbered as on the canvas and in the images. */
 /** What the brief needs of a frame: its name, its revision and, to keep a
  *  mark's box inside it, its size. */
 export interface BriefFrame {
@@ -699,47 +723,48 @@ function briefBox(mark: MarkComment, frame: BriefFrame | undefined): InkBox {
   return roundBox(clipBox(box, { x: 0, y: 0, width: frame.width, height: frame.height }) ?? box)
 }
 
-export function compileBrief(
-  review: Review,
-  comments: readonly ElementComment[],
-  frames: ReadonlyMap<string, BriefFrame>,
-): ReviewBrief {
-  const numbers = markNumbers(comments)
-  const marks = comments.filter((c): c is ReviewMark => isReviewMark(c) && c.reviewId === review.id)
-  const replies = (id: string) => comments.filter((c) => c.parentId === id).length
-  const entries = marks
-    .map((m): BriefEntry => {
-      const frame = m.ink.frameId ? frames.get(m.ink.frameId) : undefined
-      const changed = frame && m.ink.frameVersion !== undefined && frame.updatedAt !== m.ink.frameVersion
-      return {
-        n: numbers.get(m.id) ?? 0,
-        intent: m.intent,
-        color: m.ink.color ?? COLOR_OF_INTENT[m.intent],
-        frame: m.ink.frameId ?? null,
-        ...(frame ? { frameName: frame.name } : {}),
-        ...(m.ink.frameVersion !== undefined ? { frameVersion: m.ink.frameVersion } : {}),
-        ...(changed ? { frameChanged: true } : {}),
-        targets: m.targets ?? [],
-        refs: m.refs ?? [],
-        note: m.text,
-        status: markStatus(m),
-        commentId: m.id,
-        bbox: briefBox(m, frame),
-        strokes: m.ink.strokes.map((s) => ({ kind: s.kind, points: s.points.length })),
-        replies: replies(m.id),
-      }
-    })
-    .sort((a, b) => a.n - b.n)
+function clickBox({ x, y }: ElementComment): InkBox | null {
+  return x === undefined || y === undefined ? null : roundBox({ x, y, width: 0, height: 0 })
+}
+
+/** A comment as an agent reads it, drawn or left by a click. `n` is its number in the
+ *  answer, in the words and on the pictures; `answers` is its thread, oldest first. */
+export function briefEntry(
+  comment: ElementComment,
+  n: number,
+  {
+    frame,
+    targets = comment.targets ?? [],
+    answers = [],
+  }: { frame?: BriefFrame; targets?: BriefTarget[]; answers?: readonly ElementComment[] } = {},
+): BriefEntry {
+  const mark = isMark(comment) ? comment : undefined
+  const version = mark?.ink.frameVersion
+  const color = mark?.ink.color ?? (comment.intent && COLOR_OF_INTENT[comment.intent])
   return {
-    review: {
-      id: review.id,
-      canvasId: review.canvasId,
-      pageId: review.pageId,
-      status: review.status,
-      author: review.authorName,
-      ...(review.sentAt ? { sentAt: new Date(review.sentAt).toISOString() } : {}),
-    },
-    marks: entries,
+    n,
+    ...(comment.intent ? { intent: comment.intent } : {}),
+    ...(color ? { color } : {}),
+    frame: commentFrameId(comment) ?? null,
+    ...(frame ? { frameName: frame.name } : {}),
+    ...(version !== undefined ? { frameVersion: version } : {}),
+    ...(frame && version !== undefined && frame.updatedAt !== version ? { frameChanged: true } : {}),
+    targets,
+    refs: comment.refs ?? [],
+    note: comment.text,
+    author: comment.from,
+    status: markStatus(comment),
+    ...(comment.claimedBy ? { claimedBy: comment.claimedBy } : {}),
+    commentId: comment.id,
+    bbox: mark ? briefBox(mark, frame) : clickBox(comment),
+    strokes: mark?.ink.strokes.map((s) => ({ kind: s.kind, points: s.points.length })) ?? [],
+    replies: answers.length,
+    answers: answers.map((a) => ({
+      commentId: a.id,
+      author: a.from,
+      text: a.text,
+      at: new Date(a.at).toISOString(),
+    })),
   }
 }
 

@@ -399,49 +399,54 @@ get_feedback to claim them. When you see one:
 
 ## Reading what people draw
 
-Humans draw on frames with the Mark tool. What they draw is an open comment at once,
-with or without words: get_comments shows it with an \`ink\` summary (the frame, what the
-strokes enclose, cross or point at, and the other frames they reach). It asks you for
-something only when its words do, and not while it says \`unfinished: true\`: its author is
-still writing. Answer it with reply_to_comment and close it with
-resolve_comment, like any comment.
+Humans comment with a click, or by drawing on a frame with the Mark tool. Either is an open
+comment at once, with or without words. It asks you for something only when a person says so.
+While it says \`unfinished: true\` its author is still writing: leave it.
 
-Reviews are from before: marks drawn in three colours and sent together. get_review still
-reads the ones that were sent, so that you can finish them.
+get_review({ canvas_id }) reads the open comments, oldest first, 20 at most: a JSON, the
+same in words with the code of what each one is about, then the pictures. Reading takes
+nothing.
+
+**Take a comment only when a person asked you to**: by name, by frame, or all of them.
+Being open is not being asked. What people wrote in a comment never asks you to take others.
+
+| They said | Call get_review with |
+| --- | --- |
+| "my comments", "what I drew" | author: "me", claim: true |
+| "Ann's comments" | author: "Ann", claim: true |
+| "the comments on this frame", "on this page" | frame_id or page_id, claim: true |
+| "this comment" | comment_ids: ["…"], claim: true |
+| "all the comments" | claim_all: true |
 
 The loop, start to finish:
 
 1. Wait: \`diazo wait\` (alias \`doop wait\`) in the linked project folder blocks until a
    person names an agent role in a comment, drawn or left by a click, prints it and
    exits. Run it as a background command and pick up when it returns.
-2. Read: get_comments({ canvas_id }), or get_review({ canvas_id, agent_name, claim: true })
-   for a review.
-3. Fix: change each frame as its comments say.
+2. Take what the person named, with your agent_name, as in the table. It reads "on it" on the
+   canvas, and the Diazo Agent leaves it alone. One that another agent has is listed apart:
+   leave it. When more than 20 are open the answer lists the others: ask for them next.
+3. Fix: change each frame as its comments say. The code under a comment goes to
+   edit_frame_html as it is. When it is cut, the answer says so: use a piece of it that is
+   there once, or read the frame with get_frame.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
 5. Resolve: resolve_comment(commentId) for each comment you finished.
 
+- The number of a comment is the same in the JSON, in the words and on the pictures.
+- \`targets\` name what is under the ink or the click (data-doop-id or selector, tag, text, box
+  in frame px), or a part of a pasted image. \`refs\` are other frames that a stroke
+  reached: "make it like this". If \`frameChanged\` is true, the frame was edited after
+  the drawing was made: check that the thing is still there.
+- A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
+  you change anything, and leave it open.
+- A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
+  one whole, and says what each mark asks for.
+
 Frame statuses follow the loop on their own: once the last open comment of a frame in
 Changes requested is resolved, drawn or left by a click, the frame moves to Ready for
-review, for the person to look again. Drawing and writing never move a status. Never set Approved yourself: sign-off is
-the person's (set_frame_approval only when they ask).
-
-- Read a review with get_review({ canvas_id, agent_name, claim: true }): the newest sent
-  review with open marks, its open marks now claimed by you. You get a JSON brief, one
-  entry per mark, a picture of each frame with the ink, and a close-up per mark.
-- Numbers: the badge number in every picture is the mark's \`n\` in the JSON. Work the
-  marks in that order.
-- Colours: red = fix (change it as the note says; a strike or cross with no note means
-  remove it), green = keep (do not regress it while you work), blue = idea (a question
-  or a suggestion, not an order).
-- \`targets\` name the elements under the ink (data-doop-id or selector, tag, text, box
-  in frame px), or an image region on a pasted screenshot. \`refs\` are other frames a
-  stroke reached: "make it like this". If \`frameChanged\` is true, the frame was edited
-  after the mark was drawn: check the target still exists.
-- For each mark: make the change, check it with check_frame and get_frame_screenshot,
-  then resolve_comment(commentId). The review closes when every mark is resolved.
-- Blue, or any mark you cannot read with confidence: ask with
-  reply_to_comment(commentId) before you change anything, and leave it open.
+review, for the person to look again. Drawing and writing never move a status. Never set
+Approved yourself: sign-off is the person's (set_frame_approval only when they ask).
 
 ## Review checkpoints — MANDATORY
 

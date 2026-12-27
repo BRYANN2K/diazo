@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ElementComment } from '../../shared/types'
-import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON, drawingLock } from '../../shared/comments'
+import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON, agentOn, drawingLock, wasAsked } from '../../shared/comments'
 import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
 import { cn } from '@/lib/utils'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
@@ -59,7 +59,7 @@ export function CommentPin({
   children?: ReactNode
 }) {
   const [root] = thread
-  const agentItem = [...thread].reverse().find((x) => x.forAgent && !x.resolvedAt)
+  const agentItem = [...thread].reverse().find((x) => wasAsked(x) && !x.resolvedAt)
   const working = agentItem?.claimedBy && !agentItem.failedAt
   const who = useWhoWrote()(root)
   const movable = useStore(canCommentOpenCanvas)
@@ -197,10 +197,10 @@ export function OwnWords({ onOpen, children }: { onOpen: () => void; children: R
 
 /** Where an @agent request in the thread stands, or null for a human note. */
 function agentStatus(c: ElementComment, t: Translate): ReactNode {
-  const target = c.targetAgent ?? roleName(DEFAULT_ROLE_ID)
+  const target = agentOn(c) ?? roleName(DEFAULT_ROLE_ID)
   if (c.failedAt) return t('stage.agentStopped', { name: target })
   if (c.resolvedAt)
-    return c.forAgent ? (
+    return wasAsked(c) ? (
       <>
         <CheckIcon size={12} />
         {c.resolvedBy ?? target}

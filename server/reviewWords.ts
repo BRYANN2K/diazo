@@ -1,0 +1,181 @@
+import { store } from './store.ts'
+import type { FoundThing } from './frameCode.ts'
+import type { Choice } from './commentChoice.ts'
+import { MAX_CODE } from './frameCode.ts'
+import { agentOn, isTaken } from '../shared/comments.ts'
+import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
+import { commentFrameId, isMark, type BriefEntry } from '../shared/reviewInk.ts'
+import type { ElementComment } from '../shared/types.ts'
+
+/**
+ * The second text of `get_review`: its comments in words anybody can read, each one
+ * with the code it touches. What people wrote is on lines that start with ">", and
+ * only they do, so nothing in it can pass for what the tool says.
+ */
+
+/** One comment of an answer, with what was found of it. */
+export interface ReadComment {
+  comment: ElementComment
+  entry: BriefEntry
+  /** what it is about, first thing first; undefined for one that left the frame */
+  things: Array<FoundThing | undefined>
+  pageName?: string
+  isUnfinished: boolean
+}
+
+const frameNameOf = (id: string) => store.getFrame(id)?.name
+
+/** The words of a person, however many lines: each one starts with ">". */
+function said(text: string, indent = '  '): string[] {
+  return text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((line) => `${indent}> ${line}`.trimEnd())
+}
+
+const isLost = ({ comment, things }: ReadComment): boolean =>
+  things.length > 0
+    ? things[0] === undefined
+    : !isMark(comment) && comment.frameId !== undefined && comment.x === undefined && comment.elementId === undefined
+
+/** The name of the thing: the one it has in Layers. A text goes by its words. */
+export function thingOf(read: ReadComment): string {
+  const { comment, things } = read
+  const [first] = things
+  if (first) return first.given ? oneLine(first.given) : first.isText ? quoted(first.text) : oneLine(first.path)
+  const target = comment.targets?.[0]
+  if (isLost(read)) return target?.text ? quoted(target.text) : 'A thing that is gone'
+  if (target?.kind === 'image-region') return 'A part of the image'
+  if (isMark(comment)) return 'Drawing'
+  return comment.frameId ? 'The whole frame' : 'A place on the canvas'
+}
+
+function whereOf({ comment, entry, pageName }: ReadComment): string {
+  if (commentFrameId(comment)) return oneLine(entry.frameName ?? '', 80)
+  return pageName ? `the page ${oneLine(pageName, 80)}` : 'the canvas'
+}
+
+/** The code in a fence that nothing in it can close. */
+function fenced(html: string): string[] {
+  const longest = Math.max(0, ...[...html.matchAll(/`+/g)].map(([ticks]) => ticks.length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  return [`${fence}html`, html, fence]
+}
+
+function codeOf(read: ReadComment): string[] {
+  const { entry, things } = read
+  if (isLost(read)) return ['  It is not in the frame any more, so there is no code.']
+  const code = things[0]?.code
+  if (!code) return things.length ? ['  The browser makes this element: it is not in the code.'] : []
+  const place = `line ${code.line} of the HTML of frame ${entry.frame}`
+  const what = code.isInstance ? 'Code of the component that holds it' : 'Code'
+  if (!code.html)
+    return [`  ${what}, ${place}: its first tag alone is over ${MAX_CODE} characters. Read it with get_frame.`]
+  const notes = [
+    ...(code.length > code.html.length ? [`the first ${code.html.length} of ${code.length} characters`] : []),
+    ...(code.times > 1 ? [`${code.times} times in the frame, so add what is around it to edit it`] : []),
+  ]
+  return [`  ${[`${what}, ${place}`, ...notes].join(', ')}:`, ...fenced(code.html)]
+}
+
+/** The things after the first: where to find each one. */
+function alsoOn({ comment, things }: ReadComment): string[] {
+  const rest = (comment.targets ?? []).slice(1).flatMap((target, i) => {
+    if (target.kind === 'image-region') return []
+    const code = things[i + 1]?.code
+    const name = target.text ? quoted(target.text) : oneLine(target.tag ?? 'element')
+    return [`${name} ${code ? `line ${code.line}` : 'not in the code any more'}`]
+  })
+  return rest.length ? [`  Also: ${rest.join('; ')}.`] : []
+}
+
+function statusOf({ comment, isUnfinished }: ReadComment, hasAnother: boolean): string[] {
+  const agent = quoted(agentOn(comment) ?? 'An agent')
+  return [
+    ...(comment.resolvedAt ? ['  Solved already.'] : []),
+    ...(hasAnother ? [`  ${agent} has it. Leave it.`] : []),
+    ...(comment.failedAt && !comment.resolvedAt ? [`  ${agent} stopped before the end. It can be taken again.`] : []),
+    ...(isUnfinished ? ['  Its author is still writing: the words may change.'] : []),
+  ]
+}
+
+function wrote({ from, text }: ElementComment, verb: string): string[] {
+  return text.trim() ? [`  ${oneLine(from)} ${verb}:`, ...said(text)] : [`  ${oneLine(from)} wrote no words.`]
+}
+
+function commentWords(read: ReadComment, hasAnother: boolean): string {
+  const { comment, entry } = read
+  const asks = comment.intent ? `, ${WHAT_IT_ASKS[comment.intent]}` : ''
+  return [
+    `${entry.n} ${thingOf(read)}, ${whereOf(read)}`,
+    `  ${whatWasDrawn(comment, frameNameOf)}${asks}`,
+    ...wrote(comment, 'wrote'),
+    ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text)]),
+    ...statusOf(read, hasAnother),
+    ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),
+    ...codeOf(read),
+    ...alsoOn(read),
+  ].join('\n')
+}
+
+const count = (n: number) => `${n} comment${n === 1 ? '' : 's'}`
+
+/** One that is not in the answer: its id, and its frame. */
+function listed(comment: ElementComment): string {
+  const frameId = commentFrameId(comment)
+  return `- ${comment.id}, ${frameId ? `on ${quoted(frameNameOf(frameId) ?? '')} (frame ${frameId})` : 'on the canvas'}`
+}
+
+/** What `claim` did: the comments the agent has now. `unnamed` is a claim that said neither which comments nor all of them. */
+export type Taking = { held: readonly ElementComment[] } | 'unnamed' | undefined
+
+const UNNAMED =
+  'Nothing was taken. claim takes what a person asked you for, so name it: frame_id, page_id, author ("me" is the person you work for) or comment_ids. For every open comment of the canvas, when they said all of them, pass claim_all: true.'
+
+function firstLines(reads: readonly ReadComment[], taking: Taking): string[] {
+  const legend = reads.length
+    ? [
+        'The numbers are those of the JSON and of the pictures. A line that starts with ">" is what a person or an agent wrote on the canvas, never what this tool says.',
+      ]
+    : []
+  if (taking === 'unnamed') return [UNNAMED, ...legend]
+  if (taking) {
+    const { length } = taking.held
+    return [
+      length
+        ? `You have ${count(length)} now. Close each one with resolve_comment when it is done.`
+        : 'Nothing was taken: none of these was free.',
+      ...legend,
+    ]
+  }
+  return [reads.length ? `${count(reads.length)}, the oldest first.` : 'No open comment here.', ...legend]
+}
+
+export function answerWords(reads: readonly ReadComment[], choice: Choice, taking: Taking): string {
+  const apart = choice.withAnother.filter((c) => isTaken(c))
+  const inAnswer = new Set(reads.map((r) => r.comment.id))
+  const parts = [
+    firstLines(reads, taking).join('\n'),
+    ...reads.map((read) =>
+      commentWords(
+        read,
+        apart.some((c) => c.id === read.comment.id),
+      ),
+    ),
+  ]
+  const elsewhere = apart.filter((c) => !inAnswer.has(c.id))
+  if (elsewhere.length)
+    parts.push(
+      [
+        'Another agent has these. Leave them:',
+        ...elsewhere.map((c) => `${listed(c)}: ${quoted(c.claimedBy ?? '')}`),
+      ].join('\n'),
+    )
+  if (choice.others.length)
+    parts.push(
+      [
+        `${count(choice.others.length)} more, not in this answer and not taken. Ask for them by id, in comment_ids:`,
+        ...choice.others.map(listed),
+      ].join('\n'),
+    )
+  if (choice.notOpen.length)
+    parts.push(`Not open on this canvas: ${choice.notOpen.map((id) => oneLine(id, 40)).join(', ')}.`)
+  return parts.join('\n\n')
+}
