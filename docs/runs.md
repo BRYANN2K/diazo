@@ -212,8 +212,9 @@ While the tab Agent is not in view, a run has a card above the bar, whoever aske
 - **No card for the past.** What had ended before the page opened stays in Runs. A review that was put
   away has a card again once its run moves.
 - **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
-- **The words** name the agent, then where it stands, then the time. On a narrow card the time goes
-  first, and whole. An outside agent on work of its own puts what it is on (`set_status`) in the title.
+- **The words** name the agent, then where it stands, then the time. On a computer the
+  name gives way first, then the time, which goes whole, and never where it stands. On a phone the time
+  goes first. An outside agent on work of its own puts what it is on (`set_status`) in the title.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
 

@@ -1,6 +1,7 @@
 import { expect } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import {
+  ASKING,
   BUSY,
   FACES,
   FRAME,
@@ -10,6 +11,7 @@ import {
   PHONE,
   QUESTION,
   REFUSAL,
+  REMARK,
   SETTINGS,
   SLIDERS,
   WANTED,
@@ -233,6 +235,18 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
+  /* on a canvas of its own each time: "just now" is longer than a minute later */
+  'the card of a run that asks': {
+    views: COLUMN,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      words.rig.stub.says(() => ({ text: REMARK }))
+      await board.runOf(await board.queueCard(QUESTION), 'needs_input')
+      const page = await words.openCanvas(visit, '', board, ASKING)
+      await page.waitForSelector('[data-run-card="needs_input"]')
+      return page
+    },
+  },
   /* the head at the top right with all it may have to say */
   '1600% with 99 comments': {
     views: [...COLUMN, PHONE],
@@ -400,7 +414,7 @@ const SCREENS: Record<string, Screen> = {
       expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
       await page.waitForSelector('[data-tune-wait="making"]')
       await page.waitForSelector('[data-tune-wait="next"]')
-      /* the cards of the agents are not of this screen, and one that asks is cut in Portuguese at 901px */
+      /* the cards of the agents are not of this screen */
       await page.addStyleTag({ content: '[data-run-cards] { display: none !important }' })
       await page.locator('[data-tune-plus]').click()
       await page.waitForSelector('[data-tune-says="ask"]')
