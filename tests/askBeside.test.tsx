@@ -388,6 +388,80 @@ describe('several at once', () => {
   })
 })
 
+describe('the conversation of Agent, once the server has the request', () => {
+  const agent = () => useAskField.getState().threadId
+  const idOf = (text: string) => sent().find((one) => one.text === text)!.id
+  const ask = async (text: string, thing = 'hero') => {
+    await pick([thing])
+    await open()
+    await type(text)
+    await press('Enter')
+  }
+  beforeEach(() => {
+    useAskField.setState({ canvasId: 'c1', threadId: 'before', picks: [], attachments: [] })
+    useStore.setState({ composerDrafts: {} })
+  })
+
+  it('is that request, not before it is there, and once however often it was tried', async () => {
+    const request = hold()
+    await ask('bigger')
+    expect(agent()).toBe('before')
+    await request.refuse(new Error('No connection'))
+    expect(agent()).toBe('before')
+    await act(async () => send().click())
+    expect(agent()).toBe(idOf('bigger'))
+    expect(useStore.getState().chat.map(({ id }) => id)).toEqual([idOf('bigger')])
+    /* the next line starts empty, as ever */
+    await open()
+    expect(field().value).toBe('')
+  })
+
+  it('is the last one that was sent, though the first is answered last', async () => {
+    const one = hold()
+    await ask('hero one')
+    const two = hold()
+    await ask('prices two', 'pricing')
+    await two.answer()
+    expect(agent()).toBe(idOf('prices two'))
+    await one.answer()
+    expect(agent()).toBe(idOf('prices two'))
+  })
+
+  it.each([
+    ['words', () => useStore.setState({ composerDrafts: { c1: 'half a thought' } })],
+    ['a name', () => useAskField.setState({ picks: [{ kind: 'frame', id: 'pricing', name: 'Pricing' }] })],
+    ['a picture', () => useAskField.setState({ attachments: [{ file: image('a'), preview: 'blob:a' }] })],
+  ] as const)('stays with %s in its field, also when they came after the line was sent', async (_, hold_) => {
+    const request = hold()
+    await ask('bigger')
+    await act(async () => hold_())
+    await request.answer()
+    expect(agent()).toBe('before')
+    expect(line()).toBeNull()
+  })
+
+  it('is there behind a folded column, with the words that a reload left kept for theirs', async () => {
+    useAskField.setState({ canvasId: null, threadId: undefined })
+    await ask('bigger')
+    expect(useAskField.getState()).toMatchObject({ canvasId: 'c1', threadId: idOf('bigger') })
+    await act(async () => useStore.getState().setComposerDraft('c1', 'half a thought'))
+    flushWords()
+    useAskField.setState({ canvasId: null, threadId: undefined })
+    useStore.setState({ composerDrafts: {} })
+    await ask('smaller')
+    expect(agent()).toBeUndefined()
+  })
+
+  it('is another canvas’s own when that one was left meanwhile', async () => {
+    const request = hold()
+    await ask('bigger')
+    await act(async () => useStore.setState({ canvas: aCanvas('edit', { id: 'c2' }), chat: [] }))
+    useAskField.setState({ canvasId: 'c2', threadId: 'theirs' })
+    await request.answer()
+    expect(useAskField.getState()).toMatchObject({ canvasId: 'c2', threadId: 'theirs' })
+  })
+})
+
 describe('the thing it is about', () => {
   it('was deleted: it says so, and sends nothing', async () => {
     await open()
