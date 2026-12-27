@@ -16,6 +16,19 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
+- The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
+  second one, and nothing covers the canvas any more. Runs, the activity, the comments, Memory and Usage open there
+  too. Settings is open the first time, then your browser opens the tab you used last.
+- A square on the tab Agent says where the agents stand while you do something else: yellow when a run waits for an
+  answer, cyan while one works.
+- What you picked stays picked while you read, type or send, and its settings wait in the other tab. Esc in the
+  conversation gives the keyboard back to the canvas, and closes nothing.
+- The keys you press in the conversation no longer move or delete what is picked on the canvas.
+- If you can only comment or read a canvas, the comments, the runs and the conversation open in the same column, with
+  a cross that closes it. It is closed when you arrive.
+- `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
+- Adapt, on a block you just added, opens the plan that comes back.
+- In the menus, the row of the left column is "Layers, assets".
 - The column at the left of the editor has two tabs. Layers holds the pages, with a plus that adds one, then the
   layers, with their search, a new frame and collapse all. Assets holds the components, the tokens, and the
   libraries once you have one. Your browser opens the tab you used last. The menu that switched views stays on

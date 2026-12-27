@@ -1,30 +1,52 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Avatar } from '../ui/avatar'
+import { ColumnLine } from '../editor/ColumnLine'
 import { Button } from '../ui/button'
 import { ChevronDownIcon, XIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 
-/** The head of every view of Ask: its name, what it is about (the canvas,
- *  unless the view says otherwise), then what the view offers and the chevron
- *  that puts the panel away. Without room for all of it, what the view is about
- *  goes first. */
+/** Where the views of Ask are: a phone's sheet, or the column at the right. */
+export interface AskHost {
+  in: 'sheet' | 'column'
+  /** puts it away. An editor's column has none: it folds with its button */
+  onClose?: () => void
+}
+
+export const AskHostContext = createContext<AskHost>({ in: 'sheet' })
+
+/** The head of every view of Ask. In a sheet: its name, what it is about (the
+ *  canvas, unless the view says otherwise), then what the view offers and the
+ *  chevron that puts the panel away. Without room for all of it, what the view is
+ *  about goes first. In the column it is one line, without the canvas. */
 export function AskHeader({
   title,
   about,
-  onClose,
   children,
 }: {
-  title: string
+  /** the conversation has none where a tab says it */
+  title?: string
   about?: ReactNode
-  onClose: () => void
   children?: ReactNode
 }) {
   const t = useT()
   const canvas = useStore((s) => s.canvas?.name)
+  const { in: place, onClose } = useContext(AskHostContext)
+  if (place === 'column')
+    return (
+      <ColumnLine
+        data-ask-line=""
+        className="mb-1"
+        {...(title ? { title } : {})}
+        {...(about ? { about } : {})}
+        {...(onClose ? { onClose } : {})}
+      >
+        {children}
+      </ColumnLine>
+    )
   return (
     <header className="@container/head flex flex-none items-center gap-2.5 border-b border-line-soft px-4.5 py-3.5">
       <h2
@@ -36,9 +58,11 @@ export function AskHeader({
       <span className="min-w-0 truncate text-body text-ink-3 @max-[300px]/head:hidden">{about ?? canvas}</span>
       <span className="ml-auto flex flex-none items-center gap-1">
         {children}
-        <IconButton aria-label={t('editor.askClose')} className="size-7" onClick={onClose}>
-          <ChevronDownIcon className="size-[15px]" />
-        </IconButton>
+        {onClose && (
+          <IconButton aria-label={t('editor.askClose')} className="size-7" onClick={onClose}>
+            <ChevronDownIcon className="size-[15px]" />
+          </IconButton>
+        )}
       </span>
     </header>
   )

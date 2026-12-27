@@ -202,6 +202,7 @@ export const stage: Catalog['stage'] = {
   mentionPeople: 'Pessoas',
   mentionAgents: 'Agentes',
   replyPanelPlaceholder: 'Responder… @diazo para chamar o agente',
+  replyColumnPlaceholder: 'Responder… @diazo chama o agente',
   replyTo: 'Responder a {name}',
   markResolved: 'Marcar esta conversa como resolvida',
 }

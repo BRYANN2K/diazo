@@ -334,7 +334,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
     })
 
     it.each(['edit', 'comment', 'view'])(
-      'opens the comments in Ask, with how many are open, for "%s"',
+      'opens the comments in the right column, with how many are open, for "%s"',
       async (role) => {
         await head.open()
         await head.canvas({ role })

@@ -1,5 +1,6 @@
 import { type ReviewDecision, type RunFrame, type RunState } from '../../shared/runs'
 import { goToFrame } from '../lib/goTo'
+import { keepEscape } from '../lib/keys'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
 import type { RunReview } from '@/hooks/use-run-review'
@@ -42,7 +43,7 @@ export function RunFrames({ frames, all = frames, state, onDecide, busy = false 
         </ul>
       )}
       {onDecide && all.filter(isPending).length > 1 && (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1 in-data-right-column:flex-wrap">
           {keeps && (
             <Button size="sm" data-run-keep-all="" disabled={busy} onClick={() => onDecide('keep')}>
               {t('panels.runKeepAll')}
@@ -167,6 +168,7 @@ export function ReviewNotes({ review }: { review: RunReview }) {
         </p>
       )}
       <ConfirmDialog
+        onEscapeKeyDown={keepEscape}
         open={review.conflict !== null}
         onOpenChange={(open) => !open && review.dropConflict()}
         title={t('panels.runConflictTitle')}

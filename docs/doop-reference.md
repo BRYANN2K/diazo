@@ -163,7 +163,7 @@ layers of that frame, so agents read and edit them like any other markup.
   undo like any edit, and everything snaps to them within 8 screen pixels.
 - **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
   300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — **Ask** rises from the bar; the runs, the comments, the agent activity, Memory and
+- **Panels** — **Ask** is the tab Agent of the column at the right; the runs, the comments, the agent activity, Memory and
   the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom

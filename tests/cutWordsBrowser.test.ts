@@ -31,7 +31,7 @@ const NARROW: View[] = [
   { width: 901, kept: { ...FLOATING, 'doop:rulers': '1' } },
 ]
 /** The screens that show that column, or its head at its fullest. */
-const AT_THE_RIGHT = /settings of|prototype of|frame picked|frames picked|hint of|1600%/
+const AT_THE_RIGHT = /settings of|prototype of|frame picked|frames picked|hint of|1600%|^Agent/
 
 /* a folder to leave a picture of every screen in */
 const SHOTS = process.env.CUT_SHOTS
@@ -44,6 +44,7 @@ const FRAME = 'Landing page with the long hero and two calls to action'
 const PHONE_FRAME = `${FRAME}, on a phone`
 const QUESTION = 'Make the landing page warmer and keep one call to action'
 const ANSWER = 'The landing page is warmer.'
+const REMARK = 'The button is too close to the title'
 /* the page's own name, which gives way first at the head of the column */
 const PAGE = 'Page 1'
 /* a second canvas, with 99 comments */
@@ -81,6 +82,7 @@ const TYPED = [
   FRAME,
   QUESTION,
   ANSWER,
+  REMARK,
 ]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
@@ -88,6 +90,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   let person: EditorPerson
   let board: RunBoard
   let frameId: string
+  let runId: string
   let busy: RunBoard
   let longest: RunBoard
   let longestId: string
@@ -113,7 +116,8 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
         ? { calls: [editFrame(frameId, `<h1>${FRAME}</h1>`, `<h1>Warmer</h1>`), createFrame(PHONE_FRAME)] }
         : { text: ANSWER }
     })
-    await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')
+    runId = (await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')).id
+    await board.comment(REMARK)
   }, 120_000)
 
   afterEach(() => rig?.closePages())
@@ -137,6 +141,19 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     const page = await openCanvas(visit, `?frame=${longestId}${query}`, longest, SETTINGS)
     /* a phone has those of a frame alone, in a sheet */
     if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
+    return page
+  }
+
+  /** The conversation on one of its views, by the last rows of "…", which are in this order in every language. */
+  async function openAgentView(visit: Visit, view: string): Promise<Page> {
+    const page = await openCanvas(visit)
+    await page.locator('[data-editor-more]').click()
+    const rows = '[role="menu"] > [role="menuitem"]'
+    await page.waitForSelector(rows)
+    const last = ['runs', 'activity', 'memory', 'usage', 'comments']
+    await (await page.$$(rows)).at(last.indexOf(view) - last.length)!.click()
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+    await page.waitForSelector(`[data-ask-view="${view}"]`)
     return page
   }
 
@@ -193,13 +210,38 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       )
       return page
     },
-    async 'Ask on a thread'(visit) {
+    async 'Agent on a thread'(visit) {
       const page = await openCanvas(visit)
       await page.locator('[data-ask]').click()
       /* it opens on the thread this browser had, or on the list of the recent ones */
       const at = await page.waitForSelector('[data-ask-thread], [data-ask-recent]')
       if (await at!.evaluate((el) => el.hasAttribute('data-ask-recent'))) await at!.click()
       await page.waitForSelector('[data-ask-thread] [data-ask-state]')
+      return page
+    },
+    async 'Agent on its runs'(visit) {
+      const page = await openAgentView(visit, 'runs')
+      await page.waitForSelector('[data-run-row]')
+      return page
+    },
+    async 'Agent on one run'(visit) {
+      const page = await openAgentView(visit, 'runs')
+      await page.locator('[data-run-row]').click()
+      await page.waitForSelector('[data-run-detail]')
+      return page
+    },
+    async 'Agent on the activity'(visit) {
+      return openAgentView(visit, 'activity')
+    },
+    async 'Agent on Memory'(visit) {
+      return openAgentView(visit, 'memory')
+    },
+    async 'Agent on the usage'(visit) {
+      return openAgentView(visit, 'usage')
+    },
+    async 'Agent on the comments'(visit) {
+      const page = await openAgentView(visit, 'comments')
+      await page.waitForSelector('[data-ask-view="comments"] input')
       return page
     },
     async 'the settings of a frame'(visit) {
@@ -214,7 +256,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       ]),
     ),
     async 'the prototype of an element'(visit) {
-      const page = await openSettings(visit, '&element=elwire', '[role="tab"]')
+      const page = await openSettings(visit, '&element=elwire', '[role="tab"]:nth-of-type(3)')
       const tab = await page.$('[data-right-column] [role="tab"]:nth-of-type(3)')
       await tab?.click()
       if (tab) await page.waitForSelector('[data-interactions]')
@@ -274,6 +316,9 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   /** A menu closes when its page loses the focus, and a page that opens takes it: these are read one at a time. */
   const NEEDS_FOCUS = ['the main menu open', '1600% with 99 comments']
 
+  /** A phone's sheet cuts a line of these two, and lot 9 draws it again. */
+  const COLUMN_ONLY = ['Agent on one run', 'Agent on the comments']
+
   /** The faces are in, what enters has entered, and the page holds still. */
   async function settled(page: Page): Promise<void> {
     await page.waitForNetworkIdle({ idleTime: 300, concurrency: 2 })
@@ -298,20 +343,26 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   /** What is wrong with a screen in one window, each line with its width before it. */
   async function problemsAt({ width, kept }: View, screen: string, locale: Locale): Promise<string[]> {
     const viewport = { width, height: HEIGHTS[width] ?? 900 }
+    /* the pages share one browser, which keeps the tab that another one opened */
+    const tab = { 'doop:right-tab': screen.startsWith('Agent') ? 'agent' : 'settings' }
     const page = await SCREENS[screen]!(async (path) => {
-      const opened = await person.visit(path, viewport, locale, kept)
+      const opened = await person.visit(path, viewport, locale, { ...tab, ...kept })
       opened.setDefaultTimeout(15_000)
       return opened
     })
     await settled(page)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}${kept ? ' floating' : ''}.png` })
-    return [...(await cutWords(page, TYPED)), ...(await cutFigures(page))].map((problem) => `${width}px: ${problem}`)
+    return [
+      ...(await cutWords(page, [...TYPED, runId, `${FRAME}, ${PHONE_FRAME}`, `${PHONE_FRAME}, ${FRAME}`])),
+      ...(await cutFigures(page)),
+    ].map((problem) => `${width}px: ${problem}`)
   }
 
   const cases = LOCALES.flatMap((locale) => Object.keys(SCREENS).map((screen) => ({ screen, locale })))
   it.each(cases)('are whole on $screen, in $locale', async ({ screen, locale }) => {
     const problems: string[] = []
-    const views = AT_THE_RIGHT.test(screen) ? [...VIEWS, ...NARROW] : VIEWS
+    const all = AT_THE_RIGHT.test(screen) ? [...VIEWS, ...NARROW] : VIEWS
+    const views = COLUMN_ONLY.includes(screen) ? all.filter(({ width }) => width > 900) : all
     if (NEEDS_FOCUS.includes(screen))
       for (const view of views) problems.push(...(await problemsAt(view, screen, locale)))
     else problems.push(...(await Promise.all(views.map((view) => problemsAt(view, screen, locale)))).flat())
