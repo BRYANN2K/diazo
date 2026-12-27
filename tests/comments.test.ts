@@ -969,8 +969,19 @@ describe('a comment that comes late', () => {
     const last = async (id: string) =>
       (await database.pg.query<{ text: string }>('select text from comments where id = $1', [id]))[0]?.text
     await draw('order-001')
+    /* sent at once they arrive in any order: the room hears which one the server took last */
+    const room = await ada.room(canvasId)
+    const heard = () =>
+      room.messages.flatMap(({ type, comment }) => {
+        const { id, text } = (comment ?? {}) as Partial<ElementComment>
+        return type === 'comment' && id === 'order-001' ? [text] : []
+      })
     await Promise.all(['a', 'ab', 'abc'].map((note) => words('order-001', { note, done: false })))
-    expect([(await kept('order-001'))?.text, await last('order-001')]).toEqual(['abc', 'abc'])
+    await until(() => heard().length === 3, 'the three to be heard')
+    room.close()
+    expect([...heard()].sort()).toEqual(['a', 'ab', 'abc'])
+    const end = heard()[2]
+    expect([(await kept('order-001'))?.text, await last('order-001')]).toEqual([end, end])
     /* the bin before the comment itself is written */
     const [, binned] = await Promise.all([draw('order-002', { note: 'Oops' }), bin('order-002')])
     expect(binned.status).toBe(200)
