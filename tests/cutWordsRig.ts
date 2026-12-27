@@ -159,10 +159,8 @@ export class Words {
   /** What is wrong with a screen in one window, each line with its width before it. */
   async problemsAt({ width, kept }: View, name: string, screen: Screen, locale: Locale): Promise<string[]> {
     const viewport = { width, height: width === PHONE.width ? 812 : 900 }
-    /* the pages share one browser, which keeps the tab that another one opened */
-    const tab = { 'doop:right-tab': name.startsWith('Agent') ? 'agent' : 'settings' }
     const page = await screen.open(async (path) => {
-      const opened = await this.person.visit(path, viewport, locale, { ...tab, ...kept })
+      const opened = await this.person.visit(path, viewport, locale, kept)
       opened.setDefaultTimeout(15_000)
       return opened
     }, this)

@@ -15,7 +15,7 @@ import {
   type Visit,
   type Words,
 } from './cutWordsRig.ts'
-import { toRuns } from './doors.ts'
+import { openSettings, toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -27,10 +27,13 @@ import { RunBoard } from './runRig.ts'
 const COLUMN = [WIDE, ...NARROW]
 
 /** The settings of one thing on the canvas of the longest ones, once they have read it. */
-async function openSettings(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
+async function settingsOf(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
   const page = await words.openCanvas(visit, `?frame=${words.longestId}${query}`, words.longest, SETTINGS)
   /* a phone has those of a frame alone, in a sheet */
-  if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
+  if (page.viewport()!.width > 900) {
+    await openSettings(page)
+    await page.waitForSelector(`[data-right-column] ${ready}`)
+  }
   return page
 }
 
@@ -69,6 +72,7 @@ const SCREENS: Record<string, Screen> = {
     views: [WIDE, MIDDLE, PHONE, ...NARROW],
     async open(visit, words) {
       const page = await words.openCanvas(visit, `?frame=${words.frameId}`)
+      if (page.viewport()!.width > 900) await openSettings(page)
       await page.waitForSelector('[data-frame-touched]')
       return page
     },
@@ -81,6 +85,7 @@ const SCREENS: Record<string, Screen> = {
       words.rig.stub.says(() => ({ text: REMARK }))
       await board.runOf(await board.queueCard(QUESTION), 'needs_input')
       const page = await words.openCanvas(visit, '', board, ASKING)
+      await openSettings(page)
       await page.waitForSelector('[data-run-card="needs_input"]')
       return page
     },
@@ -168,7 +173,7 @@ const SCREENS: Record<string, Screen> = {
   'the settings of a frame': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
-      const page = await openSettings(visit, words, '', '[data-frame-touched]')
+      const page = await settingsOf(visit, words, '', '[data-frame-touched]')
       await page.locator('[data-quality-summary]').click()
       return page
     },
@@ -179,14 +184,14 @@ const SCREENS: Record<string, Screen> = {
       {
         views: COLUMN,
         open: (visit: Visit, words: Words) =>
-          openSettings(visit, words, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
+          settingsOf(visit, words, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
       },
     ]),
   ),
   'the prototype of an element': {
     views: COLUMN,
     async open(visit, words) {
-      const page = await openSettings(visit, words, '&element=elwire', '[role="tab"]:nth-of-type(3)')
+      const page = await settingsOf(visit, words, '&element=elwire', '[role="tab"]:nth-of-type(3)')
       await page.locator('[data-right-column] [role="tab"]:nth-of-type(3)').click()
       await page.waitForSelector('[data-interactions]')
       return page
@@ -198,6 +203,7 @@ const SCREENS: Record<string, Screen> = {
       const page = await words.openCanvas(visit, '', words.longest, SETTINGS)
       await page.locator('[data-layers-panel] [role="tab"]:nth-of-type(1)').click()
       await page.locator('[data-page-id] > [aria-current="page"]').click()
+      await openSettings(page)
       await page.waitForSelector('[data-right-column="page"]')
       return page
     },
@@ -206,6 +212,7 @@ const SCREENS: Record<string, Screen> = {
     views: COLUMN,
     async open(visit, words) {
       const page = await words.openCanvas(visit)
+      await openSettings(page)
       await page.waitForSelector('[data-right-column="page"]')
       const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
       await page.keyboard.down(mod)
@@ -221,6 +228,7 @@ const SCREENS: Record<string, Screen> = {
     async open(visit, words) {
       const page = await words.openCanvas(visit)
       if (page.viewport()!.width > 900) {
+        await openSettings(page)
         await page.locator('[data-frame-title]').click()
         await page.waitForSelector('[data-frame-touched]')
       }
