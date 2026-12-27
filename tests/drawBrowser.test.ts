@@ -187,6 +187,34 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(await toolOn(page)).toBe('select')
   })
 
+  it('two fingers drop the stroke under the first one, move the page, and save the stroke before', async () => {
+    const on = await board()
+    const { page, frame } = await pen(ann, on)
+    await stroke(page, frame, 0.3)
+    const [x, y] = [frame.x + frame.width * 0.4, frame.y + frame.height * 0.7]
+    const first = await page.touchscreen.touchStart(x, y)
+    for (let i = 1; i <= 4; i++) await first.move(x - 10 * i, y)
+    /* the finger draws: its stroke is on the page beside the one before */
+    await page.waitForFunction(() => document.querySelectorAll('[data-ink] path').length === 2)
+    const second = await page.touchscreen.touchStart(x + 40, y)
+    for (let i = 1; i <= 6; i++) {
+      await first.move(x - 40 - 12 * i, y)
+      await second.move(x + 40 + 12 * i, y)
+    }
+    await first.end()
+    await second.end()
+    await drawn(on)
+    await expect.poll(() => strokesShown(page)).toBe(1)
+    const zoomed = (await (await page.$('[data-frame-surface]'))!.boundingBox())!
+    expect(zoomed.width).toBeGreaterThan(frame.width * 1.5)
+    /* the time that joins strokes is over: nothing more was saved */
+    await new Promise((done) => setTimeout(done, 1_600))
+    const comments = await on.comments()
+    expect(comments).toHaveLength(1)
+    expect(comments[0]!.ink!.strokes).toHaveLength(1)
+    expect(await strokesShown(page)).toBe(1)
+  })
+
   it('a tap is not ink, the keys of the colours are gone, and Enter opens the note', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
