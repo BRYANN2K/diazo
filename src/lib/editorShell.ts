@@ -26,6 +26,9 @@ export const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
 export const TOOL_LINE = 32 + 12
 /** what the bar and what stands on it keep from a column or the window's edge */
 const BAR_AIR = 8
+/* with less room than this for the bar, the line of a path tightens, so that its sentence
+   keeps a letter and its "…" */
+const SHORT_ROOM = 312
 /* the narrowest canvas the left column squeezes, while its minimum allows */
 const CANVAS_MIN = 320
 
@@ -60,6 +63,8 @@ export interface EditorShell {
   insets: StageInsets
   /** the bar's middle, and the widest thing that can stand there clear of the columns */
   bar: { middle: number; room: number }
+  /** the widest line that can stand on the bar, and whether that is short */
+  line: { room: number; short: boolean }
 }
 
 export function editorShell(state: ShellState): EditorShell {
@@ -84,6 +89,7 @@ export function editorShell(state: ShellState): EditorShell {
   }
   const bar = placeBar(state.barWidth, bothOpen, between)
   const air = docked ? 0 : EDGE
+  const short = bar.room < SHORT_ROOM
 
   return {
     column: {
@@ -103,6 +109,8 @@ export function editorShell(state: ShellState): EditorShell {
       left: sides.left + (docked ? ruler : 0),
     },
     bar,
+    /* where it is short, the air a floating column has round it is enough */
+    line: { room: bar.room + (short && !docked ? 2 * BAR_AIR : 0), short },
   }
 }
 

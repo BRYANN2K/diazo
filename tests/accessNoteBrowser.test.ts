@@ -186,8 +186,11 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
   )
 
   it.each(['en', 'pt-BR'])('cuts the sentence of a commenter alone when the room is short, in %s', async (locale) => {
-    for (const width of [1440, 901]) {
-      await openAs('comment', { width, storage: { 'doop-locale': locale } })
+    for (const { width, layout } of [{ width: 1440 }, { width: 901 }, { width: 901, layout: FLOATING }].map((one) => ({
+      layout: {},
+      ...one,
+    }))) {
+      await openAs('comment', { width, storage: { 'doop-locale': locale, ...layout } })
       await still(page)
       const cut = () =>
         page.$eval(COMMENT_LINE, (el) => [...el.children].map((one) => one.scrollWidth > one.clientWidth))

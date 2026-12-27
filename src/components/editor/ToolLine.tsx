@@ -20,9 +20,10 @@ export interface PathInHand {
   onCancel: () => void
 }
 
-/* white on black, and a little tighter with a button at its end */
+/* white on black, a little tighter with a button at its end, and tighter again where the
+   room is short (data-short, on the slot of the line) */
 const LINE =
-  'on-black flex h-8 w-max max-w-(--bar-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5'
+  'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
 
 /** How the drawing tool in use works, just above the bar: its name, its key, one
  *  sentence. When the room is short, only the sentence gives way. The canvas is
@@ -48,13 +49,18 @@ export function ToolLine({ tool, path }: { tool: DrawingTool; path: PathInHand |
           <Button
             size="sm"
             variant="primary"
-            className="px-2 disabled:bg-ink/12"
+            className="px-2 in-data-short:px-1 disabled:bg-ink/12"
             disabled={!path.canFinish}
             onClick={path.onFinish}
           >
             {t('stage.finish')}
           </Button>
-          <Button size="sm" variant="bare" className="px-2 text-ink hover:bg-ink/12" onClick={path.onCancel}>
+          <Button
+            size="sm"
+            variant="bare"
+            className="px-2 text-ink in-data-short:px-1 in-data-short:md:px-1 hover:bg-ink/12"
+            onClick={path.onCancel}
+          >
             {t('common.cancel')}
           </Button>
         </span>

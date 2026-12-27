@@ -215,6 +215,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
   Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
   in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
+  It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
+  buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
