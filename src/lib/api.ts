@@ -1276,7 +1276,8 @@ export const api = {
     req<CanvasFindResult>(`/api/canvases/${canvasId}/find?q=${encodeURIComponent(q)}${matchCase ? '&case=1' : ''}`),
   sendChat: (
     canvasId: string,
-    input: { text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
+    /** `id`: the line's own, for a request that may be sent twice */
+    input: { id?: string; text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
   ) => req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
   editChatPlan: (messageId: string, plan: Pick<ChatPlan, 'summary' | 'screens' | 'openQuestions'>) =>
     req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify(plan) }),

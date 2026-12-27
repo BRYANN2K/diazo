@@ -1,6 +1,8 @@
 import type { Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types'
 import type { useStore } from '../src/lib/store'
+import type { InsertedItem } from '../src/lib/findInsert'
+import type { ViewCommand } from '../src/lib/viewMenu'
 import { fixtureUrl } from './browser'
 
 type AppState = ReturnType<typeof useStore.getState>
@@ -13,6 +15,10 @@ declare global {
       /** sets app state the room, a person or the camera would have set */
       set: (state: Partial<AppState>) => void
       get: () => AppState
+      /** the box beside a block that the search just added to a frame */
+      inserted: (item: InsertedItem) => void
+      /** an item of the desktop app's View menu */
+      viewCommand: (command: ViewCommand) => void
       /** resolves once the stage has done what the last camera move asked:
        *  level of detail applied, pictures asked for and landed */
       settled: () => Promise<void>
@@ -46,12 +52,13 @@ export type FixtureResponse =
 export type FixtureResponder = (path: string) => FixtureResponse | Promise<FixtureResponse>
 
 /** The stubs alone, for a test that has something to do before the page
- *  loads. `respond` answers other paths the test serves itself (frame images),
- *  `api` gives the answers of the API that are not an empty object, by path. */
+ *  loads. `respond` answers other paths the test serves itself (frame images), and
+ *  `api` the paths under `/api/` that a test needs its own answer from: undefined
+ *  leaves the usual one. */
 export async function prepareCanvasPage(
   page: Page,
   respond?: FixtureResponder,
-  api: Record<string, unknown> = {},
+  api?: (path: string) => unknown,
 ): Promise<void> {
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(window, 'WebSocket', {
@@ -73,7 +80,7 @@ export async function prepareCanvasPage(
       return
     }
     const body =
-      api[path] ??
+      api?.(path) ??
       (path === '/api/auth/get-session'
         ? { user: { id: 'u', name: 'Tester', email: 'tester@test.dev' }, session: { id: 's', userId: 'u' } }
         : path === '/api/canvases/c/fonts' || path === '/api/canvases/c/people'
