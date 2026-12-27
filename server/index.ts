@@ -228,7 +228,7 @@ import { findInLibrary } from './libraryQueries.ts'
 import type { CanvasFindResult } from '../shared/canvasFind.ts'
 import * as library from './referenceLibrary.ts'
 import { mentionedRole } from '../shared/agents.ts'
-import { cleanChatPlan, isOpenPlan } from '../shared/chat.ts'
+import { cleanChatPlan, isChatLineId, isOpenPlan } from '../shared/chat.ts'
 import { activeAgentTasks } from '../shared/agentActivity.ts'
 import { colorFor } from '../shared/types.ts'
 import { isPeerViewport } from '../shared/viewport.ts'
@@ -4153,6 +4153,19 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
   const askAgent = !!chatRole && roleAllows(chatRole, 'edit')
   const text = String(req.body?.text ?? '')
   if (!text.trim()) return res.status(400).json({ error: 'empty text' })
+  /* a request sent again because its answer was lost carries the same id: the line it
+     made the first time is the answer, and nothing is asked or spent twice */
+  const id: unknown = req.body?.id
+  if (id !== undefined && !isChatLineId(id)) return res.status(400).json({ error: 'not an id for a line' })
+  const sentBefore = () => {
+    const line = id === undefined ? undefined : actions.findChatMessage(id)
+    if (!line) return false
+    const theirs = line.canvasId === req.params.id && line.fromUserId === req.user!.id
+    if (theirs) res.json(line)
+    else res.status(409).json({ error: 'that id is taken' })
+    return true
+  }
+  if (sentBefore()) return
   const threadId = typeof req.body?.threadId === 'string' ? req.body.threadId : undefined
   if (threadId) {
     const root = actions.findChatMessage(threadId)
@@ -4172,9 +4185,18 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
       return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
     }
   }
+  const refund = async () => {
+    if (!gate) return
+    await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
+      console.error(`[chat] could not refund a resident task for ${req.user!.id}:`, err)
+    })
+  }
+  /* the same request, twice at once: the other one was written while this one was metered */
+  if (sentBefore()) return refund()
   /* the composer's model picker, like a prompt-bar card's */
   const runner = parseRunnerPick(req.body?.runner)
   const message = actions.postChatMessage(req.params.id, {
+    ...(id === undefined ? {} : { id }),
     from: req.user!.name,
     fromUserId: req.user!.id,
     text,
@@ -4185,11 +4207,7 @@ app.post('/api/canvases/:id/chat', async (req, res) => {
   })
   /* no ask came of it: the canvas went, or the agent asked meanwhile and the
      line answers it */
-  if (gate && !message?.forAgent) {
-    await allowance.refundResidentTask(gate, req.user!.id).catch((err) => {
-      console.error(`[chat] could not refund a resident task for ${req.user!.id}:`, err)
-    })
-  }
+  if (!message?.forAgent) await refund()
   if (!message) return res.status(409).json({ error: 'canvas gone meanwhile' })
   res.json(message)
 })

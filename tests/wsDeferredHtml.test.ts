@@ -113,6 +113,27 @@ describe('joining with deferred HTML', () => {
   })
 })
 
+describe('a frame somebody else saved', () => {
+  it('flashes, but not when only the id of an element was added to it', () => {
+    connect('c1')
+    const socket = open()
+    const actor = { name: 'Bea', kind: 'user', color: '#000', clientId: 'hers' }
+    socket.receive(init('one', [frame('a', 'one', '<p>a</p>'), frame('b', 'one', '<p>b</p>')]))
+    socket.receive({
+      type: 'frame:updated',
+      frame: frame('a', 'one', '<p data-doop-id="abc123">a</p>'),
+      actor,
+      annotation: true,
+    })
+    socket.receive({ type: 'frame:updated', frame: frame('b', 'one', '<p>new</p>'), actor })
+    expect(useStore.getState().canvas!.frames.map(({ html }) => html)).toEqual([
+      '<p data-doop-id="abc123">a</p>',
+      '<p>new</p>',
+    ])
+    expect(Object.keys(useStore.getState().flashes)).toEqual(['b'])
+  })
+})
+
 describe('loading the HTML of a page', () => {
   it('asks for the deferred frames of a page when it is opened, once, and fills them in', () => {
     connect('c1')
