@@ -61,6 +61,18 @@ export const SliderSquare = forwardRef<
   )
 })
 
+/** The value an agent would like, where it would stand. Nobody pulls it: the square of the row lies over it. */
+export function SliderWish({ place }: { place: number }) {
+  return (
+    <span
+      aria-hidden
+      data-tune-wish=""
+      className="absolute top-[5px] size-[11px] border border-on-mark bg-life forced-color-adjust-none"
+      style={{ left: startAt(place) }}
+    />
+  )
+}
+
 /** Where the agent had left the value: 1px, caught from 6px around. */
 export function SliderTick({
   place,

@@ -93,6 +93,12 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
   hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled
   right or up. Keys, save and ⌘Z are those of the row, and one line above the bar says that letting go keeps it.
+- **An agent asks before it moves your slider** — a value set by hand stays, whatever an agent writes, with any tool. With
+  a reason, its question waits under the row: whom it asks, its reason, "Move it" and "Keep mine", with the value it
+  would like as a cyan square on the line and on the thing itself. Pulling the slider answers too, the first answer
+  counts, and ⌘Z brings the question back. The person asked has a yellow square beside the name of the frame, on the
+  canvas and in Layers. The tool tells the agent, which goes on with the rest. On a computer only
+  ([sliders.md](sliders.md)).
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

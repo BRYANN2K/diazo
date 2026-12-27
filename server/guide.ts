@@ -317,6 +317,10 @@ water is, what time it is, which season. It is one <style> that holds one variab
 - "A slider for birds.": add one, try both ends, and leave the value that suits the drawing. When the
   thing is not in the drawing, ask before you draw it, with two choices: "Draw some first" and "Leave
   it". "Give me some sliders.": three to five, and nothing else changes in the frame.
+- A value that a person set stays, whatever you write. To ask for another one, write it with its reason
+  on the same <style>: data-why="Winter light looks better at 16:00.", 120 characters at most. The
+  question waits under the slider: do not wait, go on with the rest. To take such a slider out, write
+  its value where the frame reads it.
 - Leave data-left, data-by and data-set-by to Diazo. In your last sentence, name the sliders: "I left
   four sliders. Pull the sun, or the water."`
 

@@ -46,6 +46,10 @@ describe('what agents are told about sliders', () => {
     ['a token', '--radius-lg:calc(var(--corners) * 1px)'],
     ['a thing that is not in the drawing', 'with two choices: "Draw some first" and "Leave it"'],
     ['some sliders', 'three to five, and nothing else changes in the frame'],
+    ['a value set by hand', 'A value that a person set stays, whatever you write'],
+    ['how to ask', 'write it with its reason on the same <style>: data-why="'],
+    ['not to wait', 'do not wait, go on with the rest'],
+    ['how to take one out', 'write its value where the frame reads it'],
     ['the last sentence', '"I left four sliders. Pull the sun, or the water."'],
   ])('says %s', (_, words) => expect(TEXT).toContain(words))
 

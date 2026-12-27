@@ -1,5 +1,12 @@
 import { create } from 'zustand'
-import { isSameValue, readSliders, withSlidersOf, writeSlider, type Slider } from '../../shared/sliders'
+import {
+  isSameValue,
+  readSliders,
+  withSlidersOf,
+  writeSlider,
+  type Slider,
+  type SliderStamps,
+} from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { api, ApiError } from './api'
 import { requestFrame, sendFrameSliders, setFrameTunes, type SliderTexts } from './frameBridge'
@@ -30,6 +37,18 @@ export interface SliderValue {
   text: string
   /** the account that set it; null when it is the agent's */
   setBy: string | null
+  /** on either side of an answer to an agent: all the rest that the slider had */
+  rest?: SliderRest
+}
+
+export interface SliderRest extends Required<Pick<SliderStamps, 'left' | 'by' | 'ask' | 'refused'>> {
+  /** the question this is about: a newer one is never taken away by ⌘Z */
+  asked: number
+}
+
+/** All that a slider has besides its value, when an agent asks about it. */
+export function restOf({ left, by, ask, refused }: Slider): SliderRest | undefined {
+  return ask && { left, by, ask, refused: refused ?? null, asked: ask.at }
 }
 
 export interface SliderWrite {
@@ -42,6 +61,8 @@ export interface SliderWrite {
   by: string
   /** an older value that ⌘Z gives back, with who had set it */
   back?: boolean
+  /** only the question comes or goes, and only while the slider has this value still */
+  isQuestionAlone?: boolean
 }
 
 /** Why a value was not kept: its slider is gone, it does not take the value any more, or the save failed. */
@@ -90,8 +111,22 @@ function valueFor(slider: Slider, { value, by, back }: SliderWrite): SliderValue
 function withValue(html: string, write: SliderWrite): string | Extract<SliderFault, 'gone' | 'refused'> {
   const slider = sliderIn(html, write.variable)
   if (!slider) return 'gone'
+  const { rest } = write.value
+  if (rest) return withRest(html, slider, write, rest) ?? 'refused'
   const { text, setBy } = valueFor(slider, write)
-  return writeSlider(html, write.variable, text, { setBy }) ?? 'refused'
+  /* another value answers what was asked about this one */
+  const isOver = text !== slider.text || setBy !== slider.setBy
+  return writeSlider(html, write.variable, text, { setBy, ...(isOver && { ask: null, refused: null }) }) ?? 'refused'
+}
+
+/** ⌘Z, or ⇧⌘Z, over an answer: the value, who set it, what the agent left, and the question. */
+function withRest(html: string, slider: Slider, write: SliderWrite, rest: SliderRest): string | null {
+  const { text, setBy } = write.value
+  if (write.isQuestionAlone && (slider.text !== text || slider.setBy !== setBy)) return html
+  const { left, by } = rest
+  const isNewer = !!slider.ask && slider.ask.at > rest.asked
+  const { ask = null, refused = null } = isNewer ? slider : rest
+  return writeSlider(html, write.variable, text, { setBy, left, by, ask, refused })
 }
 const isFault = (written: string): written is SliderFault => written === 'gone' || written === 'refused'
 
@@ -277,7 +312,10 @@ async function save(work: Work, batch: Pending[]): Promise<Saved> {
     }
     if (faults.size === batch.length || (isServers && html === frame.html)) return { faults, frame }
     try {
-      const saved = await api.updateFrame(work.frameId, { html }, frame.updatedAt)
+      const givenBack = batch.flatMap(({ variable, value }) => (value.rest ? [variable] : []))
+      const saved = await (givenBack.length
+        ? api.updateFrame(work.frameId, { html }, frame.updatedAt, { givenBack })
+        : api.updateFrame(work.frameId, { html }, frame.updatedAt))
       useStore.getState().forgetDrawn(work.frameId)
       return { faults, frame: saved }
     } catch (error) {

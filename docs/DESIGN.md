@@ -297,6 +297,10 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
 - Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
   its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
 
+- Where an agent would like it: a cyan square of the same size on its path, a dashed outline of the thing there, and the
+  label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
+  of one's own square shows.
+
 ## Who is there
 
 The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
@@ -491,6 +495,11 @@ Each has a story.
   a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
   a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
   two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
+- `SliderQuestion` (`src/components/tune/`) - what an agent asks under a row: a cyan `RowMark` and its name in 500, "asks
+  you" as a yellow `Tag` ("asks Noé" in soft ink for the others), the time at the right, then the value of now with
+  the reason, and two outlined buttons of 28px, "Move it" and "Keep mine". The line of a number has a cyan square of 11px,
+  under one's own (`SliderWish`). The other kinds have one more sentence, with a swatch of 16px for a colour. A frame that asks you
+  something has a yellow `RowMark` after its name, on the canvas and in Layers.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by

@@ -85,6 +85,17 @@ const TUNED = `<!doctype html><html><head>
 <style data-doop-slider="${PERSON}" data-kind="switch" data-set-by="nobody" data-left="off">:root{--birds:on}</style>
 <style data-doop-slider="Name on the sign over the door" data-kind="word">:root{--sign:"${PERSON} and daughters"}</style>
 </head><body><p>Boats</p></body></html>`
+/* the longest reason, and an agent with a long name that would like something else for two of them */
+const REASON =
+  'The mountain and its reflection show best at this height, and boats at the far end of the pier stay above the waterline.'
+const asks = (html: string, slider: string, from: string, to: string) =>
+  html.replace(`="${slider}"`, `$& data-why="${REASON}"`).replace(from, to)
+const ASKED = asks(
+  asks(TUNED, SLIDERS[0]!, '98765432.5', '87654321.5'),
+  'Colour of the water in the evening',
+  '--paint:#1F5C43',
+  '--paint:#8A3324',
+)
 const TYPED = [
   ...SLIDERS,
   'Colour of the water in the evening',
@@ -130,8 +141,12 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     const frames = `/api/canvases/${longest.canvasId}/frames`
     const made = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: LONGEST })
     longestId = ((await made.json()) as { id: string }).id
-    const tuned = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: TUNED })
+    const { user } = (await (await person.client.get('/api/auth/get-session')).json()) as { user: { id: string } }
+    /* the first slider was set by this person, the third by somebody who has left */
+    const html = TUNED.replace('data-set-by="nobody"', `data-set-by="${user.id}"`)
+    const tuned = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html })
     tunedId = ((await tuned.json()) as { id: string }).id
+    await askAbout(tunedId)
     await person.client.post(`/api/canvases/${longest.canvasId}/tokens`, {
       tokens: [{ name: TOKEN, type: 'color', value: '#aa3311' }],
     })
@@ -146,6 +161,23 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
 
   afterEach(() => rig?.closePages())
   afterAll(() => rig?.stop())
+
+  /** An agent of this person writes the frame with other values and its reasons: two questions wait. */
+  async function askAbout(frame: string) {
+    const key = (await (await person.client.post('/api/agent-keys', { name: 'drawer' })).json()) as { secret: string }
+    const args = { frame_id: frame, html: ASKED, agent_name: PERSON }
+    const res = await person.client.req('/mcp', {
+      method: 'POST',
+      headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key.secret}` },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'set_frame_html', arguments: args },
+      }),
+    })
+    expect(await res.text()).toContain('waits for an answer')
+  }
 
   type Visit = (path: string) => Promise<Page>
 
@@ -263,6 +295,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
           ),
         )
       expect(values).toEqual(['98765432.5 millimetres', '18:45'])
+      expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
       /* of the options, the one that is longer than half the group gives way, and no other */
       const cut = await page.$$eval('[data-tune] [role="radio"]', (all) =>
         all.flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent] : [])),

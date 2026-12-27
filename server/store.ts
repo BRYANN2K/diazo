@@ -1,6 +1,7 @@
 import { isApproved, reopenedRecord } from '../shared/frameStatuses.ts'
 import type { LibraryInfo } from '../shared/library.ts'
 import type { CanvasSkill } from '../shared/skills.ts'
+import { withQuestionsOf } from '../shared/sliders.ts'
 import { nanoid } from 'nanoid'
 import { canvasPages, copyPageName, pageFrames, samePages } from '../shared/pages.ts'
 import * as persist from './db/persist.ts'
@@ -391,7 +392,7 @@ class Store {
     const frames = sourceFrames.map((frame) => ({
       ...frame,
       id: frameIds.get(frame.id)!,
-      html: remapFrameTargets(frame.html, frameIds),
+      html: withQuestionsOf(remapFrameTargets(frame.html, frameIds), ''),
       approval: null,
       z: stackOf(frame),
       canvasId,
@@ -506,7 +507,7 @@ class Store {
     const frames: Frame[] = sourceFrames.map((frame) => ({
       ...frame,
       id: frameIds.get(frame.id)!,
-      html: remapFrameTargets(frame.html, frameIds),
+      html: withQuestionsOf(remapFrameTargets(frame.html, frameIds), ''),
       pageId: page.id,
       approval: null,
       z: stackOf(frame),
@@ -1202,7 +1203,8 @@ class Store {
       y,
       width: input.width ?? 640,
       height: input.height ?? 480,
-      html: input.html ?? '',
+      /* a question was asked in the frame it is about: a copy has none */
+      html: withQuestionsOf(input.html ?? '', ''),
       createdAt: now,
       updatedAt: now,
       updatedBy: by,
@@ -1246,6 +1248,8 @@ class Store {
       /** the html change only marks elements up (a `data-doop-id` stamp):
        *  nothing a reviewer signed off on moved, so sign-off stands */
       annotation?: boolean
+      /** nobody changed the design: who changed it last, and when, stay */
+      quiet?: boolean
     } = {},
   ): Frame | undefined {
     const frame = this.getFrame(frameId)
@@ -1271,12 +1275,12 @@ class Store {
     // All writers (including streams, sync and restores) invalidate sign-off.
     if (designChanged && frame.approval && isApproved(frame.approval)) frame.approval = reopenedRecord(frame.approval)
     // Also serves as the optimistic-save version, including writes in the same millisecond.
-    frame.updatedAt = Math.max(Date.now(), frame.updatedAt + 1)
-    frame.updatedBy = by
-    c.updatedAt = frame.updatedAt
+    frame.updatedAt = Math.max(opts.quiet ? 0 : Date.now(), frame.updatedAt + 1)
+    if (!opts.quiet) frame.updatedBy = by
+    c.updatedAt = Math.max(c.updatedAt, frame.updatedAt)
     persist.saveFrame(frame) // debounced: streaming appends land as one write per burst
     persist.saveCanvas(c)
-    if (written || moved) this.emitFrameWrite(c.id, frame.id, written ? 'write' : 'move')
+    if (!opts.quiet && (written || moved)) this.emitFrameWrite(c.id, frame.id, written ? 'write' : 'move')
     return frame
   }
 

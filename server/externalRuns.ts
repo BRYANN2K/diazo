@@ -93,12 +93,14 @@ export function actingFor(actor: Actor, ownerId: string | undefined): Actor {
   return acting
 }
 
+export const accountOf = (actor: Actor): string | undefined => (actor as AccountActor)[ACCOUNT]
+
 /** The run of the card this agent holds on the canvas, for its writes to
  *  name. Another account's agent of the same name is not the one holding it. */
 export function claimedRunOf(canvasId: string, actor: Actor): string | undefined {
   const entry = liveOf(canvasId, actor.name)
   if (!entry?.taskId) return undefined
-  const account = (actor as AccountActor)[ACCOUNT]
+  const account = accountOf(actor)
   return !entry.ownerId || entry.ownerId === account ? entry.runId : undefined
 }
 

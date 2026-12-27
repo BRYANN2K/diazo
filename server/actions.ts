@@ -6,6 +6,8 @@ import { prepareChunk, prepareFrameHtml, referencesComponent } from './component
 import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../shared/components.ts'
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
+import { noteAnswer, noteHeld } from './sliderAnswers.ts'
+import { guardSliders, signedByHand, type AgentWrite } from './sliderGuard.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
 import * as runFrames from './runFrames.ts'
@@ -86,7 +88,14 @@ import { hasElementId, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
-import { readSliders, withAgentStamps } from '../shared/sliders.ts'
+import {
+  differByQuestionsAlone,
+  isSameValue,
+  readSliders,
+  shownValue,
+  withQuestionsOf,
+  writeSlider,
+} from '../shared/sliders.ts'
 import { withWebFontLinks } from '../shared/webFonts.ts'
 import {
   MAX_TOKENS,
@@ -3037,12 +3046,15 @@ export function applyFrameVersion(version: FrameVersion, by: Actor): RestoredFra
   const replaced = { html: before.html, width: before.width, height: before.height }
   if (before.html === version.html && before.width === version.width && before.height === version.height)
     return { frame: before, replaced }
+  const finished = lastFinished(before)
   /* whoever restores takes over: any live stream or playback ends */
   finishStream(frameId, false)
   finishReveal(frameId)
   const prior = priorState(before)
   const prepared = prepareWrite(before.canvasId, frameId, version.html, before.html, actor.name)
-  const patch = { html: prepared.html, width: version.width, height: version.height }
+  const write = { before: { html: before.html, finished }, actor, frame: before, isOlder: true }
+  const html = guarded(prepared.html, write)
+  const patch = { html, width: version.width, height: version.height }
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
   const replacedVersionId = noteHtmlChange(prior, actor, { tweak: false })
@@ -3146,12 +3158,35 @@ function finishedBeforePiece(frame: Frame, start: boolean | undefined): string {
   return goesOn ? quiet.finished : lastFinished(frame)
 }
 
-/** An agent's HTML with the agent's name in each slider it added or moved (shared/sliders.ts). A
- *  person's is left as it is. What the frame holds now counts too: in the middle of a stream it
- *  has the values the drawing already left. */
-function signSliders(html: string, before: { html: string; finished: string }, actor: Actor): string {
-  return actor.kind === 'agent' ? withAgentStamps(html, [before.finished, before.html], actor.name) : html
+interface GuardedWrite {
+  /** what the frame holds now, and the last finished drawing: in the middle of a stream, the one from before it */
+  before: { html: string; finished: string }
+  actor: Actor
+  /** where the answer to the agent says a value was held */
+  frame?: Frame
+  stage?: AgentWrite['stage']
+  /** an older version is put back */
+  isOlder?: boolean
+  /** the sliders that ⌘Z puts back with what was asked about them */
+  givenBack?: readonly string[]
 }
+
+/** The one door between what is written in a frame and what is kept. An agent never changes a value that a
+ *  person set (server/sliderGuard.ts). The command line is the hand of the person whose key it has. What a
+ *  person saves keeps its values, and the questions are those of the frame. */
+function guarded(html: string, { before, actor, frame, stage, isOlder, givenBack }: GuardedWrite): string {
+  const hand = actor.kind === 'agent' && actor.name === COMMAND_LINE ? externalRuns.accountOf(actor) : undefined
+  if (hand && !isOlder) return signedByHand(html, before.finished, hand)
+  if (actor.kind !== 'agent' || hand) return withQuestionsOf(html, before.html, givenBack)
+  const { finished, html: now } = before
+  const write: AgentWrite = { finished, now, agent: actor.name, at: Date.now(), stage, isOlder }
+  const { html: kept, held } = guardSliders(html, write)
+  if (frame) noteHeld(frame.canvasId, frame, held)
+  return kept
+}
+
+/** The name that `diazo push` signs with (cli/src/frames.ts). */
+const COMMAND_LINE = 'Diazo CLI'
 
 /** Frames whose last write was an agent's first finished drawing in them. */
 const newDrawings = new Set<string>()
@@ -3306,7 +3341,10 @@ export function expireIdleStreams(now = Date.now()) {
     if (now - s.lastActivity <= STREAM_IDLE_MS) continue
     const before = store.getFrame(frameId)
     const prepared = before ? prepareWrite(before.canvasId, frameId, before.html, before.html, s.actor.name) : undefined
-    const html = before && prepared ? signSliders(prepared.html, { ...before, finished: s.finished }, s.actor) : ''
+    const html =
+      before && prepared
+        ? guarded(prepared.html, { before: { html: before.html, finished: s.finished }, actor: s.actor, stage: 'cut' })
+        : ''
     if (before && prepared && html !== before.html) {
       const prior = priorState(before)
       const frame = store.updateFrame(frameId, { html }, s.actor.name)!
@@ -3501,7 +3539,8 @@ export function appendFrameHtml(
   const finished = finishedBeforePiece(before, opts.start)
   quietStreams.delete(frameId)
   /* piece by piece, so whatever cuts the drawing off finds its sliders signed */
-  const html = signSliders(prepared.html, { html: before.html, finished }, actor)
+  const stage = opts.done ? 'whole' : 'piece'
+  const html = guarded(prepared.html, { before: { html: before.html, finished }, actor, frame: before, stage })
   const prior = priorState(before)
   const frame = store.updateFrame(frameId, { html }, actor.name)!
   /* the opening chunk replaces the design; every later one extends this burst */
@@ -3694,7 +3733,7 @@ export function createFrame(
   if (input.html !== undefined) {
     /* no id yet: a main marker arriving in a new frame is a copy of that main */
     const prepared = prepareWrite(canvasId, '', repairEscapedHtml(input.html), '', actor.name)
-    input = { ...input, html: signSliders(prepared.html, { html: '', finished: copyOf }, actor) }
+    input = { ...input, html: guarded(prepared.html, { before: { html: '', finished: copyOf }, actor }) }
   }
   const frame = store.createFrame(canvasId, input, actor.name, id)
   if (!frame) return undefined
@@ -3727,7 +3766,7 @@ export function updateFrame(
     Pick<Frame, 'name' | 'pageId' | 'x' | 'y' | 'width' | 'height' | 'html' | 'hidden' | 'locked' | 'z' | 'rotation'>
   >,
   by: Actor,
-  opts: { replace?: boolean } = {},
+  opts: { replace?: boolean; givenBack?: readonly string[] } = {},
 ): Frame | undefined {
   const before = store.getFrame(frameId)
   if (!before) return undefined
@@ -3736,7 +3775,15 @@ export function updateFrame(
   const finished = lastFinished(before)
   if (patch.html !== undefined) {
     const prepared = prepareWrite(before.canvasId, frameId, repairEscapedHtml(patch.html), before.html, actor.name)
-    patch = { ...patch, html: signSliders(prepared.html, { html: before.html, finished }, actor) }
+    const now = { html: before.html, finished }
+    const html = guarded(prepared.html, { before: now, actor, frame: before, givenBack: opts.givenBack })
+    if (Object.keys(patch).length === 1 && !streams.has(frameId)) {
+      /* all that was new was held back */
+      const isHeld = html === before.html && prepared.html !== before.html && actor.kind === 'agent'
+      if (isHeld || differByQuestionsAlone(html, before.html)) return askQuietly(before, html, actor)
+    }
+    if (actor.kind !== 'agent') noteAnswers(before, html, actor)
+    patch = { ...patch, html }
     changedComponents = prepared.changed
   }
   const prevName = before.name
@@ -3805,6 +3852,54 @@ export function updateFrame(
   if (htmlChanged || reshaped) emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
   touch(frame.canvasId, actor, frame.id)
   return frame
+}
+
+/** Only a question came or went: nobody changed the drawing. No version, no line in the activity, no webhook, an
+ *  approved frame stays approved, and "changed by" stays who it was. The room gets the frame. */
+function askQuietly(before: Frame, html: string, actor: Actor): Frame {
+  touch(before.canvasId, actor, before.id)
+  if (html === before.html) return before
+  const frame = store.updateFrame(before.id, { html }, actor.name, { annotation: true, quiet: true })!
+  /* the end of a playback sends the whole frame */
+  if (!reveals.has(frame.id)) broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
+  return frame
+}
+
+/** A person's save that ends a question by another value, for whoever answers it a moment later. */
+function noteAnswers(before: Frame, html: string, { name }: Actor) {
+  const asked = readSliders(before.html).sliders.filter((slider) => slider.ask)
+  if (!asked.length) return
+  const now = readSliders(html).sliders
+  for (const { variable, ask } of asked) {
+    const slider = now.find((one) => one.variable === variable)
+    if (!slider || slider.ask) continue
+    const isMoved = !slider.setBy && isSameValue(slider, slider.text, ask!.text)
+    noteAnswer(before.id, variable, ask!.at, { how: isMoved ? 'moved' : 'changed', name, shown: shownValue(slider) })
+  }
+}
+
+export type AnsweredSlider = { frame: Frame } | { refusal: 'locked' | 'drawn' | 'over' }
+
+/** A person answers what an agent asks about a slider: the agent's value goes in and is the agent's, or the
+ *  person's stays. `asked` names the question: an answer to an older one changes nothing. */
+export function answerSlider(
+  frame: Frame,
+  { variable, asked, move }: { variable: string; asked: number; move: boolean },
+  actor: Actor,
+): AnsweredSlider {
+  const slider = readSliders(frame.html).sliders.find((one) => one.variable === variable)
+  const ask = slider?.ask
+  if (streams.has(frame.id)) return { refusal: 'drawn' }
+  if (!ask || ask.at !== asked) return { refusal: 'over' }
+  if (frame.locked) return { refusal: 'locked' }
+  const html = move
+    ? writeSlider(frame.html, variable, ask.text, { left: ask.text, by: ask.by, setBy: null, ask: null, refused: null })
+    : writeSlider(frame.html, variable, slider.text, { ask: null, refused: ask.text })
+  const answered = html === null ? undefined : updateFrame(frame.id, { html }, actor, { givenBack: [variable] })
+  if (!answered) return { refusal: 'over' }
+  const shown = shownValue(slider, move ? ask.text : slider.text)
+  noteAnswer(frame.id, variable, asked, { how: move ? 'moved' : 'kept', name: actor.name, shown })
+  return { frame: answered }
 }
 
 /** Several frames' places in the stack at once (the Layers panel renumbering

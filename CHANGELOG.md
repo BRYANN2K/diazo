@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A slider that you set stays where you put it, whatever an agent writes in the frame. When the agent has a reason to
+  change it, it asks: its question waits under the row, with the value it would like as a cyan square on the line and
+  on the thing itself. "Move it" gives it that value, "Keep mine" ends the question, and pulling the slider answers too.
+  ⌘Z brings all of it back. A yellow square beside the name of the frame says that a question waits for you. The agent
+  goes on with the rest meanwhile.
+- `diazo push` counts as your own hand: a slider that it changes is set by you.
 - Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
   water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
   line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between

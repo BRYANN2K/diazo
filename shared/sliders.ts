@@ -19,6 +19,17 @@ const MAX_OPTION = 24
 const LEFT_ATTR = 'data-left'
 const BY_ATTR = 'data-by'
 const SET_BY_ATTR = 'data-set-by'
+/** The reason an agent writes beside the value it would like. The server reads it and takes it off. */
+const WHY_ATTR = 'data-why'
+/* the question that waits under a slider, and the last value a person did not want */
+const ASK_ATTR = 'data-ask'
+const ASK_WHY_ATTR = 'data-ask-why'
+const ASK_BY_ATTR = 'data-ask-by'
+const ASK_AT_ATTR = 'data-ask-at'
+const REFUSED_ATTR = 'data-refused'
+const QUESTION_ATTRS = [ASK_ATTR, ASK_WHY_ATTR, ASK_BY_ATTR, ASK_AT_ATTR, REFUSED_ATTR]
+/** What says whose value it is, and what is asked about it. */
+const STAMP_ATTRS = [LEFT_ATTR, BY_ATTR, SET_BY_ATTR, ...QUESTION_ATTRS]
 /** What a slider's `<style>` carries for Diazo alone. */
 const SLIDER_ATTRS: ReadonlySet<string> = new Set([
   SLIDER_ATTR,
@@ -28,10 +39,20 @@ const SLIDER_ATTRS: ReadonlySet<string> = new Set([
   'data-step',
   'data-unit',
   'data-options',
-  LEFT_ATTR,
-  BY_ATTR,
-  SET_BY_ATTR,
+  WHY_ATTR,
+  ...STAMP_ATTRS,
 ])
+
+/** An agent would like another value than the one a person set, and waits for an answer. */
+export interface SliderAsk {
+  /** the value it would like, as the variable would hold it */
+  text: string
+  why: string
+  /** the name of the agent */
+  by: string
+  /** when it asked. No two questions of one slider have the same, so it names this one */
+  at: number
+}
 
 interface SliderBase {
   name: string
@@ -45,6 +66,10 @@ interface SliderBase {
   by: string | null
   /** the account of who set the value of now; null while it is the agent's */
   setBy: string | null
+  /** the question that waits: only on a value that a person set */
+  ask?: SliderAsk
+  /** the value a person did not want, asked for since this one was set */
+  refused?: string
 }
 export interface NumberSlider extends SliderBase {
   kind: 'number'
@@ -75,6 +100,8 @@ export interface SliderStamps {
   left?: string | null
   by?: string | null
   setBy?: string | null
+  ask?: SliderAsk | null
+  refused?: string | null
 }
 
 /* ---- the text of a value ---- */
@@ -133,6 +160,9 @@ function valueProblem(slider: ReadShape, text: string): string | null {
       return WHOLE_CSS_STRING.test(text) ? null : 'its word is not between quotes'
   }
 }
+
+/** Whether the variable of this slider may hold this text. A number may be out of its ends. */
+export const canHold = (slider: Slider, text: string): boolean => !valueProblem(slider, text)
 
 /** The option that `text`, the text of the variable, stands for. */
 function optionOf({ kind, options }: Pick<OptionSlider, 'kind' | 'options'>, text: string): string | undefined {
@@ -344,8 +374,22 @@ interface Found {
   /** inside an SVG, `&` and `<` are written as entities */
   escaped: boolean
 }
+/** A `<style>` that says it is a slider, a broken one too. */
+export interface SliderTag {
+  /** null when it is skipped */
+  slider: Slider | null
+  name: string
+  variable: string | null
+  /** why the agent that wrote it wants this value */
+  why: string | null
+  /** the whole element in the HTML */
+  start: number
+  end: number
+  attrs: Record<string, string>
+}
 interface Reading {
   found: readonly Found[]
+  tags: readonly SliderTag[]
   skipped: readonly SkippedSlider[]
 }
 
@@ -373,7 +417,7 @@ function cssOf(html: string, el: Tree.Element): string {
 
 const isInSvg = (el: Tree.Element) => el.namespaceURI !== 'http://www.w3.org/1999/xhtml'
 
-const NONE: Reading = { found: [], skipped: [] }
+const NONE: Reading = { found: [], skipped: [], tags: [] }
 /* the last answers, the newest at the end: a page asks many times about the same frame */
 const KEPT_READINGS = 16
 const readings = new Map<string, Reading>()
@@ -391,6 +435,7 @@ function findSliders(html: string): Reading {
 function parseSliders(html: string): Reading {
   const found: Found[] = []
   const skipped: SkippedSlider[] = []
+  const tags: SliderTag[] = []
   const styles = [...elementsOf(parse(html, { sourceCodeLocationInfo: true }))].filter(
     (el) => el.tagName === 'style' && attrOf(el, SLIDER_ATTR) !== undefined && el.sourceCodeLocation?.startTag,
   )
@@ -401,6 +446,15 @@ function parseSliders(html: string): Reading {
     const value = oneVariable(css)
     const name = attrOf(el, SLIDER_ATTR)!.trim()
     const slider = readSlider(el, name, css, value, found)
+    tags.push({
+      slider: typeof slider === 'string' ? null : slider,
+      name,
+      variable: value?.variable ?? null,
+      why: attrOf(el, WHY_ATTR) ?? null,
+      start: el.sourceCodeLocation!.startOffset,
+      end: el.sourceCodeLocation!.endOffset,
+      attrs: Object.fromEntries(el.attrs.map((attr) => [attr.name, attr.value])),
+    })
     if (typeof slider === 'string') {
       skipped.push({ name: name || value?.variable || '', reason: slider })
       continue
@@ -415,7 +469,7 @@ function parseSliders(html: string): Reading {
     const [start, end] = [startTag!.endOffset, endTag?.startOffset ?? endOffset]
     found.push({ slider, attrs, start, end, css, value: value!, escaped: isInSvg(el) })
   }
-  return { found, skipped }
+  return { found, skipped, tags }
 }
 
 /** One slider, or why it is none. */
@@ -442,13 +496,34 @@ function readSlider(
   const written = attr(LEFT_ATTR)
   const isKnown = written !== undefined && !valueProblem(shape, written)
   const left = isKnown ? written : setBy ? null : text
-  return { name, variable, text, left, by: attr(BY_ATTR) || null, setBy, ...shape }
+  const slider: Slider = { name, variable, text, left, by: attr(BY_ATTR) || null, setBy, ...shape }
+  const ask = setBy ? readAsk(slider, attr) : null
+  const refused = attr(REFUSED_ATTR)
+  if (ask) slider.ask = ask
+  if (setBy && refused !== undefined && !valueProblem(shape, refused)) slider.refused = refused
+  return slider
+}
+
+function readAsk(slider: Slider, attr: (name: string) => string | undefined): SliderAsk | null {
+  const [text, why, by] = [attr(ASK_ATTR), reasonLabel(attr(ASK_WHY_ATTR)), agentLabel(attr(ASK_BY_ATTR) ?? '')]
+  const at = Number(attr(ASK_AT_ATTR))
+  if (text === undefined || !why || !by || !Number.isSafeInteger(at) || at <= 0) return null
+  return canStandAt(slider, text) && !isSameValue(slider, text, slider.text) ? { text, why, by, at } : null
 }
 
 /** The sliders of a frame in the order they are written, twelve at most, and why any other was skipped. */
 export function readSliders(html: string): { sliders: readonly Slider[]; skipped: readonly SkippedSlider[] } {
   const { found, skipped } = findSliders(html)
   return { sliders: found.map(({ slider }) => slider), skipped }
+}
+
+/** Every `<style>` that says it is a slider, in the order they are written. */
+export const sliderTags = (html: string): readonly SliderTag[] => findSliders(html).tags
+
+/** The `<style>` of a slider written anew, as it was, or with another variable. */
+export function sliderMarkup({ slider, attrs }: SliderTag, variable = slider?.variable): string {
+  const written = Object.entries(attrs).map(([name, value]) => ` ${name}="${escapeAttr(value)}"`)
+  return `<style${written.join('')}>:root{${variable}:${slider?.text ?? ''}}</style>`
 }
 
 /* ---- writing ---- */
@@ -498,13 +573,20 @@ function writeEdits(html: string, target: Found, text: string, stamps: SliderSta
 }
 
 /** What it takes to write these stamps in the tag of a slider, and nothing when it has them already. */
-function stampEdits(html: string, { attrs }: Found, { left, by, setBy }: SliderStamps): Edit[] {
+function stampEdits(html: string, { attrs }: Found, stamps: SliderStamps): Edit[] {
+  const { left, by, setBy, ask, refused } = stamps
   const edits: Edit[] = []
   const added: string[] = []
   for (const [name, stamp] of [
     [LEFT_ATTR, left],
     [BY_ATTR, by],
     [SET_BY_ATTR, setBy],
+    [ASK_ATTR, ask && ask.text],
+    [ASK_WHY_ATTR, ask && ask.why],
+    [ASK_BY_ATTR, ask && ask.by],
+    [ASK_AT_ATTR, ask && String(ask.at)],
+    [REFUSED_ATTR, refused],
+    [WHY_ATTR, null],
   ] as const) {
     const place = attrs[name]
     if (stamp === undefined || (stamp === null && !place) || place?.value === stamp) continue
@@ -521,51 +603,53 @@ function stampEdits(html: string, { attrs }: Found, { left, by, setBy }: SliderS
 /* ---- what an agent writes ---- */
 
 const MAX_AGENT_NAME = 60
+export const MAX_REASON = 120
 
-/** The name of an agent, cut at 60 characters and never inside one that is made of several. */
-function agentLabel(name: string): string | null {
-  let label = ''
+/** A text on one line, cut at so many characters and never inside one that is made of several. */
+function label(text: string, most: number): string | null {
+  let kept = ''
   let count = 0
-  for (const { segment } of new Intl.Segmenter().segment(plainText(name).trim())) {
+  for (const { segment } of new Intl.Segmenter().segment(plainText(text).replace(/\s+/g, ' ').trim())) {
     count += [...segment].length
-    if (count > MAX_AGENT_NAME) break
-    label += segment
+    if (count > most) break
+    kept += segment
   }
-  return label.trim() || null
+  return kept.trim() || null
 }
 
-/** Whether a slider still holds the value it had. One that has changed kind has to hold the same text. */
-const holdsStill = (now: Slider, before: Slider) =>
-  now.text === before.text || (now.kind === before.kind && isSameValue(now, now.text, before.text))
+export const agentLabel = (name: string) => label(name, MAX_AGENT_NAME)
 
-/** A frame that an agent has written, with who left the value of each slider. A value that is new
- *  is the agent's. One that was in `known` already keeps the three attributes it had there,
- *  whatever the agent wrote in them: the first of `known` that has this value is the one that counts. */
-export function withAgentStamps(html: string, known: readonly string[], agent: string): string {
-  if (!findSliders(html).found.length) return html
-  const single = withoutRepeatedStamps(html)
-  const before = known.map((earlier) => findSliders(earlier).found)
-  const by = agentLabel(agent)
-  const edits = findSliders(single).found.flatMap((target) => {
-    const { slider } = target
-    const kept = before
-      .map((found) => found.find((other) => other.slider.variable === slider.variable))
-      .find((other) => other && holdsStill(slider, other.slider))
-    const stamps = kept
-      ? {
-          left: kept.attrs[LEFT_ATTR]?.value ?? null,
-          by: kept.attrs[BY_ATTR]?.value ?? null,
-          setBy: kept.attrs[SET_BY_ATTR]?.value ?? null,
-        }
-      : { left: slider.text, by, setBy: null }
-    return stampEdits(single, target, stamps)
+/* what turns the order of the letters round would hide what a reason says */
+export const reasonLabel = (why: string | null | undefined) =>
+  label((why ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''), MAX_REASON)
+
+/** What a slider has now, to write it again as it is. */
+export const stampsOf = ({ attrs, slider }: SliderTag): Required<SliderStamps> => ({
+  left: attrs[LEFT_ATTR] ?? null,
+  by: attrs[BY_ATTR] ?? null,
+  setBy: attrs[SET_BY_ATTR] ?? null,
+  ask: slider?.ask ?? null,
+  refused: slider?.refused ?? null,
+})
+
+/** The frame with what `change` says of each slider. One that does not take its new value stays as it was. */
+export function editSliders(
+  html: string,
+  change: (slider: Slider) => (SliderStamps & { text?: string }) | undefined,
+): string {
+  const edits = findSliders(html).found.flatMap((target) => {
+    const { text, ...stamps } = change(target.slider) ?? {}
+    if (text === undefined) return stampEdits(html, target, stamps)
+    return writeEdits(html, target, text, stamps) ?? []
   })
-  return edits.length ? applyEdits(single, edits) : single
+  return edits.length ? applyEdits(html, edits) : html
 }
+
+const STAMP_IN_TAG = new RegExp([WHY_ATTR, ...STAMP_ATTRS].join('|'), 'i')
 
 /** A browser reads the first of two attributes with one name. Taking that one off would bring the
- *  second to life, so a tag that repeats one of the three is written again with one of each. */
-function withoutRepeatedStamps(html: string): string {
+ *  second to life, so a tag that repeats one of these is written again with one of each. */
+export function withoutRepeatedStamps(html: string): string {
   const edits = findSliders(html).found.flatMap(({ attrs, start }) => {
     const places = Object.values(attrs).sort((a, b) => a.startOffset - b.startOffset)
     const tagStart = html.lastIndexOf('<', places[0]!.startOffset)
@@ -576,7 +660,7 @@ function withoutRepeatedStamps(html: string): string {
       at = endOffset
     }
     rest += html.slice(at, start)
-    if (!/data-(?:left|by|set-by)/i.test(rest)) return []
+    if (!STAMP_IN_TAG.test(rest)) return []
     const written = Object.entries(attrs).map(([name, { value }]) => ` ${name}="${escapeAttr(value)}"`)
     return [{ start: tagStart, end: start, text: `<style${written.join('')}>` }]
   })
@@ -584,11 +668,11 @@ function withoutRepeatedStamps(html: string): string {
 }
 
 /** The frame as an agent reads it: who set a value is an account, and no agent has to know its id.
- *  The server puts it back when the agent writes the same value again (`withAgentStamps`). */
+ *  What is asked is in words beside the HTML (server/sliderReading.ts). The server puts both back
+ *  when the agent writes the frame (server/sliderGuard.ts). */
 export function withoutSetBy(html: string): string {
-  if (!/data-set-by/i.test(html)) return html
-  const edits = findSliders(html).found.flatMap((target) => stampEdits(html, target, { setBy: null }))
-  return edits.length ? applyEdits(html, edits) : html
+  if (!/data-(?:set-by|ask|refused)/i.test(html)) return html
+  return editSliders(html, () => ({ setBy: null, ask: null, refused: null }))
 }
 
 /** The frame with a value in the slider of this variable, and not one other character of it
@@ -602,8 +686,6 @@ export function writeSlider(html: string, variable: string, text: string, stamps
 }
 
 /* ---- two versions of one frame ---- */
-
-const STAMP_ATTRS = [LEFT_ATTR, BY_ATTR, SET_BY_ATTR]
 
 /** The frame without the values of its sliders and without who set them. */
 function withoutValues(html: string, found: readonly Found[]): string {
@@ -624,6 +706,27 @@ export function differBySlidersAlone(a: string, b: string): boolean {
   return inA.length > 0 && inA.length === inB.length && withoutValues(a, inA) === withoutValues(b, inB)
 }
 
+/** Whether they are the same but for what is asked about their sliders: nothing one sees in the drawing. */
+export function differByQuestionsAlone(a: string, b: string): boolean {
+  const bare = (html: string) => editSliders(html, () => ({ ask: null, refused: null }))
+  return a !== b && bare(a) === bare(b)
+}
+
+/** The HTML a person saves, with the questions as the frame has them: a page that is late, or a copy, never
+ *  brings back an old one. A slider that changed has none any more. In `givenBack` are the variables of
+ *  the sliders that ⌘Z puts back as they were, with what was asked. */
+export function withQuestionsOf(html: string, current: string, givenBack: readonly string[] = []): string {
+  if (!/data-(?:ask|refused)/i.test(html) && !/data-(?:ask|refused)/i.test(current)) return html
+  const now = findSliders(current).found
+  return editSliders(html, ({ variable, text, setBy, ask, refused }) => {
+    if (givenBack.includes(variable)) return { ask: ask ?? null, refused: refused ?? null }
+    const same = now.find(
+      ({ slider }) => slider.variable === variable && slider.text === text && slider.setBy === setBy,
+    )
+    return { ask: same?.slider.ask ?? null, refused: same?.slider.refused ?? null }
+  })
+}
+
 /** The frame with the values that its sliders have in `source`, and who set them. A slider that is
  *  not in both, or that does not take the value, stays as it is. `only` names one variable. */
 export function withSlidersOf(html: string, source: string, only?: string): string {
@@ -637,7 +740,8 @@ export function withSlidersOf(html: string, source: string, only?: string): stri
     const stamp = (name: string) => from.attrs[name]?.value ?? null
     if (text === from.slider.text && STAMP_ATTRS.every((name) => (target.attrs[name]?.value ?? null) === stamp(name)))
       continue
-    const stamps = { left: stamp(LEFT_ATTR), by: stamp(BY_ATTR), setBy: stamp(SET_BY_ATTR) }
+    const { ask = null, refused = null } = from.slider
+    const stamps = { left: stamp(LEFT_ATTR), by: stamp(BY_ATTR), setBy: stamp(SET_BY_ATTR), ask, refused }
     edits.push(...(writeEdits(html, target, from.slider.text, stamps) ?? []))
   }
   return edits.length ? applyEdits(html, edits) : html

@@ -5,7 +5,7 @@ import { givesValueBack, isComposingEnter } from '../../lib/keys'
 import type { Who } from '../../lib/presence'
 import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
-import { SliderLine, SliderSquare, SliderTick } from './SliderLine'
+import { SliderLine, SliderSquare, SliderTick, SliderWish } from './SliderLine'
 import { useHeldKey } from './use-held-key'
 import { useNumberPull } from './use-number-pull'
 import { cn } from '@/lib/utils'
@@ -145,6 +145,7 @@ export function NumberRow(props: NumberRowProps) {
         )}
       </div>
       <SliderLine place={placeOf(slider, text)}>
+        {slider.ask && <SliderWish place={placeOf(slider, slider.ask.text)} />}
         <SliderSquare
           ref={square}
           place={placeOf(slider, text)}

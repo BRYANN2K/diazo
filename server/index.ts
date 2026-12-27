@@ -102,6 +102,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node'
 import { oAuthDiscoveryMetadata } from 'better-auth/plugins'
 import { WebSocketServer, WebSocket } from 'ws'
+import { answerTo } from './sliderAnswers.ts'
 import { GuideLimitError, maxPages, PageLimitError, store } from './store.ts'
 import { parseGuide } from '../shared/guides.ts'
 import { getImage, getLayerSvg } from './previews.ts'
@@ -3487,7 +3488,7 @@ app.get('/api/frames/:id', (req, res) => {
 app.patch('/api/frames/:id', (req, res) => {
   const current = requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt)
   if (!current) return
-  const { actor: _ignored, expectedUpdatedAt: _version, ...patch } = req.body ?? {}
+  const { actor: _ignored, expectedUpdatedAt: _version, givenBack, ...patch } = req.body ?? {}
   const actor = userActor(req)
   if (
     patch.pageId !== undefined &&
@@ -3511,9 +3512,30 @@ app.patch('/api/frames/:id', (req, res) => {
       return res.status(400).json({ error: 'rotation must be a finite number of degrees' })
     clean.rotation = normalizeRotation(patch.rotation)
   }
-  const frame = actions.updateFrame(req.params.id, clean, actor)
+  /* ⌘Z puts these sliders back with what an agent asked about them */
+  const variables = Array.isArray(givenBack) ? givenBack.filter((one) => typeof one === 'string').slice(0, 12) : []
+  const frame = actions.updateFrame(req.params.id, clean, actor, { givenBack: variables })
   if (!frame) return res.status(404).json({ error: 'frame not found' })
   res.json(frame)
+})
+
+/* What an agent asks about a slider is answered here, in the HTML as the server has it. The first answer
+   counts: whoever comes second is told what the first one was. */
+app.post('/api/frames/:id/sliders/answer', (req, res) => {
+  const current = requireFrame(req, res, req.params.id, 'edit')
+  if (!current) return
+  const { variable, asked, answer } = req.body ?? {}
+  if (typeof variable !== 'string' || !Number.isSafeInteger(asked) || (answer !== 'move' && answer !== 'keep'))
+    return res.status(400).json({ error: 'variable, asked and answer ("move" or "keep") are needed' })
+  const reply = actions.answerSlider(current, { variable, asked, move: answer === 'move' }, userActor(req))
+  if ('frame' in reply) return res.json(reply.frame)
+  const words = {
+    locked: 'the frame is locked',
+    drawn: 'an agent draws this frame now',
+    over: 'this question is over',
+  }
+  const answered = reply.refusal === 'over' ? answerTo(current.id, variable, asked) : undefined
+  res.status(409).json({ error: words[reply.refusal], refusal: reply.refusal, answered, frame: current })
 })
 
 /* Components. Reads are for anyone who can see the canvas; everything else edits it. */

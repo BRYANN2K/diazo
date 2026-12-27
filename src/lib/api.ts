@@ -849,19 +849,28 @@ export const api = {
     frameId: string,
     patch: Partial<Frame>,
     expectedUpdatedAt?: number,
-    init: Pick<RequestInit, 'keepalive'> = {},
+    {
+      givenBack,
+      ...init
+    }: Pick<RequestInit, 'keepalive'> & {
+      /** the variables of the sliders that ⌘Z puts back with what was asked about them */
+      givenBack?: string[]
+    } = {},
   ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
       return await req<Frame>('/api/frames/' + frameId, {
         ...init,
         method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
+        body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
       })
     } finally {
       finish()
     }
   },
+  /** Answers what an agent asks about a slider. `asked` names the question (`SliderAsk.at`). */
+  answerSlider: (frameId: string, body: { variable: string; asked: number; answer: 'move' | 'keep' }) =>
+    req<Frame>(`/api/frames/${frameId}/sliders/answer`, { method: 'POST', body: JSON.stringify(body) }),
   runFrameChecks: (frameId: string, force = false) =>
     req<{ ok: boolean; checks: NonNullable<Frame['checks']>; reused: boolean }>(`/api/frames/${frameId}/checks`, {
       method: 'POST',

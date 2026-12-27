@@ -5,6 +5,7 @@ import {
   canLeave,
   holdSlider,
   pendingValue,
+  restOf,
   saveSliders,
   sendLeavingSliders,
   showValue,
@@ -43,7 +44,10 @@ function valueNow({ frameId, variable }: SliderTarget): (SliderValue & { name: s
   const slider = frame && sliderIn(frame.html, variable)
   const pending = pendingValue(frameId, variable)
   if (pending) return { name: slider?.name ?? variable, ...pending }
-  return slider && { name: slider.name, text: slider.text, setBy: slider.setBy }
+  if (!slider) return undefined
+  const { name, text, setBy } = slider
+  const rest = restOf(slider)
+  return { name, text, setBy, ...(rest && { rest }) }
 }
 
 const gestureOf = (targets: readonly SliderTarget[]) =>

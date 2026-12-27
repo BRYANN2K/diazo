@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo } from 'react'
+import { Fragment, memo, useLayoutEffect, useMemo } from 'react'
 import { isSameValue, shownValue, type OptionSlider, type PlainSlider, type Slider } from '../../../shared/sliders'
 import type { Frame } from '../../../shared/types'
 import { useMentionPeople } from '@/hooks/use-mention-people'
@@ -13,6 +13,7 @@ import { InspectorGroup } from '../InspectorGroup'
 import { ChoiceRow } from './ChoiceRow'
 import { ColourRow } from './ColourRow'
 import { NumberRow } from './NumberRow'
+import { QuestionSaid, SliderQuestion } from './SliderQuestion'
 import type { SliderRowProps } from './SliderRow'
 import { SwitchRow } from './SwitchRow'
 import { WordRow } from './WordRow'
@@ -30,9 +31,13 @@ export function TuneGroup({ frame }: { frame: Frame }) {
     <InspectorGroup title={t('tune.title')}>
       <div className="-mt-1.5 -mb-1" data-tune="">
         {sliders.map((slider) => (
-          <FrameNumber key={slider.variable} frameId={frame.id} slider={slider} off={off} />
+          <Fragment key={slider.variable}>
+            <FrameNumber frameId={frame.id} slider={slider} off={off} />
+            {slider.ask && <SliderQuestion frameId={frame.id} slider={slider} ask={slider.ask} isOff={off !== null} />}
+          </Fragment>
         ))}
       </div>
+      <QuestionSaid frameId={frame.id} sliders={sliders} />
     </InspectorGroup>
   )
 }
@@ -116,7 +121,7 @@ export function useSetter(frameId: string, slider: Slider, text: string): { who:
 }
 
 /** The name of an account: the people of the canvas, else who is here now. Asked for only when it is somebody else. */
-function useNameOf(account: string | null, mine: string | undefined): string | undefined {
+export function useNameOf(account: string | null, mine: string | undefined): string | undefined {
   const people = useMentionPeople({ ask: account !== null && account !== mine })
   const present = useStore((s) =>
     account === null
@@ -136,7 +141,7 @@ function useTick(slider: Slider, text: string, who: Who | null) {
 }
 
 /** A value inside a sentence: "on" in the language of the page, and an empty word has words too. */
-function valueInWords(t: Translate, slider: Slider, text: string): string {
+export function valueInWords(t: Translate, slider: Slider, text: string): string {
   if (slider.kind === 'switch') return t(text === 'on' ? 'tune.on' : 'tune.off')
   return shownValue(slider, text) || t('tune.noWord')
 }

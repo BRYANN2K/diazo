@@ -422,6 +422,22 @@ Status: current, updated 2026-12-27
   - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
     one was ever pulled in this browser (`doop:slider-pulled`). `playing.ts` says when a prototype or a film plays.
   - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
+- A value set by hand, and what an agent asks about it:
+  - `server/sliderGuard.ts` is pure: `guardSliders` takes what an agent wrote, the last finished drawing and the frame as it
+    is now, and gives the HTML to keep with what was held back. `guarded` in `server/actions.ts` is the one door to it, for
+    a new frame, an update, a piece of a drawing, one that was cut, and an older version. A new way to write a frame
+    goes through there: `sliderGuard.test.ts` lists every call that writes and fails on one it does not know.
+  - `server/sliderAnswers.ts` carries what was held back to the answer of the tool (`withHeldNotes`, around each tool of
+    MCP and of the resident agent), and remembers the last answers for whoever comes second.
+  - `POST /api/frames/:id/sliders/answer` takes the variable, the time of the question and "move" or "keep". It writes in
+    the HTML the server has. 409 says why not, with the first answer and the frame.
+  - The question is in the HTML (`SliderAsk`). A write that changes only questions is `quiet` in `store.updateFrame`: no
+    version, no approval, no webhook, and `updatedBy` stays. A person's save never changes a question, but for the
+    variables in `givenBack`, which ⌘Z sends.
+  - In the app: `src/lib/sliderQuestions.ts` (who is asked, the answer), `SliderQuestion.tsx` under a row, `SliderWish` on
+    its line, `GripWish.tsx` on the canvas. A step of ⌘Z holds `rest` beside the value: what the agent left and asked.
+  - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
+    `tuneGroup`, `sliderHistory` and `cutWordsBrowser`.
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
   in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.

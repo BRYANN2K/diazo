@@ -349,7 +349,17 @@ describe('two versions of a frame', () => {
       name: 'Time',
       variable: '--time',
       css: ':root{--time:9}',
-      stamps: { 'data-left': readSliders(mine).sliders[0]!.left, 'data-by': null, 'data-set-by': 'account-maya' },
+      stamps: {
+        'data-left': readSliders(mine).sliders[0]!.left,
+        'data-by': null,
+        'data-set-by': 'account-maya',
+        /* what an agent asks about it */
+        'data-ask': null,
+        'data-ask-why': null,
+        'data-ask-by': null,
+        'data-ask-at': null,
+        'data-refused': null,
+      },
     })
   })
 })
