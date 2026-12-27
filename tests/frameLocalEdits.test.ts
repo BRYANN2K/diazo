@@ -63,5 +63,27 @@ describe.skipIf(!findBrowserPath())('local frame edits', () => {
     await page.evaluate(() => window.elementPanelHarness.undo())
     await frame.waitForFunction(() => (document.querySelector('#target') as HTMLElement).style.width === '100px')
     expect(await frame.evaluate(() => window.localEditRenders)).toBeGreaterThan(0)
+
+    /* a number typed, and somebody else's page there before it is saved: forced,
+       as their page comes with the document's answer to the number */
+    await page.evaluate(
+      (theirs) => {
+        window.addEventListener('message', function once(event) {
+          if (event.data?.type !== 'doop:style-result') return
+          window.removeEventListener('message', once)
+          window.elementPanelHarness.remote(theirs)
+        })
+      },
+      { ...saved, html: saved.html!.replace('Edit me', 'Agent') },
+    )
+    await page.click('[aria-label="Width"]', { count: 3 })
+    await page.keyboard.type('140')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => saved.html).toContain('Agent')
+    expect(saved.html).toContain('width: 140px')
+    expect(await frame.$eval('#target', (el) => [(el as HTMLElement).style.width, el.textContent])).toEqual([
+      '140px',
+      'Agent',
+    ])
   }, 15_000)
 })

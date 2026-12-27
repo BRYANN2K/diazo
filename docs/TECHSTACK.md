@@ -835,6 +835,13 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   recorded only when the page took the reply (`refreshFrame` says so); one that holds a page, a place or a
   creation always is. A frame that undo or redo deletes is copied just before, so it comes back as it left.
   Tests: `undoInTurn.test.ts`, `undoOlderAnswer.test.tsx`.
+- A page that came out of a frame's document is not posted back to it (`FrameView`, the effect that posts
+  `doop:html`), and a drawing older than the store posts nothing. The page of somebody else, of ⌘Z or of a restore
+  always is, also when the document has shown the same one before. When a setting comes from a document that did
+  not have that page yet, both changes are kept (`src/lib/pageMerge.ts`), unless they touch the same place: then
+  the setting wins. The saves of one frame's page leave one after another, and a page that the room sends from
+  before the last of them does not replace it (`src/lib/pageSaves.ts`). Tests: `settingsInARow.test.tsx`,
+  `frameLocalEdits.test.ts`.
 - Saves are serialized, tracked by undo/redo, and scoped to the originating canvas/page. Each
   completed gesture has its own undo entry. The Layers panel shows the drawing's `data-name`.
   Completed saves survive navigation; unfinished drafts are cancelled. Drawing shortcuts leave

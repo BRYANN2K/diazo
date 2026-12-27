@@ -1,12 +1,13 @@
 import { framePageId } from '../../shared/pages'
 import { MAX_LOAD_FRAME_IDS } from '../../shared/frameHtml'
-import type { Actor, ClientMessage, ServerMessage } from '../../shared/types'
+import type { Actor, ClientMessage, Frame, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
 import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { isBeforeOurSave } from './pageSaves'
 import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
@@ -168,6 +169,15 @@ function open() {
   }
 }
 
+/** The frame as the room has it, but for a page older than the one we are
+ *  saving, or have saved: ours stays on the screen. */
+function withOurPage(frame: Frame): Frame {
+  const held = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+  const { html, updatedAt } = frame
+  const show = () => useStore.getState().patchFrameLocal(frame.id, { html, updatedAt })
+  return held && isBeforeOurSave(frame, show) ? { ...frame, html: held.html, updatedAt: held.updatedAt } : frame
+}
+
 function handle(msg: ServerMessage) {
   const s = useStore.getState()
   const me = getIdentity().clientId
@@ -270,7 +280,7 @@ function handle(msg: ServerMessage) {
       if (msg.actor.clientId !== me) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:updated':
-      s.upsertFrame(msg.frame)
+      s.upsertFrame(withOurPage(msg.frame))
       /* during a live stream the marching border replaces per-chunk flashes */
       if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
       break

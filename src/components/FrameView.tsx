@@ -7,6 +7,7 @@ import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { withBothChanges } from '../lib/pageMerge'
 import { usePaper } from '../lib/paper'
 import { MOD_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
@@ -1105,6 +1106,10 @@ export const FrameView = memo(function FrameView({
      place, so updates never white-flash the frame with a full reload. */
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const localHtml = useRef<string | null>(null)
+  /* what the document last said that it holds, and the page posted to it that
+     it has not answered for yet: what it says meanwhile is from before that page */
+  const heldHtml = useRef<string | null>(null)
+  const unansweredPost = useRef(0)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1161,7 +1166,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
-    localHtml.current = null
+    localHtml.current = heldHtml.current = null
+    unansweredPost.current = 0
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1197,7 +1203,8 @@ export const FrameView = memo(function FrameView({
       const win = iframeRef.current?.contentWindow
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
-        localHtml.current = null
+        localHtml.current = heldHtml.current = null
+        unansweredPost.current = 0
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1225,12 +1232,19 @@ export const FrameView = memo(function FrameView({
   }, [runtimeReady, frame.id])
   useEffect(() => {
     if (!runtimeReady || editing || suspendPost || html !== frame.html || html === localHtml.current) return
+    /* a setting saved between this drawing and its effects has made a newer
+       page: this one would take the document back, and its own drawing follows */
+    const stored = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+    if (stored && stored.html !== html) return
     localHtml.current = null
     const request = ++htmlRequest.current
+    unansweredPost.current = request
     noteFrameDocument(frame.id, null)
     let cancelled = false
     void requestFrame(frame.id, 'doop:html', { html }).then((reply) => {
+      if (unansweredPost.current === request) unansweredPost.current = 0
       if (!reply) return
+      heldHtml.current = html
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
       setShownHtml(html)
@@ -1977,7 +1991,10 @@ export const FrameView = memo(function FrameView({
         if (hasExecutableContent(stored) || hasExecutableContent(ev.data.html)) return
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
-        localHtml.current = ev.data.html
+        // A page on its way there replaces it, so what follows is posted too.
+        localHtml.current = unansweredPost.current ? null : ev.data.html
+        const base = heldHtml.current
+        heldHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
         noteFrameDocument(frame.id, ev.data.html)
@@ -1987,8 +2004,10 @@ export const FrameView = memo(function FrameView({
            it back in and the face loads at once */
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
+        /* somebody else's page that the document did not have yet: keep both changes */
+        const both = base !== null && stored !== base ? withBothChanges(base, ev.data.html, stored) : null
         /* tokens first, so a family named through a font token is seen by the font scan */
-        const withTokens = withTokenBlock(ev.data.html, canvas?.tokens ?? [], canvas?.tokenThemes ?? [])
+        const withTokens = withTokenBlock(both ?? ev.data.html, canvas?.tokens ?? [], canvas?.tokenThemes ?? [])
         const html = withWebFontLinks(withFontFaces(withTokens, library), library)
         const before = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)?.html
         useStore.getState().patchFrameLocal(frame.id, { html })

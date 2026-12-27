@@ -154,6 +154,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         previewStyle(target, styleEdit.styles)
       }
     }
+    // So do the settings whose save has not left yet.
+    unsavedStyles.forEach(function (edit) {
+      var edited = styleTarget(edit.selector)
+      if (edited) patchStyle(edited, edit.styles)
+    })
   }
 
   /* ---- inline text editing ----
@@ -423,6 +428,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function postEdited(discrete) {
+    unsavedStyles = []
     parent.postMessage({ type: 'doop:edited', html: serialize(), discrete: discrete === true }, '*')
     /* typing can move/grow the element — keep the parent's toolbar anchored */
     if (editing && activeEl) postActive()
@@ -1360,6 +1366,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   var styleTimer = null
+  var unsavedStyles = []
   var styleEdit = null
   function styleTarget(selector) {
     var el = null
@@ -1602,6 +1609,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     }
     patchStyle(el, styles)
     if (!el.getAttribute('style')) el.removeAttribute('style')
+    unsavedStyles.push({ selector: selector, styles: styles })
     /* a slider fires many of these a second — one save once it settles */
     if (styleTimer) clearTimeout(styleTimer)
     styleTimer = setTimeout(function () { styleTimer = null; postEdited() }, 250)

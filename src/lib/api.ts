@@ -5,6 +5,7 @@ import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/mod
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
+import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
@@ -848,10 +849,12 @@ export const api = {
   updateFrame: async (frameId: string, patch: Partial<Frame>, expectedUpdatedAt?: number) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
-      return await req<Frame>('/api/frames/' + frameId, {
-        method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
-      })
+      const send = () =>
+        req<Frame>('/api/frames/' + frameId, {
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
+        })
+      return await ('html' in patch ? savePage(frameId, send) : send())
     } finally {
       finish()
     }
