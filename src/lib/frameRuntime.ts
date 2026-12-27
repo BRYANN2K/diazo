@@ -1,6 +1,7 @@
 import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
+import { FRAME_TUNE_RUNTIME } from './frameTuneRuntime'
 import { FRAME_TEXT_RUNTIME } from './frameTextRuntime'
 import { CANVAS_MOD_CHORDS } from './keys'
 import { SLOP_COLLECTOR_SOURCE } from '../../shared/slopCollect'
@@ -40,6 +41,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   ${FRAME_REPLAY_RUNTIME}
   ${FRAME_DROP_RUNTIME}
   ${FRAME_PROTO_RUNTIME}
+  ${FRAME_TUNE_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -1424,7 +1426,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      cross-origin sheet cannot be read and is passed over. */
   function isRuntimeSheet(sheet) {
     var owner = sheet.ownerNode
-    return sheet === vSheet || sheet === vOutlineSheet || sheet === protoSheet ||
+    return sheet === vSheet || sheet === vOutlineSheet || sheet === vTuneSheet || sheet === protoSheet ||
       !!(owner && owner.hasAttribute && owner.hasAttribute('data-v-edit'))
   }
   function sheetOutranksInline(el, name, value) {
@@ -1638,6 +1640,14 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         document.documentElement.style.removeProperty('--t')
       }
     }
+    if (d.type === 'doop:tune' && d.values && typeof d.values === 'object') showTunes(d.values)
+    /* the kept values of the sliders, without the rest of the document: also
+       while a text is edited, so that its next save has them */
+    if (d.type === 'doop:sliders' && Array.isArray(d.sliders)) {
+      var allThere = writeTunes(d.sliders, d.heard)
+      notifyFrameUpdated()
+      parent.postMessage({ type: 'doop:sliders-result', reqId: d.reqId, ok: allThere }, '*')
+    }
     if (d.type === 'doop:computed' && Array.isArray(d.properties)) {
       var computedEl = styleTarget(d.selector)
       var values = null
@@ -1686,7 +1696,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:style-gesture-result', reqId: d.reqId, info: changed ? inspect(d.selector) : null }, '*')
     }
     if (d.type === 'doop:html' && typeof d.html === 'string' && !editing) {
+      var tuneBefore = tuneTexts()
       render(d.html)
+      tellTunes(tuneBefore, true)
       notifyFrameUpdated()
       protoHtmlChanged()
       if (d.reqId) parent.postMessage({ type: 'doop:html-result', reqId: d.reqId }, '*')
@@ -1825,7 +1837,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         parent.postMessage({ type: 'doop:snapshot-result', reqId: d.reqId, html: html }, '*')
       }
       try {
-        exportSnapshot().then(answer, function () { answer(null) })
+        asSaved(exportSnapshot).then(answer, function () { answer(null) })
       } catch (e) {
         answer(null)
       }

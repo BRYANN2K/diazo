@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -77,7 +77,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Sliders in a frame** — a frame says in its own HTML which of its values a hand may change: a number, a colour, a
   small choice, on or off, or a word, twelve at most ([sliders.md](sliders.md)). Editing, tokens, fonts, copies and
   older versions keep them, and "Export HTML" and "Copy HTML" give the frame as it looks, without what is only for
-  Diazo. No screen shows them yet.
+  Diazo. A value shows live while the hand moves, with no request, and is saved once when it is let go, in the HTML as
+  it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the value from before.
+  No screen shows them yet.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

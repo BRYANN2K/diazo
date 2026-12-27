@@ -175,6 +175,9 @@ interface State {
   flashes: Record<string, { by: Somebody; at: number }>
   /** frameId -> actor currently streaming a design into it */
   streams: Record<string, { name: string }>
+  /** frames an agent drew under this page: a drawing that ended badly is shown
+   *  mended, so the HTML held here may not be the saved one (sliderSaves.ts) */
+  drawnFrames: Readonly<Record<string, true>>
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
    *  notice (an export in flight) stays up until the next notice replaces it. */
@@ -351,6 +354,8 @@ interface State {
   setStream(frameId: string, actor: { name: string } | null): void
   /** the room's `init`: what the agents' runs left and are streaming, as it is now */
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
+  /** the HTML of this frame is the saved one again */
+  forgetDrawn(frameId: string): void
 }
 
 const LEFT_COLUMN_KEY = 'doop:left-column'
@@ -451,6 +456,7 @@ export const useStore = create<State>((set, get) => ({
   notice: null,
   flashes: {},
   streams: {},
+  drawnFrames: {},
 
   setCanvas: (canvas, pageId) =>
     set((s) => ({
@@ -961,9 +967,19 @@ export const useStore = create<State>((set, get) => ({
       const streams = { ...s.streams }
       if (actor) streams[frameId] = actor
       else delete streams[frameId]
-      return { streams }
+      return { streams, drawnFrames: { ...s.drawnFrames, [frameId]: true } }
     }),
-  setFrameWork: ({ pendingFrames, streams }) => set({ pendingFrames, streams }),
+  setFrameWork: ({ pendingFrames, streams }) =>
+    set((s) => ({
+      pendingFrames,
+      streams,
+      drawnFrames: Object.keys(streams).reduce((drawn, id) => ({ ...drawn, [id]: true as const }), s.drawnFrames),
+    })),
+  forgetDrawn: (frameId) =>
+    set((s) => {
+      const { [frameId]: _drawn, ...drawnFrames } = s.drawnFrames
+      return { drawnFrames }
+    }),
   flash: (frameId, by) => {
     set((s) => ({ flashes: { ...s.flashes, [frameId]: { by, at: Date.now() } } }))
     setTimeout(() => {
