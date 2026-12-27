@@ -11,23 +11,27 @@ interface Threaded {
   resolvedAt?: number | null
 }
 
+/** The comments that count, of a list: every root, and every answer whose root
+ *  is in the list. The newest hundred is counted among these alone. */
+export function countedComments<T extends Threaded>(list: readonly T[]): T[] {
+  const roots = new Set<string>()
+  for (const c of list) if (!c.parentId) roots.add(c.id)
+  return list.filter((c) => !c.parentId || roots.has(c.parentId))
+}
+
 /** The comments a canvas keeps, of a list newest first: every thread that is
  *  open or has a message among the newest, and those with a comment `inReview`
  *  holds. A thread stays or goes whole, and an answer whose root is not in the
  *  list goes. The server, its start and the browser all cut here. */
 export function keptComments<T extends Threaded>(newestFirst: readonly T[], inReview: (comment: T) => boolean): T[] {
-  const roots = new Map<string, T>()
-  for (const c of newestFirst) if (!c.parentId) roots.set(c.id, c)
-  const kept = new Set<T>()
-  let place = 0
-  for (const c of newestFirst) {
-    const root = c.parentId ? roots.get(c.parentId) : c
-    if (root && (place++ < COMMENT_WINDOW || !root.resolvedAt || inReview(c))) kept.add(root)
-  }
-  return newestFirst.filter((c) => {
-    const root = c.parentId ? roots.get(c.parentId) : c
-    return root !== undefined && kept.has(root)
+  const counted = countedComments(newestFirst)
+  const rootId = (c: T) => c.parentId || c.id
+  const kept = new Set<string>()
+  counted.forEach((c, place) => {
+    const openRoot = !c.parentId && !c.resolvedAt
+    if (place < COMMENT_WINDOW || openRoot || inReview(c)) kept.add(rootId(c))
   })
+  return counted.filter((c) => kept.has(rootId(c)))
 }
 
 /** Why a request to an agent reads as stopped when it was past the newest

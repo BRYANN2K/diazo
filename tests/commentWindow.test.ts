@@ -253,6 +253,18 @@ describe('a request of ten weeks ago that nobody took', () => {
     await start()
     expect(actions.takeAgentCommentsFor(CANVAS, AGENT).map(({ id }) => id)).toEqual(['mark'])
   })
+
+  it('has its place among the newest hundred without the answers whose comment is gone', async () => {
+    const orphan = row('orphan', Date.now(), { parentId: 'gone' })
+    const last = row('place-99', LONG_AGO + 1, request)
+    const past = row('place-100', LONG_AGO, request)
+    await insert(orphan, ...later.slice(-(COMMENT_WINDOW - 1)), last, past)
+    await start()
+    expect(kept()).toEqual([...newest.slice(0, -1), 'place-99', 'place-100'])
+    expect(actions.findComment('place-99')?.failedAt).toBeUndefined()
+    expect(actions.findComment('place-100')?.failureReason).toBe(UNTAKEN_REASON)
+    expect(actions.takeAgentCommentsFor(CANVAS, AGENT).map(({ id }) => id)).toEqual(['place-99'])
+  })
 })
 
 it('marks as failed, and writes, what an agent had taken when the server stopped, and nothing else', async () => {

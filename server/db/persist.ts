@@ -27,7 +27,7 @@ import { parseRunnerPick } from '../../shared/agentRunner.ts'
 import { readCardRoute } from '../../shared/cardRoute.ts'
 import type { CurationJob } from '../../shared/libraryCuration.ts'
 import { cleanPlanReferences } from '../../shared/chat.ts'
-import { COMMENT_WINDOW, UNTAKEN_REASON, keptComments } from '../../shared/comments.ts'
+import { COMMENT_WINDOW, UNTAKEN_REASON, countedComments, keptComments } from '../../shared/comments.ts'
 import { byStack } from '../../shared/frameStack.ts'
 import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
 import { unloadHtml } from '../frameHtml.ts'
@@ -1901,7 +1901,9 @@ export async function hydrate(): Promise<Hydrated> {
      still open brings them back, and starts nobody */
   const pastWindow = new Set(
     [...rowsByCanvas.values()].flatMap((rows) =>
-      rows.slice(COMMENT_WINDOW).flatMap((row) => (inLiveReview(row) ? [] : [row.id])),
+      countedComments(rows)
+        .slice(COMMENT_WINDOW)
+        .flatMap((row) => (inLiveReview(row) ? [] : [row.id])),
     ),
   )
 
