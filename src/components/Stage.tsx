@@ -55,7 +55,8 @@ import { useMarkTool } from './CanvasInk'
 import { FrameLabelLayer } from './FrameLabelLayer'
 import { PinLayer } from './PinLayer'
 import { pixelGridLines } from './PixelGrid'
-import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
+import { CAMERA_SETTLE_MS, counterZoom, settledLayoutZoom } from '../lib/layoutZoom'
+import { useWholePixels } from '../lib/wholePixels'
 import { useT } from '../lib/i18n'
 import { NO_INSETS, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
 import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
@@ -215,6 +216,7 @@ export function Stage({
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
   const [pinLayer, setPinLayer] = useState<HTMLDivElement | null>(null)
+  useWholePixels(pinLayer)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const attachLabelLayer = useCallback((el: HTMLDivElement | null) => {
     labelLayerRef.current = el
@@ -352,6 +354,9 @@ export function Stage({
        off its spot and slid back. Transitions are off for this one change. */
     world.dataset.rezoom = ''
     world.style.zoom = String(layoutZoom)
+    /* the pins undo it, to keep the width of their edge (pin-point) */
+    world.style.setProperty('--laid', String(layoutZoom))
+    world.style.setProperty('--unlaid', String(counterZoom(layoutZoom)))
     world.style.transform = worldTransform(useStore.getState().viewport, layoutZoom)
     void world.offsetWidth
     delete world.dataset.rezoom

@@ -1411,7 +1411,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The pins are one layer in `.world` (`CommentPins.tsx`), and each keeps its size through `--zoom`, so the camera draws
   none of them again. The thread (`ThreadWindow.tsx`, `src/lib/openThread.ts`) and the window for two words share one
   hook for their place (`src/hooks/use-window-place.ts`). What is typed and not sent is in `src/lib/threadDrafts.ts`.
-  Tests: `pinLayerBrowser.test.ts`, `inkPinsBrowser.test.ts`, `aboutComment.test.ts`.
+  A quarter of a second after the last move, `useWholePixels` (`src/lib/wholePixels.ts`) writes where the camera rests on
+  the layer, once, and CSS moves each pin by a part of a pixel. `PinTip.tsx` asks `placeTip` (`src/lib/tipPlace.ts`) for
+  the place of the tip.
+  Tests: `pinLayerBrowser.test.ts`, `inkPinsBrowser.test.ts`, `aboutComment.test.ts`, `tipPlace.test.ts`.
 - Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPins.tsx`): anyone who may
   comment drags a thread's root pin; a ghost rides the pointer in the layer of the pins. The pin of a drawing stays on its ink.
   On release the drop point is resolved in order: the topmost visible frame under it is probed
