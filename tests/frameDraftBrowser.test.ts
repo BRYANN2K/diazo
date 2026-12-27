@@ -173,12 +173,90 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
     })
   })
 
+  it('shows where an agent will draw next: a dashed line, its name, still blocks', async () => {
+    const work = atWork('Diazo')
+    await open([frame('landing', 0)], work)
+    const read = () =>
+      page.evaluate(() => {
+        const ghost = document.querySelector('[data-ghost-frame]')!
+        const line = ghost.querySelector<SVGRectElement>('[data-ghost-line] rect')!
+        const title = ghost.querySelector('[data-ghost-title]')!
+        const [tag, words] = [...title.children] as [HTMLElement, HTMLElement]
+        const name = tag.firstElementChild!
+        const [row, box, frame] = [title, words, ghost].map((el) => el.getBoundingClientRect()) as [
+          DOMRect,
+          DOMRect,
+          DOMRect,
+        ]
+        const px = (length: string) => Math.round(parseFloat(length) * line.getScreenCTM()!.a * 10) / 10
+        const { strokeWidth, strokeDasharray, stroke } = getComputedStyle(line)
+        return {
+          line: [px(strokeWidth), ...strokeDasharray.split(',').map(px)],
+          stroke,
+          tag: [getComputedStyle(tag).backgroundColor, getComputedStyle(name).color],
+          ink: getComputedStyle(words).color,
+          /* on the row of the name, not on the line below, which is out of sight */
+          words: box.top < row.bottom - 1,
+          cut: [
+            name.scrollWidth > name.clientWidth,
+            box.top < row.bottom - 1 && box.right > row.right + 1,
+            tag.getBoundingClientRect().right > row.right + 1,
+          ],
+          above: Math.round(frame.top - row.bottom),
+          left: Math.round(row.left - frame.left),
+        }
+      })
+    const BLACK = 'rgb(11, 11, 12)'
+    const WHITE = 'rgb(255, 255, 255)'
+    const whole = {
+      line: [1, 4, 4],
+      stroke: BLACK,
+      tag: ['rgb(16, 203, 255)', BLACK],
+      ink: 'rgb(102, 102, 107)',
+      words: true,
+      cut: [false, false, false],
+      above: 5,
+      left: 0,
+    }
+    for (const zoom of [1, 0.6, 0.25, 0.1]) {
+      await hear({ viewport: { x: -1300 * zoom, y: 200, zoom } })
+      /* the name goes last */
+      expect(await read(), `at ${zoom}`).toEqual({ ...whole, words: zoom > 0.1 })
+    }
+    const long = 'The agent of the research team with a very long name'
+    await hear(atWork(long))
+    expect(await read(), 'a long name').toMatchObject({ words: false, cut: [true, false, false] })
+
+    /* a page that somebody painted: the line and the words follow it, in either theme */
+    const painted = (background: string) => ({
+      canvas: {
+        id: 'c',
+        name: 'Canvas',
+        frames: [frame('landing', 0)],
+        role: 'edit',
+        pages: [{ id: 'c:page1', name: 'Page 1', background }],
+      },
+    })
+    await hear({ ...work, ...painted('#12324a'), viewport: { x: -1300 * 0.6, y: 200, zoom: 0.6 } })
+    expect(await read(), 'on dark blue').toEqual({ ...whole, stroke: WHITE, ink: WHITE })
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    await hear(painted('#ffe9a8'))
+    expect(await read(), 'on light yellow').toEqual({ ...whole, ink: BLACK })
+
+    /* nothing moves, though an animation is allowed */
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(false)
+    const clip = await page.$eval('[data-ghost-frame]', (el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x: x - 4, y: y - 30, width: width + 8, height: height + 34 }
+    })
+    const before = await page.screenshot({ clip, encoding: 'base64' })
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 400)))
+    expect((await page.screenshot({ clip, encoding: 'base64' })) === before, 'the same picture').toBe(true)
+  })
+
   it('has a placeholder first, which yields to the real frame, which is sketched until its design arrives', async () => {
     await open([frame('landing', 0)], atWork('Diazo'))
-    expect(await seen()).toEqual({ ...NOTHING, edges: 1, sketches: 1, placeholders: 1 })
-    const label = await page.$eval('[data-ghost-frame]', (el) => el.querySelector('.sr-only')?.textContent)
-    expect(label).toBe('drafting, 3 of 5')
-    expect(await page.$eval('[data-ghost-frame]', (el) => el.textContent)).toContain('Diazo')
+    expect(await seen()).toEqual({ ...NOTHING, placeholders: 1 })
 
     const work = atWork('Diazo', 'pricing')
     const canvas = (html: string) => ({
@@ -212,7 +290,7 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
   it('holds still under reduced motion', async () => {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
     await open([frame('landing', 0), frame('pricing', 1, '')], together(atWork('Diazo', 'pricing'), atWork('Codex')))
-    expect(await seen()).toEqual({ edges: 2, sketches: 2, placeholders: 1, agents: ['Diazo'] })
+    expect(await seen()).toEqual({ edges: 1, sketches: 1, placeholders: 1, agents: ['Diazo'] })
     const picture = () =>
       page.evaluate(() =>
         [...document.querySelectorAll<HTMLCanvasElement>('[data-draft-sketch] canvas')].map((canvas) => [
@@ -226,7 +304,7 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     })
     const before = await picture()
-    expect(before.map(([state]) => state)).toEqual(['still', 'still'])
+    expect(before.map(([state]) => state)).toEqual(['still'])
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
     expect(await picture()).toEqual(before)
   })

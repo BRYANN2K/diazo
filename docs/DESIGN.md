@@ -170,7 +170,8 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - A frame on the canvas has square corners, a line of one screen pixel and no shadow; while it is dragged it
   has the shadow of a menu, the same size at every zoom. One found in the code and not drawn yet has a dashed
   edge in `--edge`, 3px on and 2 off, until a line takes its place: picked, held or under the pointer
-  (`DashedLine` in `FrameView.tsx`, also the place of a hidden frame).
+  (`DashedLine` in `FrameView.tsx`, also the place of a hidden frame, and the one where an agent
+  will draw next).
 - The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
   Docked is an option (Settings → Appearance).
 

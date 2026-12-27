@@ -254,8 +254,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
   says on the line over it what a run is doing with it: who draws it (with the step), waiting for an answer,
   new or changed until somebody decides. The frame being drawn has four cyan squares with its agent beside it, and while it is empty the sketch of
-  a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
-  same ([runs.md, On a frame](runs.md#on-a-frame)). See
+  a page with two small jellyfish; an agent that has no frame yet gets a placeholder with a dashed line, its
+  name and "Works here next" ([runs.md, On a frame](runs.md#on-a-frame)). See
   [runs.md, Questions and plans](runs.md#questions-and-plans) and [Review](runs.md#review).
 - **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
   and attached images. The server checks them against the canvas, keeps them with the line
