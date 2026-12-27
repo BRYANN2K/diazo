@@ -58,7 +58,11 @@ async function join(client: Client, clientId: string, canvasId = canvas.id) {
     send,
     enter,
     pull: (pulls: unknown) => send({ type: 'slider:pull', pulls }),
-    hands: () => messages.filter((m): m is Hand => m.type === 'slider:pull'),
+    /* a tab of the test before may close late: the end of a pull never seen here is not of this test */
+    hands: () => {
+      const all = messages.filter((m): m is Hand => m.type === 'slider:pull')
+      return all.filter(({ pull, pulls }, at) => pulls.length > 0 || all.slice(0, at).some((one) => one.pull === pull))
+    },
     cursors: () => messages.filter((m) => m.type === 'cursor').length,
   }
 }
