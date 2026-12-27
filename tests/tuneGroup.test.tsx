@@ -35,6 +35,7 @@ vi.mock('../src/lib/api', () => ({
   },
   api: {
     canvasPeople: () => Promise.resolve(server.people),
+    frame: () => Promise.resolve(now()),
     answerSlider: (_id: string, body: { variable: string; asked: number; answer: string }) => {
       server.answers.push(body)
       return server.answered()

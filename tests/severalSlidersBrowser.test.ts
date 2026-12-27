@@ -12,6 +12,8 @@ import { RunBoard } from './runRig.ts'
    five. What is shared is in sharedSliders.test.ts, the keys and the words in sharedTune.test.tsx. */
 
 const SOON = { timeout: 15_000 }
+/* fifty frames are saved four at a time: about 10 s here, and over 15 s on the machines of CI */
+const FIFTY_SAVED = { timeout: 45_000 }
 const ROW = '[data-tune="shared"] [data-tune-row="--corners"]'
 const SQUARE = `${ROW} [role="slider"]`
 const NUMBER = `${ROW} [data-tune-number]`
@@ -144,6 +146,12 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     await page.keyboard.up(mod)
   }
 
+  /** ⌘Z and its opposite, once the page is done with the one before: it takes no other meanwhile. */
+  async function chordWhenDone(page: Page, shift = false) {
+    await page.waitForNetworkIdle({ idleTime: 300 })
+    await chord(page, shift)
+  }
+
   /* ---- the tests ---- */
 
   it('follow the hand in the frames that are picked, from the highest, and go back each to its own', async () => {
@@ -171,11 +179,11 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     expect(saves).toHaveLength(3)
     expect(await page.$(LINE)).toBeNull()
 
-    await chord(page)
+    await chordWhenDone(page)
     await expect.poll(saved, SOON).toEqual(['12', '20', '16', '10'])
-    await chord(page, true)
+    await chordWhenDone(page, true)
     await expect.poll(saved, SOON).toEqual(all)
-    await chord(page)
+    await chordWhenDone(page)
     await expect.poll(saved, SOON).toEqual(['12', '20', '16', '10'])
     await expect.poll(() => words(page, NUMBER), SOON).toBe('12 to 20px')
   })
@@ -271,7 +279,7 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     expect((await saved())[1]).toBe('7')
   })
 
-  it('make no picture live on a page of fifty, and save a few at a time', async () => {
+  it('make no picture live on a page of fifty, and save a few at a time', { timeout: 120_000 }, async () => {
     await canvasOf(Array.from({ length: 50 }, (_, at) => (at ? 12 : 20)))
     const page = await open()
     await page.waitForSelector(ROW)
@@ -280,22 +288,34 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     await chord(page, false, '0')
     const BUDGET = 12
     await expect.poll(live, SOON).toBe(BUDGET)
-    let [underWay, most, sent] = [0, 0, 0]
-    page.on('request', (request) => {
-      if (request.method() !== 'PATCH') return
-      sent++
-      most = Math.max(most, ++underWay)
+    /* counted in the page: a browser tells the end of a request after the page has begun the next one */
+    await page.evaluate(() => {
+      const send = window.fetch
+      const saves = Object.assign(window, { saves: { sent: 0, most: 0 } }).saves
+      let underWay = 0
+      window.fetch = async (...call) => {
+        if (call[1]?.method !== 'PATCH') return send(...call)
+        saves.sent++
+        saves.most = Math.max(saves.most, ++underWay)
+        try {
+          return await send(...call)
+        } finally {
+          underWay--
+        }
+      }
     })
-    page.on('requestfinished', (request) => request.method() === 'PATCH' && underWay--)
     await press(page, 0.25)
     expect(await live()).toBe(BUDGET)
     const value = String(await now(page))
     await page.mouse.up()
-    await expect.poll(async () => new Set(await saved()), SOON).toEqual(new Set([value]))
+    await expect.poll(async () => new Set(await saved()), FIFTY_SAVED).toEqual(new Set([value]))
+    const { sent, most } = await page.evaluate(
+      () => (window as unknown as { saves: { sent: number; most: number } }).saves,
+    )
     expect(sent).toBe(50)
     expect(most).toBeLessThanOrEqual(4)
     expect(await live()).toBe(BUDGET)
-    await chord(page)
-    await expect.poll(async () => (await saved()).filter((text) => text === '12').length, SOON).toBe(49)
+    await chordWhenDone(page)
+    await expect.poll(async () => (await saved()).filter((text) => text === '12').length, FIFTY_SAVED).toBe(49)
   })
 })

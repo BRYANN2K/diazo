@@ -13,6 +13,8 @@ import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH } from './gripRig.ts'
  */
 
 const SOON = { timeout: 15_000 }
+/* fifty frames are saved four at a time: about 10 s here, and over 15 s on the machines of CI */
+const FIFTY_SAVED = { timeout: 45_000 }
 const DESK = { width: 1400, height: 900 }
 const PHONE = { width: 390, height: 844, isMobile: true, hasTouch: true }
 
@@ -396,9 +398,9 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
     expect(heardBy.at(-1)!.text.length).toBeLessThan(1_500)
 
     await mine.mouse.up()
-    await expect.poll(values, SOON).toEqual(new Set([pulled.replace('px', '')]))
+    await expect.poll(values, FIFTY_SAVED).toEqual(new Set([pulled.replace('px', '')]))
     await expect.poll(() => row(theirs), SOON).toEqual([pulled, PINK, null])
     await expect.poll(() => theirs.evaluate(() => window.sliderApp.useOtherHands.getState().hands), SOON).toEqual({})
     expect(new Set(await drawn(near))).toEqual(new Set([pulled]))
-  })
+  }, 120_000)
 })
