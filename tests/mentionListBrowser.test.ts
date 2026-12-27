@@ -4,7 +4,8 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
-import { pinOf, stillBox, THREAD, THREAD_FIELD } from './pinRig.ts'
+import { pinOf, stillBox, THREAD, THREAD_FIELD, type Box as Area } from './pinRig.ts'
+import { screenPixels } from './screenPixels.ts'
 
 /* The list behind @ in the three places where one writes a comment, with real keys, over the
    real server, with agents that called over MCP. Which lines it has for which letters:
@@ -15,6 +16,7 @@ const WINDOW = '[data-mark-window]'
 const FIELD = `${WINDOW} textarea`
 const COLUMN = '[data-right-column]'
 const LONG = 'Agent with a name of just forty letters.'
+const LONG_PERSON = 'Maria da Conceição Albuquerque de Vasconcelos'
 const HELPERS = Array.from({ length: 20 }, (_, i) => `Helper ${i + 1}`)
 
 interface Box {
@@ -47,17 +49,101 @@ const press = async (page: Page, ...keys: Parameters<Page['keyboard']['press']>[
 }
 const isClosed = (page: Page) => page.waitForSelector(LIST, { hidden: true })
 
+/* ---- the names as tags ---- */
+
+const LAYER = '[data-names-behind]'
+const GROUNDS = { you: '#ffff2d', others: '#f3c4d4', agent: '#10cbff' }
+
+const channels = (pixel: string) => [1, 3, 5].map((at) => parseInt(pixel.slice(at, at + 2), 16))
+const light = (pixel: string) => channels(pixel).reduce((sum, one) => sum + one, 0) / 3
+const isNear = (a: string, b: string) => channels(a).every((one, i) => Math.abs(one - channels(b)[i]!) <= 3)
+
+/** Each name of these words, with the colour of the ground that one sees under it, and
+ *  whether its letters are black. A name on two lines is there twice. */
+async function tagsOnScreen(page: Page, inside: string) {
+  const tags = await page.$$eval(`${inside} [data-mention]`, (all) =>
+    all.flatMap((el) =>
+      [...el.getClientRects()].map(({ x, y, width, height }) => ({ name: el.textContent, x, y, width, height })),
+    ),
+  )
+  const seen: [string | null, string][] = []
+  for (const { name, ...area } of tags) {
+    const pixels = (await screenPixels(page, area)).flat()
+    const ground = Object.entries(GROUNDS).find(
+      ([, colour]) => pixels.filter((one) => isNear(one, colour)).length > pixels.length / 3,
+    )
+    const darkest = Math.min(...pixels.map(light))
+    /* the letters are thin: no pixel of them is lighter than the ground, and some are black */
+    const isBlack = darkest < 40 && !pixels.some((one) => isNear(one, '#f4f4f5'))
+    seen.push([name, `${ground?.[0] ?? 'none'}, ${isBlack ? 'black' : 'not black'}`])
+  }
+  return seen
+}
+
+/** Where each letter is with the tags, and in the same words without one: how far apart, in px.
+ *  The browser keeps places in 64ths of one, so two or three of them are its rounding. */
+const lettersMoved = (page: Page) =>
+  page.$eval(LAYER, (layer) => {
+    const words = (box: Element) => {
+      const nodes: Text[] = []
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+      while (walk.nextNode()) nodes.push(walk.currentNode as Text)
+      const rects: DOMRect[] = []
+      for (const node of nodes)
+        for (let at = 0; at < node.length; at++) {
+          if (/\s/.test(node.data[at]!)) continue
+          const range = document.createRange()
+          range.setStart(node, at)
+          range.setEnd(node, at + 1)
+          rects.push(range.getClientRects()[0] ?? new DOMRect())
+        }
+      return rects
+    }
+    const plain = layer.cloneNode(true) as HTMLElement
+    plain.firstElementChild!.textContent = layer.textContent
+    layer.after(plain)
+    const [a, b] = [words(layer), words(plain)]
+    plain.remove()
+    const far = a.map((one, i) => Math.max(Math.abs(one.x - b[i]!.x), Math.abs(one.y - b[i]!.y)))
+    return { letters: a.length === b.length && a.length > 0, far: Math.max(...far) }
+  })
+
+/** How many points of the letters are at another place than those that the field itself would
+ *  draw: its own letters are shown for one picture, without the layer. */
+async function lettersOff(page: Page, field: string): Promise<number> {
+  const box: Area = await page.$eval(field, (el) => {
+    const { x, y } = el.getBoundingClientRect()
+    /* inside its edge, and without its scroll bar and the button beside its words */
+    const [left, beside] = el instanceof HTMLTextAreaElement ? [4, 78] : [8, 16]
+    return { x: x + left, y: y + 4, width: el.clientWidth - beside, height: el.clientHeight - 8 }
+  })
+  const tagged = await screenPixels(page, box)
+  const own = await page.addStyleTag({
+    content: `${LAYER} { visibility: hidden } ${field} { -webkit-text-fill-color: currentcolor !important }`,
+  })
+  await nextFrames(page)
+  const plain = await screenPixels(page, box)
+  await own.evaluate((el) => (el as HTMLElement).remove())
+  await nextFrames(page)
+  const isOff = (a: string, b: string) => light(a) < 60 && light(b) > 160
+  /* a field that shows nothing would have nothing at another place */
+  expect(plain.flat().filter((one) => light(one) < 60).length).toBeGreaterThan(40)
+  return tagged.flatMap((row, y) => row.filter((one, x) => isOff(one, plain[y]![x]!) || isOff(plain[y]![x]!, one)))
+    .length
+}
+
 describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, () => {
   let rig: EditorRig
   let maya: EditorPerson
   let cat: EditorPerson
+  let noe: EditorPerson
   let secret: string
 
   beforeAll(async () => {
     rig = await EditorRig.start()
     maya = await rig.signUp('list-maya@test.dev', 'Maya')
     cat = await rig.signUp('list-cat@test.dev', 'Cat')
-    await rig.signUp('list-noe@test.dev', 'Noé')
+    noe = await rig.signUp('list-noe@test.dev', 'Noé')
     secret = ((await (await maya.client.post('/api/agent-keys', { name: 'Agents' })).json()) as { secret: string })
       .secret
   }, 120_000)
@@ -380,5 +466,157 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     }
     await expect.poll(async () => (await comments())[0]?.text).toBe('@Claude Code bigger')
     expect((await comments())[0]).not.toHaveProperty('forAgent')
+  })
+  it('draws a name as a tag in the field, and no letter moves for it', async () => {
+    await rig.signUp('list-long@test.dev', LONG_PERSON)
+    const on = await board('Design Bot')
+    await maya.client.post(`/api/canvases/${on.id}/members`, { email: 'list-long@test.dev' })
+    await on.note('Too small')
+    const page = await open(maya, on)
+    await page.locator(pinOf('Too small')).click()
+    await page.locator(THREAD_FIELD).click()
+    /* real keys for the first one: no tag, then one, and the keyboard stays */
+    await page.keyboard.type('Hey @No')
+    expect(await page.$(LAYER)).toBeNull()
+    await page.keyboard.type('é and @Claude Code, @Design Bot')
+    await page.waitForFunction((el) => document.querySelectorAll(`${el} [data-mention]`).length === 3, {}, LAYER)
+    /* the caret is not in a picture: it blinks */
+    await page.addStyleTag({ content: 'textarea { caret-color: transparent !important }' })
+    expect(await tagsOnScreen(page, LAYER)).toEqual([
+      ['@Noé', 'others, black'],
+      ['@Claude Code', 'agent, black'],
+      ['@Design Bot', 'agent, black'],
+    ])
+    expect(await page.$eval(THREAD_FIELD, (el) => el === document.activeElement)).toBe(true)
+
+    const write = async (text: string, field = THREAD_FIELD) => {
+      await page.$eval(
+        field,
+        (el, text) => {
+          /* the line under a word that is misspelt is the browser's */
+          Object.assign(el, { spellcheck: false })
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, text)
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+        },
+        text,
+      )
+      await nextFrames(page)
+    }
+    for (const text of [
+      '(@Noé) two  spaces,  @Maya, and an empty last line\n',
+      `A long one ${'abcdefghij'.repeat(6)} @Noé`,
+      '👩‍🎨 @Noé 🎉 שלום @Maya مرحبا بالعالم @Noé ok',
+      `Could this be softer for @${LONG_PERSON}, please`,
+    ]) {
+      await write(text)
+      const moved = await lettersMoved(page)
+      expect([text, moved.letters, moved.far < 0.1, await lettersOff(page, THREAD_FIELD)]).toEqual([
+        text,
+        true,
+        true,
+        0,
+      ])
+    }
+    /* a long name breaks with the line, and has its ground on both */
+    const long = await tagsOnScreen(page, LAYER)
+    expect(long.length).toBeGreaterThan(1)
+    expect(new Set(long.map(([, look]) => look))).toEqual(new Set(['others, black']))
+
+    /* past six lines the field scrolls, and the letters go with it to the pixel */
+    await write(Array.from({ length: 12 }, (_, i) => `${i} for @Noé and @Maya`).join('\n'))
+    for (const top of [0, 37, 90]) {
+      await page.$eval(THREAD_FIELD, (el, top) => el.scrollTo({ top }), top)
+      await nextFrames(page)
+      expect([top, await lettersOff(page, THREAD_FIELD)]).toEqual([top, 0])
+    }
+
+    /* in the dark the words around are light, and those on a colour still black */
+    await write('@Maya, @Noé, @Claude Code')
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    await nextFrames(page)
+    expect((await tagsOnScreen(page, LAYER)).map(([, look]) => look)).toEqual([
+      'you, black',
+      'others, black',
+      'agent, black',
+    ])
+    /* and what one selects is seen over them */
+    for (const isDark of [true, false]) {
+      await page.evaluate((isDark) => document.documentElement.classList.toggle('dark', isDark), isDark)
+      await page.$eval(THREAD_FIELD, (el) => (el as HTMLTextAreaElement).select())
+      await nextFrames(page)
+      expect((await tagsOnScreen(page, LAYER)).map(([, look]) => look.split(',')[0])).toEqual(['none', 'none', 'none'])
+      /* its letters too: dark on light, or light on dark */
+      const { x, y } = await stillBox(page, THREAD_FIELD)
+      const letters = (await screenPixels(page, { x: x + 10, y: y + 9, width: 40, height: 18 })).flat().map(light)
+      expect(isDark ? Math.max(...letters) : 255 - Math.min(...letters)).toBeGreaterThan(200)
+      await page.$eval(THREAD_FIELD, (el) => (el as HTMLTextAreaElement).setSelectionRange(99, 99))
+    }
+
+    /* letters that are composed are seen, and the tag is back with the word */
+    const keys = await page.createCDPSession()
+    await write('@Maya ')
+    await page.$eval(THREAD_FIELD, (el) => (el as HTMLTextAreaElement).setSelectionRange(6, 6))
+    const ownLetters = () =>
+      page.$eval(THREAD_FIELD, (el) => getComputedStyle(el).getPropertyValue('-webkit-text-fill-color'))
+    expect(await ownLetters()).toBe('rgba(0, 0, 0, 0)')
+    await keys.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 })
+    await nextFrames(page)
+    expect(await ownLetters()).toBe('rgb(11, 11, 12)')
+    await keys.send('Input.insertText', { text: '日本' })
+    await nextFrames(page)
+    expect([await ownLetters(), await page.$eval(LAYER, (el) => el.textContent)]).toEqual([
+      'rgba(0, 0, 0, 0)',
+      '@Maya 日本',
+    ])
+
+    /* the one line of the list's own field, which goes sideways */
+    await write('')
+    await page.keyboard.press('Escape')
+    await page.locator('[data-head-comments]').click()
+    const row = `${COLUMN} [data-ask-view="comments"] input`
+    await page.locator(row).click()
+    await write('Hey @Maya', row)
+    expect([await lettersOff(page, row), await tagsOnScreen(page, LAYER)]).toEqual([0, [['@Maya', 'you, black']]])
+    await write('@Maya or @Noé, this is an answer that goes well past the end of its row @Noé ok', row)
+    await page.$eval(row, (el) => (el.scrollLeft = 90))
+    await nextFrames(page)
+    expect(await page.$eval(row, (el) => el.scrollLeft)).toBe(90)
+    expect(await lettersOff(page, row)).toBe(0)
+  })
+
+  it('gives the names of one thread their colour, by who reads: in the thread and in the list', async () => {
+    const on = await board()
+    const { id } = await on.note('@Maya or @Noé, and @Claude Code from somebody who can only comment, a@noé.dev')
+    const said = await maya.client.post(`/api/comments/${id}/replies`, {
+      text: '@Claude Code softer, for @Noé and @Cat',
+    })
+    expect(said.status).toBeLessThan(300)
+    const look = async (who: EditorPerson) => {
+      const page = await open(who, on)
+      await page.locator('[data-head-comments]').click()
+      await page.waitForSelector(`${COLUMN} [data-mention]`)
+      const list = await tagsOnScreen(page, COLUMN)
+      await page.locator(pinOf('from somebody')).click()
+      await page.waitForFunction((el) => document.querySelectorAll(`${el} [data-mention]`).length === 5, {}, THREAD)
+      await stillBox(page, THREAD)
+      return { list, thread: await tagsOnScreen(page, THREAD) }
+    }
+    const [mine, his] = [await look(maya), await look(noe)]
+    expect(mine.thread).toEqual([
+      ['@Maya', 'you, black'],
+      ['@Noé', 'others, black'],
+      ['@Claude Code', 'agent, black'],
+      ['@Noé', 'others, black'],
+      ['@Cat', 'others, black'],
+    ])
+    expect(his.thread.map(([, look]) => look)).toEqual([
+      'others, black',
+      'you, black',
+      'agent, black',
+      'you, black',
+      'others, black',
+    ])
+    /* the list has the first words alone */
+    expect([mine.list, his.list]).toEqual([mine.thread.slice(0, 2), his.thread.slice(0, 2)])
   })
 })

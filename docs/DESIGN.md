@@ -623,6 +623,16 @@ One window for what one drew and what one clicked, at every width until DIA-153:
 - A person has a round and "here now" or "away". An agent has a square, cyan when it is here and white when not, and
   "drew this page", "connected" or when it was last here. Diazo has its square, and each role says what it does. A long name ends in "…",
   and what is said of it stays whole.
+- **A name in a comment is a tag** (`NameTags.tsx`): black words on `--you` for whoever reads, `--others` for somebody else,
+  `--life` for an agent, in the face, the size and the weight of the words around it. So one comment has two looks for two
+  readers. It is so in the window, a thread, the list and the fields of the three. The tip of a pin keeps plain words.
+- A name has its colour when whoever wrote it can call the one it names (`src/lib/nameTags.ts`, over `namedPieces`). An
+  agent's name stays plain in the words of somebody who can only comment, and an outside agent's in the words of an agent.
+  So does a name that two people share, once it is sent, and a name inside an e-mail address.
+- The ground takes no room. It goes 2px past the letters on a side where there is a space, and a name on two lines has it on both.
+- In a field the tags are a layer behind it (`NamedTextarea`, `NamedInput`), hidden from a screen reader. The layer draws all the
+  letters, since those of a name are black in the dark too, and those of the field are see-through (`letters-behind`).
+  It scrolls with the field. While one composes letters, the field shows its own, and in the dark no tag.
 - The letters narrow the three groups at once. The first line is on fill 2. Up and Down move it, Enter and Tab pick it, and Esc
   closes the list alone. A mouse at rest does not take the line from the keys, one that moves does. The
   keyboard stays in the field. The agent that drew the page comes first, and one that nobody saw for thirty days has no line until

@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A name in a comment is a small tag in the colour of who it is: yellow is you, pink is somebody else, cyan is an agent. So
+  you find the sentence that speaks to you, in the window, a thread and the list, and already while somebody types it.
 - Call an agent by its name in a comment. Type @ in the window for two words, in a thread or in the list: one list has the
   people, your agents, then Diazo and its roles. It says who is here now, which agent drew the page, and when each of the
   others was last here. It scrolls, so every name can be reached; before, it stopped at six.
