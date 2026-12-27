@@ -213,7 +213,8 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
 
     const page = await open()
     await page.waitForSelector(ROW)
-    expect(await page.$$eval('[data-right-column] h3', (all) => all.map((el) => el.textContent))).toEqual([
+    const settings = '[data-right-column] [role="tabpanel"][id$="-content-settings"]'
+    expect(await page.$$eval(`${settings} h3`, (all) => all.map((el) => el.textContent))).toEqual([
       'Background',
       'Tune the whole app',
     ])
