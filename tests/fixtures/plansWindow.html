@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      /* The window of the plans over a server that keeps the workspace back
+         until `answer` says who is looking at it. Before the modules: the
+         client of the session takes the fetch it finds. */
+      const MAYA = { userId: 'maya', name: 'Maya Lindqvist', email: 'maya@fieldnote.example', addedAt: 0 }
+      const SAM = { userId: 'sam', name: 'Sam Okafor', email: 'sam@fieldnote.example', addedAt: 1 }
+      const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+      let release
+      window.fetch = async (input) => {
+        const url = String(input?.url ?? input)
+        if (url.includes('/api/billing/plans'))
+          return json({ enabled: true, plans: window.PLANS, intervals: ['month', 'year'] })
+        if (url.includes('/api/workspaces/')) return new Promise((resolve) => (release = resolve))
+        if (url.includes('/get-session')) return json({ session: { id: 's' }, user: { id: 'sam', ...SAM } })
+        return json({})
+      }
+    </script>
+    <script type="module">
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { PLANS } from '/shared/billing.ts'
+      import { UpgradeModal } from '/src/components/WorkspaceModals.tsx'
+      import { setLocale } from '/src/lib/i18n/index.ts'
+      import '/src/styles.css'
+
+      window.PLANS = PLANS
+      const root = createRoot(document.getElementById('root'))
+      let opened = 0
+      window.openPlans = (locale) => {
+        setLocale(locale)
+        root.render(React.createElement(UpgradeModal, { key: ++opened, workspaceId: 'w1', onClose: () => {} }))
+      }
+      window.answer = (role) =>
+        release(
+          json({
+            id: 'w1',
+            name: 'Fieldnote',
+            role,
+            active: false,
+            plan: null,
+            memberCount: 2,
+            members:
+              role === 'owner'
+                ? [{ ...SAM, role }]
+                : [
+                    { ...MAYA, role: 'owner' },
+                    { ...SAM, role },
+                  ],
+          }),
+        )
+    </script>
+  </body>
+</html>

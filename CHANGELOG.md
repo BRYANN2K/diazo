@@ -10,6 +10,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 ## [Unreleased]
 
 - The window of the plans says where the receipts go only to the owner of the workspace, who pays.
+- When a workspace does not load, the window of the plans says so and offers to try again. Only the owner reads
+  about paying, and the plans are in Portuguese for who reads Portuguese.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What
