@@ -84,8 +84,13 @@ browser, and hides what the first one says.
 
 ## What leaves Diazo
 
-"Export HTML" and "Copy HTML" of a frame give it as it looks. Each `<style>` stays, with its value and no attribute
-left, and `data-doop-grip` goes. The HTML that one edits in Diazo still has them all.
+These give a frame, or an element, as it looks:
+
+- "Export HTML" of a frame, and "Copy HTML" of a frame or of an element.
+- The SVG of a frame or of an element, saved from the app or opened at the address that `export_layer` gives.
+
+Each `<style>` stays, with its value and no attribute left, and `data-doop-grip` goes. The HTML that one edits in Diazo
+still has them all, and so does an element that one copies with ⌘C to paste in Diazo.
 
 ## A frame in CSS
 

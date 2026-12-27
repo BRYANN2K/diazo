@@ -76,8 +76,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   chat (**Adapt**, through the plan → Go flow) or removes the copy (**Undo**).
 - **Sliders in a frame** — a frame says in its own HTML which of its values a hand may change: a number, a colour, a
   small choice, on or off, or a word, twelve at most ([sliders.md](sliders.md)). Editing, tokens, fonts, copies and
-  older versions keep them, and "Export HTML" and "Copy HTML" give the frame as it looks, without what is only for
-  Diazo. No screen shows them yet.
+  older versions keep them. "Export HTML", "Copy HTML" and the SVG export, of a frame or of an element, give it as it
+  looks, without what is only for Diazo. No screen shows them yet.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from
