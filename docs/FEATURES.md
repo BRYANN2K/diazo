@@ -41,8 +41,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the Inspector follows the selection. Both lie on the
   window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
-  pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
-  review ([design/abyss.md](design/abyss.md)).
+  pill in the corner ([design/abyss.md](design/abyss.md)).
 - **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
   layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
   and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).

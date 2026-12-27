@@ -159,7 +159,7 @@
   --color-caution: var(--caution);
   --color-caution-ink: var(--caution-ink);
   /* life is the agent's cyan and nothing else; action the main button, in ink;
-     fix / keep / idea the Review Ink marks, on-review their figures; warn what
+     fix / keep / idea the Review Ink marks; warn what
      waits for an answer; glass what the chrome is painted with, opaque */
   --color-life: var(--life);
   --color-life-ink: var(--life-ink);
@@ -168,7 +168,6 @@
   --color-action: var(--action);
   --color-action-ink: var(--action-ink);
   --color-on-action: var(--on-action);
-  --color-on-review: var(--on-review);
   --color-fix: var(--fix);
   --color-fix-wash: var(--fix-wash);
   --color-keep: var(--keep);
@@ -390,11 +389,10 @@
   --life: #10cbff;
   --others: #f3c4d4;
   --on-mark: #0b0b0c;
-  /* the three marks of a review, under white figures */
+  /* the three marks of a review */
   --fix: #e0084c;
   --keep: #00854a;
   --idea: #2b5bff;
-  --on-review: #ffffff;
   --fix-wash: rgba(224, 8, 76, 0.1);
   --keep-wash: rgba(0, 133, 74, 0.1);
   --idea-wash: rgba(43, 91, 255, 0.1);
