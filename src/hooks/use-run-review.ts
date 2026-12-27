@@ -3,6 +3,7 @@ import { isDecidable, type ReviewDecision, type Run, type RunEvent, type RunFram
 import { ApiError, api, errorMessage } from '../lib/api'
 import { recordServerChange } from '../lib/history'
 import { useT } from '../lib/i18n'
+import { keepRow } from '../lib/runSync'
 import { useStore } from '../lib/store'
 
 /** A decision the server refused because these frames changed after the run. */
@@ -68,12 +69,15 @@ export function useRunReview(run: Run | undefined, events: readonly RunEvent[]):
     if (!runId) return
     setBusy(true)
     try {
-      const result = await api.decideRunFrames(runId, { decision, force, ...(frameId ? { frameId } : {}) })
+      const result = await keepRow(
+        runId,
+        api.decideRunFrames(runId, { decision, force, ...(frameId ? { frameId } : {}) }),
+      )
       const s = useStore.getState()
       for (const { frame } of result.restored) s.upsertFrame(frame)
-      s.upsertRun(result.run)
       recordServerChange(result.restored, result.deleted)
-      setLoaded({ runId, frames: result.frames })
+      /* a list read again meanwhile, after somebody else's decision, is newer */
+      setLoaded((held) => (held === loaded ? { runId, frames: result.frames } : held))
     } catch (err) {
       const names = conflictNames(err)
       if (names) setConflict({ names, force: () => void send(decision, frameId, true) })

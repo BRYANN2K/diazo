@@ -236,6 +236,37 @@ describe('a review', () => {
     })
   })
 
+  /** Ann keeps Hero, and the reply waits while the room tells what Ben decided on Pricing. */
+  async function decideBeside(room: () => void) {
+    const kept = (...names: string[]) =>
+      [...both, frame('Footer')].map((one) =>
+        names.includes(one.frameId) ? { ...one, decision: 'kept' as const } : one,
+      )
+    let reply!: () => void
+    calls.getRunFrames.mockResolvedValue({ run: left, frames: kept() })
+    calls.decideRunFrames.mockReturnValue(
+      new Promise((resolve) => {
+        reply = () => resolve({ run: left, frames: kept('Hero'), restored: [], deleted: [] })
+      }),
+    )
+    await showRun(left)
+    await press(labelled('Keep Hero'))
+    calls.getRunFrames.mockResolvedValue({ run: left, frames: kept('Hero', 'Pricing') })
+    await act(async () => room())
+    await act(async () => reply())
+  }
+
+  it('stays over when somebody else ended it before the reply came', async () => {
+    await decideBeside(() => useStore.getState().upsertRun({ ...left, state: 'done', outcome: 'kept' }))
+    expect(useStore.getState().runs[0]?.state).toBe('done')
+  })
+
+  it('keeps the frames as somebody else left them before the reply came', async () => {
+    const payload = { frameId: 'Pricing', name: 'Pricing', decision: 'keep', by: 'Ben' } as const
+    await decideBeside(() => useStore.getState().addRunEvents('run_1', events([{ type: 'review_decision', payload }])))
+    expect(container.querySelectorAll('[data-run-frame="kept"]')).toHaveLength(2)
+  })
+
   it('decides on all of them at once', async () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
     const settled = run('done', { frameIds: left.frameIds, outcome: 'kept' })
