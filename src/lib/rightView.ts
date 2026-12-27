@@ -11,7 +11,7 @@ import { canEditOpenCanvas, useStore, type State } from './store'
 type Column = Pick<State, 'canvas' | 'rightColumnOpen' | 'rightTab' | 'rightList' | 'readerColumnOpen' | 'readerShows'>
 
 /** What the column holds, or nothing while it is folded. Somebody who can edit has a
- *  list while one is open, else the tab they used last. Somebody who cannot has the
+ *  list while one is open, else their tab. Somebody who cannot has the
  *  comments or the conversation, and nothing of what this browser keeps for an editor. */
 export function rightShown(s: Column): RightTab | RightList | null {
   if (!canEditOpenCanvas(s)) return s.readerColumnOpen ? s.readerShows : null

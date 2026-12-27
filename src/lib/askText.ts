@@ -85,6 +85,8 @@ function cellsOf(line: string): string[] {
 }
 
 const RULE = /^:?-+:?$/
+/** A bar that parts two cells, not one that is written. */
+const BAR = /(?<!\\)\|/
 
 /** How many columns a table that starts on this line has, 0 when none does: its head,
  *  then a line of dashes for as many. `growing`: that line may still be on its way, and a
@@ -92,7 +94,7 @@ const RULE = /^:?-+:?$/
  *  as words first. */
 function columnsAt(lines: readonly string[], at: number, growing: boolean): number {
   const head = lines[at] ?? ''
-  if (!/(?<!\\)\|/.test(head)) return 0
+  if (!BAR.test(head)) return 0
   const columns = cellsOf(head).length
   const under = lines[at + 1]
   if (under === undefined) return growing && head.trimStart().startsWith('|') ? columns : 0
@@ -119,6 +121,8 @@ export function proseBlocks(text: string, { streaming = false, boxes = false }: 
     if (paragraph.length) blocks.push({ kind: 'paragraph', spans: spansOf(paragraph.join('\n')) })
     paragraph = []
   }
+  /* its last line may still become something else */
+  const lineOpen = streaming && !/\n[^\S\n]*$/.test(text)
   const lines = (boxes || !streaming ? text : closed(text)).trim().split('\n')
   /* the first marks of a fence say nothing yet */
   if (boxes && streaming && /^\s*(`{1,2}|~{1,2})$/.test(lines.at(-1) ?? '')) lines.pop()
@@ -148,8 +152,12 @@ export function proseBlocks(text: string, { streaming = false, boxes = false }: 
       const head = row(lineAt(at))
       const rules = cellsOf(lines[++at] ?? '')
       const rows: ProseSpan[][][] = []
-      while (lines[at + 1]?.trim() && !FENCE.test(lines[at + 1]!) && !HEADING.test(lines[at + 1]!))
-        rows.push(row(lineAt(++at)))
+      const isRow = (line = '') => BAR.test(line) && !FENCE.test(line) && !HEADING.test(line)
+      while (isRow(lines[at + 1])) rows.push(row(lineAt(++at)))
+      /* a line with no bar is text, but while it is written its bar may be on its way: it
+         waits for its end, so that nothing shows as text first and then enters the table */
+      const next = lines[at + 1]
+      if (lineOpen && at + 2 === lines.length && next?.trim() && !FENCE.test(next) && !HEADING.test(next)) at++
       blocks.push({ kind: 'table', head, rows, aligns: Array.from({ length: columns }, (_, i) => alignOf(rules[i])) })
       continue
     }
@@ -178,7 +186,8 @@ export function proseBlocks(text: string, { streaming = false, boxes = false }: 
 }
 
 /** The end of a text that is being written, `max` characters or a little more: it does not
- *  start inside a table or a block of code, which would read as something else. */
+ *  start inside a table or a block of code, which would read as something else. The line
+ *  under a table that is still being written may be one of its rows. */
 export function lastWords(text: string, max: number): string {
   const cut = text.length - max
   if (cut <= 0) return text
@@ -195,7 +204,8 @@ export function lastWords(text: string, max: number): string {
     } else {
       const mark = FENCE.exec(line)?.[2]
       if (mark) fence = { mark, from }
-      table = !mark && line.trimStart().startsWith('|') ? (table ?? from) : undefined
+      const inTable = table !== undefined && (BAR.test(line) || (line.trim() && to > text.length))
+      table = !mark && (inTable || line.trimStart().startsWith('|')) ? (table ?? from) : undefined
       if (to > cut)
         return fence?.from === from || table !== undefined ? text.slice(table ?? from) : `…${text.slice(cut)}`
     }

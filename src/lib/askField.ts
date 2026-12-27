@@ -55,6 +55,36 @@ export function showAskThread(threadId: string | null) {
   useAskField.setState({ threadId })
 }
 
+/** the requests in the order they were sent, and the last of them that Agent went to */
+let turns = 0
+let shownTurn = 0
+export const takeTurn = () => ++turns
+
+/** Goes to the conversation of a request that the server has, unless it already went to one
+ *  sent after it: answers come in any order. */
+function showSent(threadId: string, turn: number) {
+  if (turn < shownTurn) return
+  shownTurn = turn
+  showAskThread(threadId)
+}
+
+/**
+ * A request sent from beside a thing is the conversation of Agent from here. The tab, the
+ * view and the keyboard stay as they are, so it may be behind Settings or a list. What the
+ * field holds and was not sent was written for the conversation it has, which then stays.
+ */
+export function showAskedBeside(canvasId: string, threadId: string, turn: number) {
+  const s = useStore.getState()
+  if (s.canvas?.id !== canvasId) return
+  /* a folded column may never have been open: the field is this canvas's from here, with
+     the words that a reload left */
+  enterAskField(canvasId)
+  s.hydrateComposerDraft(canvasId)
+  const { picks, attachments } = field()
+  const held = useStore.getState().composerDrafts[canvasId]?.trim() || picks.length || attachments.length
+  if (!held) showSent(threadId, turn)
+}
+
 /** The Ask panel on one conversation, from anywhere on its canvas. */
 export function openAskThread(canvasId: string, threadId: string) {
   enterAskField(canvasId)
@@ -177,6 +207,7 @@ export async function sendAsk({
   const store = useStore.getState()
   if (store.composerSend?.status === 'busy') return
   const { threadId } = field()
+  const turn = takeTurn()
   const picks = suggested ? [] : field().picks
   store.setComposerSend({ canvasId, status: 'busy' })
   const watch = watches
@@ -205,7 +236,7 @@ export async function sendAsk({
     store.setComposerDraft(canvasId, typedSince(canvasId, text))
     store.setComposerSend(null)
     if (field().canvasId !== canvasId) return
-    showAskThread(chatThreadId(line))
+    showSent(chatThreadId(line), turn)
     if (suggested) return
     releaseImages(field().attachments)
     useAskField.setState((now) => ({

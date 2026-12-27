@@ -25,6 +25,8 @@
       window.commentPositionStore = useStore
       /* `dest`, which holds the element marked `s`, with the CSS it takes from `source` */
       window.carryStyles = (source, selector, dest) => withCarriedCss(dest, carriedCss(source, selector, 's'), 's')
+      /* a canvas opens on Agent, and this page shows the other tab */
+      useStore.getState().setRightTab('settings')
       window.elementPanelHarness = {
         /* one frame, or several stacked in order (later ones on top) */
         seed: (frame) => {
