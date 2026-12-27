@@ -486,13 +486,21 @@ describe.skipIf(!findBrowserPath())('the left column', { timeout: 30_000 }, () =
       await page.click('[data-frame-title]')
       await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length === 2)
       await nextFrames(page)
-      const more = await page.$('[data-editor-more]')
-      const reached = await more!.evaluate((el) => {
-        el.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-        const { left, right, top, bottom } = el.getBoundingClientRect()
-        return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
-      })
-      expect(reached).toBe(true)
+      /* its last tool, once one has scrolled to it, and Ask without that */
+      const reached = (selector: string, scroll: boolean) =>
+        page.$eval(
+          selector,
+          (el, scroll) => {
+            if (scroll) el.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+            const { left, right, top, bottom } = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+          },
+          scroll,
+        )
+      expect(await reached(`${BAR} [data-prototype-switch]`, false)).toBe(false)
+      expect(await reached(`${BAR} [data-ask]`, false)).toBe(true)
+      expect(await reached(`${BAR} [data-prototype-switch]`, true)).toBe(true)
+      expect(await reached(`${BAR} [data-ask]`, false)).toBe(true)
     })
   })
 
@@ -640,10 +648,11 @@ describe.skipIf(!findBrowserPath())('the left column', { timeout: 30_000 }, () =
       await pressRow('Copy the canvas ID')
       await said('Could not copy')
 
-      /* folded, there is none; the bar has its own */
+      /* folded, there is none, and it is back with the column */
       await page.click(TOGGLE)
       expect(await page.$(MORE)).toBeNull()
-      expect(await page.$('[data-editor-more]')).not.toBeNull()
+      await page.click(TOGGLE)
+      expect(await page.$(MORE)).not.toBeNull()
     })
 
     it('has the folder that is linked, and a late answer moves no row of an open menu', async () => {

@@ -4,6 +4,7 @@ import type { ElementComment, Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames, pagePerTest } from './browser'
 import { canvasFrame } from './canvasPageFixture'
+import { fromMore as openMore, switchPrototype, toRunsAsReader } from './doors'
 import { boxOf, COMMENTS, FLOATING, HEAD, headOf, thread } from './rightHeadRig'
 
 /* The comments, Memory and Usage in the column at the right, in the place of its two
@@ -17,6 +18,7 @@ const FOLD = `${HEAD} [data-right-toggle]`
 const CROSS = `${COLUMN} [data-column-close]`
 const REPLY = `${LIST} input[aria-label^="Reply"]`
 const MENU = '[role="menu"]'
+const MORE = '[data-column-menu]'
 const HTML =
   '<body style="margin:0"><h1 data-doop-id="h" style="margin:0;height:200px">Title</h1><p data-doop-id="p">Words</p></body>'
 const FRAMES: Frame[] = [
@@ -74,12 +76,8 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
     for (const one of held) await page.keyboard.up(one)
     await nextFrames(page)
   }
-  async function fromMore(name: string) {
-    await page.locator('[data-editor-more]').click()
-    await page.locator(row(name)).click()
-    await page.waitForSelector(MENU, { hidden: true })
-    await nextFrames(page)
-  }
+  const fromMore = (name: string) => openMore(page, name)
+  const runs = () => toRunsAsReader(page)
   const becomes = async (role: Role) => {
     await page.evaluate((role) => window.canvasPageHarness.get().setRole(role), role)
     await nextFrames(page)
@@ -100,6 +98,8 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
   /** Nothing picked, the tab Settings, no list: where each row starts from. */
   async function start(state: Record<string, unknown> = {}) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    /* a flight of the camera, as N starts one, would move the view that is set below */
+    await head.set({ flyTo: null })
     await head.set({
       canvas: await page.evaluate(
         (frames) => ({ ...window.canvasPageHarness.get().canvas!, frames }) as never,
@@ -132,7 +132,6 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await open()
       const DOORS: [string, () => Promise<unknown>, 'comments' | 'memory' | 'usage', string][] = [
         ['the button of the head', () => page.click(COMMENTS), 'comments', 'Comments'],
-        ['Comments in "…"', () => fromMore('Comments'), 'comments', 'Comments'],
         ['Memory in "…"', () => fromMore('Memory'), 'memory', 'Memory'],
         ['Usage in "…"', () => fromMore('Usage'), 'usage', 'Usage'],
       ]
@@ -398,14 +397,13 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
           'memory',
         ],
         ['the button of the head, a second time', () => page.click(COMMENTS), 'page'],
-        ['"Page settings"', () => fromMore('Page settings'), 'page'],
         ['⌘/', () => press('/', 'Meta'), 'agent'],
         [
           'Prototype mode with an element picked',
           async () => {
             const selector = 'body:nth-of-type(1) > h1:nth-of-type(1)'
             await head.set({ selectedId: 'one', selectedIds: ['one'], selectedElement: { frameId: 'one', selector } })
-            await fromMore('Prototype mode')
+            await switchPrototype(page)
           },
           'element',
         ],
@@ -459,22 +457,23 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await open()
       await start()
       const on = (selector: string) => page.evaluate((s) => !!document.activeElement?.matches(s), selector)
-      for (const [door, opens] of [
-        [COMMENTS, () => press('Enter')],
+      for (const [door, opens, list] of [
+        [COMMENTS, () => press('Enter'), 'comments'],
         [
-          '[data-editor-more]',
+          MORE,
           async () => {
             await press('Enter')
             await page.waitForSelector(MENU)
-            await page.focus(row('Comments'))
+            await page.focus(row('Memory'))
             await press('Enter')
             await page.waitForSelector(MENU, { hidden: true })
           },
+          'memory',
         ],
       ] as const) {
         await page.focus(door)
         await opens()
-        await shows('comments')
+        await shows(list)
         await expect.poll(() => on(LIST), { message: door }).toBe(true)
         await page.focus(CROSS)
         await press('Enter')
@@ -528,8 +527,8 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await page.click(FOLD)
       await shows('comments')
       expect(await page.$$(`${COLUMN} [role="tablist"], ${LIST} [data-ask-back]`)).toHaveLength(0)
-      await page.locator('[data-editor-more]').click()
-      await page.waitForSelector(row('Comments'))
+      await page.locator(MORE).click()
+      await page.waitForSelector(row('Conversation'))
       for (const not of ['Memory', 'Usage']) expect(await page.$(row(not)), not).toBeNull()
       await press('Escape')
       await page.waitForSelector(MENU, { hidden: true })
@@ -550,13 +549,9 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
           ['the button of the head', () => page.click(COMMENTS), 'folded'],
           ['the button of the column', () => page.click(FOLD), 'folded'],
           ['that button twice', () => page.click(FOLD).then(() => page.click(FOLD)), 'comments'],
-          ['Runs in "…"', () => fromMore('Runs'), 'agent'],
-          [
-            'Runs, folded and opened',
-            () => fromMore('Runs').then(() => page.click(FOLD).then(() => page.click(FOLD))),
-            'agent',
-          ],
-          ['Runs, and its cross', () => fromMore('Runs').then(() => page.click(CROSS)), 'folded'],
+          ['Runs in Conversation', runs, 'agent'],
+          ['Runs, folded and opened', () => runs().then(() => page.click(FOLD).then(() => page.click(FOLD))), 'agent'],
+          ['Runs, and its cross', () => runs().then(() => page.click(CROSS)), 'folded'],
           [
             'a small window and back',
             async () => {
@@ -574,7 +569,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       /* its own choice, which touches nothing of an editor's */
       expect(await reader()).toBe('open')
       expect(await kept()).toEqual(editors)
-      await fromMore('Runs')
+      await runs()
       const reload = async () => {
         await page.reload()
         await page.waitForSelector('[data-editor-bar]')

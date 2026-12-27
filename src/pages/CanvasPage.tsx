@@ -85,7 +85,6 @@ import {
   closeRight,
   openAskField,
   openAskView,
-  openSettings,
   toggleAsk,
   toggleComments,
   useAskInView,
@@ -1124,16 +1123,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 else if (isMobile) openAgent()
                 else toggleBeside()
               }}
+              room={shell.bar.room}
               menu={{
                 onConnectAi: readOnly ? undefined : openConnect,
                 onPresent: isMobile && playFrom ? () => setPresenting(playFrom) : undefined,
-                onPageSettings:
-                  readOnly || isMobile
-                    ? undefined
-                    : () => {
-                        select(null)
-                        openSettings()
-                      },
                 onOpenView: openView,
                 onCopyId: copyCanvasId,
                 onCopyLink: copyCanvasLink,

@@ -712,6 +712,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows: a tab, or
   the comments, Memory or Usage in the place of the tabs (`rightList`, never stored; `src/lib/askOpen.ts` opens and
   closes them). Its "…" is `ColumnMenu.tsx`, whose folder row is what was known when the menu opened. Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
+  The bar (`EditorBar.tsx`) has one list of tools for a computer and a phone. On a computer they are in `ToolStrip.tsx`,
+  which scrolls: `src/lib/barTools.ts` says how wide it is, so that its edge cuts a tool in half, and where it stops.
+  Ask is outlined while Agent shows a `YesButton` (`src/lib/asksYes.ts`). Tests: `barTools.test.ts`,
+  `askPanel.test.tsx`, `runWaiting.test.tsx`, `editorBarBrowser.test.ts`, `barDoorsBrowser.test.ts`.
   Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
   `rightColumnBrowser.test.ts`, `rightListsBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
 - What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): the place of the
@@ -764,7 +768,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   editors only and only once the copy landed. Tests: `cutSelection.test.ts`, the cut cases in
   `elementContextMenuBrowser.test.ts`.
 - Dictation (`src/components/ask/AskDictation.tsx`, over `src/hooks/useDictation.ts`): one session for the canvas,
-  whichever button started it (Talk in the bar, or the microphone of Ask's field). `hear()` (`src/lib/heardWords.ts`)
+  whichever button started it (the microphone of Ask's field, or Talk in the bar of a phone). `hear()` (`src/lib/heardWords.ts`)
   says where the words go in a draft that somebody may be typing in. It stops once `useAskFieldInView()` is false, and
   `cut()` drops what comes late after a send. Tests: `heardWords.test.ts`, `useDictation.test.tsx`, `askField.test.tsx`,
   the Talk cases in `agentTabBrowser.test.ts` (`fakeEar.ts` stands in for the browser's recogniser).
@@ -1321,7 +1325,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `motion::tests`, `blender::tests`.
 
 - Motion Studio UI (`src/components/motion/`, `src/lib/motion/`, contract `docs/motion-api.md`):
-  the bar's Motion button mounts `MotionTimeline` over the stage for the active page (transport,
+  Motion, in the View menu, mounts `MotionTimeline` over the stage for the active page (transport,
   ruler, camera lane, shots, element lanes, one playhead, collaborators' playheads). The room is
   the source: `init.canvas.compositions`, `composition` and `composition:playhead` messages land
   in `src/lib/motion/store.ts` (src/lib/ws.ts); REST answers a page the room has not mentioned.

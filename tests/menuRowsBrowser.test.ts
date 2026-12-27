@@ -101,7 +101,7 @@ describe.skipIf(!findBrowserPath())('the rows of the menus', { timeout: 40_000 }
     expect(await ticks('Prototype mode', 'Motion')).toEqual([false, null])
   })
 
-  it('say why Version history is off, to the pointer and to the keys, in the two menus', async () => {
+  it('say why Version history is off, to the pointer and to the keys, in the two menus that have it', async () => {
     const WHY = 'Select one frame to see its versions'
     const HISTORY = row('Show version history')
     const tip = () => page.waitForSelector(`::-p-xpath(//*[@role="tooltip"][contains(.,"${WHY}")])`)
@@ -128,25 +128,67 @@ describe.skipIf(!findBrowserPath())('the rows of the menus', { timeout: 40_000 }
     expect(await page.$('[role="dialog"]')).toBeNull()
     await closeMenus()
 
+    /* and in the "…" of a phone */
+    await page.setViewport({ width: 900, height: 900 })
     await page.locator('[data-editor-more]').click()
     await page.waitForSelector(HISTORY)
     await page.hover(HISTORY)
     await tip()
     await closeMenus()
+    await page.setViewport({ width: 1440, height: 900 })
 
     await page.evaluate(() => window.canvasPageHarness.set({ selectedId: 'one', selectedIds: ['one'] }))
     await openMain('File')
     expect(await page.$eval(HISTORY, (el) => el.ariaDisabled)).toBeNull()
   })
 
+  it('close with one Esc, and what is picked stays picked until the next', async () => {
+    const pick = (...ids: string[]) =>
+      page.evaluate((ids) => window.canvasPageHarness.set({ selectedId: ids.at(-1), selectedIds: ids }), ids)
+    const picked = () => page.evaluate(() => window.canvasPageHarness.get().selectedIds)
+    const open = (trigger: string) => async () => {
+      await page.locator(trigger).click()
+      await page.waitForSelector(MENU)
+    }
+    const menus = {
+      'the main menu': open(MAIN),
+      'one of its submenus': () => openMain('File'),
+      'the menu of the pages': open('[data-page-picker]'),
+    }
+    /* with less motion a menu is gone at the press, and the key goes on to the window */
+    for (const value of ['no-preference', 'reduce']) {
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value }])
+      for (const [name, show] of Object.entries(menus)) {
+        await pick('one')
+        await show()
+        await press('Escape')
+        await page.waitForSelector(MENU, { hidden: true })
+        expect(await picked(), `${name}, ${value}`).toEqual(['one'])
+        await press('Escape')
+        expect(await picked(), `${name}, ${value}, the next Esc`).toEqual([])
+      }
+      /* the tip of a row that is off closes first, and lets go of nothing either */
+      await pick('one', 'two')
+      await openMain('File')
+      await page.focus(row('Show version history'))
+      await page.waitForSelector('[role="tooltip"]')
+      await press('Escape')
+      expect(await picked(), `the tip, ${value}`).toEqual(['one', 'two'])
+      await closeMenus()
+      expect(await picked(), `after the tip, ${value}`).toEqual(['one', 'two'])
+    }
+  })
+
   it('keep Home, End and the letters of the tools from the canvas', async () => {
-    await page.evaluate(() => window.canvasPageHarness.set({ selectedId: 'two', selectedIds: ['two'] }))
+    await page.evaluate(() =>
+      window.canvasPageHarness.set({ selectedId: 'two', selectedIds: ['two'], columnOpen: true }),
+    )
     const canvas = () =>
       page.evaluate(() => {
         const { selectedIds, tool } = window.canvasPageHarness.get()
         return [...selectedIds, tool]
       })
-    for (const menu of [MAIN, '[data-editor-more]', '[data-zoom-controls] [aria-haspopup="menu"]']) {
+    for (const menu of [MAIN, '[data-column-menu]', '[data-zoom-controls] [aria-haspopup="menu"]']) {
       await page.locator(menu).click()
       await page.waitForSelector(MENU)
       if (menu.includes('zoom')) await press('ArrowDown')
