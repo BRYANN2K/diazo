@@ -12,7 +12,12 @@ declare global {
     /** the app's own modules (fixtures/sliderApp.html) */
     sliderApp: typeof import('../src/lib/sliderEdits.ts') &
       Pick<typeof import('../src/lib/store.ts'), 'useStore'> &
+      Pick<typeof import('../src/lib/otherHands.ts'), 'useOtherHands'> &
       Pick<typeof import('../src/lib/frameBridge.ts'), 'snapshotFrame'>
+    /** what the room has said and the page has not heard */
+    late: (() => void)[]
+    /** what the page has sent to a frame */
+    posts: string[]
     /** what the script of the drawn frame did */
     sky: { runs: number; heard: string[]; posted: string[]; made: Element[] }
   }
@@ -156,7 +161,7 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
   /** What the app sends from here on: its requests, and what it says in the room about a slider. The
    *  checks that every browser runs on a frame it has just drawn, whoever changed it, are not of it. */
   async function sentBy(page: Page) {
-    const sent = { saves: [] as string[], said: [] as string[] }
+    const sent = { saves: [] as string[], said: [] as string[], at: [] as number[] }
     page.on('request', (request) => {
       const { pathname } = new URL(request.url())
       if (pathname.startsWith('/api/') && request.method() !== 'GET' && !/\/(lint|checks)$/.test(pathname))
@@ -165,7 +170,9 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const session = await page.createCDPSession()
     await session.send('Network.enable')
     session.on('Network.webSocketFrameSent', ({ response }) => {
-      if (/slider|--time|--water/.test(response.payloadData)) sent.said.push(response.payloadData)
+      if (!/slider|--time|--water/.test(response.payloadData)) return
+      sent.said.push(response.payloadData)
+      sent.at.push(Date.now())
     })
     return sent
   }
@@ -209,7 +216,7 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     (await inside(page, 'Lake')).$eval('.sun', (el) => el.getBoundingClientRect().width)
   const notice = (page: Page) => page.evaluate(() => window.sliderApp.useStore.getState().notice?.text)
 
-  it('shows sixty values and sends nothing, then shows the saved one again', async () => {
+  it('shows sixty values and saves nothing, then shows the saved one again', async () => {
     const page = await open(maya)
     const before = await seen(page)
     const sent = await sentBy(page)
@@ -230,8 +237,12 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect(await seen(page)).toEqual(before)
     expect((await heard(page)).at(-1)).toBe('--time=16')
     expect(await width(page)).toBe(160)
-    expect(sent).toEqual({ saves: [], said: [] })
+    expect(sent.saves).toEqual([])
     expect(all).toEqual([])
+    /* the room is told: ten times a second at most for both frames, then once for each that is given back */
+    const seconds = (sent.at.at(-1)! - sent.at[0]!) / 1000
+    expect(sent.said.length).toBeLessThanOrEqual(10 * seconds + 3)
+    expect(JSON.parse(sent.said.at(-1)!)).toEqual({ type: 'slider:pull', pulls: [] })
     expect(await posted(page)).not.toContain('doop:html')
     expect(await saved(sky)).toBe(SKY)
   })
@@ -279,20 +290,23 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const before = await Promise.all([seen(mine), seen(theirs)])
     const [sent, sentByOther] = await Promise.all([sentBy(mine), sentBy(theirs)])
     await show(mine, '--time', ['17', '18'], sky, lake)
-    /* the other one sees nothing before it is let go */
-    expect(await seen(theirs)).toEqual(before[1])
-    await keep(mine, '--time', '18', mayaId, sky, lake)
+    /* the other one sees it before it is let go */
     const now = { time: '18', drawnTo: 90, circle: '18' }
+    await expect.poll(() => seen(theirs), SOON).toEqual({ ...before[1], ...now })
+    expect(await saved(sky)).toBe(SKY)
+    await keep(mine, '--time', '18', mayaId, sky, lake)
     await expect.poll(() => seen(theirs), SOON).toEqual({ ...before[1], ...now })
     await expect.poll(() => width(theirs), SOON).toBe(180)
     await frameBarrier(mine, 'iframe[title="Sky"]')
     expect(await seen(mine)).toEqual({ ...before[0], ...now })
     expect(sent.saves.sort()).toEqual([`PATCH /api/frames/${lake.id}`, `PATCH /api/frames/${sky.id}`].sort())
-    expect(sentByOther).toEqual({ saves: [], said: [] })
+    expect(sentByOther).toEqual({ saves: [], said: [], at: [] })
     /* not one character changed but in the slider, and the value never went back on the way */
     expect(await saved(sky)).toBe(writeSlider(SKY, '--time', '18', { setBy: mayaId }))
     expect(await heard(mine)).toEqual(['--time=17', '--time=18', '--time=18'])
-    expect(await heard(theirs)).toEqual(['--time=18'])
+    const theyHeard = await heard(theirs)
+    expect(theyHeard.at(-1)).toBe('--time=18')
+    expect(theyHeard).not.toContain('--time=16')
     for (const page of [mine, theirs]) expect(await posted(page)).not.toContain('doop:html')
 
     /* one press of ⌘Z for both frames */
@@ -331,6 +345,15 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect(await seen(page)).toMatchObject({ time: '18', drawnTo: 90 })
   })
 
+  /** What the room says about a frame waits in `late`. */
+  const silenceRoom = (page: Page) =>
+    page.evaluate(() => {
+      const { upsertFrame } = window.sliderApp.useStore.getState()
+      window.late = []
+      const wait = (frame: Frame) => void window.late.push(() => upsertFrame(frame))
+      window.sliderApp.useStore.setState({ upsertFrame: wait })
+    })
+
   /** Something happens on the server while the first save of the page is on its way there. */
   async function holdFirstSave(page: Page, meanwhile: () => Promise<unknown>) {
     let isFirst = true
@@ -343,6 +366,56 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
       await request.continue()
     })
   }
+
+  it.each([
+    ['gone', (html: string) => html.replace(TIME, ''), '“Time” is not in this frame any more. Nothing was changed.'],
+    [
+      'of another kind',
+      (html: string) => html.replace(/data-min="5".*?--time:16/, 'data-kind="switch">:root{--time:on'),
+      '“Time” does not take this value any more. The frame shows what is saved.',
+    ],
+  ])('gives way to a newer frame that the room has not told yet: slider %s', async (_, change, words) => {
+    const page = await open(maya)
+    const newer = change(LAKE).replace('at ten', 'at noon')
+    await silenceRoom(page)
+    const sent = await sentBy(page)
+    await holdFirstSave(page, () => write(rui, lake, newer))
+    await show(page, '--time', ['18'], lake)
+    await keep(page, '--time', '18', mayaId, lake)
+    const inLake = await inside(page, 'Lake')
+    const now = () =>
+      inLake.evaluate(() => [
+        document.querySelector('#words')!.textContent,
+        getComputedStyle(document.documentElement).getPropertyValue('--time').trim(),
+      ])
+    const wanted = ['Boats leave at noon.', newer.includes('--time:on') ? 'on' : '']
+    await expect.poll(now, SOON).toEqual(wanted)
+    expect(await notice(page)).toBe(words)
+
+    await inLake.evaluate(() => {
+      window.posts = []
+      addEventListener('message', (event) => window.posts.push(event.data.type))
+    })
+    expect(await page.evaluate(() => window.late.map((hear) => hear()).length)).toBeGreaterThan(0)
+    await frameBarrier(page, 'iframe[title="Lake"]')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(await now()).toEqual(wanted)
+    expect(await inLake.evaluate(() => window.posts)).not.toContain('doop:html')
+    expect(sent.saves).toHaveLength(1)
+    expect(await saved(lake)).toBe(newer)
+  })
+
+  it('is not in a text that was open when it was refused', async () => {
+    const page = await open(maya)
+    await silenceRoom(page)
+    await typeWords(page, 'Boats wait')
+    await holdFirstSave(page, () => write(rui, lake, LAKE.replace(TIME, '')))
+    await keep(page, '--time', '18', mayaId, lake)
+    expect(await notice(page)).toBe('“Time” is not in this frame any more. Nothing was changed.')
+    await endText(page)
+    await expect.poll(() => saved(lake), SOON).toContain('Boats wait')
+    expect(await saved(lake)).not.toContain('--time:18')
+  })
 
   it('waits for an agent that draws the frame, and goes in its finished HTML', async () => {
     const page = await open(maya)

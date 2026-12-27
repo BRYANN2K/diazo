@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { isSameValue, shownValue, type OptionSlider, type PlainSlider, type Slider } from '../../../shared/sliders'
 import { speaksOf, type SliderBreak, type SliderLimits } from '../../../shared/sliderTrial'
 import type { Frame } from '../../../shared/types'
@@ -16,9 +16,11 @@ import { ChoiceRow } from './ChoiceRow'
 import { ColourRow } from './ColourRow'
 import { NumberRow } from './NumberRow'
 import type { NumberBreak } from './SliderBreaks'
+import { QuestionSaid, SliderQuestion } from './SliderQuestion'
 import type { SliderRowProps } from './SliderRow'
 import { SwitchRow } from './SwitchRow'
 import { WordRow } from './WordRow'
+import { movingName, useOtherHand, type OtherOn } from './use-other-hand'
 import { useTuneSliders } from './use-tune-sliders'
 
 /** "Tune": the sliders that the agent left in this frame, in the order of the frame. Nothing when it has
@@ -37,15 +39,18 @@ export function TuneGroup({ frame }: { frame: Frame }) {
     <InspectorGroup title={t('tune.title')}>
       <div className="-mt-1.5 -mb-1" data-tune="">
         {sliders.map((slider) => (
-          <FrameNumber
-            key={slider.variable}
-            frameId={frame.id}
-            slider={slider}
-            limits={drawnBy ? undefined : limits?.[slider.variable]}
-            off={off}
-          />
+          <Fragment key={slider.variable}>
+            <FrameNumber
+              frameId={frame.id}
+              slider={slider}
+              limits={drawnBy ? undefined : limits?.[slider.variable]}
+              off={off}
+            />
+            {slider.ask && <SliderQuestion frameId={frame.id} slider={slider} ask={slider.ask} isOff={off !== null} />}
+          </Fragment>
         ))}
       </div>
+      <QuestionSaid frameId={frame.id} sliders={sliders} />
     </InspectorGroup>
   )
 }
@@ -65,7 +70,8 @@ const FrameNumber = memo(function FrameNumber({
   const { userId } = useMyself()
   const { name, variable } = slider
   const shown = useShownSliders((s) => s.shown[frameId]?.[variable])
-  const text = shown ?? slider.text
+  const other = useOtherHand(frameId, slider, shown === undefined && !off)
+  const text = shown ?? other?.text ?? slider.text
   const hand = useMemo(() => {
     const target = { frameId, variable, name }
     const by = userId ?? ''
@@ -88,14 +94,23 @@ const FrameNumber = memo(function FrameNumber({
   }, [frameId, variable, name, userId])
   /* a row that goes away loses the focus without a word */
   useLayoutEffect(() => keepSlidersNow, [])
-  const setter = useSetter(frameId, slider, text)
+  const setter = useSetter(frameId, slider, text, undefined, other)
   const tick = useTick(slider, text, setter.who)
   const breaks = useBreaks(slider, limits)
   const isHeld = useSliderHand(({ held }) => held?.frameId === frameId && held.variable === variable)
   /* what every row takes. A value is kept with the account of who set it: a moment, until the session is here */
   const row = { text, ...setter, tick, off: off ?? (userId ? null : ''), ...hand }
   if (slider.kind !== 'number') return <OtherRow slider={slider} {...row} />
-  return <NumberRow slider={slider} {...row} breaks={breaks} isHeld={isHeld} />
+  return (
+    <NumberRow
+      slider={slider}
+      {...row}
+      hand={movingName(other)}
+      breaks={breaks}
+      wish={slider.ask?.text}
+      isHeld={isHeld}
+    />
+  )
 })
 
 /** The row of a slider that is no number, by its kind. */
@@ -138,12 +153,14 @@ function useBreaks(slider: Slider, limits: SliderLimits | undefined) {
   return { under: said('under', limits?.under), past: said('past', limits?.past) }
 }
 
-/** Whose value it is, and the words for it: with the value in them, when several frames have others. */
+/** Whose value it is, and the words for it: with the value in them, when several frames have others. `other` is
+ *  the hand of somebody else that shows there. */
 export function useSetter(
   frameId: string,
   slider: Slider,
   text: string,
   value?: string,
+  other?: OtherOn,
 ): { who: Who | null; says: string } {
   const t = useT()
   const me = useMyself()
@@ -154,6 +171,11 @@ export function useSetter(
   const isLeft = isInHand && slider.left !== null && isSameValue(slider, text, slider.left)
   const says = (key: keyof typeof SETTERS, name = '') =>
     value === undefined ? t(SETTERS[key][0], { name }) : t(SETTERS[key][1], { name, value })
+  if (other && !(other.isKept && isLeft)) {
+    const who = whoIs({ userId: other.userId, name: other.name }, me)
+    if (!other.isKept) return { who, says: says('moving', other.name) }
+    return { who, says: who === 'you' ? says('you') : says('others', other.name) }
+  }
   if (isInHand && !isLeft) return { who: 'you', says: says('you') }
   if (!isInHand && mover) return { who: 'agent', says: says('mover', mover) }
   if (!isInHand && slider.setBy) {
@@ -169,12 +191,13 @@ const SETTERS = {
   you: ['tune.setByYou', 'tune.valueSetByYou'],
   others: ['tune.setBy', 'tune.valueSetBy'],
   mover: ['tune.justMoved', 'tune.valueJustMoved'],
+  moving: ['tune.isMoving', 'tune.valueIsMoving'],
   left: ['tune.asLeft', 'tune.valueAsLeft'],
   agentLeft: ['tune.asAgentLeft', 'tune.valueAsAgentLeft'],
 } as const
 
 /** The name of an account: the people of the canvas, else who is here now. Asked for only when it is somebody else. */
-function useNameOf(account: string | null, mine: string | undefined): string | undefined {
+export function useNameOf(account: string | null, mine: string | undefined): string | undefined {
   const people = useMentionPeople({ ask: account !== null && account !== mine })
   const present = useStore((s) =>
     account === null
@@ -199,7 +222,7 @@ export function tickAt(t: Translate, slider: Slider, left: string, by: string | 
 }
 
 /** A value inside a sentence: "on" in the language of the page, and an empty word has words too. */
-function valueInWords(t: Translate, slider: Slider, text: string): string {
+export function valueInWords(t: Translate, slider: Slider, text: string): string {
   if (slider.kind === 'switch') return t(text === 'on' ? 'tune.on' : 'tune.off')
   return shownValue(slider, text) || t('tune.noWord')
 }

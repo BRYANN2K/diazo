@@ -40,6 +40,7 @@ import { replyInThread } from './tools/comments.ts'
 import { MAX_REWRITE_CHUNK_CHARS, completeHtml } from './tools/frames.ts'
 import { z } from 'zod'
 import { catalogEntry, compactFrameHtml, findComponent } from './componentActions.ts'
+import { withHeldNotes } from './sliderAnswers.ts'
 import { quotedSliderLines, SLIDER_WORDS_NOTE, sliderPeople, type SliderPeople } from './sliderReading.ts'
 import { COMPONENT_TOOLS, COMPONENT_TOOL_NAMES, componentWriteNotes, runComponentTool } from './componentTools.ts'
 import { existingStyle, existingStyleBrief } from './existingStyle.ts'
@@ -3119,8 +3120,20 @@ function residentContext(canvasId: string, actor: Actor, runState: RunState): To
   }
 }
 
-/** Runs one tool call of the resident's loop. Exported for tests. */
-export async function execTool(
+/** Runs one tool call of the resident's loop, and says which values a person set and it did not change.
+ *  Exported for tests. */
+export function execTool(...call: Parameters<typeof runTool>): Promise<Anthropic.ToolResultBlockParam> {
+  return withHeldNotes(
+    () => runTool(...call),
+    (result, note) => {
+      const { content = '' } = result
+      const added = { type: 'text' as const, text: note }
+      return { ...result, content: typeof content === 'string' ? `${content}\n${note}`.trim() : [...content, added] }
+    },
+  )
+}
+
+async function runTool(
   given: Anthropic.ToolUseBlockParam,
   canvasId: string,
   actor: ReturnType<typeof actions.resolveActor>,

@@ -2,6 +2,7 @@ import { forwardRef, useLayoutEffect, useRef, type ComponentProps, type ReactNod
 import type { Who } from '../../lib/presence'
 import { cn } from '@/lib/utils'
 import { Pressable } from '../ui/pressable'
+import { Tag } from '../ui/tag'
 import { Tooltip } from '../ui/tooltip'
 
 /* The three pieces a number is pulled with: its line, the square that stands at
@@ -63,6 +64,18 @@ export const SliderSquare = forwardRef<
   )
 })
 
+/** The value an agent would like, where it would stand. Nobody pulls it: the square of the row lies over it. */
+export function SliderWish({ place }: { place: number }) {
+  return (
+    <span
+      aria-hidden
+      data-tune-wish=""
+      className="absolute top-[5px] size-[11px] border border-on-mark bg-life forced-color-adjust-none"
+      style={{ left: startAt(place) }}
+    />
+  )
+}
+
 /** Where the agent had left the value: 1px, caught from 6px around. */
 export function SliderTick({
   place,
@@ -105,5 +118,26 @@ export function SliderTick({
         <span aria-hidden className="h-2.5 w-px bg-ink" />
       </Pressable>
     </Tooltip>
+  )
+}
+
+const HAND_GAP_PX = 6
+
+/** The name of somebody else whose hand is on the square, on the side that has more room. It lies on the
+ *  line, so nothing in the row moves when it comes and goes. */
+export function SliderHand({ place, who, name }: { place: number; who: Who; name: string }) {
+  const isBefore = place > 0.5
+  const beside = startAt(isBefore ? 1 - place : place, SQUARE_PX + HAND_GAP_PX)
+  return (
+    <span
+      aria-hidden
+      data-tune-hand=""
+      className={cn('absolute top-0.5 flex', isBefore && 'justify-end')}
+      style={isBefore ? { left: 0, right: beside } : { left: beside, right: 0 }}
+    >
+      <Tag tone={who} className="min-w-0">
+        <span className="truncate">{name}</span>
+      </Tag>
+    </span>
   )
 }

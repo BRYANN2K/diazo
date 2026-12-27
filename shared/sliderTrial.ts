@@ -1,5 +1,5 @@
 import { htmlFingerprint, type FrameCheckRuleId, type FrameChecks } from './frameChecks.ts'
-import { shownValue, withoutSliderValues, type NumberSlider } from './sliders.ts'
+import { shownValue, withoutQuestions, withoutSliderValues, type NumberSlider } from './sliders.ts'
 
 /**
  * The trial of a frame's sliders: how far each number may go before something in the
@@ -32,7 +32,7 @@ export interface SliderLimits {
 }
 
 export interface SliderTrial {
-  /** the HTML that was tried (htmlFingerprint), and the same without the values of its sliders */
+  /** the HTML that was tried (triedFingerprint), and the same without the values of its sliders */
   htmlHash: string
   sliderlessHash: string
   width: number
@@ -50,6 +50,8 @@ interface TriedFrame {
   height: number
 }
 
+/** The frame that was tried, values included. A question of an agent that comes or goes changes nothing in it. */
+export const triedFingerprint = (html: string) => htmlFingerprint(withoutQuestions(html))
 export const sliderlessFingerprint = (html: string) => htmlFingerprint(withoutSliderValues(html))
 
 const isOfSize = (trial: SliderTrial, { width, height }: TriedFrame) =>
@@ -61,7 +63,7 @@ export const speaksOf = (trial: SliderTrial, frame: TriedFrame) =>
 
 /** Whether it is the trial of this very frame, values included. */
 export const isTrialOf = (trial: SliderTrial | undefined, frame: TriedFrame) =>
-  trial !== undefined && isOfSize(trial, frame) && trial.htmlHash === htmlFingerprint(frame.html)
+  trial !== undefined && isOfSize(trial, frame) && trial.htmlHash === triedFingerprint(frame.html)
 
 /** Checks that arrive, with the trial that was known when they bring none or an older one: they may
  *  come in any order. Whoever reads a trial asks `speaksOf` first. */

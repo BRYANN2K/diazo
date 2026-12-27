@@ -16,6 +16,7 @@ import {
   isTrialOf,
   sliderlessFingerprint,
   speaksOf,
+  triedFingerprint,
   withKnownTrial,
   type SliderTrial,
 } from '../shared/sliderTrial'
@@ -64,6 +65,25 @@ describe('the fingerprint of a frame without its sliders', () => {
     expect(isTrialOf(trialOf(HTML), frameOf(pulled))).toBe(false)
     expect(speaksOf(trialOf(HTML), frameOf(HTML.replace('Harbour', 'Port')))).toBe(false)
     expect(speaksOf(trialOf(HTML), frameOf(HTML, 375))).toBe(false)
+  })
+})
+
+describe('a question of an agent', () => {
+  const mine = writeSlider(HTML, '--title', '80', { setBy: 'maya' })!
+  const asked = writeSlider(mine, '--title', '80', {
+    setBy: 'maya',
+    ask: { text: '60', why: 'Calmer.', by: 'Codex', at: 1000 },
+  })!
+  const kept = writeSlider(mine, '--title', '80', { setBy: 'maya', refused: '60' })!
+
+  it('comes, goes and is refused with the red of the frame still true, and nothing new to try', () => {
+    expect(new Set([mine, asked, kept]).size).toBe(3)
+    for (const tried of [mine, asked, kept])
+      for (const now of [mine, asked, kept]) {
+        const trial = { ...trialOf(tried), htmlHash: triedFingerprint(tried) }
+        expect([speaksOf(trial, frameOf(now)), isTrialOf(trial, frameOf(now))]).toEqual([true, true])
+      }
+    expect(triedFingerprint(mine)).toBe(htmlFingerprint(mine))
   })
 })
 
@@ -176,6 +196,26 @@ describe('the trial of a frame, one at a time', () => {
     expect(await old).toBeNull()
     expect((await now)!.htmlHash).toBe(htmlFingerprint(html))
     expect(store.getFrame(frame.id)!.checks!.sliders!.htmlHash).toBe(htmlFingerprint(html))
+  })
+
+  it('goes on when an agent asks something meanwhile, and is not made again for that', async () => {
+    let go = () => {}
+    loadFramePage.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (go = resolve))
+      return calmPage()
+    })
+    const mine = writeSlider(HTML, '--title', '80', { setBy: 'maya' })!
+    const ask = { text: '60', why: 'Calmer.', by: 'Codex', at: 1000 }
+    const frame = newFrame(mine)
+    const trial = tryAndStore(frame.id, ACTOR)
+    await vi.waitFor(() => expect(loadFramePage).toHaveBeenCalledTimes(1))
+    store.updateFrame(frame.id, { html: writeSlider(mine, '--title', '80', { setBy: 'maya', ask })! }, 'Codex')
+    const second = tryAndStore(frame.id, ACTOR)
+    go()
+    expect(await trial).toMatchObject({ limits: {} })
+    expect(await second).toBe(await trial)
+    expect(await tryAndStore(frame.id, ACTOR)).toEqual(await trial)
+    expect(loadFramePage).toHaveBeenCalledTimes(1)
   })
 
   it('goes on with the next page when its own is taken away', async () => {
