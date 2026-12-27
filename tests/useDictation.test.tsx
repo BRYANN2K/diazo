@@ -128,6 +128,31 @@ describe('useDictation', () => {
     expect(latest.listening).toBe(false)
   })
 
+  it('cuts a session: no word that comes late, even from one that has stopped, nor from the one before', async () => {
+    ;(window as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition = FakeRecognition
+    const onTranscript = await render()
+    await act(async () => latest.start())
+    const first = FakeRecognition.last!
+    await act(async () => latest.cut())
+    expect([first.aborted, latest.listening]).toEqual([1, false])
+    await act(async () => first.hear(['late', true]))
+    expect(onTranscript).not.toHaveBeenCalled()
+
+    await act(async () => latest.start())
+    const second = FakeRecognition.last!
+    await act(async () => latest.stop())
+    /* a browser gives back what it was still working out */
+    await act(async () => second.hear(['kept', true]))
+    expect(onTranscript).toHaveBeenLastCalledWith('kept', true)
+    await act(async () => latest.start())
+    await act(async () => second.hear(['kept twice', true]))
+    expect(onTranscript).toHaveBeenCalledTimes(1)
+    await act(async () => latest.stop())
+    await act(async () => latest.cut())
+    await act(async () => FakeRecognition.last!.hear(['late', true]))
+    expect(onTranscript).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a refused microphone and ignores a quiet end', async () => {
     ;(window as { SpeechRecognition?: unknown }).SpeechRecognition = FakeRecognition
     await render()

@@ -116,13 +116,20 @@ export class EditorPerson {
   }
 
   /** Any address of the app, in the language this browser would have picked. */
-  async visit(path: string, viewport: Viewport, locale: Locale): Promise<Page> {
+  async visit(
+    path: string,
+    viewport: Viewport,
+    locale: Locale,
+    /** what this browser keeps beside the language */
+    kept: Record<string, string> = {},
+  ): Promise<Page> {
     const page = await this.page()
     await page.setViewport(viewport)
     await page.evaluateOnNewDocument(
-      (key, picked) => localStorage.setItem(key, picked),
-      LOCALE_STORAGE_KEY,
-      locale as string,
+      (kept) => {
+        for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
+      },
+      { ...kept, [LOCALE_STORAGE_KEY]: locale as string },
     )
     await page.goto(`${this.origin}${path}`)
     return page
@@ -131,7 +138,8 @@ export class EditorPerson {
   async closePages(): Promise<void> {
     const pages = this.pages
     this.pages = []
-    await Promise.all(pages.map((page) => page.close()))
+    /* a test may have closed one itself */
+    await Promise.all(pages.filter((page) => !page.isClosed()).map((page) => page.close()))
   }
 
   close(): Promise<void> {
@@ -143,4 +151,11 @@ export class EditorPerson {
     this.pages.push(page)
     return page
   }
+}
+
+/** Opens the tab Agent with its key, the cursor in its field. */
+export async function openAgent(page: Page): Promise<void> {
+  await page.keyboard.down('Meta')
+  await page.keyboard.press('/')
+  await page.keyboard.up('Meta')
 }

@@ -846,21 +846,38 @@ export const api = {
         actor: actor(),
       }),
     }),
-  updateFrame: async (frameId: string, patch: Partial<Frame>, expectedUpdatedAt?: number) => {
+  /** `keepalive`: the request outlives the page that closes */
+  updateFrame: async (
+    frameId: string,
+    patch: Partial<Frame>,
+    expectedUpdatedAt?: number,
+    {
+      givenBack,
+      ...init
+    }: Pick<RequestInit, 'keepalive'> & {
+      /** the variables of the sliders that ⌘Z puts back with what was asked about them */
+      givenBack?: string[]
+    } = {},
+  ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
       return await req<Frame>('/api/frames/' + frameId, {
+        ...init,
         method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
+        body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
       })
     } finally {
       finish()
     }
   },
-  runFrameChecks: (frameId: string, force = false) =>
+  /** Answers what an agent asks about a slider. `asked` names the question (`SliderAsk.at`). */
+  answerSlider: (frameId: string, body: { variable: string; asked: number; answer: 'move' | 'keep' }) =>
+    req<Frame>(`/api/frames/${frameId}/sliders/answer`, { method: 'POST', body: JSON.stringify(body) }),
+  /** `sliders` asks for the trial of its sliders too: it comes after, in a `frame:checks` */
+  runFrameChecks: (frameId: string, ask: { force: boolean; sliders: boolean }) =>
     req<{ ok: boolean; checks: NonNullable<Frame['checks']>; reused: boolean }>(`/api/frames/${frameId}/checks`, {
       method: 'POST',
-      body: JSON.stringify({ force }),
+      body: JSON.stringify(ask),
     }),
   setFrameLint: (frameId: string, lint: Frame['lint']) =>
     req<{ ok: boolean }>(`/api/frames/${frameId}/lint`, {
@@ -1274,7 +1291,8 @@ export const api = {
     req<CanvasFindResult>(`/api/canvases/${canvasId}/find?q=${encodeURIComponent(q)}${matchCase ? '&case=1' : ''}`),
   sendChat: (
     canvasId: string,
-    input: { text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
+    /** `id`: the line's own, for a request that may be sent twice */
+    input: { id?: string; text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
   ) => req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
   editChatPlan: (messageId: string, plan: Pick<ChatPlan, 'summary' | 'screens' | 'openQuestions'>) =>
     req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify(plan) }),

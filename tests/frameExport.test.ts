@@ -6,6 +6,7 @@ import {
   copyFramePng,
   downloadElementExport,
   downloadFrameExport,
+  downloadFrameHtml,
   downloadFramesPdf,
 } from '../src/lib/frameExport'
 import { cropRaster, frameSvg, rasterizeFrame } from '../src/lib/frameRaster'
@@ -101,6 +102,15 @@ it('requests PNG and JPG at 2x', async () => {
     '/i/export-frame.jpg?scale=2&download',
   ])
   expect(clicked.map((a) => a.download)).toEqual(['Poster@2x.png', 'Poster@2x.jpg'])
+})
+
+it('saves the HTML of a frame as it looks, without what makes a slider', async () => {
+  const html =
+    '<style data-doop-slider="Time" data-min="5" data-max="21" data-step="1" data-set-by="u1">:root{--time:9}</style><i class="sun" data-doop-grip="--time"></i>'
+  downloadFrameHtml({ ...frame, html })
+  const blob = vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob
+  expect(await blob.text()).toBe('<style>:root{--time:9}</style><i class="sun"></i>')
+  expect(clicked[0]!.download).toBe('Poster.html')
 })
 
 it("saves the browser's own render without asking the server", async () => {
