@@ -10,7 +10,7 @@ import { ELEMENT_ID_ATTR, elementIdOf, isElementId, newElementId } from '../shar
  * offset, so nothing else in the document is re-serialized.
  */
 
-type Element = Tree.Element
+export type Element = Tree.Element
 type ParentNode = Tree.ParentNode
 
 interface Step {
@@ -50,6 +50,15 @@ function* walk(node: ParentNode): Generator<Element> {
     yield next
     for (const child of elementChildren(next).reverse()) stack.push(child)
   }
+}
+
+/** Every element of a parsed page, in its order. */
+export const elementsOf = (doc: Tree.Document): Iterable<Element> => walk(doc)
+
+/** The `data-doop-id` of an element, when it has a valid one. */
+export function idOf(el: Element): string | undefined {
+  const id = attr(el, ELEMENT_ID_ATTR)
+  return isElementId(id) ? id : undefined
 }
 
 function documentElement(doc: Tree.Document): Element | undefined {
@@ -158,11 +167,22 @@ function textOf(node: ParentNode): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
+/** What is written in an element, on one line. Without recursion, like `walk`. */
+export function wordsIn(el: Element): string {
+  let text = ''
+  const stack: Tree.ChildNode[] = [...el.childNodes].reverse()
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    if ('value' in node) text += node.value
+    else if (isElement(node)) for (const child of [...node.childNodes].reverse()) stack.push(child)
+  }
+  return text.replace(/\s+/g, ' ').trim()
+}
+
 /** The attributes that identify an element, keyed by their qualified name
  *  in lower case so `xlink:href` and `textLength` read the same whether the
  *  markup was parsed as SVG or as plain HTML. The runtime's own live markers
  *  (`data-v-*`) and the id being stamped are not among them. */
-function identifyingAttrs(el: Element): Map<string, string> {
+export function identifyingAttrs(el: Element): Map<string, string> {
   const entries: Array<[string, string]> = []
   for (const a of el.attrs) {
     const name = `${a.prefix ? `${a.prefix}:` : ''}${a.name}`.toLowerCase()
@@ -243,11 +263,13 @@ export function stampElementId(html: string, selector: string, opts: StampOption
  * byte. Elements that already carry a valid id keep it; elements with no
  * start-tag source (implied tags) are skipped. Same stamp the comments path
  * writes — callers that need the ids in one shot (storyboard analysis) use
- * this instead of resolving a selector per element.
+ * this instead of resolving a selector per element. `chosen` names the id an
+ * element takes, in place of the one it has if it has one.
  */
 export function stampElements(
   html: string,
   elements: readonly Element[],
+  chosen?: ReadonlyMap<Element, string>,
 ): { html: string; ids: Map<Element, string>; freshIds: string[]; stamped: number } {
   const edits: { el: Element; id: string; start: number; end: number; text: string }[] = []
   const ids = new Map<Element, string>()
@@ -257,13 +279,14 @@ export function stampElements(
        the second overwrites the first and verification drops it: skip */
     if (ids.has(el)) continue
     const existing = attr(el, ELEMENT_ID_ATTR)
-    if (isElementId(existing)) {
+    const own = chosen?.get(el)
+    if (!own && isElementId(existing)) {
       ids.set(el, existing)
       continue
     }
     const tag = el.sourceCodeLocation?.startTag
     if (!tag) continue
-    const id = newElementId()
+    const id = own ?? newElementId()
     freshIds.push(id)
     const attrs = Object.values(el.sourceCodeLocation?.attrs ?? {})
     const stale = el.sourceCodeLocation?.attrs?.[ELEMENT_ID_ATTR]
@@ -294,8 +317,9 @@ export function stampElements(
      not take, rather than handing out an id nothing carries */
   let applied = edits.length
   if (freshIds.length > 0) {
-    const written = parseDocument(out)
-    const failed = edits.filter((edit) => !findByElementId(written, edit.id))
+    const written = new Set<string | undefined>()
+    for (const el of walk(parseDocument(out))) written.add(attr(el, ELEMENT_ID_ATTR))
+    const failed = edits.filter((edit) => !written.has(edit.id))
     if (failed.length > 0) {
       const lost = new Set(failed.map((edit) => edit.el))
       for (const edit of failed) {
@@ -314,4 +338,20 @@ export function stampElements(
 export function hasElementId(html: string, id: string): boolean {
   /* by the parsed attribute, whatever its quoting or case in the source */
   return findByElementId(parseDocument(html), id) !== undefined
+}
+
+/** The start of a piece of HTML, with no tag, no comment and no letter cut in two. */
+export function cutStart(html: string, most: number): string {
+  if (html.length <= most) return html
+  const start = html.slice(0, most)
+  const open = /<(?:!--(?:(?!-->)[\s\S])*|[/!]?[a-zA-Z](?:[^"'>]|"[^"]*"|'[^']*')*(?:"[^"]*|'[^']*)?|[/!]?)$/.exec(
+    start,
+  )
+  return (open ? start.slice(0, open.index) : start).replace(/&[#\w]*$|[\ud800-\udbff]$/, '')
+}
+
+/** The start of the HTML of the element that has this id, as it is written. */
+export function excerptOf(html: string, id: string, most: number): string | undefined {
+  const place = findByElementId(parseDocument(html), id)?.sourceCodeLocation
+  return place ? cutStart(html.slice(place.startOffset, place.endOffset), most) : undefined
 }

@@ -31,6 +31,7 @@ import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
+import { GoneLine } from './GoneLine'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
 import { OnlineButton } from './OnlineButton'
 import { RoleMark } from './RoleMark'
@@ -250,6 +251,7 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
         {isRoot && <UnsentWords id={comment.id} />}
+        {isRoot && <GoneLine root={comment} className="mt-1.5" />}
         {status && <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">{status}</div>}
         {comment.failedAt ? (
           <div className="mt-1 flex items-center gap-2 text-label text-danger">

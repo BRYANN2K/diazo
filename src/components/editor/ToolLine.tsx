@@ -1,5 +1,6 @@
 import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { useMentionList } from '../../lib/mentionList'
+import { usePointAgain } from '../../lib/pointAgain'
 import { TOOLS, type ToolWithLine } from '../../lib/tools'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
@@ -37,7 +38,14 @@ export function ToolLine({ tool, path, isSaved }: { tool: ToolWithLine; path: Pa
   const { label, keys } = TOOLS.find(({ id }) => id === tool)!
   const wraps = tool === 'mark'
   const isNaming = useMentionList((s) => s.isOpen) && wraps
-  const how = isNaming ? 'stage.howNames' : tool === 'mark' && isSaved ? 'stage.howMarkSaved' : HOW[tool]
+  const isPointing = usePointAgain((s) => s.id !== null) && wraps
+  const how = isPointing
+    ? 'stage.howPointAgain'
+    : isNaming
+      ? 'stage.howNames'
+      : tool === 'mark' && isSaved
+        ? 'stage.howMarkSaved'
+        : HOW[tool]
   return (
     <div data-tool-line={tool} className={cn(LINE, wraps && 'h-auto min-h-8 py-1.5')}>
       {/* ToolLineSaid is what a screen reader hears */}
@@ -106,9 +114,10 @@ export function CommentLine({ onDismiss }: { onDismiss: () => void }) {
 export function ToolLineSaid({ tool }: { tool: ToolWithLine | null }) {
   const t = useT()
   const meta = TOOLS.find(({ id }) => id === tool)
+  const isPointing = usePointAgain((s) => s.id !== null)
   return (
     <p role="status" data-tool-said="" className="sr-only">
-      {tool && meta && `${t(meta.label)}, ${meta.keys[0]}. ${t(HOW[tool])}`}
+      {tool && meta && `${t(meta.label)}, ${meta.keys[0]}. ${t(isPointing ? 'stage.howPointAgain' : HOW[tool])}`}
     </p>
   )
 }

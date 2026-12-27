@@ -20,11 +20,13 @@ import { bareTarget, isWholeFrame, shownToAgent } from '../shared/commentFacts.t
 import { elementCommentPosition, isWaiting } from '../shared/comments.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { quoted } from '../shared/markWords.ts'
+import { NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import {
   briefEntry,
   commentFrameId,
   isMark,
+  isOnItsInk,
   markNumbers,
   padBox,
   reviewHead,
@@ -214,14 +216,18 @@ const shown = (comment: ElementComment): { shows?: string } => {
   return shows ? { shows } : {}
 }
 
+/** One entry of the JSON. */
+type BriefMark = BriefEntry & { shows?: string; thing?: typeof NOT_ON_THE_PAGE; unfinished?: true }
+
 /** The first text. `diazo wait` reads this one, in every version installed: `review`,
  *  `marks`, `frames` and `reviews` keep their names, their types and their meaning. */
 export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice: Choice, review?: Review) {
   return {
     review: review ? reviewHead(review, actions.askedAgent(review)) : null,
-    marks: reads.map(({ comment, entry, isUnfinished }): BriefEntry & { shows?: string; unfinished?: true } => ({
+    marks: reads.map(({ comment, entry, isUnfinished }): BriefMark => ({
       ...entry,
       ...shown(comment),
+      ...(actions.hasThingLeft(comment) ? { thing: NOT_ON_THE_PAGE } : {}),
       ...(isUnfinished ? { unfinished: true } : {}),
     })),
     frames: frameStatuses(canvas.id, reads),
@@ -251,7 +257,7 @@ const colorOf = ({ entry }: ReadComment): MarkColor => entry.color ?? 'red'
 /** A drawing where it is now: in the px of its frame, or of the canvas off every frame. */
 function overlayMark(read: ReadComment, frame?: Frame): OverlayMark[] {
   const { comment, entry } = read
-  if (!isMark(comment)) return []
+  if (!isOnItsInk(comment)) return []
   const strokes = frame ? inkOnFrame(comment.ink, frame) : comment.ink.strokes
   return [{ n: entry.n, color: colorOf(read), strokes }]
 }
@@ -261,7 +267,7 @@ function overlayMark(read: ReadComment, frame?: Frame): OverlayMark[] {
  *  its corner, where the number of the box is. One whose thing shows nowhere has no pin. */
 function overlayPin(read: ReadComment, boxes: ReadonlyMap<string, FrameBox>): OverlayPin[] {
   const { comment, entry } = read
-  if (isMark(comment)) return []
+  if (isOnItsInk(comment)) return []
   const own = { n: entry.n, color: colorOf(read) }
   const { x, y, elementId } = comment
   if (!elementId) return x === undefined || y === undefined ? [] : [{ ...own, at: { x, y } }]
@@ -284,7 +290,7 @@ function placeOfPin(pin: OverlayPin | undefined): InkBox | null {
 const AROUND_A_POINT = 120
 
 function closeUpBox({ comment, entry }: ReadComment, pin: OverlayPin | undefined): InkBox | undefined {
-  if (!pin) return isMark(comment) ? (entry.bbox ?? undefined) : undefined
+  if (!pin) return isOnItsInk(comment) ? (entry.bbox ?? undefined) : undefined
   if (pin.box) return pin.box
   return pin.at && padBox(pointBox(pin.at), AROUND_A_POINT)
 }

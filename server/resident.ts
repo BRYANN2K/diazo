@@ -109,7 +109,7 @@ import { isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
-import { isMark, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
+import { isMark, isPointedAgain, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { runRepoCards } from './githubRecon.ts'
 import { loopError, runLoop, skipped, STOPPED, wordsOf, type LoopHost, type LoopJob } from './agentLoop.ts'
@@ -481,7 +481,7 @@ const answersTo = (comment: ElementComment): ElementComment[] =>
  *  canvas comment, or a drawing: where its ink is now. A reply inherits its root's anchor, so the
  *  first claimed comment decides for the run. */
 export function placementFor(comment: ElementComment, canvas: Canvas | undefined): FramePlacement | undefined {
-  const drawn = comment.ink && canvas ? commentPlace(canvas, comment) : null
+  const drawn = comment.ink && !isPointedAgain(comment) && canvas ? commentPlace(canvas, comment) : null
   if (drawn) return { pageId: drawn.pageId, near: drawn.point }
   if (isCanvasComment(comment)) return { pageId: comment.pageId, near: { x: comment.x, y: comment.y } }
   const frame = comment.frameId ? store.getFrame(comment.frameId) : undefined
@@ -1083,7 +1083,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
           : '') +
         `\n\nAddress everything above now.` +
         (comments.length > 0
-          ? ` For element comments, find the element by its data-doop-id attribute in the frame's HTML (get_frame); the HTML excerpt shows it as it was when the comment was left. Keep every data-doop-* attribute on the elements you rewrite — comments and links point at them. A canvas comment is about the frames around its point, not about one element.`
+          ? ` For element comments, find the element by its data-doop-id attribute in the frame's HTML (get_frame); the HTML excerpt shows it as it was when the comment was left. When it is not on the page any more, do what the comment asks where its thing went, or say with reply_to_comment that it is gone. Keep every data-doop-* attribute on the elements you rewrite — comments and links point at them. A canvas comment is about the frames around its point, not about one element.`
           : '')
 
       console.log(

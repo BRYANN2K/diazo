@@ -1,4 +1,4 @@
-import { isMark, strokeRelation, type MarkComment, type MarkIntent, type MarkTarget } from './reviewInk.ts'
+import { isOnItsInk, strokeRelation, type MarkComment, type MarkIntent, type MarkTarget } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
 /**
@@ -73,7 +73,7 @@ function shapeOf({ ink }: MarkComment): string {
  * A click has no drawing: "clicked".
  */
 export function whatWasDrawn(comment: ElementComment, frameName: (id: string) => string | undefined): string {
-  if (!isMark(comment)) return 'clicked'
+  if (!isOnItsInk(comment)) return 'clicked'
   const said: string[] = []
   let last: Gesture | undefined
   for (const target of comment.targets ?? []) {

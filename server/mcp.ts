@@ -86,7 +86,7 @@ import { registerReviewTool } from './mcpReview.ts'
 import { shownToAgent } from '../shared/commentFacts.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { whatWasDrawn } from '../shared/markWords.ts'
-import { inkSummary, isMark, markNumbers } from '../shared/reviewInk.ts'
+import { inkSummary, isMark, isPointedAgain, markNumbers } from '../shared/reviewInk.ts'
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
 import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
@@ -143,7 +143,7 @@ function text(data: unknown) {
  *  saved is where it was drawn. A click keeps its point in its frame. */
 function drawnPlace(comment: ElementComment, canvas: Canvas) {
   const root = (comment.parentId && actions.findComment(comment.parentId)) || comment
-  const place = root.ink && commentPlace(canvas, root)
+  const place = root.ink && !isPointedAgain(root) && commentPlace(canvas, root)
   return place && { pageId: place.pageId, x: Math.round(place.point.x), y: Math.round(place.point.y) }
 }
 

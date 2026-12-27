@@ -36,6 +36,7 @@ import { MeasureOverlay } from './MeasureOverlay'
 import { SnapGuides } from './SnapGuides'
 import { GuideLines, Rulers } from './Rulers'
 import { useIsMobile } from '../hooks/use-mobile'
+import { usePointAgainPress } from '../hooks/use-point-again'
 import { useFrameLods } from '../hooks/use-frame-lods'
 import { isTypingTarget, MOD_KEY } from '../lib/keys'
 import { cn } from '../lib/utils'
@@ -203,6 +204,7 @@ export function Stage({
   )
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
+  const onPointAgain = usePointAgainPress()
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
@@ -1128,6 +1130,7 @@ export function Stage({
             data-page-colour={paper.background ? '' : undefined}
             style={paperStyle(paper)}
             onPointerDownCapture={(e) => {
+              if (onPointAgain(e)) return
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
             }}

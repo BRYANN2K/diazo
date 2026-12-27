@@ -8,6 +8,8 @@ import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../share
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import { giveBackResidentTask } from './allowance.ts'
+import { keepIds, rememberThings } from './keptThings.ts'
+import { hasLeft, MAX_EXCERPT, readPage } from '../shared/pageThings.ts'
 import { noteAnswer, noteHeld } from './sliderAnswers.ts'
 import { guardSliders, signedByHand, type AgentWrite } from './sliderGuard.ts'
 import * as runLifecycle from './runLifecycle.ts'
@@ -114,7 +116,7 @@ import {
   type CanvasSkill,
 } from '../shared/skills.ts'
 import { parseRunnerPick, runnerKey, type RunnerPick } from '../shared/agentRunner.ts'
-import { describeSnippet, hasElementId, isAnotherElement, stampElementId } from './elementIds.ts'
+import { describeSnippet, excerptOf, hasElementId, isAnotherElement, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
@@ -1904,9 +1906,10 @@ export async function addDrawnComment(
 }
 
 /** The first thing under the ink takes a stable id, as it does under a click, so
- *  the comment finds it after an edit. When it cannot (an agent is drawing the
- *  frame, a script made the element, the write failed) the comment keeps its path,
- *  and the HTML it had. It keeps no path to something else that took its place. */
+ *  the comment finds it after an edit, with the start of its HTML as it is that day.
+ *  When it cannot (an agent is drawing the frame, a script made the element, the write
+ *  failed) the comment keeps its path, and the HTML the browser saw. It keeps no path to
+ *  something else that took its place. */
 async function nameFirstTarget(
   { ink, targets, like }: DrawingInput,
   by: string,
@@ -1920,11 +1923,14 @@ async function nameFirstTarget(
   const first = sent.goes ? { ...sent, goes: placeNow(sent.goes, frame, isChanged()) } : sent
   const { selector, ...thing } = first
   if (!selector) {
-    const isThere = !!frame && !!first.elementId && hasElementId(frame.html, first.elementId)
-    return { targets: [first, ...rest], ...(isThere ? {} : seen) }
+    const excerpt = frame && first.elementId ? excerptOf(frame.html, first.elementId, MAX_EXCERPT) : undefined
+    return { targets: [first, ...rest], ...(excerpt ? { snippet: excerpt } : seen) }
   }
   const stamped = await ensureElementId(first.frameId, selector, by, like)
-  if (stamped) return { targets: [{ ...thing, elementId: stamped.id }, ...rest] }
+  if (stamped) {
+    const snippet = excerptOf(stamped.frame.html, stamped.id, MAX_EXCERPT)
+    return { targets: [{ ...thing, elementId: stamped.id }, ...rest], ...(snippet ? { snippet } : seen) }
+  }
   const isReplaced = !!frame && isChanged() && !!like && isAnotherElement(frame.html, selector, like)
   return { targets: [isReplaced ? thing : first, ...rest], ...seen }
 }
@@ -2490,7 +2496,7 @@ export function takeComments(comments: readonly ElementComment[], agent: Outside
 export function openMarksOn(canvasId: string, frameId: string): ReviewMark[] {
   return getComments(canvasId).filter(
     (c): c is ReviewMark =>
-      isReviewMark(c) && c.ink.frameId === frameId && !c.resolvedAt && findReview(c.reviewId)?.status === 'sent',
+      isReviewMark(c) && commentFrameId(c) === frameId && !c.resolvedAt && findReview(c.reviewId)?.status === 'sent',
   )
 }
 
@@ -4317,6 +4323,38 @@ export function takeComponentIssues(frameId: string): ComponentIssue[] {
   return issues
 }
 
+/** The page with the ids of the things that have an open comment, where the write lost them. */
+function keepCommentIds(frameId: string, html: string): string {
+  const frame = store.getFrame(frameId)
+  const wanted = frame ? commentedIds(frame) : []
+  return frame && wanted.length ? keepIds(html, [finishedBeforePiece(frame, false), frame.html], wanted) : html
+}
+
+/** Whether none of the things of a comment is in its frame any more. An agent that writes
+ *  the frame has not said its last word: nothing has left until it is over. */
+export function hasThingLeft(comment: ElementComment): boolean {
+  return hasLeft(comment, (frameId) => {
+    const frame = store.getFrame(frameId)
+    if (!frame) return null
+    return isDrawnInPieces(frameId) ? undefined : readPage(frame.html)
+  })
+}
+
+/** Whether what is kept of a frame is only the start of a drawing. The playback of a page that was
+ *  written whole is not that. */
+export const isDrawnInPieces = (frameId: string): boolean => streams.has(frameId)
+
+/** The ids that the open comments of the canvas have in this frame. */
+function commentedIds({ id, canvasId }: Frame): string[] {
+  const ids = getComments(canvasId)
+    .filter((c) => !c.parentId && !c.resolvedAt)
+    .flatMap((c) => [
+      ...(c.frameId === id && c.elementId ? [c.elementId] : []),
+      ...(c.targets ?? []).flatMap((t) => (t.frameId === id && t.elementId ? [t.elementId] : [])),
+    ])
+  return [...new Set(ids)]
+}
+
 function prepareWrite(canvasId: string, frameId: string, html: string, priorHtml: string, by: string) {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return { html, changed: [] as ComponentDef[] }
@@ -4326,7 +4364,7 @@ function prepareWrite(canvasId: string, frameId: string, html: string, priorHtml
   /* no new revision, so no propagation either: only "Go to main" needs to hear of it */
   for (const def of prepared.moved) broadcastComponent(canvasId, def, resolveActor({ name: by, kind: 'user' }))
   /* faces after the components: an expanded <doop-use> may name a library family */
-  return { ...prepared, html: withLibraryFaces(canvasId, prepared.html) }
+  return { ...prepared, html: withLibraryFaces(canvasId, keepCommentIds(frameId, prepared.html)) }
 }
 
 /** A component's own line in the activity feed. */
@@ -4391,7 +4429,7 @@ export function propagateComponents(
       queue.push(...prepared.changed)
       /* the ordinary write's font pass too: a main that took up a library family
          brings its face along to every frame it reaches */
-      const html = withLibraryFaces(canvasId, prepared.html)
+      const html = withLibraryFaces(canvasId, keepCommentIds(frame.id, prepared.html))
       if (html === frame.html) continue
       const prior = priorState(frame)
       const wasApproved = frame.approval?.status === 'ready_for_dev'
@@ -4471,6 +4509,8 @@ export function appendFrameHtml(
   noteHtmlChange(prior, actor, { tweak: !starting })
 
   if (starting) {
+    /* whatever ends the drawing, its things can be known again */
+    if (!opts.done) rememberThings(finished, commentedIds(before))
     finishReveal(frameId) /* a live stream overrides any one-shot playback in flight */
     streams.set(frameId, { actor, escaped, lastActivity: Date.now(), finished })
     broadcast(frame.canvasId, { type: 'frame:streaming', frameId, active: true, actor })
