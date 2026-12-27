@@ -1012,7 +1012,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       expect(Math.round(width - (await boxOf(page, CARD)).right)).toBe(24)
     })
 
-    const RUN = (id: string, state: Run['state']): Run => ({
+    const RUN = (id: string, state: Run['state'], patch: Partial<Run> = {}): Run => ({
       ...{ id, canvasId: 'c', kind: 'task', agent: 'Claude Code', owner: { name: 'Tester' }, state, taskId: id },
       ...{ title: 'Make the landing page warmer and keep one call to action for the people who come from a search' },
       ...{
@@ -1024,7 +1024,24 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
         startedAt: Date.now() - 65e3,
       },
       ...(state === 'failed' ? { endedAt: Date.now() } : {}),
+      ...patch,
     })
+    const ago = (ms: number) => ({ startedAt: Date.now() - ms })
+    /** What a card can have to say at its longest, two cards at a time. */
+    const CARDS = (): Run[][] => [
+      [RUN('queued', 'queued'), RUN('left', 'queued', { route: { to: 'outside' } })],
+      [
+        RUN('running', 'running', ago(5 * 3_600_000)),
+        RUN('step', 'running', { ...ago(5 * 3_600_000), progress: { index: 10, total: 12, label: 'The footer' } }),
+      ],
+      [RUN('now', 'needs_input', ago(0)), RUN('minutes', 'needs_input', ago(59.5 * 60_000))],
+      [RUN('planned', 'needs_input', ago(0)), RUN('needs_review', 'needs_review')],
+      /* the last ones: they keep their card a while */
+      [
+        RUN('failed', 'failed', ago(5 * 3_600_000)),
+        RUN('stopped', 'stopped', { ...ago(5 * 3_600_000), endedAt: Date.now() }),
+      ],
+    ]
     it.each(
       ['en', 'pt-BR'].flatMap((locale) =>
         SIZES.flatMap(([name, width, storage]) => [{ locale, name, width, storage }]),
@@ -1035,18 +1052,17 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
         await open(width, { ...storage, 'doop-locale': locale })
         await PICKS.frame()
         await shows('frame')
-        for (const states of [
-          ['queued'],
-          ['running'],
-          ['needs_input', 'needs_review'],
-          /* the last ones: they keep their card a while */
-          ['failed', 'stopped'],
-        ] as const) {
+        await head.set({
+          runEvents: { planned: [{ id: 1, runId: 'planned', at: 1, type: 'plan', payload: { status: 'proposed' } }] },
+        })
+        for (const runs of CARDS()) {
           /* a run that was over before one looked has no card */
-          await head.set({ runs: states.map((state) => RUN(state, state === 'queued' ? state : 'running')) })
-          await head.set({ runs: states.map((state) => RUN(state, state)) })
-          for (const state of states) {
-            const card = `[data-run-card="${state}"]`
+          await head.set({
+            runs: runs.map((run) => ({ ...run, state: run.state === 'queued' ? 'queued' : 'running' })),
+          })
+          await head.set({ runs })
+          for (const { id: state } of runs) {
+            const card = `[data-run-id="${state}"]`
             await page.waitForSelector(card)
             await between(card, `${state} ${width}`)
             const parts = await page.$eval(card, (el) => {
@@ -1065,7 +1081,12 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
                 space.setStart(said, 0)
                 space.setEnd(said, 1)
               }
+              /* the time is whole on the line, or it is not there: only when the state leaves it no room */
+              const line = el.querySelector('[data-run-card-meta]')!.getBoundingClientRect()
+              const time = el.querySelector('[data-run-card-time]')?.getBoundingClientRect()
+              const needs = (time?.width ?? 0) + (el.querySelector('[data-run-card-state]')?.scrollWidth ?? 0)
               return {
+                time: !time || (time.top < line.bottom - 4 ? time.right <= line.right + 0.5 : needs > line.width - 24),
                 action: whole(el.querySelector('[data-run-card-action]')!),
                 apart: !said || space.getBoundingClientRect().width > 1,
                 state: whole(el.querySelector('[data-run-card-state], [data-run-card-meta] > :first-child')!),
@@ -1073,6 +1094,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
               }
             })
             expect(parts, `${state} at ${width} in ${locale}`).toEqual({
+              time: true,
               action: true,
               apart: true,
               state: true,

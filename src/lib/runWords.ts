@@ -212,10 +212,27 @@ export function cardState(
   return says[run.state]
 }
 
+/** The same on a computer, in what a card has room for beside its button: the time of a
+ *  question is apart (`cardAskedTime`), and a wait for any outside agent is said shorter. */
+export function cardStands(run: ListedRun, told: RunTold | undefined, reader: Reader, now: number, t: Translate) {
+  if (cardAsks(run, told)) return t('runs.cardAskedWord')
+  if (run.state === 'queued' && run.route && !run.route.agent) return t('runs.cardWaitsOutside')
+  return cardState(run, told, reader, now, t)
+}
+
+/** Whether it waits for an answer, and not on a plan. */
+export const cardAsks = (run: Run, told: RunTold | undefined) => run.state === 'needs_input' && !told?.plan
+
+/** Since when a question waits: the time can give way, the word before it cannot. */
+export function cardAskedTime(run: Run, told: RunTold | undefined, now: number, t: Translate): string {
+  const at = runSince(run, told)
+  return now - at < 60_000 ? t('runs.cardAskedNow') : timeAgo(at, now)
+}
+
 /** The time that ends the line: how long the work took, or since when it waits
- *  on somebody. Apart from the words, because it gives way first. */
+ *  on somebody. Apart from the words, because it gives way before them. */
 export function cardTime(run: Run, told: RunTold | undefined, now: number, t: Translate): string {
-  if (run.state === 'queued' || (run.state === 'needs_input' && !told?.plan)) return ''
+  if (run.state === 'queued' || cardAsks(run, told)) return ''
   if (run.state === 'needs_input' || run.state === 'needs_review') return since(runSince(run, told), now, t)
   const lasted = runLasted(run, told, now)
   return lasted === undefined ? '' : formatClock(lasted)
