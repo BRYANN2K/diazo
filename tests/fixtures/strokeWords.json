@@ -2678,7 +2678,7 @@
     {
       "id": "move-above",
       "gesture": "move",
-      "person": ["Card", "moves above Card"],
+      "person": ["Card", "moves above “Churn interview, Marco…”"],
       "does": "move",
       "frame": "landing",
       "zoom": 1,

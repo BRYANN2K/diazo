@@ -118,11 +118,16 @@ export const THING_KINDS = [
 ] as const
 export type ThingKind = (typeof THING_KINDS)[number]
 
+/** What one presses or fills. */
+const isPressedKind = (kind: ThingKind) => kind === 'field' || kind === 'button' || kind === 'link'
+
 /** A thing as it was called that day. */
 export interface ThingFacts {
   kind: ThingKind
-  /** given in Layers, or the name of its component */
+  /** given by hand in Layers */
   name?: string
+  /** the name of its component */
+  component?: string
   /** what it says, or what a field is called: at most 80 letters */
   text?: string
 }
@@ -165,6 +170,8 @@ export interface StrokeReading {
 /** The most things one comment keeps. */
 export const MAX_TARGETS = 12
 const MAX_LETTERS = 80
+/** The most letters of a text that a person reads after "moves above". */
+const MAX_QUOTE = 24
 
 /* ---- the limits ---- */
 
@@ -478,8 +485,7 @@ class Things {
   })
 
   isPressed(i: number): boolean {
-    const kind = this.kind(i)
-    return kind === 'field' || kind === 'button' || kind === 'link'
+    return isPressedKind(this.kind(i))
   }
 
   /** The page itself, or what covers all of it. */
@@ -556,10 +562,16 @@ class Things {
   facts(i: number): ThingFacts {
     const { name, component, text, label, placeholder } = this.at(i)
     const kind = this.kind(i)
-    const given = short(name || component || '')
+    const given = short(name ?? '')
+    const made = short(component ?? '')
     /* never what is in a field: somebody may have typed it */
     const says = short((kind === 'field' ? label || placeholder : text || label) ?? '')
-    return { kind, ...(given ? { name: given } : {}), ...(says ? { text: says } : {}) }
+    return {
+      kind,
+      ...(given ? { name: given } : {}),
+      ...(made ? { component: made } : {}),
+      ...(says ? { text: says } : {}),
+    }
   }
 }
 
@@ -1087,11 +1099,12 @@ const textIn = (value: unknown): string => (typeof value === 'string' ? short(va
 function parseThing(value: unknown): ThingFacts | undefined {
   if (!isRecord(value)) return undefined
   const name = textIn(value.name)
+  const component = textIn(value.component)
   const text = textIn(value.text)
   /* a kind from a later version is still a part of the page */
   if (typeof value.kind !== 'string') return undefined
   const kind = isKind(value.kind) ? value.kind : 'part'
-  return { kind, ...(name ? { name } : {}), ...(text ? { text } : {}) }
+  return { kind, ...(name ? { name } : {}), ...(component ? { component } : {}), ...(text ? { text } : {}) }
 }
 
 function parseDeed(value: Record<string, unknown>): Deed | null {
@@ -1167,8 +1180,12 @@ interface Phrases {
   goesAway: string
   toTop: string
   toBottom: string
-  above: (name: string) => string
-  below: (name: string) => string
+  /** a thing that is only called by its kind, after "above" and "below" */
+  ofKind: (of: Noun) => string
+  /** one that has a name, or whose words are quoted: these are never translated */
+  ofName: (name: string) => string
+  above: (it: string) => string
+  below: (it: string) => string
   opens: (page: string) => string
   forBoth: (of: Noun) => string
   forAll: (of: Noun) => string
@@ -1198,8 +1215,10 @@ const PHRASES: Record<Locale, Phrases> = {
     goesAway: 'goes away',
     toTop: 'moves to the top',
     toBottom: 'moves to the bottom',
-    above: (name) => `moves above ${name}`,
-    below: (name) => `moves below ${name}`,
+    ofKind: (of) => of.one,
+    ofName: (name) => name,
+    above: (it) => `moves above ${it}`,
+    below: (it) => `moves below ${it}`,
     opens: (page) => `opens ${page}`,
     forBoth: () => 'one comment for both',
     forAll: () => 'one comment for all',
@@ -1212,20 +1231,22 @@ const PHRASES: Record<Locale, Phrases> = {
       icon: { one: 'Ícone', many: 'ícones' },
       image: { one: 'Imagem', many: 'imagens', feminine: true },
       title: { one: 'Título', many: 'títulos' },
-      smallLine: { one: 'Linha pequena', many: 'linhas pequenas', feminine: true },
+      smallLine: { one: 'Texto pequeno', many: 'textos pequenos' },
       text: { one: 'Texto', many: 'textos' },
-      card: { one: 'Cartão', many: 'cartões' },
-      part: { one: 'Parte', many: 'partes', feminine: true },
+      card: { one: 'Card', many: 'cards' },
+      part: { one: 'Área', many: 'áreas', feminine: true },
     },
-    things: { one: 'Coisa', many: 'coisas', feminine: true },
+    things: { one: 'Item', many: 'itens' },
     drawing: 'Desenho',
     page: 'Página',
     wholePage: 'a página inteira',
-    goesAway: 'sai da página',
+    goesAway: 'para remover',
     toTop: 'vai para o topo',
     toBottom: 'vai para o final',
-    above: (name) => `fica acima de ${name}`,
-    below: (name) => `fica abaixo de ${name}`,
+    ofKind: (of) => `${of.feminine ? 'da' : 'do'} ${of.one.toLowerCase()}`,
+    ofName: (name) => `de ${name}`,
+    above: (it) => `fica acima ${it}`,
+    below: (it) => `fica abaixo ${it}`,
     opens: (page) => `abre ${page}`,
     forBoth: (of) => `um comentário para ${of.feminine ? 'as duas' : 'os dois'}`,
     forAll: (of) => `um comentário para ${of.feminine ? 'todas' : 'todos'}`,
@@ -1235,13 +1256,41 @@ const PHRASES: Record<Locale, Phrases> = {
 /** The words of a page often have quotes of their own. */
 const quoted = (text: string) => `“${text.replace(/[“”]/g, '')}”`
 
-/** A button, a link or a field is called by what it says, and then says what it is. */
-function nameOf({ kind, name, text }: ThingFacts, phrases: Phrases): StrokeWords {
-  const noun = phrases.kinds[kind].one
-  const isPressed = kind === 'button' || kind === 'link' || kind === 'field'
-  const called = name || (isPressed ? text : undefined) || noun
+/** The first words of a text, whole, to tell two things of one name apart. */
+function firstWords(text: string): string {
+  const [first = '', ...others] = text.replace(/[“”]/g, '').trim().split(/\s+/)
+  const letters = Array.from(first)
+  if (letters.length > MAX_QUOTE) return letters.slice(0, MAX_QUOTE).join('') + '…'
+  let said = first
+  for (const word of others) {
+    const longer = `${said} ${word}`
+    if (Array.from(longer).length > MAX_QUOTE) return said.replace(/[,;:.…]+$/, '') + '…'
+    said = longer
+  }
+  return said
+}
+
+/** What a thing is called, when it has more than its kind. What one presses or fills is
+ *  called by what it says before its component: "Start free", and not "Button". */
+function ownName({ kind, name, component, text }: ThingFacts): string | undefined {
+  return name || (isPressedKind(kind) ? text : undefined) || component
+}
+
+/** The name of a thing. A button, a link or a field then says what it is. */
+function nameOf(thing: ThingFacts, phrases: Phrases): StrokeWords {
+  const noun = phrases.kinds[thing.kind].one
+  const called = ownName(thing) ?? noun
   const what = noun.toLowerCase()
-  return { name: called, ...(isPressed && called.toLowerCase() !== what ? { says: what } : {}) }
+  return { name: called, ...(isPressedKind(thing.kind) && called.toLowerCase() !== what ? { says: what } : {}) }
+}
+
+/** The thing a move goes beside. When it has the name of what moves, its first words. */
+function besideOf(thing: ThingFacts, other: ThingFacts, phrases: Phrases): string {
+  const isSame = nameOf(thing, phrases).name === nameOf(other, phrases).name
+  const words = isSame ? firstWords(other.text ?? '') : ''
+  if (words) return phrases.ofName(quoted(words))
+  const own = ownName(other)
+  return own ? phrases.ofName(own) : phrases.ofKind(phrases.kinds[other.kind])
 }
 
 /** What a person reads, in their language. */
@@ -1265,7 +1314,7 @@ export function personWords(facts: StrokeFacts, locale: Locale): StrokeWords {
     case 'open':
       return { ...words, says: phrases.opens(facts.to) }
     case 'move': {
-      if ('other' in facts) return { ...words, says: phrases[facts.where](nameOf(facts.other, phrases).name) }
+      if ('other' in facts) return { ...words, says: phrases[facts.where](besideOf(facts.thing, facts.other, phrases)) }
       return { ...words, says: facts.where === 'top' ? phrases.toTop : phrases.toBottom }
     }
     default:

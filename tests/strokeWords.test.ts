@@ -198,7 +198,26 @@ describe('the name of a thing', () => {
     ['a named box', page({ tag: 'div', box: at, ground: true, name: 'Map', component: 'Tile' }), 'Map'],
     ['a component', page({ tag: 'div', box: at, component: 'Tile' }), 'Tile'],
     ['a button named in Layers', page(line('button', at, 'Go', { name: 'Sign up' })), 'Sign up | button'],
-    ['a component called Button', page(line('button', at, 'Go', { component: 'Button' })), 'Button'],
+    ['a button from a component', page(line('button', at, 'Go', { component: 'Button' })), 'Go | button'],
+    ['one with no text', page({ tag: 'button', box: at, component: 'IconButton' }), 'IconButton | button'],
+    ['one with no text, called Button', page({ tag: 'button', box: at, component: 'Button' }), 'Button'],
+    [
+      'one named in Layers',
+      page(line('button', at, 'Go', { component: 'Button', name: 'Sign up' })),
+      'Sign up | button',
+    ],
+    ['a link from a component', page(line('a', at, 'About', { component: 'NavLink' })), 'About | link'],
+    [
+      'a field from a component',
+      page({ tag: 'input', box: at, text: 'my secret', label: 'Email', component: 'Input' }),
+      'Email | field',
+    ],
+    [
+      'one with no label',
+      page({ tag: 'input', box: at, text: 'my secret', component: 'TextInput' }),
+      'TextInput | field',
+    ],
+    ['a text from a component', page(line('p', at, 'Hi', { component: 'Eyebrow' })), 'Eyebrow'],
     ['a page that says little', page({ tag: 'p', box: at, text: 'Hi' }), 'Text'],
   ]
   it.each(cases)('%s', (_, things, name) => {
@@ -380,31 +399,31 @@ describe('the words', () => {
     [
       { does: 'strike', thing: { kind: 'smallLine' }, frame },
       'Small line | goes away',
-      'Linha pequena | sai da página',
+      'Texto pequeno | para remover',
       'Small line, Landing Hero. Struck: take it away',
     ],
     [
       { does: 'move', thing: { kind: 'card' }, where: 'top', frame },
       'Card | moves to the top',
-      'Cartão | vai para o topo',
+      'Card | vai para o topo',
       'Card, Landing Hero. A line to the top: move it above everything in the same group',
     ],
     [
       { does: 'move', thing: { kind: 'card' }, where: 'bottom', frame },
       'Card | moves to the bottom',
-      'Cartão | vai para o final',
+      'Card | vai para o final',
       'Card, Landing Hero. A line to the bottom: move it below everything in the same group',
     ],
     [
       { does: 'move', thing: { kind: 'card' }, where: 'above', other: title, frame },
       'Card | moves above Title',
-      'Cartão | fica acima de Título',
+      'Card | fica acima do título',
       'Card, Landing Hero. A line to Title “Every customer interview”: move it above that one',
     ],
     [
       { does: 'move', thing: { kind: 'card' }, where: 'below', other: start, frame },
       'Card | moves below Start free',
-      'Cartão | fica abaixo de Start free',
+      'Card | fica abaixo de Start free',
       'Card, Landing Hero. A line to Start free (button): move it below that one',
     ],
     [
@@ -435,13 +454,13 @@ describe('the words', () => {
     [
       { does: 'many', count: 20, kind: 'card' },
       '20 cards | one comment for all',
-      '20 cartões | um comentário para todos',
+      '20 cards | um comentário para todos',
       '20 cards. Circled together: one comment for all of them',
     ],
     [
       { does: 'many', count: 3 },
       '3 things | one comment for all',
-      '3 coisas | um comentário para todas',
+      '3 itens | um comentário para todos',
       '3 things. Circled together: one comment for all of them',
     ],
     [
@@ -456,6 +475,103 @@ describe('the words', () => {
     expect(english(facts)).toBe(en)
     expect(Object.values(personWords(facts, 'pt-BR')).join(' | ')).toBe(pt)
     expect(agentSentence(facts)).toBe(agent)
+  })
+
+  const portuguese = (facts: StrokeFacts) => Object.values(personWords(facts, 'pt-BR')).join(' | ')
+  const moveBeside = (thing: ThingFacts, other: ThingFacts): StrokeFacts => ({
+    does: 'move',
+    thing,
+    where: 'above',
+    other,
+  })
+
+  const churn = 'Churn interview, Marco “Our analysts live in spreadsheets.”'
+  const beside: Array<[string, ThingFacts, ThingFacts, string, string]> = [
+    [
+      'two cards nobody named',
+      { kind: 'card', text: 'Discovery, Lena' },
+      { kind: 'card', text: churn },
+      'Card | moves above “Churn interview, Marco…”',
+      'Card | fica acima de “Churn interview, Marco…”',
+    ],
+    [
+      'two cards without a text',
+      { kind: 'card' },
+      { kind: 'card' },
+      'Card | moves above Card',
+      'Card | fica acima do card',
+    ],
+    [
+      'two of one component',
+      { kind: 'card', component: 'TeamCard', text: 'Ana' },
+      { kind: 'card', component: 'TeamCard', text: 'Plans' },
+      'TeamCard | moves above “Plans”',
+      'TeamCard | fica acima de “Plans”',
+    ],
+    [
+      'two of one component, without a text',
+      { kind: 'card', component: 'TeamCard' },
+      { kind: 'card', component: 'TeamCard' },
+      'TeamCard | moves above TeamCard',
+      'TeamCard | fica acima de TeamCard',
+    ],
+    [
+      'two buttons that say the same',
+      start,
+      { ...start, component: 'Button' },
+      'Start free | moves above “Start free”',
+      'Start free | fica acima de “Start free”',
+    ],
+    [
+      'two of another name',
+      { kind: 'title', text: 'Plans' },
+      { kind: 'card', component: 'TeamCard', text: 'Ana' },
+      'Title | moves above TeamCard',
+      'Título | fica acima de TeamCard',
+    ],
+  ]
+  it.each(beside)('quotes the other one only when it has the same name: %s', (_, thing, other, en, pt) => {
+    expect(english(moveBeside(thing, other))).toBe(en)
+    expect(portuguese(moveBeside(thing, other))).toBe(pt)
+  })
+
+  it('quotes whole words, 24 letters at most, and says when some are left out', () => {
+    const quote = (text: string) =>
+      personWords(moveBeside({ kind: 'card' }, { kind: 'card', text }), 'en').says!.replace('moves above ', '')
+    expect(quote('Twenty-four letters here')).toBe('“Twenty-four letters here”')
+    expect(quote('Twenty-four letters here!')).toBe('“Twenty-four letters…”')
+    expect(quote('Twenty-four letters here too')).toBe('“Twenty-four letters here…”')
+    expect(quote('a'.repeat(24))).toBe(`“${'a'.repeat(24)}”`)
+    expect(quote('a'.repeat(25) + ' b')).toBe(`“${'a'.repeat(24)}…”`)
+    expect(quote('“”')).toBe('Card')
+  })
+
+  it('leaves the quote of an agent as it is', () => {
+    expect(agentSentence(moveBeside({ kind: 'card' }, { kind: 'card', text: churn }))).toBe(
+      'Card. A line to Card “Churn interview, Marco Our analysts li…”: move it above that one',
+    )
+  })
+
+  it('has the article of each kind in Portuguese', () => {
+    const articles = THING_KINDS.map((kind) => {
+      const thing: ThingFacts = { kind: kind === 'card' ? 'title' : 'card' }
+      const says = (where: 'above' | 'below') =>
+        personWords({ does: 'move', thing, where, other: { kind } }, 'pt-BR').says
+      expect(says('below')).toBe(says('above')!.replace('acima', 'abaixo'))
+      return [kind, says('above')]
+    })
+    expect(articles).toEqual([
+      ['field', 'fica acima do campo'],
+      ['button', 'fica acima do botão'],
+      ['link', 'fica acima do link'],
+      ['icon', 'fica acima do ícone'],
+      ['image', 'fica acima da imagem'],
+      ['title', 'fica acima do título'],
+      ['smallLine', 'fica acima do texto pequeno'],
+      ['text', 'fica acima do texto'],
+      ['card', 'fica acima do card'],
+      ['part', 'fica acima da área'],
+    ])
   })
 
   it('has each kind, one and many, in each language, and no two alike', () => {
