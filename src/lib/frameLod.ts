@@ -22,8 +22,9 @@ export interface LodOptions {
   /** live wherever they are: the selection, which edits talk to, or every
    *  frame in prototype mode */
   pinned: ReadonlySet<string>
-  /** live ahead of larger frames while on screen: agent streams, so the
-   *  design builds up in view instead of in a stale image */
+  /** live ahead of larger frames while on screen, however small: agent streams,
+   *  so the design builds up in view instead of in a stale image, and the
+   *  frames where somebody else pulls a slider */
   preferred: ReadonlySet<string>
 }
 
@@ -60,8 +61,9 @@ export function frameLods(
     const shownHeight = Math.min(top + height, screen.height + marginY) - Math.max(top, -marginY)
     if (shownWidth <= 0 || shownHeight <= 0) continue
     lods.set(frame.id, 'image')
-    if (Math.min(width, height) < MIN_LIVE_PX) continue
-    candidates.push({ id: frame.id, area: shownWidth * shownHeight, preferred: options.preferred.has(frame.id) })
+    const preferred = options.preferred.has(frame.id)
+    if (!preferred && Math.min(width, height) < MIN_LIVE_PX) continue
+    candidates.push({ id: frame.id, area: shownWidth * shownHeight, preferred })
   }
   candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred) || b.area - a.area)
   for (const { id } of candidates.slice(0, options.budget)) lods.set(id, 'live')

@@ -20,6 +20,7 @@ import { NumberRow } from './NumberRow'
 import { AskPlus, NoSliders, TuneAsks, useGroupAsks } from './TuneAsks'
 import { OtherRow, tickAt, useSetter } from './TuneGroup'
 import { useStill } from './use-still'
+import { movingName, useOtherHand, useOtherTexts } from './use-other-hand'
 
 /** The sliders that several frames share, one row for all of them, and the way to ask for one more. Nothing when
  *  they share none, but on a page, `pageId`, where two frames could have some. */
@@ -65,12 +66,14 @@ const SharedRow = memo(function SharedRow({ row }: { row: SharedSlider }) {
   const { userId } = useMyself()
   const { slider, members } = row
   const { variable } = slider
-  const texts = useShownSliders(
-    useShallow((s) => members.map((one) => s.shown[one.frameId]?.[variable] ?? one.slider.text)),
-  )
+  const own = useShownSliders(useShallow((s) => members.map((one) => s.shown[one.frameId]?.[variable])))
+  const others = useOtherTexts(members)
+  const texts = members.map((one, at) => own[at] ?? others[at] ?? one.slider.text)
   const value = sharedValue(row, texts)
   const { isSame, text, top, left } = value
-  const setter = useSetter(top.frameId, top.slider, text, isSame ? undefined : shownValue(slider, text))
+  /* the square is the one of the frame it stands for: in the hand of somebody else when that frame is */
+  const other = useOtherHand(top.frameId, top.slider, own[members.indexOf(top)] === undefined)
+  const setter = useSetter(top.frameId, top.slider, text, isSame ? undefined : shownValue(slider, text), other)
   const hand = useSharedHand(row, userId ?? '')
   /* a row that goes away loses the focus without a word */
   useLayoutEffect(() => keepSlidersNow, [])
@@ -81,7 +84,16 @@ const SharedRow = memo(function SharedRow({ row }: { row: SharedSlider }) {
     ...hand,
   }
   if (slider.kind === 'number')
-    return <NumberRow slider={slider} text={text} mixed={rangeInWords(t, slider, value)} {...setter} {...shared} />
+    return (
+      <NumberRow
+        slider={slider}
+        text={text}
+        mixed={rangeInWords(t, slider, value)}
+        {...setter}
+        hand={movingName(other)}
+        {...shared}
+      />
+    )
   /* these have no line for a square to stand on: when they do not agree, there is nobody to name */
   if (isSame) return <OtherRow slider={slider} text={text} {...setter} {...shared} />
   return <OtherRow slider={slider} text={null} who={null} says={t('tune.mixed')} {...shared} tick={null} />

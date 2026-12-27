@@ -308,6 +308,25 @@ describe('where a slider breaks the layout', () => {
     expect(run).toHaveBeenLastCalledWith('f', { force: true, sliders: false })
   })
 
+  it('is not asked for again when an agent asks about a slider, nor when the question goes', async () => {
+    const run = vi
+      .spyOn(api, 'runFrameChecks')
+      .mockImplementation(async () => ({ ok: true, checks: checksOf(held().html), reused: false }))
+    const ask = { text: '60', why: 'Calmer.', by: 'Codex', at: 1000 }
+    const asked = writeSlider(pulled, '--t', '80', { setBy: 'maya', ask })!
+    put({ ...tuned, html: pulled, checks: checksOf(pulled, trialOf(pulled)) })
+    const stop = watchSliderTrial('f')
+    for (const next of [asked, pulled]) {
+      useStore.getState().patchFrameLocal('f', { html: next })
+      scheduleFrameChecks(held())
+      await settled()
+      expect(held().checks?.sliders && speaksOf(held().checks!.sliders!, held())).toBe(true)
+    }
+    stop()
+    /* the score of the frame is asked for as after any change, without the trial */
+    expect(run.mock.calls.map(([, how]) => how.sliders)).toEqual([false, false])
+  })
+
   it('is not asked for without rows, when it is there, or without a number', async () => {
     const run = vi.spyOn(api, 'runFrameChecks')
     scheduleFrameChecks(held())

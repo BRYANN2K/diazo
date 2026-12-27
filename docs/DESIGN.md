@@ -213,8 +213,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   bar's middle, the rulers' edges, the place of the notices. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
-  it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
-  on it is at most `--bar-room` wide, so nothing goes over a column.
+  it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
+  on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
 - What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: the
   line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the hint of Mark, the
   chip of a review, the cards of the agents. The film's
@@ -277,7 +277,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   or the menu of a right click is closed, and also for what was picked already. A new gesture that picks calls it. What
   the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
   frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
-- Agent, "Page settings" and a card above the bar take the place of a list. The tabs stay built behind it, so each
+- Agent and a card above the bar take the place of a list. The tabs stay built behind it, so each
   keeps its scroll.
 - What one typed in a list and did not send, a rule or a skill being written and the filter of the comments are kept
   as long as the canvas is open (`useKept`, `src/hooks/use-kept.ts`).
@@ -289,10 +289,11 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   view, the cards above the bar tell what it does.
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
-  else, and what is picked stays picked.
+  else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
+  (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
-  computer whose browser can listen; anywhere else it is not there. It is the same session as Talk (`AskDictation`), so
-  the two light and stop together. It writes after what is there. What one types meanwhile, before the words or after
+  computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
+  It writes after what is there. What one types meanwhile, before the words or after
   them, stays there once; words that one corrects are left as they are, and the next ones go at the end.
 - It listens while the field is in view, and no longer: `useAskFieldInView()` (`src/lib/askOpen.ts`) is the one place that
   says so. Send ends it, and a word that comes late goes nowhere. It says "Listening" in the empty field, with fill 2 and
@@ -325,7 +326,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   put it away (`GettingStartedSection`). Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
   away, it gives the keyboard to the next field. A phone keeps its button at the top left and its sheet.
-- A click on the open page in Layers lets go too, and leaves the tab. "Page settings" in "…" lets go and opens the column on Settings.
+- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`,
   `doop:right-tab`).
@@ -345,6 +346,32 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
   Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
+
+## The bar
+
+- On a computer it holds the tools and Ask, and nothing else (`EditorBar.tsx`): Select, Hand, Mark; Frame, Rectangle,
+  Circle, Vector path, Text; Comment, Prototype mode; Ask. A 1px line stands between two groups of tools, none before
+  Ask, and none for somebody who cannot draw: Select, Hand, Mark and Comment for who can comment, Select and Hand for
+  who can only look. It is 44px tall, 4px round tools of 36px with glyphs of 18px, 2px from one tool to the next.
+- Everything else has its place elsewhere: the main menu, the "…" of the left column, the head at the right, the tabs.
+  A new command goes there, never in the bar.
+- One fill 2 slides behind the tool in use. **Prototype mode is a switch**: it has a fill 2 of its own, beside the tool
+  in use, and no key, so its tip is its name alone.
+- The Zoom tool is not in the bar, so no tool is lit while it is on. The pointer over the canvas is a magnifier, and
+  its row has a tick in the menu of the zoom.
+- **Ask is the black button**, with its key on a yellow `Tag`, written as the system writes it. It opens and closes the
+  line beside what is picked. While Agent is in view with a black button that asks for a yes, Ask is outlined, at the
+  same size and the same place. That button is a `YesButton` (`src/components/ask/YesButton.tsx`), which says by itself
+  that it is there, also when it is scrolled away or busy. A new black button in Agent is one too; Send is the only one that is not.
+- **Where the room is too small, the tools scroll and Ask stays** (`ToolStrip.tsx`). `src/lib/barTools.ts` says how wide
+  the part that scrolls is: its right edge falls in the middle of a tool, at the start and wherever it stops, and at the
+  end its left edge does. A finger and a trackpad push it sideways and it settles on a stop. A wheel over the bar goes
+  from one stop to the next, and the canvas does not move. Tab goes through every tool.
+- The tool in use is whole in view each time it changes, whatever changed it, and each time the room does. So is the one
+  that has the keyboard, with its ring. Between two changes, one can scroll it away.
+- Mark has a bar of its own (`ReviewBar`). The tools come back where they were.
+- At 900px and under the bar is the one from before, until lot 9: Talk, Ask, the tools without Vector path, then "…"
+  with the rest. It takes the same list of tools and the same button.
 
 ## The line beside what is picked
 
@@ -408,12 +435,17 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
 - The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
   `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
   the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
-  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column.
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column. While
+  somebody else pulls that slider, it goes with the thing, in the colour of its row and with the ring. Their name is on the row.
 - While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
   agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
   stays level.
 - Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
   its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
+
+- Where an agent would like it: a cyan square of the same size on its path, a dashed outline of the thing there, and the
+  label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
+  of one's own square shows.
 
 ## Who is there
 
@@ -601,6 +633,9 @@ Each has a story.
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
   in words, never by its colour alone. A name gives way before a value.
+  While somebody else pulls it (`hand`), the square has their colour and the 2px of ink, and `SliderHand` puts their name
+  in a `Tag` on the line, 6px from the square, on the side with more room. It takes no room and no click, ends in "…" when
+  it is long, and a screen reader hears it once.
   Where the layout breaks, `SliderBreaks.tsx` adds two things. `BreakLine` is the part of the line past the last value
   that holds, in `--danger`, over the ink and the grey and under the tick and the square. `BreakSentence` is one sentence
   in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
@@ -614,11 +649,21 @@ Each has a story.
   a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
   a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
   two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
+- `SliderQuestion` (`src/components/tune/`) - what an agent asks under a row: a cyan `RowMark` and its name in 500, "asks
+  you" as a yellow `Tag` ("asks Noé" in soft ink for the others), the time at the right, then the value of now with
+  the reason, and two outlined buttons of 28px, "Move it" and "Keep mine". The line of a number has a cyan square of 11px,
+  under one's own (`SliderWish`). The other kinds have one more sentence, with a swatch of 16px for a colour. A frame that asks you
+  something has a yellow `RowMark` after its name, on the canvas and in Layers. It stands under the sentence in danger, when
+  there is one. While somebody else pulls that slider the two buttons are off, and a row of several frames has no question.
+  One that comes or goes while one pulls a slider of the frame waits until the hand lets go (`use-still.ts`), as a new
+  row does. The requests of `TuneAsks` stand under all of them, so the question on a value comes first.
 - `SharedTune` (`src/components/tune/`) - the same rows for several frames: "Tune" under how many are picked, "Tune the
   whole app" after the background of the page. When they do not agree, a number says "12 to 20px" with its square on the
   highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
   empty, each with "mixed" in soft ink. A square and a tick to go back stand there only when all of them agree, or when
   the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
+  While somebody else pulls some of its frames, the row stands where those frames are now, and the square is theirs, with
+  their name, when the frame it stands for is in their hand.
 - `TuneAsks` (`src/components/tune/`) - what one asks for, in both groups. `AskPlus` is a 14px "+" at the right of the
   title, off with its reason under the pointer. Under the last row: the requests, then the field, 28px, "Enter" at its
   end and "Say what you want to pull." under it. A click elsewhere closes it when it is empty and leaves it with its
@@ -714,7 +759,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   fade where they go on (`MenuScroll`). A popover that must not cover its own field takes a
   `PopoverAnchor` over that field.
   **The bare keys pressed in an open menu are the menu's** (`keepMenuKeys`, in the two pieces that draw a menu): the
-  arrows, Home, End and the letters never reach the canvas.
+  arrows, Home, End and the letters never reach the canvas. Esc in the main menu closes it and keeps what is picked.
   A row that is off and has a `reason` (`ActionRow`) can be reached with the pointer and with the arrows. It is in soft
   ink with `aria-disabled`, its tip says why, and choosing it does nothing. A command that is not for this person, or for
   this window, has no row at all (`there`, in `src/lib/actions/registry.ts`).

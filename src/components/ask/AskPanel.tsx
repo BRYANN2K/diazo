@@ -36,9 +36,8 @@ interface AskPanelProps {
 
 /**
  * Ask (mockup 06): one conversation with the agent and the one field under
- * it. The runs and the activity are views of the same panel, opened from the
- * bar's "…" menu, each with its way back; so are the comments, Memory and the
- * usage in a phone's sheet. Its host gives it a surface: the column at the
+ * it. The runs are a view of the same panel, with their way back; so are the
+ * activity, the comments, Memory and the usage in a phone's sheet. Its host gives it a surface: the column at the
  * right, or that sheet.
  */
 export function AskPanel({ host, ...panel }: AskPanelProps & { host: AskHost }) {
@@ -172,9 +171,10 @@ function RunsAction({ canvasId, runs, canEdit }: { canvasId: string; runs: reado
 
 type Other = Exclude<AskView, 'ask' | 'runs'>
 
+/* named as the row that opens it; a phone keeps its own name for the activity */
 const TITLE: Record<Other, PlainMessageKey> = {
   comments: 'panels.activityComments',
-  activity: 'editor.agentActivity',
+  activity: 'editor.everything',
   memory: 'editor.memory',
   usage: 'usage.tab',
 }
@@ -215,7 +215,7 @@ function OtherView({ view, canvasId, back = true }: { view: Other; canvasId: str
   const inSheet = useContext(AskHostContext).in === 'sheet'
   return (
     <>
-      <AskHeader title={t(TITLE[view])}>
+      <AskHeader title={t(inSheet && view === 'activity' ? 'editor.agentActivity' : TITLE[view])}>
         {back && (
           <HeaderAction data-ask-back="" onClick={backToAsk}>
             {t(canEdit && inSheet ? 'ask.back' : 'ask.log')}

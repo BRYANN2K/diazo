@@ -118,7 +118,7 @@ export function TuneAsks({ asks: { place, rows, field, some }, isEmpty }: { asks
   const t = useT()
   if (!rows.length && !field && (isEmpty || !isWaiting(some?.state))) return null
   return (
-    <div data-tune-asks="">
+    <div data-tune-requests="">
       {rows.map(({ ask, state }) => (
         <AskRow key={ask.id} ask={ask} state={state} />
       ))}
@@ -414,7 +414,7 @@ function Failed({ words, end }: { words: string; end?: ReactNode }) {
 /** Text that somebody else wrote: on two lines at most, and whole under the pointer. */
 const Why = ({ text, className }: { text: string; className?: string }) => (
   <Tooltip label={text} side="bottom" className="wrap-anywhere">
-    <p data-tune-why="" className={cn('m-0 line-clamp-2 text-ink-2 wrap-anywhere', className)}>
+    <p data-tune-ask-why="" className={cn('m-0 line-clamp-2 text-ink-2 wrap-anywhere', className)}>
       {text}
     </p>
   </Tooltip>
@@ -466,7 +466,7 @@ function Asking({ ask, state }: { ask: SliderAsk; state: Is<'asks'> | Is<'plan'>
     <AskBox ask={ask} label={noSlider(t, words)} className="pb-2 text-body">
       {words !== null && <Failed words={words} />}
       <div className={cn('flex flex-col items-start gap-1.5', words !== null && 'pl-4.5')}>
-        <p data-tune-question="" className="m-0 max-w-full wrap-anywhere whitespace-pre-wrap text-ink-2">
+        <p data-tune-ask-question="" className="m-0 max-w-full wrap-anywhere whitespace-pre-wrap text-ink-2">
           {question.text}
         </p>
         {question.options ? (

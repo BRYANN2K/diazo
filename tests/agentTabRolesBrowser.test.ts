@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { KeyInput, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames } from './browser'
+import { toRunsAsReader } from './doors'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { isChatTurn, RunBoard } from './runRig'
 
@@ -31,13 +32,6 @@ async function press(page: Page, key: KeyInput, ...held: KeyInput[]) {
   for (const one of held) await page.keyboard.down(one)
   await page.keyboard.press(key)
   for (const one of held) await page.keyboard.up(one)
-  await nextFrames(page)
-}
-
-async function fromMore(page: Page, words: string) {
-  await page.locator('[data-editor-more]').click()
-  await page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][.//*[starts-with(.,"${words}")]])`).click()
-  await page.waitForSelector('[role="menu"]', { hidden: true })
   await nextFrames(page)
 }
 
@@ -176,12 +170,12 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
     const page = await ben.open(board.canvasId)
     expect(await page.$(COLUMN)).toBeNull()
 
-    await page.locator('[data-editor-bar] ::-p-text(Comments)').click()
+    await page.locator('[data-head-comments]').click()
     await page.waitForSelector(`${COLUMN} [data-ask-view="comments"]`, { visible: true })
     expect(await tabs(page)).toEqual([])
     expect(await name(page)).toBe('Comments')
     await close(page)
-    await fromMore(page, 'Runs')
+    await toRunsAsReader(page)
     await expect.poll(() => name(page)).toBe('Runs')
     await close(page)
 
@@ -205,7 +199,7 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
     expect(await page.$(COLUMN)).toBeNull()
     for (const held of [[], ['Meta']] as KeyInput[][]) await press(page, '/', ...held)
     expect(await page.$('[data-ask-field]')).toBeNull()
-    if (!(await page.$(COLUMN))) await fromMore(page, 'Runs')
+    if (!(await page.$(COLUMN))) await toRunsAsReader(page)
     await page.waitForSelector(COLUMN)
     if (await page.$(`${COLUMN} [data-ask-back]`)) await page.locator(`${COLUMN} [data-ask-back]`).click()
     await expect.poll(() => name(page)).toBe('Conversation')

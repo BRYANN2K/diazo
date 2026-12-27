@@ -134,6 +134,22 @@ describe('the sliders that a run put in a frame', { timeout: 30_000 }, () => {
     expect(readSliders((await board.frame(frame.id))!.html).sliders.map(({ name }) => name)).toEqual(['Water', 'Mist'])
   })
 
+  it('are the new one, also when the same write wanted a value that a person had set', async () => {
+    const { user } = (await (await owner.get('/api/auth/get-session')).json()) as { user: { id: string } }
+    const set = (value: number) => slider('Water', value).replace(' data-min', ` data-set-by="${user.id}" data-min`)
+    frame = await add('Set', lake().replace('</head>', `${set(7)}</head>`))
+    const html = lake('Birds').replace(
+      '</head>',
+      `${slider('Water', 2).replace(' data-min', ' data-why="Low tide" data-min')}</head>`,
+    )
+    draws({ name: 'set_frame_html', args: { frame_id: frame.id, html } })
+    expect(await ended()).toEqual([{ frameId: frame.id, added: ['--birds'], skipped: [] }])
+    expect(readSliders((await board.frame(frame.id))!.html).sliders).toMatchObject([
+      { name: 'Birds', setBy: null },
+      { name: 'Water', text: '7', setBy: user.id, ask: { text: '2', why: 'Low tide' } },
+    ])
+  })
+
   it('name the ones that nobody can pull, and say when the frame is full', async () => {
     draws(editFrame(frame.id, '</head>', `${slider('Birds', 'many')}</head>`))
     expect(await ended()).toEqual([{ frameId: frame.id, added: [], skipped: ['Birds'] }])

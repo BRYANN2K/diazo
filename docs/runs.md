@@ -56,7 +56,8 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 
 `sliders` is told at the write, before the room has the frame, against the last finished version of it. So whoever
 asked for one knows whose it is, whatever its name, also after a reload. A value that moves is not one, nor a slider
-that a person adds. `isFull` says that they were skipped because the frame has all it can.
+that a person adds, nor one that a person set and that the server [kept](sliders.md#an-agent-asks), whatever the agent
+made of it. `isFull` says that they were skipped because the frame has all it can.
 
 Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
 `server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes
@@ -165,7 +166,8 @@ Beside the agent's name stands where the run is:
 
 Runs (`src/components/ask/AskRuns.tsx`) is a view of the tab Agent, in the right column: every run of the canvas, whoever
 asked for it and whichever agent works it. The word Runs over a conversation opens it, with
-a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
+a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at. Somebody who cannot edit
+has the same line over Conversation, in the "…" of the left column. On a phone the "…" of the bar opens it.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
   and the room's `run` messages move a row at once. A burst of changes reads the first page again

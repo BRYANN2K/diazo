@@ -22,6 +22,7 @@ import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
 import { AskState } from './AskState'
+import { YesButton } from './YesButton'
 
 const NO_EVENTS: RunEvent[] = []
 const NO_RUNS: Run[] = []
@@ -149,8 +150,7 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 >
                   {t('ask.planRevise')}
                 </Button>
-                <Button
-                  variant="primary"
+                <YesButton
                   size="sm"
                   disabled={busy}
                   title={t('ask.planLaunchTitle')}
@@ -159,7 +159,7 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                   }
                 >
                   {t('ask.planLaunch')}
-                </Button>
+                </YesButton>
               </span>
             </div>
           )}
@@ -501,9 +501,9 @@ function PlanEditor({
         </div>
       ))}
       <div className="flex items-center gap-1">
-        <Button variant="primary" size="sm" disabled={busy || !summary.trim()} onClick={save}>
+        <YesButton size="sm" disabled={busy || !summary.trim()} onClick={save}>
           {t('ask.planSave')}
-        </Button>
+        </YesButton>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onDone}>
           {t('ask.planCancelEdit')}
         </Button>

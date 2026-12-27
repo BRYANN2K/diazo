@@ -1,5 +1,12 @@
 import { create } from 'zustand'
-import { isSameValue, readSliders, withSlidersOf, writeSlider, type Slider } from '../../shared/sliders'
+import {
+  isSameValue,
+  readSliders,
+  withSlidersOf,
+  writeSlider,
+  type Slider,
+  type SliderStamps,
+} from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { api, ApiError } from './api'
 import { requestFrame, sendFrameSliders, setFrameTunes, type SliderTexts } from './frameBridge'
@@ -33,6 +40,18 @@ export interface SliderValue {
   text: string
   /** the account that set it; null when it is the agent's */
   setBy: string | null
+  /** on either side of an answer to an agent: all the rest that the slider had */
+  rest?: SliderRest
+}
+
+export interface SliderRest extends Required<Pick<SliderStamps, 'left' | 'by' | 'ask' | 'refused'>> {
+  /** the question this is about: a newer one is never taken away by ⌘Z */
+  asked: number
+}
+
+/** All that a slider has besides its value, when an agent asks about it. */
+export function restOf({ left, by, ask, refused }: Slider): SliderRest | undefined {
+  return ask && { left, by, ask, refused: refused ?? null, asked: ask.at }
 }
 
 export interface SliderWrite {
@@ -45,6 +64,8 @@ export interface SliderWrite {
   by: string
   /** an older value that ⌘Z gives back, with who had set it */
   back?: boolean
+  /** only the question comes or goes, and only while the slider has this value still */
+  isQuestionAlone?: boolean
   /** the name of the frame, when the value goes to several: a notice says it, a frame that is locked by then is
    *  left alone, and the save waits for its turn */
   frameName?: string
@@ -89,11 +110,30 @@ export function showValues(values: readonly ShownValue[], isAlone?: boolean) {
     }
     return { shown, alone }
   })
-  const { shown } = useShownSliders.getState()
-  for (const frameId of new Set(values.map((value) => value.frameId))) setFrameTunes(frameId, shown[frameId] ?? {})
+  for (const frameId of new Set(values.map((value) => value.frameId))) tuneFrame(frameId)
 }
 
 const showValue = (frameId: string, variable: string, text: string | null) => showValues([{ frameId, variable, text }])
+
+/** What each frame shows of the hands of others (`otherHands.ts`). One's own value is over it. */
+const ofOthers = new Map<string, SliderTexts>()
+
+export function showOthers(frameId: string, texts: SliderTexts) {
+  const before = ofOthers.get(frameId) ?? {}
+  const names = Object.keys(texts)
+  if (names.length === Object.keys(before).length && names.every((name) => before[name] === texts[name])) return
+  /* no flash: the document has the saved value before the one that shows leaves */
+  const frame = openFrame(frameId)
+  if (frame && !frame.htmlDeferred && !(frameId in useStore.getState().streams))
+    if (Object.keys(before).some((name) => !(name in texts))) void sendFrameSliders(frameId, frame.html)
+  if (names.length) ofOthers.set(frameId, texts)
+  else ofOthers.delete(frameId)
+  tuneFrame(frameId)
+}
+
+function tuneFrame(frameId: string) {
+  setFrameTunes(frameId, { ...ofOthers.get(frameId), ...useShownSliders.getState().shown[frameId] })
+}
 
 /** The sliders somebody holds now: a save that ends leaves their value alone. */
 const held = new Set<string>()
@@ -121,8 +161,22 @@ function valueFor(slider: Slider, { value, by, back }: SliderWrite): SliderValue
 function withValue(html: string, write: SliderWrite): string | Extract<SliderFault, 'gone' | 'refused'> {
   const slider = sliderIn(html, write.variable)
   if (!slider) return 'gone'
+  const { rest } = write.value
+  if (rest) return withRest(html, slider, write, rest) ?? 'refused'
   const { text, setBy } = valueFor(slider, write)
-  return writeSlider(html, write.variable, text, { setBy }) ?? 'refused'
+  /* another value answers what was asked about this one */
+  const isOver = text !== slider.text || setBy !== slider.setBy
+  return writeSlider(html, write.variable, text, { setBy, ...(isOver && { ask: null, refused: null }) }) ?? 'refused'
+}
+
+/** ⌘Z, or ⇧⌘Z, over an answer: the value, who set it, what the agent left, and the question. */
+function withRest(html: string, slider: Slider, write: SliderWrite, rest: SliderRest): string | null {
+  const { text, setBy } = write.value
+  if (write.isQuestionAlone && (slider.text !== text || slider.setBy !== setBy)) return html
+  const { left, by } = rest
+  const isNewer = !!slider.ask && slider.ask.at > rest.asked
+  const { ask = null, refused = null } = isNewer ? slider : rest
+  return writeSlider(html, write.variable, text, { setBy, left, by, ask, refused })
 }
 const isFault = (written: string): written is SliderFault =>
   written === 'gone' || written === 'refused' || written === 'locked'
@@ -381,7 +435,8 @@ type Saved = 'drawn' | { faults: ReadonlyMap<Pending, SliderFault>; frame?: Fram
 async function save(work: Work, batch: Pending[]): Promise<Saved> {
   let frame = localFrame(work)
   /* once the page holds our value, it is not the server's word */
-  let isServers = batch.every((pending) => pending.prior === null)
+  /* a text saved meanwhile had the question of a ⌘Z in it, and the server leaves that out: only we give it back */
+  let isServers = batch.every((pending) => pending.prior === null && !pending.value.rest)
   if (!frame) {
     frame = await api.frame(work.frameId)
     isServers = true
@@ -398,7 +453,10 @@ async function save(work: Work, batch: Pending[]): Promise<Saved> {
     }
     if (faults.size === batch.length || (isServers && html === frame.html)) return { faults, frame }
     try {
-      const saved = await api.updateFrame(work.frameId, { html }, frame.updatedAt)
+      const givenBack = batch.flatMap(({ variable, value }) => (value.rest ? [variable] : []))
+      const saved = await (givenBack.length
+        ? api.updateFrame(work.frameId, { html }, frame.updatedAt, { givenBack })
+        : api.updateFrame(work.frameId, { html }, frame.updatedAt))
       useStore.getState().forgetDrawn(work.frameId)
       return { faults, frame: saved }
     } catch (error) {
@@ -406,6 +464,7 @@ async function save(work: Work, batch: Pending[]): Promise<Saved> {
       if (!newer || again === MOST_AGAIN) return { faults: new Map(batch.map((pending) => [pending, 'failed'])) }
       frame = newer
       isServers = true
+      for (const pending of batch) if (isFault(withPending(newer, pending))) takeBack(work, pending)
       await roomKnows(work, newer)
       if (isDrawn(work)) return 'drawn'
     }
@@ -458,6 +517,30 @@ async function drawingOver(work: Work) {
   }
 }
 
+/** A refused value leaves the page's copy and the live document, or the next text saved would write it. */
+function takeBack(work: Work, pending: Pending) {
+  const { frameId, variable, value, prior } = pending
+  work.sending = work.sending.filter((one) => one !== pending)
+  const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
+  if (!local || !prior || sliderIn(local.html, variable)?.text !== value.text) return
+  const html = withSlidersOf(local.html, prior, variable)
+  useStore.getState().patchFrameLocal(frameId, { html })
+  void sendFrameSliders(frameId, html)
+}
+
+/** The frame of the server after a value was refused, with every text and style of this page in it:
+ *  the answer to our save may be older than these. Null when it cannot be read. */
+async function serverFrame(work: Work, answered?: Frame): Promise<Frame | null> {
+  for (;;) {
+    await ownEditsSaved(work.frameId)
+    const html = openFrame(work.frameId)?.html
+    const frame = await api.frame(work.frameId).catch(() => null)
+    if (frame && frame.updatedAt !== answered?.updatedAt) await roomKnows(work, frame)
+    const isEdited = !!useFrameSaves.getState().pending[work.frameId] || openFrame(work.frameId)?.html !== html
+    if (!frame || !isEdited || !isOpen(work)) return frame
+  }
+}
+
 /** Saved or not, the frame ends up showing what is saved. */
 async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<Saved, 'drawn'>) {
   const { frameId, variable } = pending
@@ -467,12 +550,14 @@ async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<S
     if (!fault && frame) newer.prior = frame.html
     return pending.end(fault && 'replaced')
   }
-  const truth = frame ?? (await api.frame(frameId).catch(() => null))
+  if (fault) takeBack(work, pending)
+  const truth = fault ? await serverFrame(work, frame) : frame!
   const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
   /* the room may be ahead of this answer: then the page has the last word already */
-  if (local && !local.htmlDeferred && (!truth || local.updatedAt <= truth.updatedAt)) {
-    const source = truth?.html ?? pending.prior
-    const html = source ? withSlidersOf(local.html, source, variable) : local.html
+  if (local && truth && !local.htmlDeferred && local.updatedAt <= truth.updatedAt) {
+    /* the slider may be another one there, or none: the page takes that frame, told by the room or not */
+    const isBehind = fault && local.updatedAt < truth.updatedAt
+    const html = isBehind ? truth.html : withSlidersOf(local.html, truth.html, variable)
     if (html !== local.html) useStore.getState().patchFrameLocal(frameId, { html })
   }
   /* no flash: the document holds the saved value before the one that shows leaves */

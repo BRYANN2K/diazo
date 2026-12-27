@@ -20,6 +20,7 @@ import {
   type Visit,
   type Words,
 } from './cutWordsRig.ts'
+import { toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
 import { isChatTurn, RunBoard, startDesign } from './runRig.ts'
 import type { StubReply } from './stubModel.ts'
@@ -43,6 +44,17 @@ const TUNED = `<!doctype html><html><head>
 <style data-doop-slider="${PERSON}" data-kind="switch" data-set-by="nobody" data-left="off">:root{--birds:on}</style>
 <style data-doop-slider="${SLIDERS[3]}" data-kind="word">:root{--sign:"${PERSON} and daughters"}</style>
 </head><body><p>Boats</p></body></html>`
+/* the longest reason, and an agent with a long name that would like something else for two of them */
+const REASON =
+  'The mountain and its reflection show best at this height, and boats at the far end of the pier stay above the waterline.'
+const asks = (html: string, slider: string, from: string, to: string) =>
+  html.replace(`="${slider}"`, `$& data-why="${REASON}"`).replace(from, to)
+const ASKED = asks(
+  asks(TUNED, SLIDERS[0]!, '98765432.5', '87654321.5'),
+  SLIDERS[2]!,
+  '--paint:#1F5C43',
+  '--paint:#8A3324',
+)
 /* two frames that share all of them, and no value. Two numbers with a unit as long as the one above end in "…", and are
    whole under the pointer */
 const TUNED_ONE = TUNED.replace(' millimetres', ' mm')
@@ -67,7 +79,10 @@ async function makeTuned({ person, longest }: Words): Promise<void> {
     })
     return ((await made.json()) as { id: string }).id
   }
-  tunedId = await add(longest.canvasId, TUNED)
+  const { user } = (await (await person.client.get('/api/auth/get-session')).json()) as { user: { id: string } }
+  /* the first slider was set by this person, the third by somebody who has left */
+  tunedId = await add(longest.canvasId, TUNED.replace('data-set-by="nobody"', `data-set-by="${user.id}"`))
+  await askAbout(person, tunedId)
   shared = await RunBoard.open(person.client, SETTINGS)
   for (const html of [TUNED_ONE, TUNED_TOO]) await add(shared.canvasId, html)
 }
@@ -88,6 +103,9 @@ async function makeAsked({ person, rig }: Words): Promise<void> {
     return { board, frameId: (await board.addFrame(name)).id, asked: {} as Record<string, string> }
   }
   waiting = await place(FRAME)
+  /* two of its sliders were set by hand, and an agent asks about each: both kinds of question in one group */
+  await person.client.req(`/api/frames/${waiting.frameId}`, { method: 'PATCH', body: JSON.stringify({ html: TUNED }) })
+  await askAbout(person, waiting.frameId)
   some = await place(FRAME)
   rig.stub.says((turn) => {
     if (isChatTurn(turn) && !reply) {
@@ -127,6 +145,23 @@ async function makeAsked({ person, rig }: Words): Promise<void> {
   await ask(waiting, WANTED, 6)
 }
 
+/** An agent of this person writes the frame with other values and its reasons: two questions wait. */
+async function askAbout(person: Words['person'], frame: string): Promise<void> {
+  const key = (await (await person.client.post('/api/agent-keys', { name: 'drawer' })).json()) as { secret: string }
+  const args = { frame_id: frame, html: ASKED, agent_name: PERSON }
+  const res = await person.client.req('/mcp', {
+    method: 'POST',
+    headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key.secret}` },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'set_frame_html', arguments: args },
+    }),
+  })
+  expect(await res.text()).toContain('waits for an answer')
+}
+
 /** The numbers of the group, and which of them are cut. */
 const numbersOf = (page: Page) =>
   page.$$eval('[data-tune-number]', (all) =>
@@ -159,16 +194,32 @@ async function openSettings(visit: Visit, words: Words, query: string, ready: st
   return page
 }
 
-/** A view of the conversation, or a list in the place of the tabs, by the last rows of "…", which are in this
- *  order in every language. */
+/** A view of the conversation, or a list in the place of the tabs. On a phone by the last rows of "…", which are
+ *  in this order in every language, and on a computer by the first ones of the other "…". */
 async function openAgentView(visit: Visit, words: Words, view: string): Promise<Page> {
   const page = await words.openCanvas(visit)
+  if (page.viewport()!.width > 900) return openInColumn(page, view)
   await page.locator('[data-editor-more]').click()
   const rows = '[role="menu"] > [role="menuitem"]'
   await page.waitForSelector(rows)
   const last = ['runs', 'activity', 'memory', 'usage', 'comments']
   await (await page.$$(rows)).at(last.indexOf(view) - last.length)!.click()
   await page.waitForSelector('[role="menu"]', { hidden: true })
+  await page.waitForSelector(`[data-ask-view="${view}"]`)
+  return page
+}
+
+async function openInColumn(page: Page, view: string): Promise<Page> {
+  const first = ['memory', 'usage', 'activity']
+  if (view === 'runs') await toRuns(page)
+  else if (view === 'comments') await page.locator('[data-head-comments]').click()
+  else {
+    await page.locator('[data-column-menu]').click()
+    const rows = '[role="menu"] > [role="menuitem"]'
+    await page.waitForSelector(rows)
+    await (await page.$$(rows))[first.indexOf(view)]!.click()
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+  }
   await page.waitForSelector(`[data-ask-view="${view}"]`)
   return page
 }
@@ -314,6 +365,7 @@ const SCREENS: Record<string, Screen> = {
       const page = await words.openCanvas(visit, `?frame=${tunedId}`, words.longest, SETTINGS)
       await page.waitForSelector('[data-tune]')
       expect(await numbersOf(page)).toEqual(['98765432.5 millimetres', '18:45'])
+      expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
       /* of the options, the one that is longer than half the group gives way, and no other */
       const cut = await page.$$eval('[data-tune] [role="radio"]', (all) =>
         all.flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent] : [])),
@@ -345,6 +397,7 @@ const SCREENS: Record<string, Screen> = {
       const { board, frameId, asked } = waiting
       const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
       await page.waitForFunction(() => document.querySelectorAll('[data-tune-ask]').length === 6)
+      expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
       await page.waitForSelector('[data-tune-wait="making"]')
       await page.waitForSelector('[data-tune-wait="next"]')
       /* the cards of the agents are not of this screen, and one that asks is cut in Portuguese at 901px */
@@ -359,7 +412,7 @@ const SCREENS: Record<string, Screen> = {
     async open(visit, words) {
       const { board, frameId, asked } = some
       const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
-      await page.waitForSelector('[data-tune-none] [data-tune-why]')
+      await page.waitForSelector('[data-tune-none] [data-tune-ask-why]')
       return page
     },
   },

@@ -102,8 +102,10 @@ import { eq, inArray } from 'drizzle-orm'
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node'
 import { oAuthDiscoveryMetadata } from 'better-auth/plugins'
 import { WebSocketServer, WebSocket } from 'ws'
+import { answerTo } from './sliderAnswers.ts'
 import { GuideLimitError, maxPages, PageLimitError, store } from './store.ts'
 import { parseGuide } from '../shared/guides.ts'
+import { readPulledSliders, type PulledSlider } from '../shared/sliderPull.ts'
 import { getImage, getLayerSvg } from './previews.ts'
 import { LayerNotFoundError, layerRefFromQuery, layerSelector } from './layerExport.ts'
 import { followFrameWrites } from './thumbs.ts'
@@ -404,6 +406,8 @@ interface Conn {
    *  Showing their borrowed identity as a live cursor would tell the room
    *  the owner is here when they aren't. */
   silent?: boolean
+  /** the hand it has on sliders, while it has one */
+  pull?: string
 }
 
 /* What a signed-out guest is not sent: the team's conversation (comments,
@@ -481,8 +485,9 @@ function refreshRoomRoles(canvasId: string) {
       continue
     }
     send(conn.ws, { type: 'role', role })
-    /* the room now drops this visitor's editing messages, including the one
-       that would clear their badge, so clear it for them */
+    /* the room now drops this visitor's editing messages, including the ones
+       that would clear their badge and let go of a slider, so do it for them */
+    if (!roleAllows(role, 'edit')) relayPull(conn, [])
     if (!roleAllows(role, 'edit') && conn.presence.activeFrameId) {
       conn.presence.activeFrameId = null
       broadcast(canvasId, { type: 'editing', clientId: conn.presence.clientId, frameId: null }, conn.presence.clientId)
@@ -507,6 +512,17 @@ function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: strin
     const shown = c.userId ? forMember(c, msg, priceless) : forGuest(msg)
     if (shown) send(c.ws, shown)
   }
+}
+
+/** Show the room which sliders this connection pulls. Everybody but this socket: another tab of the
+ *  same browser has the same clientId, and follows too. */
+function relayPull(conn: Conn, pulls: PulledSlider[]) {
+  if (!pulls.length && !conn.pull) return
+  const pull = (conn.pull ??= nanoid(8))
+  if (!pulls.length) delete conn.pull
+  const { userId, name } = conn.presence
+  for (const other of room(conn.canvasId))
+    if (other.ws !== conn.ws) send(other.ws, { type: 'slider:pull', pull, userId, name, pulls })
 }
 
 /* Agents show up in presence while they are actively calling tools. */
@@ -3488,7 +3504,7 @@ app.get('/api/frames/:id', (req, res) => {
 app.patch('/api/frames/:id', (req, res) => {
   const current = requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt)
   if (!current) return
-  const { actor: _ignored, expectedUpdatedAt: _version, ...patch } = req.body ?? {}
+  const { actor: _ignored, expectedUpdatedAt: _version, givenBack, ...patch } = req.body ?? {}
   const actor = userActor(req)
   if (
     patch.pageId !== undefined &&
@@ -3512,9 +3528,30 @@ app.patch('/api/frames/:id', (req, res) => {
       return res.status(400).json({ error: 'rotation must be a finite number of degrees' })
     clean.rotation = normalizeRotation(patch.rotation)
   }
-  const frame = actions.updateFrame(req.params.id, clean, actor)
+  /* ⌘Z puts these sliders back with what an agent asked about them */
+  const variables = Array.isArray(givenBack) ? givenBack.filter((one) => typeof one === 'string').slice(0, 12) : []
+  const frame = actions.updateFrame(req.params.id, clean, actor, { givenBack: variables })
   if (!frame) return res.status(404).json({ error: 'frame not found' })
   res.json(frame)
+})
+
+/* What an agent asks about a slider is answered here, in the HTML as the server has it. The first answer
+   counts: whoever comes second is told what the first one was. */
+app.post('/api/frames/:id/sliders/answer', (req, res) => {
+  const current = requireFrame(req, res, req.params.id, 'edit')
+  if (!current) return
+  const { variable, asked, answer } = req.body ?? {}
+  if (typeof variable !== 'string' || !Number.isSafeInteger(asked) || (answer !== 'move' && answer !== 'keep'))
+    return res.status(400).json({ error: 'variable, asked and answer ("move" or "keep") are needed' })
+  const reply = actions.answerSlider(current, { variable, asked, move: answer === 'move' }, userActor(req))
+  if ('frame' in reply) return res.json(reply.frame)
+  const words = {
+    locked: 'the frame is locked',
+    drawn: 'an agent draws this frame now',
+    over: 'this question is over',
+  }
+  const answered = reply.refusal === 'over' ? answerTo(current.id, variable, asked) : undefined
+  res.status(409).json({ error: words[reply.refusal], refusal: reply.refusal, answered, frame: current })
 })
 
 /* Components. Reads are for anyone who can see the canvas; everything else edits it. */
@@ -5147,6 +5184,7 @@ wss.on('connection', (ws, upgradeReq) => {
       ) {
         broadcast(prevConn.canvasId, { type: 'presence:leave', clientId: prevConn.presence.clientId })
       }
+      if (prevConn) relayPull(prevConn, [])
       conns.set(ws, { ws, canvasId: msg.canvasId, userId: session.user.id, presence, silent })
       const others = room(msg.canvasId)
         .filter((c) => c.ws !== ws && !c.silent)
@@ -5243,6 +5281,12 @@ wss.on('connection', (ws, upgradeReq) => {
         )
         break
       }
+      case 'slider:pull': {
+        const frames = store.getCanvas(canvasId)?.frames ?? []
+        const pulls = readPulledSliders(msg.pulls, new Set(frames.map((frame) => frame.id)))
+        if (pulls) relayPull(conn, pulls)
+        break
+      }
       case 'frame:drag':
         broadcast(
           canvasId,
@@ -5267,6 +5311,7 @@ wss.on('connection', (ws, upgradeReq) => {
     if (!conn) return
     conns.delete(ws)
     if (conn.silent) return // never announced a join, so nothing to leave
+    relayPull(conn, [])
     broadcast(conn.canvasId, { type: 'presence:leave', clientId: conn.presence.clientId })
   })
 })

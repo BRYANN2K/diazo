@@ -323,8 +323,8 @@ describe('the row', () => {
     run('done', [moved('running'), moved('done', 'running')])
     await settle()
     expect(document.activeElement).toBe(row())
-    expect(find('[data-tune-why]')!.textContent).toBe('There is <b>no</b> sky on this page.')
-    expect(find('[data-tune-why] :is(a, b)')).toBeNull()
+    expect(find('[data-tune-ask-why]')!.textContent).toBe('There is <b>no</b> sky on this page.')
+    expect(find('[data-tune-ask-why] :is(a, b)')).toBeNull()
     expect(heard()).toBe('No slider for birds. There is <b>no</b> sky on this page.')
     await click(find('[aria-label^="Put it away"]'))
     expect(row()).toBeNull()
@@ -342,11 +342,35 @@ describe('"Give me some"', () => {
     run('failed', [moved('failed', 'running')])
     const failed = aRun('failed', { chatMessageId: useSliderAsks.getState().asks[0]!.id, error: 'It took too long.' })
     act(() => useStore.setState({ runs: [failed] }))
-    expect(find('[data-tune-why]')!.textContent).toBe('It took too long.')
+    expect(find('[data-tune-ask-why]')!.textContent).toBe('It took too long.')
     expect(some()).not.toBeNull()
     await click(some())
-    expect(find('[data-tune-why]')).toBeNull()
+    expect(find('[data-tune-ask-why]')).toBeNull()
     expect(mocks.sendChat).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends with what is new, and the question on a value that somebody had set stands above it', async () => {
+    const water = (more: string) => slider('Water').replace(' data-min', ` data-set-by="ann"${more} data-min`)
+    const ask = ' data-ask="2" data-ask-why="Low tide" data-ask-by="Diazo" data-ask-at="5"'
+    const page = (more: string, ...names: string[]) => lake(...names).replace('</head>', `${water(more)}</head>`)
+    await open([frame('a')], ['a'])
+    await click(some())
+    act(() => useStore.getState().upsertFrame(frame('a', page(''), { updatedAt: 8 })))
+    act(() => useStore.getState().upsertFrame(frame('a', page(ask), { updatedAt: 9 })))
+    run('running', [moved('running')])
+    const order = () =>
+      [...box.querySelectorAll('[data-tune-row], [data-tune-question], [data-tune-ask]')].map((el) =>
+        el.getAttributeNames().find((name) => /^data-tune-(?:row|question|ask)$/.test(name)),
+      )
+    expect(order()).toEqual(['data-tune-row', 'data-tune-question', 'data-tune-ask'])
+    /* each is heard in its own region */
+    expect(find('[data-question-said]')!.textContent).toBe('Diazo asks you about Water. Low tide')
+    const made: RunEventBody = { type: 'sliders', payload: { frameId: 'a', added: ['--flock'], skipped: [] } }
+    run('done', [made, moved('done', 'running')])
+    act(() => useStore.getState().upsertFrame(frame('a', page(ask, 'Flock'), { updatedAt: 10 })))
+    await settle()
+    expect(order()).toEqual(['data-tune-row', 'data-tune-row', 'data-tune-question'])
+    expect(find('[data-tune-ask-said]')!.textContent).toBe('The sliders are there.')
   })
 
   it('goes on under the first ones until the work ends', async () => {
@@ -357,7 +381,7 @@ describe('"Give me some"', () => {
     act(() => useStore.getState().upsertFrame(frame('a', lake('Flock'), { updatedAt: 9 })))
     await settle()
     expect(find('[data-tune-row="--flock"]')).not.toBeNull()
-    expect(find('[data-tune-asks]')!.textContent).toBe('Diazo makes them')
+    expect(find('[data-tune-requests]')!.textContent).toBe('Diazo makes them')
     run('needs_review', [made, moved('needs_review', 'running')])
     expect(row()).toBeNull()
   })

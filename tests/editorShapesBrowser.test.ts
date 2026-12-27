@@ -90,7 +90,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
 
   it('draws the focus line of every tool of the bar whole', async () => {
     const page = await openEditor()
-    await page.focus('[data-ask]')
+    await page.focus('[data-tool="hand"]')
     await page.keyboard.down('Shift')
     await page.keyboard.press('Tab')
     await page.keyboard.up('Shift')
@@ -119,7 +119,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
       }
       await page.keyboard.press('Tab')
     }
-    expect(seen.size).toBeGreaterThan(5)
+    expect(seen.size).toBe(held)
   })
 
   it('keeps the face of the rail round, with its menu open too', async () => {
@@ -136,7 +136,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     const page = await openEditor()
     expect(await shapes(page, '[data-share]')).toEqual(['28/6'])
     expect(await page.$eval('[data-share]', (el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
-    expect(await blackButtons(page)).toEqual([])
+    expect(await blackButtons(page)).toEqual(['Ask'])
     await page.click('[data-share]')
     await entered(page, '[data-slot="modal"]')
     await still(page)
@@ -206,7 +206,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         await page.waitForSelector('[role="menu"]')
         return page
       },
-      black: [],
+      black: ['Ask'],
     },
     'the line beside what is picked': {
       async open(viewport) {
@@ -221,7 +221,8 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         }
         return page
       },
-      black: ['Send'],
+      /* a line of its own over the canvas, and its Send */
+      black: ['Send', 'Ask'],
     },
     /* the last one in the editor: the column opens on Agent after it */
     'Agent beside the canvas': {
@@ -232,8 +233,8 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         await page.waitForSelector('[data-ask-field]')
         return page
       },
-      /* it sends the field beside it */
-      black: ['Send'],
+      /* what sends the field beside it does not count */
+      black: ['Send', 'Ask'],
     },
     'Settings on Appearance': {
       async open(viewport) {

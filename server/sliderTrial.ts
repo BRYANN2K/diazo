@@ -11,7 +11,6 @@
 import {
   checkLayout,
   checkViewport,
-  htmlFingerprint,
   issueKey,
   viewportHeightFor,
   type Draft,
@@ -22,13 +21,14 @@ import {
   isTrialOf,
   sliderlessFingerprint,
   speaksOf,
+  triedFingerprint,
   type BreakRule,
   type SliderBreak,
   type SliderLimits,
   type SliderTrial,
 } from '../shared/sliderTrial.ts'
 import { trialMeasureExpr, trialSetupExpr, type TrialSnapshot } from '../shared/sliderTrialCollect.ts'
-import { readSliders, stepsToEnd, type NumberSlider } from '../shared/sliders.ts'
+import { differByQuestionsAlone, readSliders, stepsToEnd, type NumberSlider } from '../shared/sliders.ts'
 import type { Actor, Frame } from '../shared/types.ts'
 import * as actions from './actions.ts'
 import { htmlLoaded } from './frameHtml.ts'
@@ -327,7 +327,7 @@ async function runTrial(frame: Frame, isWanted: () => boolean): Promise<SliderTr
     else if (known.limits[variable]) result.limits[variable] = known.limits[variable]
   }
   return {
-    htmlHash: htmlFingerprint(frame.html),
+    htmlHash: triedFingerprint(frame.html),
     sliderlessHash: sliderlessFingerprint(frame.html),
     width: Math.round(frame.width),
     height: Math.round(frame.height),
@@ -366,7 +366,8 @@ export async function tryAndStore(
   return trial.run
 }
 
-const isSameFrame = (a: TriedFrame, b: TriedFrame) => a.html === b.html && a.width === b.width && a.height === b.height
+const isSameFrame = (a: TriedFrame, b: TriedFrame) =>
+  a.width === b.width && a.height === b.height && (a.html === b.html || differByQuestionsAlone(a.html, b.html))
 
 function startTrial(frame: Frame, actor: Actor): RunningTrial {
   let isStopped = false

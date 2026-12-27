@@ -524,7 +524,7 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     /* a button of the page, with one press */
     await pick('a')
     await ask(page)
-    await page.click('[data-editor-more]')
+    await page.click('[data-column-menu]')
     await page.waitForSelector('[role="menu"]')
     await closed(page)
     await press(page, 'Escape')

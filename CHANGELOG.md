@@ -14,6 +14,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   question, you answer it there. If no slider comes, the row says why. It works for one frame, for several and for the
   whole page.
 - A frame without sliders says so, with one button: "Give me some".
+- A slider that you set stays where you put it, whatever an agent writes in the frame. When the agent has a reason to
+  change it, it asks: its question waits under the row, with the value it would like as a cyan square on the line and
+  on the thing itself. "Move it" gives it that value, "Keep mine" ends the question, and pulling the slider answers too.
+  ⌘Z brings all of it back. A yellow square beside the name of the frame says that a question waits for you. The agent
+  goes on with the rest meanwhile.
+- `diazo push` counts as your own hand: a slider that it changes is set by you.
 - Pull one slider for several frames. Pick a few frames, or none for the whole page, and what they share has one row:
   "Tune", or "Tune the whole app". It says "12 to 20px" when they differ, and all of them follow your hand. Letting go
   is one step of ⌘Z, and each frame gets its own value back. Locked frames are left alone, and the line above the bar
@@ -45,6 +51,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- While somebody pulls a slider, the frame follows on the screen of everybody who has it open, also of people who can
+  only look. In "Tune", the square of that row is pink with their name beside it. Nothing is saved until they let go,
+  and the saved value is back if they leave in the middle.
 - A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
   other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
   made before follows again after its next change for good.
@@ -59,6 +68,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
   line of a tool leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.
+- The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
+  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  if you can only read, Select and Hand.
+- Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
+  yes in the tab Agent, so that one button at a time asks for a click.
+- In a small window the tools scroll sideways, with a tool cut in half at the edge, and Ask stays in view. The tool you
+  use comes into view when it changes.
+- Talk and the "…" of the bar are gone on a computer. Dictation is the microphone in the field of Agent. The rest is in
+  the main menu, in the "…" of the left column, in the menu of the zoom, and at the top right. On a phone nothing changes.
 - A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
   Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
   comment or read, it has the conversation and the two copies, and with a link and no account the two copies.

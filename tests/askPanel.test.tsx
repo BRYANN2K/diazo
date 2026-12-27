@@ -53,6 +53,7 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 
 const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { useAskField } = await import('../src/lib/askField')
+const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -672,6 +673,26 @@ describe('a design plan', () => {
     for (const name of ['Go design', 'Edit', 'Revise', 'Cancel']) expect(button(name)).toBeTruthy()
     /* it is dropped with Cancel, there is no work to stop */
     expect(find('[data-ask-stop]')).toBeNull()
+  })
+
+  it('says that it waits for a yes, to the bar, until it has its answer', async () => {
+    const waits = () => useYeses.getState().shown
+    await open({ ...shown(), canvas: aCanvas('view') })
+    expect(waits()).toBe(0)
+    await open(shown())
+    expect(waits()).toBe(1)
+    /* two plans: until the last one, and Send is not one of them */
+    const second = told('m2', 'And this.', 3, { plan: aPlan() })
+    await open({ chat: [ASK, planned(), second], thread: 'q1' })
+    expect(waits()).toBe(2)
+    await open({ chat: [ASK, planned({ status: 'canceled' }), second], thread: 'q1' })
+    expect(waits()).toBe(1)
+    /* the editor has one black button too, in the place of the other */
+    await press(button('Edit'))
+    expect(button('Go design')).toBeUndefined()
+    expect(waits()).toBe(1)
+    await open({ chat: [ASK, planned({ status: 'canceled' })], thread: 'q1' })
+    expect(waits()).toBe(0)
   })
 
   it('launches on Go design', async () => {

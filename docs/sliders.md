@@ -49,20 +49,80 @@ element then does not take a slider along. One in a comment, a script or a `<tem
 | `data-by`     | The name of that agent                                                                       |
 | `data-set-by` | The account of the person who set the value it has now. Without it, the value is the agent's |
 
-**An agent leaves the three out: Diazo writes them.** When an agent adds a slider or changes its value, `data-left` is
-that value, `data-by` is the name of the agent, 60 characters at most, and `data-set-by` goes. When the value stays the
-same, so do the three, whatever the agent wrote in them. Diazo compares with the last finished drawing, also while a new
-one arrives in pieces. A copy, an older version put back and the HTML that a person saves keep the three as they are.
+**An agent leaves the three out: Diazo writes them.** When an agent adds a slider or changes a value that is an agent's,
+`data-left` is that value, `data-by` is the name of the agent, 60 characters at most, and `data-set-by` goes. When the
+value stays the same, so do the three, whatever the agent wrote in them. Diazo compares with the last finished drawing,
+also while a new one arrives in pieces. A copy, an older version that a person puts back and the HTML that a person saves
+keep the three as they are.
 
 Without `data-left`, the value the agent left is the one that is there, and the first
 change by hand writes it down. If a person has set the value and `data-left` is missing, there is no tick and no way
 back. The name of a person is never written in a frame.
 
+## A value set by a person stays
+
+**No agent changes a value that has `data-set-by`.** Diazo puts it back and lets the rest of the change in, whatever the
+tool, also when the request named the slider. Of what an agent writes about such a slider:
+
+| The agent writes                                     | What the frame gets                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Another value                                        | The value of the person                                                         |
+| Other ends, another step, another unit               | The new ones. A number that is out of its ends keeps its value                  |
+| Another kind, or options that cannot hold the value  | The whole slider as it was                                                      |
+| The same name with another variable                  | The new variable, with the value of the person                                  |
+| Nothing, and the frame still reads the variable      | The slider as it was, after the last `<style>`, so that no `:root` wins over it |
+| Nothing, and nothing in the frame reads the variable | No slider                                                                       |
+
+To take such a slider out for good, the agent writes its value where the frame reads it: `height: 40%` in place of
+`calc(var(--water) * 1%)`. A rule nearer to the thing than `:root`, on `body` for example, or one with `!important`, can
+still hide the value: the frame is saved, and the answer of the tool says so.
+
+These are the hand of a person, and nothing is put back: what one does in the editor, ⌘Z, an older version that a
+person puts back, a run that a person takes back, and the command line. `diazo push` works with the key of a
+person, so a value that changes goes in with this account in `data-set-by`.
+
+## An agent asks
+
+**To ask for another value, the agent writes it with its reason in `data-why`, on the same `<style>`:** one sentence,
+120 characters at most. Without a reason there is no question. The agent does not wait for the answer.
+
+<!-- prettier-ignore -->
+```html
+<style data-doop-slider="Time" data-min="5" data-max="21" data-step="0.25" data-unit="time" data-why="Winter light looks better at 16:00.">:root{--time:16}</style>
+```
+
+Diazo takes `data-why` out, and keeps the question beside the value of the person. An agent leaves these out too:
+
+| Attribute      | What it says                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| `data-ask`     | The value that the agent would like, as the variable would hold it                               |
+| `data-ask-why` | Its reason, on one line. It is text: a link or HTML in it is only words                          |
+| `data-ask-by`  | The name of that agent                                                                           |
+| `data-ask-at`  | When it asked, in milliseconds. It names the question: an answer to an older one changes nothing |
+| `data-refused` | The last value that somebody did not want. It is not asked for again                             |
+
+- **One question at a time for each slider, the newest.** What the agent writes later without a reason leaves it there.
+- A value that the slider cannot hold makes no question, and the answer of the tool says why.
+- **Everybody who can edit may answer**, and the first answer counts. "Move it" writes the value, which is then the
+  agent's: `data-left` is this value, `data-by` the agent that asked, and `data-set-by` goes. "Keep mine" only ends the
+  question and writes `data-refused`. Any other value set by hand ends it too. A pull that ends where it began
+  answers nothing. While somebody else has a hand on the slider, the two buttons are off: the value they let go of
+  is the answer, and would go over any other.
+- `data-refused` goes when somebody changes the slider, and the same value may be asked for again.
+- ⌘Z after an answer gives back the value, `data-set-by`, `data-left`, `data-by` and the question.
+- A question alone is not a change of the frame: it moves no approval, makes no version, sends no webhook and
+  leaves "changed by" as it was. The same goes for "Keep mine".
+- A copy of the frame or of its canvas has no question, and neither has an older version put back. What leaves Diazo has
+  none of these attributes.
+
 ## What an agent reads
 
 - `get_frame` lists the sliders of a frame: the name, the value as one reads it, its two ends or its options, and who
   set it. "Time 18:45, from 5:00 to 21:00, set by Noé". Somebody who is not on the canvas is "somebody". The HTML it
-  gives has no `data-set-by`, which is the ID of an account: Diazo puts it back when the value stays.
+  gives has no `data-set-by`, which is the ID of an account: Diazo puts it back when the value stays. A value set by a
+  person ends with "ask before you move it", then the question that waits, if there is one.
+- The answer of each tool that writes says what was put back, in one line for each slider, and nothing when nothing was:
+  "Time stays at 18:45, set by Noé. Your 16:00 waits for an answer."
 - `get_canvas` says how many each frame has (`sliderCount`).
 - `check_frame` says how far each number may go before something breaks. See
   [How far a number may go](#how-far-a-number-may-go).
@@ -185,6 +245,7 @@ at 375px wide, and at the size of the frame. It counts what breaks there and hol
 - What was broken already at the value the agent left is not counted.
 - It takes five seconds at most. A slider that was not tried to its end has no limit, and nothing is said of it.
 - A new value of a slider keeps the result until the next trial. Any other change of the frame, or a new size, drops it.
+- The question of an agent is no change here: it drops nothing, stops no trial and asks for none.
 - The page has to draw what a value gives at the next picture after `doop:tune`. A script that gets there little by little
   is measured on its way. CSS transitions and animations are taken to their end.
 
@@ -192,8 +253,15 @@ at 375px wide, and at the size of the frame. It counts what breaks there and hol
 
 ## While one pulls, and after
 
-A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and the others do not
-see it. Once it is let go:
+A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and no agent. Everybody
+who has the frame open sees it while the hand moves, also people who can only look:
+
+- a value that the slider does not take is not shown, nor a number past its ends;
+- the frame of somebody who also pulls this slider shows their own hand. For everybody else, the last one to move shows;
+- nothing of it shows in a frame that is locked, or that an agent draws;
+- when the one who pulls leaves, or says nothing for five seconds, the frame shows what is saved.
+
+Once it is let go:
 
 - it is saved in the HTML as the server has it then, and nothing else of the frame changes. If somebody changed the
   frame at that moment, it goes in the newer HTML;
@@ -207,7 +275,7 @@ Each slider has its row in "Tune", at the top of the settings of its frame, and 
 moves too. A value set with the arrows is let go half a second after the last key. A colour, an option and a switch are
 let go as soon as one clicks, and a word with Enter or when one leaves its field.
 
-⌘Z gives back the value from before the pull with who had set it, also when somebody else has moved the slider since.
+⌘Z gives back the value from before the pull with who had set it, and the question that the pull answered, also when somebody else has moved the slider since.
 Two values of one slider kept less than 1.5 seconds apart are one step, and so are several frames moved together.
 
 ## Several frames at once
@@ -222,6 +290,8 @@ Two frames or more share a slider when it has the same variable, the same `data-
 - The name and the place of the row are those of the first frame that has it, from the top left.
 - A locked frame does not count, nor one that an agent draws. A hidden one does.
 - The line of the row has no red: [how far a number may go](#how-far-a-number-may-go) is told for one frame alone.
+- [The question of an agent](#an-agent-asks) is about one frame, so the row shows none, and no cyan square. The yellow
+  square stays beside the name of its frame. Pulling the row answers it, and ⌘Z brings it back in that frame.
 - Each frame is saved by itself, four at a time, those one sees first. One that has the value already is not written, and
   stays approved. **If the tab closes meanwhile**, the browser asks first. The frames that were not saved yet keep the
   value they had.
@@ -230,7 +300,8 @@ Two frames or more share a slider when it has the same variable, the same `data-
 
 "+" beside the title of "Tune" asks Diazo for a slider, in a few words, for the frame, for the frames picked or for the
 page. For several frames the request ends with "the same on each of them": it is over when one variable is in all of
-them. A slider that is skipped is no answer, and the row says so. How the browser knows which slider came:
+them. A slider that is skipped is no answer, and the row says so. Neither is one that a person had set, whatever the agent
+made of it: its [question](#an-agent-asks) stands under its own row, and the request ends with what is new. How the browser knows which slider came:
 [runs.md](runs.md), `sliders`.
 
 ## What leaves Diazo
