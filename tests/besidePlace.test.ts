@@ -5,6 +5,7 @@ import {
   besidePlace,
   besideWidth,
   boxRound,
+  listBesideSide,
   listPlace,
   menuSide,
   type BesideRoom,
@@ -222,5 +223,36 @@ describe('the side of its menu', () => {
       }
       expect(seen.length).toBeLessThanOrEqual(2)
     }
+  })
+})
+
+describe('the side of its list of models', () => {
+  it('is the right, else the left, and goes back with room to spare', () => {
+    expect(listBesideSide({ left: 900, right: 280 }, 280)).toBe('right')
+    expect(listBesideSide({ left: 280, right: 279 }, 280)).toBe('left')
+    expect(listBesideSide({ left: 280, right: 280 + BESIDE_SPARE - 1 }, 280, 'left')).toBe('left')
+    expect(listBesideSide({ left: 900, right: 280 + BESIDE_SPARE }, 280, 'left')).toBe('right')
+    expect(listBesideSide({ left: 279, right: 303 }, 280, 'left')).toBe('right')
+    expect(listBesideSide({ left: 200, right: 100 }, 280, 'right')).toBe('left')
+  })
+})
+
+describe('a side that was chosen', () => {
+  it('is chosen again while nothing moves, whatever the room', () => {
+    const rooms = Array.from({ length: 41 }, (_, at) => at * 15)
+    const unsteady: unknown[] = []
+    for (const a of rooms)
+      for (const b of rooms) {
+        for (const was of ['left', 'right', null] as const) {
+          const chosen = listBesideSide({ left: a, right: b }, 280, was)
+          if (listBesideSide({ left: a, right: b }, 280, chosen) !== chosen) unsteady.push(['list', a, b, was])
+        }
+        for (const away of ['top', 'bottom'] as const)
+          for (const was of ['top', 'bottom', null] as const) {
+            const chosen = menuSide({ top: a, bottom: b }, 300, away, was)
+            if (menuSide({ top: a, bottom: b }, 300, away, chosen) !== chosen) unsteady.push(['menu', a, b, away, was])
+          }
+      }
+    expect(unsteady).toEqual([])
   })
 })
