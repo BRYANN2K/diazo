@@ -1,5 +1,6 @@
 import { COMPONENT_ATTR, INSTANCE_ATTR } from '../../shared/components'
 import { ELEMENT_ID_ATTR, newElementId } from '../../shared/elementId'
+import { withoutSliders } from './styleCarry'
 
 /**
  * The Layers panel's view of a frame: the element tree of its HTML, parsed
@@ -466,6 +467,8 @@ export function duplicateElements(
   if (!els?.length) return null
   const originals = inDocumentOrder(els)
   const copies = originals.map((el) => el.cloneNode(true) as Element)
+  /* a frame has each slider once: a second one would hide the first */
+  for (const copy of copies) withoutSliders(copy)
   const renamed = renameIds(doc, copies)
   if (mark) for (const copy of copies) copy.setAttribute(mark.name, mark.value)
   originals.forEach((el, i) => el.after(copies[i]!))

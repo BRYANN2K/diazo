@@ -1,4 +1,5 @@
 import { COMPONENT_ATTR, CSS_ATTR, INSTANCE_ATTR, type ComponentDef } from '../shared/components.ts'
+import { SLIDER_ATTR } from '../shared/sliders.ts'
 import { resolveToken, TOKEN_BLOCK_ATTR, type DesignToken } from '../shared/designTokens.ts'
 import { FONT_BLOCK_ATTR } from '../shared/fonts.ts'
 import { canvasPages, COMPONENTS_PAGE, framePageId } from '../shared/pages.ts'
@@ -30,9 +31,10 @@ function repeatsIn(canvas: Canvas, frame: Frame) {
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
-/** The blocks Diazo writes into a frame (tokens, fonts, component CSS): not the author's values. */
+/** The blocks Diazo writes into a frame (tokens, fonts, component CSS), and the sliders, whose
+ *  variables have to stay on :root: no value there is one to move into a token. */
 const MANAGED_STYLE = new RegExp(
-  `<style\\b[^>]*\\b(?:${TOKEN_BLOCK_ATTR}|${FONT_BLOCK_ATTR}|${CSS_ATTR})\\b[^>]*>[\\s\\S]*?</style>`,
+  `<style\\b[^>]*\\b(?:${TOKEN_BLOCK_ATTR}|${FONT_BLOCK_ATTR}|${CSS_ATTR}|${SLIDER_ATTR})\\b[^>]*>[\\s\\S]*?</style>`,
   'gi',
 )
 

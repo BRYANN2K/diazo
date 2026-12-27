@@ -421,3 +421,29 @@ describe('streaming', () => {
 beforeEach(() => {
   for (const c of store.allCanvases()) store.canvases.delete(c.id)
 })
+
+describe('a component made in a frame with sliders', () => {
+  const water = '<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1">:root{--water:20}</style>'
+  /* a word may hold what looks like the end of a string, or the start of a comment */
+  const word = String.raw`<style data-doop-slider="Sign" data-kind="word">:root{--sign:"/* a; } b\\"}</style>`
+
+  it('leaves the sliders as they were written, when it is made and when it is refreshed', () => {
+    const canvas = store.createCanvas('sliders')
+    const def = blankComponent({ name: 'Lake', by: 'Tester' })
+    store.saveComponent(canvas.id, def)
+    const main = actions.createFrame(canvas.id, { name: 'Main', html: '' }, actor)!
+    const css = '<style>.lake{height:calc(var(--water) * 1px)} .lake::after{content:var(--sign)}</style>'
+    const body = `<div class="lake" ${COMPONENT_ATTR}="${def.id}"></div><doop-use component="lake"/>`
+    actions.updateFrame(
+      main.id,
+      { html: `<!doctype html><html><head>${water}${word}${css}</head><body>${body}</body></html>` },
+      actor,
+    )
+    expect(framed(main.id)).toContain(`<head>${water}${word}<style>`)
+    expect(current(canvas.id, def.id).css).toContain(String.raw`--sign: "/* a; } b\\"`)
+    expect(current(canvas.id, def.id).css).toContain('height:calc(var(--water) * 1px)')
+
+    actions.updateFrame(main.id, { html: framed(main.id).replace('* 1px', '* 2px') }, actor)
+    expect(framed(main.id)).toContain(`<head>${water}${word}<style>`)
+  })
+})

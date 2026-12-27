@@ -4,6 +4,7 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, errorMessage } from '../lib/api'
 import { beginFrameSave } from '../lib/frameSaves'
 import { copyFramePng, downloadFrameHtml } from '../lib/frameExport'
+import { withoutSliderMarks } from '../../shared/sliders'
 import { useExportSettings } from '../lib/exportSettings'
 import { fitExportScale, formatExportScale } from '../../shared/exportScale'
 import { deleteFrameTracked, recordUpdate, trackSave } from '../lib/history'
@@ -291,7 +292,9 @@ export function Inspector({ frame, inSheet = false }: { frame: Frame; inSheet?: 
                 <span className="flex-1">{t('inspector.editHtml')}</span>
               </DropdownMenuCheckboxItem>
               <DropdownMenuItem
-                onSelect={() => void copyText(draft, t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))}
+                onSelect={() =>
+                  void copyText(withoutSliderMarks(draft), t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))
+                }
               >
                 <CopyIcon />
                 {t('inspector.copyHtml')}
