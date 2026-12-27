@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useStripPadding } from '@/components/ui/app-inset'
-import { menuSide, type MenuSide } from '@/lib/besidePlace'
+import { listBesideSide, menuSide, type ListBesideSide, type MenuSide } from '@/lib/besidePlace'
 
 /** between the line and its menu */
 const GAP = 8
@@ -96,4 +96,57 @@ export function useBesideMenu({
   }, [menu, line, trigger, away, tallest, top, bottom])
 
   return line ? { ref, ...place, avoidCollisions: false } : {}
+}
+
+/**
+ * The side a panel opens on from a row of a menu that may move, held as the menu holds its
+ * own (listBesideSide), or it would jump at the limit. Give it `list`, the panel, once it
+ * is open.
+ *
+ * It reads the row, the window and the width of the panel, and watches what moves the row:
+ * the place of the menu and the window. None of them depends on the side, so it cannot call
+ * itself. `data-side`, where Radix put the panel, does, and is never read.
+ *
+ * As the window changes size, the row is moved in several steps, and a side chosen between
+ * two of them would be wrong. So it is chosen in the next frame; until then Radix has the
+ * panel where it fits.
+ */
+export function useListSide(row: RefObject<HTMLElement | null>, list: HTMLElement | null, gap: number) {
+  const { left, right } = useStripPadding(AIR)
+  const [side, setSide] = useState<ListBesideSide>('right')
+  useLayoutEffect(() => {
+    if (!list) return
+    let was: ListBesideSide | null = null
+    let width = window.innerWidth
+    let frame = 0
+    function choose() {
+      const at = row.current?.getBoundingClientRect()
+      if (!at || window.innerWidth !== width) return
+      const spare = { left: at.left - gap - left, right: window.innerWidth - right - at.right - gap }
+      const next = listBesideSide(spare, list!.offsetWidth, was)
+      if (next === was) return
+      was = next
+      setSide(next)
+    }
+    choose()
+    const moved = new MutationObserver(() => flushSync(choose))
+    const menu = row.current?.closest('[data-radix-popper-content-wrapper]')
+    if (menu) moved.observe(menu, { attributeFilter: ['style'] })
+    const settle = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        width = window.innerWidth
+        choose()
+      })
+    }
+    /* told after the frame callbacks of its own frame, so `settle` is in the next one */
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(settle)
+    resized?.observe(document.documentElement)
+    return () => {
+      moved.disconnect()
+      resized?.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [row, list, gap, left, right])
+  return side
 }
