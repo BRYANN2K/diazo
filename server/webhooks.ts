@@ -409,6 +409,7 @@ export function payloadFor(event: CanvasEvent): Record<string, unknown> {
           pageId: event.review.pageId,
           sentAt: event.review.sentAt ?? null,
           marks: event.marks.length,
+          agent: event.agent,
         },
         marks: event.marks.map(publicComment),
       }

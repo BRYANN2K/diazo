@@ -11,6 +11,7 @@
  * server (brief, images, summaries) share it, and the tests run it as is.
  */
 import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
+import { isAskId } from './asks.ts'
 import type { MovePlace } from './commentFacts.ts'
 import type { StrokeFacts } from './strokeWords.ts'
 import type { ElementComment } from './types.ts'
@@ -143,7 +144,7 @@ export function isReviewStatus(value: unknown): value is ReviewStatus {
   return value === 'draft' || value === 'sent' || value === 'done'
 }
 
-/** A batch of marks one person drew on one page, from before a drawing was a
+/** An ask (shared/asks.ts), or a batch of marks one person drew on one page, from before a drawing was a
  *  comment. A `draft` was never sent: its marks are open comments like any
  *  other. The marks of a `sent` one are with the agents until they are done. */
 export interface Review {
@@ -169,7 +170,7 @@ export function isMark(comment: ElementComment): comment is MarkComment {
 export type ReviewMark = MarkComment & { intent: MarkIntent; reviewId: string }
 
 export function isReviewMark(comment: ElementComment): comment is ReviewMark {
-  return isMark(comment) && comment.reviewId !== undefined && comment.intent !== undefined
+  return isMark(comment) && comment.reviewId !== undefined && !isAskId(comment.reviewId) && comment.intent !== undefined
 }
 
 /** The frame a thread is about: the one it was clicked on, or drawn over. */
@@ -710,9 +711,11 @@ export interface ReviewHead {
   status: ReviewStatus
   author: string
   sentAt?: string
+  /** the agent that was asked, on an ask */
+  agent?: string
 }
 
-export function reviewHead(review: Review): ReviewHead {
+export function reviewHead(review: Review, agent?: string): ReviewHead {
   return {
     id: review.id,
     canvasId: review.canvasId,
@@ -720,6 +723,7 @@ export function reviewHead(review: Review): ReviewHead {
     status: review.status,
     author: review.authorName,
     ...(review.sentAt ? { sentAt: new Date(review.sentAt).toISOString() } : {}),
+    ...(agent ? { agent } : {}),
   }
 }
 

@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The server can ask one agent, Diazo or yours by its name, to do some open comments. That agent alone is told, and nobody
+  else takes them. For Diazo it costs one task, however many comments; for your own agent nothing. The button comes next.
+- Your own agent hears of it in the result of the next tool it calls on the canvas. `diazo wait` wakes for it at once, also
+  in a version you have already, and `diazo wait --agent "Claude Code"` wakes for that agent alone.
+- The `review.sent` webhook leaves again, once for each of these asks, with the name of the agent in `review.agent`.
+- Retry on a comment that your own agent could not finish asks that agent again, and costs nothing. Before, it went to Diazo.
 - What you draw or click says what it shows, in a few words: "Small line, goes away", "Card, moves to the top", "Start
   free, opens Pricing". The window for two words says it over the field. The list, the thread and the pin say it when
   nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
@@ -17,7 +23,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
   words, in pictures and with the code each one touches, and takes only those you named: yours, those of
   somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.
-  A comment that an agent took has its ring, goes to Memory once solved, and Retry gives it to Diazo.
+  A comment that an agent took has its ring, and goes to Memory once solved.
 - For who wrote prompts or scripts around `get_review`: without a `review_id` it reads the open comments now, `review` is
   null, and `claim` without anything that says which comments takes nothing. A review sent before is read by its id.
 - Every comment is one round pin with the letter of its author, whether it was drawn or left by a click: yellow for
@@ -68,8 +74,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The marks of a review nobody sent are now open comments of who drew them, for everybody to read. A review
   already sent stays as it is, and the agent that has it can finish.
 - If a tab was open before this change, reload it: what you draw there is saved but does not show, and its Send
-  asks nobody. The `review.sent` webhook does not leave for now, and `diazo wait` wakes only for a comment that
-  names a role.
+  asks nobody. `diazo wait` does not wake for a comment that names no role.
 - An open comment stays until somebody solves it, with all its answers, however many came after it. Before, a canvas
   showed its newest hundred comments, and an older one went even when it was open. An old one that is still open
   comes back when the server starts. If it had asked an agent and none took it, it reads as stopped, with Retry:

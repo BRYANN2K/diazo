@@ -8,7 +8,7 @@ import { commentPlace, inkBox } from '../shared/commentPlace.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* Ink end to end below the browser: a drawing goes through the action layer
-   (persistence stubbed) and is a comment; a review from before is still sent,
+   (persistence stubbed) and is a comment; a review sent before that is still
    read and worked over MCP.
    Rendering is stubbed with a plain white PNG of the frame's size, so the
    pictures get_review returns are the overlay itself. */
@@ -24,6 +24,8 @@ vi.mock('../server/db/persist.ts', () => ({
   saveCommentNow: async () => {},
   isDeletedComment: () => false,
   saveReview: () => {},
+  saveAsk: async () => [],
+  commentStored: async () => {},
   deleteReview: () => {},
   saveActivity: () => {},
   saveDecision: () => {},
@@ -53,6 +55,7 @@ vi.mock('../server/screenshot.ts', async (importOriginal) => ({
 }))
 
 const actions = await import('../server/actions.ts')
+const { retryAsk } = await import('../server/commentAsks.ts')
 const { store } = await import('../server/store.ts')
 const { describeCommentAnchor } = await import('../server/resident.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
@@ -240,6 +243,12 @@ function oldReview() {
   }
   hydrate([arrow, strike, circle], [review])
   return { circle, strike, arrow, review }
+}
+
+/** It was sent before drawings became comments: its marks are with the agents. */
+function wasSent(review: Review) {
+  Object.assign(review, { status: 'sent', sentAt: LONG_AGO })
+  for (const mark of actions.reviewMarks(review)) mark.forAgent = true
 }
 
 const LOOP = {
@@ -600,30 +609,29 @@ describe('changing one’s mind', () => {
 })
 
 describe('@mentions in mark notes', () => {
-  it("tells the people a sent mark mentions, and reads a name like an agent's as the person's", async () => {
+  it('an ask is for the agent that was asked, whatever role the words name, and tells nobody twice', async () => {
     const { onCanvasEvent } = await import('../server/events.ts')
-    const { resolvePersonMentions } = await import('../shared/personMentions.ts')
-    const { circle, strike, review } = oldReview()
-    const people = [{ id: 'u-fan', name: 'Doop Fan' }]
-    circle.text = '@Doop Fan can you check this'
-    strike.text = '@ux tighten the spacing'
-    const mentions = new Map(
-      actions.reviewMarks(review).map((mark) => [mark.id, resolvePersonMentions(mark.text, people)] as const),
-    )
-    const created: { id: string; mentions?: string[] }[] = []
-    const stop = onCanvasEvent((_canvasId, event) => {
-      if (event.type === 'comment.created') created.push({ id: event.comment.id, mentions: event.mentions })
-    })
+    const drawn = await draw({ ...LOOP, note: '@ux tighten the spacing' })
+    const heard: string[] = []
+    const stop = onCanvasEvent((_canvasId, event) => heard.push(event.type))
+    const at = Date.now()
     try {
-      actions.sendReview(review.id, 'Bryan', { wakeResident: false, mentions })
+      const review = { id: 'ask_1', canvasId: CANVAS.id, pageId: PAGE, status: 'sent' as const, sentAt: at }
+      actions.placeAsk({ ...review, authorName: 'Ann', createdAt: at }, 'Claude Code', [drawn.id])
     } finally {
       stop()
     }
-    expect(created.find((c) => c.id === circle.id)?.mentions).toEqual(['u-fan'])
-    expect(created.find((c) => c.id === strike.id)?.mentions).toBeUndefined()
-    /* `@Doop Fan` is the person, so the mark keeps the default agent */
-    expect(actions.findComment(circle.id)?.targetAgent).toBeUndefined()
-    expect(actions.findComment(strike.id)?.targetAgent).toBe('UX Lead')
+    expect(actions.findComment(drawn.id)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
+    expect(heard).not.toContain('comment.created')
+    /* the words change after it: the agent that was asked stays */
+    actions.writeWords(drawn, '@diazo tighten the spacing')
+    expect(
+      actions.tellWords(drawn.id, {
+        change: actions.lifeOf(drawn).change,
+        mentions: { ids: [], roleText: '@diazo tighten the spacing' },
+      }),
+    ).toMatchObject({ asked: false })
+    expect(actions.findComment(drawn.id)?.targetAgent).toBe('Claude Code')
   })
 })
 
@@ -657,8 +665,7 @@ describe('get_review and get_comments', () => {
 
   it('serves the sent review: a numbered brief, a picture per frame and a close-up per mark', async () => {
     const { circle, strike, arrow, review } = oldReview()
-    expect(actions.sendReview(review.id, 'Bryan')?.status).toBe('sent')
-    expect(actions.findComment(circle.id)?.forAgent).toBe(true)
+    wasSent(review)
     const { call, close } = await connect()
     try {
       const result = await call('get_review', { canvas_id: CANVAS.id, review_id: review.id })
@@ -704,25 +711,9 @@ describe('get_review and get_comments', () => {
     }
   })
 
-  it('announces a sent review on the canvas event bus, for webhooks', async () => {
-    const { onCanvasEvent } = await import('../server/events.ts')
-    const heard: { canvasId: string; type: string; marks?: number; by?: string }[] = []
-    const off = onCanvasEvent((canvasId, event) => {
-      if (event.type === 'review.sent')
-        heard.push({ canvasId, type: event.type, marks: event.marks.length, by: event.by })
-    })
-    try {
-      const { review } = oldReview()
-      actions.sendReview(review.id, 'Bryan')
-      expect(heard).toEqual([{ canvasId: CANVAS.id, type: 'review.sent', marks: 3, by: 'Bryan' }])
-    } finally {
-      off()
-    }
-  })
-
   it('works a mark with reply_to_comment and resolve_comment, and finishes the review', async () => {
     const { circle, strike, arrow, review } = oldReview()
-    actions.sendReview(review.id, 'Bryan')
+    wasSent(review)
     const { call, close } = await connect()
     try {
       const reply = json(
@@ -759,7 +750,7 @@ describe('get_review and get_comments', () => {
 
   it('claims the open marks only when asked, for the named agent', async () => {
     const { circle, strike, review } = oldReview()
-    actions.sendReview(review.id, 'Bryan', { wakeResident: false })
+    wasSent(review)
     actions.resolveComment(strike.id, 'Bryan')
     const { call, close } = await connect()
     try {
@@ -998,7 +989,7 @@ describe('the open comments, for an agent', () => {
       const { ids, data, words } = await read({ claim_all: true, ...AGENT })
       expect(ids).toEqual(['a', 'c'])
       expect(data.withAnotherAgent).toEqual([{ commentId: 'b', frame: 'f1', claimedBy: 'Cursor' }])
-      expect(words).toContain('Another agent has these. Leave them:\n- b, on “Quests” (frame f1): “Cursor”')
+      expect(words).toContain('These are with another agent. Leave them:\n- b, on “Quests” (frame f1): “Cursor” has it')
       expect(holders('a', 'b', 'c')).toEqual(['Claude Code', 'Cursor', 'Claude Code'])
       expect(actions.findComment('c')).not.toHaveProperty('failedAt')
       /* the second of two agents that ask at once is told what it did not get */
@@ -1311,13 +1302,14 @@ describe('the open comments, for an agent', () => {
     }
   })
 
-  it('gives a comment it could not finish to Diazo on Retry', async () => {
+  it('asks the same agent again on Retry of a comment it could not finish', async () => {
     await withComments([click('a')], async (read) => {
       await read({ claim_all: true, ...AGENT })
       Object.assign(actions.findComment('a')!, { failedAt: 5, failureReason: 'It stopped' })
-      actions.retryComment('a', 'Ann')
-      expect(actions.findComment('a')).toMatchObject({ forAgent: true })
-      expect(actions.findComment('a')?.claimedBy).toBeUndefined()
+      await retryAsk(store.getCanvas(BOARD.id)!, actions.findComment('a')!, { id: 'ann', name: 'Ann' })
+      expect(actions.findComment('a')).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
+      expect(actions.findComment('a')).not.toHaveProperty('claimedBy')
+      expect(actions.hasQueuedWork(BOARD.id)).toBe(false)
     })
   })
 })

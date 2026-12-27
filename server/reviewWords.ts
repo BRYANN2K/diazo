@@ -3,6 +3,7 @@ import type { FoundThing } from './frameCode.ts'
 import type { Choice } from './commentChoice.ts'
 import { MAX_CODE } from './frameCode.ts'
 import { factsIn, isWholeFrame } from '../shared/commentFacts.ts'
+import { keptFor } from '../shared/asks.ts'
 import { agentOn, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
 import { commentFrameId, isMark, type BriefEntry } from '../shared/reviewInk.ts'
@@ -97,12 +98,20 @@ function aloneOn({ comment, entry }: ReadComment): string[] {
   return names.length ? [`  On ${names.join(', ')}.`] : []
 }
 
+/** Who has a comment that is not for the agent that reads, and how. */
+const withWhom = (comment: ElementComment): string =>
+  isTaken(comment)
+    ? `${quoted(comment.claimedBy ?? '')} has it`
+    : `${quoted(keptFor(comment) ?? 'An agent')} was asked for it`
+
 function statusOf({ comment, isUnfinished }: ReadComment, hasAnother: boolean): string[] {
   const agent = quoted(agentOn(comment) ?? 'An agent')
   return [
     ...(comment.resolvedAt ? ['  Solved already.'] : []),
-    ...(hasAnother ? [`  ${agent} has it. Leave it.`] : []),
-    ...(comment.failedAt && !comment.resolvedAt ? [`  ${agent} stopped before the end. It can be taken again.`] : []),
+    ...(hasAnother ? [`  ${withWhom(comment)}. Leave it.`] : []),
+    ...(comment.failedAt && !comment.resolvedAt
+      ? [`  ${agent} stopped before the end.${hasAnother ? '' : ' It can be taken again.'}`]
+      : []),
     ...(isUnfinished ? ['  Its author is still writing: the words may change.'] : []),
   ]
 }
@@ -176,7 +185,7 @@ function firstLines(reads: readonly ReadComment[], taking: Taking): string[] {
 }
 
 export function answerWords(reads: readonly ReadComment[], choice: Choice, taking: Taking): string {
-  const apart = choice.withAnother.filter((c) => isTaken(c))
+  const apart = choice.withAnother.filter((c) => !c.resolvedAt)
   const inAnswer = new Set(reads.map((r) => r.comment.id))
   const parts = [
     firstLines(reads, taking).join('\n'),
@@ -190,10 +199,7 @@ export function answerWords(reads: readonly ReadComment[], choice: Choice, takin
   const elsewhere = apart.filter((c) => !inAnswer.has(c.id))
   if (elsewhere.length)
     parts.push(
-      [
-        'Another agent has these. Leave them:',
-        ...elsewhere.map((c) => `${listed(c)}: ${quoted(c.claimedBy ?? '')}`),
-      ].join('\n'),
+      ['These are with another agent. Leave them:', ...elsewhere.map((c) => `${listed(c)}: ${withWhom(c)}`)].join('\n'),
     )
   if (choice.others.length)
     parts.push(

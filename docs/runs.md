@@ -473,6 +473,26 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   Diazo gives its task back. A comment has no run of its own. `wasAsked` (`shared/comments.ts`) is what the pin, Memory and
   the thread ask. An agent of the same name for another account is another agent, which the server knows until it restarts;
   a restart stops every comment an agent had, and it can be taken again. A resident role's name cannot take one.
+- **Comments a person asks it for.** `POST /api/canvases/:id/asks` with `{ agent, commentIds }` (edit access) asks one
+  agent, by name, to do open comments. `askAgent` (`server/commentAsks.ts`) is the one way in, and `whoHas`
+  (`shared/asks.ts`) says who has a comment.
+  - An ask is a row of `reviews` whose id starts with `ask_`, and its comments carry that id and the name
+    (`target_agent`). Both are written in one transaction before the answer, which says what was asked and why the rest was
+    not free: solved, gone, with an agent, waiting for one, or still being written. Asks of one canvas are served one after
+    the other, so a comment goes to one agent.
+  - The frames of its comments go to Changes requested, and `review.sent` leaves. Retry asks the same agent again,
+    moves nothing and sends nothing.
+  - Asked of Diazo, it is one task of the person who asks, whoever wrote the comments, and a run of its own on those
+    comments alone. It waits through a restart (`hasQueuedWork`). The task goes back when the last of its comments is solved
+    or deleted, or loses its frame, before Diazo began; while one still waits it stays spent. A task held this way is in
+    memory: after a restart it does not go back.
+  - Asked of an outside agent, it costs nothing. The agent reads "ASKED OF YOU" in the result of the next tool it calls on
+    the canvas with its `agent_name`, whatever the tool (`server/askNotes.ts`), once, and once more after a restart while
+    nobody has begun. `diazo wait` wakes too ([cli.md](cli.md)).
+  - Nobody else takes it. `get_review` lists it apart, and `resolve_comment` and `reply_to_comment` refuse, with the name of
+    the one that was asked. Capitals in a name do not count. A person can still answer, solve or delete it. An answer
+    that names a role of Diazo gives it to Diazo while the outside agent has not begun.
+  - An agent that never comes keeps it. Solve it, or answer "@Diazo".
 - **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
   frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
   it" in its next tool result (the same channel as human feedback, `withFeedback` in

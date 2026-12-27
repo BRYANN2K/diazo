@@ -1536,8 +1536,10 @@ function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
   }
 }
 
-async function writeComment(row: CommentRow): Promise<void> {
-  const written = await db
+type Writer = Pick<typeof db, 'insert' | 'update' | 'delete'>
+
+async function writeComment(row: CommentRow, to: Writer = db): Promise<void> {
+  const written = await to
     .insert(t.comments)
     .values(row)
     .onConflictDoUpdate({
@@ -1643,18 +1645,20 @@ export function moveDrawnVersion(ids: readonly string[], version: number) {
   swallow(move(), move)
 }
 
+const reviewRow = (r: Review): typeof t.reviews.$inferInsert => ({
+  id: r.id,
+  canvasId: r.canvasId,
+  pageId: r.pageId,
+  status: r.status,
+  authorName: r.authorName,
+  authorUserId: r.authorUserId ?? null,
+  createdAt: r.createdAt,
+  sentAt: r.sentAt ?? null,
+  doneAt: r.doneAt ?? null,
+})
+
 export function saveReview(r: Review) {
-  const row = {
-    id: r.id,
-    canvasId: r.canvasId,
-    pageId: r.pageId,
-    status: r.status,
-    authorName: r.authorName,
-    authorUserId: r.authorUserId ?? null,
-    createdAt: r.createdAt,
-    sentAt: r.sentAt ?? null,
-    doneAt: r.doneAt ?? null,
-  }
+  const row = reviewRow(r)
   swallow(
     db
       .insert(t.reviews)
@@ -1668,6 +1672,76 @@ export function saveReview(r: Review) {
 
 export function deleteReview(id: string) {
   swallow(db.delete(t.reviews).where(eq(t.reviews.id, id)))
+}
+
+/**
+ * Save an ask on these comments: all of it, or nothing. It takes the turn of each comment,
+ * after its writes that are out and before those that come, and changes only what an ask
+ * says, since the words may be changing meanwhile. When the database fails nobody can tell
+ * what it kept, so the ask is taken out again. Answers with the comments that have another
+ * write waiting, asked for before this one: it knows nothing of the ask.
+ */
+export async function saveAsk(ask: Review, agent: string, now: () => readonly ElementComment[]): Promise<string[]> {
+  const comments = now()
+  const ids = comments.map((c) => c.id)
+  const asked = {
+    reviewId: ask.id,
+    forAgent: true,
+    targetAgent: agent,
+    claimedBy: null,
+    claimedAt: null,
+    failedAt: null,
+    failureReason: null,
+  }
+  try {
+    return await inTurnOfAll(ids, () =>
+      db.transaction(async (tx) => {
+        await tx.insert(t.reviews).values(reviewRow(ask))
+        const kept = ids.filter((id) => !refusedComments.has(id))
+        const written = await tx
+          .update(t.comments)
+          .set(asked)
+          .where(and(inArray(t.comments.id, kept), eq(t.comments.canvasId, ask.canvasId)))
+          .returning({ id: t.comments.id })
+        /* the last write of these was refused: their row is not there, or is an old one */
+        const there = new Set(written.map(({ id }) => id))
+        for (const comment of comments)
+          if (!there.has(comment.id)) await writeComment({ ...commentRow(comment), ...asked }, tx)
+      }),
+    )
+  } catch (err) {
+    forgetAsk(ask.id, now)
+    throw err
+  }
+}
+
+/** Take an ask out of the database: what it wrote on its comments goes, and they are again
+ *  what memory says of them. */
+export function forgetAsk(id: string, now: () => readonly ElementComment[]) {
+  const forget = () =>
+    inTurnOfAll(
+      now().map((c) => c.id),
+      () =>
+        db.transaction(async (tx) => {
+          await tx.delete(t.reviews).where(eq(t.reviews.id, id))
+          const rows = await tx.select({ id: t.comments.id }).from(t.comments).where(eq(t.comments.reviewId, id))
+          const left = new Set(rows.map((row) => row.id))
+          for (const comment of now()) if (left.has(comment.id)) await writeComment(commentRow(comment), tx)
+        }),
+    )
+  swallow(forget(), forget)
+}
+
+/** Make one write of several comments, once every write of theirs that is out is over.
+ *  Answers with those that have another one waiting after it. */
+async function inTurnOfAll(ids: readonly string[], write: () => Promise<unknown>): Promise<string[]> {
+  const mine = Promise.allSettled(ids.map((id) => commentWrites.get(id))).then(write)
+  const turns = ids.map((id) => {
+    takeTurn(commentWrites, id, () => mine).catch(() => {})
+    return { id, turn: commentWrites.get(id) }
+  })
+  await mine
+  return turns.flatMap(({ id, turn }) => (commentWrites.has(id) && commentWrites.get(id) !== turn ? [id] : []))
 }
 
 export function saveChatMessage(m: ChatMessage) {

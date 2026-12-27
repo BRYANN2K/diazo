@@ -40,8 +40,8 @@ export type CanvasEvent =
   /** a frame's design, name, size or page changed (moves and restacks are not events);
    *  a stream counts once, when it ends */
   | { type: 'frame.updated'; frame: Frame; actor: Actor }
-  /** a Review Ink review was handed to the agents; `marks` are its open requests */
-  | { type: 'review.sent'; review: Review; marks: ElementComment[]; by: string }
+  /** a person asked an agent for these comments (server/commentAsks.ts) */
+  | { type: 'review.sent'; review: Review; marks: ElementComment[]; by: string; agent: string }
   /** a board card an agent finished — status tasks ending are not events */
   | { type: 'task.completed'; task: AgentTask }
   | { type: 'task.failed'; task: AgentTask; reason: string }

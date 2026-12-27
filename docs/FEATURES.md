@@ -502,7 +502,12 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   `edit_frame_html`), and as pictures. A frame, a page, an
   author ("me") or a list narrows it. Reading takes nothing. `claim` takes the comments of that answer when the
   person named them, `claim_all` every open one. What another agent has is listed apart. A taken comment has its
-  ring on the canvas, goes to Memory once solved, and Retry gives it to Diazo.
+  ring on the canvas, goes to Memory once solved, and Retry asks the same agent again.
+- **Ask one agent for some comments** — a person who can edit asks Diazo, or an outside agent by its name, to do some
+  open comments, and that one alone is told. The server saves the whole ask or none of it, and answers which comments
+  were no longer free. For Diazo it is one task, however many comments; for an outside agent it is free, and the agent
+  reads it in the result of its next tool, or wakes from `diazo wait --agent`. Their frames go to Changes requested. No
+  button makes one yet.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

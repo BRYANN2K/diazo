@@ -15,7 +15,7 @@ export const webhooks: Catalog['webhooks'] = {
   eventCommentResolved: 'Uma conversa de comentários é resolvida',
   eventFrameCreated: 'Um frame é criado',
   eventFrameUpdated: 'O design, o nome ou o tamanho de um frame muda',
-  eventReviewSent: 'Uma revisão Review Ink é enviada aos agentes',
+  eventReviewSent: 'Uma pessoa pede a um agente que resolva comentários abertos',
   eventTaskCompleted: 'Um agente conclui um card do quadro',
   eventTaskFailed: 'Um agente falha em um card do quadro',
 

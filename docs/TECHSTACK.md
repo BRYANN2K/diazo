@@ -1275,7 +1275,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Whether a comment is on the canvas now (`isOnCanvas` in `shared/comments.ts`, `commentsOnCanvas` for a list): one
   about a frame, clicked or drawn (`commentFrameId`), goes with its frame, and an answer goes with its root. Nothing is
   deleted. The server asks it in `actions.getComments` (the first message of a room, `get_comments`), `reviewMarks`
-  (`get_review`), `waitingRequests` (what an agent may begin) and `isCommentShown` (an email when it leaves); what
+  (`get_review`), `residentRequests` (what Diazo may begin) and `isCommentShown` (an email when it leaves); what
   must see every comment reads `allComments`. The browser keeps them all in its store and asks it in `shownComments`
   and `pageThreads`. A new reader of comments goes through one of these.
 - What an agent reads of the comments (`get_review`, `server/mcpReview.ts`): `chooseComments` (`commentChoice.ts`) gives one
@@ -1403,7 +1403,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - The name of a role is only a word when the author cannot edit, by the rights of the moment it leaves. With no
     task left the comment is saved, and the answer is a 403 `resident_limit` with `used`, `limit` and `comment`.
     `get_comments` gives `unfinished: true` while the words wait, and `at` is the moment a role was asked when
-    that came after the comment (in memory, until DIA-168).
+    that came after the comment (in memory; an ask has `sent_at` of its own).
   - The browser may choose the `id` of a comment, 8 to 32 letters, figures, `-` or `_`. `once`
     (`server/commentWrites.ts`) looks for it in memory and in the database. Sent again by the same person on the same
     canvas, the answer is the comment as it stands. Taken by anything else it is a 409, and deleted a 410.
@@ -1477,9 +1477,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
     `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
   - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
-- Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
-  (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
-  not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
+- An ask (`shared/asks.ts`, `server/commentAsks.ts`): a person asks one agent for some open comments. `askAgent` makes one
+  and `whoHas` reads who has a comment (`actions.standingOf` on the server); a new screen or route goes through these
+  two. It is a row of `reviews`, told apart by `isAskId`, with no column of its own. `persist.saveAsk` writes it with its
+  comments in one transaction, in the turn of each comment. The work and its payer are those of `requesterOf`: the person
+  who asked, else the author. What agents are told of it: [runs.md, Outside agents](runs.md#outside-agents). Tests:
+  `commentAsks.test.ts`, `reviewLoop.test.ts`, `externalRunsHttp.test.ts`, `cli/test/wait.test.ts`.
+- Reviews are from before. `reviewMarks`, `claimMarks` and `settleReview` stay
+  (`server/actions.ts`), for the ones already sent; nothing sends one. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
   of a draft are read as open comments, and nothing is written for them when the server starts. Tests:
   `oldReviews.test.ts`.
 - Where a comment is (`commentPlace` in `shared/commentPlace.ts`): its page, its point and its ink now, from the frame
@@ -1991,7 +1996,7 @@ Diazo's own systems. Migration `0085_agent_quality` adds `canvases.thumbnail_fra
   (`canvas_id`, `created_by_agent`), three per canvas, for an account with durable access (not a
   share link); the owner is emailed. Delivery reuses the signing, address screening and retries;
   `frame.updated` is debounced per frame (`FRAME_UPDATE_QUIET_MS`) and re-reads the frame, and
-  `review.sent` carries the review and its marks (nothing sends one today). Tests: `mcpWebhooks.test.ts`,
+  `review.sent` carries an ask, its comments and the name of the agent. Tests: `mcpWebhooks.test.ts`,
   `webhooks.test.ts`, `frameUpdatedEvents.test.ts`, `reviewTools.test.ts`.
 - Canvas thumbnail: `PUT /api/canvases/:id/thumbnail`, the frame menu's "Set as thumbnail" and
   `set_canvas_thumbnail` (MCP and resident) store `thumbnailFrameId`; `store.previewFrameOf` serves

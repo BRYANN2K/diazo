@@ -81,4 +81,25 @@ describe('comments waiting for a worker', { timeout: 30_000 }, () => {
     }, 'the comment to have its run')
     expect(run).toMatchObject({ state: 'queued', owner: { name: 'Ann' } })
   })
+
+  it('an ask has a run of its own, for the person who asked and not for the author', async () => {
+    const eve = await new Client(rig.web).signUp('eve@test.dev', 'Eve')
+    await stub.connect(eve)
+    await ann.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const plain = await board.comment('Round the corners')
+    const named = await board.comment('@diazo shorten the title')
+    const asked = await eve.post(`/api/canvases/${board.canvasId}/asks`, { agent: 'Diazo', commentIds: [plain.id] })
+    expect(asked.status).toBe(200)
+    const owners = async () => (await commentRuns()).map((run) => `${run.owner.name} ${run.state}`).sort()
+    await until(async () => (await commentRuns()).length === 2, 'both to have their run')
+    expect(await owners()).toEqual(['Ann queued', 'Eve queued'])
+    const worker = await rig.startWorker()
+    try {
+      const solver = async (id: string) => (await board.commentNow(id))?.resolvedBy
+      await until(async () => (await solver(plain.id)) && (await solver(named.id)), 'both to be worked')
+      expect(await owners()).toEqual(['Ann done', 'Eve done'])
+    } finally {
+      await worker.kill()
+    }
+  })
 })

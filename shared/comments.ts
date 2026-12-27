@@ -1,3 +1,4 @@
+import { isAskId } from './asks.ts'
 import { commentFrameId, isMark, type MarkTarget, type ReviewStatus } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
@@ -177,6 +178,13 @@ export function agentOn(comment: Pick<ElementComment, 'claimedBy' | 'targetAgent
   return comment.claimedBy ?? comment.targetAgent
 }
 
+/** A request that no agent has begun. */
+export function isWaiting(
+  comment: Pick<ElementComment, 'forAgent' | 'claimedBy' | 'failedAt' | 'resolvedAt'>,
+): boolean {
+  return comment.forAgent === true && !comment.claimedBy && !comment.failedAt && !comment.resolvedAt
+}
+
 /** Whether an agent has it now: it took it, and did not stop. */
 export function isTaken(comment: Pick<ElementComment, 'claimedBy' | 'failedAt' | 'resolvedAt'>): boolean {
   return comment.claimedBy !== undefined && !comment.failedAt && !comment.resolvedAt
@@ -188,7 +196,8 @@ export type DrawingLock = 'author' | 'click' | 'solved' | 'answered' | 'agent'
 /**
  * Who may change the words of a drawing, or delete it: its author, while nobody
  * has answered or solved it and no agent has it. An agent's answer is an answer, and so is
- * the author's own. The marks of a review that was sent are with the agents.
+ * the author's own. The marks of a review that was sent are with the agents. A comment
+ * somebody asked an agent for is still its author's until that agent takes it (shared/asks.ts).
  * Undefined when nothing stands in the way. The server decides with it; the
  * browser asks it to know what to show. Its words must be of the kind that may
  * change: a drawing's always are, and a click's when its browser told the server
@@ -204,7 +213,8 @@ export function drawingLock(
   if (!userId || comment.fromUserId !== userId) return 'author'
   if (!changes) return 'click'
   if (comments.some((c) => c.parentId === comment.id)) return 'answered'
-  if (review === 'sent' || review === 'done' || (comment.claimedBy && !comment.failedAt)) return 'agent'
+  const isSent = !isAskId(comment.reviewId) && (review === 'sent' || review === 'done')
+  if (isSent || (comment.claimedBy && !comment.failedAt)) return 'agent'
   if (comment.resolvedAt) return 'solved'
   return undefined
 }

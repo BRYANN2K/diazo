@@ -61,6 +61,9 @@ Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get
 **Taken.** A comment that an agent has, because a person asked it to work on it. Its pin says so, its author can no longer change its words, and no other agent gets it.
 Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTaken`. Avoid: claimed, assigned (in the interface).
 
+**Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them.
+Code: a row of `reviews` whose id starts with `ask_`, `askAgent`, `whoHas`, `keptFor`. Avoid: assigned, sent, review (in the interface).
+
 **Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
 Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.
 
@@ -70,7 +73,7 @@ Code: `ThreadWindow.tsx`, `parent_id` on `comments`. Avoid: conversation, note.
 **Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
 Code: `intent`, `review_id` on `comments`, `isReviewMark`.
 
-**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one today, and the marks of one never sent are ordinary comments.
+**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one, and the marks of one never sent are ordinary comments.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
 **Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Solving the last open comment of a frame in Changes requested moves it to Ready for review.

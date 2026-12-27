@@ -37,6 +37,7 @@ import { normalizePageBackground } from '../shared/pageBackground.ts'
 import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
+import { askedName, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
 import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
@@ -123,6 +124,7 @@ import { onCanvasEvent } from './events.ts'
 import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
 import { answered, answerInTime } from './commentAnswers.ts'
+import { askAgent, retryAsk } from './commentAsks.ts'
 import * as commentWords from './commentWords.ts'
 import * as commentWrites from './commentWrites.ts'
 import { mentionablePeople, threadAuthorIds } from './canvasPeople.ts'
@@ -4814,22 +4816,55 @@ app.post('/api/canvases/:id/reviews/:reviewId/send', (req, res) => {
   res.status(409).json({ error: RELOAD })
 })
 
-app.post('/api/comments/:id/retry', async (req, res) => {
-  const found = actions.findComment(req.params.id)
-  if (!found) return res.status(404).json({ error: 'comment not found' })
-  if (!requireCanvas(req, res, found.canvasId, 'edit')) return
-  const gate = await allowance.consumeResidentTask(req.user!.id)
-  if (!gate.ok) {
-    return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
-  }
-  const held = allowance.heldTask(gate, req.user!.id)
-  /* pressed twice, or solved meanwhile: it asks nobody anew, and costs nothing */
-  const isStopped = !!actions.findComment(found.id)?.failedAt
-  const asked = actions.retryComment(found.id, req.user!.name)
-  if (isStopped && asked) actions.holdTask(asked, held)
-  else await commentWords.giveTaskBack(held)
-  res.json(asked)
-})
+/* A person asks one agent to do open comments (server/commentAsks.ts). It is saved whole
+   before the answer, which says which comments that agent has now and why it does not have
+   the others. For Diazo it is one task, and with none left nothing is asked. */
+app.post(
+  '/api/canvases/:id/asks',
+  answered<{ id: string }>(async (req, res) => {
+    const canvas = requireCanvas(req, res, req.params.id, 'edit')
+    if (!canvas) return
+    const agent = askedName(req.body?.agent)
+    if (!agent) return res.status(400).json({ error: `agent must be a name of 1 to ${MAX_AGENT_NAME} letters` })
+    const commentIds: unknown = req.body?.commentIds
+    if (!isListOfIds(commentIds))
+      return res.status(400).json({ error: `commentIds must be 1 to ${MAX_ASKED} ids of comments` })
+    const { id, name } = req.user!
+    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name } }))
+  }),
+)
+
+const isListOfIds = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.length <= MAX_ASKED && value.every((id) => typeof id === 'string')
+
+/** With no task left, in the words of every refused request: the page opens its wall on them. */
+function answerAsk(res: express.Response, outcome: Awaited<ReturnType<typeof askAgent>>, answer: unknown = outcome) {
+  if ('limit' in outcome) return res.status(403).json({ error: 'resident_limit', ...outcome.limit })
+  return res.json(answer)
+}
+
+app.post(
+  '/api/comments/:id/retry',
+  answered<{ id: string }>(async (req, res) => {
+    const found = actions.findComment(req.params.id)
+    if (!found) return res.status(404).json({ error: 'comment not found' })
+    const canvas = requireCanvas(req, res, found.canvasId, 'edit')
+    if (!canvas) return
+    const outcome = await retryAsk(canvas, found, { id: req.user!.id, name: req.user!.name })
+    if (outcome) return answerAsk(res, outcome, actions.findComment(found.id) ?? found)
+    const gate = await allowance.consumeResidentTask(req.user!.id)
+    if (!gate.ok) {
+      return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
+    }
+    const held = allowance.heldTask(gate, req.user!.id)
+    /* pressed twice, or solved meanwhile: it asks nobody anew, and costs nothing */
+    const isStopped = !!actions.findComment(found.id)?.failedAt
+    const asked = actions.retryComment(found.id, req.user!.name)
+    if (isStopped && asked) actions.holdTask(asked, held)
+    else await commentWords.giveTaskBack(held)
+    res.json(asked)
+  }),
+)
 
 /* Import one page immediately, or discover + import a user-reviewed set of
    same-site pages. Discovery and capture are separate requests on purpose:
@@ -5392,7 +5427,7 @@ wss.on('connection', (ws, upgradeReq) => {
         tasks: actions.getTasks(msg.canvasId),
         feedback: actions.getFeedback(msg.canvasId),
         comments: actions.getComments(msg.canvasId),
-        reviews: actions.getReviews(msg.canvasId),
+        reviews: actions.reviewsForRoom(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
         runs: role === 'edit' ? roomRuns(msg.canvasId) : roomRuns(msg.canvasId).map(withoutCost),
         pendingFrames: pendingFrames(msg.canvasId),
