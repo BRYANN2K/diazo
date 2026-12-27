@@ -117,6 +117,8 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     const { text, left, setBy } = readSliders(html).sliders.find((slider) => slider.variable === variable)!
     return { text, left, setBy }
   }
+  /** Every save that the page asks for. The server can have one before the browser tells of it here:
+   *  `nextFrames` first, then count. */
   function savesOf(page: Page) {
     const saves: string[] = []
     page.on('request', (request) => {
@@ -285,6 +287,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await page.keyboard.up('ArrowRight')
     await expect.poll(() => sun(page), SOON).toBe(180)
     await expect.poll(async () => (await saved()).text, SOON).toBe('18')
+    await nextFrames(page)
     expect(saves).toHaveLength(1)
     /* one that is not kept yet is what ⌘Z takes back */
     await page.keyboard.press('ArrowLeft')
@@ -415,6 +418,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     /* the hand is still down, and pulls nothing any more */
     await page.mouse.move(400, 700, { steps: 4 })
     await page.mouse.up()
+    await nextFrames(page)
     expect([(await saved()).text, saves.length]).toEqual(['12', 1])
 
     await maya.client.patch(`/api/frames/${frame.id}`, { html: lake(9) })
