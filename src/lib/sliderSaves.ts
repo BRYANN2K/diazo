@@ -178,6 +178,13 @@ function withRest(html: string, slider: Slider, write: SliderWrite, rest: Slider
   const { ask = null, refused = null } = isNewer ? slider : rest
   return writeSlider(html, write.variable, text, { setBy, left, by, ask, refused })
 }
+/** Whether the HTML has this value as we write it: 16.0 when the agent had left 16.0, and one keeps 16. */
+function holdsOurs(html: string, write: SliderWrite): boolean {
+  const slider = sliderIn(html, write.variable)
+  if (!slider) return false
+  const { text, setBy } = valueFor(slider, write)
+  return isSameValue(slider, slider.text, text) && slider.setBy === setBy
+}
 const isFault = (written: string): written is SliderFault =>
   written === 'gone' || written === 'refused' || written === 'locked'
 
@@ -517,15 +524,20 @@ async function drawingOver(work: Work) {
   }
 }
 
-/** A refused value leaves the page's copy and the live document, or the next text saved would write it. */
+/** A refused value leaves the page's copy and the live document, or the next text saved would write it.
+ *  Each by itself: while a text is open the document is an older one, and may still have a slider that
+ *  the page's copy has no more. A newer value of the same slider has taken its place in both. */
 function takeBack(work: Work, pending: Pending) {
-  const { frameId, variable, value, prior } = pending
+  const { frameId, variable, prior } = pending
   work.sending = work.sending.filter((one) => one !== pending)
-  const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
-  if (!local || !prior || sliderIn(local.html, variable)?.text !== value.text) return
-  const html = withSlidersOf(local.html, prior, variable)
-  useStore.getState().patchFrameLocal(frameId, { html })
-  void sendFrameSliders(frameId, html)
+  const local = isOpen(work) ? openFrame(frameId) : undefined
+  if (!local || prior === null || work.waiting.has(variable)) return
+  void sendFrameSliders(frameId, prior, [], variable)
+  const isOurs = !isDrawn(work) && holdsOurs(local.html, pending)
+  const html = isOurs ? withSlidersOf(local.html, prior, variable) : local.html
+  if (isOurs) useStore.getState().patchFrameLocal(frameId, { html })
+  /* where the page's copy has the slider, it has the last word */
+  void sendFrameSliders(frameId, html, [], variable)
 }
 
 /** The frame of the server after a value was refused, with every text and style of this page in it:
@@ -544,19 +556,21 @@ async function serverFrame(work: Work, answered?: Frame): Promise<Frame | null> 
 /** Saved or not, the frame ends up showing what is saved. */
 async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<Saved, 'drawn'>) {
   const { frameId, variable } = pending
-  const fault = faults.get(pending)
+  const refusal = faults.get(pending)
   const newer = work.waiting.get(variable)
   if (newer) {
-    if (!fault && frame) newer.prior = frame.html
-    return pending.end(fault && 'replaced')
+    if (!refusal && frame) newer.prior = frame.html
+    return pending.end(refusal && 'replaced')
   }
-  if (fault) takeBack(work, pending)
-  const truth = fault ? await serverFrame(work, frame) : frame!
+  if (refusal) takeBack(work, pending)
+  const truth = refusal ? await serverFrame(work, frame) : frame!
+  /* a text that left before the refusal had the value in it: then it is saved after all */
+  const fault = refusal && truth && holdsOurs(truth.html, pending) ? undefined : refusal
   const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
   /* the room may be ahead of this answer: then the page has the last word already */
   if (local && truth && !local.htmlDeferred && local.updatedAt <= truth.updatedAt) {
     /* the slider may be another one there, or none: the page takes that frame, told by the room or not */
-    const isBehind = fault && local.updatedAt < truth.updatedAt
+    const isBehind = refusal && local.updatedAt < truth.updatedAt
     const html = isBehind ? truth.html : withSlidersOf(local.html, truth.html, variable)
     if (html !== local.html) useStore.getState().patchFrameLocal(frameId, { html })
   }
@@ -572,11 +586,15 @@ async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<S
 export function withKeptSliders(frameId: string, edited: string): string {
   const frame = openFrame(frameId)
   const work = works.get(frameId)
-  let html = frame && !frame.htmlDeferred ? withSlidersOf(edited, frame.html) : edited
+  const before = frame && !frame.htmlDeferred ? withSlidersOf(edited, frame.html) : edited
+  let html = before
   if (!work || isDrawn(work)) return html
   for (const pending of [...work.sending, ...work.waiting.values()]) {
     const written = withValue(html, pending)
-    if (!isFault(written)) html = written
+    if (isFault(written)) continue
+    /* the page and the document have the value from this text on */
+    pending.prior ??= before
+    html = written
   }
   return html
 }
