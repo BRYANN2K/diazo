@@ -70,14 +70,22 @@ export const FRAME_TUNE_RUNTIME = `
     try { return read() } finally { showTunes(values) }
   }
 
-  /* only what differs is touched, so nothing else in the document moves */
+  function isOfKind(el, kind) {
+    for (var attr in kind) if (el.getAttribute(attr) !== kind[attr]) return false
+    return true
+  }
+
+  /* only what differs is touched, so nothing else in the document moves. While a
+     text is edited the document may be older: a slider that has another kind
+     there is another slider, and does not get the value */
   function writeTunes(sliders, heard) {
     var before = tuneTexts()
     var allThere = true
     sliders.forEach(function (slider) {
       var target = null
       eachSlider(function (el, name) {
-        if (!target && name === slider.variable && el.getAttribute('data-doop-slider').trim() === slider.name) target = el
+        if (target || name !== slider.variable || el.getAttribute('data-doop-slider').trim() !== slider.name) return
+        if (isOfKind(el, slider.kind)) target = el
       })
       if (!target) { allThere = false; return }
       if (target.textContent !== slider.css) target.textContent = slider.css
