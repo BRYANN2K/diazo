@@ -139,7 +139,11 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
     (await inside(page)).$eval('.sun', (el) => Number.parseFloat(getComputedStyle(el).width) / 10)
   const heard = async (page: Page) =>
     (await inside(page)).evaluate(() => (window as unknown as { heard: string[] }).heard)
-  const frameNow = async () => (await (await maya.client.get(`/api/frames/${lake.id}`)).json()) as Frame
+  /** The frame as it is saved, without its checks: the page saves them by itself, when it has the time. */
+  const frameNow = async () => {
+    const { checks: _checks, ...frame } = (await (await maya.client.get(`/api/frames/${lake.id}`)).json()) as Frame
+    return frame
+  }
   const saved = async (id = lake.id) => {
     const frame = (await (await maya.client.get(`/api/frames/${id}`)).json()) as Frame
     const { text, setBy } = readSliders(frame.html).sliders[0]!
