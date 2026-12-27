@@ -151,6 +151,8 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
   async function reload(told: { shell?: boolean; borrowed?: boolean }) {
     await page.evaluateOnNewDocument(
       ({ shell, borrowed }, runners) => {
+        /* open, as the first time: a test here folds it, and this browser keeps that */
+        localStorage.removeItem('doop:right-column')
         if (shell) Object.assign(window, { __DOOP_DESKTOP__: '0.2.0', __DOOP_DESKTOP_PLATFORM__: 'macos' })
         const send = window.fetch
         window.fetch = async (input, init) => {
@@ -422,6 +424,73 @@ describe.skipIf(!findBrowserPath())('the app with its strip', { timeout: 60_000 
     }
     expect(new Set(sides)).toEqual(new Set(['left']))
     await whole(MODELS, 900)
+  })
+
+  /** The window at this size. A page that hangs says so in seconds, and is taken down: it
+   *  would hold its processor, and the closing of the page. */
+  async function resize(width: number, height: number) {
+    const session = await page.createCDPSession()
+    let late: NodeJS.Timeout | undefined
+    const answered = page
+      .setViewport({ width, height })
+      .then(() => nextFrames(page))
+      .then(() => true)
+      .catch(() => false)
+    const hung = new Promise<boolean>((done) => (late = setTimeout(done, 5_000, false)))
+    const isAlive = await Promise.race([answered, hung])
+    clearTimeout(late)
+    if (!isAlive) void session.send('Page.crash').catch(() => {})
+    else await session.detach()
+    expect(isAlive, `the page answers at ${width} × ${height}`).toBe(true)
+  }
+  async function openAll(top = 260) {
+    await reload({ shell: true })
+    await page.mouse.move(...FREE)
+    await bring(420, top)
+    await openLine()
+    await openMenu()
+    await openModels()
+    await page.mouse.move(...FREE)
+  }
+
+  /* at once, the menu has to change side and its list is past the edge of the window */
+  it.each([1000, 1100, 1140])('goes in one step from 1440 × 900 to %i × 700 and back', async (width) => {
+    await openAll(300)
+    expect(await page.$eval(MENU, (el) => el.getAttribute('data-side'))).toBe('bottom')
+    await page.$eval(MODELS, (list) => {
+      const flips = { count: 0 }
+      Object.assign(window, { flips })
+      new MutationObserver((all) => (flips.count += all.length)).observe(list, { attributeFilter: ['data-side'] })
+    })
+    for (const [wide, high] of [
+      [width, 700],
+      [1440, 900],
+    ] as const) {
+      await resize(wide, high)
+      await whole(MENU, high)
+      expect(await page.$eval(MENU, (el) => el.getAttribute('data-side'))).toBe(high === 700 ? 'top' : 'bottom')
+      const list = await whole(MODELS, high)
+      expect(list.right).toBeLessThanOrEqual(wide - AIR)
+    }
+    const flips = await page.evaluate(() => (window as unknown as { flips: { count: number } }).flips.count)
+    expect(flips).toBeLessThanOrEqual(2)
+  })
+
+  it('has the list of models whole as the window gets low, and high again', async () => {
+    await openAll()
+    for (const height of [700, 600, 520, 500, 480, 500, 520, 600, 700, 900]) {
+      await resize(1440, height)
+      await whole(MENU, height)
+      await whole(MODELS, height)
+      /* its foot too */
+      const under = await page.$eval(MODELS, (list) => {
+        for (const el of [list, ...list.querySelectorAll('[data-menu-scroll]')]) el.scrollTop = el.scrollHeight
+        const rows = [...list.querySelectorAll('[data-row]')]
+        const foot = [rows.at(-1)!, list.querySelector('p:last-child')!].map((el) => el.getBoundingClientRect().bottom)
+        return Math.max(...foot) - list.getBoundingClientRect().bottom
+      })
+      expect(under, `the foot at ${height}`).toBeLessThanOrEqual(0)
+    }
   })
 
   it('has the menu of a right click whole under the strip, and under the banner', async () => {
