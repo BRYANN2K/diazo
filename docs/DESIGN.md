@@ -263,7 +263,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   view, the cards above the bar tell what it does.
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
-  else, and what is picked stays picked.
+  else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
+  (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
   computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
   It writes after what is there. What one types meanwhile, before the words or after

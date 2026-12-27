@@ -98,6 +98,8 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
   /** Nothing picked, the tab Settings, no list: where each row starts from. */
   async function start(state: Record<string, unknown> = {}) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    /* a flight of the camera, as N starts one, would move the view that is set below */
+    await head.set({ flyTo: null })
     await head.set({
       canvas: await page.evaluate(
         (frames) => ({ ...window.canvasPageHarness.get().canvas!, frames }) as never,
