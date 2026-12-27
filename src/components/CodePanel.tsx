@@ -28,7 +28,7 @@ export function CodePanel({ code }: { code: string }) {
   }
 
   return (
-    <div className="mt-1.5 flex w-[440px] max-w-[80vw] items-center gap-2 rounded-[12px] glass-strong p-1 pl-3 animate-[chip-in_0.18s_ease]">
+    <div className="mt-1.5 flex w-[440px] max-w-[min(80vw,var(--element-bar-room,80vw))] items-center gap-2 rounded-[12px] glass-strong p-1 pl-3 animate-[chip-in_0.18s_ease]">
       <pre
         data-stage-scroll
         className="max-h-[260px] min-w-0 flex-1 overflow-auto whitespace-pre-wrap font-label text-meta text-ink [word-break:break-word]"

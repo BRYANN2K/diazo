@@ -728,7 +728,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   commenter (`CommentLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
   outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
   (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
-  something of the dock. In a window too low for that they stay in the corner. Tests: `noticeLift.test.ts`,
+  something of the dock. In a window too low for that they stay in the corner. The variable stays between two
+  notices, and `--float-glide` is 0ms when the corner itself moved, so that none crosses the timeline. Tests: `noticeLift.test.ts`,
   `noticeLiftBrowser.test.ts`, `barStackBrowser.test.ts`, `toolLineBrowser.test.ts`, `accessNoteBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
   (nullable double, migration `0043_frame_stack`; unset stacks by `createdAt`), and `canvas.frames` is kept in that order, back
@@ -1006,7 +1007,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`derotateDelta`; no guide snapping while turned). `sizable` now admits the element's own turn
   and still refuses a turned, skewed, 3D or nonuniformly scaled ancestor; unsupported transforms
   use the axis-aligned rendered bounds for the selection outline. The element toolbar lifts to 30px above a
-  selection wearing furniture, clear of the top zones. Tests: `elementRotate.test.ts`,
+  selection wearing furniture, clear of the top zones, and `ElementBar.tsx` keeps it between the columns
+  (`elementBarPlace.ts`, with the shell that `CanvasPage` gives to `useOpenShell`). Tests: `elementBarPlace.test.ts`,
+  `smallWindowBrowser.test.ts`, `elementRotate.test.ts`,
   `elementRotateBrowser.test.ts`, the turned cases in `elementResizeBrowser.test.ts`.
 - Rulers and guides (`src/components/Rulers.tsx`, math in `src/lib/rulers.ts`): ⇧R or the zoom menu
   toggles `<canvas>` rulers on the canvas's top and left edges: beside the docked column, or on the
