@@ -36,6 +36,14 @@ async function runsOf(page: Page): Promise<void> {
   await nextFrames(page)
 }
 
+/** The settings at the right: a canvas opens on Agent, the tab before them. */
+export async function openSettings(page: Page): Promise<void> {
+  const tab = `${COLUMN} [role="tab"][id$="-trigger-settings"]`
+  await page.locator(tab).click()
+  await page.waitForSelector(`${tab}[aria-selected="true"]`)
+  await nextFrames(page)
+}
+
 /** Prototype mode, from the bar. */
 export async function switchPrototype(page: Page): Promise<void> {
   await page.locator('[data-prototype-switch]').click()

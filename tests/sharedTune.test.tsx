@@ -111,7 +111,7 @@ beforeEach(() => {
   act(() =>
     root.render(
       <TooltipProvider>
-        <PagePanel onConnect={() => {}} />
+        <PagePanel />
         <Above />
       </TooltipProvider>,
     ),
@@ -127,7 +127,7 @@ describe('a number that several frames share', () => {
 
   it('tells a screen reader the two values, the ends, and who set the one it stands on', async () => {
     await open(corners(12), corners(20, MINE))
-    expect(titles()).toEqual(['Getting started', 'Background', 'Tune the whole app'])
+    expect(titles()).toEqual(['Background', 'Tune the whole app'])
     expect(square().getAttribute('aria-valuetext')).toBe('12 to 20px')
     expect(square().getAttribute('aria-valuenow')).toBe('20')
     expect(square().dataset.tuneSquare).toBe('you')
@@ -282,7 +282,7 @@ describe('which frames are part of it', () => {
 
   it('is no group when they share nothing', async () => {
     await open(corners(12), '<p>Nothing</p>')
-    expect(titles()).toEqual(['Getting started', 'Background'])
+    expect(titles()).toEqual(['Background'])
   })
 })
 
