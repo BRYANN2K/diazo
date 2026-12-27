@@ -4,6 +4,7 @@ import type { CanvasPageInfo } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { openSettings } from './doors'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { RunBoard } from './runRig'
 
@@ -298,6 +299,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
 
     it('puts a name back on Esc, and gives the row the keyboard again', async () => {
       await onPage()
+      await openSettings(page)
       await page.click(`${PAGES} [data-page-id="c:page1"] > button`, { count: 2 })
       await page.waitForSelector('input[aria-label="Page name"]')
       await page.keyboard.type('Else')
