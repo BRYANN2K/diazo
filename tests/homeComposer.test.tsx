@@ -12,6 +12,9 @@ import {
   type GhostState,
 } from '../src/lib/ghostSuggestion'
 import { setPromptBoxHidden } from '../src/lib/homePreferences'
+import { setLocale } from '../src/lib/i18n'
+import { en } from '../src/lib/i18n/en'
+import { ptBR } from '../src/lib/i18n/pt-BR'
 
 vi.mock('../src/components/ModelPicker', () => ({ ModelPicker: () => null }))
 /* the mini jellyfish draws into a canvas happy-dom does not paint */
@@ -73,6 +76,7 @@ describe('the home composer', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    setLocale('en')
     container.remove()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -181,5 +185,46 @@ describe('the home composer', () => {
     await type('A booking flow')
     await key('Enter')
     expect(actions.onPrompt).toHaveBeenCalledWith('A booking flow', expect.any(Number))
+  })
+
+  it.each([
+    [
+      'en',
+      'Add to the brief',
+      ['Import a design', 'Connect your agents', 'Run an automation', 'Explore templates', '3 drafts'],
+    ],
+    [
+      'pt-BR',
+      'Adicionar ao pedido',
+      ['Importar um design', 'Conectar seus agentes', 'Rodar uma automação', 'Explorar modelos', '3 rascunhos'],
+    ],
+  ] as const)('promises under the plus only what is there, in %s', async (locale, plus, lines) => {
+    setLocale(locale)
+    await render()
+    const trigger = container.querySelector(`[aria-label="${plus}"]`)!
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')]
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(lines)
+    await act(async () => rows[0]!.click())
+    expect(actions.onImport).toHaveBeenCalledTimes(1)
+    expect(actions.onIntegrations).not.toHaveBeenCalled()
+  })
+})
+
+describe('the words of the app', () => {
+  /** the key of each message that names an app Diazo cannot import from */
+  function naming(messages: object, path = ''): string[] {
+    return Object.entries(messages).flatMap(([key, value]) => {
+      if (typeof value === 'object') return naming(value, `${path}${key}.`)
+      return /figma|\bcanva\b|photoshop|\bpsd\b/i.test(value) ? [path + key] : []
+    })
+  }
+
+  it('promise no import from Figma, Canva or Photoshop', () => {
+    expect(naming(en)).toEqual([])
+    /* says what an exported SVG does not become in Figma */
+    expect(naming(ptBR)).toEqual(['panels.frameExportSvgHint'])
   })
 })

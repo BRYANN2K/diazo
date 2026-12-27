@@ -91,8 +91,6 @@ export const home = {
   dictate: 'Dictate',
   dictateStop: 'Stop dictation',
   dictateDenied: 'Diazo could not use the microphone ({error}).',
-  connectDesigns: 'Connect your existing designs',
-  connectDesignsHint: 'Figma, GitHub, Canva and Photoshop',
   /* the ghost suggestion typed inside the empty composer; Tab takes it */
   suggest1: 'Pricing page with a yearly toggle',
   suggest2: 'Three-step signup for a mobile app',
