@@ -59,8 +59,7 @@ type UpdateCardViewProps = {
 
 export function UpdateCardView({ version, restarting = false, onRestart, onLater, className }: UpdateCardViewProps) {
   const t = useT()
-  /* the canvas's getting-started card in shape (src/components/Onboarding.tsx):
-     a titled panel with its dismiss in the header */
+  /* a titled panel with its dismiss in the header */
   return (
     <section
       aria-labelledby="update-card-title"

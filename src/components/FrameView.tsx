@@ -5,6 +5,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { usePaper } from '../lib/paper'
@@ -15,6 +16,7 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
 import { api } from '../lib/api'
 import { copyElementLink } from '../lib/elementLink'
@@ -551,7 +553,11 @@ export const FrameView = memo(function FrameView({
       /* the frame stays selected: a drag moves it, a click picks */
     } else if (mode === 'move' && e.shiftKey && !e.altKey) {
       useStore.getState().toggleSelect(frame.id)
-      if (!useStore.getState().selectedIds.includes(frame.id)) return
+      if (!useStore.getState().selectedIds.includes(frame.id)) {
+        /* it may leave one frame picked */
+        window.addEventListener('pointerup', pickedByHand, { once: true })
+        return
+      }
     } else if (!useStore.getState().selectedIds.includes(frame.id)) {
       /* clicking a frame already in a group keeps the group — the drag
          moves all of them */
@@ -562,6 +568,7 @@ export const FrameView = memo(function FrameView({
       useStore.getState().pickElement(null)
       closePopovers() // and its outline, so a stale target never lingers
     }
+    const wasPicked = s.selectedIds.includes(frame.id)
     setDragging(true)
     clearHover()
     const start = { x: e.clientX, y: e.clientY }
@@ -998,6 +1005,7 @@ export const FrameView = memo(function FrameView({
       else if (moved) closePopovers()
       /* a click (no drag) on the frame name opens the details panel */
       if (!moved && panelOnClick) useStore.getState().setInspectorOpen(true)
+      if (mode === 'move' && (!moved || !wasPicked)) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1653,6 +1661,8 @@ export const FrameView = memo(function FrameView({
     hoverSel && hoverSel === shellSel
       ? frame.name
       : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* the line that asks about what is picked is open: it stands where the size does */
+  const asking = useAskBeside((s) => !!s.line)
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
   const waiting = isGithubPlaceholder(frame.html)
@@ -1826,6 +1836,8 @@ export const FrameView = memo(function FrameView({
     if (!probe && !openThread) return
     function onKey(e: KeyboardEvent) {
       if (e.key !== 'Escape' || (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui]'))) return
+      /* the menu of the line that asks about it has taken it */
+      if (e.defaultPrevented && useAskBeside.getState().line) return
       closePopovers()
     }
     window.addEventListener('keydown', onKey)
@@ -2050,7 +2062,9 @@ export const FrameView = memo(function FrameView({
         if (!open) {
           menuRequest.current++
           setMenuProbe(null)
-          return store.closeCtxMenu()
+          store.closeCtxMenu()
+          /* what the menu was opened on, unless the menu took it away */
+          return pickedByHand()
         }
         /* deferPanel: when this right-click is what selects the frame, the
            settings wait until the menu closes — the column must not open
@@ -2122,6 +2136,7 @@ export const FrameView = memo(function FrameView({
             !shapeMoving &&
             !editing &&
             !pathEdit &&
+            !asking &&
             (!wantedSel || shellPicked) &&
             createPortal(
               <SizeTag
@@ -2528,6 +2543,9 @@ export const FrameView = memo(function FrameView({
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
+              /* the line of a request takes the place of the small bar, not of a comment being written */
+              const barShown =
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (!asking || composing)
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
                   {comments.map((c) => {
@@ -2581,7 +2599,7 @@ export const FrameView = memo(function FrameView({
                     )
                   })}
 
-                  {anchor && (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (
+                  {barShown && anchor && (
                     <div
                       className={cn(
                         'pointer-events-auto absolute z-[7] origin-top-left',

@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import type { ModelPreferences } from '../shared/modelPreferences.ts'
 import { entered } from './browser.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { until } from './harness.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -67,7 +67,7 @@ describe.skipIf(!findBrowserPath())('the model menu, in the editor', { timeout: 
   /** The Ask panel of a new canvas, its field ready for the keyboard. */
   async function openAsk(person: EditorPerson, canvasId: string) {
     const page = await person.open(canvasId)
-    await page.keyboard.press('/')
+    await openAgent(page)
     await page.waitForSelector('[data-ask-field] textarea:focus')
     return page
   }
@@ -83,7 +83,8 @@ describe.skipIf(!findBrowserPath())('the model menu, in the editor', { timeout: 
 
     await page.hover('[data-provider] [data-cell="main"]')
     const list = await still(page, LIST)
-    expect(list.left).toBeGreaterThan(menu.right)
+    /* beside it, on the side that has the room: the column is at the edge of the window */
+    expect(list.right).toBeLessThan(menu.left)
     /* typed on a line, it goes to the search */
     await page.keyboard.type('shop-24')
     await page.waitForFunction((at) => document.querySelectorAll(`${at} [data-picked]`).length === 1, {}, LIST)
@@ -107,7 +108,7 @@ describe.skipIf(!findBrowserPath())('the model menu, in the editor', { timeout: 
     const { canvasId } = await RunBoard.open(ann.client, 'Model menu')
     const page = await openAsk(ann, canvasId)
     await page.click(CHIP)
-    await page.click('[data-provider] [data-cell="main"]')
+    await page.locator('[data-provider] [data-cell="main"]').click()
     await still(page, LIST)
     const edges = () =>
       page.$eval(LIST, (panel) => {
