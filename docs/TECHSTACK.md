@@ -1430,7 +1430,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Canvas access: `canvasRole` in `server/access.ts` gives owners, members and workspace members
   edit, and share-link visitors the link's level (`none` / `view` / `comment` / `edit`). REST,
   the WebSocket room and MCP gate reads, comments and writes on it separately; spec in
-  `.workflow/specs/share-link-roles.md`.
+  `.workflow/specs/share-link-roles.md`. `GET /api/canvases/:id/members` gives an `email` only when
+  `hasDurableCanvasAccess` says yes, never to a share link, whatever its level.
 - Design libraries add their own gate beside canvas access, never inside it: `libraryRole` in
   `server/libraries.ts` (manage = `canManageCanvas`, curate = `canEditCanvas`, read =
   `canAccessCanvas`, plus every signed-in account for a `public` library while
