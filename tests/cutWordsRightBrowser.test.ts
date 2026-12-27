@@ -245,6 +245,21 @@ async function openAgentView(visit: Visit, words: Words, view: string, on = word
   return page
 }
 
+/** The list, with a comment on a thing with a long name that is not in its frame any more. */
+async function openGone(visit: Visit, words: Words): Promise<Page> {
+  const board = await RunBoard.open(words.person.client, ASKING)
+  const at = { x: 0, y: 0, width: 600, height: 400 }
+  const html = `<h1 data-doop-id="title1">${FRAME}</h1>`
+  const made = await board.client.post(`/api/canvases/${board.canvasId}/frames`, { ...at, name: FRAME, html })
+  const { id } = (await made.json()) as { id: string }
+  const on = { elementId: 'title1', selector: 'h1', snippet: html, x: 5, y: 5, text: REMARK }
+  await board.client.post(`/api/frames/${id}/comments`, on)
+  await board.client.patch(`/api/frames/${id}`, { html: '<p>Boats</p>' })
+  const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
+  await page.waitForSelector('[data-gone-thing] button')
+  return page
+}
+
 async function openInColumn(page: Page, view: string): Promise<Page> {
   const first = ['memory', 'usage', 'activity']
   if (view === 'runs') await toRuns(page)
@@ -426,6 +441,34 @@ const SCREENS: Record<string, Screen> = {
       const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
       await page.locator('[data-ask-an-agent="2"]').click()
       await page.waitForFunction(() => document.querySelectorAll('[data-ask-agent]').length === 3)
+      return page
+    },
+  },
+  /* the name of the thing gives way, and the sentence after it never */
+  'a comment whose thing left the page': { views: [WIDE, ...NARROW.slice(-1)], open: openGone },
+  'the line that says to point at the thing again': {
+    views: NARROW.slice(-1),
+    async open(visit, words) {
+      const page = await openGone(visit, words)
+      await page.locator('[data-ask-view="comments"] [data-gone-thing] button').click()
+      await page.waitForSelector('[data-tool-line="mark"]')
+      return page
+    },
+  },
+  /* three that an agent with a long name was asked for: it took two of them */
+  'who is on a comment': {
+    views: COLUMN,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      const on = { canvas_id: board.canvasId, agent_name: AGENT }
+      await agentCalls(words.person, 'set_status', { ...on, status: QUESTION })
+      await agentCalls(words.person, 'set_status', { ...on, status: '' })
+      const ids: string[] = []
+      for (let i = 0; i < 3; i++) ids.push((await board.comment(REMARK)).id)
+      await board.client.post(`/api/canvases/${board.canvasId}/asks`, { agent: AGENT, commentIds: ids })
+      await agentCalls(words.person, 'get_review', { ...on, comment_ids: ids.slice(0, 2), claim: true })
+      const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
+      await page.waitForFunction(() => document.querySelectorAll('[data-agent-line]').length === 3)
       return page
     },
   },

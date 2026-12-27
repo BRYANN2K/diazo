@@ -14,6 +14,16 @@ vi.mock('../src/components/TeamAllowance', () => ({
   useAllowance: () => ({ allowance: undefined }),
 }))
 
+/* how often the words of a comment are cut into names */
+const cut = vi.hoisted(() => vi.fn())
+vi.mock('../src/lib/nameTags', async (original) => {
+  const real = await original<typeof import('../src/lib/nameTags')>()
+  return {
+    ...real,
+    taggedPieces: (...args: Parameters<typeof real.taggedPieces>) => (cut(args[0]), real.taggedPieces(...args)),
+  }
+})
+
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
 const { RightListPanel } = await import('../src/components/ask/AskPanel')
 const { useAsking } = await import('../src/lib/askAgent')
@@ -86,6 +96,68 @@ it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order',
   expect(container.querySelector('input')).toBeNull()
 })
 
+describe('"Open again", in the line of a solved comment', () => {
+  const solved: ElementComment = {
+    ...{ id: 'k', canvasId: 'c', frameId: 'f', from: 'Bob', text: 'Too small', at: 1, snippet: '' },
+    ...{ resolvedAt: 5, resolvedBy: 'Ada' },
+  }
+  const show = async (role: 'edit' | 'comment' | 'view') => {
+    const frames = [{ id: 'f', pageId: 'p', name: 'Hero' }]
+    useStore.setState({
+      canvas: { id: 'c', role, pages: [{ id: 'p', name: 'Page' }], frames } as Canvas,
+      activePageId: 'p',
+      comments: [solved, { ...solved, id: 'open', text: 'Too dark', resolvedAt: undefined }],
+      notice: null,
+    })
+    await act(async () => root.render(<Panel />))
+    const tab = [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith('Resolved'))!
+    await act(async () => tab.click())
+    return container.querySelector<HTMLButtonElement>('[data-open-again]')
+  }
+
+  it('is for who can comment, and not for who can only look', async () => {
+    expect((await show('edit'))?.textContent).toBe('Open again')
+    expect((await show('comment'))?.dataset.openAgain).toBe('k')
+    expect(await show('view')).toBeNull()
+    expect(container.textContent).toContain('Too small')
+  })
+
+  it('asks the server, and says why when the comment stays solved', async () => {
+    const { api } = await import('../src/lib/api')
+    const open = vi.spyOn(api, 'openCommentAgain').mockResolvedValue({ ...solved })
+    const button = (await show('comment'))!
+    await act(async () => button.click())
+    expect(open).toHaveBeenCalledExactlyOnceWith('k')
+    expect(useStore.getState().notice).toBeNull()
+    for (const [status, gone, words] of [
+      [409, 'frame', 'Its frame is deleted, so it stays solved.'],
+      [409, 'page', 'Its page is deleted, so it stays solved.'],
+      [404, 'comment', 'This comment is not here any more.'],
+      [403, undefined, 'You cannot open it again: you can only look at this canvas.'],
+      [500, undefined, 'Could not open it again. Try again.'],
+      /* a server from before, which has no such route */
+      [404, undefined, 'Could not open it again. Try again.'],
+    ] as const) {
+      open.mockRejectedValueOnce(new ApiError(status, JSON.stringify({ gone })))
+      await act(async () => button.click())
+      expect(useStore.getState().notice?.text).toBe(words)
+    }
+  })
+
+  it('is off without a network, says so, and asks nothing', async () => {
+    const { api } = await import('../src/lib/api')
+    const { setConnection } = await import('../src/lib/connection')
+    const open = vi.spyOn(api, 'openCommentAgain').mockClear()
+    const button = (await show('edit'))!
+    await act(async () => setConnection({ room: false }))
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('No connection')
+    await act(async () => button.click())
+    expect(open).not.toHaveBeenCalled()
+    await act(async () => setConnection({ room: true }))
+  })
+})
+
 /** Whom the list behind @ offers: ids of people, `agent:` and a name. */
 const namesOffered = () =>
   [...document.querySelectorAll('[data-mention-option]')].map((el) => el.getAttribute('data-mention-option'))
@@ -124,6 +196,40 @@ it('picks a person to @mention from the reply field and highlights mentions', as
   })
   expect(input.value).toBe('thanks @Ada Lovelace ')
   expect(document.querySelector('[data-mention-list]')).toBeNull()
+})
+
+it('cuts the names of two hundred comments once, and not at each letter one types in a field', async () => {
+  const { api } = await import('../src/lib/api')
+  vi.spyOn(api, 'canvasPeople').mockResolvedValue([{ id: 'u1', name: 'Ada Lovelace' }])
+  const many = Array.from({ length: 200 }, (_, i) => ({
+    ...{ id: `n${i}`, canvasId: 'c4', frameId: 'f', from: 'Bob', at: i + 1, snippet: '' },
+    text: `Ping @Ada Lovelace ${i}`,
+  }))
+  useStore.setState({
+    canvas: {
+      id: 'c4',
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
+    } as Canvas,
+    activePageId: 'p',
+    comments: many,
+  })
+  await act(async () => root.render(<Panel />))
+  expect(container.querySelectorAll('[data-mention="others"]')).toHaveLength(200)
+  const input = container.querySelector('input')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  cut.mockClear()
+  for (const value of ['h', 'hi', 'hi @Ada Lovelace'])
+    act(() => {
+      setValue.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  /* its own words alone, and those of the 200 comments never */
+  expect(cut.mock.calls.filter(([text]) => String(text).startsWith('Ping'))).toEqual([])
+  /* the letters are in the layer behind the field, for the eye alone */
+  const layer = container.querySelector('[data-names-behind]')!
+  expect([layer.getAttribute('aria-hidden'), layer.textContent]).toEqual(['true', 'hi @Ada Lovelace'])
+  expect(layer.querySelector('[data-mention]')?.textContent).toBe('@Ada Lovelace')
 })
 
 it('offers a comment-only visitor people, not agents, and closes the list on blur', async () => {
@@ -225,6 +331,81 @@ it('says what the ink shows when nobody wrote a word, and at once in another lan
   expect(container.textContent).toContain('Texto pequeno, para remover')
   await act(async () => setLocale('en'))
   expect(container.textContent).toContain('Small line, goes away')
+})
+
+/* ---- who is on a comment (DIA-145) ---- */
+
+describe('who is on a comment', () => {
+  const CLAUDE = { forAgent: true, targetAgent: 'Claude Code' }
+  const taken = (claimedAt: number) => ({ ...CLAUDE, claimedBy: 'Claude Code', claimedAt })
+  const click = (id: string, over: Partial<ElementComment>): ElementComment => ({
+    ...{ id, canvasId: 'c6', pageId: 'p', x: 1, y: 1, from: 'Bob', text: id, at: 1, snippet: '' },
+    ...over,
+  })
+  const show = (comments: ElementComment[], role: 'edit' | 'comment' = 'edit') => {
+    const canvas = { id: 'c6', role, pages: [{ id: 'p', name: 'Page' }], frames: [] } as unknown as Canvas
+    useStore.setState({ canvas, activePageId: 'p', comments })
+    return act(async () => root.render(<Panel />))
+  }
+  /** Each line: its square, what one reads, and what a reader hears. */
+  const lines = () =>
+    [...container.querySelectorAll<HTMLElement>('[data-agent-line]')].map((el) => {
+      const heard = el.cloneNode(true) as HTMLElement
+      for (const hidden of heard.querySelectorAll('[aria-hidden]')) hidden.remove()
+      const seen = el.cloneNode(true) as HTMLElement
+      for (const hidden of seen.querySelectorAll('.sr-only')) hidden.remove()
+      const square = el.querySelector<HTMLElement>('[data-agent-square]')!
+      const fill = ['bg-white', 'bg-danger', 'bg-life'].filter((name) => square.classList.contains(name))
+      return [fill.join(), seen.textContent, heard.textContent]
+    })
+
+  it('has a white square for one that waits, cyan for the one it is on, white for each one after', async () => {
+    await show([
+      click('free', {}),
+      click('w', CLAUDE),
+      click('a', taken(1)),
+      click('b', taken(2)),
+      click('c', taken(3)),
+    ])
+    expect(lines().sort()).toEqual(
+      [
+        ['bg-life', 'Claude Code is on it', 'Claude Code is on it'],
+        ['bg-white', 'Next', 'Next for Claude Code'],
+        ['bg-white', 'Next', 'Next for Claude Code'],
+        ['bg-white', 'Waiting for Claude Code', 'Waiting for Claude Code'],
+      ].sort(),
+    )
+  })
+
+  it('has a danger square for one that failed, why, and Retry for who can edit', async () => {
+    const { api } = await import('../src/lib/api')
+    const retry = vi.spyOn(api, 'retryComment').mockResolvedValue({} as ElementComment)
+    const failed = click('f', { ...taken(1), failedAt: 5, failureReason: 'It ran out of turns.' })
+    await show([failed])
+    expect(lines()).toEqual([
+      [
+        'bg-danger',
+        'Claude Code did not finishIt ran out of turns.Retry',
+        'Claude Code did not finishIt ran out of turns.Retry',
+      ],
+    ])
+    const button = [...container.querySelectorAll('button')].find((el) => el.textContent === 'Retry')!
+    await act(async () => button.click())
+    expect(retry.mock.calls).toEqual([['f']])
+    await show([failed], 'comment')
+    expect(lines()[0]![1]).toBe('Claude Code did not finishIt ran out of turns.')
+  })
+
+  it('says it in the other language, and nothing once it is solved', async () => {
+    await act(async () => setLocale('pt-BR'))
+    await show([click('a', taken(1)), click('b', taken(2))])
+    expect(lines().map(([, seen]) => seen)).toEqual(
+      expect.arrayContaining(['Claude Code está cuidando disso', 'A seguir']),
+    )
+    await act(async () => setLocale('en'))
+    await show([click('a', { ...taken(1), resolvedAt: 9, resolvedBy: 'Claude Code' })])
+    expect(lines()).toEqual([])
+  })
 })
 
 /* ---- who does the open comments (DIA-74) ---- */
@@ -536,6 +717,8 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
     expect(asked).not.toHaveBeenCalled()
     copied.mockRejectedValue(new Error('refused'))
+    /* a menu that closes gives the keyboard back a moment later: that would close the next one */
+    await expect.poll(() => document.activeElement).toBe(button())
     await open()
     await choose('Copy for another agent')
     expect(told()).toEqual(['Copied. Paste it to your agent.', 'Couldn’t copy it. Please try again.'])
@@ -550,4 +733,147 @@ describe('"Ask an agent", at the head of the list', () => {
       expect([button(), title()], role).toEqual([null, undefined])
     }
   })
+})
+
+/* ---- the thing of a comment that left its page ---- */
+
+const GONE = '[data-gone-thing]'
+const BUTTON = '<button data-doop-id="door01">Start</button>'
+const LONG = 'Start your free trial of every feature today, with no card and no end date at all'
+
+/** One canvas with one comment on a button, and what is in its page now. */
+function comment({
+  html = '<p>Only words</p>',
+  on = {},
+  state = {},
+  role,
+}: {
+  html?: string
+  on?: Partial<ElementComment>
+  state?: object
+  role?: 'comment' | 'view'
+}) {
+  useStore.setState({
+    canvas: {
+      id: 'gone',
+      ...(role ? { role } : {}),
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero', html, x: 0, y: 0, width: 400, height: 300 }],
+    } as Canvas,
+    activePageId: 'p',
+    streams: {},
+    comments: [
+      {
+        id: 'k',
+        canvasId: 'gone',
+        frameId: 'f',
+        elementId: 'door01',
+        from: 'Bob',
+        text: 'Quieter',
+        at: 1,
+        x: 5,
+        y: 5,
+        snippet: BUTTON,
+        ...on,
+      },
+    ],
+    ...state,
+  })
+}
+const setHtml = (html: string, more: object = {}) =>
+  act(() => {
+    const canvas = useStore.getState().canvas!
+    useStore.setState({ canvas: { ...canvas, frames: [{ ...canvas.frames[0]!, html, ...more }] } })
+  })
+const goneLine = () => container.querySelector<HTMLElement>(GONE)
+const target = (over: Partial<MarkTarget>): MarkTarget => ({
+  frameId: 'f',
+  kind: 'element',
+  relation: 'points',
+  bbox: { x: 0, y: 0, width: 10, height: 10 },
+  ...over,
+})
+
+it('says that the thing of a comment left, with its name, and takes it back with the thing', async () => {
+  comment({ html: BUTTON })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>')
+  expect(goneLine()!.textContent).toBe('Start, not here any morePoint at it again')
+  setHtml(BUTTON)
+  expect(goneLine()).toBeNull()
+  /* hidden in Layers is not gone, and a style that hides it neither */
+  setHtml('<button data-doop-id="door01" data-doop-hidden hidden style="display:none">Start</button>')
+  expect(goneLine()).toBeNull()
+})
+
+it('has the name that the facts of the comment kept, as before its thing left', async () => {
+  const facts = { does: 'point', thing: { kind: 'button' } }
+  comment({ on: { targets: [target({ elementId: 'door01', tag: 'button', facts } as never)] } })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()!.textContent).toBe('Button, not here any morePoint at it again')
+})
+
+it('says nothing while the page is written, not loaded, or the comment is with an agent', async () => {
+  comment({})
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).not.toBeNull()
+  act(() => useStore.setState({ streams: { f: { html: '', agent: 'Diazo' } } as never }))
+  expect(goneLine()).toBeNull()
+  act(() => useStore.setState({ streams: {} }))
+  expect(goneLine()).not.toBeNull()
+  setHtml('', { htmlDeferred: true })
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>', { htmlDeferred: undefined })
+  expect(goneLine()).not.toBeNull()
+  const [k] = useStore.getState().comments
+  act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo' }] }))
+  expect(goneLine()).toBeNull()
+  act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo', failedAt: 3 }] }))
+  expect(goneLine()).not.toBeNull()
+})
+
+it('says it of several things when none is left, and never of a whole frame, an image or a sketch', async () => {
+  const two = [target({ elementId: 'door01', tag: 'button' }), target({ elementId: 'title1', tag: 'h1' })]
+  const ink = { color: 'red', strokes: [], frameId: 'f' } as unknown as ElementComment['ink']
+  const drawn = { frameId: undefined, elementId: undefined, ink }
+  comment({ html: '<h1 data-doop-id="title1">Hi</h1>', on: { targets: two } })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>')
+  expect(goneLine()).not.toBeNull()
+  act(() => comment({ on: { ...drawn, targets: two } }))
+  expect(goneLine()).not.toBeNull()
+  for (const on of [
+    { elementId: undefined, snippet: '' },
+    { elementId: undefined, snippet: '', targets: [target({ kind: 'image-region' })] },
+    { ...drawn, snippet: '' },
+    { frameId: undefined, elementId: undefined, snippet: '', pageId: 'p' },
+  ]) {
+    act(() => comment({ on }))
+    expect(goneLine(), JSON.stringify(on)).toBeNull()
+  }
+})
+
+it('lets who can comment point at it again, and who can look read the line alone', async () => {
+  comment({ role: 'comment' })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()!.querySelector('button')!.textContent).toBe('Point at it again')
+  act(() => comment({ role: 'view' }))
+  expect(goneLine()!.textContent).toBe('Start, not here any more')
+  expect(goneLine()!.querySelector('button')).toBeNull()
+})
+
+it('says it in Portuguese, whole, whatever the name', async () => {
+  comment({ on: { snippet: `<h1>${LONG}</h1>` } })
+  act(() => setLocale('pt-BR'))
+  try {
+    await act(async () => root.render(<Panel />))
+    const [name, said] = goneLine()!.querySelector('span')!.children
+    expect(name!.textContent!.length).toBeGreaterThan(20)
+    expect(said!.textContent).toBe(', não está mais aqui')
+    expect(goneLine()!.querySelector('button')!.textContent).toBe('Apontar de novo')
+  } finally {
+    act(() => setLocale('en'))
+  }
 })

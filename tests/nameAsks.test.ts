@@ -113,6 +113,15 @@ const waitsFor = (agent: string) =>
 const takesIt = (agent: string, comment: ElementComment, account?: string) =>
   actions.takeComments([comment], { name: agent, account })
 const threads = () => ({ repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() })
+/** A run of Diazo to its end: it answers and closes what it still has. At once, with nothing awaited. */
+function ends(taken: ElementComment[], said = 'Bigger now.') {
+  const run = threads()
+  for (const c of taken.filter(actions.stillHas)) {
+    replyInThread(canvas.id, c.id, said, diazo, run)
+    actions.resolveComment(c.id, DIAZO)
+  }
+  settleComments(canvas.id, taken, diazo, { ok: true, summary: said }, run)
+}
 const texts = (c: ElementComment) => actions.commentThread(actions.findComment(c.id)!).map((one) => one.text)
 
 /** Something happens while the database writes the next ask: before it has the rows, or once it
@@ -212,7 +221,7 @@ describe('a name in an answer', () => {
     expect(meter.spent).toEqual(['ben'])
     expect(actions.requesterOf(root)).toMatchObject({ userId: 'ben' })
     expect(actions.takeAgentCommentsFor(canvas.id, DIAZO, 'ben', '', root.reviewId)).toMatchObject([{ id: root.id }])
-    settleComments(canvas.id, [{ ...root }], diazo, { ok: true, summary: 'Bigger now.' }, threads())
+    ends([{ ...root }])
     expect(root.resolvedBy).toBe(DIAZO)
     expect(actions.findComment(said!.id)!.resolvedAt).toBeDefined()
     expect(texts(root)).toEqual(['Too small', '@Diazo please', 'Bigger now.'])
@@ -266,8 +275,6 @@ describe('a comment that goes from one agent to another', () => {
     expect(taken).toHaveLength(1)
     return { root, taken }
   }
-  const ends = (taken: ElementComment[]) =>
-    settleComments(canvas.id, taken, diazo, { ok: true, summary: 'Bigger now.' }, threads())
 
   it('is told to the outside agent that had it, once, and not to one that had not begun', async () => {
     const root = await say('@Claude Code bigger')
@@ -400,7 +407,7 @@ describe('after a restart', () => {
     expect(actions.findComment(ids[1]!)).not.toHaveProperty('forAgent')
     const taken = actions.takeAgentCommentsFor(canvas.id, DIAZO, 'ann', '')
     expect(taken.map((c) => c.id)).toEqual([ids[0]])
-    settleComments(canvas.id, taken, diazo, { ok: true, summary: 'Done.' }, threads())
+    ends(taken, 'Done.')
     expect(actions.findComment(ids[0]!)?.resolvedAt).toBeDefined()
     expect(actions.hasQueuedWork(canvas.id)).toBe(false)
   })

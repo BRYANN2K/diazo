@@ -3,7 +3,9 @@ import * as actions from '../actions.ts'
 import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
 import { answer, finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
-import { isAskedOfAnother, isResident, keptFor } from '../../shared/asks.ts'
+import { beforesKept } from '../runFrames.ts'
+import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
+import { isTaken, wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
 import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
 import {
@@ -73,14 +75,32 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
 }
 
 /** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts), or that a
- *  person asked for once more since this run took it. */
+ *  person asked for once more, or opened again, since this run took it. */
 function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
-  return ctx.run?.hasLost(root.id)
-    ? failure('A person asked for this comment again. Leave it to the next run.')
-    : undefined
+  if (!ctx.run?.hasLost(root.id)) return undefined
+  if (ctx.run.threads.awaitingThreads.has(root.id))
+    return failure('You asked a question in this thread. Leave it to the person, and go on with the next comment.')
+  return failure(
+    wasAsked(root)
+      ? 'A person asked for this comment again. Leave it to the next run.'
+      : 'This comment was solved, and a person opened it again. Nobody is asked to do it. Leave it.',
+  )
+}
+
+/** Whether a run of Diazo took this thread and has it now. */
+function hasTaken(ctx: ToolContext, found: ElementComment): boolean {
+  const { name } = ctx.actor()
+  return actions.commentThread(found).some((c) => isTaken(c) && isSameAgent(c.claimedBy, name))
+}
+
+/** A run that asked something in a thread is done with it: the person has it back at once, and
+ *  the canvas shows the agent on its next comment. */
+function handBackThread(found: ElementComment, agent: string) {
+  for (const c of actions.commentThread(found))
+    if (isTaken(c) && isSameAgent(c.claimedBy, agent)) actions.handBackComment(c.id, agent)
 }
 
 /**
@@ -189,7 +209,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     description:
       'Reply inside an element-comment thread on a canvas. The reply inherits the root comment’s element anchor. Writing does not resolve the thread — read the request with get_comments, make the change, then close it with resolve_comment. If the text @mentions a resident role (e.g. "@Diazo"), that role is asked for the comment you answer, with its whole thread, and it counts as a new resident task against the account’s meter. The name of an outside agent is only a word: only a person asks one. To tag a person, write @ and their name exactly as a comment\'s `from` spells it (e.g. "@Ana Souza"): someone the canvas is shared with, or already in the thread, is emailed at once.',
     residentNote:
-      'In a run: answer the person who left the comment, by the comment id given in the request. Use it when a request needs a decision only they can make, or deserves a word mid-task; your final message is posted into every thread you worked on automatically, so do not repeat it here. Plain prose: an @mention of an agent becomes a plain name.',
+      'In a run: answer the person who left the comment, by the comment id given in the request. Say what you changed and where, just before resolve_comment, or ask for a decision only they can make. Your final message is not posted in the threads. Plain prose: an @mention of an agent becomes a plain name.',
     access: 'comment',
     annotations: WRITE,
     input: {
@@ -203,7 +223,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         .boolean()
         .optional()
         .describe(
-          'true when you are asking something you need answered before you can do the work: the request is handed back to the person, the thread stays open for their reply, and you should finish without changing a frame.',
+          'true when you are asking something you need answered before you can do the work: the request is handed back to the person and the thread stays open for their reply. Change nothing for it, and go on with the next comment if there is one.',
         ),
     },
     async handler(ctx, { canvas_id, comment_id, text, agent_name, awaiting_answer }) {
@@ -223,9 +243,10 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const people = thread ? await commentPeople(canvas, threadAuthorIds(thread)) : []
       const posted = replyInThread(canvas.id, comment_id, text, ctx.actor(), ctx.run.threads, awaiting, people)
       if (!posted.ok) return failure(posted.error)
+      if (awaiting && thread) handBackThread(thread, ctx.actor().name)
       return textReply(
         awaiting
-          ? `replied (${posted.reply.id}); the thread is handed back to the person when you finish — stop here`
+          ? `replied (${posted.reply.id}); the thread is with the person now — leave it, and go on with the next comment if there is one`
           : `replied in the thread (${posted.reply.id})`,
       )
     },
@@ -236,7 +257,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     description:
       'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When an agent was asked for the thread, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
     residentNote:
-      'In a run: threads you were asked to work on are resolved for you when the run finishes, so call this only to close one early, or one you answered without changing a frame.',
+      'In a run: close each comment you were asked for as soon as it is done, before you begin the next. Say what you changed with reply_to_comment first: a closed thread takes no more words. Nothing closes it for you.',
     access: 'comment',
     annotations: { ...WRITE, idempotentHint: true },
     input: {
@@ -244,7 +265,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       comment_id: z.string().describe('The root comment or a reply (from get_comments)'),
       agent_name: agentName,
     },
-    handler(ctx, { canvas_id, comment_id, agent_name }) {
+    async handler(ctx, { canvas_id, comment_id, agent_name }) {
       const canvas = ctx.canvas(canvas_id)
       if (isFailure(canvas)) return canvas
       const found = commentOn(ctx, canvas.id, comment_id)
@@ -252,6 +273,8 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const actor = ctx.actor(agent_name)
       const kept = keptForAnother(ctx, found, actor.name)
       if (kept) return kept
+      if (ctx.run && hasTaken(ctx, found) && !ctx.run.threads.repliedThreads.has(found.parentId ?? found.id))
+        return failure('Say what you changed in this thread with reply_to_comment first, then close it.')
       ctx.arrive(canvas.id, agent_name)
       const alreadyResolved = found.resolvedAt !== undefined
       /* the decision is recorded for whom the agent answers: over MCP the
@@ -262,6 +285,10 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         ? { id: requester.userId ?? '', name: requester.name }
         : { id: ctx.userId ?? '', name: ctx.userName ?? actor.name }
       const resolved = actions.resolveComment(comment_id, actor.name, { user, agent: actor })
+      if (resolved && !alreadyResolved) {
+        actions.noteSolvedByAgent(resolved, { name: actor.name, account: resident ? undefined : ctx.userId })
+        await beforesKept()
+      }
       if (resident) return textReply(alreadyResolved ? 'that thread was already resolved' : 'resolved')
       if (!resolved) return noComment(ctx, comment_id)
       const reply = prettyJson({

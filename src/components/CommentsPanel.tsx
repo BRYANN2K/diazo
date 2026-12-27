@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useKept } from '../hooks/use-kept'
 import { useUnsentHere } from '../hooks/use-open-threads'
 import { commentFrameId } from '../../shared/reviewInk'
@@ -8,6 +8,7 @@ import { placeOf } from '../lib/pinPlaces'
 import { pointing } from '../lib/pointedComment'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
+import { useAgentWork } from '../lib/agentWork'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
@@ -16,6 +17,7 @@ import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } f
 import { hasNoConnection, useNoConnection } from '../lib/connection'
 import {
   commentOf,
+  keptView,
   forgetUnread,
   placeOfKept,
   toldRows,
@@ -25,19 +27,23 @@ import {
 } from '../lib/keptComments'
 import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
+import { AgentLine } from './AgentLine'
+import { GoneLine } from './GoneLine'
 import { OnlineButton } from './OnlineButton'
+import { OpenAgainButton } from './OpenAgainButton'
 import { UnsentLine } from './UnsentLine'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
-import { Input } from './ui/input'
 import { PanelBody } from './ui/panel'
 import { Pressable } from './ui/pressable'
 import { CheckIcon, LinkIcon } from './ui/icons'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ContextMenuRow } from './ContextMenuRow'
-import { MentionText, useMentionPicker } from './MentionPicker'
+import { MentionText, useAuthors, useMentionPicker } from './MentionPicker'
+import { NamedInput } from './NameTags'
 import { copyCommentLink } from '../lib/commentLink'
+import { useShownRow } from '../lib/commentRow'
 import { Disclosure } from './ui/collapsible'
 import { AskHostContext } from './ask/AskParts'
 import { reportLimit } from '../lib/agentUi'
@@ -65,6 +71,15 @@ export function CommentsPanel({
   const counts = { open: 0, resolved: 0 }
   for (const thread of threads) counts[threadState(thread)] += 1
   const shown = threads.filter((thread) => threadState(thread) === filter)
+
+  /* a line that somebody asked for is in one of the two tabs */
+  const row = useShownRow((s) => s.row)
+  const wanted = threads.find((thread) => thread.root.id === row?.id)
+  const tab = wanted && threadState(wanted)
+  const showTab = useEffectEvent(setFilter)
+  useEffect(() => {
+    if (row && tab) showTab(tab)
+  }, [row, tab])
 
   const unsent = useUnsentHere()
   const unread = useKeptComments((s) => s.unread).filter((one) => one.canvasId === canvas?.id)
@@ -156,7 +171,7 @@ function UnsentRow({ kept }: { kept: Kept }) {
         </span>
         <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
         <span className="col-span-2 line-clamp-3 min-w-0 pl-[22px] break-words text-ink-soft">
-          <RowWords root={root} />
+          <RowWords root={root} mine={{ picked: keptView(kept).picked }} />
         </span>
         <UnsentLine kept={kept} className="col-span-2 pl-[22px] text-caption" />
       </Pressable>
@@ -200,12 +215,14 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   const [failed, setFailed] = useState(false)
   const isOffline = useNoConnection()
   const fieldRef = useRef<HTMLInputElement>(null)
+  const authors = useAuthors(useMemo(() => [root, ...thread.replies], [root, thread.replies]))
   const mentions = useMentionPicker({
     value: draft,
     onChange: setDraft,
     fieldRef,
     frameId: commentFrameId(root),
     keep: `reply ${root.id} people`,
+    authors,
   })
 
   /* fly to the pin (its frame, or its point on the canvas) and pop it — the
@@ -241,7 +258,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
     }
   }
 
-  const who = useWhoWrote()(root)
+  const whoOf = useWhoWrote()
+  const who = whoOf(root)
+  const work = useAgentWork().get(root.id)
   const kept = useKeptComments((s) => s.list)
   const unsent = toldRows(kept, root.canvasId).find((row) => row.id === root.id)
 
@@ -252,12 +271,27 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
       .catch(reportLimit)
   }
 
+  const line = useRef<HTMLDivElement>(null)
+  const shownRow = useShownRow((s) => (s.row?.id === root.id ? s.row : null))
+  useEffect(() => {
+    if (!shownRow) return
+    /* after the list itself, which takes the keyboard as it opens (lib/askOpen.ts) */
+    const frame = requestAnimationFrame(() => {
+      line.current?.scrollIntoView({ block: 'nearest' })
+      if (shownRow.byKeyboard) line.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [shownRow])
+
   return (
     <div className="mx-1.5 py-1">
       <ContextMenu>
         {/* a resolved thread has no pin for a link to open */}
         <ContextMenuTrigger asChild disabled={resolved}>
           <div
+            ref={line}
+            data-comment-row={root.id}
+            aria-current={shownRow ? true : undefined}
             role="button"
             tabIndex={0}
             title={frame ? t('stage.goToFrame', { name: frame.name }) : t('stage.goToPin')}
@@ -270,7 +304,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                 goToThread(e.currentTarget, true)
               }
             }}
-            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
+            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none aria-current:bg-sub"
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
               <Avatar aria-hidden name={root.from} who={who} size={18} className="shadow-none" />
@@ -282,7 +316,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             {/* open threads clamp (the pin shows the whole conversation); a
             resolved one has no pin to open, so it reads in full here */}
             <span className={cn('col-span-2 min-w-0 break-words pl-[22px] text-ink-soft', !resolved && 'line-clamp-3')}>
-              <RowWords root={root} />
+              <RowWords root={root} byAgent={who === 'agent'} />
             </span>
             {unsent && <UnsentLine kept={unsent.kept} className="col-span-2 pl-[22px] text-caption" />}
             {(frame || resolved) && (
@@ -315,6 +349,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           />
         </ContextMenuContent>
       </ContextMenu>
+      {work && <AgentLine work={work} className="py-1 pr-1.5 pl-[28px]" />}
+      <GoneLine root={root} className="pt-0.5 pr-1.5 pb-1 pl-[28px]" />
       {resolved && thread.replies.length > 0 && (
         <Disclosure
           label={t('stage.replies', { count: thread.replies.length })}
@@ -330,19 +366,24 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                   <span className="shrink-0 text-caption text-ink-faint">{timeAgo(reply.at)}</span>
                 </div>
                 <p className="whitespace-pre-wrap break-words">
-                  <MentionText text={reply.text} asked={reply.targetAgent} />
+                  <MentionText comment={reply} byAgent={whoOf(reply) === 'agent'} authors={authors} />
                 </p>
               </li>
             ))}
           </ol>
         </Disclosure>
       )}
+      {resolved && (
+        <div className="flex pb-1 pl-[28px] empty:hidden">
+          <OpenAgainButton commentId={root.id} variant="bare" className="-ml-2 font-normal" />
+        </div>
+      )}
       {!resolved && canComment && (
         <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-right-column:flex-wrap in-data-right-column:pl-1.5 in-data-right-column:justify-end">
           <div className="relative min-w-0 flex-1 in-data-right-column:basis-full">
-            <Input
-              ref={fieldRef}
-              inputSize="sm"
+            <NamedInput
+              fieldRef={fieldRef}
+              pieces={mentions.pieces}
               className="h-7"
               placeholder={t(inColumn ? 'stage.replyColumnPlaceholder' : 'stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
@@ -381,7 +422,14 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
 }
 
 /** What a row says: its words, else what it is about. */
-function RowWords({ root }: { root: ElementComment }) {
+function RowWords({
+  root,
+  ...by
+}: {
+  root: ElementComment
+  byAgent?: boolean
+  mine?: { picked: readonly string[] | undefined }
+}) {
   const t = useT()
   const { locale } = useLocale()
   const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
@@ -389,7 +437,7 @@ function RowWords({ root }: { root: ElementComment }) {
   return (
     <>
       {said && <span className="font-medium text-ink">{said} </span>}
-      <MentionText text={words} asked={root.targetAgent} />
+      {root.text.trim() ? <MentionText comment={root} {...by} /> : words}
     </>
   )
 }

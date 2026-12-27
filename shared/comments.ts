@@ -195,6 +195,33 @@ export function isTaken(comment: Pick<ElementComment, 'claimedBy' | 'failedAt' |
   return comment.claimedBy !== undefined && !comment.failedAt && !comment.resolvedAt
 }
 
+/** How far apart the answers and the comment that one Solve closed can be, in rows from
+ *  before they shared one time: each read the clock for itself, a moment after the other. */
+export const SOLVED_TOGETHER_MS = 250
+
+/** The answers of a solved comment that were closed with it, by whoever solved it, and not
+ *  before it by themselves. A Solve of today gives them all one time, which is further than
+ *  this from whatever its author had closed before (server/actions.ts, `resolveComment`). */
+export function closedWith(root: ElementComment, comments: readonly ElementComment[]): ElementComment[] {
+  const { id, resolvedAt, resolvedBy } = root
+  if (!resolvedAt) return []
+  return comments.filter(
+    (c) =>
+      c.parentId === id &&
+      c.resolvedAt &&
+      c.resolvedBy === resolvedBy &&
+      Math.abs(c.resolvedAt - resolvedAt) <= SOLVED_TOGETHER_MS,
+  )
+}
+
+/** Why a solved comment does not open again: it is deleted or solved long ago, or what it is
+ *  about is deleted. */
+export type StaysSolved = 'comment' | 'frame' | 'page'
+
+/** What a link learns of a comment, and nothing else. `gone` is deleted, solved long ago, or
+ *  never there. */
+export type CommentStanding = 'open' | 'solved' | 'gone'
+
 /** Why a comment may no longer be changed or deleted by this person. */
 export type DrawingLock = 'author' | 'click' | 'solved' | 'answered' | 'agent'
 

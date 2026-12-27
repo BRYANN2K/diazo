@@ -14,6 +14,31 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The window says what a sketch looks like: "Looks like a photo, two lines and a button." The pin, the list and the thread
   say it in short when you wrote no word.
 - An agent reads what a sketch looks like, its size in the frame, and what is just above and just below it.
+- A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
+  where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
+- "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves
+  it as it is.
+- An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
+  finds each thing again before the page is saved, when there is no doubt which one it is.
+- Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
+  of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
+- See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
+  red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
+  "Next". The ring and the "!" of before are gone.
+- An agent is on one comment at a time, and everybody sees the drawing of that one on the page.
+- Diazo does your comments one by one, the oldest first. It says in each thread what it changed, then solves that comment. Before,
+  it solved them all when it ended. One it leaves open says "Diazo did not finish" and why, with Retry.
+- A thread says how long a request has waited: "Asked 9 min ago, not picked up yet."
+- A name in a comment is a small tag in the colour of who it is: yellow is you, pink is somebody else, cyan is an agent. So
+  you find the sentence that speaks to you, in the window, a thread and the list, and already while somebody types it.
+- "Open again" brings back a solved comment, from its line in the Comments list or from its thread, for whoever can comment.
+  Its answers and its pin come back with it, for everybody. An answer that was solved by itself before stays solved. No agent
+  is asked, no email and no webhook leaves, and the status of the frame does not move. A comment whose frame or page is
+  deleted stays solved, and Diazo says so.
+- A link to a solved comment opens the canvas on its place and says "This comment is solved". "Show it" opens the list on
+  its line. When the comment is deleted, or was solved long ago, the link opens its frame or its page and says "This comment
+  is not here any more." Before, nothing was said.
+- A link no longer takes you back to its page when you go to another one.
 - Talk about several things in one comment. With the window for two words open, hold Shift and click another thing of the
   same frame: it is in the comment too, with a thin line round it, and the window says "2 buttons, one comment for both".
   Click it again with Shift to take it out. Twelve things at most.

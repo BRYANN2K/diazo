@@ -72,7 +72,8 @@ whole answer once at the end of the turn.
   adds `run_frames` and `runs.outcome`; `0090_ask_context` adds `runs.thread_id`, `runs.progress`,
   `chat_messages.context` and `chat_messages.design`.
 - `server/runFrames.ts` keeps the frames each run created or changed, with the version from before
-  it and the decision. `server/runReview.ts` applies the decisions.
+  it and the decision. `server/runReview.ts` applies the decisions. The same table keeps the page
+  before each comment ([below](#the-page-before-each-comment)).
 - `server/runAnswers.ts` writes what was asked and answered into the next turn's first message.
 - `server/askContext.ts` checks what an ask points at and puts it in words; `server/askImages.ts`
   reads its images. `server/agentChat.ts` posts the agent's lines and reads a thread back.
@@ -400,6 +401,31 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
 - **One execution, several cards.** The frames it changed get one decision, applied to every run it
   served.
 
+### The page before each comment
+
+When an agent does a comment, the server keeps each frame as it was just before the first write for
+that comment. Nothing shows it yet but the history of the frame, which has one version for each.
+
+- **Which comment.** The one the agent is on: `commentInHand` in `server/actions.ts`. It holds for an
+  outside agent and for Diazo, in both modes.
+- **Which writes.** Those that change the HTML or the size of a frame. The first one always starts a
+  version, also inside the two minutes that make one version otherwise. So what a person changed after
+  the agent took the comment is in it. A frame that only followed a component has none: putting back
+  the main brings it back too.
+- **A drawing in pieces** is never a "before". A comment that begins inside one has the page from
+  before that drawing.
+- **Where.** A row of `run_frames` with the id of the comment as `run_id` and `kept` as its decision,
+  then `reverted` once the comment is put back. The version and its row are written together, before
+  the agent has its answer. No run has these rows, so no review lists them.
+- **How to read it.** `pageBefore(commentId)` in `server/db/persist.ts`: one entry for each frame, with
+  `created` or a `versionId`. An entry with neither is lost: the version left the fifty that a frame
+  keeps, or the frame was deleted. A comment that a person solved has none.
+- **The same one twice.** A comment that an agent solves with nothing done since the one it solved
+  before has the same "before". A move, a name, a guide or any other tool call that may change
+  the canvas counts as something done, and the comment then has none. `server/agentSteps.ts` counts
+  them, in memory: after a restart nothing is known, so there is none.
+- **Done twice.** The first "before" stays. A new one takes its place only after `reverted`.
+
 ## The runs list
 
 `GET /api/canvases/:id/run-list` (view access) answers one page, newest first
@@ -472,8 +498,9 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   answer (comment access). One function chooses them (`server/commentChoice.ts`), and choosing, taking and reading are one
   synchronous step, so of two agents one gets a comment and the other is told who has it. The taking writes
   `claimedBy` alone, never `forAgent`: Diazo does not start, `diazo wait` does not wake, and no webhook or email leaves for it. A request that waited for
-  Diazo gives its task back. A comment has no run of its own. `wasAsked` (`shared/comments.ts`) is what the pin, Memory and
-  the thread ask. An agent of the same name for another account is another agent, which the server knows until it restarts;
+  Diazo gives its task back. A comment has no run of its own. `agentWork` (`shared/agentWork.ts`) says which of
+  its comments the agent is on, for the pin, the list, the thread and the ink: the first one still open, in the order of
+  `claimedAt`. Memory asks `wasAsked` (`shared/comments.ts`). An agent of the same name for another account is another agent, which the server knows until it restarts;
   a restart stops every comment an agent had, and it can be taken again. A resident role's name cannot take one.
 - **Comments a person asks it for.** `POST /api/canvases/:id/asks` with `{ agent, commentIds }` (edit access) asks one
   agent, by name, to do open comments. `askAgent` (`server/commentAsks.ts`) is the one way in, and `whoHas`

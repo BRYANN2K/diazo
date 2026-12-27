@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
-import { shownComments } from '../lib/comments'
+import { linkedComment, sayArrival } from '../lib/commentArrival'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
@@ -36,6 +36,7 @@ import { MeasureOverlay } from './MeasureOverlay'
 import { SnapGuides } from './SnapGuides'
 import { GuideLines, Rulers } from './Rulers'
 import { useIsMobile } from '../hooks/use-mobile'
+import { usePointAgainPress } from '../hooks/use-point-again'
 import { useFrameLods } from '../hooks/use-frame-lods'
 import { isTypingTarget, MOD_KEY } from '../lib/keys'
 import { cn } from '../lib/utils'
@@ -203,6 +204,7 @@ export function Stage({
   )
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
+  const onPointAgain = usePointAgainPress()
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
@@ -509,10 +511,9 @@ export function Stage({
     [setViewport, select, fitView],
   )
 
-  /* centre the pin of a comment at 100% on its page and open its thread
-     (the link in a comment email) */
+  /* centre the pin of a comment at 100% on its page (the link in a comment email) */
   const focusPin = useCallback(
-    (id: string, { pageId, point }: CommentPlace) => {
+    ({ pageId, point }: CommentPlace) => {
       const el = ref.current
       if (!el) return
       const s = useStore.getState()
@@ -520,7 +521,6 @@ export function Stage({
       s.setActivePage(pageId)
       const middle = stageMiddle(el)
       setViewport({ x: middle.x - point.x, y: middle.y - point.y, zoom: 1 })
-      s.requestOpenThread(id)
     },
     [setViewport],
   )
@@ -570,36 +570,35 @@ export function Stage({
     fitted.current = true
     if (useStore.getState().following) return
     const params = deepLinkHandled.current ? null : new URLSearchParams(linkSearch)
+    /* read once: a later change of page is not this link again */
+    deepLinkHandled.current = true
     /* a thread moved since its link was made is where it is now: the
        linked root's own frame wins over the one the link names */
     const linkedId = params?.get('comment')
-    const linked = linkedId
-      ? shownComments(useStore.getState()).find((c) => c.id === linkedId && !c.parentId)
-      : undefined
+    /* the comments came with the canvas, in one message (src/lib/ws.ts) */
+    const linked = linkedId ? linkedComment(linkedId) : undefined
+    if (linkedId) void sayArrival(linkedId, linked)
+    /* the frame may be on another page, mounting already selected: its thread opens
+       once its page shows. One that is solved opens nothing: the notice leads to it */
+    if (linked && !linked.resolvedAt) useStore.getState().requestOpenThread(linked.id)
     const focusId = linked ? linked.frameId : params?.get('frame')
     const target = focusId ? useStore.getState().canvas?.frames.find((f) => f.id === focusId) : null
     if (target) {
-      deepLinkHandled.current = true
       const element = params?.get('element')
       focusFrame(target, isElementId(element) ? elementIdSelector(element) : null)
-      /* the frame may be on another page, mounting already selected: ask
-         its view to open the thread as well as the ?comment= it reads */
-      if (linked) useStore.getState().requestOpenThread(linked.id)
       return
     }
     /* off every frame, or a drawing: where it is now, on whatever page */
     const { canvas: all } = useStore.getState()
     const place = linked && all && placeOf(all, linked)
     if (place) {
-      deepLinkHandled.current = true
-      focusPin(linked.id, place)
+      focusPin(place)
       return
     }
     const page = params?.get('page')
     const whole = useStore.getState().canvas
     if (page && whole && page !== activePageId && canvasPages(whole).some((p) => p.id === page)) {
       /* the page switch re-runs this effect, which then fits that page */
-      deepLinkHandled.current = true
       useStore.getState().setActivePage(page)
       return
     }
@@ -1128,6 +1127,7 @@ export function Stage({
             data-page-colour={paper.background ? '' : undefined}
             style={paperStyle(paper)}
             onPointerDownCapture={(e) => {
+              if (onPointAgain(e)) return
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
             }}

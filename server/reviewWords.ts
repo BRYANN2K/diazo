@@ -1,15 +1,16 @@
 import { store } from './store.ts'
 import type { FoundThing } from './frameCode.ts'
 import type { Choice } from './commentChoice.ts'
-import { MAX_CODE } from './frameCode.ts'
+import { cutHtml, MAX_CODE, sharesOf } from './frameCode.ts'
+import { MAX_EXCERPT, NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { sketchBrief, sketchPlace } from './sketchBrief.ts'
 import { isSketch } from '../shared/sketch.ts'
 import { aloneToAgent, factsIn, isWholeFrame } from '../shared/commentFacts.ts'
-import { isTogether } from '../shared/commentThings.ts'
+import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { keptFor } from '../shared/asks.ts'
 import { agentOn, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
-import { commentFrameId, isMark, type BriefEntry, type MarkTarget } from '../shared/reviewInk.ts'
+import { commentFrameId, isOnItsInk, type BriefEntry, type MarkTarget } from '../shared/reviewInk.ts'
 import { agentWords } from '../shared/strokeWords.ts'
 import type { ElementComment } from '../shared/types.ts'
 
@@ -29,6 +30,12 @@ export interface ReadComment {
   /** its frame is hidden, and it with it */
   isHidden: boolean
   isUnfinished: boolean
+  /** none of its things is in its frame any more (shared/pageThings.ts) */
+  isGone: boolean
+  /** which of its targets are not, in their order */
+  left: readonly boolean[]
+  /** an agent is writing the frame, so nobody can say what is in it */
+  isDrawnNow: boolean
 }
 
 const frameNameOf = (id: string) => store.getFrame(id)?.name
@@ -37,14 +44,6 @@ const frameNameOf = (id: string) => store.getFrame(id)?.name
 function said(text: string, indent = '  '): string[] {
   return text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((line) => `${indent}> ${line}`.trimEnd())
 }
-
-/** Several things that its author put together are lost once none is left. */
-const isLost = ({ comment, things }: ReadComment): boolean =>
-  things.length > 0
-    ? isTogether(comment)
-      ? things.every((thing, i) => !thing && !isWholeFrame(comment.targets![i]!))
-      : things[0] === undefined
-    : !isMark(comment) && comment.frameId !== undefined && comment.x === undefined && comment.elementId === undefined
 
 /** The name of the thing: the one it has in Layers. A text goes by its words. */
 export function thingOf(read: ReadComment): string {
@@ -56,9 +55,9 @@ export function thingOf(read: ReadComment): string {
   }
   if (first) return first.given ? oneLine(first.given) : first.isText ? quoted(first.text) : oneLine(first.path)
   const target = comment.targets?.[0]
-  if (isLost(read)) return target?.text ? quoted(target.text) : 'A thing that is gone'
+  if (read.isGone) return target?.text ? quoted(target.text) : 'A thing that is gone'
   if (target?.kind === 'image-region') return 'A part of the image'
-  if (isMark(comment)) return isSketch(comment) ? 'Sketch' : 'Drawing'
+  if (isOnItsInk(comment)) return isSketch(comment) ? 'Sketch' : 'Drawing'
   return comment.frameId ? 'The whole frame' : 'A place on the canvas'
 }
 
@@ -74,20 +73,32 @@ function whereOf({ comment, entry, pageName }: ReadComment): string {
 }
 
 /** The code in a fence that nothing in it can close. */
-function fenced(html: string): string[] {
+export function fenced(html: string): string[] {
   const longest = Math.max(0, ...[...html.matchAll(/`+/g)].map(([ticks]) => ticks.length))
   const fence = '`'.repeat(Math.max(3, longest + 1))
   return [`${fence}html`, html, fence]
 }
 
-function codeOf(read: ReadComment): string[] {
-  const { entry, things } = read
-  if (isLost(read)) return ['  It is not in the frame any more, so there is no code.']
-  return things.length ? codeOfThing(things[0], entry) : []
+/** What an agent reads of a thing that left: the start of the HTML it had that day. */
+function goneCode(snippet: string | undefined): string[] {
+  const said = `  It is ${NOT_ON_THE_PAGE}, so there is no code.`
+  if (!snippet) return [said]
+  return [`${said} What it was when somebody commented on it, ${MAX_EXCERPT} characters at most:`, ...fenced(snippet)]
 }
 
-function codeOfThing(thing: FoundThing | undefined, entry: BriefEntry): string[] {
-  const code = thing?.code
+const DRAWN_NOW = '  An agent is drawing this frame now: read its code when that is over.'
+const NOT_FOUND = '  It has no id, and its code was not found: read the frame with get_frame.'
+
+function codeOf({ comment, entry, things, isGone, isDrawnNow }: ReadComment): string[] {
+  if (isDrawnNow) return [DRAWN_NOW]
+  if (isGone) return goneCode(comment.snippet)
+  if (!things.length) return []
+  /* a loop round several things has the code of the first one that is left */
+  const thing = things.find((found) => found?.code) ?? things.find(Boolean)
+  return thing ? codeOfThing(thing, entry) : [NOT_FOUND]
+}
+
+function codeOfThing({ code }: FoundThing, entry: BriefEntry): string[] {
   if (!code) return ['  The browser makes this element: it is not in the code.']
   const place = `line ${code.line} of the HTML of frame ${entry.frame}`
   const what = code.isInstance ? 'Code of the component that holds it' : 'Code'
@@ -104,14 +115,17 @@ function codeOfThing(thing: FoundThing | undefined, entry: BriefEntry): string[]
 
 /** The things that its author put together, in the order they were picked: each with what is
  *  said of it and its code. They share the characters that one comment gives. */
-function eachThing({ comment, things, entry }: ReadComment): string[] {
-  return (comment.targets ?? []).flatMap((target, i) => {
+function eachThing({ comment, things, entry, left, isDrawnNow }: ReadComment): string[] {
+  const had = snippetsOf(comment).map((snippet, i) => (left[i] ? snippet.slice(0, MAX_EXCERPT) : ''))
+  const shares = sharesOf(had.map((snippet) => snippet.length))
+  const each = (comment.targets ?? []).flatMap((target, i) => {
     const said = oneLine(aloneToAgent(target) ?? `${nameOf(target, things[i])}.`, MAX_LINE)
     const head = `  ${String.fromCharCode(97 + i)}. ${said}`
-    if (isWholeFrame(target) || target.kind !== 'element') return [head]
-    if (!things[i]) return [head, '  It is not in the frame any more, so there is no code.']
-    return [head, ...codeOfThing(things[i], entry)]
+    if (isDrawnNow || isWholeFrame(target) || target.kind !== 'element') return [head]
+    if (left[i]) return [head, ...goneCode(cutHtml(had[i]!, shares[i]))]
+    return [head, ...(things[i] ? codeOfThing(things[i], entry) : [NOT_FOUND])]
   })
+  return isDrawnNow ? [...each, DRAWN_NOW] : each
 }
 
 /** The things after the first: where to find each one. */

@@ -4,6 +4,7 @@ import { personSketch } from '../../shared/sketchWords'
 import { commentFrameId, isReviewMark, targetLabel } from '../../shared/reviewInk'
 import { personWords, type StrokeFacts, type StrokeWords } from '../../shared/strokeWords'
 import type { Canvas, ElementComment } from '../../shared/types'
+import { hasLeftPage, nameOfGone } from './goneThing'
 import { translateIn, type Locale, type Translate } from './i18n'
 import { thingName } from './thingName'
 
@@ -39,6 +40,11 @@ export function aboutComment(canvas: Canvas, comment: ElementComment, locale: Lo
   const of = [frame?.htmlDeferred ? null : frame?.html, frame?.name, frame ? null : canvas.pages]
   const known = read.get(comment)
   if (known?.of.every((was, i) => was === of[i])) return known.about
+  if (hasLeftPage(canvas, comment)) {
+    const about = { name: nameOfGone(comment), ...(frame ? { frame: frame.name } : {}) }
+    read.set(comment, { of, about })
+    return about
+  }
   const target = comment.targets?.[0]
   const elementId = target?.elementId ?? comment.elementId
   const about = thingName(canvas, {

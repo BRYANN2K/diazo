@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Client, until } from './harness.ts'
 import { createFrame, isChatTurn, page, RunBoard, startDesign, statesOf } from './runRig.ts'
-import { hang, StubModel } from './stubModel.ts'
+import { hang, solvesComments, StubModel } from './stubModel.ts'
 import { SeparateRig, type Worker } from './workerRig.ts'
 
 /**
@@ -274,9 +274,11 @@ describe('a worker dies under a run', () => {
     }, 'the comment to fail')
     expect(failed.failureReason).toBe(run.error)
     worker = await rig.startWorker()
-    stub.says(() => ({ text: 'It is short enough.' }))
+    stub.says((turn) => solvesComments(turn, { said: 'It is short enough.' }))
     expect((await ann.post(`/api/comments/${comment.id}/retry`)).status).toBe(200)
     await until(async () => (await board.commentNow(comment.id))?.resolvedAt, 'the comment to be worked')
+    /* the comment is solved while the run goes on: its end comes after */
+    await board.runWhere((one) => one.kind === 'review' && one.state === 'done', 'the second review to end')
     expect((await board.runs()).map((one) => one.state).sort()).toEqual(['done', 'failed'])
   }, 60_000)
 

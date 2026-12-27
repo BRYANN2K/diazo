@@ -9,7 +9,10 @@ import { canvasPages } from '../../shared/pages'
 import {
   MAX_STROKES,
   boxOf,
+  commentFrameId,
   isMark,
+  isOnItsInk,
+  isPointedAgain,
   toLocal,
   type InkStroke,
   type MarkInk,
@@ -611,7 +614,7 @@ export const keepClick = (canvasId: string, place: ClickPlace): Kept =>
 
 /** One's own comment, to change its words. `at` is where its pin is on its frame now. */
 export function keepComment(comment: ElementComment, pageId: string, at?: Point): Kept {
-  const place = isMark(comment)
+  const place = isOnItsInk(comment)
     ? undefined
     : {
         pageId,
@@ -897,7 +900,7 @@ export function placeOfKept(kept: Kept, byFrame?: Parameters<typeof placeOf>[2])
   /* a page that is gone leaves it on the first one, where it can be read */
   const shownPage = canvasPages(canvas).some((page) => page.id === pageId) ? pageId : canvasPages(canvas)[0]!.id
   /* a frame deleted meanwhile leaves the ink where it was drawn */
-  if (drawing) {
+  if (drawing && !(saved && isPointedAgain(saved))) {
     const ink = drawingInk(drawing)
     const onPage = { ...ink, frameId: undefined, local: undefined, turn: undefined }
     return placeOf(canvas, { pageId, ink }, byFrame) ?? placeOf(canvas, { pageId: shownPage, ink: onPage })
@@ -947,9 +950,12 @@ function thingsNow(kept: Kept): MarkTarget[] {
     : thingsOf(place ?? { x: 0, y: 0 })
 }
 
-/** The frame it is about, if it is on one. */
-export const frameOf = ({ drawing, comment, place }: Kept) =>
-  drawing?.about.frame?.id ?? comment?.ink?.frameId ?? comment?.frameId ?? place?.frameId
+/** The frame it is about, if it is on one. What this page shows of it comes first: somebody
+ *  may have put it on a thing of another frame since. */
+export function frameOf(kept: Kept): string | undefined {
+  const saved = savedOf(kept)
+  return saved ? commentFrameId(saved) : (kept.drawing?.about.frame?.id ?? kept.place?.frameId)
+}
 
 /** Whether its author may still change it, as far as this page knows. */
 export function mayChange(kept: Kept): boolean {

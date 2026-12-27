@@ -1,11 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   AGENT_PICK,
   activeMentionQuery,
   mentionedPeople,
-  namedPieces,
   resolveMentions,
+  type Mentionable,
 } from '../../shared/personMentions'
+import type { ElementComment } from '../../shared/types'
 import { useKept } from '../hooks/use-kept'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useNameable } from '../hooks/use-nameable'
@@ -13,9 +14,11 @@ import { useOutsideAgents } from '../lib/askAgent'
 import { useClock } from '../lib/clock'
 import { readOutsideAgents } from '../lib/knownNames'
 import { handleOf, mentionGroups, optionId, pickId, type MentionOption } from '../lib/mentionList'
-import { useMyself } from '../lib/presence'
+import { callsOf, mayAsk, taggedPieces, type TaggedPiece } from '../lib/nameTags'
+import { useMyself, useWhoWrote } from '../lib/presence'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { MentionList } from './MentionList'
+import { NameTags } from './NameTags'
 
 /* @mentions in a comment field: typing `@` lists the people the canvas is
    shared with, its outside agents, Diazo and its roles; ↑/↓ move, ↩ or Tab
@@ -47,6 +50,8 @@ export interface MentionPicker {
   /** who was picked from the list and is still named in the text: sent with it,
    *  so a name that several share reaches the one chosen */
   picked: (text: string) => string[]
+  /** the words of the field, its names apart: what `NamedTextarea` draws behind it */
+  pieces: TaggedPiece[]
 }
 
 export function useMentionPicker({
@@ -58,6 +63,7 @@ export function useMentionPicker({
   anchorRef = fieldRef,
   frameId,
   keep,
+  authors = NOBODY,
 }: {
   value: string
   onChange: (text: string) => void
@@ -72,9 +78,12 @@ export function useMentionPicker({
   frameId?: string
   /** the name under which who was picked is kept with the draft (useKept) */
   keep?: string
+  /** whoever wrote in the thread that it answers: they can be named, invited or not */
+  authors?: readonly Mentionable[]
 }): MentionPicker {
   const id = useId()
   const people = useMentionPeople()
+  const nameable = useNameable()
   const me = useMyself()
   const canvasId = useStore((s) => s.canvas?.id) ?? ''
   /* asking an agent takes edit access: the server reads its name as a word otherwise */
@@ -211,7 +220,19 @@ export function useMentionPicker({
     />
   ) : null
 
+  const pieces = taggedPieces(
+    value,
+    {
+      people: withAuthors(people, authors),
+      agents: nameable.agents,
+      picked: pickedIn(value, chosen),
+      calls: canAskAgents ? 'all' : 'none',
+    },
+    me,
+  )
+
   return {
+    pieces,
     onKeyDown,
     onCaret,
     fieldProps: {
@@ -226,24 +247,53 @@ export function useMentionPicker({
   }
 }
 
-/** A comment's text with the people and agents it @mentions drawn apart. `asked` is the
- *  agent these words asked: it was picked, so a person of its name is not meant. */
-export function MentionText({ text, asked }: { text: string; asked?: string }) {
-  const on = useNameable()
-  const picked = asked === undefined ? [] : [`${AGENT_PICK}${asked}`]
-  return (
-    <>
-      {namedPieces(text, { ...on, picked }).map((piece, i) =>
-        piece.who ? (
-          <span key={i} data-mention={piece.who.kind} className="font-medium text-ink">
-            {piece.text}
-          </span>
-        ) : (
-          piece.text
-        ),
-      )}
-    </>
-  )
+/** The words of a comment, each name as a tag in the colour of who it is for whoever reads. */
+export function MentionText({
+  comment,
+  byAgent = false,
+  authors = NOBODY,
+  mine,
+}: {
+  comment: Pick<ElementComment, 'text' | 'targetAgent' | 'fromUserId'>
+  /** an agent wrote it */
+  byAgent?: boolean
+  /** whoever wrote in the thread, for an answer: it can name them, invited or not */
+  authors?: readonly Mentionable[]
+  /** the reader's own words, which the server does not have: who was picked in them */
+  mine?: { picked: readonly string[] | undefined }
+}) {
+  const { text, targetAgent, fromUserId } = comment
+  const { people, agents } = useNameable({ asks: text.includes('@') })
+  const me = useMyself()
+  const canEdit = useStore(canEditOpenCanvas)
+  const canvas = useStore((s) => s.canvas)
+  const canAsk = mine ? canEdit : !!canvas && mayAsk(fromUserId, canvas, people)
+  const picks = mine?.picked
+  /* a list has many: the names are looked for again only when the words or the people change */
+  const pieces = useMemo(() => {
+    const { calls, picked } = callsOf({ targetAgent }, { byAgent, canAsk })
+    return taggedPieces(text, { people: withAuthors(people, authors), agents, calls, picked: picks ?? picked }, me)
+  }, [text, targetAgent, byAgent, canAsk, people, authors, agents, picks, me])
+  return <NameTags pieces={pieces} />
+}
+
+const NOBODY: readonly Mentionable[] = []
+
+/** The people of the canvas, and whoever wrote in the thread without being one of them. */
+const withAuthors = (people: readonly Mentionable[], authors: readonly Mentionable[]) => [
+  ...people,
+  ...authors.filter((author) => !people.some(({ id }) => id === author.id)),
+]
+
+/** Whoever wrote in a thread, by account. An agent from outside writes with somebody's
+ *  account and its own name, so it is not one of them. */
+export function useAuthors(thread: readonly ElementComment[]): readonly Mentionable[] {
+  const whoOf = useWhoWrote()
+  return useMemo(() => {
+    const byId = new Map<string, string>()
+    for (const c of thread) if (c.fromUserId && whoOf(c) !== 'agent') byId.set(c.fromUserId, c.from)
+    return [...byId].map(([id, name]) => ({ id, name }))
+  }, [thread, whoOf])
 }
 
 /** The agent that a draft asks, by its name: the first one it names, read as the server
