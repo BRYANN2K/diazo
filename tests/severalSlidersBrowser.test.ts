@@ -12,8 +12,8 @@ import { RunBoard } from './runRig.ts'
    five. What is shared is in sharedSliders.test.ts, the keys and the words in sharedTune.test.tsx. */
 
 const SOON = { timeout: 15_000 }
-/* fifty frames are saved four at a time: about 10 s here, and over 15 s on the machines of CI */
-const FIFTY_SAVED = { timeout: 45_000 }
+/* fifty frames are saved four at a time: about 10 s here, and up to 30 s on the machines of CI */
+const FIFTY_SAVED = { timeout: 120_000 }
 const ROW = '[data-tune="shared"] [data-tune-row="--corners"]'
 const SQUARE = `${ROW} [role="slider"]`
 const NUMBER = `${ROW} [data-tune-number]`
@@ -280,7 +280,7 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     expect((await saved())[1]).toBe('7')
   })
 
-  it('make no picture live on a page of fifty, and save a few at a time', { timeout: 120_000 }, async () => {
+  it('make no picture live on a page of fifty, and save a few at a time', { timeout: 300_000 }, async () => {
     await canvasOf(Array.from({ length: 50 }, (_, at) => (at ? 12 : 20)))
     const page = await open()
     await page.waitForSelector(ROW)
