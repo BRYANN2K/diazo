@@ -10,6 +10,7 @@ import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { until } from './harness.ts'
 import { COMMENTS } from './rightHeadRig.ts'
 import { RunBoard } from './runRig.ts'
+import { solvesComments } from './stubModel.ts'
 
 /* An open comment that a hundred and twenty others followed, in the editor and
    over the real server: in the tab that saw them all arrive, in the same tab
@@ -23,9 +24,11 @@ const ASKED = '@Diazo make the title bigger'
 
 const POPOVER = '[data-comment-popover]'
 
-/** The pins of the page in view, as they read. */
+/** The pins of the page in view: the letter, and what its name says after the words. */
 const pins = (page: Page) =>
-  page.$$eval('[data-comment-pin]', (all) => all.map((el) => el.firstChild?.textContent ?? ''))
+  page.$$eval('[data-comment-pin]', (all) =>
+    all.map((el) => `${el.textContent} ${el.getAttribute('aria-label')?.split('. ').at(-1)}`).sort(),
+  )
 
 /** Click a pin, by the comment it is of. */
 async function clickPin(page: Page, text: string) {
@@ -83,7 +86,7 @@ describe.skipIf(!findBrowserPath())('an open comment, a hundred and twenty comme
     }
 
     await count('1')
-    expect(await pins(page)).toEqual(['A'])
+    expect(await pins(page)).toEqual(['A 2 replies'])
     await clickPin(page, THREAD[0]!)
     await threadIsWhole(page)
     await page.keyboard.press('Escape')
@@ -102,7 +105,7 @@ describe.skipIf(!findBrowserPath())('an open comment, a hundred and twenty comme
     })
     /* the open tab joins by itself: that is when a request that waits is taken */
     await count('2')
-    expect(await pins(page)).toEqual(expect.arrayContaining(['A', '!']))
+    expect(await pins(page)).toEqual(['A 2 replies', 'A Diazo did not start'])
     await clickPin(page, THREAD[0]!)
     await threadIsWhole(page)
 
@@ -135,10 +138,11 @@ describe.skipIf(!findBrowserPath())('an open comment, a hundred and twenty comme
     await page.keyboard.press('Escape')
     await clickPin(page, ASKED)
     const stopped = await said(page)
-    expect(stopped).toContain('Diazo stopped')
+    expect(stopped).toContain('Diazo did not start')
     expect(stopped).toContain('No agent took this request.')
 
     /* Retry: one run, one task */
+    rig.stub.says((turn) => solvesComments(turn))
     await page.click(`${POPOVER} button ::-p-text(Retry)`)
     await until(async () => (await board.commentNow('asked'))?.resolvedAt, 'Diazo to answer')
     expect([(await board.runs()).length, await used()]).toEqual([1, 1])
