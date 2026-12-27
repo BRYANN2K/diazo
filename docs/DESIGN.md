@@ -264,6 +264,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - Esc in one of its fields gives the old value back and lets go of nothing (`givesValueBack`, `src/lib/keys.ts`). Esc
   in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
   (`ColumnAnchor`). A typed name that is cut shows whole under the pointer.
+- While a dialog, a menu, a list or a popover is open over the canvas, Esc is that layer's, wherever it was opened
+  from (`src/lib/layerEscape.ts`): the canvas does not hear it, so a new layer has nothing to add. A tooltip is not one.
 - The canvas keeps 320px between the two columns down to 901px. The left one gives way first, down to 264px, then the
   right one with its head, down to 268px, and both take their width back. The width somebody chose is never written
   over. Both are worked out as if the two columns were open, so folding one never changes the other. Floating with
