@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import { isResumable } from '../../shared/runs.ts'
 import path from 'node:path'
 import { nanoid } from 'nanoid'
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { unionAll } from 'drizzle-orm/pg-core'
 import { refusal } from './failure.ts'
 import { db } from './index.ts'
 import * as t from './schema.ts'
@@ -784,8 +785,75 @@ const dirtyFrames = new Map<string, number>()
 /** writes of a frame on their way to the database, counted */
 const writesInFlight = new Map<string, number>()
 
+/* one count for all frames: a frame that was deleted and came back under its id
+   must not find the number of a write made before */
+let generations = 0
+
 function markDirty(frameId: string) {
-  dirtyFrames.set(frameId, (dirtyFrames.get(frameId) ?? 0) + 1)
+  dirtyFrames.set(frameId, ++generations)
+}
+
+/* A deleted frame may come back under its id within a second: the writes of one
+   frame go one after the other, its deletion among them, so the last one asked
+   for is the last one made. */
+const frameWrites = new Map<string, Promise<unknown>>()
+
+function inFrameTurn(frameId: string, write: () => Promise<unknown>): Promise<void> {
+  return takeTurn(frameWrites, frameId, write)
+}
+
+/** Once every write of a frame that is out or waits its turn is over. */
+async function pendingFrameWrites(): Promise<void> {
+  while (frameWrites.size) await Promise.allSettled([...frameWrites.values()])
+}
+
+/** Whether a frame that is not in memory may not have this id on this canvas: a
+ *  frame has it, or another canvas keeps something under it. Whoever has the id
+ *  could read what is read by the frame id alone (its versions, its comparisons,
+ *  what a run did to it), and the activity remembers every frame there was. A table
+ *  that keeps a frame with its canvas belongs here. */
+export async function frameIdIsTaken(frameId: string, canvasId: string): Promise<boolean> {
+  await pendingVersionWrites((id) => id === frameId)
+  const elsewhere = (
+    table:
+      | typeof t.frameVersions
+      | typeof t.driftComparisons
+      | typeof t.runFrames
+      | typeof t.activity
+      | typeof t.decisions
+      | typeof t.memoryReferences,
+  ) =>
+    db
+      .select({ id: sql<string>`${table.frameId}` })
+      .from(table)
+      .where(and(eq(table.frameId, frameId), ne(table.canvasId, canvasId)))
+      .limit(1)
+  /* a row whose deletion is on its way is gone: whoever writes it again comes after */
+  const row = frameWrites.has(frameId) ? sql`false` : eq(t.frames.id, frameId)
+  const found = await unionAll(
+    db
+      .select({ id: sql<string>`${t.frames.id}` })
+      .from(t.frames)
+      .where(row)
+      .limit(1),
+    elsewhere(t.frameVersions),
+    elsewhere(t.driftComparisons),
+    elsewhere(t.runFrames),
+    elsewhere(t.activity),
+    elsewhere(t.decisions),
+    elsewhere(t.memoryReferences),
+    db
+      .select({ id: sql<string>`${t.frameDevTasks.id}` })
+      .from(t.frameDevTasks)
+      .where(
+        and(
+          sql`${t.frameDevTasks.frameIds} @> ${JSON.stringify([frameId])}::jsonb`,
+          ne(t.frameDevTasks.canvasId, canvasId),
+        ),
+      )
+      .limit(1),
+  )
+  return found.length > 0
 }
 
 export async function saveFrameNow(f: Frame): Promise<void> {
@@ -818,7 +886,7 @@ export function saveFrame(f: Frame, immediate = false) {
 async function writeFrame(f: Frame) {
   writesInFlight.set(f.id, (writesInFlight.get(f.id) ?? 0) + 1)
   try {
-    await writeFrameRow(f)
+    await inFrameTurn(f.id, () => writeFrameRow(f))
   } finally {
     const left = (writesInFlight.get(f.id) ?? 1) - 1
     if (left > 0) writesInFlight.set(f.id, left)
@@ -1177,12 +1245,17 @@ export function deleteFrame(frameId: string, { keepHistory = false }: { keepHist
     clearTimeout(timer)
     frameTimers.delete(frameId)
   }
-  swallow(db.delete(t.frames).where(eq(t.frames.id, frameId)))
-  swallow(db.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId)))
+  const remove = () => inFrameTurn(frameId, () => deleteFrameRow(frameId))
+  swallow(remove(), remove)
   if (keepHistory) return
   queueVersionWrite(frameId, versionWrites.get(frameId)?.canvasId ?? '', () =>
     db.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId)),
   )
+}
+
+async function deleteFrameRow(frameId: string) {
+  await db.delete(t.frames).where(eq(t.frames.id, frameId))
+  await db.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId))
 }
 
 /** The frame/element a prompt card was scoped to, or nothing when the row
@@ -1351,11 +1424,16 @@ export function saveCommentNow(c: ElementComment): Promise<void> {
 const commentWrites = new Map<string, Promise<unknown>>()
 
 function inTurn(id: string, write: () => Promise<unknown>): Promise<void> {
-  const before = commentWrites.get(id)
+  return takeTurn(commentWrites, id, write)
+}
+
+/** Make a write once the one before it, of the same thing, is over. */
+function takeTurn(turns: Map<string, Promise<unknown>>, id: string, write: () => Promise<unknown>): Promise<void> {
+  const before = turns.get(id)
   const mine = before ? before.then(write, write) : write()
-  commentWrites.set(id, mine)
+  turns.set(id, mine)
   const over = () => {
-    if (commentWrites.get(id) === mine) commentWrites.delete(id)
+    if (turns.get(id) === mine) turns.delete(id)
   }
   mine.then(over, over)
   return mine.then(() => {})
@@ -1551,8 +1629,8 @@ export function saveActivity(canvasId: string, item: ActivityItem) {
   )
 }
 
-/** Flush pending debounced frame writes, queued version writes and comments
- *  (called on shutdown): a design must not survive a restart without its history. */
+/** Flush pending debounced frame writes, frames being deleted, queued version writes
+ *  and comments (called on shutdown): a design must not survive a restart without its history. */
 export async function flush(getFrame: (id: string) => Frame | undefined): Promise<void> {
   /* every dirty frame, a failed write included, not only the debounced ones */
   const ids = [...dirtyFrames.keys()]
@@ -1564,7 +1642,7 @@ export async function flush(getFrame: (id: string) => Frame | undefined): Promis
       return f ? writeFrame(f) : Promise.resolve()
     }),
   )
-  await Promise.all([pendingVersionWrites(() => true), pendingCommentWrites()])
+  await Promise.all([pendingFrameWrites(), pendingVersionWrites(() => true), pendingCommentWrites()])
 }
 
 /** What a job's requests wrote is in the database: the frames of its canvas as

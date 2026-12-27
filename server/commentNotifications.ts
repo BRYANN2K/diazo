@@ -27,7 +27,9 @@ import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
  * Someone a comment @mentions is told at once instead (tellMentioned), in the
  * same email channel. A drawing is saved before its words are written: the held
  * mail carries the words it has when it leaves, a name written meanwhile is told
- * at once, and a drawing deleted meanwhile is in no mail.
+ * at once, and a drawing deleted meanwhile is in no mail. Nor is a comment whose
+ * frame is deleted when the mail leaves; should the frame come back later, nobody
+ * is told then.
  *
  * Requires SMTP (server/mailer.ts). Without it nothing is queued: an email
  * nobody receives is not worth logging on every comment.
@@ -92,6 +94,13 @@ export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
   if (mentioned.length) void tellMentioned(canvasId, item, mentioned)
 }
 
+/** Whether what a mail tells can still be read: the drawing was not deleted, and
+ *  the frame the comment is about is on the canvas. */
+function isStillThere({ comment }: PendingComment): boolean {
+  if (comment.ink && !actions.findComment(comment.id)) return false
+  return actions.isCommentShown(comment)
+}
+
 /** Email the people a comment @mentions (resolved when it was posted,
  *  server/canvasPeople.ts), each once. Someone who switched comment emails
  *  off, was banned or can no longer open the canvas is not written to. */
@@ -100,7 +109,7 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
     const people = await mailableForComments(ids)
     /* access is read after the lookup: it may have changed meanwhile */
     const canvas = store.getCanvas(canvasId)
-    if (!canvas || (item.comment.ink && !actions.findComment(item.comment.id))) return
+    if (!canvas || !isStillThere(item)) return
     await Promise.all(
       people
         .filter((person) => canAccessCanvas(person.id, canvas))
@@ -167,8 +176,8 @@ async function flush(key: string) {
     const canvas = store.getCanvas(batch.canvasId)
     if (!canvas || !canAccessCanvas(batch.userId, canvas)) return
     const [person] = await mailableForComments([batch.userId])
-    /* a drawing may be deleted while the person is read */
-    const items = batch.items.filter((item) => !item.comment.ink || actions.findComment(item.comment.id))
+    /* a drawing or a frame may be deleted while the person is read */
+    const items = batch.items.filter(isStillThere)
     if (!person || !items.length) return
     await sendMail(digest(person, canvas, items))
   } catch (err) {

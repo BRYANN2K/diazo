@@ -3430,14 +3430,14 @@ app.delete('/api/renders/:id', (req, res) => {
   res.json({ job: cancelRenderJob(job) })
 })
 
-app.post('/api/canvases/:id/frames', (req, res) => {
+app.post('/api/canvases/:id/frames', async (req, res) => {
   if (!requireCanvas(req, res, req.params.id, 'edit')) return
-  const { name, pageId, x, y, width, height, html, hidden, locked, z, rotation } = req.body ?? {}
+  const { id, name, pageId, x, y, width, height, html, hidden, locked, z, rotation } = req.body ?? {}
   if (pageId !== undefined && !store.getCanvas(req.params.id)?.pages?.some((p) => p.id === pageId))
     return res.status(400).json({ error: 'page not found' })
   const actor = userActor(req)
-  /* `hidden`, `locked` and `z` let undo bring a deleted frame back as it was */
-  const frame = actions.createFrame(
+  /* `id`, `hidden`, `locked` and `z` let undo bring a deleted frame back as it was */
+  const frame = await actions.recreateFrame(
     req.params.id,
     {
       name: String(name || 'Frame'),
@@ -3453,6 +3453,7 @@ app.post('/api/canvases/:id/frames', (req, res) => {
       rotation: normalizeRotation(rotation),
     },
     actor,
+    id,
   )
   if (!frame) return res.status(404).json({ error: 'canvas not found' })
   res.json(frame)

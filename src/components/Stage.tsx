@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
+import { shownComments } from '../lib/comments'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
@@ -112,7 +113,7 @@ function pixelGridOpacity(zoom: number): number {
 /** The canvas-pinned root comment a ?comment= link names, if it is loaded. */
 function linkedCanvasComment(id: string | null): CanvasComment | null {
   if (!id) return null
-  const c = useStore.getState().comments.find((x) => x.id === id)
+  const c = shownComments(useStore.getState()).find((x) => x.id === id)
   return c && isCanvasComment(c) && !c.parentId ? c : null
 }
 
@@ -635,7 +636,9 @@ export function Stage({
     /* a thread moved since its link was made is where it is now: the
        linked root's own frame wins over the one the link names */
     const linkedId = params?.get('comment')
-    const linked = linkedId ? useStore.getState().comments.find((c) => c.id === linkedId && !c.parentId) : undefined
+    const linked = linkedId
+      ? shownComments(useStore.getState()).find((c) => c.id === linkedId && !c.parentId)
+      : undefined
     const focusId = linked ? linked.frameId : params?.get('frame')
     const target = focusId ? useStore.getState().canvas?.frames.find((f) => f.id === focusId) : null
     if (target) {

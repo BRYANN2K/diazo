@@ -381,6 +381,14 @@ function readRulers(): boolean {
 /** ends a follow: the leader and, for an agent, its last-seen record */
 const UNFOLLOW = { following: null, followedAgent: null }
 
+/** A list newest first, with one more comment at the place its time gives it: one
+ *  that comes back with its frame is not the newest. */
+function withComment(comments: readonly ElementComment[], added: ElementComment): ElementComment[] {
+  const older = comments.findIndex((c) => c.at <= added.at)
+  const place = older < 0 ? comments.length : older
+  return [...comments.slice(0, place), added, ...comments.slice(place)]
+}
+
 export const useStore = create<State>((set, get) => ({
   canvas: null,
   activePageId: null,
@@ -596,7 +604,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
-        : keptComments([c, ...s.comments], (x) => x.reviewId !== undefined)
+        : keptComments(withComment(s.comments, c), (x) => x.reviewId !== undefined)
       return { comments }
     }),
   removeComment: (id) => set((s) => ({ comments: s.comments.filter((c) => c.id !== id) })),

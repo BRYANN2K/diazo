@@ -1080,6 +1080,24 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   starts weeks later. That is in memory only: `writeComment` never writes it, the next start finds the row the
   same, and Retry makes it an ordinary request. While the server runs, a request goes on waiting however many
   comments follow. Tests: `comments.test.ts`, `commentWindow.test.ts`, `commentWindowBrowser.test.ts`.
+- Whether a comment is on the canvas now (`isOnCanvas` in `shared/comments.ts`, `commentsOnCanvas` for a list): one
+  about a frame, clicked or drawn (`commentFrameId`), goes with its frame, and an answer goes with its root. Nothing is
+  deleted. The server asks it in `actions.getComments` (the first message of a room, `get_comments`), `reviewMarks`
+  (`get_review`), `waitingRequests` (what an agent may begin) and `isCommentShown` (an email when it leaves); what
+  must see every comment reads `allComments`. The browser keeps them all in its store and asks it in `shownComments`
+  and `pageThreads`. A new reader of comments goes through one of these.
+- A deleted frame comes back under its id. Undo sends it (`POST /api/canvases/:id/frames`, edit role) and
+  `actions.recreateFrame` takes it when it looks like one of ours, no frame has it, in memory or in the database, and no
+  other canvas keeps anything under it (`isFrameIdFree`); else the frame gets a new one, nothing says why, and
+  `remapId` moves the undo steps to it. No agent can ask for an id. The activity has a line for every deleted frame, so
+  the id of one goes to no other canvas. A new table that keeps a frame with its canvas goes into
+  `persist.frameIdIsTaken`. A copied canvas gives a new id to the reference of a frame that is gone.
+  `bringCommentsBack` then gives the room the frame's comments with the ordinary `comment` message: no event, no email,
+  no line of activity, no run. A request that no agent had begun gives its task back when the frame is deleted
+  (`giveBackWaitingTasks`, to the account that paid), and comes back stopped (`FRAME_WAS_GONE_REASON`, written in its
+  row): Retry asks again and spends one. The writes of one frame, its deletion among them, go one after the other (`inFrameTurn` in
+  `server/db/persist.ts`), and undo waits for the answer to the deletion. Tests: `history.test.ts`,
+  `comments.test.ts`, `frameComesBack.test.ts`, `frameComesBackBrowser.test.ts`.
 - Agents answer in the thread (`server/resident.ts`): a resident run about `@mentioned` comments
   posts its closing summary as the agent's reply in each thread (one message per thread) before
   resolving it, and a failed run posts the reason and marks the comment failed for a retry

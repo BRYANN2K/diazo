@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Undo the deletion of a frame and its comments come back with it: every thread, open or solved, what was drawn over
+  it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
+  agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given
+  back when the frame is deleted, and the comment comes back stopped, with Retry. The older versions of the frame do not come back.
 - What you draw with Mark is a wide highlighter: on something light you read the words under it. On something dark
   it stays plain, so that you see it, and so does what was drawn before.
 - What you draw with Mark is a comment as soon as you lift the pen. Everybody sees it, there is nothing to send,

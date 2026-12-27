@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { openThreadCount, pageThreads, threadState } from '../src/lib/comments'
+import { createServer, type Server as HttpServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openThreadCount, pageThreads, shownComments, threadState } from '../src/lib/comments'
 import { isComposingEnter } from '../src/lib/keys'
 import { useStore } from '../src/lib/store'
 import { COMMENT_WINDOW, keptComments } from '../shared/comments'
-import type { Canvas, ElementComment } from '../shared/types'
+import type { Canvas, ElementComment, Frame } from '../shared/types'
+import { Client, startServer, type Room, type Server } from './harness.ts'
+import { RunBoard } from './runRig.ts'
 
 /**
  * The Comments panel lists the threads on the page in view — pinned to its
@@ -195,4 +199,307 @@ describe('keptComments', () => {
     const list = [...old({ resolvedAt: 9 }), ...LATER.slice(0, 97)]
     expect(ids(list)).toEqual(list.map((c) => c.id).reverse())
   })
+})
+
+describe('a drawing over a deleted frame', () => {
+  const drawing = canvasComment('drawing', 'p1', 5, { ink: { frameId: 'gone' } as never })
+  const answer = canvasComment('answer', 'p1', 6, { parentId: 'drawing' })
+
+  it('is in no list and in no count, with its answer, until the frame is back', () => {
+    const here = { ...canvas, frames: [...canvas.frames, frame('gone', 'p1')] } as Canvas
+    expect([pageThreads([answer, drawing], canvas, 'p1'), openThreadCount([drawing], canvas, 'p1')]).toEqual([[], 0])
+    expect(pageThreads([answer, drawing], here, 'p1')[0]?.replies).toEqual([answer])
+    expect(shownComments({ comments: [answer, drawing], canvas })).toEqual([])
+    expect(shownComments({ comments: [answer, drawing], canvas: here })).toEqual([answer, drawing])
+  })
+
+  it('gives the same list while a frame is only moved', () => {
+    const comments = [drawing, canvasComment('note', 'p1', 1)]
+    const first = shownComments({ comments, canvas })
+    const moved = { ...canvas, frames: canvas.frames.map((f) => ({ ...f, x: 9 })) }
+    expect(shownComments({ comments, canvas: moved })).toBe(first)
+  })
+})
+
+/* The real server (./harness.ts), with two people, an agent and what listens to a
+   webhook. In one process and by the piece: tests/frameComesBack.test.ts. */
+describe('a frame deleted and brought back', () => {
+  let server: Server
+  let ann: Client
+  let ben: Client
+  let key: string
+  let canvasId: string
+  let pageId: string
+  let hook: HttpServer
+  /** what the webhook heard */
+  const hooked: string[] = []
+  const rooms: Room[] = []
+
+  const json = async <T>(answer: Promise<Response>) => (await (await answer).json()) as T
+  const SHAPE = { name: 'Hero', html: '<h1>Hero</h1><p>One</p>', x: 0, y: 0, width: 400, height: 300 }
+  const make = (more: object = {}, by = ann) =>
+    json<Frame>(by.post(`/api/canvases/${canvasId}/frames`, { ...SHAPE, ...more }))
+  const remove = async (id: string, by = ann) => expect((await by.delete(`/api/frames/${id}`)).status).toBe(200)
+  const say = (frameId: string, text: string, by = ann) =>
+    json<ElementComment>(by.post(`/api/frames/${frameId}/comments`, { selector: 'h1', x: 5, y: 5, text }))
+  const draw = (frameId: string, by = ann) =>
+    json<ElementComment>(
+      by.post(`/api/canvases/${canvasId}/marks`, {
+        pageId,
+        frameId,
+        strokes: [
+          {
+            kind: 'pen',
+            points: [
+              { x: 20, y: 20 },
+              { x: 90, y: 50 },
+            ],
+          },
+        ],
+      }),
+    )
+  const enter = async (by: Client) => {
+    const room = await by.room(canvasId)
+    rooms.push(room)
+    return room
+  }
+  /** The comments a page has in the end: those it opened with, then those it heard. */
+  const has = (room: Room) => {
+    const init = room.messages.find((m) => m.type === 'init')!.comments as ElementComment[]
+    const later = room.messages.flatMap((m) => (m.type === 'comment' ? [m.comment as ElementComment] : []))
+    return new Set([...init, ...later].map((c) => c.id))
+  }
+  const agentReads = async <T>(name: string, args: object = {}) => {
+    const res = await fetch(`${server.base}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: { canvas_id: canvasId, ...args } },
+      }),
+    })
+    const { result } = (await res.json()) as { result: { content: { text: string }[] } }
+    return result.content[0]!.text as T
+  }
+  const agentHas = async () =>
+    (JSON.parse(await agentReads<string>('get_comments')) as ElementComment[]).map((c) => c.id).sort()
+  const spent = async (by = ann) => (await json<{ used: number }>(by.get('/api/agent-allowance'))).used
+
+  beforeAll(async () => {
+    hook = createServer((req, res) => {
+      let body = ''
+      req.on('data', (chunk) => (body += chunk))
+      req.on('end', () => {
+        hooked.push(
+          (JSON.parse(body) as { event?: string; type?: string }).event ?? String(req.headers['x-doop-event']),
+        )
+        res.end('ok')
+      })
+    })
+    await new Promise<void>((done) => hook.listen(0, '127.0.0.1', done))
+    server = await startServer({ ANTHROPIC_API_KEY: '', RESIDENT_TASK_LIMIT: '25', WEBHOOK_ALLOW_PRIVATE_URLS: 'true' })
+    ;[ann, ben] = await Promise.all([
+      new Client(server).signUp('back-ann@test.dev', 'Ann'),
+      new Client(server).signUp('back-ben@test.dev', 'Ben'),
+    ])
+    const made = await json<Canvas>(ann.post('/api/canvases', { name: 'Back' }))
+    canvasId = made.id
+    pageId = made.pages![0]!.id
+    await ann.patch(`/api/canvases/${canvasId}`, { linkAccess: 'edit' })
+    key = (await json<{ secret: string }>(ann.post('/api/agent-keys', { name: 'Reader' }))).secret
+    const url = `http://127.0.0.1:${(hook.address() as AddressInfo).port}/`
+    const events = ['frame.created', 'comment.created', 'comment.replied', 'comment.resolved']
+    expect((await ann.post('/api/webhooks', { url, events })).status).toBe(200)
+  }, 70_000)
+
+  afterAll(() => {
+    for (const room of rooms) room.close()
+    server?.stop()
+    hook?.close()
+  })
+
+  it('gives its comments to nobody, then to everybody again, and tells nobody twice', async () => {
+    const { id } = await make()
+    const early = await enter(ben)
+    const open = await say(id, '@Diazo make it bigger')
+    const answer = await json<ElementComment>(ben.post(`/api/comments/${open.id}/replies`, { text: 'Yes' }))
+    const solved = await say(id, 'Done')
+    await ann.post(`/api/comments/${solved.id}/resolve`)
+    const drawn = await draw(id)
+    const all = [open, answer, solved, drawn].map((c) => c.id).sort()
+    expect(await agentHas()).toEqual(all)
+    const written = ['comment.created', 'comment.created', 'comment.created', 'comment.replied', 'comment.resolved']
+    await expect.poll(() => [...hooked].sort()).toEqual([...written, 'frame.created'])
+    const tasks = await spent()
+
+    await remove(id)
+    expect(await agentHas()).toEqual([])
+    const late = await enter(ben)
+    expect([...has(late)]).toEqual([])
+    hooked.length = 0
+    early.messages.splice(1)
+
+    expect((await make({ id })).id).toBe(id)
+    expect(await agentHas()).toEqual(all)
+    for (const room of [early, late]) await expect.poll(() => [...has(room)].sort()).toEqual(all)
+    /* one webhook for the frame, as before; two lines of activity were one; no task */
+    await expect.poll(() => hooked).toEqual(['frame.created'])
+    const lines = late.messages.filter((m) => m.type === 'activity')
+    expect(lines).toHaveLength(1)
+    expect(late.messages.filter((m) => m.type === 'run' || m.type === 'status')).toEqual([])
+    expect(await spent()).toBe(tasks)
+  })
+
+  it('gives a new id when somebody was faster, and says nothing of it', async () => {
+    const { id } = await make()
+    const comment = await say(id, 'Too small')
+    await remove(id)
+    const both = await Promise.all([make({ id }), make({ id }, ben)])
+    expect(both.filter((f) => f.id === id)).toHaveLength(1)
+    const other = both.find((f) => f.id !== id)!
+    expect(other).toMatchObject({ name: 'Hero', canvasId })
+    expect(await agentHas()).toContain(comment.id)
+    for (const frame of both) await remove(frame.id)
+    expect(await agentHas()).not.toContain(comment.id)
+  })
+
+  describe('its id asked for on the canvas of somebody else', () => {
+    let hers: RunBoard
+    let his: RunBoard
+
+    beforeAll(async () => {
+      hers = await RunBoard.open(ann, 'Private')
+      his = await RunBoard.open(ben, 'Elsewhere')
+    })
+
+    const askFor = (id: string, board: RunBoard) =>
+      json<Frame>(board.client.post(`/api/canvases/${board.canvasId}/frames`, { ...SHAPE, id }))
+    const herComments = async () =>
+      (JSON.parse(await agentReads<string>('get_comments', { canvas_id: hers.canvasId })) as ElementComment[]).map(
+        (c) => c.text,
+      )
+
+    /** What he gets for her id, and all that he can read with it. */
+    const heGets = async (id: string) => {
+      const made = await askFor(id, his)
+      const status = async (path: string) => (await ben.get(`/api/frames/${id}/${path}`)).status
+      const room = await ben.room(his.canvasId)
+      rooms.push(room)
+      return {
+        hasHerId: made.id === id,
+        onHisCanvas: made.canvasId === his.canvasId,
+        versions: (await his.versions(made.id)).length,
+        comparisons: (await json<unknown[]>(ben.get(`/api/frames/${made.id}/drift`))).length,
+        comments: has(room).size,
+        herVersions: await status('versions'),
+        herComparisons: await status('drift'),
+      }
+    }
+    const NOTHING = {
+      ...{ hasHerId: false, onHisCanvas: true, versions: 0, comparisons: 0, comments: 0 },
+      ...{ herVersions: 404, herComparisons: 404 },
+    }
+
+    it('gives nothing of a frame that somebody deleted, which still comes back at home', async () => {
+      const { id } = await hers.addFrame('Home')
+      await say(id, 'Between us')
+      await remove(id)
+      expect(await heGets(id)).toEqual(NOTHING)
+      expect((await askFor(id, hers)).id).toBe(id)
+      expect(await herComments()).toEqual(['Between us'])
+    })
+
+    it('gives nothing of a frame that a run took out, which still comes back at home', async () => {
+      const on = { canvas_id: hers.canvasId, agent_name: 'Reader' }
+      const run = await hers.runOf(await hers.queueCard('A page of prices'), 'queued')
+      await agentReads('claim_card', { ...on, run_id: run.id })
+      await agentReads('create_frame', { ...on, name: 'Pricing', html: SHAPE.html })
+      await agentReads('finish_card', { ...on, run_id: run.id, outcome: 'done', summary: 'One frame.' })
+      const id = (await hers.review(run.id)).frames[0]!.frameId
+      expect((await hers.decide(run.id, 'revert')).status).toBe(200)
+      expect(await hers.frame(id)).toBeUndefined()
+
+      expect(await heGets(id)).toEqual(NOTHING)
+      expect((await askFor(id, hers)).id).toBe(id)
+      expect((await hers.versions(id)).length).toBeGreaterThan(0)
+    })
+  })
+
+  it('refuses an edit made on the frame that was deleted', async () => {
+    const before = await make()
+    await remove(before.id)
+    const back = await make({ id: before.id })
+    const late = { html: '<h1>Old</h1>', expectedUpdatedAt: before.updatedAt }
+    expect((await ben.patch(`/api/frames/${before.id}`, late)).status).toBe(409)
+    expect(back.updatedAt).toBeGreaterThan(before.updatedAt)
+  })
+
+  it('does not take an id from an agent, nor from somebody who may only look', async () => {
+    const { id } = await make()
+    await remove(id)
+    expect(
+      await agentReads<string>('create_frame', { id, name: 'Mine', html: '<p>x</p>', agent_name: 'Reader' }),
+    ).toContain('id')
+    await ann.patch(`/api/canvases/${canvasId}`, { linkAccess: 'view' })
+    expect((await ben.post(`/api/canvases/${canvasId}/frames`, { ...SHAPE, id })).status).toBe(403)
+    await ann.patch(`/api/canvases/${canvasId}`, { linkAccess: 'edit' })
+    expect((await make({ id })).id).toBe(id)
+  })
+
+  /** A drawing whose words ask the agent, which spends one task. */
+  const askByDrawing = async (frameId: string, by = ann) => {
+    const { id } = await draw(frameId, by)
+    expect((await by.patch(`/api/comments/${id}/mark`, { note: '@Diazo do this' })).status).toBe(200)
+    return id
+  }
+  const bothSpent = async () => [await spent(ann), await spent(ben)]
+
+  it('gives back the task of a request that nobody had begun, once, to who paid', async () => {
+    const { id } = await make()
+    const before = await bothSpent()
+    const asked = await askByDrawing(id)
+    await askByDrawing(id, ben)
+    await askByDrawing(id, ben)
+    const paid = [before[0]! + 1, before[1]! + 2]
+    expect(await bothSpent()).toEqual(paid)
+
+    await remove(id)
+    await expect.poll(bothSpent).toEqual(before)
+    /* nothing can be asked on a drawing that is gone, and nothing is paid for it */
+    expect((await ann.post(`/api/comments/${asked}/replies`, { text: '@Diazo now' })).status).toBe(404)
+
+    const room = await enter(ben)
+    await make({ id })
+    const back = () => room.messages.map((m) => m.comment as ElementComment | undefined).find((c) => c?.id === asked)
+    await expect.poll(() => back()?.failureReason).toContain('Retry if you still want it.')
+    expect(await bothSpent()).toEqual(before)
+    await remove(id)
+    await make({ id })
+    expect(await bothSpent()).toEqual(before)
+
+    await ann.post(`/api/comments/${asked}/retry`)
+    expect(await bothSpent()).toEqual([before[0]! + 1, before[1]])
+  })
+
+  it('is the same after the server started again in between', async () => {
+    const { id } = await make()
+    const comment = await say(id, 'Too small')
+    const before = await spent()
+    await askByDrawing(id)
+    await remove(id)
+    await expect.poll(() => spent()).toBe(before)
+    server.stop({ keepData: true })
+    await server.stopped
+    server = await startServer({ ANTHROPIC_API_KEY: '', RESIDENT_TASK_LIMIT: '25' }, server.dataDir)
+    expect(await agentHas()).not.toContain(comment.id)
+    expect((await make({ id })).id).toBe(id)
+    expect(await agentHas()).toContain(comment.id)
+    expect(await spent()).toBe(before)
+  }, 70_000)
 })

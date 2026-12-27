@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ElementComment } from '../../shared/types'
-import { UNTAKEN_REASON } from '../../shared/comments'
+import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON } from '../../shared/comments'
 import { AGENT_ROLES, DEFAULT_ROLE_ID, roleHandle, roleName } from '../../shared/agents'
 import { cn } from '@/lib/utils'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
@@ -283,7 +283,7 @@ function agentStatus(c: ElementComment, t: Translate): ReactNode {
 
 /** Why an agent stopped, or never started. */
 function failureText(c: ElementComment, t: Translate): string {
-  if (c.failureReason === UNTAKEN_REASON) return t('stage.nobodyTookIt')
+  if (c.failureReason === UNTAKEN_REASON || c.failureReason === FRAME_WAS_GONE_REASON) return t('stage.nobodyTookIt')
   return c.failureReason ?? t('stage.agentDidNotFinish')
 }
 

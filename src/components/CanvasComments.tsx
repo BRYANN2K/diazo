@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
 import { canvasPages } from '../../shared/pages'
 import { isCanvasComment, type CanvasComment } from '../../shared/comments'
+import { shownComments } from '../lib/comments'
 import { useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { getIdentity } from '../lib/identity'
@@ -47,7 +48,7 @@ export function CanvasComments({
   const t = useT()
   const canvasId = useStore((s) => s.canvas?.id)
   const pageId = useStore((s) => (s.canvas ? (s.activePageId ?? canvasPages(s.canvas)[0]!.id) : null))
-  const all = useStore((s) => s.comments)
+  const all = useStore(shownComments)
   /* only thread roots get a pin; replies live inside the root's popover */
   const roots = all.filter(
     /* a mark wears its numbered badge on the ink layer (CanvasInk.tsx), not a pin */

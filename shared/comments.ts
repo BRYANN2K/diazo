@@ -1,4 +1,4 @@
-import { isMark, type ReviewStatus } from './reviewInk.ts'
+import { commentFrameId, isMark, type ReviewStatus } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
 /** A canvas keeps this many of its newest comments, answers included. */
@@ -39,6 +39,37 @@ export function keptComments<T extends Threaded>(newestFirst: readonly T[], inRe
  *  later would surprise everybody. Never written to the database
  *  (server/db/persist.ts); Retry makes it an ordinary request again. */
 export const UNTAKEN_REASON = 'No agent took this request. Retry if you still want it.'
+
+/** Why a request reads as stopped after its frame was deleted and brought back:
+ *  nobody had taken it, and bringing a frame back starts nobody. Written to the
+ *  database, so no later start of an agent picks it up. */
+export const FRAME_WAS_GONE_REASON =
+  'No agent took this request before its frame was deleted. Retry if you still want it.'
+
+/** What tells whether a comment is on the canvas now. */
+export interface CanvasNow {
+  hasFrame: (frameId: string) => boolean
+  comment: (id: string) => ElementComment | undefined
+}
+
+/** Whether a comment is on the canvas now. One about a frame, clicked or drawn,
+ *  goes with its frame and comes back with it; an answer goes with the first
+ *  comment of its thread. Whatever shows, counts, sends or hands out comments
+ *  asks this. Nothing is deleted: a comment that is not here is only not given. */
+export function isOnCanvas(comment: ElementComment, now: CanvasNow): boolean {
+  const root = (comment.parentId && now.comment(comment.parentId)) || comment
+  const frameId = commentFrameId(root)
+  return frameId === undefined || now.hasFrame(frameId)
+}
+
+/** The comments of a list that are on the canvas now, in the same order. */
+export function commentsOnCanvas(
+  comments: readonly ElementComment[],
+  hasFrame: CanvasNow['hasFrame'],
+): ElementComment[] {
+  const byId = new Map(comments.map((c) => [c.id, c]))
+  return comments.filter((c) => isOnCanvas(c, { hasFrame, comment: (id) => byId.get(id) }))
+}
 
 /** A comment pinned to a point on the canvas rather than to an element. */
 export type CanvasComment = ElementComment & { frameId?: undefined; pageId: string; x: number; y: number }

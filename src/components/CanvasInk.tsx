@@ -28,6 +28,7 @@ import {
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
+import { shownComments } from '../lib/comments'
 import {
   drawingOf,
   forgetWords,
@@ -109,7 +110,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   /* a link to a drawing (?comment=) or its row in the Comments panel asks for
      it: its note opens. Consumed once open, like a comment pin's request. */
   const requestedMark = useStore((s) =>
-    s.threadRequest && s.comments.some((c) => c.id === s.threadRequest?.id && isMark(c)) ? s.threadRequest : null,
+    s.threadRequest && shownComments(s).some((c) => c.id === s.threadRequest?.id && isMark(c)) ? s.threadRequest : null,
   )
   const [seenMark, setSeenMark] = useState<typeof requestedMark>(null)
   if (requestedMark !== seenMark) {
@@ -445,6 +446,7 @@ function InkLayer({
   const canvasId = useStore((s) => s.canvas?.id)
   const pageId = useStore((s) => (s.canvas ? (s.activePageId ?? s.canvas.pages?.[0]?.id) : undefined))
   const comments = useStore((s) => s.comments)
+  const shown = useStore(shownComments)
   const drawing = useStore((s) => s.tool === 'mark')
   const waiting = useWaitingDrawings((s) => s.waiting)
   const whoOf = useWhoWrote()
@@ -454,10 +456,10 @@ function InkLayer({
      open: the Comments panel or a link asked for it */
   const marks = useMemo(
     () =>
-      comments.filter(
+      shown.filter(
         (c): c is MarkComment => isMark(c) && c.pageId === pageId && !c.resolvedAt && (drawing || c.id === noteFor),
       ),
-    [comments, pageId, drawing, noteFor],
+    [shown, pageId, drawing, noteFor],
   )
   const open = noteFor ? marks.find((m) => m.id === noteFor) : undefined
   /* with the pen on every note shows, so the page reads without opening one */
