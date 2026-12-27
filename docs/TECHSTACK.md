@@ -1420,6 +1420,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   test). Only a test about what the server does starts one, and serves the same build in front of
   it with `serveBuilt(proxy)`: `pageControlsBrowser.test.ts`, whose subject is the room's broadcasts
   racing the HTTP responses and undo against the stored pages.
+- A test of the server starts a real one (`startServer()`, `tests/harness.ts`). One that starts again on its
+  port waits until the port is free. `crash()` kills the server without warning, then the browser it had open,
+  which would outlive it. A server that a test listens on itself binds `127.0.0.1` and is called there: on a
+  Mac another program can take the same port on that address from a server that listens on every address.
+  `harness.test.ts` holds these.
 - CI runs the browser tests on the Chrome for Testing build named in `.chrome-version`, installed
   by the `test` job and passed as `CHROME_PATH`, so a runner image update cannot change the
   browser without a commit. `bun run test:linux [vitest args]` (`scripts/test-linux.sh`,

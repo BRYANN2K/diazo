@@ -3,6 +3,7 @@ import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
+import { findBrowserPath } from '../server/screenshot.ts'
 import { RULE_PRESETS } from '../shared/libraryRules'
 import type { LibraryItemDetail, LibrarySearchResult } from '../shared/library'
 import { FIXTURE_FRAMES, fixture, type FixtureName } from './libraryFixtures'
@@ -227,6 +228,15 @@ describe('no route loads a canvas', () => {
 describe('libraries across a restart', () => {
   it('keeps a library and mirrors it on the canvas', async () => {
     const fresh = (await (await owner.post('/api/canvases', { name: 'Restart' })).json()).id
+    /* The index goes on after its first run: it takes in the card just imported, then opens every frame in
+       the browser, where the scripted sheet shows its three variants. A restart in the middle of that kept
+       whatever was there. */
+    const settled = findBrowserPath() ? { rendered: 4, variants: 5 } : { rendered: 0, variants: 2 }
+    const before = await until(
+      async () => (await (await owner.get(`/api/canvases/${canvasId}`)).json()).library,
+      (l) => l.items === 4 && l.index.rendered === settled.rendered,
+    )
+    expect(before).toMatchObject({ items: 4, variants: settled.variants, index: { rendered: settled.rendered } })
     server.stop({ keepData: true })
     await server.stopped
     const pg = new PGlite(path.join(server.dataDir, 'data', 'pg'))
@@ -240,6 +250,6 @@ describe('libraries across a restart', () => {
     const canvas = await (await owner.get(`/api/canvases/${fresh}`)).json()
     expect(canvas.library).toMatchObject({ description: 'Mine', visibility: 'private', rulesVersion: 3, items: 0 })
     const kept = await (await owner.get(`/api/canvases/${canvasId}`)).json()
-    expect(kept.library).toMatchObject({ items: 3, variants: 2 })
+    expect(kept.library).toMatchObject({ items: 4, variants: settled.variants, index: before.index })
   }, 90_000)
 })
