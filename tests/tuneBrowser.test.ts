@@ -144,6 +144,14 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect(result.isError ?? false).toBe(false)
   }
 
+  /** An agent begins to draw, and is not done before one says so: the server plays back a frame that comes whole
+   *  in five seconds at most, which a slow machine can miss. The first piece has no slider in it yet. */
+  async function beginDrawing(html: string) {
+    const at = html.indexOf('<style')
+    await agent('append_frame_html', { html_chunk: html.slice(0, at), start: true })
+    return () => agent('append_frame_html', { html_chunk: html.slice(at), done: true })
+  }
+
   /** Press at `from` of the row (0 to 1), go `by` pixels sideways. The hand is still down. */
   async function press(page: Page, by: number, from = 0.5, y = 21) {
     const box = await boxOf(page, row())
@@ -319,14 +327,10 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
   it('turn cyan when an agent moves them, and are off while it draws', async () => {
     const page = await open(maya)
-    /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
-    const words = 'The new lake, drawn by an agent. '.repeat(1_500)
     /* the hand is on the row already, and has just pressed it */
     await press(page, 0)
     await page.mouse.up()
     const saves = savesOf(page)
-    await agent('set_frame_html', { html: lake(19, 31, `<p>${words}</p>`) })
-    await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     /* the rows stay there all along, and a hand does not stop the agent */
     await page.evaluate((selector) => {
       const gone = ((window as unknown as { gone: number[] }).gone = [] as number[])
@@ -335,11 +339,15 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
         subtree: true,
       })
     }, '[data-tune-row]')
+    const finish = await beginDrawing(lake(19, 31, '<p>The new lake, drawn by an agent</p>'))
+    await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     const box = await boxOf(page, row())
     await page.mouse.move(box.middle + 8, box.y + 21)
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
     await press(page, -60)
     await page.mouse.up()
+    expect(await value(page)).toBe('16')
+    await finish()
     await page.waitForSelector(`${squareOf()}:not([aria-disabled])`)
     expect(new Set(await page.evaluate(() => (window as unknown as { gone: number[] }).gone))).toEqual(new Set([2]))
     expect(saves).toEqual([])
@@ -675,14 +683,16 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await putKinds()
     const page = await open(maya)
     const saves = savesOf(page)
-    const lines = Array.from({ length: 900 }, (_, at) => `<p>Line ${at} of the new lake, drawn by an agent</p>`)
     await page.hover(row('--birds'))
-    await agent('set_frame_html', { html: kinds('on', lines.join('')) })
+    const finish = await beginDrawing(kinds('on', '<p>The new lake, drawn by an agent</p>'))
     await page.waitForSelector(`${SWITCH}[aria-disabled="true"]`)
     const { x, y, middle } = await boxOf(page, SWITCH)
     await page.mouse.move(x - 40, y + 11)
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
     await page.mouse.click(middle, y + 11)
+    await nextFrames(page)
+    expect(await isOn(page)).toBe(false)
+    await finish()
     await page.waitForSelector(`${SWITCH}:not([aria-disabled])`)
     expect([await isOn(page), await saved('--birds'), saves]).toMatchObject([true, { text: 'on', setBy: null }, []])
     expect([await seen(page, '--birds'), await seen(page, '--paint')]).toEqual([AGENT, null])
