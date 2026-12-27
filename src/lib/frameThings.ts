@@ -83,6 +83,7 @@ function thingIn(value: unknown): FrameThing | null {
     ...(value.inline === true ? { inline: true } : {}),
     ...(value.drawn === true ? { drawn: true } : {}),
     ...(value.picture === true ? { picture: true } : {}),
+    ...(value.fixed === true ? { fixed: true } : {}),
   }
 }
 

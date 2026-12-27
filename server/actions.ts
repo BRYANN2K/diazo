@@ -921,7 +921,7 @@ const stampedVersions = new Map<string, { from: Set<number>; to: number }>()
 
 /** The version of a frame its ink was drawn on, brought up to the last one that
  *  shows the same design. */
-function drawnVersion(frameId: string, seen: number): number {
+export function drawnVersion(frameId: string, seen: number): number {
   const stamped = stampedVersions.get(frameId)
   return stamped?.from.has(seen) ? stamped.to : seen
 }
@@ -1927,6 +1927,17 @@ function markPin(ink: MarkInk): { x: number; y: number } {
   return { x: Math.round(ink.bbox.x), y: Math.round(ink.bbox.y) }
 }
 
+/** The ink of a sketch as it is saved, with its pin and the frames it goes over. */
+export type DrawnInk = Pick<ElementComment, 'ink' | 'refs' | 'x' | 'y'>
+
+/** The version of its frame is the last one with the same design, as for a new drawing. */
+export function drawnInk(ink: MarkInk, refs: MarkRef[]): DrawnInk {
+  const { frameId, frameVersion } = ink
+  const version =
+    frameId !== undefined && frameVersion !== undefined ? { frameVersion: drawnVersion(frameId, frameVersion) } : {}
+  return { ink: { ...ink, ...version }, refs, ...markPin(ink) }
+}
+
 /* the drawings from before December 2026 that were given the turn of their frame
    (shared/commentPlace.ts) and whose rows do not have it yet */
 const unsavedTurns = new Set<string>()
@@ -2209,6 +2220,14 @@ export function writeThings(comment: ElementComment, on: ThingFields) {
   if (at >= 0) list[at] = next
   persist.saveComment(next)
   broadcast(next.canvasId, { type: 'comment', comment: next })
+}
+
+/** A sketch with one more stroke. As for its things, only who looks at it is told. */
+export function writeInk(comment: ElementComment, drawn: DrawnInk) {
+  if (isUnfinished(comment.id)) startRest(comment.id)
+  Object.assign(comment, drawn)
+  persist.saveComment(comment)
+  broadcast(comment.canvasId, { type: 'comment', comment })
 }
 
 /** What was read in the words of one change (`CommentLife.change`). */

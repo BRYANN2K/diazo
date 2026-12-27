@@ -2,6 +2,7 @@ import * as actions from './actions.ts'
 import type { Choice } from './commentChoice.ts'
 import { findThings, type FoundThing, type ThingRef } from './frameCode.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
+import { sketchForAgent } from './sketchBrief.ts'
 import { store } from './store.ts'
 import { renderFrame, renderFrameWithBoxes, type FrameBox } from './screenshot.ts'
 import { renderedHeight } from './renderLimits.ts'
@@ -241,6 +242,7 @@ export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice
     marks: reads.map(({ comment, entry, isUnfinished }): BriefEntry & { shows?: string; unfinished?: true } => ({
       ...entry,
       ...shown(comment),
+      ...sketchForAgent(comment, entry.frame ? store.getFrame(entry.frame) : undefined),
       ...(isUnfinished ? { unfinished: true } : {}),
     })),
     frames: frameStatuses(canvas.id, reads),

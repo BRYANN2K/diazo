@@ -9,6 +9,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Draw a sketch where the page has nothing yet: a box, then what goes in it. It is one comment. While its window is open,
+  each stroke that starts in the box, or close to it, joins it, however long you wait. Each one is saved as it comes.
+- The window says what a sketch looks like: "Looks like a photo, two lines and a button." The pin, the list and the thread
+  say it in short when you wrote no word.
+- An agent reads what a sketch looks like, its size in the frame, and what is just above and just below it.
 - Talk about several things in one comment. With the window for two words open, hold Shift and click another thing of the
   same frame: it is in the comment too, with a thin line round it, and the window says "2 buttons, one comment for both".
   Click it again with Shift to take it out. Twelve things at most.

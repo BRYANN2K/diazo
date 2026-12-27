@@ -258,6 +258,7 @@ import type {
   ServerMessage,
 } from '../shared/types.ts'
 import { parseArrival, parseClicked, parseMarkInput, parseThings, parseTogether, parseWords } from './reviewInput.ts'
+import { NO_MORE_STROKES, parseMoreInk } from './sketchInk.ts'
 
 const PORT = env.PORT
 
@@ -4750,8 +4751,25 @@ function newThings(req: express.Request, res: express.Response, found: ElementCo
   return undefined
 }
 
+/** The strokes a request adds to a sketch, when it says so. Answers the refusal itself. */
+function moreInk(req: express.Request, res: express.Response, found: ElementComment) {
+  if (req.body?.ink === undefined) return { ink: undefined }
+  /* a sketch is about no thing */
+  const read =
+    req.body.targets === undefined
+      ? parseMoreInk(req.body.ink, found, (id) => {
+          const frame = store.getFrame(id)
+          return frame?.canvasId === found.canvasId ? frame : undefined
+        })
+      : { error: 'A request has strokes or things, never both.' }
+  if ('ink' in read) return { ink: read }
+  res.status(read.lock ? 409 : 400).json(read)
+  return undefined
+}
+
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
    `targets` all the things it is on when its author added one or took one out,
+   `ink` all the strokes of a sketch when its author drew on,
    `done: false` says that they may still change, and `done: true` that they are
    finished, with new words or alone. Without `done` they are, as from an older tab.
    They are saved in every case; who they name is told once they are finished. */
@@ -4766,7 +4784,7 @@ app.patch(
     if ('error' in words) return res.status(400).json(words)
     /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
     const said = actions.findComment(req.params.id)
-    const isEnd = words.text === undefined && req.body.targets === undefined
+    const isEnd = words.text === undefined && req.body.targets === undefined && req.body.ink === undefined
     if (isEnd && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
       if (requireCanvas(req, res, said.canvasId, 'comment')) await answerStored(res, said)
       return
@@ -4785,6 +4803,8 @@ app.patch(
       })
     const on = newThings(req, res, found)
     if (!on) return
+    const more = moreInk(req, res, found)
+    if (!more) return
     const waiting = actions.isUnfinished(found.id)
     const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
     if (text !== found.text || others) {
@@ -4795,6 +4815,12 @@ app.patch(
       const { id, name } = req.user!
       const now = actions.findComment(found.id) ?? found
       const lock = await commentWrites.saveThings(now, on.things, name, id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    if (more.ink) {
+      const now = actions.findComment(found.id) ?? found
+      const lock = await commentWrites.saveStrokes(now, more.ink, req.user!.id)
+      if (lock === 'strokes') return res.status(409).json(NO_MORE_STROKES)
       if (lock) return refuseLocked(res, found, lock)
     }
     const limit = words.done ? await commentWords.finishWords(found.id) : undefined
