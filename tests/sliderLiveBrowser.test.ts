@@ -236,10 +236,11 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect((await heard(page)).at(-1)).toBe('--time=16')
     expect(await width(page)).toBe(160)
     expect(sent.saves).toEqual([])
-    /* the room is told: ten times a second at most for both frames, then once for each that is given back */
+    /* the room is told: ten times a second at most for both frames, then once for each that is given back.
+       The browser tells the test of a message a moment after it left */
+    await expect.poll(() => JSON.parse(sent.said.at(-1)!), SOON).toEqual({ type: 'slider:pull', pulls: [] })
     const seconds = (sent.at.at(-1)! - sent.at[0]!) / 1000
     expect(sent.said.length).toBeLessThanOrEqual(10 * seconds + 3)
-    expect(JSON.parse(sent.said.at(-1)!)).toEqual({ type: 'slider:pull', pulls: [] })
     expect(await posted(page)).not.toContain('doop:html')
     expect(await saved(sky)).toBe(SKY)
   })
