@@ -22,6 +22,7 @@ export const auth: Catalog['auth'] = {
   or: 'ou',
 
   nameLabel: 'Nome',
+  nameRequired: 'Digite o nome que as pessoas vão ver.',
   emailLabel: 'E-mail',
   emailPlaceholder: 'voce@exemplo.com',
   passwordLabel: 'Senha',
