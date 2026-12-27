@@ -549,20 +549,16 @@ Retina and non-Retina displays alike.
 
 ## Icon
 
-`app-icon.png` (1024px, the layered-D mark from `src/App.tsx` `<Logo/>`) is
-the source for all platform icons. After replacing it:
+`app-icon.png` (1024px) and everything in `src-tauri/icons/` are made from the numbers of the mark
+(`src/lib/diazoMark.ts`), with the other icons of the repository. From the root:
 
 ```sh
-npx tauri icon app-icon.png
-rm -rf src-tauri/icons/ios src-tauri/icons/android
+npx tsx scripts/brand-images.ts
 ```
 
-Then rebuild `icon.ico` largest-first. Tauri embeds only the **first** image of the `.ico` as
-the Windows window icon (title bar and taskbar), so a small first entry gets upscaled and looks
-pixelated on high-DPI screens. The rest of the sizes serve the `.exe` and shortcuts:
-
-```sh
-sizes="256 128 64 48 40 32 24 20 16"
-for s in $sizes; do magick app-icon.png -filter Lanczos -resize ${s}x${s} -strip PNG32:/tmp/doop-$s.png; done
-magick $(for s in $sizes; do echo /tmp/doop-$s.png; done) src-tauri/icons/icon.ico
-```
+It needs neither a Mac nor `tauri icon`, and writes no icon for a phone. `icon.ico` holds PNG files,
+largest first: Tauri embeds only the **first** image of the `.ico` as the Windows window icon (title
+bar and taskbar), so a small first entry gets upscaled and looks pixelated on high-DPI screens. The
+rest of the sizes serve the `.exe` and shortcuts. The rounded square and its margin are those of the
+icon before this one. `tests/brandImages.test.ts` holds all of it. A new icon reaches the Dock with the
+next release of the app.

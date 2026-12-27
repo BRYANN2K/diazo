@@ -395,7 +395,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
               onClick={() => navigate('/automations')}
               aria-label={t('rail.automations')}
             >
-              <DiazoMark size={24} tone="color" className="block" />
+              <DiazoMark size={24} className="block text-ink" />
             </Button>
           </Tooltip>
           <Pressable
