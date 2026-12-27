@@ -53,8 +53,11 @@ describe.skipIf(!findBrowserPath())('the comments an agent does, as one run', ()
 
   const words = (page: Page, selector: string) =>
     page.$$eval(selector, (all) => all.map((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()))
+  /* two boxes side by side read as two words: "A softer title , 1 of 3" */
   const says = (page: Page, selector: string) =>
-    page.$eval(selector, (el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()).catch(() => '')
+    page
+      .$eval(selector, (el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').replace(' ,', ',').trim())
+      .catch(() => '')
   const openList = async (page: Page) => {
     await page.locator('[data-head-comments]').click()
     await page.waitForSelector(LIST)

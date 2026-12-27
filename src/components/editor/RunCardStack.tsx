@@ -345,7 +345,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
         >
           <CardTile run={run} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <b data-run-card-title="" className="truncate text-body font-medium text-ink" title={title}>
+            <b data-run-card-title="" className="flex min-w-0 flex-col">
               <RunTitle run={run} title={title} reader={reader} />
             </b>
             {/* one line: with no room for both the time goes under it, unseen */}
