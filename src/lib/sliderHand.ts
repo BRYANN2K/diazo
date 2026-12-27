@@ -10,6 +10,8 @@ export interface HeldSlider {
   frameId: string
   variable: string
   name: string
+  /** the row of several frames that moves it: how many follow, and how many of them are approved */
+  among?: { key: string; count: number; approved: number }
 }
 interface SliderHand {
   held: HeldSlider | null
@@ -34,7 +36,13 @@ export const useSliderHand = create<SliderHand>(() => ({ held: null, hasPulled: 
 /** The hand has moved this slider. A press that goes nowhere never comes here. */
 export function holdInHand(held: HeldSlider) {
   const now = useSliderHand.getState().held
-  if (now?.frameId === held.frameId && now.variable === held.variable) return
+  const isSame =
+    now?.frameId === held.frameId &&
+    now.variable === held.variable &&
+    now.among?.key === held.among?.key &&
+    now.among?.count === held.among?.count &&
+    now.among?.approved === held.among?.approved
+  if (isSame) return
   useSliderHand.setState({ held, hasPulled: true })
   try {
     localStorage.setItem(PULLED_KEY, '1')

@@ -13,8 +13,10 @@ import { cn } from '@/lib/utils'
 export interface NumberRowProps {
   /** its name, its ends, its step and its unit */
   slider: NumberSlider
-  /** the value that shows, as text */
+  /** the value that shows, as text: the highest, when several frames do not agree */
   text: string
+  /** they do not agree: what it says in place of the value, and where the hand starts */
+  mixed?: { says: string; from: string } | null
   /** who set it, null while it is as the agent left it, and the words that say so */
   who: Who | null
   says: string
@@ -50,7 +52,8 @@ const DIRECTION: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft
 /** One number of a frame: its name, its value and its line, 42px in all. The whole row is pulled sideways,
  *  a click on the number types it, and the row is one stop of Tab. */
 export function NumberRow(props: NumberRowProps) {
-  const { slider, text, who, says, tick, isHeld = false, off, onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
+  const { slider, text, mixed, who, says, tick, isHeld = false, off } = props
+  const { onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
   const t = useT()
   const id = useId()
   const square = useRef<HTMLSpanElement>(null)
@@ -58,12 +61,14 @@ export function NumberRow(props: NumberRowProps) {
   /* the ring is for the keyboard: a browser also shows it for a focus that a script gives after a press */
   const [byHand, setByHand] = useState(false)
   const isOff = off !== null
-  const value = shownValue(slider, text)
+  const value = mixed?.says ?? shownValue(slider, text)
+  const from = mixed?.from ?? text
   const focusRow = () => square.current?.focus({ preventScroll: true })
   const goBack = () => tick && onKeep(tick.text)
   const pull = useNumberPull({
     slider,
-    text,
+    text: from,
+    isMixed: !!mixed,
     isOff,
     onPress: () => {
       setByHand(true)
@@ -93,12 +98,12 @@ export function NumberRow(props: NumberRowProps) {
     const stride = e.shiftKey ? 10 : 1
     const way = DIRECTION[e.key]
     let next: string | undefined
-    if (way) next = movedTo(slider, text, standingAt(slider, text) + way * stride * slider.step, stride)
+    if (way) next = movedTo(slider, from, standingAt(slider, from) + way * stride * slider.step, stride)
     else if (e.key === 'Home') next = String(slider.min)
     else if (e.key === 'End') next = String(slider.max)
     else if (e.key === 'Escape') onGiveBack()
     else if (e.key === 'Enter' && !e.repeat) setTyping(true)
-    if (next !== undefined && next !== text) onKeepSoon(next)
+    if (next !== undefined && (next !== text || mixed)) onKeepSoon(next)
   }
 
   const ends = t('tune.ends', {
@@ -124,7 +129,8 @@ export function NumberRow(props: NumberRowProps) {
         {typing ? (
           <NumberInput
             slider={slider}
-            value={value}
+            /* no one value is theirs: the field is empty, and left empty it changes nothing */
+            value={mixed ? '' : value}
             onEnd={(typed, isByKey) => {
               setTyping(false)
               if (typed !== null) onKeep(typed)

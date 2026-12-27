@@ -89,6 +89,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
   A square beside their name says who set them, and goes back. Off while an agent draws, and in a locked frame. On a
   computer only.
+- **One slider for several frames** — with several frames picked, "Tune" has what two of them or more share: the same
+  variable, kind and unit. With none picked, "Tune the whole app" has what the frames of the page share. A row says "12
+  to 20px" when they differ, and "mixed" for a colour, a choice, a switch or a word. Its ends are those that suit all.
+  A pull gives all of them one value, the hidden ones too, never a locked one nor one that an agent draws. It is one
+  step of ⌘Z, and each gets its own value back. One notice names the frames that could not be saved.
 - **Pull the thing itself** — a number that names what it moves has the same square on that thing, on the frame one has
   picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
   hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled

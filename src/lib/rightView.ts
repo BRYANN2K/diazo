@@ -11,7 +11,7 @@ export type RightView =
   | { of: 'page' }
   | { of: 'frame'; frameId: string }
   | { of: 'element'; frameId: string; selector: string }
-  | { of: 'frames'; count: number }
+  | { of: 'frames'; frameIds: string[] }
 
 interface Picked {
   canvas: Canvas | null
@@ -23,7 +23,7 @@ interface Picked {
 const has = (canvas: Canvas | null, frameId: string) => !!canvas?.frames.some((frame) => frame.id === frameId)
 
 export function viewOfPicked({ canvas, selectedId, selectedIds, selectedElement }: Picked): RightView {
-  if (selectedIds.length > 1) return { of: 'frames', count: selectedIds.length }
+  if (selectedIds.length > 1) return { of: 'frames', frameIds: selectedIds }
   if (!selectedId || !has(canvas, selectedId)) return { of: 'page' }
   /* the last one, when several elements are picked */
   if (selectedElement?.frameId === selectedId)

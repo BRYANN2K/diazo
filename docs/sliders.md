@@ -183,6 +183,21 @@ let go as soon as one clicks, and a word with Enter or when one leaves its field
 ⌘Z gives back the value from before the pull with who had set it, also when somebody else has moved the slider since.
 Two values of one slider kept less than 1.5 seconds apart are one step, and so are several frames moved together.
 
+## Several frames at once
+
+Two frames or more share a slider when it has the same variable, the same `data-kind` and, for a number, the same
+`data-unit`. Pick them, or pick nothing for the whole page, and they have one row.
+
+- **Use the same variable for the same thing** in the frames of one app: `--corners` in all of them, in `px`.
+- The ends of the row are the highest low end and the lowest high end. The step is the longest one. A frame takes the
+  value of the row even between two of its own steps. The options are those that all of them have. When no value or less
+  than two options suit all, the slider is not shared.
+- The name and the place of the row are those of the first frame that has it, from the top left.
+- A locked frame does not count, nor one that an agent draws. A hidden one does.
+- Each frame is saved by itself, four at a time, those one sees first. One that has the value already is not written, and
+  stays approved. **If the tab closes meanwhile**, the browser asks first. The frames that were not saved yet keep the
+  value they had.
+
 ## What leaves Diazo
 
 These give a frame, or an element, as it looks:

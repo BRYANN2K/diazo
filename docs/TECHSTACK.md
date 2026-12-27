@@ -378,8 +378,8 @@ Status: current, updated 2026-12-27
   an account, `giveSlidersBack` lets go. Each takes a list, one gesture for one frame or for several. Call `showSliders`
   on the press too: it notes the value ⌘Z goes back to, and ends the step of another slider.
   - A value that shows is in an adopted sheet of the frame's runtime (`frameTuneRuntime.ts`), sent as `doop:tune` and
-    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that shows
-    one is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
+    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that is
+    pulled alone is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
   - `sliderSaves.ts` saves, one queue for each frame: wait while an agent draws (`streams`), then for the texts and
     styles of this page that are on their way (`useFrameSaves`), then a save on the condition of `expectedUpdatedAt`.
     A 409 brings the newer frame: the value is written in that one, and saved again three times at most. `drawnFrames`
@@ -404,11 +404,25 @@ Status: current, updated 2026-12-27
     start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
   - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
     blur, when the row goes, before ⌘Z. A page that closes sends it with `keepalive` (`sendWaitingSliders`); a frame over
-    60 KB is too long for that, so the browser asks first (`holdPageForSliders`).
+    60 KB, or several over it together, is too long for that, so the browser asks first (`holdPageForSliders`).
   - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
   - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- One slider of several frames (`src/components/tune/SharedTune.tsx`), for the frames picked (`FramesPicked`) and for the
+  open page (`PagePanel`):
+  - `src/lib/sharedSliders.ts` has the sums, with no DOM: `sharedSliders` says what is shared, with which ends, step and
+    options, and `sharedValue` what a row shows. The rows are those of one frame: `NumberRow` takes `mixed`, the
+    others a text of null.
+  - `use-shared-sliders.ts` waits for the HTML of all the frames, so the group comes once and whole. `frameReadings.ts` reads
+    one frame in each task of the browser, and each HTML once. While the hand holds a row, the rows stay as they were:
+    a frame that is locked, deleted, drawn or loses the slider leaves the row, and the hand goes on with the others.
+  - `keepSliders` with several frames leaves out those that one may not write any more and starts with those in view.
+    `sliderSaves.ts` sends four saves at a time (`AT_ONCE`) and says the failures in one notice.
+  - `showValues` marks a frame that is pulled alone, and `use-frame-lods.ts` makes only that one live: of several, a
+    picture stays a picture, so a page of fifty keeps its budget of live frames.
+  - Tests: `sharedSliders.test.ts`, `sharedTune.test.tsx`, `severalSlidersBrowser.test.ts`, a part of `sliderHistory`, and two
+    screens of `cutWordsBrowser`.
 - Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
   - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
     the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half

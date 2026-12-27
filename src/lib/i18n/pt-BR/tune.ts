@@ -2,6 +2,7 @@ import type { Catalog } from '..'
 
 export const tune: Catalog['tune'] = {
   title: 'Ajustar',
+  wholeApp: 'Ajustar o app inteiro',
   setByYou: 'Definido por você',
   setBy: 'Definido por {name}',
   somebodyElse: 'outra pessoa',
@@ -14,9 +15,24 @@ export const tune: Catalog['tune'] = {
   off: 'desligado',
   noWord: 'nenhuma palavra',
   ends: 'De {min} a {max}',
+  range: '{low} a {high}',
+  mixed: 'misto',
+  valueSetByYou: '{value}, definido por você',
+  valueSetBy: '{value}, definido por {name}',
+  valueAsLeft: '{value}, como {name} deixou',
+  valueAsAgentLeft: '{value}, como o agente deixou',
+  valueJustMoved: '{value}, {name} acabou de mover',
   drawing: '{name} está desenhando este frame',
   locked: 'Este frame está bloqueado',
   letGo: 'Solte e fica assim. {mod}Z volta atrás.',
+  framesFollow: {
+    one: 'O frame acompanha enquanto você puxa.',
+    other: 'Os {count} frames acompanham enquanto você puxa.',
+  },
+  approvedToo: {
+    one: '{count} deles está aprovado e volta para revisão.',
+    other: '{count} deles estão aprovados e voltam para revisão.',
+  },
   count: { one: '1 controle', other: '{count} controles' },
   pullThing: {
     one: 'Puxe-o, ou puxe a própria coisa na página.',

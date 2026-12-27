@@ -83,7 +83,7 @@ const FrameNumber = memo(function FrameNumber({
 })
 
 /** The row of a slider that is no number, by its kind. */
-function OtherRow({ slider, ...row }: SliderRowProps<OptionSlider | PlainSlider>) {
+export function OtherRow({ slider, ...row }: SliderRowProps<OptionSlider | PlainSlider>) {
   switch (slider.kind) {
     case 'colour':
       return <ColourRow slider={slider} {...row} />
@@ -96,8 +96,13 @@ function OtherRow({ slider, ...row }: SliderRowProps<OptionSlider | PlainSlider>
   }
 }
 
-/** Whose value it is, and the words for it. */
-export function useSetter(frameId: string, slider: Slider, text: string): { who: Who | null; says: string } {
+/** Whose value it is, and the words for it: with the value in them, when several frames have others. */
+export function useSetter(
+  frameId: string,
+  slider: Slider,
+  text: string,
+  value?: string,
+): { who: Who | null; says: string } {
   const t = useT()
   const me = useMyself()
   const mover = useAgentMoves((s) => moverOf(s, frameId, slider))
@@ -105,15 +110,26 @@ export function useSetter(frameId: string, slider: Slider, text: string): { who:
   /* it shows and is not saved yet: only this hand has it, unless it is back where the agent left it */
   const isInHand = text !== slider.text
   const isLeft = isInHand && slider.left !== null && isSameValue(slider, text, slider.left)
-  if (isInHand && !isLeft) return { who: 'you', says: t('tune.setByYou') }
-  if (!isInHand && mover) return { who: 'agent', says: t('tune.justMoved', { name: mover }) }
+  const says = (key: keyof typeof SETTERS, name = '') =>
+    value === undefined ? t(SETTERS[key][0], { name }) : t(SETTERS[key][1], { name, value })
+  if (isInHand && !isLeft) return { who: 'you', says: says('you') }
+  if (!isInHand && mover) return { who: 'agent', says: says('mover', mover) }
   if (!isInHand && slider.setBy) {
     const who = whoIs({ userId: slider.setBy }, me)
-    if (who === 'you') return { who, says: t('tune.setByYou') }
-    return { who, says: t('tune.setBy', { name: name ?? t('tune.somebodyElse') }) }
+    if (who === 'you') return { who, says: says('you') }
+    return { who, says: says('others', name ?? t('tune.somebodyElse')) }
   }
-  return { who: null, says: slider.by ? t('tune.asLeft', { name: slider.by }) : t('tune.asAgentLeft') }
+  return { who: null, says: slider.by ? says('left', slider.by) : says('agentLeft') }
 }
+
+/* on its own, then after a value */
+const SETTERS = {
+  you: ['tune.setByYou', 'tune.valueSetByYou'],
+  others: ['tune.setBy', 'tune.valueSetBy'],
+  mover: ['tune.justMoved', 'tune.valueJustMoved'],
+  left: ['tune.asLeft', 'tune.valueAsLeft'],
+  agentLeft: ['tune.asAgentLeft', 'tune.valueAsAgentLeft'],
+} as const
 
 /** The name of an account: the people of the canvas, else who is here now. Asked for only when it is somebody else. */
 function useNameOf(account: string | null, mine: string | undefined): string | undefined {
@@ -131,6 +147,11 @@ function useTick(slider: Slider, text: string, who: Who | null) {
   const t = useT()
   const { left, by } = slider
   if (left === null || who === null || who === 'agent' || isSameValue(slider, text, left)) return null
+  return tickAt(t, slider, left, by)
+}
+
+/** The tick at the value that this agent had left, with its words. */
+export function tickAt(t: Translate, slider: Slider, left: string, by: string | null) {
   const value = valueInWords(t, slider, left)
   return { text: left, says: by ? t('tune.back', { value, name: by }) : t('tune.backUnnamed', { value }) }
 }
