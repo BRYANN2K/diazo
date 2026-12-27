@@ -178,9 +178,40 @@ function nearestStep({ min, max, step }: NumberSlider, value: number): number {
   return onStep > max || max - value < Math.abs(onStep - value) ? max : onStep
 }
 
+const inEnds = ({ min, max }: NumberSlider, value: number) => Math.min(max, Math.max(min, value))
+
+/** The number where a value stands: one out of its ends is at the end it passed. */
+export const standingAt = (slider: NumberSlider, text = slider.text): number => inEnds(slider, Number(text))
+
+/** What a hand gets that takes a number from `from` to about `to`, `stride` steps at a time. It keeps the
+ *  text it started from until it has gone half a step, so one between two steps is not lost on the way.
+ *  Both ends can be reached, and nothing goes past them. */
+export function movedTo(slider: NumberSlider, from: string, to: number, stride = 1): string {
+  const start = standingAt(slider, from)
+  const goal = inEnds(slider, to)
+  if (goal === start) return from
+  const isAtEnd = goal === slider.min || goal === slider.max
+  const stretch = slider.step * stride
+  if (!isAtEnd && Math.abs(goal - start) < stretch / 2) return from
+  const wanted = isAtEnd || stride === 1 ? goal : start + Math.round((goal - start) / stretch) * stretch
+  return textFor(slider, wanted) ?? from
+}
+
+/** What one types in place of a number, as the text to write: with or without its unit, with a comma or a
+ *  point, and "18:45" for an hour. Null when it is not a number. */
+export function typedText(slider: NumberSlider, typed: string): string | null {
+  const isTime = slider.unit === 'time'
+  const unit = isTime ? '' : slider.unit.trim()
+  let words = typed.trim()
+  if (unit && words.toLowerCase().endsWith(unit.toLowerCase())) words = words.slice(0, -unit.length).trim()
+  const [, sign, hours, minutes] = (isTime && /^([+-]?)(\d+):([0-5]\d)$/.exec(words)) || []
+  if (hours) return textFor(slider, (sign === '-' ? -1 : 1) * (Number(hours) + Number(minutes) / 60))
+  return textFor(slider, words.replace(',', '.'))
+}
+
 /** Where a number stands on its line, from 0 to 1: one out of its ends is at the end it passed. */
 export function placeOf(slider: NumberSlider, text = slider.text): number {
-  return Math.min(1, Math.max(0, (Number(text) - slider.min) / (slider.max - slider.min)))
+  return (standingAt(slider, text) - slider.min) / (slider.max - slider.min)
 }
 
 /** 16 and 16.0 are the same value, and so are two ways to write a word or a colour. */
@@ -443,13 +474,8 @@ function dropAttr(html: string, { startOffset, endOffset }: { startOffset: numbe
   return { start, end: endOffset, text: isCssSpace(next) || next === '>' ? '' : ' ' }
 }
 
-/** The frame with a value in the slider of this variable, and not one other character of it
- *  changed. `text` is the text of the variable: from `textFor`, or an old one to give back as it
- *  was. The first value a person sets keeps the agent's in `data-left`. Null, and nothing to save,
- *  when the slider is gone or does not take this value. */
-export function writeSlider(html: string, variable: string, text: string, stamps: SliderStamps = {}): string | null {
-  const target = findSliders(html).found.find(({ slider }) => slider.variable === variable)
-  if (!target) return null
+/** What puts a value in one slider, or null when the slider does not take it. */
+function writeEdits(html: string, target: Found, text: string, stamps: SliderStamps): Edit[] | null {
   const { slider, start, end, css, value, escaped } = target
   const left = stamps.left === undefined && stamps.setBy && slider.setBy === null ? slider.left : stamps.left
   if (valueProblem(slider, text) || (left != null && valueProblem(slider, left))) return null
@@ -462,7 +488,7 @@ export function writeSlider(html: string, variable: string, text: string, stamps
   } else edits.push({ start: start + value.start, end: start + value.end, text: safe })
 
   edits.push(...stampEdits(html, target, { ...stamps, left }))
-  return applyEdits(html, edits)
+  return edits
 }
 
 /** What it takes to write these stamps in the tag of a slider, and nothing when it has them already. */
@@ -557,6 +583,76 @@ export function withoutSetBy(html: string): string {
   if (!/data-set-by/i.test(html)) return html
   const edits = findSliders(html).found.flatMap((target) => stampEdits(html, target, { setBy: null }))
   return edits.length ? applyEdits(html, edits) : html
+}
+
+/** The frame with a value in the slider of this variable, and not one other character of it
+ *  changed. `text` is the text of the variable: from `textFor`, or an old one to give back as it
+ *  was. The first value a person sets keeps the agent's in `data-left`. Null, and nothing to save,
+ *  when the slider is gone or does not take this value. */
+export function writeSlider(html: string, variable: string, text: string, stamps: SliderStamps = {}): string | null {
+  const target = findSliders(html).found.find(({ slider }) => slider.variable === variable)
+  const edits = target && writeEdits(html, target, text, stamps)
+  return edits ? applyEdits(html, edits) : null
+}
+
+/* ---- two versions of one frame ---- */
+
+const STAMP_ATTRS = [LEFT_ATTR, BY_ATTR, SET_BY_ATTR]
+
+/** The frame without the values of its sliders and without who set them. */
+function withoutValues(html: string, found: readonly Found[]): string {
+  return applyEdits(
+    html,
+    found.flatMap(({ attrs, start, end, css, value, escaped }) => [
+      escaped
+        ? { start, end, text: css.slice(0, value.start) + css.slice(value.end) }
+        : { start: start + value.start, end: start + value.end, text: '' },
+      ...STAMP_ATTRS.flatMap((name) => (attrs[name] ? [dropAttr(html, attrs[name])] : [])),
+    ]),
+  )
+}
+
+/** Whether two versions of a frame are the same but for the values of their sliders. */
+export function differBySlidersAlone(a: string, b: string): boolean {
+  const [inA, inB] = [findSliders(a).found, findSliders(b).found]
+  return inA.length > 0 && inA.length === inB.length && withoutValues(a, inA) === withoutValues(b, inB)
+}
+
+/** The frame with the values that its sliders have in `source`, and who set them. A slider that is
+ *  not in both, or that does not take the value, stays as it is. `only` names one variable. */
+export function withSlidersOf(html: string, source: string, only?: string): string {
+  const sources = findSliders(source).found
+  if (!sources.length) return html
+  const edits: Edit[] = []
+  for (const target of findSliders(html).found) {
+    const { variable, text } = target.slider
+    const from = sources.find(({ slider }) => slider.variable === variable)
+    if (!from || (only !== undefined && only !== variable)) continue
+    const stamp = (name: string) => from.attrs[name]?.value ?? null
+    if (text === from.slider.text && STAMP_ATTRS.every((name) => (target.attrs[name]?.value ?? null) === stamp(name)))
+      continue
+    const stamps = { left: stamp(LEFT_ATTR), by: stamp(BY_ATTR), setBy: stamp(SET_BY_ATTR) }
+    edits.push(...(writeEdits(html, target, from.slider.text, stamps) ?? []))
+  }
+  return edits.length ? applyEdits(html, edits) : html
+}
+
+/** One slider's `<style>` as a live document holds it. */
+export interface SliderStyle {
+  name: string
+  variable: string
+  css: string
+  /** null: the attribute is not there */
+  stamps: Record<string, string | null>
+}
+
+export function sliderStyles(html: string): SliderStyle[] {
+  return findSliders(html).found.map(({ slider, css, attrs }) => ({
+    name: slider.name,
+    variable: slider.variable,
+    css,
+    stamps: Object.fromEntries(STAMP_ATTRS.map((name) => [name, attrs[name]?.value ?? null])),
+  }))
 }
 
 /** The frame as it leaves Diazo: it looks the same, each value stays in its `<style>`, and

@@ -8,6 +8,7 @@ import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
 import { withShownBackgrounds } from './pageEdits'
+import { agentBegan, agentEnded, agentWrote, agentsDrawing } from './agentMoves'
 import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
@@ -203,6 +204,7 @@ function handle(msg: ServerMessage) {
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
       s.setFrameWork({ pendingFrames: msg.pendingFrames ?? {}, streams: msg.streams ?? {} })
+      agentsDrawing(msg.streams ?? {})
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -271,12 +273,15 @@ function handle(msg: ServerMessage) {
       if (msg.actor.clientId !== me) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:updated':
+      if (msg.actor.kind === 'agent') agentWrote(msg.frame, msg.actor.name)
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
       if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
+      if (msg.active) agentBegan(msg.frameId, msg.actor.name)
       s.setStream(msg.frameId, msg.active ? { name: msg.actor.name } : null)
+      if (!msg.active) agentEnded(msg.frameId)
       break
     case 'frame:lint':
       s.patchFrameLocal(msg.frameId, { lint: msg.lint })

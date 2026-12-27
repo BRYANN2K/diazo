@@ -3,6 +3,7 @@ import type { Frame } from '../../shared/types'
 import type { Interaction, ProtoTransition } from '../../shared/prototype'
 import { useStore } from '../lib/store'
 import { requestFrameHtml } from '../lib/ws'
+import { differBySlidersAlone, sliderStyles } from '../../shared/sliders'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
 import {
   fitScale,
@@ -702,10 +703,14 @@ function ProtoScreen({
   /* a screen still waiting for its HTML stays unready, so a transition never
      plays over a blank page */
   const loading = !!frame?.htmlDeferred
+  const sent = useRef<string | null>(null)
   useEffect(() => {
-    if (booted && !loading) {
-      iframeRef.current?.contentWindow?.postMessage({ type: 'doop:html', html, reqId: 'proto' }, '*')
-    }
+    if (!booted || loading) return
+    /* as on the canvas: a slider that somebody keeps changes, and what a script has drawn stays */
+    const isTune = sent.current !== null && differBySlidersAlone(sent.current, html)
+    sent.current = html
+    const message = isTune ? { type: 'doop:sliders', sliders: sliderStyles(html) } : { type: 'doop:html', html }
+    iframeRef.current?.contentWindow?.postMessage({ ...message, reqId: 'proto' }, '*')
   }, [booted, loading, html])
 
   useEffect(() => {

@@ -17,6 +17,7 @@ import { FrameExportModal } from './FrameExportModal'
 import { FrameQuality } from './FrameQuality'
 import { FrameRootStyle } from './FrameRootStyle'
 import { InspectorGroup, InspectorNumber } from './InspectorGroup'
+import { TuneGroup } from './tune/TuneGroup'
 import { cn } from '@/lib/utils'
 import { PanelBody, PanelClose, PanelHeader } from './ui/panel'
 import {
@@ -373,6 +374,7 @@ export function Inspector({ frame, inSheet = false }: { frame: Frame; inSheet?: 
         </div>
       )}
       <PanelBody>
+        {!inSheet && <TuneGroup key={frame.id} frame={frame} />}
         <PropertyScrubContext.Provider value={boxScrub}>
           <InspectorGroup title={t('inspector.sectionFrame')}>
             <div className="grid grid-cols-2 gap-2">
