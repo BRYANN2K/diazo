@@ -8,6 +8,7 @@ import type { RightList } from '../src/lib/rightTab'
 import {
   ACTIVITY,
   ANSWERS,
+  ASKED_COMMENTS,
   askLine,
   answerOf,
   anAnswer,
@@ -164,6 +165,10 @@ const READING: Record<string, State> = {
   'a run that waits for an answer': oneRun('asks', '[data-run-option]'),
   'a run that failed': oneRun('failed'),
   'the comments': list('comments', '[role="group"]', { comments: COMMENTS }),
+  'a comment an agent is on, and one it was stopped on': list('comments', '[data-ask-stopped]', {
+    comments: ASKED_COMMENTS,
+    runs: [CARDS.comments.run, CARDS.commentsStopped.run],
+  }),
 }
 
 /** What only somebody who can edit has. */
@@ -265,6 +270,8 @@ const EDITING: Record<string, State> = {
   },
   'a run that was stopped': oneRun('stopped'),
   'the run of an outside agent': oneRun('outside'),
+  'the run of an ask on comments': oneRun('comments', '[data-run-comments]'),
+  'the same once somebody stopped it': oneRun('commentsStopped', '[data-run-comments]'),
   'the activity': view('activity', '[data-ask-view="activity"]', { activity: ACTIVITY }),
   'the resolved comments': {
     async open(page) {

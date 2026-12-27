@@ -18,6 +18,7 @@ import {
   type RunState,
 } from '../../shared/runs'
 import { formatClock } from './agentUi'
+import { askedStep, askedTitle, isAsked } from './askedRun'
 import { spentAt, timeSpent, type TimeSpent } from './askRun'
 import { getLocale, type PlainMessageKey, type Translate } from './i18n'
 import { timeAgo } from './time'
@@ -76,7 +77,10 @@ const OUTCOME_WORDS = {
 
 const join = (parts: readonly (string | undefined)[]) => parts.filter(Boolean).join(' · ')
 
-export const runTitle = (run: Run, t: Translate) => run.title.trim() || t('runs.untitled')
+/** What was asked for. An ask on comments is said for who reads: "Claude Code on your
+ *  comments". Its saved title is for a page that was opened before runs had them. */
+export const runTitle = (run: Run, { meId }: Pick<Reader, 'meId'>, t: Translate) =>
+  isAsked(run) ? askedTitle(run, meId, t) : run.title.trim() || t('runs.untitled')
 
 /** The agent the run is with: a card left for outside agents is with the one
  *  it names, or with none yet. */
@@ -115,9 +119,10 @@ function whyFailed({ state, agent, error }: Run): string | undefined {
   return first.startsWith(`${agent} `) ? first.slice(agent.length + 1) : first
 }
 
-/** The line under a row's title; a failed run says why. */
-export function aboutWords(run: Run, names: FrameNames, reader: Reader, t: Translate): string {
-  return join([agentWords(run, reader, t), frameWords(run, names, t), whyFailed(run)])
+/** The line under a row's title; a failed run says why. The title of an ask has the agent and
+ *  the person already: `on` is the comment that it is on. */
+export function aboutWords(run: Run, names: FrameNames, reader: Reader, t: Translate, on?: string): string {
+  return join([isAsked(run) ? on : agentWords(run, reader, t), frameWords(run, names, t), whyFailed(run)])
 }
 
 /** The move that brought the run where it is, when it is the one held. */
@@ -141,7 +146,8 @@ export function stateWords(run: Run, told: RunTold | undefined, { canEdit }: Rea
 /** "Working · 3 of 5": the state, with the step it is on. */
 export function standingWords(run: Run, told: RunTold | undefined, reader: Reader, t: Translate): string {
   const on = stepOn(run)
-  return join([stateWords(run, told, reader, t), on && t('runs.step', { ...on })])
+  const step = isAsked(run) ? askedStep(run, t) : on && t('runs.step', { ...on })
+  return join([stateWords(run, told, reader, t), step])
 }
 
 /** What a queued run waits for: its place, or the agent it was left for. */
@@ -188,7 +194,7 @@ export function whenWords(run: ListedRun, told: RunTold | undefined, now: number
  *  session", "Claude Code" alone beside its Review. One left for an outside
  *  agent names it in what it waits for. */
 export const cardAgent = (run: Run, t: Translate): string | undefined =>
-  run.state === 'queued' && run.route ? undefined : (runAgent(run) ?? t('runs.outsideAgent'))
+  isAsked(run) || (run.state === 'queued' && run.route) ? undefined : (runAgent(run) ?? t('runs.outsideAgent'))
 
 export function cardState(
   run: ListedRun,
@@ -201,7 +207,7 @@ export function cardState(
   const by = lastMove(run, told)?.payload.by
   const says: Record<RunState, string | undefined> = {
     queued: placeWords(run, t) || t('runs.cardQueued'),
-    running: on ? t('runs.cardStep', { ...on }) : t('runs.cardWorking'),
+    running: isAsked(run) ? askedStep(run, t) : on ? t('runs.cardStep', { ...on }) : t('runs.cardWorking'),
     needs_input: told?.plan ? t('runs.cardPlanned') : t('runs.cardAsked', { time: since(runSince(run, told), now, t) }),
     /* who may decide reads it on the button */
     needs_review: canEdit ? undefined : t('runs.cardReady'),
@@ -254,9 +260,10 @@ export function runModel(run: Run): string | undefined {
 /** Whether a person can stop or cancel it: work nobody can call back (a sweep
  *  of review marks) has no button (POST /api/runs/:id/stop). */
 export const isStoppable = (run: Run) =>
-  !isWorkOver(run.state) && Boolean(run.chatMessageId || run.taskId || run.kind === 'external')
+  !isWorkOver(run.state) && Boolean(run.chatMessageId || run.taskId || run.asked || run.kind === 'external')
 
-/** Whether it can be asked for again: a card's or a chat ask's run. */
+/** Whether it can be asked for again: a card's or a chat ask's run. An ask on comments has a
+ *  button of its own (`AskAgain`). */
 export const isRetryable = (run: Run) =>
   (run.state === 'failed' || run.state === 'stopped') && Boolean(run.chatMessageId || run.taskId)
 

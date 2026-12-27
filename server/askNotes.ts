@@ -3,6 +3,7 @@ import * as externalRuns from './externalRuns.ts'
 import * as runs from './runs.ts'
 import { store } from './store.ts'
 import { routeNames } from '../shared/cardRoute.ts'
+import { isTaken, isWaiting } from '../shared/comments.ts'
 import { quoted } from '../shared/markWords.ts'
 import { isOutsideAsk, isWorkOver, type Run } from '../shared/runs.ts'
 import { commentFrameId } from '../shared/reviewInk.ts'
@@ -83,10 +84,28 @@ function movedNote(canvasId: string, agent: actions.OutsideAgent): string | unde
   ].join('\n')
 }
 
-function askedNote(canvasId: string, { name: agent, account }: actions.OutsideAgent, isDone: boolean) {
+/** What is left of the ask in hand, once: its agent took a part of it, and closed that part. */
+function restNote(inHand: Run): string | undefined {
+  const comments = actions.commentsOfRun(inHand)
+  const key = `${inHand.id} rest`
+  if (comments.some(isTaken)) said.delete(key)
+  const left = comments.filter(isWaiting)
+  if (!left.length || comments.some(isTaken) || said.has(key)) return undefined
+  said.set(key, Date.now())
+  return `STILL ASKED OF YOU: ${count(left.length, 'comment')} of run ${inHand.id}, on ${whereAre(left)}. Take ${left.length === 1 ? 'it' : 'them'} with ${takingCall(inHand.canvasId, inHand.asked!.id, inHand.agent)}. Nobody else can while you have this run.`
+}
+
+const takingCall = (canvasId: string, askId: string, agent: string) =>
+  `get_review(${JSON.stringify({ canvas_id: canvasId, review_id: askId, claim: true, agent_name: agent })})`
+
+function askedNote(canvasId: string, me: actions.OutsideAgent, isDone: boolean) {
+  const { name: agent, account } = me
   const inHand = externalRuns.claimOf(canvasId, agent, account)
+  const rest = inHand?.asked && restNote(inHand)
+  if (rest) return rest
   const waiting = actions
     .asksWaitingFor(canvasId, agent)
+    .filter(({ comments }) => !comments.some((c) => actions.isWithAnother(c, me)))
     .filter(({ ask }) => ask.id !== inHand?.asked?.id && (isDone || said.get(ask.id) !== actions.sentAtOf(ask)))
   if (!waiting.length) return undefined
   for (const { ask } of waiting) said.set(ask.id, actions.sentAtOf(ask))
@@ -94,10 +113,7 @@ function askedNote(canvasId: string, { name: agent, account }: actions.OutsideAg
     ({ ask, comments }) =>
       `${quoted(ask.authorName)} asks you to do ${count(comments.length, 'comment')} on ${whereAre(comments)}`,
   )
-  const calls = waiting.map(
-    ({ ask }) =>
-      `get_review(${JSON.stringify({ canvas_id: canvasId, review_id: ask.id, claim: true, agent_name: agent })})`,
-  )
+  const calls = waiting.map(({ ask }) => takingCall(canvasId, ask.id, agent))
   return [
     `ASKED OF YOU: ${listed(who)}.`,
     `${inHand ? `You have one thing in hand, run ${inHand.id}. Go on with it, and when it is done take` : 'Take'} ${waiting.length === 1 ? 'them' : 'each'} with ${listed(calls)}, make the changes, then close each comment with resolve_comment. Nobody else will take them.`,

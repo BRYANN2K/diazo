@@ -31,6 +31,7 @@ import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
+import { AskRunLine } from './AskRunLine'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
 import { OnlineButton } from './OnlineButton'
 import { RoleMark } from './RoleMark'
@@ -250,7 +251,9 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
         {isRoot && <UnsentWords id={comment.id} />}
-        {status && <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">{status}</div>}
+        <AskRunLine comment={comment} className="mt-1">
+          {status}
+        </AskRunLine>
         {comment.failedAt ? (
           <div className="mt-1 flex items-center gap-2 text-label text-danger">
             <span className="min-w-0">{failureText(comment, t)}</span>
@@ -341,7 +344,7 @@ function pointOnFrame(comment: ElementComment) {
 }
 
 /** Where a request to an agent stands, or null for what is said to people. */
-function agentStatus(c: ElementComment, t: Translate): ReactNode {
+export function agentStatus(c: ElementComment, t: Translate): ReactNode {
   const target = agentOn(c) ?? roleName(DEFAULT_ROLE_ID)
   if (c.failedAt) return t('stage.agentStopped', { name: target })
   if (c.resolvedAt)

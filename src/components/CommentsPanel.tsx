@@ -9,6 +9,7 @@ import { pointing } from '../lib/pointedComment'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
+import { askedWork } from '../lib/askedRun'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter, keepEscape } from '../lib/keys'
@@ -25,7 +26,9 @@ import {
 } from '../lib/keptComments'
 import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
+import { AskRunLine } from './AskRunLine'
 import { OnlineButton } from './OnlineButton'
+import { agentStatus } from './ThreadWindow'
 import { UnsentLine } from './UnsentLine'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
@@ -337,6 +340,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </ol>
         </Disclosure>
       )}
+      {!resolved && <RowWork root={root} />}
       {!resolved && canComment && (
         <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-right-column:flex-wrap in-data-right-column:pl-1.5 in-data-right-column:justify-end">
           <div className="relative min-w-0 flex-1 in-data-right-column:basis-full">
@@ -377,6 +381,18 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** The ask that this comment is in, with Stop, or who stopped it. */
+function RowWork({ root }: { root: ElementComment }) {
+  const t = useT()
+  const work = useStore((s) => askedWork(root, s.runs)?.is)
+  if (!work) return null
+  return (
+    <AskRunLine comment={root} className="py-1 pr-1.5 pl-[28px]">
+      {agentStatus(root, t)}
+    </AskRunLine>
   )
 }
 

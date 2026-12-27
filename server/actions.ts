@@ -2640,11 +2640,23 @@ export interface OutsideAgent {
   account?: string
 }
 
-/** Whether another agent than this one has the comment now. */
+/** Whether another agent than this one has the comment now. The agent that holds the run of an ask
+ *  has all that is left of it, also what it did not take yet: a run is never two agents'. */
 export function isWithAnother(comment: ElementComment, agent: OutsideAgent | undefined): boolean {
-  if (!isTaken(comment)) return false
+  if (!isTaken(comment)) return isInRunOfAnother(comment, agent)
   return !isSameAgent(comment.claimedBy, agent?.name) || (takenFor.get(comment.id) ?? agent?.account) !== agent?.account
 }
+
+function isInRunOfAnother({ reviewId, resolvedAt }: ElementComment, agent: OutsideAgent | undefined): boolean {
+  const run = reviewId === undefined || resolvedAt ? undefined : runOfAsk(reviewId)
+  const holder = run && externalRuns.holderOf(run.id)
+  if (!holder) return false
+  return !isSameAgent(holder.agent, agent?.name) || (holder.ownerId ?? agent?.account) !== agent?.account
+}
+
+/** Whether the agent that has it has the name of this one, and works for another account. */
+export const isWithNamesake = (comment: ElementComment, agent: OutsideAgent | undefined): boolean =>
+  isSameAgent(comment.claimedBy ?? comment.targetAgent, agent?.name) && isWithAnother(comment, agent)
 
 /** The comment this agent is on now, on a canvas: the first one still open, in the order it took
  *  them (shared/agentWork.ts, which the screens read too). An outside agent of the same name on
@@ -2687,7 +2699,11 @@ export function takeComments(comments: readonly ElementComment[], agent: Outside
 }
 
 const canTake = (comment: ElementComment, agent: OutsideAgent): boolean =>
-  !comment.resolvedAt && !isTaken(comment) && !isAskedOfAnother(comment, agent.name) && isCommentShown(comment)
+  !comment.resolvedAt &&
+  !isTaken(comment) &&
+  !isWithAnother(comment, agent) &&
+  !isAskedOfAnother(comment, agent.name) &&
+  isCommentShown(comment)
 
 /** What became of a wish to take comments. */
 export interface TakenInHand {

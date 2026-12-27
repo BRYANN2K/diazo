@@ -80,6 +80,8 @@ function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string):
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
+  if (ctx.surface !== 'resident' && ctx.userId && actions.isWithNamesake(root, { name: agent, account: ctx.userId }))
+    return failure('An agent of your name, which works for another account, has this comment. Leave it.')
   if (!ctx.run?.hasLost(root.id)) return undefined
   return failure(
     ctx.run.threads.awaitingThreads.has(root.id)
