@@ -1,6 +1,6 @@
 import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
@@ -38,7 +38,7 @@ import { ConnectModal } from '../components/ConnectModal'
 import { LimitWall, isResidentLimit } from '../components/TeamAllowance'
 import { LeftColumn } from '../components/editor/LeftColumn'
 import { LayersPanel } from '../components/LayersPanel'
-import { Onboarding } from '../components/Onboarding'
+import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
@@ -106,6 +106,7 @@ import { createCenteredFrame } from '../lib/framePlacement'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
+import { watchGettingStarted } from '../lib/gettingStarted'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -187,6 +188,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
      arrives with the canvas (roleOf reads a missing canvas as edit) */
   const readOnly = useStore((s) => guest || !canEditOpenCanvas(s))
   const editorReady = useStore((s) => !guest && s.canvas?.id === canvasId && canEditOpenCanvas(s))
+  useEffect(() => (editorReady ? watchGettingStarted() : undefined), [editorReady])
   const isMobile = useIsMobile()
   const [columnWidth, setColumnWidth] = useState(readColumnWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
@@ -827,6 +829,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     image: avatarUrl(session?.user.image),
   }
 
+  /* from the first steps, which can leave the screen while the window is open */
+  const connectAi = useCallback(() => setShowConnect(true), [])
   function openConnect() {
     posthog.capture('agent_connection_opened')
     setShowConnect(true)
@@ -929,6 +933,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           docked={docked}
           hidden={uiHidden}
           shown={rightShows}
+          onConnect={connectAi}
           agent={
             <AskPanel
               canvasId={canvasId}
@@ -1018,7 +1023,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
             />
           )}
-          {!readOnly && <Onboarding canvasId={canvasId} />}
+          {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={connectAi} />}
           {/* the bar, and what rises from it: the agents' run cards, a review
               draft's chip, the note of a canvas one can only look at */}
           <div

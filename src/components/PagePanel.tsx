@@ -5,12 +5,14 @@ import { dispatchActionKey } from '../lib/actions/registry'
 import { isUndoOrRedo, leavesUndoToCanvas } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { setPageBackground } from '../lib/pageEdits'
+import { GettingStartedSection } from './GettingStarted'
 import { PanelBody, PanelHeader } from './ui/panel'
 import { ColorField } from './ui/property-field'
 import { useT } from '@/lib/i18n'
 
-/** The open page: its name, how many frames it has, and the colour behind them. */
-export function PagePanel() {
+/** The open page: its name, how many frames it has, the first steps of somebody new, and
+ *  the colour behind the frames. */
+export function PagePanel({ onConnect }: { onConnect: () => void }) {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
@@ -49,6 +51,7 @@ export function PagePanel() {
         </span>
       </PanelHeader>
       <PanelBody>
+        <GettingStartedSection canvasId={canvas.id} onConnect={onConnect} />
         <section className="border-b border-line-soft px-3 py-2">
           <h3 className="mb-1.5 flex h-5 items-center text-label font-normal text-ink-soft">
             {t('inspector.pageBackground')}

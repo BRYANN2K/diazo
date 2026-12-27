@@ -25,7 +25,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | now   |
 | [DIA-94]  | The agent is a tab of the right column, beside the settings.        | now   |
 | [DIA-95]  | One line asks right beside what is picked, and never hides it.      | now   |
-| [DIA-96]  | Everything in Ask fits its narrow column.                           | next  |
+| [DIA-96]  | Everything in Agent fits its narrow column.                         | now   |
 | [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.     | now   |
 | [DIA-98]  | One column at the right is for what is picked and for the page.     | now   |
 | [DIA-99]  | The comments, Memory and Usage open in the right column.            | next  |

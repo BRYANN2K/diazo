@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
   </head>
   <body>
-    <!-- the canvas chrome at its narrowest, in Portuguese: Ask in 260px, less
-         than the smallest phone gives it, on a plan to approve with a frame
-         selected, and a toast stack whose front toast runs to two lines -->
-    <div id="panel" style="width: 260px; height: 640px; display: flex; flex-direction: column"></div>
+    <!-- the canvas chrome at its narrowest, in Portuguese: Agent in the right column
+         at 268px, as in a window of 901px with Floating and the rulers, on a plan to
+         approve with a frame selected, and a toast stack whose front toast runs to two
+         lines -->
+    <div id="panel" style="position: relative; width: 268px; height: 688px"></div>
     <div id="toasts"></div>
     <script type="module">
       import React from 'react'
@@ -16,6 +17,7 @@
       import { useAskField } from '/src/lib/askField.ts'
       import { api } from '/src/lib/api.ts'
       import { useStore } from '/src/lib/store.ts'
+      import { RightColumn } from '/src/components/editor/RightColumn.tsx'
       import { AskPanel } from '/src/components/ask/AskPanel.tsx'
       import { Toast, ToastStack } from '/src/components/ui/toast.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
@@ -74,7 +76,17 @@
       useStore.setState({ runs: [run] })
       const h = React.createElement
       createRoot(document.getElementById('panel')).render(
-        h(TooltipProvider, null, h(AskPanel, { canvasId: 'c', host: { in: 'sheet', onClose: () => {} } })),
+        h(
+          TooltipProvider,
+          null,
+          h(RightColumn, {
+            place: { top: 0, right: 0, bottom: 0, width: 268 },
+            docked: false,
+            shown: 'agent',
+            onConnect: () => {},
+            agent: h(AskPanel, { canvasId: 'c', host: { in: 'column' } }),
+          }),
+        ),
       )
       createRoot(document.getElementById('toasts')).render(
         h(

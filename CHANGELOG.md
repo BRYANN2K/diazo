@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Everything in the tab Agent fits its column, also at its narrowest: a plan, a question, a run, the menus, a very long
+  word. Our words go on a second line instead of ending in "…", and the column never moves sideways. The same holds for
+  what you see if you can only comment or read.
+- In the tab Agent, a table in an answer is a real table and a block of code keeps its lines. When one is wider than
+  the column it scrolls in its own box, with the arrows too.
+- "Getting started" is at the top of the page's settings, also with the left column open. It no longer floats over the
+  canvas. A step that an agent does while you look at something else is ticked all the same.
 - `/`, or Ask in the bar, opens one line right beside what you picked: a frame, several, an element, or the page when
   nothing is. A yellow tag says what will change. Type, press Enter, and the agent starts. The line never covers what
   it is about, and follows it when you pan or zoom.

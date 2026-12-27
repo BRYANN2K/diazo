@@ -180,7 +180,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
               <Avatar aria-hidden name={root.from} who={who} size={18} className="shadow-none" />
-              <b className="truncate font-medium text-ink">{root.from}</b>
+              <b title={root.from} className="truncate font-medium text-ink">
+                {root.from}
+              </b>
             </span>
             <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
             {/* open threads clamp (the pin shows the whole conversation); a
@@ -189,19 +191,19 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
               {root.ink ? <MarkTitle root={root} /> : <MentionText text={root.text} />}
             </span>
             {(frame || resolved) && (
-              <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint">
+              <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint in-data-right-column:flex-wrap in-data-right-column:gap-y-0">
                 {resolved && (
                   <span className="grid size-3 flex-none place-items-center rounded-tick bg-ink text-paper">
                     <CheckIcon className="size-[8px]" strokeWidth={2.4} />
                   </span>
                 )}
                 {frame && (
-                  <span className="min-w-0 truncate" title={frame.name}>
+                  <span className="max-w-full min-w-0 truncate" title={frame.name}>
                     {frame.name}
                   </span>
                 )}
                 {resolved && root.resolvedBy && (
-                  <span className="min-w-0 truncate">
+                  <span className="min-w-0 truncate in-data-right-column:break-words in-data-right-column:whitespace-normal">
                     {frame ? '· ' : ''}
                     {t('stage.resolvedBy', { name: root.resolvedBy })}
                   </span>
@@ -227,7 +229,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             {thread.replies.map((reply) => (
               <li key={reply.id}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium text-ink">{reply.from}</span>
+                  <span title={reply.from} className="truncate font-medium text-ink">
+                    {reply.from}
+                  </span>
                   <span className="shrink-0 text-caption text-ink-faint">{timeAgo(reply.at)}</span>
                 </div>
                 <p className="whitespace-pre-wrap break-words">

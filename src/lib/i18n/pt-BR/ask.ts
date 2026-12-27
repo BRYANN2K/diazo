@@ -43,6 +43,8 @@ export const ask: Catalog['ask'] = {
   failed: 'O agente não conseguiu atender a esse pedido.',
 
   steps: 'Etapas',
+  tableBox: 'Tabela',
+  codeBox: 'Bloco de código',
   noSteps: 'Ele respondeu sem tocar no canvas.',
   step_waiting: 'esperando',
   step_failed: 'falhou',

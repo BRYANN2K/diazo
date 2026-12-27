@@ -248,12 +248,25 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   open in this column from the doors they have, under a line with a name and a cross. It is closed when they arrive,
   and neither read from nor written to what this browser keeps for an editor (`readerColumnOpen`). A guest has none of
   it.
-- What the conversation holds was drawn for 680px. What has to change to fit the column is behind
-  `in-data-right-column:`, so the sheet of a phone stays as it is until lot 9.
+- What the conversation holds was drawn for 680px, and holds in 268. What it takes to fit the column is behind
+  `in-data-right-column:`, or `AskHostContext` where a class is not enough, so the sheet of a phone stays as it is
+  until lot 9. **Our words go on a second line**; only what somebody typed ends in "…", and it is whole under the
+  pointer. `tests/narrowAgentBrowser.test.ts` opens every state at 320 and 268px, in both languages: a new state is one
+  more entry there.
+- Nothing there moves sideways but a table and a block of code in an answer (`SidewaysBox` in `AskProse.tsx`): each
+  scrolls in a box of its own, which has a name and takes the keyboard. While an answer is being written, a table
+  is one from its second line on, and a block of code from its first.
+- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, or with the column
+  folded. None while Mark is on. Out of sight they keep their count. Over Memory or the comments, the `RowMark` of
+  the tab is what says that a run waits.
 - The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
   background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
+- **"Getting started"** is the first section of the page's settings, under the name of the page, for an editor who has not
+  put it away (`GettingStartedSection`). Its two steps tick themselves: `watchGettingStarted()`
+  (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
+  away, it gives the keyboard to the next field. A phone keeps its button at the top left and its sheet.
 - A click on the open page in Layers lets go too, and leaves the tab. "Page settings" in "…" lets go and opens the column on Settings.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - The button, and every door that opens the column, write the choice of this browser (`doop:right-column`,

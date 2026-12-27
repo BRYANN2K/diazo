@@ -58,6 +58,9 @@ function slugify(title: string): string {
     .slice(0, 64)
 }
 
+/** In the column a line of ours goes on under itself, rather than end in “…”. */
+const WRAPS = 'in-data-right-column:break-words in-data-right-column:whitespace-normal'
+
 /** The Memory tab in the side panel: the canvas's design brain. References
  *  (pinned exemplar frames), Rules (the style guides), Decisions (captured
  *  feedback) — plus pending distiller proposals to accept or dismiss. */
@@ -121,7 +124,7 @@ export function MemoryPanel() {
             <ListTitle className="mt-1.5" title={r.title}>
               {r.title}
             </ListTitle>
-            <ListMeta>
+            <ListMeta className={WRAPS}>
               {r.pinnedBy} · {timeAgo(r.pinnedAt)}
             </ListMeta>
           </ListRow>
@@ -139,9 +142,9 @@ export function MemoryPanel() {
       {docs.length === 0 && <ListHint>{t('panels.memoryRulesHint')}</ListHint>}
       {docs.map((d) => (
         <ListRow key={d.name} onClick={() => setOpenGuide(d.name)}>
-          <ListTitle>{guideTitle(d)}</ListTitle>
-          <ListSummary>{summarize(d.markdown)}</ListSummary>
-          <ListMeta>
+          <ListTitle title={guideTitle(d)}>{guideTitle(d)}</ListTitle>
+          <ListSummary title={summarize(d.markdown)}>{summarize(d.markdown)}</ListSummary>
+          <ListMeta className={WRAPS}>
             {d.updatedBy} · {timeAgo(d.updatedAt)}
           </ListMeta>
         </ListRow>
@@ -158,9 +161,9 @@ export function MemoryPanel() {
       {skills.length === 0 && <ListHint>{t('panels.skillsHint')}</ListHint>}
       {skills.map((skill) => (
         <ListRow key={skill.name} onClick={() => setOpenSkill(skill.name)}>
-          <ListTitle>/{skill.name}</ListTitle>
-          <ListSummary>{skill.description}</ListSummary>
-          <ListMeta>
+          <ListTitle title={`/${skill.name}`}>/{skill.name}</ListTitle>
+          <ListSummary title={skill.description}>{skill.description}</ListSummary>
+          <ListMeta className={WRAPS}>
             {skill.updatedBy} · {timeAgo(skill.updatedAt)}
           </ListMeta>
         </ListRow>
@@ -178,7 +181,7 @@ export function MemoryPanel() {
               title={d.summary ? `${d.from}: “${d.text}”` : undefined}
             >
               <span className="text-body break-words text-ink">{d.summary ?? `“${d.text}”`}</span>
-              <ListMeta>
+              <ListMeta className={WRAPS}>
                 {d.from}
                 {d.agentName ? ` ${t('panels.memoryToAgent', { agent: d.agentName })}` : ''} · {timeAgo(d.at)}
                 {d.distilledAt ? ` · ${t('panels.memoryDistilled')}` : ''}
@@ -236,7 +239,7 @@ function SuggestionCard({ canvasId, proposal }: { canvasId: string; proposal: Me
       </Badge>
       <p className="m-0 text-body font-medium break-words text-ink">{proposal.rule.replace(/^-\s*/, '')}</p>
       <p className="m-0 text-caption break-words text-ink-2">{proposal.rationale}</p>
-      <p className="m-0 truncate text-caption text-ink-2" title={guide}>
+      <p className={cn('m-0 truncate text-caption text-ink-2', WRAPS)} title={guide}>
         {t('panels.memoryFromDecisions', { count: proposal.basedOn.length })} ·{' '}
         <span className="font-medium text-ink">{guide}</span>
       </p>

@@ -71,7 +71,9 @@ function PersonTurn({ lines, meId }: { lines: readonly ChatMessage[]; meId: stri
         <span className="sr-only">{t('ask.you')}</span>
       ) : (
         <span className="flex max-w-full items-baseline gap-2 px-0.5">
-          <span className="min-w-0 truncate text-meta text-ink-2">{first.from}</span>
+          <span title={first.from} className="min-w-0 truncate text-meta text-ink-2">
+            {first.from}
+          </span>
           <Age at={first.at} />
         </span>
       )}
