@@ -23,29 +23,36 @@ const goTo = async (page: Page, width: number) => {
   await page.setViewport({ width, height: 800 })
   await nextFrames(page)
 }
-/** Marks the dialogs that are open, once they have come in, and counts the animations that
- *  start from now on. */
+/** Marks the dialogs that are open, once they have come in. Counts the animations that start
+ *  from now on, and the sheets that are built, were it for one frame. */
 const mark = (page: Page) =>
   page.evaluate(async (dialog) => {
     const held = [...document.querySelectorAll(dialog)]
     await Promise.all(held.flatMap((one) => one.getAnimations().map((animation) => animation.finished)))
     await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted)))
-    const seen = { held, started: 0 }
+    const seen = { held, started: 0, sheets: 0 }
     for (const one of held)
       one.addEventListener('animationstart', (e) => {
         if (e.target === one) seen.started += 1
       })
+    new MutationObserver((changes) => {
+      for (const one of changes.flatMap(({ addedNodes }) => [...addedNodes]))
+        if (one instanceof Element && one.matches('[data-slot="sheet-content"]')) seen.sheets += 1
+    }).observe(document.body, { childList: true, subtree: true })
     Object.assign(window, { seen })
     return held.length
   }, DIALOG)
-/** How many of them are still the same nodes, in view, with nothing played again. */
+/** They are the same nodes, in view, with the keyboard, nothing played again and no new sheet. */
+const STAYS = { same: true, keyboard: true, started: 0, sheets: 0 }
 const still = (page: Page) =>
   page.evaluate((dialog) => {
-    const { held, started } = (window as unknown as { seen: { held: Element[]; started: number } }).seen
+    const { held, ...counted } = (window as unknown as { seen: { held: Element[]; started: number; sheets: number } })
+      .seen
     const now = [...document.querySelectorAll(dialog)]
     return {
       same: held.length === now.length && held.every((one, at) => one === now[at] && one.checkVisibility()),
-      started,
+      keyboard: held.some((one) => one.contains(document.activeElement)),
+      ...counted,
     }
   }, DIALOG)
 const inView = (page: Page, selector: string) =>
@@ -57,7 +64,7 @@ const row = (words: string) =>
   `::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(normalize-space(.),"${words}")])`
 /** the last dialog that opened has it */
 const inDialog = (words: string) =>
-  `::-p-xpath((//*[@role="alertdialog" or @data-slot="modal"])[last()]//button[normalize-space(.)="${words}"])`
+  `::-p-xpath((//*[@role="alertdialog" or @data-slot="modal"])[last()]//button[normalize-space(.)="${words}" or @aria-label="${words}"])`
 
 describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 60_000 }, () => {
   const pages = pagePerTest()
@@ -137,7 +144,8 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
     }
   const assets = (assetsPart: string) => set({ leftTab: 'assets', assetsPart })
   /** Each way in, and how many dialogs it opens. */
-  const DOORS: Record<string, [open: () => Promise<unknown>, count: number]> = {
+  type Doors = Record<string, [open: () => Promise<unknown>, count: number]>
+  const OF_A_FRAME: Doors = {
     'the code of a frame': [frameMenu('Export as code'), 1],
     'the export of a frame': [frameMenu('Export image'), 1],
     'the history of a frame': [frameMenu('History'), 1],
@@ -149,6 +157,8 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
       },
       1,
     ],
+  }
+  const OF_ASSETS: Doors = {
     'a new token': [
       async () => {
         await assets('tokens')
@@ -180,6 +190,8 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
       },
       1,
     ],
+  }
+  const OF_THE_LISTS: Doors = {
     'a rule and its confirm': [
       async () => {
         await list('memory', '::-p-text(One black button per view.)')()
@@ -202,6 +214,8 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
       },
       2,
     ],
+  }
+  const OF_THE_AGENT: Doors = {
     'a duel': [
       async () => {
         await set({ rightList: null, rightTab: 'agent', askView: 'ask' })
@@ -239,31 +253,40 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
     expect(wrong).toEqual([])
   }
 
-  /* one page for all of them: each starts from a computer with nothing open */
-  it('is the same one on both sides, whichever it is', async () => {
-    await each(DOORS, async ([open, count]) => {
+  /** What a click on the name of a frame leaves, on a computer too. */
+  const NAME_CLICKED = { selectedId: 'f1', selectedIds: ['f1'], selectedElement: null, inspectorOpen: true }
+
+  /* one page for each group: every door starts from a computer with nothing open */
+  it.each([
+    ['of a frame', OF_A_FRAME],
+    ['of the assets', OF_ASSETS],
+    ['of Memory and Usage', OF_THE_LISTS],
+    ['of the agent, and of a film', OF_THE_AGENT],
+  ])('is the same one on both sides: those %s', async (_, doors) => {
+    await each(doors, async ([open, count]) => {
+      await set(NAME_CLICKED)
       await open()
       await dialogs(count)
       expect(await mark(page)).toBe(count)
       for (const width of [NARROW, WIDE, NARROW]) {
         await goTo(page, width)
-        expect(await still(page), `${width}px`).toEqual({ same: true, started: 0 })
+        expect(await still(page), `${width}px`).toEqual(STAYS)
       }
       expect(await inView(page, COLUMNS), 'columns on a phone').toBe(0)
       for (let left = count; left > 0; left--) {
         await page.keyboard.press('Escape')
         await dialogs(left - 1)
       }
-      expect(await built(page, COLUMNS), 'what waited is gone').toBe(0)
+      expect(await built(page, `${COLUMNS}, ${SHEET}`), 'what waited is gone').toBe(0)
       expect(await onPage(page), 'the canvas has the keyboard').toBe(true)
       await goTo(page, WIDE)
-    })
+    }).finally(() => goTo(page, WIDE))
   })
 
   /** The same from the sheets of a phone. */
   const SHEETS: Record<string, () => Promise<unknown>> = {
     async 'the settings of a frame'() {
-      await set({ selectedId: 'f1', selectedIds: ['f1'], selectedElement: null, inspectorOpen: true })
+      await set(NAME_CLICKED)
       await click(`${SHEET} [aria-label="More actions"]`)
       await click(row('History'))
     },
@@ -283,23 +306,22 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
       await open()
       await dialogs(1)
       await mark(page)
-      for (const [width, sheets] of [
-        [WIDE, 0],
-        [NARROW, 1],
-        [WIDE, 0],
-      ] as const) {
+      for (const width of [WIDE, NARROW]) {
         await goTo(page, width)
-        expect(await still(page), `${width}px`).toEqual({ same: true, started: 0 })
-        expect(await inView(page, SHEET), `sheets at ${width}px`).toBe(sheets)
+        expect(await still(page), `${width}px`).toEqual(STAYS)
+        expect(await inView(page, SHEET), `sheets at ${width}px`).toBe(0)
       }
-      await page.keyboard.press('Escape')
+      /* the first click is the dialog's */
+      await click(inDialog('Close'))
       await dialogs(0)
       expect(await built(page, SHEET), 'what waited is gone').toBe(0)
       expect(await onPage(page), 'the canvas has the keyboard').toBe(true)
       /* the page takes the pointer again */
       expect(await page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe('auto')
-      await set({ inspectorOpen: false, layersSheetOpen: false, selectedId: null, selectedIds: [] })
+      await goTo(page, WIDE)
       await goTo(page, NARROW)
+      expect(await built(page, SHEET), 'and stays closed').toBe(0)
+      await set({ selectedId: null, selectedIds: [] })
     })
   })
 
@@ -324,7 +346,7 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
 
   it('goes with its frame, with its canvas closed to editing, and stays under ⌘.', async () => {
     const canvas = CANVAS
-    await DOORS['the history of a frame']![0]()
+    await frameMenu('History')()
     await dialogs(1)
     await goTo(page, NARROW)
     await page.evaluate(() => window.canvasPageHarness.get().toggleUiHidden())
@@ -345,13 +367,14 @@ describe.skipIf(!findBrowserPath())('a dialog opened from a column', { timeout: 
   })
 
   it('of the page itself stays, as it did', async () => {
+    await set(NAME_CLICKED)
     for (const key of ['Control', 'Shift'] as const) await page.keyboard.down(key)
     await page.keyboard.press('Slash')
     for (const key of ['Shift', 'Control'] as const) await page.keyboard.up(key)
     await dialogs(1)
     await mark(page)
     await goTo(page, NARROW)
-    expect(await still(page)).toEqual({ same: true, started: 0 })
+    expect(await still(page)).toEqual(STAYS)
   })
 })
 
@@ -365,6 +388,8 @@ describe.skipIf(!findBrowserPath())('what one writes in it', { timeout: 60_000 }
     rig = await EditorRig.start()
     maya = await rig.signUp('maya-dialogs@test.dev', 'Maya')
     canvasId = ((await (await maya.client.post('/api/canvases', { name: 'Dialogs' })).json()) as Canvas).id
+    const frame = { name: 'Page one', x: 0, y: 0, width: 400, height: 300, html: '<h1>One</h1>' }
+    await maya.client.post(`/api/canvases/${canvasId}/frames`, frame)
     page = await maya.open(canvasId, { width: WIDE, height: 800 })
     page.setDefaultTimeout(8_000)
   }, 90_000)
@@ -374,7 +399,8 @@ describe.skipIf(!findBrowserPath())('what one writes in it', { timeout: 60_000 }
   const click = (selector: string) => page.locator(selector).click()
   const gone = () => page.waitForSelector(DIALOG, { hidden: true })
 
-  it('is saved from a phone when it was opened in the column', async () => {
+  /** From Assets, at the left of a computer. */
+  async function newToken() {
     await click('::-p-xpath(//*[@role="tab"][.="Assets"])')
     await click('::-p-xpath(//*[@role="tab"][.="Tokens"])')
     await click(button('New token'))
@@ -382,15 +408,23 @@ describe.skipIf(!findBrowserPath())('what one writes in it', { timeout: 60_000 }
     await page.waitForSelector(DIALOG)
     /* the menu it came from has let go of the keyboard */
     await mark(page)
+  }
+
+  it('is saved from a phone, and renames no frame whose name was clicked', async () => {
+    await click('[data-frame-title]')
+    await page.waitForSelector('::-p-xpath(//*[@data-right-column]//input[@value="Page one"])')
+    await newToken()
     await page.keyboard.type('brand sun')
     await goTo(page, NARROW)
-    expect(await still(page)).toEqual({ same: true, started: 0 })
+    expect(await still(page)).toEqual(STAYS)
     expect(await page.evaluate(() => (document.activeElement as HTMLInputElement).value)).toBe('brand sun')
     await page.keyboard.type('ny')
     await click(inDialog('Save'))
     await gone()
     const tokens = await read<DesignToken[]>(maya.client, `/api/canvases/${canvasId}/tokens`)
     expect(tokens.map(({ name }) => name)).toEqual(['--brand-sunny'])
+    const { frames } = await read<Canvas>(maya.client, `/api/canvases/${canvasId}`)
+    expect(frames.map(({ name }) => name)).toEqual(['Page one'])
     expect(await built(page, COLUMNS)).toBe(0)
     /* the panel tells it the next time it opens */
     await goTo(page, WIDE)
@@ -413,15 +447,15 @@ describe.skipIf(!findBrowserPath())('what one writes in it', { timeout: 60_000 }
     expect(scrolled).toBeGreaterThan(0.05)
     await mark(page)
     await goTo(page, WIDE)
-    expect(await still(page)).toEqual({ same: true, started: 0 })
+    expect(await still(page)).toEqual(STAYS)
     /* the same line at the top, in the smaller type of a computer */
     expect(await scroll()).toBeCloseTo(scrolled, 2)
     expect(await inView(page, SHEET), 'the sheet is out of sight').toBe(0)
     expect(await inView(page, '[data-right-column]'), 'the column is there').toBe(1)
-    /* and back: the sheet is under it again */
+    /* and back: the sheet stays out of sight */
     await goTo(page, NARROW)
-    expect(await still(page)).toEqual({ same: true, started: 0 })
-    expect(await inView(page, SHEET)).toBe(1)
+    expect(await still(page)).toEqual(STAYS)
+    expect(await inView(page, SHEET)).toBe(0)
     await goTo(page, WIDE)
     await click(inDialog('Save'))
     await gone()
@@ -431,5 +465,46 @@ describe.skipIf(!findBrowserPath())('what one writes in it', { timeout: 60_000 }
     expect(await page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe('auto')
     await goTo(page, NARROW)
     expect(await built(page, SHEET), 'and stays closed').toBe(0)
+  })
+
+  it('has no sheet under it, nor after it, when the layers were open on the phone', async () => {
+    const openLayers = async () => {
+      await goTo(page, NARROW)
+      await page.keyboard.press('l')
+      await page.waitForSelector(SHEET)
+      await goTo(page, WIDE)
+      await page.waitForSelector(SHEET, { hidden: true })
+    }
+    await goTo(page, WIDE)
+    await openLayers()
+    await newToken()
+    await goTo(page, NARROW)
+    expect(await still(page)).toEqual(STAYS)
+    /* the first click is the dialog's */
+    await click(inDialog('Cancel'))
+    await gone()
+    expect(await built(page, SHEET)).toBe(0)
+    /* the same with no dialog */
+    await openLayers()
+    await mark(page)
+    await goTo(page, NARROW)
+    expect((await still(page)).sheets).toBe(0)
+    /* and the key still opens them */
+    await page.keyboard.press('l')
+    await page.waitForSelector(SHEET)
+  })
+
+  it('leaves the menu of the models closed, on Home', async () => {
+    await rig.stub.connect(maya.client, { name: 'Workshop', models: ['shop-1'], efforts: ['low'] })
+    await goTo(page, WIDE)
+    await page.goto(new URL('/', page.url()).href)
+    await click('[data-model-chip]')
+    await page.waitForSelector('[data-model-menu]')
+    await mark(page)
+    await goTo(page, NARROW)
+    expect((await still(page)).sheets).toBe(0)
+    expect(await built(page, '[data-model-menu]')).toBe(0)
+    await click('[data-model-chip]')
+    await page.waitForSelector(`${SHEET}[data-model-menu]`)
   })
 })

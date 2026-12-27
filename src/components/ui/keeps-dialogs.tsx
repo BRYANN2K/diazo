@@ -20,20 +20,34 @@ const KeeperContext = React.createContext<Keeper | null>(null)
 
 /** Round what is only there on one side of 900px. `shown` says that this is that side;
  *  what else opens or closes the panel is its own affair, and ends its dialogs as ever.
- *  Whoever draws a column hides it while it is not `shown`; a sheet hides itself. */
-function KeepsDialogs({ shown, children }: { shown: boolean; children: React.ReactNode }) {
+ *  Whoever draws a column hides it while it is not `shown`; a sheet hides itself.
+ *
+ *  A column is there again when the window comes back. A sheet is not: it closes when the
+ *  window leaves it, and a width never opens one. `onLeft` says that these are sheets, and
+ *  closes them (the same function each time). It is called as soon as no dialog needs them,
+ *  and before they are drawn again: until then they stay out of sight, on both sides. */
+function KeepsDialogs({ shown, onLeft, children }: { shown: boolean; onLeft?: () => void; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(0)
+  const [left, setLeft] = React.useState(!shown)
+  if (!shown && !left) setLeft(true)
+  React.useLayoutEffect(() => {
+    if (!left || open) return
+    onLeft?.()
+    // eslint-disable-next-line react/set-state-in-effect -- only once the store says that the sheets are closed
+    if (shown) setLeft(false)
+  }, [left, open, shown, onLeft])
+  const aside = onLeft ? left : !shown
   const keeper = React.useMemo<Keeper>(
     () => ({
-      aside: !shown,
+      aside,
       hold: () => {
         setOpen((count) => count + 1)
         return () => setOpen((count) => count - 1)
       },
     }),
-    [shown],
+    [aside],
   )
-  if (!shown && !open) return null
+  if (aside && !open) return null
   return <KeeperContext value={keeper}>{children}</KeeperContext>
 }
 
