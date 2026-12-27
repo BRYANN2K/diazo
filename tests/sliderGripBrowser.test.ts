@@ -405,8 +405,10 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     await some()
     /* a film plays, over the same page */
     const film = '[data-slot="motion-timeline"]'
-    await page.click('[data-editor-more]')
-    await page.locator('[data-editor-menu] ::-p-text(Motion)').click()
+    /* the main menu, then View: the bar of a computer has no "…" */
+    await page.locator('[data-canvas-title] [aria-haspopup="menu"]').click()
+    for (const name of ['View', 'Motion'])
+      await page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(.,"${name}")])`).click()
     await page.locator(`${film} ::-p-text(Start a film)`).click()
     await page.waitForSelector(`${film} [aria-label="Play"]:enabled`)
     await some()
