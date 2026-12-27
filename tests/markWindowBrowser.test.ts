@@ -736,8 +736,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const on = await board()
     await ann.client.patch(`/api/frames/${on.frame.id}`, { ...LANDING, html: landing() })
     const page = await ann.open(on.id, { width: 1440, height: 900 })
-    page.setDefaultTimeout(8_000)
     const doc = (await (await page.waitForSelector('[data-frame-surface] iframe'))!.contentFrame())!
+    page.setDefaultTimeout(8_000)
     await doc.waitForSelector('#dark')
     const at = async (selector: string) => (await thingsOnScreen(page, [selector]))[0]!
     const draw = async (...[first, ...rest]: InkPoint[]) => {
