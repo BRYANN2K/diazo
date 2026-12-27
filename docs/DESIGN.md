@@ -483,7 +483,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   with the page's actions at the right edge (one `action` button at most), quiet text tabs for
   panes (the lit one on `bg-fill-3`, brought into view when the row is wider than a phone), and one calm full-page state for not found, no access and
   nothing yet: a still jellyfish, a 16px title, one sentence, one action (`PageStateScreen` adds
-  the wordmark when there is no rail, as for a canvas).
+  the wordmark when there is no rail, as for a canvas or an address nobody knows).
 - `AuthScreen` + `AuthCard` (`screen.tsx`) - every signed-out screen (sign-in, OAuth consent, the
   desktop hand-offs): the wordmark and a `DashTitle` on one card, with
   `AuthCardText` for its prose and `align="center"` for a centred card. `InstallBlock` - an agent's

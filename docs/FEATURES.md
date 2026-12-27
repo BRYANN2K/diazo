@@ -29,7 +29,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   suggestions and slash commands in a menu under it, Import and "Connect your existing designs" in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
-  into the account menu.
+  into the account menu. An address nobody knows says that there is nothing there, signed in or not, with a
+  button back to one's canvases; Help & docs opens the README until Diazo has a help page.
 - **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two
   islands at the top, so no chrome sits on a frame (left: the Diazo mark's menu with Home,
   Settings, help and shortcuts, the canvas name, the page switcher, a Layers toggle; right:
