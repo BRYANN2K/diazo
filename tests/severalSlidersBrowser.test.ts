@@ -178,6 +178,8 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     await page.mouse.up()
     const all = [value, value, value, 10].map(String)
     await expect.poll(saved, SOON).toEqual(all)
+    /* the browser tells of a save after the server has it */
+    await nextFrames(page)
     expect(saves).toHaveLength(3)
     expect(await page.$(LINE)).toBeNull()
 
