@@ -59,7 +59,7 @@ Before a commit: `bun run typecheck && bun run lint` and the tests you touched, 
 
 ## Brand and internal identifiers
 
-- The product is **Diazo**, its built-in agent the **Diazo Agent** (`@diazo`). doop's name and Disc-D logo are its owner's trademarks: never put them back in anything a user sees. Marks come from `src/components/Logo.tsx` (rules in `docs/DESIGN.md`, Marks).
+- The product is **Diazo**, its built-in agent the **Diazo Agent** (`@diazo`). doop's name and Disc-D logo are its owner's trademarks: never put them back in anything a user sees. Marks come from `src/components/Logo.tsx`, their numbers from `src/lib/diazoMark.ts` (rules in `docs/DESIGN.md`, Marks).
 - Internal identifiers keep the old name on purpose, so data and integrations do not break: `data-doop-*` attributes, `doop:` storage keys, `DOOP_*` env vars, `doop-secrets` and the `doop` namespace, DB tables, MCP tool names, the `doop://` scheme, the `doop-desktop` executable, crate and package names, the `Doop Keys` font, `.doop.json`. Do not rename them in a branding pass ([ADR 0002](docs/adr/0002-rename-the-fork-to-diazo.md)).
 
 ## Boundaries
