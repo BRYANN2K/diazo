@@ -510,8 +510,8 @@ describe('a value for several frames', () => {
     vi.useFakeTimers()
     server.before = [
       () => {
-        const frame = server.frames.get('a')!
-        server.frames.set('a', { ...frame, locked: true, updatedAt: frame.updatedAt + 1 })
+        const frame = { ...server.frames.get('a')!, locked: true }
+        server.frames.set('a', { ...frame, updatedAt: frame.updatedAt + 1 })
       },
     ]
     const inPage = () => readSliders(ofFrame('a').html).sliders[0]!.text
