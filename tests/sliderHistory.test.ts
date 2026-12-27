@@ -20,6 +20,8 @@ const server = vi.hoisted(() => {
     before: [] as (() => void)[],
     /** what happens while a frame is read, one after the other */
     reading: [] as (() => void)[],
+    /** the network is cut: nothing gets there and nothing comes back */
+    isCut: false,
   }
 })
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -27,6 +29,7 @@ vi.mock('../src/lib/api', () => ({
   ApiError: server.ApiError,
   api: {
     frame: (id: string) => {
+      if (server.isCut) return Promise.reject(new TypeError('Failed to fetch'))
       const frame = server.frames.get(id)
       server.reading.shift()?.()
       return frame ? Promise.resolve({ ...frame }) : Promise.reject(new server.ApiError(404))
@@ -34,6 +37,7 @@ vi.mock('../src/lib/api', () => ({
     updateFrame: (id: string, patch: Partial<Frame>, expected?: number) => {
       server.saves.push(id)
       server.before.shift()?.()
+      if (server.isCut) return Promise.reject(new TypeError('Failed to fetch'))
       const frame = server.frames.get(id)
       if (!frame) return Promise.reject(new server.ApiError(404))
       if (expected !== undefined && expected !== frame.updatedAt)
@@ -118,6 +122,7 @@ beforeEach(() => {
   server.saves = []
   server.before = []
   server.reading = []
+  server.isCut = false
   clearHistory()
   open({ a: page('16'), b: page('12'), d: page('20') })
 })
@@ -366,6 +371,89 @@ describe('a value that is kept', () => {
     expect(shownNow()).toEqual({})
     await undo()
     expect(server.saves).toEqual(['a'])
+  })
+
+  it.each([
+    ['as the agent had written it', page('12', ' data-left="16.0"'), '16'],
+    ['as one wrote it', page('12'), '16.0'],
+  ])('leaves the page when the network is cut, %s', async (_, html, text) => {
+    open({ a: html })
+    server.isCut = true
+    await keepSliders(pull(text), ME)
+    expect(notice()).toBe('“Time” could not be saved. The frame shows what is saved.')
+    expect(ofFrame('a').html).toBe(html)
+    expect(shownNow()).toEqual({})
+  })
+
+  it('leaves the page when the network is cut and a text had put it there', async () => {
+    /* the page takes the value from the text alone: an agent was drawing when one let go of it */
+    useStore.getState().setStream('a', { name: 'Claude Code' })
+    const kept = keepSliders(pull('18'), ME)
+    server.before = [
+      () => {
+        useStore.getState().patchFrameLocal('a', { html: withKeptSliders('a', page('16', '', '<p>Mine</p>')) })
+        expect(ofFrame('a').html).toContain('--time:18')
+        server.isCut = true
+      },
+    ]
+    useStore.getState().setStream('a', null)
+    await kept
+    expect(ofFrame('a').html).toBe(page('16', '', '<p>Mine</p>'))
+  })
+
+  it('is kept after all, with its step, when a text had taken it to the server before the refusal', async () => {
+    const GONE = '<p>New</p>'
+    server.before = [
+      () => {
+        write('a', GONE)
+        /* a text that was open: the whole older document goes, with the value in it */
+        const html = withKeptSliders('a', page('18', ` data-left="16" data-set-by="${ME}"`, '<p>Mine</p>'))
+        useStore.getState().patchFrameLocal('a', { html })
+        const end = beginFrameSave('a')
+        setTimeout(() => {
+          write('a', html)
+          end()
+        }, 50)
+      },
+    ]
+    /* the answer has the frame from before that text */
+    await keepSliders(pull('18'), ME)
+    expect(notice()).toBeUndefined()
+    expect(time()).toEqual({ text: '18', setBy: ME, left: '16' })
+    expect(ofFrame('a').html).toBe(saved())
+    await undo()
+    expect(time()).toEqual({ text: '16', setBy: null, left: '16' })
+  })
+
+  it.each(['told by the room', 'not told'])('is let go when the frame was deleted, %s', async (how) => {
+    server.before = [
+      () => {
+        server.frames.delete('a')
+        if (how === 'told by the room') useStore.getState().removeFrame('a')
+      },
+    ]
+    await keepSliders(pull('18'), ME)
+    expect(notice()).toBe('“Time” could not be saved. The frame shows what is saved.')
+    expect(useStore.getState().canvas!.frames.find((frame) => frame.id === 'a')?.html).toBe(
+      how === 'not told' ? page('16') : undefined,
+    )
+    expect(shownNow()).toEqual({})
+  })
+
+  it.each([
+    ['at the same moment', 0],
+    ['a moment later', 100],
+  ])('is refused alone when another slider was let go of %s', async (_, ms) => {
+    const noTime = page('16').replace(/^.*?<\/style>/, '')
+    server.before = [() => write('a', noTime, NEVER)]
+    const time = keepSliders(pull('18'), ME)
+    if (ms) await new Promise((resolve) => setTimeout(resolve, ms))
+    const water = keepSliders([{ frameId: 'a', variable: '--water', text: '70' }], ME)
+    await Promise.all([time, water])
+    expect(notice()).toBe('“Time” is not in this frame any more. Nothing was changed.')
+    for (const html of [saved(), ofFrame('a').html])
+      expect(readSliders(html).sliders.map(({ variable, text }) => [variable, text])).toEqual([['--water', '70']])
+    expect(shownNow()).toEqual({})
   })
 
   it('is in the text that is saved while it is on its way', () => {

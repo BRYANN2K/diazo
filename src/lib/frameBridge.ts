@@ -493,9 +493,11 @@ function looksAsSaved(frameId: string): Promise<void> {
 
 /** Put the sliders of `html` in the live document, and nothing else of it. The
  *  answer's `ok` is false when one of them is not there. `heard` are variables
- *  whose value the scripts hear again even when it is the one that showed. */
-export function sendFrameSliders(frameId: string, html: string, heard: string[] = []) {
-  return requestFrame(frameId, 'doop:sliders', { sliders: sliderStyles(html), heard })
+ *  whose value the scripts hear again even when it is the one that showed.
+ *  `only` names one variable. */
+export function sendFrameSliders(frameId: string, html: string, heard: string[] = [], only?: string) {
+  const sliders = sliderStyles(html).filter(({ variable }) => only === undefined || variable === only)
+  return requestFrame(frameId, 'doop:sliders', { sliders, heard })
 }
 
 /** The thing that a slider moves, in its frame's px: the first element drawn that names it. */
