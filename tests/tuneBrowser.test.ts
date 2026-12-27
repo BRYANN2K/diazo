@@ -117,6 +117,8 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     const { text, left, setBy } = readSliders(html).sliders.find((slider) => slider.variable === variable)!
     return { text, left, setBy }
   }
+  /** Every save that the page asks for. The server can have one before the browser tells of it here:
+   *  `nextFrames` first, then count. */
   function savesOf(page: Page) {
     const saves: string[] = []
     page.on('request', (request) => {
@@ -286,6 +288,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await page.keyboard.up('ArrowRight')
     await expect.poll(() => sun(page), SOON).toBe(180)
     await expect.poll(async () => (await saved()).text, SOON).toBe('18')
+    await nextFrames(page)
     expect(saves).toHaveLength(1)
     /* one that is not kept yet is what ⌘Z takes back */
     await page.keyboard.press('ArrowLeft')
@@ -416,6 +419,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     /* the hand is still down, and pulls nothing any more */
     await page.mouse.move(400, 700, { steps: 4 })
     await page.mouse.up()
+    await nextFrames(page)
     expect([(await saved()).text, saves.length]).toEqual(['12', 1])
 
     await maya.client.patch(`/api/frames/${frame.id}`, { html: lake(9) })
@@ -687,6 +691,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       expect(await seen(page, variable)).toBeNull()
       await page.click(selector)
       await expect.poll(async () => (await saved(variable)).text, SOON).toBe(text)
+      await nextFrames(page)
       expect([await saved(variable), saves.length]).toMatchObject([{ setBy: mayaId }, at + 1])
       /* the one of now, once more */
       if (variable !== '--birds') await page.click(selector)
@@ -695,6 +700,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await page.keyboard.type('Lakeside')
     await page.click(`${row('--sign')} [title="Sign"]`)
     await expect.poll(async () => (await saved('--sign')).text, SOON).toBe('"Lakeside"')
+    await nextFrames(page)
     expect(saves).toHaveLength(5)
     expect(await nameAt()).toEqual(before)
 
@@ -721,6 +727,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       await expect.poll(() => saved(variable), SOON).toEqual({ text: left, left, setBy: null })
       expect(await seen(page, variable)).toBeNull()
     }
+    await nextFrames(page)
     expect(saves).toHaveLength(10)
   })
 
@@ -760,6 +767,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect(await chosen(page, '--paint')).toBe('#8A3324')
     expect(await hasFocus(page, option('--paint', 6))).toBe(true)
     await expect.poll(async () => (await saved('--paint')).text, SOON).toBe('#8A3324')
+    await nextFrames(page)
     expect(saves).toHaveLength(1)
     await chord(page, 'z')
     await expect.poll(() => chosen(page, '--paint'), SOON).toBe('#1F5C43')
@@ -835,6 +843,8 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       const heights = ((window as unknown as { heights: Record<string, number[]> }).heights = {})
       const look = () => {
         for (const el of document.querySelectorAll<HTMLElement>('[data-tune-row]')) {
+          /* behind Agent the row is in the page, and nobody sees it */
+          if (!el.offsetHeight) continue
           const seen = ((heights as Record<string, number[]>)[el.dataset.tuneRow!] ??= [])
           if (!seen.includes(el.offsetHeight)) seen.push(el.offsetHeight)
         }
