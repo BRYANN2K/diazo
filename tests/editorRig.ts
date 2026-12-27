@@ -1,6 +1,6 @@
 import type { Page, Viewport } from 'puppeteer-core'
 import { LOCALE_STORAGE_KEY, type Locale } from '../src/lib/i18n/locale.ts'
-import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
+import { nextFrames, openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
 import { Client, freePort, startServer, type Server } from './harness.ts'
 import { RUN_ENV } from './runRig.ts'
 import { StubModel } from './stubModel.ts'
@@ -160,4 +160,40 @@ export async function openAgent(page: Page): Promise<void> {
   await page.keyboard.down('Meta')
   await page.keyboard.press('/')
   await page.keyboard.up('Meta')
+}
+
+/** Where to press the title of a frame. The view moves first, with the wheel as one does it, when the title
+ *  is out of sight or under a column: the box of the canvas cannot be scrolled, so `click()` on the element
+ *  would fall beside it. */
+export async function showTitle(page: Page, index: number): Promise<{ x: number; y: number }> {
+  const look = () =>
+    page.$$eval(
+      '[data-frame-title]',
+      (all, index) => {
+        const el = all[index]!
+        const { left, top, height } = el.getBoundingClientRect()
+        const [x, y] = [left + 12, top + height / 2]
+        /* with room to spare: not one px beside a column */
+        const isClear = [left + 4, left + 40].every((at) => el.contains(document.elementFromPoint(at, y)))
+        return { x, y, isClear }
+      },
+      index,
+    )
+  let at = await look()
+  if (!at.isClear) {
+    await page.mouse.move(700, 450)
+    await page.mouse.wheel({ deltaX: at.x - 500, deltaY: at.y - 300 })
+  }
+  for (let tries = 0; !at.isClear && tries < 200; tries++) {
+    await nextFrames(page)
+    at = await look()
+  }
+  if (!at.isClear) throw new Error(`the title of frame ${index} is not in sight at ${at.x}, ${at.y}`)
+  return { x: at.x, y: at.y }
+}
+
+/** Press the title of a frame, wherever it is. */
+export async function clickTitle(page: Page, index: number): Promise<void> {
+  const { x, y } = await showTitle(page, index)
+  await page.mouse.click(x, y)
 }

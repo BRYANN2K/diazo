@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { clickTitle, EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 import { screenPixels } from './screenPixels.ts'
 
@@ -358,10 +358,9 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await page.hover(squareOf())
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code has just moved it'])
     /* let go, by picking the other frame, then picked again. Esc is the row's while it has the focus */
-    const titles = () => page.$$('[data-frame-title]')
-    await (await titles())[1]!.click()
+    await clickTitle(page, 1)
     await page.waitForSelector(row(), { hidden: true })
-    await (await titles())[0]!.click()
+    await clickTitle(page, 0)
     await page.waitForSelector(row())
     expect(await colour(page)).toBe('left')
   })

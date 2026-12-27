@@ -389,7 +389,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await (await page.waitForSelector('::-p-xpath(//*[@role="alertdialog"]//button[.="Stay"])'))!.click()
     await page.waitForSelector('[role="alertdialog"]', { hidden: true })
     net.answer = 'real'
-    await (await page.waitForSelector(`${WINDOW} [data-window-stop="2"]`))!.click()
+    await page.locator(`${WINDOW} [data-window-stop="2"]`).click()
     await isSaved(page)
     /* and one goes on typing */
     await page.keyboard.type('!')

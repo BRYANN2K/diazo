@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { clickTitle, EditorRig, showTitle, type EditorPerson } from './editorRig.ts'
 import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH, type Point, type Thing } from './gripRig.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -389,13 +389,14 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
       await page.keyboard.press('v')
       await some()
     }
+    const second = await showTitle(page, 1)
     await page.keyboard.down('Shift')
-    await (await page.$$('[data-frame-title]'))[1]!.click()
+    await page.mouse.click(second.x, second.y)
     await page.keyboard.up('Shift')
     await none()
     await page.keyboard.press('Escape')
     await page.waitForSelector('[data-frame-selection]', { hidden: true })
-    await (await page.$$('[data-frame-title]'))[0]!.click()
+    await clickTitle(page, 0)
     await some()
     /* an agent draws it */
     /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
