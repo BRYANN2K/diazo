@@ -142,6 +142,10 @@ describe.skipIf(!findBrowserPath())('the head of the timeline', { timeout: 60_00
       await page.click(button(name))
       await expect.poll(() => asked.length, { message: name }).toBeGreaterThan(before)
     }
+    /* the notice of the last one comes up from below, over the head for a moment */
+    await page.waitForSelector('[data-slot="toast"]')
+    await nextFrames(page)
+    await entered(page, '[data-slot="toast-stack"]')
     await page.click(button('Export'))
     await page.waitForSelector('[role="dialog"]', { visible: true })
     await page.keyboard.press('Escape')
