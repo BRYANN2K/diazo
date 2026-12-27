@@ -80,7 +80,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   looks, without what is only for Diazo. A value shows live while the hand moves, with no request, and is saved once when
   it is let go, in the HTML as it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the
   value from before. An agent leaves three to five in each new frame it draws, without being asked, and one that comes
-  later reads their values and who set them. No screen shows them yet.
+  later reads their values and who set them. A component follows the slider of the frame it is in, and a pull writes no
+  other frame. No screen shows them yet.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

@@ -37,13 +37,13 @@ const INHERITED = new Set([
 
 const GROUP_AT_RULES = new Set(['media', 'supports', 'container', 'layer'])
 
-type CssNode =
+export type CssNode =
   | { kind: 'rule'; selector: string; body: string }
   | { kind: 'group'; prelude: string; nodes: CssNode[] }
   | { kind: 'atomic'; name: string; text: string; prelude: string; body: string }
 
 /** The end of a block whose `{` sits at `open`, skipping strings. */
-function blockEnd(css: string, open: number): number {
+export function blockEnd(css: string, open: number): number {
   let depth = 0
   let quote = ''
   for (let i = open; i < css.length; i++) {
@@ -61,7 +61,7 @@ function blockEnd(css: string, open: number): number {
 /* a comment, or the string it could start in, which stays */
 const COMMENT_OR_STRING = /("(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*')|\/\*[^]*?\*\//g
 
-function parseCss(source: string): CssNode[] {
+export function parseCss(source: string): CssNode[] {
   const css = source.replace(COMMENT_OR_STRING, '$1')
   const nodes: CssNode[] = []
   let at = 0
@@ -271,7 +271,7 @@ function isDocumentSelector(selector: string): boolean {
   return /^(:root|html|body)$/i.test(selector.trim())
 }
 
-function declarationsOf(body: string): { name: string; value: string }[] {
+export function declarationsOf(body: string): { name: string; value: string }[] {
   return splitTopLevel(body, ';').flatMap((piece) => {
     const colon = piece.indexOf(':')
     if (colon <= 0 || piece.includes('{')) return []
@@ -279,7 +279,7 @@ function declarationsOf(body: string): { name: string; value: string }[] {
   })
 }
 
-function walkElements(node: Tree.ParentNode, visit: (el: Element) => void) {
+export function walkElements(node: Tree.ParentNode, visit: (el: Element) => void) {
   const stack = [...node.childNodes]
   for (let next = stack.pop(); next; next = stack.pop()) {
     if (!('tagName' in next)) continue
@@ -316,6 +316,39 @@ const usedFonts = (css: string) =>
 
 function cssVarsIn(text: string): string[] {
   return [...text.matchAll(/var\(\s*(--[\w-]+)/g)].map((match) => match[1]!)
+}
+
+/** The variables a container query compares: `style(--season: winter)`. */
+function queriedVarsIn(text: string): string[] {
+  return [...text.matchAll(/\bstyle\(/g)].flatMap((match) => {
+    const open = match.index + match[0].length - 1
+    return text.slice(open, pastGroup(text, open)).match(/--[\w-]+/g) ?? []
+  })
+}
+
+/** These variables, and those that their values read. */
+function withVarsRead(names: string[], values: ReadonlyMap<string, string>): Set<string> {
+  const read = new Set<string>()
+  const queue = [...names]
+  for (let name = queue.pop(); name; name = queue.pop()) {
+    if (read.has(name)) continue
+    read.add(name)
+    queue.push(...cssVarsIn(values.get(name) ?? ''))
+  }
+  return read
+}
+
+/** The variables a stylesheet sets on the document, outside of any group. */
+export function documentVariables(nodes: CssNode[]): Map<string, string> {
+  const variables = new Map<string, string>()
+  for (const { name, value } of documentDeclarations(nodes)) if (name.startsWith('--')) variables.set(name, value)
+  return variables
+}
+
+function documentDeclarations(nodes: CssNode[]): { name: string; value: string }[] {
+  return nodes.flatMap((node) =>
+    node.kind === 'rule' && splitTopLevel(node.selector, ',').some(isDocumentSelector) ? declarationsOf(node.body) : [],
+  )
 }
 
 /* blocks the server writes into every frame after the components pass: not a design's own rules,
@@ -358,31 +391,31 @@ export interface ExtractedCss {
   rawCss: string
 }
 
+export interface SliderValues {
+  /** what each variable of a slider holds where the frame does not have that slider */
+  values: ReadonlyMap<string, string>
+  /** written among the other variables, as before a component followed a slider */
+  copied?: boolean
+}
+
 /** `variantAttrs` are attributes instances wear and the main need not: `data-<enum prop>` on the root. */
 export function extractComponentCss(
   sheet: string,
   root: Element,
   componentId: string,
   variantAttrs: string[] = [],
+  sliders: SliderValues = { values: new Map() },
 ): ExtractedCss {
   const scope = `[${INSTANCE_ATTR}="${componentId}"]`
   const nested = (el: Element) => el.attrs.some((attr) => attr.name === INSTANCE_ATTR)
   const tokens = tokensOf(root, nested)
   for (const name of variantAttrs) tokens.attrs.add(name)
   const nodes = parseCss(sheet)
-  const customProps = new Map<string, string>()
-  const inherited: string[] = []
-
-  const collectDocumentRules = (list: CssNode[]) => {
-    for (const node of list) {
-      if (node.kind !== 'rule' || !splitTopLevel(node.selector, ',').some(isDocumentSelector)) continue
-      for (const { name, value } of declarationsOf(node.body)) {
-        if (name.startsWith('--')) customProps.set(name, value)
-        else if (INHERITED.has(name.toLowerCase())) inherited.push(`${name}: ${value}`)
-      }
-    }
-  }
-  collectDocumentRules(nodes)
+  const customProps = documentVariables(nodes)
+  for (const [name, value] of sliders.values) customProps.set(name, value)
+  const inherited = documentDeclarations(nodes)
+    .filter(({ name }) => INHERITED.has(name.toLowerCase()))
+    .map(({ name, value }) => `${name}: ${value}`)
 
   const keptRules = (list: CssNode[], write: (selector: string) => string): string[] =>
     list.flatMap((node) => {
@@ -390,7 +423,7 @@ export function extractComponentCss(
         const inner = keptRules(node.nodes, write)
         return inner.length ? [`${node.prelude} {\n${inner.join('\n')}\n}`] : []
       }
-      if (node.kind === 'atomic') return []
+      if (node.kind === 'atomic' || isKeptRule(node, sliders.values)) return []
       const selectors = splitTopLevel(node.selector, ',').flatMap((selector) => {
         if (isDocumentSelector(selector)) return []
         const relevant = relevantSelector(selector, tokens)
@@ -407,18 +440,6 @@ export function extractComponentCss(
   const rootStyle = [...new Set(inherited)]
   /* the main's own style attributes travel with its markup, so what they name has to come along too */
   const inlineStyle = serializedAttrs(root)
-  const wanted = new Set<string>()
-  const queue = cssVarsIn(`${ruleText} ${rootStyle.join(';')} ${inlineStyle}`)
-  for (let name = queue.pop(); name; name = queue.pop()) {
-    if (wanted.has(name)) continue
-    wanted.add(name)
-    queue.push(...cssVarsIn(customProps.get(name) ?? ''))
-  }
-  const vars = [...wanted].flatMap((name) => {
-    const value = customProps.get(name)
-    return value === undefined ? [] : [`${name}: ${value}`]
-  })
-  const rootDeclarations = [...vars, ...rootStyle]
 
   /* @keyframes and @font-face the kept rules name, wherever they were declared */
   const fonts = usedFonts(`${ruleText} ${rootStyle.join(';')} ${inlineStyle}`)
@@ -463,17 +484,51 @@ export function extractComponentCss(
   }
   collectAtomics(nodes)
 
-  const declarations = rootDeclarations.join('; ')
+  const copied = withVarsRead(cssVarsIn(`${ruleText} ${rootStyle.join(';')} ${inlineStyle}`), customProps)
+  const isSlider = (name: string) => !sliders.copied && sliders.values.has(name)
+  const readsSlider = (name: string) => [...withVarsRead([name], customProps)].some(isSlider)
+  /* a slider is followed from everywhere a value can stand, so all of these are looked at for one */
+  const queried = [...withVarsRead(queriedVarsIn(ruleText), customProps)].filter(readsSlider)
+  const elsewhere = cssVarsIn(`${atomics.join('\n')} ${serializedAttrs(root, () => true)}`)
+  const followed = [...withVarsRead([...copied, ...elsewhere, ...queried], customProps)].filter(readsSlider)
+
+  const declared = (names: Iterable<string>) =>
+    [...names].flatMap((name) => {
+      const value = customProps.get(name)
+      return value === undefined ? [] : [`${name}: ${value}`]
+    })
+  const variables = [...new Set([...copied, ...followed])].filter((name) => !isSlider(name))
+  const declarations = [...declared(variables), ...rootStyle].join('; ')
+  const kept = declared(followed.filter(isSlider))
   return {
     css: [
       ...scopedAtomics,
       ...(declarations ? [`:where(${scope}) {${declarations}}`] : []),
+      ...kept.map((declaration) => `${keptOnInstance(componentId)} {${declaration}}`),
+      /* a query asks the parent, so what it compares has to stand above the instance too */
+      ...declared(queried).map((declaration) => `${KEPT_ON_ROOT} {${declaration}}`),
       withOwnAnimations(ruleText, keyframes, componentId),
     ]
       .filter(Boolean)
       .join('\n'),
-    rawCss: [...atomics, ...(declarations ? [`:root {${declarations}}`] : []), ...rawRules].join('\n'),
+    rawCss: [
+      ...atomics,
+      ...(declarations ? [`:root {${declarations}}`] : []),
+      ...kept.map((declaration) => `${KEPT_ON_ROOT} {${declaration}}`),
+      ...rawRules,
+    ].join('\n'),
   }
+}
+
+/* The value that a component keeps for the slider of a frame, one rule for each. No other rule of a
+   component has these selectors, so a frame that has the slider can go without (componentSliders.ts). */
+export const KEPT_ON_ROOT = ':where(:root)'
+export const keptOnInstance = (componentId: string) => `:where(:root [${INSTANCE_ATTR}="${componentId}"])`
+
+function isKeptRule(node: CssNode, values: ReadonlyMap<string, string>): boolean {
+  if (node.kind !== 'rule' || node.selector !== KEPT_ON_ROOT) return false
+  const names = declarationsOf(node.body).map(({ name }) => name)
+  return names.length > 0 && names.every((name) => values.has(name))
 }
 
 const ownKeyframes = (name: string, componentId: string) => `${name}__${componentId}`
@@ -486,11 +541,11 @@ function withOwnAnimations(css: string, names: string[], componentId: string): s
   )
 }
 
-function serializedAttrs(root: Element): string {
+function serializedAttrs(root: Element, isRead: (name: string) => boolean = (name) => name === 'style'): string {
   const values: string[] = []
   const stack = [root]
   for (let next = stack.pop(); next; next = stack.pop()) {
-    for (const attr of next.attrs) if (attr.name === 'style') values.push(attr.value)
+    for (const attr of next.attrs) if (isRead(attr.name)) values.push(attr.value)
     for (const child of next.childNodes) if ('tagName' in child) stack.push(child)
   }
   return values.join(';')

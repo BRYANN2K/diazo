@@ -141,6 +141,12 @@ function optionOf({ kind, options }: Pick<OptionSlider, 'kind' | 'options'>, tex
   )
 }
 
+/** Whether a slider can show this text: its kind takes it, and a number is between its two ends. */
+export function canStandAt(slider: Slider, text: string): boolean {
+  if (valueProblem(slider, text)) return false
+  return slider.kind !== 'number' || (Number(text) >= slider.min && Number(text) <= slider.max)
+}
+
 /** What one chooses, as the text to write: a number on its nearest step, a colour or
  *  an option as the agent wrote it, a word cut at 80 characters. Null when this
  *  slider does not take it. */

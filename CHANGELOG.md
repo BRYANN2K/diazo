@@ -18,6 +18,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
+  other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
+  made before follows again after its next change for good.
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.

@@ -52,6 +52,7 @@ import {
   useMarkup,
   withDetachedCss,
 } from './componentEngine.ts'
+import { besideSliders } from './componentSliders.ts'
 import { resolveElement } from './elementIds.ts'
 import { store } from './store.ts'
 
@@ -623,7 +624,7 @@ function withHeadTags(html: string, previous: string[], next: string[]): string 
 }
 
 function withSourceCss(html: string, id: string, css: string): string {
-  const block = `<style ${SOURCE_CSS_ATTR}="${id}">\n${css}\n</style>`
+  const block = `<style ${SOURCE_CSS_ATTR}="${id}">\n${besideSliders(css, html)}\n</style>`
   const existing = new RegExp(`<style[^>]*\\b${SOURCE_CSS_ATTR}="${id}"[^>]*>[\\s\\S]*?</style>`, 'i')
   if (existing.test(html)) return html.replace(existing, () => block)
   const head = /<\/head\s*>/i.exec(html)
