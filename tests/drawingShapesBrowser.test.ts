@@ -602,7 +602,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       paragraph,
     )
     expect(await page.evaluate(() => window.drawingHarness.formatText('bold'))).toBe(true)
-    await expect.poll(() => saved[0]?.html, { timeout: 10_000 }).toContain('<b>Hello world</b>')
+    await expect.poll(() => saved[0]?.html).toContain('<b>Hello world</b>')
     await page.evaluate(() => window.drawingHarness.undo())
     await expect.poll(() => saved[0]?.html).toBe(source.html)
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement?.selector)).toBe(paragraph)

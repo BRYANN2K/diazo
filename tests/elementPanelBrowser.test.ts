@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -29,7 +29,10 @@ declare global {
   }
 }
 
-describe.skipIf(!findBrowserPath())('element design controls', () => {
+describe.skipIf(!findBrowserPath())('element design controls', { timeout: 15_000 }, () => {
+  /* a poll waits as long as a step of the page does (setDefaultTimeout below): a save follows the frame's
+     answers, and on a busy machine these alone last over the poll's own second */
+  vi.setConfig({ expect: { poll: { timeout: 5_000 } } })
   const pages = pagePerTest()
   let page: Page
   let saved: Frame
