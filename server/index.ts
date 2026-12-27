@@ -2395,7 +2395,8 @@ app.patch('/api/canvases/:id', (req, res) => {
 /* Collaborators: Figma-style invites. The owner invites existing doop */
 /* accounts by email; members get full edit access regardless of the   */
 /* link setting. Management is owner-only (members may remove          */
-/* themselves); the people list is visible to anyone with access.      */
+/* themselves); anyone with access sees the people list, and only      */
+/* durable access (hasDurableCanvasAccess) sees their addresses.       */
 /* ------------------------------------------------------------------ */
 
 /* the people a comment may @mention (owner, members, workspace members),
@@ -2427,11 +2428,12 @@ app.get('/api/canvases/:id/members', async (req, res) => {
         .where(inArray(authSchema.user.id, ids))
     : []
   const byId = new Map(rows.map((r) => [r.id, r]))
+  const seesAddresses = hasDurableCanvasAccess(req.user!.id, c)
   res.json(
     ids.map((id) => ({
       userId: id,
       name: byId.get(id)?.name ?? 'Unknown',
-      email: byId.get(id)?.email ?? '',
+      ...(seesAddresses ? { email: byId.get(id)?.email ?? '' } : {}),
       image: avatarUrl(byId.get(id)?.image),
       owner: id === c.ownerId,
     })),
