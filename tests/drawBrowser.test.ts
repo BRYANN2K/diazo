@@ -11,6 +11,7 @@ import { COMMENTS } from './rightHeadRig.ts'
    once; and nothing drawn is lost when a save fails. */
 
 const NOTE = '[data-mark-note-open]'
+const WINDOW = '[data-mark-window]'
 const TOAST = '[data-slot="toast"]'
 const PAGES = ['First', 'Second']
 
@@ -96,7 +97,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     const { page, frame } = await pen(ann, on)
     await stroke(page, frame, 0.3)
     await stroke(page, frame, 0.4)
-    await page.waitForSelector(NOTE)
+    await page.waitForSelector(WINDOW)
     await other.waitForFunction((el) => document.querySelector(el)?.textContent === '1', {}, COMMENTS)
     const { comments, canvas } = await on.state()
     expect(comments).toHaveLength(1)
@@ -115,7 +116,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     await expect.poll(listed).toEqual([expect.stringContaining('Notes that write themselves')])
     await page.keyboard.type('Too long')
     await page.keyboard.press('Enter')
-    await page.waitForSelector(NOTE, { hidden: true })
+    await page.waitForSelector(WINDOW, { hidden: true })
     await expect.poll(listed).toEqual(['Too long'])
 
     /* yellow for who drew it, pink for the others */
@@ -126,7 +127,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect([await ink(page), await ink(other)]).toEqual(['rgb(255, 255, 45)', 'rgb(243, 196, 212)'])
     expect(await page.$eval('[data-ink-badge]', (el) => el.textContent)).toBe('A')
 
-    /* once somebody answered, its author can no longer delete it */
+    /* once somebody answered, its author can no longer change or delete it */
     await ben.client.post(`/api/comments/${comment!.id}/replies`, { text: 'Agreed' })
     await page.click('[data-ink-badge]')
     await page.waitForFunction(
@@ -134,7 +135,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
       {},
       NOTE,
     )
-    expect(await page.$(`${NOTE} [aria-label="Delete this drawing"]`)).toBeNull()
+    expect(await page.$('[data-own-words], [aria-label="Delete this drawing"]')).toBeNull()
   })
 
   const ways: [string, (page: Page) => Promise<unknown>][] = [
@@ -147,7 +148,14 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
         await page.waitForSelector(BAR, { hidden: true })
       },
     ],
-    ['another tool by its key', (page) => page.keyboard.press('v')],
+    [
+      'another tool by its key',
+      async (page) => {
+        /* a letter is a letter while the window is open */
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('v')
+      },
+    ],
     ['another tool in the bar', (page) => page.click(`${BAR} [data-tool="hand"]`)],
     [
       'a tab that closes',
@@ -167,13 +175,13 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     const [comment] = await on.comments()
     expect(comment).toMatchObject({ pageId: on.pages[0]!.id, ink: { frameId: on.frame.id } })
     expect(comment!.targets).toHaveLength(1)
-    /* the time that joins strokes is over: there is still one, and no note opened elsewhere */
+    /* the time that joins strokes is over: there is still one, and no window left open */
     await new Promise((done) => setTimeout(done, 1_600))
     expect(await on.comments()).toHaveLength(1)
-    expect(await page.$(NOTE)).toBeNull()
+    expect(await page.$(WINDOW)).toBeNull()
   })
 
-  it('Escape drops the stroke under the pen and saves the others, and the next one leaves the tool', async () => {
+  it('Escape drops the stroke under the pen and saves the others, the next one closes their window, and one more leaves the tool', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
     await stroke(page, frame, 0.3)
@@ -182,6 +190,10 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     await page.mouse.up()
     await drawn(on)
     expect((await on.comments())[0]!.ink!.strokes).toHaveLength(1)
+    expect(await toolOn(page)).toBe('mark')
+    expect(await page.$(WINDOW)).not.toBeNull()
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WINDOW, { hidden: true })
     expect(await toolOn(page)).toBe('mark')
     await page.keyboard.press('Escape')
     expect(await toolOn(page)).toBe('select')
@@ -215,7 +227,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(await strokesShown(page)).toBe(1)
   })
 
-  it('a tap is not ink, the keys of the colours are gone, and Enter opens the note', async () => {
+  it('a tap is not ink, the keys of the colours are gone, and an arrow opens its window at once', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
     await page.mouse.click(frame.x + 40, frame.y + 40)
@@ -225,26 +237,24 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     await stroke(page, frame, 0.5)
     await page.keyboard.up('Shift')
     const asked = Date.now()
-    await page.keyboard.press('Enter')
-    await page.waitForSelector(NOTE)
+    await page.waitForSelector(WINDOW)
     expect(Date.now() - asked).toBeLessThan(1_300)
+    await drawn(on)
     const comments = await on.comments()
-    expect(comments).toHaveLength(1)
     expect(comments[0]!.ink!.strokes.map(({ kind }) => kind)).toEqual(['arrow'])
     /* deleting it takes the ink away */
-    await page.click(`${NOTE} [aria-label="Delete this drawing"]`)
+    await page.click(`${WINDOW} [aria-label="Delete this drawing"]`)
     await page.waitForFunction(() => !document.querySelector('[data-ink]'))
-    expect(await on.comments()).toHaveLength(0)
+    await drawn(on, 0)
   })
 
-  it('sends no words once the bin is pressed, and keeps them when the deletion is refused', async () => {
+  it('sends no words once the bin is pressed, and deletes again when the first time has no answer', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
     await stroke(page, frame)
-    await page.keyboard.press('Enter')
-    await page.waitForSelector(NOTE)
-    await page.keyboard.type('Too long')
-    /* the first deletion is refused, and the answer of the next one comes long after the room has spoken */
+    await page.waitForSelector(WINDOW)
+    await drawn(on)
+    /* the first deletion fails, and the answer of the next one comes long after the room has spoken */
     await page.evaluate(() => {
       const real = window.fetch
       const seen: string[] = []
@@ -262,19 +272,17 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
       }
     })
     const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen)
-    const bin = `${NOTE} [aria-label="Delete this drawing"]`
-    await page.click(bin)
-    await page.waitForFunction((el) => document.querySelector(`${el} [role="alert"]`)?.textContent, {}, NOTE)
-    expect(await page.$eval(`${NOTE} textarea`, (el) => el.value)).toBe('Too long')
-    await page.click(bin)
-    await page.waitForSelector(NOTE, { hidden: true })
-    expect(await seen()).toEqual(['DELETE', 'DELETE'])
-    await expect.poll(seen).toEqual(['DELETE', 'DELETE', 'answered'])
-    expect(await page.$(TOAST)).toBeNull()
+    await page.keyboard.type('Too long')
+    await page.click(`${WINDOW} [aria-label="Delete this drawing"]`)
+    await page.waitForSelector(WINDOW, { hidden: true })
+    await page.waitForFunction((el) => document.querySelector(el)?.textContent?.includes('keep trying'), {}, TOAST)
+    expect(await strokesShown(page)).toBe(0)
+    await expect.poll(seen, { timeout: 5_000 }).toEqual(['DELETE', 'DELETE', 'answered'])
+    expect(await page.$('[data-ink], [data-mark-window]')).toBeNull()
     expect(await on.comments()).toHaveLength(0)
   })
 
-  it('says that a drawing is not saved yet, keeps it on the page, and saves it once', async () => {
+  it('says that a drawing is not saved, keeps it on the page, and saves it once by itself', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
     let down = true
@@ -284,13 +292,16 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
       else void request.continue()
     })
     await stroke(page, frame, 0.2)
-    await page.keyboard.press('Enter')
-    await page.waitForFunction((el) => document.querySelector(el)?.textContent?.includes('not saved yet'), {}, TOAST)
-    /* a second one meanwhile, far from the first */
+    await page.waitForFunction((el) => document.querySelector(el)?.textContent?.includes('Not saved'), {}, WINDOW)
+    /* no other one meanwhile */
     await stroke(page, frame, 0.8)
-    expect(await strokesShown(page)).toBe(2)
+    expect(await strokesShown(page)).toBe(1)
     expect(await on.comments()).toHaveLength(0)
     down = false
+    await drawn(on)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WINDOW, { hidden: true })
+    await stroke(page, frame, 0.8)
     await drawn(on, 2)
     await expect.poll(() => strokesShown(page)).toBe(2)
   })

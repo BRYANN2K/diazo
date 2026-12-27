@@ -1316,7 +1316,7 @@ function postComment(
     ...(mentioned ? { forAgent: true, targetAgent: mentioned.name } : {}),
     ...(parentId ? { parentId } : {}),
     ...(reviewId ? { reviewId } : {}),
-    ...(drawn ? { ink: drawn.ink, targets: drawn.targets, refs: drawn.refs } : {}),
+    ...(drawn ? { ink: drawn.ink, targets: drawn.targets, refs: drawn.refs } : unfinished ? { changes: true } : {}),
   }
   commentLog.set(canvasId, trimCommentLog([comment, ...list]))
   if (unfinished) {
@@ -1546,6 +1546,8 @@ export interface DrawingInput {
   ink: MarkInk
   targets: MarkTarget[]
   refs: MarkRef[]
+  /** the words it already has, when its page closes */
+  text?: string
   /** the excerpt of the first thing under the ink, as the browser saw it */
   like?: string
 }
@@ -1580,7 +1582,7 @@ export async function addDrawnComment(
     canvasId,
     { pageId: input.pageId, ...markPin(ink) },
     {
-      text: '',
+      text: input.text ?? '',
       from,
       fromUserId,
       id: input.id,
@@ -1609,8 +1611,6 @@ export function lockOf(comment: ElementComment, userId: string): DrawingLock | u
     getComments(comment.canvasId),
     comment.reviewId ? findReview(comment.reviewId)?.status : undefined,
     userId,
-    /* a click that came with the sign changes like a drawing */
-    isMark(comment) || (!comment.parentId && lives.has(comment.id)),
   )
 }
 
@@ -1635,7 +1635,9 @@ export function onWordsRested(tell: (commentId: string) => void) {
   whenRested = tell
 }
 
-function startRest(commentId: string) {
+/** Its two minutes start now, whether or not they had. Also for a comment whose
+ *  words waited when its frame went away and came back. */
+export function startRest(commentId: string) {
   stopRest(commentId)
   const timer = setTimeout(() => {
     rests.delete(commentId)
@@ -1713,13 +1715,7 @@ export function tellWords(commentId: string, read: WordsRead): { asked: boolean;
     comment.forAgent = true
     comment.targetAgent = role.name
   } else if (request === 'withdraw') {
-    askedAt.delete(commentId)
-    delete comment.forAgent
-    delete comment.targetAgent
-    delete comment.claimedBy
-    delete comment.claimedAt
-    delete comment.failedAt
-    delete comment.failureReason
+    dropRequest(comment)
   }
   stopRest(commentId)
   lives.set(commentId, step.life)
@@ -1756,10 +1752,27 @@ function endWait(comment: ElementComment) {
   whenRested(comment.id)
 }
 
-/* the comments that were deleted: an id does not come back, and none is mailed */
-const deleted = new Set<string>()
+/* The comments that were deleted: an id does not come back by itself, and none is
+   mailed. What a comment was stays beside its id for as long as its author may undo.
+   In memory: a restart ends the undo, and the comment stays deleted. */
+const deleted = new Map<string, Removed | undefined>()
+
+interface Removed {
+  comment: ElementComment
+  life: CommentLife | undefined
+  askedAt: number | undefined
+  /** the account its request's free task went back to */
+  payer: string | undefined
+}
+
+/** How long a deleted comment can come back: much longer than the notice that
+ *  offers it, for a page that lost its network meanwhile. */
+export const UNDO_MS = 5 * 60_000
 
 export const wasDeleted = (commentId: string): boolean => deleted.has(commentId)
+
+/** What is left of a deleted comment, for its author to bring back. */
+export const removedComment = (commentId: string): Readonly<Removed> | undefined => deleted.get(commentId)
 
 /** Take a comment away, with its ink and its pin, for everybody. Returns the
  *  account to give a task back to: its request waited and no agent had started. */
@@ -1768,12 +1781,54 @@ export function deleteDrawing(comment: ElementComment): string | undefined {
     comment.canvasId,
     getComments(comment.canvasId).filter((c) => c.id !== comment.id),
   )
-  deleted.add(comment.id)
+  const payer = releaseTask(comment.id)
+  deleted.set(comment.id, { comment, life: lives.get(comment.id), askedAt: askedAt.get(comment.id), payer })
+  setTimeout(() => {
+    if (deleted.has(comment.id)) deleted.set(comment.id, undefined)
+  }, UNDO_MS).unref?.()
   forgetLife(comment.id)
   persist.deleteComment(comment.id)
   broadcast(comment.canvasId, { type: 'comment:deleted', id: comment.id })
   emitCanvasEvent(comment.canvasId, { type: 'comment.deleted', comment })
-  return releaseTask(comment.id)
+  return payer
+}
+
+/** Bring a deleted comment back as it was: its id, its ink, its words, its place in
+ *  the list, and who was told of it, so nobody is told again. `held` is the account
+ *  whose free task its request has again; with `unasked` there was none, and the
+ *  role is only a word. Undefined when it is back already, or cannot be any more. */
+export function restoreComment(
+  commentId: string,
+  { held, unasked = false }: { held?: string; unasked?: boolean } = {},
+): ElementComment | undefined {
+  const removed = deleted.get(commentId)
+  if (!removed) return undefined
+  const { comment, life } = removed
+  deleted.delete(commentId)
+  if (life) lives.set(commentId, life)
+  if (removed.askedAt !== undefined && !unasked) askedAt.set(commentId, removed.askedAt)
+  if (held) heldTasks.set(commentId, held)
+  if (unasked) dropRequest(comment)
+  commentLog.set(
+    comment.canvasId,
+    [...getComments(comment.canvasId), comment].sort((a, b) => b.at - a.at),
+  )
+  persist.saveComment(comment)
+  broadcast(comment.canvasId, { type: 'comment', comment })
+  emitCanvasEvent(comment.canvasId, { type: 'comment.restored', comment })
+  if (life?.waiting) startRest(commentId)
+  if (comment.forAgent && !comment.claimedBy) wakeAgent(comment.canvasId)
+  return comment
+}
+
+function dropRequest(comment: ElementComment) {
+  askedAt.delete(comment.id)
+  delete comment.forAgent
+  delete comment.targetAgent
+  delete comment.claimedBy
+  delete comment.claimedAt
+  delete comment.failedAt
+  delete comment.failureReason
 }
 
 function forgetLife(commentId: string) {

@@ -130,7 +130,7 @@ function text(data: unknown) {
 /** A comment as get_comments shows it: a drawing carries a short `ink` summary
  *  instead of its stroke points, and a comment of a review that was sent its
  *  `review_id` (get_review has the rest). One that never was sent is a comment
- *  like any other. */
+ *  like any other. That its author may still change it (`changes`) is for the browser. */
 /** The frame a drawing was made over, sized, so its box stays inside it. */
 function markFrame(mark: MarkComment) {
   const frame = mark.ink.frameId ? store.getFrame(mark.ink.frameId) : undefined
@@ -138,7 +138,7 @@ function markFrame(mark: MarkComment) {
 }
 
 function commentForAgent(comment: ElementComment, numbers: ReadonlyMap<string, number>) {
-  const { ink: _ink, targets: _targets, refs: _refs, reviewId, ...rest } = comment
+  const { ink: _ink, targets: _targets, refs: _refs, changes: _changes, reviewId, ...rest } = comment
   const sent = reviewId !== undefined && actions.findReview(reviewId)?.status !== 'draft'
   const n = sent ? numbers.get(comment.id) : undefined
   return {

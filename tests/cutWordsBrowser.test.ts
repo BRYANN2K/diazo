@@ -148,6 +148,16 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[data-tool-line] button:enabled, [data-drawing-hint] button:enabled')
       return page
     },
+    /* with the longest foot it has while all is well */
+    async 'the window for two words'(visit) {
+      const page = await openCanvas(visit)
+      await page.keyboard.press('c')
+      await page.locator('[data-frame-title]').click()
+      await page.waitForSelector('[data-mark-window] textarea:focus')
+      await page.keyboard.type('@Diazo ')
+      await page.waitForSelector('#mark-window-foot > span:last-child:not([role])')
+      return page
+    },
     async 'Ask on a thread'(visit) {
       const page = await openCanvas(visit)
       await page.locator('[data-ask]').click()

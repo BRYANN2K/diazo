@@ -297,10 +297,10 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       ['white', 310, 130],
     ])
     await expect.poll(async () => (await strokes()).length, { timeout: 8_000 }).toBe(before + 2)
-    /* its note would cover what is measured */
-    await light.waitForSelector('[data-mark-note-open] textarea')
+    /* its window would take the wheel */
+    await light.waitForSelector('[data-mark-window] textarea')
     await light.keyboard.press('Escape')
-    await light.waitForSelector('[data-mark-note-open]', { hidden: true })
+    await light.waitForSelector('[data-mark-window]', { hidden: true })
     for (const wheel of [0, 300, -900]) {
       const at = await onScreen(light, 'white', 310, 100)
       await light.mouse.move(at.x, at.y)
