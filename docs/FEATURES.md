@@ -54,7 +54,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace
-  as rows, the community gallery as a switch). The command palette has a big quiet search line and
+  as rows, the community gallery as a switch). The owner, the people invited and the members of the
+  workspace read the addresses there; somebody who came by the link reads names. The command palette
+  has a big quiet search line and
   key caps. Arrows are gone from the UI and ESLint keeps them out. Home's composer has a mic before
   Create that dictates into the field where the browser has speech recognition
   ([design/abyss.md, Dialogs](design/abyss.md#dialogs)).

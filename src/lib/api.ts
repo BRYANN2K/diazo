@@ -175,7 +175,8 @@ export interface CanvasPerson {
 export interface CanvasMember {
   userId: string
   name: string
-  email: string
+  /** missing for somebody who only has the share link */
+  email?: string
   /** the profile photo's URL when the person uploaded one */
   image?: string
   owner: boolean
