@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server as TcpServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findBrowserPath } from '../server/screenshot.ts'
-import { Client, isFree, startServer, until } from './harness.ts'
+import { Client, isFree, startServer, TSX, until } from './harness.ts'
 import { page } from './runRig.ts'
 
 /**
@@ -79,5 +79,34 @@ describe('a server that crashes', () => {
       }
     },
     60_000,
+  )
+})
+
+describe('a test process that ends', () => {
+  it.runIf(findBrowserPath())(
+    'takes the browser it had open with it',
+    async () => {
+      const temp = mkdtempSync(path.join(tmpdir(), 'doop-test-end-'))
+      /* as a test file whose server code draws in the background: ./setup.ts, then a
+         browser. Nothing but the signal may end it, not even a launch cut short */
+      const code = `await import('./tests/setup.ts')
+        const { launchBrowser } = await import('./server/screenshot.ts')
+        setInterval(() => {}, 1_000)
+        launchBrowser().catch(() => {})`
+      const child = spawn(process.execPath, ['--import', TSX, '--input-type=module', '-e', code], {
+        env: { ...process.env, TMPDIR: temp },
+        stdio: 'ignore',
+      })
+      try {
+        await until(() => processesOn(temp).length > 0, 'the browser to start')
+        child.kill('SIGTERM')
+        await until(() => child.exitCode !== null, 'the process to end by itself', 5_000)
+        await until(() => processesOn(temp).length === 0, 'the browser to be gone', 1_000)
+      } finally {
+        child.kill('SIGKILL')
+        rmSync(temp, { recursive: true, force: true })
+      }
+    },
+    30_000,
   )
 })
