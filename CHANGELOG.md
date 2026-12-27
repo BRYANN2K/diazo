@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- An agent that changes a film in one batch is told when it asks for a change of effect type in the wrong place, and a
+  point with a missing number, as in `"0.5,"`, is refused in place of counting as 0.
 - An agent can give a point of a motion effect as `[0.5, 0.5]`, is told when it asks for a change of type in the wrong
   place, and no longer reads an error about a camera whose effects move.
 - An agent can check a list of motion effects before it saves it: what is unknown, what is set wrong and what it

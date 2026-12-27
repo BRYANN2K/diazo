@@ -35,6 +35,7 @@ import {
   TEXT_SPLITS,
   TRANSITION_DIRECTIONS,
   TRANSITION_KINDS,
+  UPDATE_EFFECT_FX,
   type CompositionOp,
   type Direction,
   type EffectInstance,
@@ -442,11 +443,7 @@ export function updateEffect(
   if (!track) return fail(`no track ${input.track_id}`)
   const effect = track.effects?.find((e) => e.id === input.effect_id)
   if (!effect) return fail(`no effect ${input.effect_id} on track ${input.track_id}`)
-  if (input.fx !== undefined) {
-    return fail(
-      'update_effect does not change fx, and nothing of this call was saved. To change the type, give set_effects the whole list with the new fx under the same id. To change the rest, call again without fx.',
-    )
-  }
+  if (input.fx !== undefined) return fail(UPDATE_EFFECT_FX)
   /* per-effect blend is parsed but never drawn — refuse storing one */
   if (input.blend != null) return fail('effect blend is not drawn yet — only clearing it is allowed')
   const spec = effectSpec(effect.fx)

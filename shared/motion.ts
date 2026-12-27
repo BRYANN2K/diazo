@@ -1253,6 +1253,10 @@ export function parseCompositionBody(input: unknown): ParseResult<CompositionBod
   return ok(body)
 }
 
+/** what an update that gives `fx` is told: by the tool, and by the op */
+export const UPDATE_EFFECT_FX =
+  'update_effect does not change fx, and nothing of this call was saved. To change the type, give set_effects the whole list with the new fx under the same id. To change the rest, call again without fx.'
+
 /** validate a wire ops array — same checks the server applies before applying */
 export function parseOps(input: unknown, duration: number): ParseResult<CompositionOp[]> {
   if (!Array.isArray(input)) return bad('ops must be an array')
@@ -1491,6 +1495,7 @@ function parseOp(input: unknown, duration: number): ParseResult<CompositionOp> {
       if (!trackId.ok) return trackId
       const effectId = parseId(input.effectId, 'effectId')
       if (!effectId.ok) return effectId
+      if (input.fx !== undefined) return bad(`op update_effect on ${effectId.value}: ${UPDATE_EFFECT_FX}`)
       const op: Extract<CompositionOp, { op: 'update_effect' }> = {
         op: 'update_effect',
         trackId: trackId.value,

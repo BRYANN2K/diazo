@@ -108,10 +108,10 @@ const F = (spec: Omit<FxSpec, 'defaults' | 'validate'>): FxSpec => ({
           }
           break
         case 'point': {
-          /* "u,v" in [0,1] or a two-number array */
+          /* "u,v" in [0,1] or a two-number array; Number('') is 0, so an empty part is no number */
           const pair =
             typeof value === 'string'
-              ? value.split(',').map(Number)
+              ? value.split(',').map((part) => (part.trim() ? Number(part) : NaN))
               : Array.isArray(value) && value.every((v) => typeof v === 'number')
                 ? (value as number[])
                 : null

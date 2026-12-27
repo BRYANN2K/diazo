@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type Anthropic from '@anthropic-ai/sdk'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -5,7 +6,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 vi.mock('../server/db/persist.ts', () => ({
   saveCanvas: () => {},
+  saveFrame: () => {},
+  saveFrameNow: async () => {},
+  saveFrameVersion: () => {},
   saveActivity: () => {},
+  saveTask: () => {},
   saveComposition: () => {},
   saveCompositionVersion: () => {},
 }))
@@ -125,9 +130,15 @@ const WRONG: [string, unknown][] = [
   ['a pair out of its ends', [2, 0]],
   ['a text out of its ends', '2,0'],
   ['a word', 'middle'],
+  ['a comma alone', ','],
+  ['a comma and spaces', ' , '],
+  ['no second number', '0.5,'],
+  ['no first number', ',0.5'],
   ['a pair of texts', ['0.5', '0.5']],
   ['nothing', null],
 ]
+const FX_REFUSED =
+  'update_effect does not change fx, and nothing of this call was saved. To change the type, give set_effects the whole list with the new fx under the same id. To change the rest, call again without fx.'
 const WHY = 'radial-blur.center must be a point, [u, v] or "u,v", each in [0, 1]'
 
 describe.each([
@@ -173,10 +184,7 @@ describe.each([
     const before = structuredClone(saved())
     const given = { track_id: 'cam', effect_id: 'lens', params: { amount: 0.9 }, enabled: false }
     for (const fx of ['glow', LENS.fx]) {
-      expect(await call('update_effect', { ...given, fx })).toEqual({
-        refused: true,
-        text: 'update_effect does not change fx, and nothing of this call was saved. To change the type, give set_effects the whole list with the new fx under the same id. To change the rest, call again without fx.',
-      })
+      expect(await call('update_effect', { ...given, fx })).toEqual({ refused: true, text: FX_REFUSED })
     }
     expect(saved()).toEqual(before)
 
@@ -185,5 +193,87 @@ describe.each([
     expect(stack()[0]).toMatchObject({ fx: LENS.fx, params: { amount: 0.9 }, enabled: false })
     expect((await call('set_effects', { track_id: 'cam', effects: [{ id: 'lens', fx: 'glow' }] })).refused).toBe(false)
     expect(stack()[0]).toMatchObject({ id: 'lens', fx: 'glow' })
+  })
+
+  it('the op update_effect says the same about fx, and nothing of the ops is saved', async () => {
+    const before = structuredClone(saved())
+    const tune = { op: 'update_effect', trackId: 'cam', effectId: 'lens', params: { amount: 0.9 } }
+    const longer = { op: 'set_meta', duration: 9 }
+    for (const fx of ['glow', LENS.fx, null]) {
+      expect(await call('set_composition', { ops: [longer, { ...tune, fx }] })).toEqual({
+        refused: true,
+        text: `op update_effect on lens: ${FX_REFUSED}`,
+      })
+    }
+    expect(saved()).toEqual(before)
+
+    expect((await call('set_composition', { ops: [longer, tune] })).refused).toBe(false)
+    expect(saved().duration).toBe(9)
+    expect(stack()[0]).toMatchObject({ fx: LENS.fx, params: { amount: 0.9 } })
+  })
+})
+
+/* The tables of docs/motion-api.md, against what the tools answer. The names
+   inside another name are not read. */
+describe('the answers that docs/motion-api.md shows', () => {
+  const doc = readFileSync(new URL('../docs/motion-api.md', import.meta.url), 'utf8')
+  const rows = [...doc.matchAll(/^\| `(\w+)` +\|.*?[^\\]\| [^`|]*`\{ (.+?) \}`/gm)]
+  const shown = new Map(rows.map((row) => [row[1]!, names(row[2]!)]))
+
+  function names(shape: string): string[] {
+    let flat = shape
+    while (/[[{][^[\]{}]*[\]}]/.test(flat)) flat = flat.replace(/[[{][^[\]{}]*[\]}]/g, '')
+    return flat.split(',').map((part) => part.split(':')[0]!.trim())
+  }
+
+  /** a library, a browser and the queue of renders: the check on a running demo reads these */
+  const ELSEWHERE = ['insert_clip', 'get_scene_snapshot', 'render_composition']
+  const CALLS: [string, () => Record<string, unknown>][] = [
+    ['get_composition', () => ({})],
+    ['set_composition', () => op({ op: 'update_effect', effectId: 'lens', mix: 0.5 })],
+    ['lint_motion', () => ({})],
+    ['export_composition', () => ({})],
+    ['set_direction', () => ({ direction: { treatment: 'Calm' } })],
+    ['get_direction', () => ({})],
+    ['list_motion_presets', () => ({})],
+    ['apply_camera_preset', () => ({ preset: 'push-in' })],
+    ['apply_transition', () => ({ track_id: 'shots', clip_id: 'one', kind: 'cut' })],
+    ['apply_text_animation', () => ({ frame_id: frameId, element_id: 'title', preset: 'rise-blur' })],
+    ['check_scene', () => ({ pixels: false })],
+    ['critique_scene', () => ({ pixels: false })],
+    ['list_motion_effects', () => ({})],
+    ['add_effect', () => ({ track_id: 'cam', fx: 'glow' })],
+    ['update_effect', () => ({ track_id: 'cam', effect_id: 'lens', mix: 0.5 })],
+    ['remove_effect', () => ({ track_id: 'cam', effect_id: 'lens' })],
+    ['set_effects', () => ({ track_id: 'cam', effects: [LENS] })],
+    ['apply_look', () => ({ look: 'noir' })],
+    ['list_looks', () => ({})],
+    ['set_motion_blur', () => ({ shutter: 180 })],
+    ['animate_storyboard', () => ({})],
+  ]
+  let frameId: string
+
+  beforeEach(() => {
+    const html = '<body><h1 data-doop-id="title">Field notes</h1></body>'
+    frameId = actions.createFrame(canvasId, { name: 'Shot', x: 0, y: 0, width: 1280, height: 720, html }, maya())!.id
+    const clip = { id: 'one', start: 0, duration: 3, source: { type: 'frame' as const, frameId } }
+    const shots = { id: 'shots', kind: 'clip' as const, clips: [clip] }
+    actions.setComposition(canvasId, { ...film([LENS]), tracks: [...film([LENS]).tracks, shots] }, pageId, maya())
+  })
+
+  it('names every tool that the calls below play', () => {
+    expect([...CALLS.map(([tool]) => tool), ...ELSEWHERE].sort()).toEqual([...shown.keys()].sort())
+  })
+
+  it.each(CALLS)('%s', async (tool, args) => {
+    const common = { canvas_id: canvasId, page_id: pageId, agent_name: 'Claude' }
+    const answer = await client.callTool({ name: tool, arguments: { ...common, ...args() } })
+    /* a note about the status can come after the answer */
+    const { text } = (answer.content as { text: string }[])[0]!
+    expect(answer.isError, text).toBeFalsy()
+    const given = Object.keys(JSON.parse(text) as object).filter((key) => key !== 'ok')
+    const wanted = shown.get(tool)!
+    expect(given.filter((key) => !wanted.includes(key) && !wanted.includes(`${key}?`))).toEqual([])
+    expect(wanted.filter((name) => !name.endsWith('?') && !given.includes(name))).toEqual([])
   })
 })
