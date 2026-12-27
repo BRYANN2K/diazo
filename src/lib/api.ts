@@ -43,6 +43,7 @@ import type {
 } from '../../shared/library'
 import type { TurnedRect } from '../../shared/frameRotation'
 import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
+import type { Sketch } from '../../shared/sketch'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -487,6 +488,8 @@ export interface DrawingPost {
   refs: MarkRef[]
   /** the excerpt of the first thing under the ink */
   snippet?: string
+  /** what it looks like and where it goes, when it is a sketch */
+  sketch?: Sketch
   /** its words may still change; the ones it has go with it */
   done?: false
   note?: string
@@ -1132,16 +1135,26 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /** ask one agent, by its name, to do these comments; the answer says which it has */
-  askAgent: (canvasId: string, agent: string, commentIds: readonly string[]) =>
-    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
+  /** ask one agent, by its name, to do these comments; the answer says which it has. `insteadOf` is
+   *  the outside agent that they may wait for until now */
+  askAgent: (canvasId: string, agent: string, commentIds: readonly string[], insteadOf?: string) =>
+    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, {
+      method: 'POST',
+      body: JSON.stringify({ agent, commentIds, insteadOf }),
+    }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
   /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
-   *  finished; that alone without `note` and `targets` */
+   *  finished; that alone without `note` and `targets`. `ink` is all the strokes of a sketch */
   rewordComment: (
     id: string,
-    words: { note?: string; done: boolean; mentions?: readonly string[]; targets?: readonly MarkTarget[] },
+    words: {
+      note?: string
+      done: boolean
+      mentions?: readonly string[]
+      targets?: readonly MarkTarget[]
+      ink?: Readonly<Record<string, unknown>>
+    },
     account: string | null,
     outlive = false,
   ) =>

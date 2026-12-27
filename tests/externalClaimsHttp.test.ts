@@ -3,7 +3,14 @@ import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { PGlite } from '@electric-sql/pglite'
 import path from 'node:path'
-import { playsNotDone, playsOneThing, playsSilence, playsStop, type AskRunRig } from './askRunScenario.ts'
+import {
+  playsDisconnected,
+  playsNotDone,
+  playsOneThing,
+  playsSilence,
+  playsStop,
+  type AskRunRig,
+} from './askRunScenario.ts'
 import { Client, startServer, type Server } from './harness.ts'
 import type { Run } from '../shared/runs.ts'
 
@@ -74,6 +81,12 @@ it('one that the agent did not do leaves the ask, and one may ask for it again',
 it('an agent has one thing in hand, and the end of its card says that an ask waits', () => playsOneThing(rig()), 60_000)
 
 it('an ask outlives a restart, and waits again after ten minutes of silence', () => playsSilence(rig()), 120_000)
+
+it(
+  'an agent whose key is taken away has its comments no more, and Diazo gets one of them',
+  () => playsDisconnected(rig()),
+  120_000,
+)
 
 it('keeps a claimed card with its agent across a restart', async () => {
   const health = (await (await fetch(`${server.base}/healthz`)).json()) as { ok: boolean; runner: { mode: string } }

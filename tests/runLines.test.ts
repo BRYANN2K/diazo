@@ -203,7 +203,7 @@ describe('a run in a row’s words', () => {
     expect(frameWords(run({ frameIds: ['f1', 'gone', 'f2'] }), names, say)).toBe('3 frames')
     expect(frameWords(run({ frameIds: ['gone'] }), names, say)).toBe('a deleted frame')
     expect(frameWords(run({ frameIds: [] }), names, say)).toBe('')
-    expect(runTitle(run({ title: '  ' }), say)).toBe('Untitled run')
+    expect(runTitle(run({ title: '  ' }), ben, say)).toBe('Untitled run')
   })
 
   it('says "3 of 5" only while the agent is on a step it said, and never a model it was not told', () => {

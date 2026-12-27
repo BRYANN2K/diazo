@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { finish, forgetEmpty, keptView, unsavedComments, useKept, type Kept } from './keptComments'
+import { finish, forgetEmpty, keptView, onStrokesMoved, unsavedComments, useKept, type Kept } from './keptComments'
 import { useStore } from './store'
 
 /**
@@ -51,6 +51,9 @@ export function openWindow(kept: Kept, { joining = false }: { joining?: boolean 
   useMarkWindow.setState({ open: kept, joining, full: false })
 }
 
+/** One more stroke joined it: the pen goes through the window again, for a moment. */
+export const joinAgain = () => useMarkWindow.setState({ joining: true })
+
 /** No other stroke joins what was drawn. */
 export const stopJoining = () => useMarkWindow.setState({ joining: false })
 
@@ -90,6 +93,11 @@ useStore.subscribe((s, prev) => {
   useMarkWindow.setState({ open: null, joining: false })
   finish(open)
   forgetEmpty()
+})
+
+/* strokes that begin another comment take the window of the first one, if it is still open */
+onStrokesMoved((from, to) => {
+  if (current() === from) openWindow(to)
 })
 
 /* it went with its account, or the server has it from another tab */

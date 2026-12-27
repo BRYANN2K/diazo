@@ -367,7 +367,7 @@ describe('who is on a comment', () => {
   it('has a white square for one that waits, cyan for the one it is on, white for each one after', async () => {
     await show([
       click('free', {}),
-      click('w', CLAUDE),
+      click('w', { ...CLAUDE, at: Date.now() }),
       click('a', taken(1)),
       click('b', taken(2)),
       click('c', taken(3)),
@@ -377,9 +377,60 @@ describe('who is on a comment', () => {
         ['bg-life', 'Claude Code is on it', 'Claude Code is on it'],
         ['bg-white', 'Next', 'Next for Claude Code'],
         ['bg-white', 'Next', 'Next for Claude Code'],
-        ['bg-white', 'Waiting for Claude Code', 'Waiting for Claude Code'],
+        ['bg-white', 'Waiting for Claude CodeGive it to Diazo', 'Waiting for Claude CodeGive it to Diazo'],
       ].sort(),
     )
+  })
+
+  const giveButtons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-give-to-diazo]')]
+
+  it('one that waits for an outside agent goes to Diazo with one press, for who can edit', async () => {
+    const { api } = await import('../src/lib/api')
+    const ask = vi.spyOn(api, 'askAgent').mockResolvedValue({ asked: ['w'], notFree: [] })
+    const diazo = { forAgent: true, targetAgent: 'Diazo' }
+    await show([click('w', CLAUDE), click('d', diazo), click('a', taken(1)), click('free', {})])
+    expect(giveButtons().map((el) => el.textContent)).toEqual(['Give it to Diazo'])
+    await act(async () => {
+      giveButtons()[0]!.click()
+      giveButtons()[0]!.click()
+    })
+    expect(ask.mock.calls).toEqual([['c6', 'Diazo', ['w'], 'Claude Code']])
+    expect(useStore.getState().notice?.text).toBe('1 comment asked.')
+
+    /* who can only comment reads the line alone */
+    await show([click('w', CLAUDE)], 'comment')
+    expect(giveButtons()).toEqual([])
+    expect(lines()[0]![1]).toContain('Waiting for Claude Code')
+    ask.mockRestore()
+  })
+
+  it('opens the wall when no task is left, and the button stays', async () => {
+    const { api, ApiError: Refused } = await import('../src/lib/api')
+    const limit = new Refused(403, JSON.stringify({ error: 'resident_limit', used: 25, limit: 25 }))
+    const ask = vi.spyOn(api, 'askAgent').mockRejectedValue(limit)
+    await show([click('w', CLAUDE)])
+    await act(async () => useStore.setState({ notice: null, limitWall: false }))
+    await act(async () => giveButtons()[0]!.click())
+    expect(giveButtons()).toHaveLength(1)
+    expect([useStore.getState().limitWall, useStore.getState().notice]).toEqual([true, null])
+    await act(async () => useStore.setState({ limitWall: false }))
+    ask.mockRestore()
+  })
+
+  it('says after ten minutes that nobody has come, on a list that stays open', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 27, 12) })
+    try {
+      await show([click('w', { ...CLAUDE, at: Date.now() })])
+      const seen = () => lines()[0]![1]
+      await act(async () => void vi.advanceTimersByTime(9 * 60_000 + 58_000))
+      expect(seen()).toBe('Waiting for Claude CodeGive it to Diazo')
+      await act(async () => void vi.advanceTimersByTime(3_000))
+      expect(seen()).toBe('Waiting for Claude CodeAsked 10 min ago, not picked up yet.Give it to Diazo')
+      await act(async () => void vi.advanceTimersByTime(14 * 60_000))
+      expect(seen()).toContain('Asked 24 min ago')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('has a danger square for one that failed, why, and Retry for who can edit', async () => {
@@ -826,6 +877,8 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(rest).toEqual([])
     expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
     expect(asked).not.toHaveBeenCalled()
+    /* the menu that closes gives the keyboard back a moment later, which would close a new one */
+    await vi.waitFor(() => expect(document.activeElement).toBe(button()))
     copied.mockRejectedValue(new Error('refused'))
     /* a menu that closes gives the keyboard back a moment later: that would close the next one */
     await expect.poll(() => document.activeElement).toBe(button())
@@ -843,4 +896,147 @@ describe('"Ask an agent", at the head of the list', () => {
       expect([button(), title()], role).toEqual([null, undefined])
     }
   })
+})
+
+/* ---- the thing of a comment that left its page ---- */
+
+const GONE = '[data-gone-thing]'
+const BUTTON = '<button data-doop-id="door01">Start</button>'
+const LONG = 'Start your free trial of every feature today, with no card and no end date at all'
+
+/** One canvas with one comment on a button, and what is in its page now. */
+function comment({
+  html = '<p>Only words</p>',
+  on = {},
+  state = {},
+  role,
+}: {
+  html?: string
+  on?: Partial<ElementComment>
+  state?: object
+  role?: 'comment' | 'view'
+}) {
+  useStore.setState({
+    canvas: {
+      id: 'gone',
+      ...(role ? { role } : {}),
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero', html, x: 0, y: 0, width: 400, height: 300 }],
+    } as Canvas,
+    activePageId: 'p',
+    streams: {},
+    comments: [
+      {
+        id: 'k',
+        canvasId: 'gone',
+        frameId: 'f',
+        elementId: 'door01',
+        from: 'Bob',
+        text: 'Quieter',
+        at: 1,
+        x: 5,
+        y: 5,
+        snippet: BUTTON,
+        ...on,
+      },
+    ],
+    ...state,
+  })
+}
+const setHtml = (html: string, more: object = {}) =>
+  act(() => {
+    const canvas = useStore.getState().canvas!
+    useStore.setState({ canvas: { ...canvas, frames: [{ ...canvas.frames[0]!, html, ...more }] } })
+  })
+const goneLine = () => container.querySelector<HTMLElement>(GONE)
+const target = (over: Partial<MarkTarget>): MarkTarget => ({
+  frameId: 'f',
+  kind: 'element',
+  relation: 'points',
+  bbox: { x: 0, y: 0, width: 10, height: 10 },
+  ...over,
+})
+
+it('says that the thing of a comment left, with its name, and takes it back with the thing', async () => {
+  comment({ html: BUTTON })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>')
+  expect(goneLine()!.textContent).toBe('Start, not here any morePoint at it again')
+  setHtml(BUTTON)
+  expect(goneLine()).toBeNull()
+  /* hidden in Layers is not gone, and a style that hides it neither */
+  setHtml('<button data-doop-id="door01" data-doop-hidden hidden style="display:none">Start</button>')
+  expect(goneLine()).toBeNull()
+})
+
+it('has the name that the facts of the comment kept, as before its thing left', async () => {
+  const facts = { does: 'point', thing: { kind: 'button' } }
+  comment({ on: { targets: [target({ elementId: 'door01', tag: 'button', facts } as never)] } })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()!.textContent).toBe('Button, not here any morePoint at it again')
+})
+
+it('says nothing while the page is written, not loaded, or the comment is with an agent', async () => {
+  comment({})
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).not.toBeNull()
+  act(() => useStore.setState({ streams: { f: { html: '', agent: 'Diazo' } } as never }))
+  expect(goneLine()).toBeNull()
+  act(() => useStore.setState({ streams: {} }))
+  expect(goneLine()).not.toBeNull()
+  setHtml('', { htmlDeferred: true })
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>', { htmlDeferred: undefined })
+  expect(goneLine()).not.toBeNull()
+  const [k] = useStore.getState().comments
+  act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo' }] }))
+  expect(goneLine()).toBeNull()
+  act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo', failedAt: 3 }] }))
+  expect(goneLine()).not.toBeNull()
+})
+
+it('says it of several things when none is left, and never of a whole frame, an image or a sketch', async () => {
+  const two = [target({ elementId: 'door01', tag: 'button' }), target({ elementId: 'title1', tag: 'h1' })]
+  const ink = { color: 'red', strokes: [], frameId: 'f' } as unknown as ElementComment['ink']
+  const drawn = { frameId: undefined, elementId: undefined, ink }
+  comment({ html: '<h1 data-doop-id="title1">Hi</h1>', on: { targets: two } })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>')
+  expect(goneLine()).not.toBeNull()
+  act(() => comment({ on: { ...drawn, targets: two } }))
+  expect(goneLine()).not.toBeNull()
+  for (const on of [
+    { elementId: undefined, snippet: '' },
+    { elementId: undefined, snippet: '', targets: [target({ kind: 'image-region' })] },
+    { ...drawn, snippet: '' },
+    { frameId: undefined, elementId: undefined, snippet: '', pageId: 'p' },
+  ]) {
+    act(() => comment({ on }))
+    expect(goneLine(), JSON.stringify(on)).toBeNull()
+  }
+})
+
+it('lets who can comment point at it again, and who can look read the line alone', async () => {
+  comment({ role: 'comment' })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()!.querySelector('button')!.textContent).toBe('Point at it again')
+  act(() => comment({ role: 'view' }))
+  expect(goneLine()!.textContent).toBe('Start, not here any more')
+  expect(goneLine()!.querySelector('button')).toBeNull()
+})
+
+it('says it in Portuguese, whole, whatever the name', async () => {
+  comment({ on: { snippet: `<h1>${LONG}</h1>` } })
+  act(() => setLocale('pt-BR'))
+  try {
+    await act(async () => root.render(<Panel />))
+    const [name, said] = goneLine()!.querySelector('span')!.children
+    expect(name!.textContent!.length).toBeGreaterThan(20)
+    expect(said!.textContent).toBe(', não está mais aqui')
+    expect(goneLine()!.querySelector('button')!.textContent).toBe('Apontar de novo')
+  } finally {
+    act(() => setLocale('en'))
+  }
 })

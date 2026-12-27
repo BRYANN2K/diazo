@@ -1815,7 +1815,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
     }
     if (d.type === 'doop:ink-elements') {
-      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box, d.ends), ground: backdropFrom(document.body) }, '*')
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box, d.ends, d.bare), ground: backdropFrom(document.body) }, '*')
     }
     if (d.type === 'doop:ink-ground') {
       parent.postMessage({ type: 'doop:ink-ground-result', reqId: d.reqId, ground: groundAt(d.x, d.y) }, '*')

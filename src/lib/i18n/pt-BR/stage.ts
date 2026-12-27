@@ -9,6 +9,7 @@ export const stage: Catalog['stage'] = {
   modePrototype: 'Modo protótipo: conecte interações',
   howMark: 'Clique em algo ou desenhe por cima.',
   howMarkSaved: 'Está salvo. Desenhe o próximo ou pare aqui.',
+  howPointAgain: 'Clique no item de que este comentário fala. Esc deixa tudo como está.',
   howNames: 'Digite um nome. Enter escolhe a linha cinza, Esc fecha a lista.',
   howFrame: 'Clique para 640 × 480 ou arraste para o tamanho que quiser.',
   howRectangle:
@@ -233,6 +234,10 @@ export const stage: Catalog['stage'] = {
   pinWho: '{name}, {when}',
   thread: 'Comentário de {name}',
   solve: 'Resolver',
+  goneThing: ', não está mais aqui',
+  goneNameless: 'Não está mais aqui',
+  pointAgain: 'Apontar de novo',
+  notPointed: 'Não foi possível mover o comentário.',
   send: 'Enviar',
   replyLabel: 'Sua resposta',
   replyAskAgents: 'Responda, ou @ para chamar um agente',
@@ -273,4 +278,27 @@ export const stage: Catalog['stage'] = {
   askPaste: 'Chame {call} com o seu nome e estes ids, faça o que cada comentário pede e feche-o com resolve_comment.',
   askPasteMany:
     'Chame {call} com o seu nome e {count} destes ids por vez, faça o que cada comentário pede e feche-o com resolve_comment.',
+
+  /* an ask that waits for an outside agent */
+  lessThanAMinute: 'menos de um minuto',
+  forMinutes: { one: '{count} minuto', other: '{count} minutos' },
+  forHours: { one: '{count} hora', other: '{count} horas' },
+  forDays: { one: '{count} dia', other: '{count} dias' },
+  notLookedYet: '{agent} ainda não olhou',
+  wasDisconnected: '{agent} foi desconectado',
+  yoursWaited: { one: 'Seu comentário espera há {time}.', other: 'Seus {count} comentários esperam há {time}.' },
+  theirsWaited: {
+    one: 'O comentário de {owner} espera há {time}.',
+    other: 'Os {count} comentários de {owner} esperam há {time}.',
+  },
+  yoursStay: { one: 'Seu comentário continua na página.', other: 'Seus {count} comentários continuam na página.' },
+  theirsStay: {
+    one: 'O comentário de {owner} continua na página.',
+    other: 'Os {count} comentários de {owner} continuam na página.',
+  },
+  itWentQuiet: 'Ele parou de responder. Isto espera há {time} desde então.',
+  itWasDisconnected: 'Ele foi desconectado.',
+  giveTo: { one: 'Dê ao {agent}', other: 'Dê todos ao {agent}' },
+  connectAgain: 'Conectar de novo',
+  gaveThemTo: '{name} deu os comentários ao {agent}',
 }

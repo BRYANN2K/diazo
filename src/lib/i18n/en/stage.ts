@@ -10,6 +10,7 @@ export const stage = {
   /* the line of a tool above the bar (src/components/editor/ToolLine.tsx) */
   howMark: 'Click a thing, or draw on it.',
   howMarkSaved: 'It is saved. Draw the next one, or stop here.',
+  howPointAgain: 'Click the thing this comment is about. Esc leaves it as it is.',
   howNames: 'Type a name. Enter picks the grey line, Esc closes the list.',
   howFrame: 'Click for 640 × 480, or drag for your own size.',
   howRectangle: 'Drag to draw, Shift for a square. A click leaves 120 × 120, in the frame or on the empty canvas.',
@@ -236,6 +237,11 @@ export const stage = {
   pinWho: '{name}, {when}',
   thread: 'Comment by {name}',
   solve: 'Solve',
+  /** after the name of the thing: "Button, not here any more" */
+  goneThing: ', not here any more',
+  goneNameless: 'Not here any more',
+  pointAgain: 'Point at it again',
+  notPointed: 'The comment could not be moved.',
   send: 'Send',
   replyLabel: 'Your reply',
   replyAskAgents: 'Reply, or @ to ask an agent',
@@ -280,4 +286,27 @@ export const stage = {
   askPaste: 'Call {call} with your name and these ids, do what each comment says, then close it with resolve_comment.',
   askPasteMany:
     'Call {call} with your name and {count} of these ids at a time, do what each comment says, then close it with resolve_comment.',
+
+  /* an ask that waits for an outside agent */
+  lessThanAMinute: 'less than a minute',
+  forMinutes: { one: '{count} minute', other: '{count} minutes' },
+  forHours: { one: '{count} hour', other: '{count} hours' },
+  forDays: { one: '{count} day', other: '{count} days' },
+  notLookedYet: '{agent} has not looked yet',
+  wasDisconnected: '{agent} was disconnected',
+  yoursWaited: { one: 'Your comment has waited {time}.', other: 'Your {count} comments have waited {time}.' },
+  theirsWaited: {
+    one: '{owner}’s comment has waited {time}.',
+    other: '{owner}’s {count} comments have waited {time}.',
+  },
+  yoursStay: { one: 'Your comment is still on the page.', other: 'Your {count} comments are still on the page.' },
+  theirsStay: {
+    one: '{owner}’s comment is still on the page.',
+    other: '{owner}’s {count} comments are still on the page.',
+  },
+  itWentQuiet: 'It went quiet. This has waited {time} since.',
+  itWasDisconnected: 'It was disconnected.',
+  giveTo: { one: 'Give it to {agent}', other: 'Give them to {agent}' },
+  connectAgain: 'Connect it again',
+  gaveThemTo: '{name} gave the comments to {agent}',
 } as const

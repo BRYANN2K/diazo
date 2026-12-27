@@ -40,7 +40,7 @@ import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
 import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
 import type { CommentAnchorInput, DrawingLock, StaysSolved } from '../shared/comments.ts'
-import { commentFrameId } from '../shared/reviewInk.ts'
+import { commentFrameId, isOnItsInk } from '../shared/reviewInk.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
@@ -258,6 +258,7 @@ import type {
   ServerMessage,
 } from '../shared/types.ts'
 import { parseArrival, parseClicked, parseMarkInput, parseThings, parseTogether, parseWords } from './reviewInput.ts'
+import { NO_MORE_STROKES, parseMoreInk } from './sketchInk.ts'
 
 const PORT = env.PORT
 
@@ -2176,6 +2177,7 @@ app.post('/api/agent-keys', async (req, res) => {
 app.delete('/api/agent-keys/:id', async (req, res) => {
   if (!(await agentKeys.deleteAgentKey(req.user!.id, req.params.id)))
     return res.status(404).json({ error: 'agent key not found' })
+  actions.connectionTakenAway(externalRuns.keyConnection(req.params.id))
   res.json({ ok: true })
 })
 
@@ -2195,6 +2197,7 @@ app.delete('/api/mcp-connections/:clientId', async (req, res, next) => {
   try {
     if (!(await mcpConnections.disconnectMcpClient(req.user!.id, req.params.clientId)))
       return res.status(404).json({ error: 'connected agent not found' })
+    actions.connectionTakenAway(externalRuns.oauthConnection(req.user!.id, req.params.clientId))
     res.json({ ok: true })
   } catch (error) {
     next(error)
@@ -4647,38 +4650,52 @@ app.post(
   }),
 )
 
-/* drag a thread's pin somewhere else: onto an element, a frame as a whole
-   or the canvas. The whole thread moves, and anyone who may comment may move */
-app.patch('/api/comments/:id/anchor', async (req, res) => {
-  const found = actions.findComment(req.params.id)
-  if (!found) return res.status(404).json({ error: 'comment not found' })
-  if (!requireCanvas(req, res, found.canvasId, 'comment')) return
-  /* a drawing is pinned where its ink is */
-  if (found.ink) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
-  const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
-  let anchor: CommentAnchorInput
-  if (typeof frameId === 'string') {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-    const frame = store.getFrame(frameId)
-    const clicked = frame && parseClicked(req.body?.targets, frame)
-    anchor = {
-      frameId,
-      ...(clicked ? { targets: [clicked] } : {}),
-      ...(typeof selector === 'string' ? { selector } : {}),
-      ...(typeof elementId === 'string' ? { elementId } : {}),
-      elementOrigin,
-      snippet: String(snippet ?? ''),
-      x: Number(x),
-      y: Number(y),
-    }
-  } else if (typeof pageId === 'string') {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-    anchor = { pageId, x: Number(x), y: Number(y) }
-  } else return res.status(400).json({ error: 'frameId or pageId required' })
-  const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
-  if (!moved) return res.status(404).json({ error: 'frame or page not found' })
-  res.json(moved)
-})
+/** A request about one comment, after those that came before it. */
+const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
+  answered<{ id: string }>((req, res) => inOrder(req.params.id, () => route(req, res)))
+
+/** Whether a comment stays where it is. A drawing is pinned where its ink is, until what it
+ *  was drawn on left the page: then somebody may point at the thing again, in a frame. */
+function staysPut(comment: ElementComment, frameId: unknown): boolean {
+  if (!comment.ink) return false
+  return typeof frameId !== 'string' || (isOnItsInk(comment) && !actions.hasThingLeft(comment))
+}
+
+/* put a thread somewhere else, by its pin or with "Point at it again": onto an element, a
+   frame as a whole or the canvas. The whole thread moves, and anyone who may comment may move */
+app.patch(
+  '/api/comments/:id/anchor',
+  inTurn(async (req, res) => {
+    const found = actions.findComment(req.params.id)
+    const root = found?.parentId ? actions.findComment(found.parentId) : found
+    if (!root) return res.status(404).json({ error: 'comment not found' })
+    if (!requireCanvas(req, res, root.canvasId, 'comment')) return
+    if (staysPut(root, req.body?.frameId)) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
+    const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
+    let anchor: CommentAnchorInput
+    if (typeof frameId === 'string') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+      const frame = store.getFrame(frameId)
+      const clicked = frame && parseClicked(req.body?.targets, frame)
+      anchor = {
+        frameId,
+        ...(clicked ? { targets: [clicked] } : {}),
+        ...(typeof selector === 'string' ? { selector } : {}),
+        ...(typeof elementId === 'string' ? { elementId } : {}),
+        elementOrigin,
+        snippet: String(snippet ?? ''),
+        x: Number(x),
+        y: Number(y),
+      }
+    } else if (typeof pageId === 'string') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+      anchor = { pageId, x: Number(x), y: Number(y) }
+    } else return res.status(400).json({ error: 'frameId or pageId required' })
+    const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
+    if (!moved) return res.status(404).json({ error: 'frame or page not found' })
+    res.json(moved)
+  }),
+)
 
 /* ---- Ink (shared/reviewInk.ts): what a person draws is a comment, saved at
    once. Drawing needs what a comment needs, asks no agent and spends nothing.
@@ -4718,10 +4735,6 @@ app.post(
     refuseGone(res, { status: gone === 'frame' ? 404 : 409, error, gone })
   }),
 )
-
-/** A request about one comment, after those that came before it. */
-const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
-  answered<{ id: string }>((req, res) => inOrder(req.params.id, () => route(req, res)))
 
 const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => string }> = {
   author: {
@@ -4775,8 +4788,25 @@ function newThings(req: express.Request, res: express.Response, found: ElementCo
   return undefined
 }
 
+/** The strokes a request adds to a sketch, when it says so. Answers the refusal itself. */
+function moreInk(req: express.Request, res: express.Response, found: ElementComment) {
+  if (req.body?.ink === undefined) return { ink: undefined }
+  /* a sketch is about no thing */
+  const read =
+    req.body.targets === undefined
+      ? parseMoreInk(req.body.ink, found, (id) => {
+          const frame = store.getFrame(id)
+          return frame?.canvasId === found.canvasId ? frame : undefined
+        })
+      : { error: 'A request has strokes or things, never both.' }
+  if ('ink' in read) return { ink: read }
+  res.status(read.lock ? 409 : 400).json(read)
+  return undefined
+}
+
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
    `targets` all the things it is on when its author added one or took one out,
+   `ink` all the strokes of a sketch when its author drew on,
    `done: false` says that they may still change, and `done: true` that they are
    finished, with new words or alone. Without `done` they are, as from an older tab.
    They are saved in every case; who they name is told once they are finished. */
@@ -4791,7 +4821,7 @@ app.patch(
     if ('error' in words) return res.status(400).json(words)
     /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
     const said = actions.findComment(req.params.id)
-    const isEnd = words.text === undefined && req.body.targets === undefined
+    const isEnd = words.text === undefined && req.body.targets === undefined && req.body.ink === undefined
     if (isEnd && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
       if (requireCanvas(req, res, said.canvasId, 'comment')) await answerStored(res, said)
       return
@@ -4810,6 +4840,8 @@ app.patch(
       })
     const on = newThings(req, res, found)
     if (!on) return
+    const more = moreInk(req, res, found)
+    if (!more) return
     const waiting = actions.isUnfinished(found.id)
     const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
     if (text !== found.text || others) {
@@ -4820,6 +4852,12 @@ app.patch(
       const { id, name } = req.user!
       const now = actions.findComment(found.id) ?? found
       const lock = await commentWrites.saveThings(now, on.things, name, id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    if (more.ink) {
+      const now = actions.findComment(found.id) ?? found
+      const lock = await commentWrites.saveStrokes(now, more.ink, req.user!.id)
+      if (lock === 'strokes') return res.status(409).json(NO_MORE_STROKES)
       if (lock) return refuseLocked(res, found, lock)
     }
     const limit = words.done ? await commentWords.finishWords(found.id) : undefined
@@ -4895,7 +4933,9 @@ app.post(
     if (!isListOfIds(commentIds))
       return res.status(400).json({ error: `commentIds must be 1 to ${MAX_ASKED} ids of comments` })
     const { id, name } = req.user!
-    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name } }))
+    /* the outside agent that they still wait for, when the person gives them to another one */
+    const insteadOf = askedName(req.body?.insteadOf)
+    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name }, insteadOf }))
   }),
 )
 

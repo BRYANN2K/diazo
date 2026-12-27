@@ -22,8 +22,17 @@ import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/
 import { gesture } from '../lib/gesture'
 import { penGround } from '../lib/inkGround'
 import { HEAD_SIZE, INK_PX } from '../lib/inkShape'
-import { keepClick, keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
-import { closeWindow, mayWrite, openWindow, stopJoining, useMarkWindow, useShownWindow } from '../lib/markWindow'
+import { isSketchOpen, sketchToJoin } from '../lib/joinSketch'
+import { drawOn, keepClick, keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
+import {
+  closeWindow,
+  joinAgain,
+  mayWrite,
+  openWindow,
+  stopJoining,
+  useMarkWindow,
+  useShownWindow,
+} from '../lib/markWindow'
 import { closeThread, openThread, useOpenThread } from '../lib/openThread'
 import { usePaper } from '../lib/paper'
 import { placeOf } from '../lib/pinPlaces'
@@ -145,20 +154,22 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     return { x: (clientX - rect.left - vp.x) / vp.zoom, y: (clientY - rect.top - vp.y) / vp.zoom }
   }
 
-  /** The drawing that ink in this box joins, if there is one. */
-  function joined(bbox: InkBox, startedAt: number, page: PenPage, zoom: number) {
+  /** The drawing that a stroke joins, if there is one. A sketch takes what starts in its box
+   *  or near it, for as long as its window is open, and nothing else. */
+  function joined(start: InkPoint, bbox: InkBox, startedAt: number, page: PenPage, zoom: number) {
+    if (isSketchOpen()) return sketchToJoin(start, startedAt, page, zoom)
     const kept = group.current
     const open = kept?.drawing
     /* once its window is closed, or its comment in the bin, a drawing takes no other stroke */
     if (!open || kept !== useMarkWindow.getState().open || !samePage(open.page, page)) return null
     const mark = { strokes: open.strokes.length, bbox: open.bbox, endedAt: open.endedAt }
-    return joinsMark(mark, { bbox, startedAt }, zoom) ? { kept, open } : null
+    return joinsMark(mark, { bbox, startedAt }, zoom) ? { kept, open, sketch: null } : null
   }
 
   /** One more stroke: it joins the ones before it, or starts another comment. */
   function addStroke(stroke: InkStroke, startedAt: number, page: PenPage, zoom: number) {
     const bbox = boxOf(stroke.points)
-    const before = joined(bbox, startedAt, page, zoom)
+    const before = joined(stroke.points[0]!, bbox, startedAt, page, zoom)
     if (group.current && !before) commit()
     const next = before
       ? drawingOf(
@@ -167,7 +178,10 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
         )
       : drawingOf({ page, strokes: [stroke], bbox, zoom }, null)
     const drawn = before?.kept ?? keepDrawing(next)
-    if (before) redraw(drawn, next)
+    if (before?.sketch) {
+      drawOn(drawn, next)
+      joinAgain()
+    } else if (before) redraw(drawn, next)
     else openWindow(drawn, { joining: true })
     group.current = drawn
     setLast(drawn)
@@ -214,14 +228,17 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     if (action !== 'mark' || !pressed) return
     e.preventDefault()
     e.stopPropagation()
-    /* words that are not saved come first */
-    if (!mayWrite()) return
+    const startedAt = Date.now()
+    const start = toWorld(e.clientX, e.clientY)
+    const joining = joined(start, boxOf([start]), startedAt, pressed, s.viewport.zoom)
+    /* words that are not saved come first, but for one more stroke of their own sketch */
+    if (!joining?.sketch && !mayWrite()) return
     /* asked now: the window is still open, and Shift may be let go before the button */
     const adding = commentToAddTo(e.nativeEvent)
     stopTimer()
     presses.current++
-    const startedAt = Date.now()
-    const start = toWorld(e.clientX, e.clientY)
+    /* the press that is not for the sketch closes its window, as any press beside a window does */
+    if (!joining && !pin && isSketchOpen()) closeWindow()
     const from = { x: e.clientX, y: e.clientY }
     const points: InkPoint[] = [start]
     /* the farthest it went, in px of the screen */
@@ -231,12 +248,13 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     }
     let under = ground.at(start)
     /* with Shift a press that stays still is a thing, also beside ink that takes a dot */
-    const joins = !adding && !!joined(boxOf(points), startedAt, pressed, s.viewport.zoom)
-    const was = () => markPress({ reach, pointerType: e.pointerType, joins })
+    const joins = !adding && !!joining
+    const was = () => markPress({ reach, pointerType: e.pointerType, joins, sketch: joining?.sketch })
     const drawn = (): InkStroke => ({ kind: 'pen', points: [...points], ground: under })
     /* a click leaves no ink, so there is none before it is a stroke */
     const show = () => {
-      const isClick = was() === 'click'
+      const press = was()
+      const isClick = press === 'click' || press === 'nothing'
       /* a stroke is another comment, unless it joins the ink */
       if (!isClick && adding && !useMarkWindow.getState().joining) closeWindow()
       setLive(isClick ? null : drawn())
@@ -264,6 +282,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
         togglePin(pin)
         return
       }
+      if (press === 'nothing') return
       if (press === 'click') {
         commit()
         if (adding) {

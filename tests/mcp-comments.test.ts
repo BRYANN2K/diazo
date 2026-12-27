@@ -22,7 +22,7 @@ const FRAME_A: Frame = {
   id: 'f1',
   canvasId: CANVAS.id,
   name: 'Hero',
-  html: '<h1>Hi</h1>',
+  html: '<h1 data-doop-id="hero01">Hi</h1>',
   x: 0,
   y: 0,
   width: 640,
@@ -36,7 +36,7 @@ const FRAME_B: Frame = {
   id: 'f2',
   canvasId: CANVAS.id,
   name: 'Pricing',
-  html: '<p>$</p>',
+  html: '<p data-doop-id="hero01">$</p>',
   x: 700,
   y: 0,
   width: 640,
@@ -121,6 +121,36 @@ describe('get_comments MCP tool', () => {
       )
       expect(schema.required).toEqual(['canvas_id'])
       expect(schema.properties?.include_resolved?.default).toBe(true)
+    } finally {
+      await close()
+    }
+  })
+
+  it('says which thing left the page, with the HTML it had, and says nothing of one that is there', async () => {
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const target = {
+      frameId: FRAME_A.id,
+      kind: 'element',
+      relation: 'encloses',
+      elementId: 'gone01',
+      bbox: box,
+    } as const
+    const snippet = '<button data-doop-id="gone01">Buy</button>'
+    const drawn = { ink: { strokes: [], bbox: box, frameId: FRAME_A.id }, targets: [target], pageId: 'p1', x: 1, y: 1 }
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      comment({ id: 'm3', at: 3, frameId: undefined, elementId: undefined, snippet, ...drawn }),
+      comment({ id: 'm2', at: 2, elementId: 'gone01', snippet }),
+      comment({ id: 'm1', at: 1 }),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed } = await callComments(client, { canvas_id: CANVAS.id })
+      const said = (parsed as { id: string; thing?: string; snippet: string }[]).map((c) => [c.id, c.thing, c.snippet])
+      expect(said).toEqual([
+        ['m3', 'not on the page any more', snippet],
+        ['m2', 'not on the page any more', snippet],
+        ['m1', undefined, '<h1>Hi</h1>'],
+      ])
     } finally {
       await close()
     }

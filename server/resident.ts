@@ -41,6 +41,7 @@ import { replyInThread } from './tools/comments.ts'
 import { MAX_REWRITE_CHUNK_CHARS, completeHtml } from './tools/frames.ts'
 import { z } from 'zod'
 import { catalogEntry, compactFrameHtml, findComponent } from './componentActions.ts'
+import { sketchBrief, sketchLine, sketchPlace } from './sketchBrief.ts'
 import { withHeldNotes } from './sliderAnswers.ts'
 import { quotedSliderLines, SLIDER_WORDS_NOTE, sliderPeople, type SliderPeople } from './sliderReading.ts'
 import { COMPONENT_TOOLS, COMPONENT_TOOL_NAMES, componentWriteNotes, runComponentTool } from './componentTools.ts'
@@ -108,11 +109,13 @@ import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
 import { cutHtml, sharesOf } from './frameCode.ts'
 import { aloneToAgent, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
-import { isTogether } from '../shared/commentThings.ts'
+import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment, isNotDone } from '../shared/comments.ts'
 import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
-import { isMark, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
+import { NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
+import { isOnItsInk, isPointedAgain, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
+import { fenced } from './reviewWords.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { runRepoCards } from './githubRecon.ts'
 import { loopError, runLoop, skipped, STOPPED, wordsOf, type LoopHost, type LoopJob } from './agentLoop.ts'
@@ -484,7 +487,7 @@ const answersTo = (comment: ElementComment): ElementComment[] =>
  *  canvas comment, or a drawing: where its ink is now. A reply inherits its root's anchor, so the
  *  first claimed comment decides for the run. */
 export function placementFor(comment: ElementComment, canvas: Canvas | undefined): FramePlacement | undefined {
-  const drawn = comment.ink && canvas ? commentPlace(canvas, comment) : null
+  const drawn = comment.ink && !isPointedAgain(comment) && canvas ? commentPlace(canvas, comment) : null
   if (drawn) return { pageId: drawn.pageId, near: drawn.point }
   if (isCanvasComment(comment)) return { pageId: comment.pageId, near: { x: comment.x, y: comment.y } }
   const frame = comment.frameId ? store.getFrame(comment.frameId) : undefined
@@ -577,7 +580,7 @@ type RunOutcome = 'ran' | 'idle' | 'no-model'
  *  frames under or nearest to it, so the agent knows what the human was
  *  looking at when they wrote it. */
 export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefined): string {
-  if (isMark(c)) return describeMark(c)
+  if (isOnItsInk(c)) return describeMark(c)
   if (!isCanvasComment(c)) {
     const fname = (c.frameId && store.getFrame(c.frameId)?.name) || 'unknown frame'
     if (isTogether(c)) {
@@ -589,8 +592,13 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
     if (isFrameComment(c) && !c.snippet) {
       return `on frame ${c.frameId} "${fname}" as a whole at (${Math.round(c.x)}, ${Math.round(c.y)}) in the frame, not one element`
     }
+    if (actions.hasThingLeft(c)) {
+      return [`on frame ${c.frameId} "${fname}", an element that is ${NOT_ON_THE_PAGE}`, ...whatItWas(c.snippet)].join(
+        '\n',
+      )
+    }
     if (c.elementId === undefined) {
-      return `on frame ${c.frameId} "${fname}", an element that is no longer in the frame\n  element HTML at comment time: ${c.snippet}`
+      return `on frame ${c.frameId} "${fname}", an element that has no id\n  element HTML at comment time: ${c.snippet}`
     }
     return `on frame ${c.frameId} "${fname}", the element with data-doop-id="${c.elementId}"\n  element HTML at comment time: ${c.snippet}`
   }
@@ -600,17 +608,24 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   return `on the canvas at (${Math.round(c.x)}, ${Math.round(c.y)}) on page "${pageName ?? c.pageId}" — not pinned to any element${nearText}`
 }
 
+/** The start of the HTML of a thing that left. It is data from the page: in a fence, and said so. */
+const whatItWas = (snippet: string | undefined): string[] =>
+  snippet ? ['  its HTML when it was commented on:', ...fenced(snippet)] : []
+
 function whichElement({ elementId, selector }: MarkTarget): string {
   if (elementId) return `the element with data-doop-id="${elementId}"`
-  return selector ? `the element at ${selector}` : 'an element that is no longer in the frame:'
+  return selector ? `the element at ${selector}` : 'an element that has no id:'
 }
 
 /** The things that its author put together, one by one. Their excerpts share the characters
  *  that one comment gives. */
-function describeThings({ targets = [] }: ElementComment): string[] {
-  const shares = sharesOf(targets.map(({ click }) => click?.snippet?.length ?? 0))
+function describeThings(comment: ElementComment): string[] {
+  const { targets = [] } = comment
+  const snippets = snippetsOf(comment)
+  const shares = sharesOf(snippets.map((snippet) => snippet.length))
+  const left = actions.whichLeft(comment)
   return targets.flatMap((target, i) => {
-    const { click, frameId, bbox, kind } = target
+    const { frameId, bbox, kind } = target
     const where =
       kind === 'image-region'
         ? `an image region at (${bbox.x}, ${bbox.y}) ${bbox.width}×${bbox.height}`
@@ -618,8 +633,10 @@ function describeThings({ targets = [] }: ElementComment): string[] {
           ? `frame ${frameId} as a whole`
           : whichElement(target)
     const says = aloneToAgent(target)
-    const seen = click?.snippet && !isWholeFrame(target) ? cutHtml(click.snippet, shares[i]) : ''
-    return [`  - ${where}${says ? `: ${says}` : ''}`, ...(seen ? [`    element HTML at comment time: ${seen}`] : [])]
+    const seen = isWholeFrame(target) ? '' : cutHtml(snippets[i]!, shares[i])
+    const line = `  - ${where}${left[i] ? `, ${NOT_ON_THE_PAGE}` : ''}${says ? `: ${says}` : ''}`
+    if (left[i]) return [line, ...whatItWas(seen)]
+    return [line, ...(seen ? [`    element HTML at comment time: ${seen}`] : [])]
   })
 }
 
@@ -638,16 +655,24 @@ function describeMark(m: MarkComment): string {
           ? `  - ${t.relation} frame ${t.frameId} as a whole`
           : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
     )
-  const seen = m.snippet ? [`  element HTML at drawing time: ${m.snippet}`] : []
+  const isGone = actions.hasThingLeft(m)
+  /* one with an id is in get_frame as it is now, and several have theirs above */
+  const isTold = several !== undefined || m.targets?.[0]?.elementId !== undefined
+  const then = m.snippet && !isTold ? [`  element HTML at drawing time: ${m.snippet}`] : []
+  const seen = isGone && !several ? whatItWas(m.snippet) : then
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = commentBox(m, frame)!
-  const what = shownToAgent(m) ?? whatWasDrawn(m, (id) => store.getFrame(id)?.name)
+  const sketch = sketchBrief(m, frame)
+  const place = sketch && sketchPlace(sketch)
+  const what = sketch ? sketchLine(sketch) : (shownToAgent(m) ?? whatWasDrawn(m, (id) => store.getFrame(id)?.name))
   const asks = m.intent
     ? `, it asks: ${WHAT_IT_ASKS[m.intent]}${m.intent === 'idea' ? ', reply before changing' : ''}`
     : ''
   return [
-    `${m.intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
+    `${m.intent ? 'a review mark' : sketch ? 'a sketch' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
+    ...(place ? [`  ${place}`] : []),
     ...targets,
+    ...(isGone ? [`  what it was drawn on is ${NOT_ON_THE_PAGE}`] : []),
     ...seen,
     ...refs,
     `  the ink spans (${b.x}, ${b.y}) ${b.width}×${b.height} ${frame ? 'in the frame' : 'on the canvas'}`,
@@ -1118,7 +1143,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
           ? ` Do the comments one at a time, in the order above, and close each one before you begin the next.`
           : '') +
         (comments.length > 0
-          ? ` For element comments, find the element by its data-doop-id attribute in the frame's HTML (get_frame); the HTML excerpt shows it as it was when the comment was left. Keep every data-doop-* attribute on the elements you rewrite — comments and links point at them. A canvas comment is about the frames around its point, not about one element.`
+          ? ` For element comments, find the element by its data-doop-id attribute in the frame's HTML (get_frame); the HTML excerpt shows it as it was when the comment was left. When it is not on the page any more, do what the comment asks where its thing went, or say with reply_to_comment that it is gone. Keep every data-doop-* attribute on the elements you rewrite — comments and links point at them. A canvas comment is about the frames around its point, not about one element.`
           : '')
 
       console.log(

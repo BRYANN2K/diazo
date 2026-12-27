@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
-import { leavingComments, unsentWords, withUnsentThings } from './leavingComments'
+import { leavingComments, unsentWords, withUnsentInk, withUnsentThings } from './leavingComments'
 import { withKnownTrial } from '../../shared/sliderTrial'
 import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
@@ -406,7 +406,7 @@ function newestFirst(c: ElementComment, comments: readonly ElementComment[]): El
 
 /** A comment that the room says, with the new words and the things its author has here. */
 function withUnsent(said: ElementComment): ElementComment {
-  const c = withUnsentThings(said)
+  const c = withUnsentInk(withUnsentThings(said))
   const unsent = unsentWords.get(c.id)
   if (!unsent) return c
   unsent.saved = c.text
