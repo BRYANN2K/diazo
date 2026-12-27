@@ -22,8 +22,7 @@ const tabs = (page: Page) =>
   page.$$eval(`${COLUMN} [role="tablist"][aria-label="Right column"] [role="tab"]`, (all) =>
     all.map((one) => `${one.textContent}${one.getAttribute('aria-selected') === 'true' ? ' (open)' : ''}`),
   )
-const AGENT = ['Settings', 'Agent (open)']
-const SETTINGS = ['Settings (open)', 'Agent']
+const AGENT = ['Agent (open)', 'Settings']
 const name = (page: Page) => page.$eval(NAME, (el) => el.textContent)
 const onField = (page: Page) =>
   page.waitForFunction((field) => document.activeElement === document.querySelector(field), {}, FIELD)
@@ -71,7 +70,8 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
 
   it('shows an editor the square of the run that waits, and its card opens the tab on it', async () => {
     const page = await maya.open(board.canvasId)
-    expect(await tabs(page)).toEqual(SETTINGS)
+    expect(await tabs(page)).toEqual(AGENT)
+    await choose(page, 'settings')
     await page.waitForSelector(`${tab('agent')} [data-slot="row-mark"][data-who="you"]`)
     expect(await page.$eval(tab('agent'), (el) => el.getAttribute('aria-label'))).toBe(
       'Agent, a run waits for an answer',
@@ -152,15 +152,19 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
     const other = await RunBoard.open(maya.client, 'Another')
     await go(`/c/${other.canvasId}`)
     await page.waitForSelector(LIST, { hidden: true })
-    expect(await tabs(page)).toEqual(SETTINGS)
+    /* the next canvas opens on Agent, though this one was left on Settings */
+    expect(await tabs(page)).toEqual(AGENT)
 
     /* a link to a comment opens its thread on the canvas, and no list */
     const comment = await board.comment('By its link')
     const linked = await maya.open(`${board.canvasId}?comment=${comment.id}`)
     await linked.waitForSelector('[data-comment-popover] ::-p-text(By its link)', { visible: true })
-    expect(await tabs(linked)).toEqual(SETTINGS)
-    /* so does one to a frame, with its settings */
+    expect(await tabs(linked)).toEqual(AGENT)
+    /* so does one to a frame, whose settings wait in the other tab */
     const pointed = await maya.open(`${board.canvasId}?frame=${frame!.id}`)
+    await pointed.waitForSelector('[data-frame-title]')
+    expect(await tabs(pointed)).toEqual(AGENT)
+    await choose(pointed, 'settings')
     await pointed.waitForSelector('[data-right-column="frame"]')
   })
 
@@ -222,13 +226,13 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
 
   it('never mixes what this browser keeps of an editor with a canvas where one only reads', async () => {
     await link('comment')
-    const kept = (page: Page) =>
-      page.evaluate(() => [localStorage.getItem('doop:right-tab'), localStorage.getItem('doop:right-column')])
+    const kept = (page: Page) => page.evaluate(() => localStorage.getItem('doop:right-column'))
 
     let page = await ben.open(own.canvasId)
-    await choose(page, 'agent')
+    /* its button writes the choice of an editor */
+    for (const _ of ['folds it', 'opens it']) await page.locator('[data-right-toggle]').click()
     const asEditor = await kept(page)
-    expect(asEditor[0]).toBe('agent')
+    expect(asEditor).toBe('open')
 
     page = await ben.open(board.canvasId)
     expect(await page.$(COLUMN)).toBeNull()
