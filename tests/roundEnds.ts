@@ -22,7 +22,7 @@ export function roundEnds(page: Page): Promise<string[]> {
     for (const el of document.querySelectorAll('body *')) {
       if (
         el instanceof SVGElement ||
-        el.closest('[data-who="you"], [data-who="others"], [data-slot^="radio"], [data-comment-ui]')
+        el.closest('[data-who="you"], [data-who="others"], [data-slot^="radio"], [data-comment-pins]')
       )
         continue
       const { width, height } = el.getBoundingClientRect()

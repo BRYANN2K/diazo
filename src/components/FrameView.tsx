@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { ElementComment, Frame } from '../../shared/types'
+import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
@@ -64,12 +64,12 @@ import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
 import { posthog } from '../lib/posthog'
-import { isResidentLimit } from './TeamAllowance'
-import { keepClick, keepComment } from '../lib/keptComments'
+import { keepClick } from '../lib/keptComments'
+import { setThings } from '../lib/pinPlaces'
+import { toolTakesEscape } from '../lib/escapeTurn'
 import { askAgentWords, mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
-import { CommentPin, CommentThread } from './CommentPopovers'
 import { PixelGrid } from './PixelGrid'
-import { FRAME_COMMENT_SELECTOR, isElementComment, isFrameComment, elementCommentPosition } from '../../shared/comments'
+import { FRAME_COMMENT_SELECTOR } from '../../shared/comments'
 import { elementIdSelector } from '../../shared/elementId'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -101,14 +101,6 @@ import { withTokenBlock } from '../../shared/designTokens'
 import { canvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
 
-/** ?comment=<rootId> — the link in a comment email. The thread opens once
- *  Stage has selected the linked frame (deselection closes popovers, and on
- *  first paint no frame is selected yet). Frames that do not hold the
- *  comment ignore it: only a root with that id ever renders an open popover. */
-function deepLinkedThread(): string | null {
-  return new URLSearchParams(location.search).get('comment')
-}
-
 /** Where a pointer event landed relative to an element, in design px (screen
  *  px over the camera zoom: the frame lives inside the zoomed stage). */
 function designPoint(e: React.MouseEvent, el: Element, rotation = 0): { x: number; y: number } {
@@ -134,7 +126,7 @@ function designOffset(e: React.PointerEvent<HTMLElement>, rotation = 0): { x: nu
 /* Chrome that keeps its size on the screen divides by the `--zoom` variable the
    Stage publishes. A tag or a pin stops growing at 2.4×, so it never dwarfs the
    frame it sits on. The element toolbar and the composer have no such cap, like
-   the rest of the comment UI (CommentPopovers): what one reads and types in
+   the rest of the comment UI (CommentPins): what one reads and types in
    keeps its size at every zoom, the way Figma's comment pins do. */
 const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_8px))]'
 /* the same popover over a selection wearing its grips: it sits clear of
@@ -1256,13 +1248,14 @@ export const FrameView = memo(function FrameView({
   }, [runtimeDocument, frame, streaming, editing])
 
   /* ---- element comments ---- */
-  const frameComments = useStore((s) => s.comments).filter((c) => c.frameId === frame.id)
-  /* only thread roots get a pin; replies live inside the root's popover */
-  const comments = frameComments.filter((c) => !c.parentId && !c.resolvedAt)
-  /* ⇧C hides the pins (an open thread stays); the Comment tool shows them */
-  const pinsShown = useStore((s) => s.viewOptions.comments || s.tool === 'comment')
-  /* a pin being dragged stays mounted: its release listeners live on it */
-  const draggedPin = useStore((s) => s.commentDrag?.id)
+  /* the things here that an open comment is on: the document says where each one is
+     and says it again when it moves, and the pins stand on it (CommentPins.tsx) */
+  const commented = useStore((s) =>
+    s.comments
+      .flatMap((c) => (c.frameId === frame.id && c.elementId && !c.parentId && !c.resolvedAt ? [c.elementId] : []))
+      .sort()
+      .join(' '),
+  )
   const [probe, setProbe] = useState<ProbeHit | null>(null)
   useEffect(() => {
     // The request also distinguishes a return to previously rendered HTML
@@ -1303,9 +1296,6 @@ export const FrameView = memo(function FrameView({
      as an element under the pointer is */
   const [nameHovered, setNameHovered] = useState(false)
   const frameCommentHover = nameHovered && tool === 'comment'
-  const [openThread, setOpenThread] = useState<string | null>(null)
-  const [linkedThread, setLinkedThread] = useState<string | null>(deepLinkedThread)
-  const [pinPos, setPinPos] = useState<Record<string, { x: number; y: number } | null>>({})
   const probeReq = useRef(0)
   const probeTimer = useRef<number | null>(null)
   /* what the pending probe is for: the element toolbar, (Comment tool) a
@@ -1426,7 +1416,6 @@ export const FrameView = memo(function FrameView({
   function closeElementPopovers() {
     cancelProbe()
     setCodeView(null)
-    setOpenThread(null)
   }
 
   function closePopovers() {
@@ -1498,19 +1487,11 @@ export const FrameView = memo(function FrameView({
     )
   }
 
-  /* keep comment pins glued to their elements: re-locate whenever the frame's
-     html or the comment set changes, or a pin is moved onto another element */
-  const commentKey = JSON.stringify(comments.map((c) => [c.id, c.elementId, c.x, c.y, c.elementOrigin]))
   useEffect(() => {
-    if (!runtimeReady) return
-    for (const c of comments) {
-      if (!isElementComment(c)) continue
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'doop:locate', reqId: c.id, selector: elementIdSelector(c.elementId) },
-        '*',
-      )
-    }
-  }, [runtimeReady, runtimeDocument, html, frame.width, frame.height, commentKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!runtimeReady || !commented) return
+    const things = Object.fromEntries(commented.split(' ').map((id) => [id, elementIdSelector(id)]))
+    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:things', things }, '*')
+  }, [runtimeReady, runtimeDocument, commented])
 
   /* the selection outline follows its element across html updates (streams,
      agent edits) the same way pins do */
@@ -1541,33 +1522,6 @@ export const FrameView = memo(function FrameView({
     // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, see above
     if (!selected) setProbe(null)
   }, [selected])
-  const [wasSelected, setWasSelected] = useState(selected)
-  if (wasSelected !== selected) {
-    setWasSelected(selected)
-    if (selected && linkedThread) {
-      /* the emailed thread, now that selection will not close it again */
-      setOpenThread(linkedThread)
-      setLinkedThread(null)
-    }
-  }
-
-  /* the Comments panel asked for one of this frame's pins to open: the
-     request is consumed once the thread is up, so a remount (a page switch
-     back) never reopens it */
-  const threadRequest = useStore((s) => s.threadRequest)
-  const requestedThread = threadRequest && comments.some((c) => c.id === threadRequest.id) ? threadRequest : null
-  const [seenThreadRequest, setSeenThreadRequest] = useState<typeof requestedThread>(null)
-  if (requestedThread !== seenThreadRequest) {
-    setSeenThreadRequest(requestedThread)
-    if (requestedThread) {
-      setProbe(null)
-      setOpenThread(requestedThread.id)
-    }
-  }
-  useEffect(() => {
-    if (requestedThread) useStore.getState().clearThreadRequest()
-  }, [requestedThread])
-
   /* the outlined element is shared with the Layers panel through the store:
      what is probed here is picked (which also opens its properties panel,
      the same as a click on its Layers row), and a row picked there is
@@ -1799,6 +1753,8 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:code-result' && ev.data.reqId === codeReq.current) {
         setCodeView(typeof ev.data.html === 'string' ? ev.data.html : null)
       }
+      if (ev.data?.type === 'doop:things-at')
+        setThings(frame.id, ev.data.at as Record<string, { x: number; y: number }>)
       if (ev.data?.type === 'doop:located' && typeof ev.data.reqId === 'string') {
         if (ev.data.reqId === '__layer-hover__') {
           /* the pointer may have left the row while the runtime looked: a late
@@ -1836,10 +1792,7 @@ export const FrameView = memo(function FrameView({
               ...(box ? { box } : {}),
             }
           })
-          return
         }
-        const rect = ev.data.rect as { x: number; y: number; width: number } | null
-        setPinPos((m) => ({ ...m, [ev.data.reqId]: rect ? { x: rect.x, y: rect.y } : null }))
       }
     }
     window.addEventListener('message', onMsg)
@@ -1848,13 +1801,13 @@ export const FrameView = memo(function FrameView({
 
   /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe) */
   useEffect(() => {
-    if (!probe && !openThread) return
+    if (!probe) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closePopovers()
+      if (e.key === 'Escape' && !toolTakesEscape(e)) closePopovers()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [probe, openThread])
+  }, [probe])
 
   useEffect(() => {
     if (!selected) {
@@ -2544,8 +2497,7 @@ export const FrameView = memo(function FrameView({
               </div>
             )}
 
-            {/* element comments: pins + element toolbar, all in frame
-          coords. The toolbar anchors to the probed element normally, and to
+            {/* the element toolbar, in frame coords. The toolbar anchors to the probed element normally, and to
           the actively edited element in edit mode. `data-comment-ui`: the
           Comment tool's cursor is forced over the whole stage except inside
           the comment UI, which keeps its own cursors. */}
@@ -2553,62 +2505,6 @@ export const FrameView = memo(function FrameView({
               const anchor = editing ? activeHit : probe
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
-                  {comments.map((c) => {
-                    const pos = isFrameComment(c) ? { x: c.x, y: c.y } : elementCommentPosition(c, pinPos[c.id])
-                    const open = openThread === c.id
-                    if (!pos || (!pinsShown && !open && draggedPin !== c.id)) return null
-                    const replies = frameComments.filter((r) => r.parentId === c.id).reverse() // store is newest-first
-                    const thread: [ElementComment, ...ElementComment[]] = [c, ...replies.sort((a, b) => a.at - b.at)]
-                    return (
-                      <CommentPin
-                        /* keyed by its anchor too: a re-anchored pin lands with the pop */
-                        key={`${c.id}@${c.elementId ?? `${c.x},${c.y}`}`}
-                        thread={thread}
-                        open={open}
-                        left={pos.x}
-                        top={pos.y}
-                        onToggle={() => {
-                          setProbe(null)
-                          setOpenThread(open ? null : c.id)
-                        }}
-                      >
-                        <CommentThread
-                          thread={thread}
-                          onReply={(text, mentions) =>
-                            api
-                              .replyComment(c.id, text, mentions)
-                              .then(() => posthog.capture('element_comment_replied'))
-                              .catch((err) => {
-                                /* the wall explains a hit limit; anything else
-                                 surfaces in the thread so the draft survives */
-                                if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                                throw err
-                              })
-                          }
-                          onResolve={() => {
-                            api
-                              .resolveComment(c.id)
-                              .then(() => posthog.capture('element_comment_resolved'))
-                              .catch(console.error)
-                            setOpenThread(null)
-                          }}
-                          onRetry={(id) =>
-                            api.retryComment(id).catch((err) => {
-                              if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                              else console.error(err)
-                            })
-                          }
-                          onChangeWords={() => {
-                            if (!mayWrite()) return
-                            setOpenThread(null)
-                            const { canvas } = useStore.getState()
-                            if (canvas) openWindow(keepComment(c, framePageId(canvas, frame), pos))
-                          }}
-                        />
-                      </CommentPin>
-                    )
-                  })}
-
                   {anchor &&
                     !composing &&
                     (editing || !multiPick) &&

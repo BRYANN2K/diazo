@@ -120,6 +120,18 @@ describe('comments pinned to the canvas', () => {
     expect(p2[0]?.lastAt).toBe(70)
   })
 
+  it('lists one drawn on a frame on the page of that frame, and one drawn off it where it was drawn', () => {
+    const ink = { strokes: [], bbox: { x: 0, y: 0, width: 0, height: 0 } }
+    const [first] = canvas.frames
+    const drawn = [
+      canvasComment('on-frame', 'p2', 90, { ink: { ...ink, frameId: first!.id } }),
+      canvasComment('off-frame', 'p2', 80, { ink }),
+    ]
+    const ids = (page: string) => pageThreads(drawn, canvas, page).map((t) => [t.root.id, t.frame?.id])
+    expect([ids('p1'), ids('p2')]).toEqual([[['on-frame', first!.id]], [['off-frame', undefined]]])
+    expect([openThreadCount(drawn, canvas, 'p1'), openThreadCount(drawn, canvas, 'p2')]).toEqual([1, 1])
+  })
+
   it('counts them in the open badge', () => {
     expect(openThreadCount(mixed, canvas, 'p1')).toBe(2)
     expect(openThreadCount(mixed, canvas, 'p2')).toBe(2)

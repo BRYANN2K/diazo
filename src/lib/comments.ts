@@ -1,6 +1,7 @@
 import type { Canvas, ElementComment, Frame } from '../../shared/types'
 import { canvasPages, framePageId } from '../../shared/pages'
-import { commentsOnCanvas, isCanvasComment } from '../../shared/comments'
+import { commentsOnCanvas } from '../../shared/comments'
+import { commentFrameId } from '../../shared/reviewInk'
 import { useStore } from './store'
 
 let last: { comments: ElementComment[]; frames: Frame[] | undefined; shown: ElementComment[] } | undefined
@@ -25,7 +26,7 @@ export interface CommentThreadGroup {
   root: ElementComment
   /** oldest → newest */
   replies: ElementComment[]
-  /** the frame the thread is pinned to; absent when it is pinned to the canvas */
+  /** the frame it was clicked or drawn on; absent when it is off every frame */
   frame?: Frame
   /** when the thread last moved: the newest reply, or the root itself */
   lastAt: number
@@ -47,7 +48,7 @@ export function pageThreads(
 ): CommentThreadGroup[] {
   if (!canvas) return []
   const page = pageId ?? canvasPages(canvas)[0]!.id
-  const frames = new Map(canvas.frames.filter((f) => framePageId(canvas, f) === page).map((f) => [f.id, f]))
+  const frames = new Map(canvas.frames.map((f) => [f.id, f]))
   const replies = new Map<string, ElementComment[]>()
   const here = new Set(canvas.frames.map((f) => f.id))
   const shown = commentsOnCanvas(comments, (id) => here.has(id))
@@ -60,13 +61,9 @@ export function pageThreads(
   const threads: CommentThreadGroup[] = []
   for (const root of shown) {
     if (root.parentId) continue
-    let frame: Frame | undefined
-    if (isCanvasComment(root)) {
-      if (root.pageId !== page) continue
-    } else {
-      frame = root.frameId ? frames.get(root.frameId) : undefined
-      if (!frame) continue
-    }
+    /* a comment about a frame, clicked or drawn, is on the page its frame is on */
+    const frame = frames.get(commentFrameId(root) ?? '')
+    if ((frame ? framePageId(canvas, frame) : root.pageId) !== page) continue
     const own = (replies.get(root.id) ?? []).sort((a, b) => a.at - b.at)
     const lastAt = own.length ? own[own.length - 1]!.at : root.at
     threads.push({ root, replies: own, ...(frame ? { frame } : {}), lastAt })

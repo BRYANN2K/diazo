@@ -25,11 +25,11 @@ const POPOVER = '[data-comment-popover]'
 
 /** The pins of the page in view, as they read. */
 const pins = (page: Page) =>
-  page.$$eval('[data-comment-ui] [data-who]', (all) => all.map((el) => el.firstChild?.textContent ?? ''))
+  page.$$eval('[data-comment-pin]', (all) => all.map((el) => el.firstChild?.textContent ?? ''))
 
 /** Click a pin, by the comment it is of. */
 async function clickPin(page: Page, text: string) {
-  const pin = await page.waitForSelector(`[data-who][title*="${text}"]`)
+  const pin = await page.waitForSelector(`[data-comment-pin][aria-label*="${text}"]`)
   await pin!.click()
   await page.waitForSelector(POPOVER)
 }

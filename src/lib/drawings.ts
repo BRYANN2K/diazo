@@ -17,6 +17,7 @@ import {
   type InkGround,
   type InkPoint,
   type InkStroke,
+  type MarkInk,
   type MarkTarget,
 } from '../../shared/reviewInk'
 import type { DrawingPost } from './api'
@@ -73,6 +74,7 @@ export function penPage(): PenPage | null {
     y: f.y,
     width: f.width,
     height: f.height,
+    ...(f.rotation ? { rotation: f.rotation } : {}),
     updatedAt: f.updatedAt,
     ...(f.hidden ? { hidden: true } : {}),
     ...(!f.htmlDeferred && isImageElementHtml(f.html) ? { image: true } : {}),
@@ -182,6 +184,27 @@ async function readUnder(
   drawing.about = { frame, targets, ...(snippet ? { snippet } : {}) }
 }
 
+const seenFrame = ({ x, y, width, height, rotation, updatedAt }: PenFrame) => ({
+  x,
+  y,
+  width,
+  height,
+  ...(rotation ? { rotation } : {}),
+  updatedAt,
+})
+
+/** What a drawing holds of its ink before the server answers, in the same shape. */
+export function drawingInk({ strokes, bbox, about: { frame } }: Pick<Drawing, 'strokes' | 'bbox' | 'about'>): MarkInk {
+  if (!frame) return { strokes, bbox }
+  return {
+    strokes,
+    bbox,
+    frameId: frame.id,
+    local: strokes.map((s) => toLocal(s.points, frame)),
+    turn: frame.rotation ?? 0,
+  }
+}
+
 /** A drawing as the server takes it: once what is under it was read, or with what
  *  is known of it when its page closes. */
 export function drawingBody({ id, page, strokes, about: { frame, targets, snippet } }: Drawing): DrawingPost {
@@ -191,7 +214,7 @@ export function drawingBody({ id, page, strokes, about: { frame, targets, snippe
     strokes,
     targets,
     refs: strokeRefs(strokes, page.frames),
-    ...(frame ? { frameId: frame.id, frame: { x: frame.x, y: frame.y, updatedAt: frame.updatedAt } } : {}),
+    ...(frame ? { frameId: frame.id, frame: seenFrame(frame) } : {}),
     ...(snippet ? { snippet } : {}),
   }
 }

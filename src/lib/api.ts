@@ -39,6 +39,7 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
+import type { TurnedRect } from '../../shared/frameRotation'
 import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
@@ -489,7 +490,7 @@ export interface DrawingPost {
   pageId: string
   strokes: InkStroke[]
   frameId?: string
-  frame?: { x: number; y: number; updatedAt: number }
+  frame?: TurnedRect & { updatedAt: number }
   targets: MarkTarget[]
   refs: MarkRef[]
   /** the excerpt of the first thing under the ink */

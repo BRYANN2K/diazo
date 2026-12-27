@@ -102,6 +102,7 @@ import {
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
+import { commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { isMark, type MarkComment } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
@@ -459,10 +460,12 @@ export { createFrameInput, placeBeside, type FramePlacement } from './tools/plac
 export { replyInThread }
 export { tokenWritesIn } from './tools/tokens.ts'
 
-/** The page a comment's work belongs on, and the point it was pinned to
- *  when it is a canvas comment. A reply inherits its root's anchor, so the
+/** The page a comment's work belongs on, and the point it is pinned to when it is a
+ *  canvas comment, or a drawing: where its ink is now. A reply inherits its root's anchor, so the
  *  first claimed comment decides for the run. */
 export function placementFor(comment: ElementComment, canvas: Canvas | undefined): FramePlacement | undefined {
+  const drawn = comment.ink && canvas ? commentPlace(canvas, comment) : null
+  if (drawn) return { pageId: drawn.pageId, near: drawn.point }
   if (isCanvasComment(comment)) return { pageId: comment.pageId, near: { x: comment.x, y: comment.y } }
   const frame = comment.frameId ? store.getFrame(comment.frameId) : undefined
   return frame && canvas ? { pageId: framePageId(canvas, frame) } : undefined

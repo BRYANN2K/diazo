@@ -11,6 +11,7 @@
       import { createRoot } from 'react-dom/client'
       import { FrameView } from '/src/components/FrameView.tsx'
       import { ElementPanel } from '/src/components/ElementPanel.tsx'
+      import { CommentPins } from '/src/components/CommentPins.tsx'
       import { FrameLabelLayer } from '/src/components/FrameLabelLayer.ts'
       import { layoutZoomFor } from '/src/lib/layoutZoom.ts'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
@@ -76,6 +77,7 @@
           React.createElement(
             'div',
             { className: 'world', style: { zoom: k, transform: `scale(${zoom / k})`, transformOrigin: '0 0' } },
+            React.createElement(CommentPins),
             React.createElement(
               FrameLabelLayer.Provider,
               { value: labelLayer },

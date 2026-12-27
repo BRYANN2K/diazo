@@ -535,8 +535,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.reload()
     await page.waitForSelector('[data-frame-surface] iframe')
     const [comment] = await on.comments()
-    if (kind === 'stroke') await pick(page, 'stroke')
-    const pin = kind === 'stroke' ? '[data-ink-badge]' : '[title^="Ann: First"]'
+    const pin = '[data-comment-pin][aria-label^="Ann: First"]'
     await (await page.waitForSelector(pin))!.click()
     await (await page.waitForSelector('[data-own-words]'))!.click()
     await page.waitForSelector(FIELD)
@@ -544,9 +543,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.keyboard.press('Enter')
     await expect.poll(() => texts(on)).toEqual(['First then'])
     await ben.client.post(`/api/comments/${comment!.id}/replies`, { text: 'Agreed' })
-    await (await page.waitForSelector(kind === 'stroke' ? pin : '[title^="Ann: First then"]'))!.click()
-    const said = kind === 'stroke' ? 'Somebody has answered' : 'Agreed'
-    await page.waitForFunction((words) => document.body.innerText.includes(words), {}, said)
+    await (await page.waitForSelector('[data-comment-pin][aria-label^="Ann: First then"]'))!.click()
+    await page.waitForFunction(() => document.body.innerText.includes('Agreed'))
     expect(await page.$('[data-own-words]')).toBeNull()
   })
 

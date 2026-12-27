@@ -3,6 +3,7 @@ import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFami
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView, type NoticeAction } from '../lib/store'
+import { toolTakesEscape } from '../lib/escapeTurn'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
@@ -414,7 +415,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         return
       }
       if (e.key === 'Escape') {
-        select(null)
+        /* one thing at a time: the tool, then what is picked */
+        if (!toolTakesEscape(e)) select(null)
         useStore.getState().setFollowing(null)
       }
     }
@@ -945,7 +947,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
-      <div className="absolute inset-0 overflow-hidden" style={chromeVars}>
+      {/* `clip` cannot be scrolled: the keyboard on a pin out of sight moves the view, not the box */}
+      <div className="absolute inset-0 overflow-hidden supports-[overflow:clip]:overflow-clip" style={chromeVars}>
         {find && !presenting && !uiHidden && <FindBar mode={find} step={findStep} onClose={() => setFind(null)} />}
         {!presenting && !uiHidden && <InsertedBlockBox />}
         <Stage

@@ -3,6 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { pointAt, waitForInk } from './pinRig.ts'
 import { COMMENTS } from './rightHeadRig.ts'
 
 /* A frame deleted with the keyboard and brought back with ⌘Z, in the editor and
@@ -10,8 +11,7 @@ import { COMMENTS } from './rightHeadRig.ts'
    that was there from the start, in one opened while the frame was gone, and by
    the link to each comment. The server's part is in tests/comments.test.ts. */
 
-const PIN = '[data-comment-ui] [data-who]'
-const BADGE = '[data-ink-badge]'
+const PIN = '[data-comment-pin]'
 
 describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -41,34 +41,32 @@ describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout:
       strokes: [{ kind: 'pen', points }],
     })
 
-    /** With the pen on, a page shows what was drawn. */
-    const withPen = async (page: Page) => {
-      await page.keyboard.press('m')
-      return page
-    }
-    const sees = (page: Page, open: number) =>
-      page.waitForFunction(
-        (pin, badge, head, n) =>
-          document.querySelectorAll(pin).length === Math.min(n, 1) &&
-          document.querySelectorAll(badge).length === Math.min(n, 1) &&
+    /** A pin for each, a count, and the ink of the drawing under the pointer. */
+    const sees = async (page: Page, open: number) => {
+      await page.waitForFunction(
+        (pin, head, n) =>
+          document.querySelectorAll(pin).length === n &&
           document.querySelector(head)?.textContent === (n ? String(n) : ''),
         { timeout: 8000 },
         PIN,
-        BADGE,
         COMMENTS,
         open,
       )
-    const early = await withPen(await ann.open(canvas.id))
+      if (!open) return
+      await pointAt(page, `[data-comment-pin="${drawn.id}"]`)
+      await waitForInk(page, 1)
+      await page.mouse.move(5, 895)
+      await waitForInk(page, 0)
+    }
+    const early = await ann.open(canvas.id)
     await sees(early, 2)
 
     /* the frame is picked by its name, as with the pointer */
-    await early.keyboard.press('v')
     await early.click('[data-frame-title]')
     await early.keyboard.press('Backspace')
     await early.waitForSelector('[data-frame-title]', { hidden: true })
-    await withPen(early)
     await sees(early, 0)
-    const late = await withPen(await ann.open(canvas.id))
+    const late = await ann.open(canvas.id)
     await sees(late, 0)
 
     await early.bringToFront()
@@ -84,9 +82,10 @@ describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout:
 
     const size = { width: 1400, height: 900 }
     const toPin = await ann.visit(`/c/${canvas.id}?frame=${frame.id}&comment=${pinned.id}`, size, 'en')
-    await toPin.waitForSelector('[data-comment-popover]')
+    await toPin.waitForSelector(`[data-comment-popover="${pinned.id}"]`)
     const toInk = await ann.visit(`/c/${canvas.id}?page=${pageId}&comment=${drawn.id}`, size, 'en')
-    await toInk.waitForSelector(`[data-mark-note-open="${drawn.id}"]`)
+    await toInk.waitForSelector(`[data-comment-popover="${drawn.id}"]`)
+    await waitForInk(toInk, 1)
   })
 
   it('keeps the words one was typing when somebody else deleted it, and Try again saves them', async () => {

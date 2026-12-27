@@ -126,7 +126,7 @@ interface State {
    *  it on the canvas, the same as a hover over the frame itself */
   hoveredLayer: { frameId: string; selector: string } | null
   /** a comment pin being dragged: its thread root and where the pointer
-   *  holds it, in world px — CanvasComments draws the ghost there, above
+   *  holds it, in world px — CommentPins draws the ghost there, above
    *  every frame, while the pin itself hides */
   commentDrag: { id: string; x: number; y: number } | null
   /** the element properties panel is showing — opened by a pick (a click on
@@ -191,9 +191,10 @@ interface State {
   /** a request for the Stage to glide the camera to a frame — the prompt bar
    *  raises it so a first deliverable streams in on-screen, never off-canvas */
   flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
-  /** a request for the frame holding this comment thread to open its pin —
-   *  the Comments panel raises it; the FrameView that owns the root consumes it */
-  threadRequest: { id: string; at: number } | null
+  /** a request to open the thread of this comment once its page shows: a link or a
+   *  row of the list raises it, the pins consume it (src/components/CommentPins.tsx).
+   *  `from` takes the focus back when the thread closes */
+  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean } | null
   /** when the Ask field was last asked to take the keyboard (⌘/) — a
    *  timestamp, so a field that mounts long after an old request does not
    *  grab it */
@@ -294,7 +295,7 @@ interface State {
   /** glide the camera to a world point at the current zoom (a peer's cursor) */
   requestFlyToPoint(x: number, y: number): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
-  requestOpenThread(commentId: string): void
+  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean }): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
   /** put the keyboard in the Ask field (the page opens the panel on it first) */
@@ -806,7 +807,7 @@ export const useStore = create<State>((set, get) => ({
     set({ flyTo: { frameId, at: Date.now() } })
   },
   requestFlyToPoint: (x, y) => set({ flyTo: { point: { x, y }, at: Date.now() } }),
-  requestOpenThread: (id) => set({ threadRequest: { id, at: Date.now() } }),
+  requestOpenThread: (id, by) => set({ threadRequest: { id, at: Date.now(), ...by } }),
   clearThreadRequest: () => set({ threadRequest: null }),
   requestComposerFocus: () => set({ composerFocusAt: Date.now() }),
   setComposerDraft: (canvasId, text) => {

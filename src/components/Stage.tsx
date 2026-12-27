@@ -20,11 +20,13 @@ import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { type FrameLod } from '../lib/frameLod'
 import { FrameView, HiddenFrameView } from './FrameView'
-import { CanvasComments } from './CanvasComments'
+import { CommentPins } from './CommentPins'
 import { MarkWindow } from './MarkWindow'
+import { ThreadWindow } from './ThreadWindow'
+import { placeOf } from '../lib/pinPlaces'
 import { keepClick } from '../lib/keptComments'
 import { mayWrite, openWindow } from '../lib/markWindow'
-import { isCanvasComment, type CanvasComment } from '../../shared/comments'
+import type { CommentPlace } from '../../shared/commentPlace'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { FlowOverlay } from './FlowOverlay'
@@ -111,13 +113,6 @@ const PIXEL_GRID_FULL = 5
 
 function pixelGridOpacity(zoom: number): number {
   return Math.min(1, Math.max(0, (zoom - PIXEL_GRID_FROM) / (PIXEL_GRID_FULL - PIXEL_GRID_FROM)))
-}
-
-/** The canvas-pinned root comment a ?comment= link names, if it is loaded. */
-function linkedCanvasComment(id: string | null): CanvasComment | null {
-  if (!id) return null
-  const c = shownComments(useStore.getState()).find((x) => x.id === id)
-  return c && isCanvasComment(c) && !c.parentId ? c : null
 }
 
 /* controls that space presses natively */
@@ -572,18 +567,18 @@ export function Stage({
     [setViewport, select, fitView],
   )
 
-  /* centre a canvas comment's pin at 100% on its page and open its thread
+  /* centre the pin of a comment at 100% on its page and open its thread
      (the link in a comment email) */
-  const focusPoint = useCallback(
-    (c: CanvasComment) => {
+  const focusPin = useCallback(
+    (id: string, { pageId, point }: CommentPlace) => {
       const el = ref.current
       if (!el) return
       const s = useStore.getState()
-      focusedPage.current = c.pageId
-      s.setActivePage(c.pageId)
+      focusedPage.current = pageId
+      s.setActivePage(pageId)
       const middle = stageMiddle(el)
-      setViewport({ x: middle.x - c.x, y: middle.y - c.y, zoom: 1 })
-      s.requestOpenThread(c.id)
+      setViewport({ x: middle.x - point.x, y: middle.y - point.y, zoom: 1 })
+      s.requestOpenThread(id)
     },
     [setViewport],
   )
@@ -650,10 +645,12 @@ export function Stage({
       if (linked) useStore.getState().requestOpenThread(linked.id)
       return
     }
-    const pinned = params ? linkedCanvasComment(params.get('comment')) : null
-    if (pinned) {
+    /* off every frame, or a drawing: where it is now, on whatever page */
+    const { canvas: all } = useStore.getState()
+    const place = linked && all && placeOf(all, linked)
+    if (place) {
       deepLinkHandled.current = true
-      focusPoint(pinned)
+      focusPin(linked.id, place)
       return
     }
     const page = params?.get('page')
@@ -665,7 +662,7 @@ export function Stage({
       return
     }
     fit()
-  }, [canvas, activePageId, fit, focusFrame, focusPoint, linkSearch])
+  }, [canvas, activePageId, fit, focusFrame, focusPin, linkSearch])
 
   /* wheel: pan / pinch-zoom — needs a non-passive listener. Trackpads fire
      wheel events faster than the display refreshes, so deltas accumulate and
@@ -1196,7 +1193,7 @@ export function Stage({
                     : tool === 'comment'
                       ? COMMENT_CURSOR
                       : tool === 'mark'
-                        ? 'cursor-crosshair! [&_:not([data-ink-ui]_*):not([data-comment-ui]_*)]:cursor-crosshair!'
+                        ? 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
                         : isDrawingTool(tool)
                           ? tool === 'text'
                             ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
@@ -1248,6 +1245,7 @@ export function Stage({
               className="world absolute left-0 top-0 origin-top-left will-change-transform data-rezoom:**:transition-none!"
               ref={worldRef}
             >
+              <CommentPins />
               <FrameLabelLayer.Provider value={labelLayer}>
                 <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
               </FrameLabelLayer.Provider>
@@ -1257,7 +1255,6 @@ export function Stage({
               <PrototypeOverlay />
               <SnapGuides />
               <MeasureOverlay />
-              <CanvasComments />
               {marking.layer}
               {showCursors && <Cursors />}
               {drawing.preview}
@@ -1276,6 +1273,7 @@ export function Stage({
               {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
             <MarkWindow stage={ref} />
+            <ThreadWindow stage={ref} />
           </div>
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
