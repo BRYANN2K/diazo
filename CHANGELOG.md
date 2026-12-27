@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
+  red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
+  "Next". The ring and the "!" of before are gone.
+- An agent is on one comment at a time, and everybody sees the drawing of that one on the page.
+- Diazo does your comments one by one, the oldest first. It says in each thread what it changed, then solves that comment. Before,
+  it solved them all when it ended. One it leaves open says "Diazo did not finish" and why, with Retry.
+- A thread says how long a request has waited: "Asked 9 min ago, not picked up yet."
 - Call an agent by its name in a comment. Type @ in the window for two words, in a thread or in the list: one list has the
   people, your agents, then Diazo and its roles. It says who is here now, which agent drew the page, and when each of the
   others was last here. It scrolls, so every name can be reached; before, it stopped at six.

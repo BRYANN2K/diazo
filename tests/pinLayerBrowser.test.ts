@@ -23,6 +23,7 @@ import {
   TIP_BOX,
   waitForInk,
 } from './pinRig.ts'
+import { screenPixels } from './screenPixels.ts'
 
 /* The layer of the pins on the real page of a canvas, with no server behind it: how a pin
    looks, what it stands over, and what a press or a key on one does with each tool. */
@@ -349,6 +350,88 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     const [tip, pin] = [await stillBox(page, TIP_BOX), await stillBox(page, pinOf('here'))]
     expect(Math.abs(centre(tip).x - centre(pin).x)).toBeLessThanOrEqual(1)
     expect(Math.round(tip.y - pin.y - pin.height)).toBe(7)
+  })
+
+  it('has one square at its top right corner that says who is on it, whole at every zoom, over its neighbours', async () => {
+    const claude = (claimedAt?: number) => ({
+      ...{ forAgent: true as const, targetAgent: 'Claude Code' },
+      ...(claimedAt && { claimedBy: 'Claude Code', claimedAt }),
+    })
+    const on = { frameId: 'one', y: 150 }
+    await show(
+      [frame('one', 0)],
+      [
+        note('waits', { ...on, x: 60, at: 1, ...claude() }),
+        note('in hand', { ...on, x: 130, at: 2, ...claude(5) }),
+        note('after', { ...on, x: 200, at: 3, ...claude(6), from: 'Rui Costa', fromUserId: 'rui' }),
+        note('stopped', { ...on, x: 270, at: 4, ...claude(4), failedAt: 9, failureReason: 'It went away.' }),
+        note('free', { ...on, x: 340, at: 5 }),
+        /* a corner of the frame, half out of it, and a newer pin that lies on the corner of the first */
+        note('edge', { frameId: 'one', x: 400, y: 0, at: 6, ...claude() }),
+        note('neighbour', { frameId: 'one', x: 70, y: 138, at: 7 }),
+      ],
+    )
+    const COLOURS = { waits: '#ffffff', 'in hand': '#10cbff', after: '#ffffff', stopped: '#b4232c', edge: '#ffffff' }
+    for (const zoom of [1, 4]) {
+      await set({ viewport: { x: 300, y: 200, zoom } })
+      await rest()
+      for (const [words, colour] of Object.entries(COLOURS)) {
+        const pin = await stillBox(page, pinOf(words))
+        if (pin.x > 1300 || pin.y > 800) continue
+        /* 10px with an edge of one black pixel, 3px out of the pin */
+        const square = await screenPixels(page, { x: pin.x + 17, y: pin.y - 3, width: 10, height: 10 })
+        expect([square[5]![5], square[0]![5], square[5]![9]], `${words} at ${zoom}`).toEqual([
+          colour,
+          '#0b0b0c',
+          '#0b0b0c',
+        ])
+      }
+    }
+    await set({ viewport: { x: 300, y: 200, zoom: 0.3 } })
+    const sizes = await page.$$eval('[data-agent-square]', (all) =>
+      all.map((el) => Math.round(el.getBoundingClientRect().width)),
+    )
+    expect(sizes).toEqual([10, 10, 10, 10, 10])
+    /* the pins keep their letter and their colour, and their names say the squares */
+    const pins = await page.$$eval('[data-comment-pin]', (all) =>
+      all.map((el) => `${el.textContent} ${el.getAttribute('aria-label')}`).sort(),
+    )
+    expect(pins).toEqual([
+      'R Rui Costa: after. Next for Claude Code',
+      'T Tester: edge. Waiting for Claude Code',
+      'T Tester: free',
+      'T Tester: in hand. Claude Code is on it',
+      'T Tester: neighbour',
+      'T Tester: stopped. Claude Code did not finish',
+      'T Tester: waits. Waiting for Claude Code',
+    ])
+  })
+
+  it('shows the ink of the comment an agent is on, then of the next one, and hides it with the pins', async () => {
+    const line = (at: number): Line => [
+      [40, at],
+      [240, at],
+    ]
+    const taken = (id: string, at: number, claimedAt: number) => ({
+      ...drawing(id, [line(at)], { on: frame('one', 0) }),
+      ...{ forAgent: true as const, targetAgent: 'Diazo', claimedBy: 'Diazo', claimedAt },
+    })
+    const [one, two] = [taken('one', 80, 1), taken('two', 180, 2)]
+    await show([frame('one', 0)], [two, one])
+    const top = async () => {
+      await waitForInk(page, 1)
+      return Math.round((await inkBoxes(page))[0]!.y)
+    }
+    expect(await top()).toBe(280)
+    await set({ comments: [two, { ...one, resolvedAt: 5, resolvedBy: 'Diazo' }] })
+    expect(await top()).toBe(380)
+    /* twice: this browser keeps the choice, for the tests after this one too */
+    for (const shown of [0, 1]) {
+      await page.keyboard.down('Shift')
+      await page.keyboard.press('KeyC')
+      await page.keyboard.up('Shift')
+      await waitForInk(page, shown)
+    }
   })
 
   it('stands over a frame that covers its own, whole at the edge of it, the newest on top', async () => {
