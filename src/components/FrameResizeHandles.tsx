@@ -15,8 +15,9 @@ const EDGE_PX = 8
 /* a corner's hit box is wider than the square it draws: a frame's corner is
    the thing people grab most, and a seven-pixel target is a hard catch */
 const CORNER_HIT_PX = 14
-const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
-const CORNER_HIT_SIZE = `calc(${CORNER_HIT_PX}px / var(--zoom, 1))`
+/* on a frame of a few pixels the grips give way, so its middle still drags it */
+const EDGE_SIZE = `min(calc(${EDGE_PX}px / var(--zoom, 1)), 25%)`
+const CORNER_HIT_SIZE = `min(calc(${CORNER_HIT_PX}px / var(--zoom, 1)), 50%)`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
 

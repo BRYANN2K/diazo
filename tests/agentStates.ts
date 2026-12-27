@@ -461,11 +461,19 @@ const DUEL: DuelView = {
   createdBy: PERSON,
   createdAt: NOW,
   entries: [],
-  results: (['done', 'running', 'failed'] as const).map((status, at) => ({
+  /* one name takes two lines at 268px, the one beside it a single one */
+  results: (
+    [
+      ['done', 'Claude · Opus 4.8'],
+      ['running', 'GPT-5'],
+      ['failed', 'OpenRouter · a-model-with-a-very-long-name'],
+      ['queued', 'Kimi K3'],
+    ] as const
+  ).map(([status, label], at) => ({
     frameId: `f${at + 1}`,
     cardId: `duel_${at}`,
     runner: { provider: 'anthropic-key', model: 'claude-opus-4-8', effort: 'high' },
-    label: 'Claude · Opus 4.8',
+    label,
     status,
     exists: true,
     lintScore: 98,

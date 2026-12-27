@@ -32,8 +32,12 @@ const run = (at: number, state: RunState): Run => ({
   ...{ title: `Draw the page number ${at}`, taskId: `card${at}`, frameIds: [], attempt: 1 },
   ...{ tokensIn: 0, tokensOut: 0, createdAt: at, startedAt: at },
 })
-/** So many runs that wait for a look: two cards at most, then "n more". */
-export const runs = (count: number) => ({ runs: Array.from({ length: count }, (_, at) => run(at + 1, 'needs_review')) })
+/** So many runs that wait for a look: two cards at most, then "n more". They are there while
+ *  Agent, which a canvas opens on, is not in view. */
+export const runs = (count: number) => ({
+  rightTab: 'settings',
+  runs: Array.from({ length: count }, (_, at) => run(at + 1, 'needs_review')),
+})
 
 /** The boxes on the screen of what `selector` finds, from the bar up. */
 export const boxesOf = (page: Page, selector: string): Promise<Box[]> =>

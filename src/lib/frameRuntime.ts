@@ -216,6 +216,21 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
+  /* the text an element holds: its own, else the first one inside it */
+  function textToEdit(selector) {
+    var el = null
+    try { el = document.querySelector(selector) } catch (e) { /* bad selector */ }
+    if (!el) return null
+    var own = candidate(el)
+    if (own) return own
+    var inside = el.querySelectorAll('*')
+    for (var i = 0; i < inside.length; i++) {
+      var text = hasOwnText(inside[i]) && candidate(inside[i])
+      if (text) return text
+    }
+    return null
+  }
+
   function clearHover() {
     var h = document.querySelector('[data-v-hover]')
     if (h) h.removeAttribute('data-v-hover')
@@ -1795,8 +1810,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     } else if (d.type === 'doop:text-format') formatText(d.command)
     if (d.type === 'doop:edit') {
       setEdit(!!d.on)
-      if (d.on && typeof d.x === 'number' && typeof d.y === 'number') {
-        var dblEl = candidate(document.elementFromPoint(d.x, d.y))
+      var atPoint = typeof d.x === 'number' && typeof d.y === 'number'
+      if (d.on && (atPoint || typeof d.selector === 'string')) {
+        var dblEl = atPoint ? candidate(document.elementFromPoint(d.x, d.y)) : textToEdit(d.selector)
         if (dblEl) {
           activate(dblEl, d.x, d.y, true)
           /* the Text tool's click puts the caret where it landed; a double-click selects the whole text */
