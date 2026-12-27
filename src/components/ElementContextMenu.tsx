@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { withoutSliderMarks } from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { copyElementLink } from '../lib/elementLink'
 import { copyElementPng, type ElementTarget } from '../lib/frameExport'
@@ -224,7 +225,8 @@ function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementI
             icon={<CodeIcon />}
             label={t('stage.copyHtml')}
             onSelect={() => {
-              const html = elementHtml(frame.html, selector)
+              /* the marks go while the frame is whole: read alone, a `<td>` loses its tag */
+              const html = elementHtml(withoutSliderMarks(frame.html), selector)
               if (html) navigator.clipboard.writeText(html).catch(console.error)
             }}
           />

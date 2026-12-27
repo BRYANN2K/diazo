@@ -229,7 +229,7 @@ describe('an element and the sliders of its frame', () => {
   const water = (value: number) =>
     `<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1">:root{--water:${value}}</style>`
   const lake = (head: string, body = '') =>
-    `<!doctype html><html><head>${head}<style>.lake{height:calc(var(--water) * 1px)}</style></head><body><div class="lake">${body}</div></body></html>`
+    `<!doctype html><html><head>${head}<style>.lake{height:calc(var(--water) * 1px)}</style></head><body><div class="lake" data-doop-grip="--water">${body}</div></body></html>`
   const pasteInto = (source: string, dest: string) => {
     const from = { ...frame, html: source }
     const to = { ...frame, id: 'to', html: dest }
@@ -248,6 +248,8 @@ describe('an element and the sliders of its frame', () => {
     const html = pasteInto(lake(water(20)), '<!doctype html><html><head></head><body></body></html>')
     expect(html).toMatch(/\[data-doop-carried-scope="[^"]+"\] \{\n {2}--water: 20;\n\}/)
     expect(html).not.toContain('data-doop-slider')
+    /* only what leaves Diazo loses its grip */
+    expect(html).toContain('<div class="lake" data-doop-grip="--water"')
   })
 
   it('leaves a slider that was written inside it, and takes only its value', () => {
