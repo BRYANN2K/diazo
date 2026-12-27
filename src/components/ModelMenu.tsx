@@ -23,6 +23,7 @@ import {
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
+import { keepEscape } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { useAgentModels } from './ModelAccount'
 import {
@@ -253,6 +254,7 @@ const FLOAT =
 export function ModelMenu({
   trigger,
   over,
+  side = 'top',
   footer,
   onModel,
   ...panel
@@ -262,6 +264,8 @@ export function ModelMenu({
   /** the field the chip sits in: the menu opens above all of it, so what is
    *  written there stays readable */
   over?: RefObject<HTMLElement | null>
+  /** where it opens from that field; on the other side when there is no room */
+  side?: 'top' | 'bottom'
   /** closes the menu when it leads away */
   footer?: (close: () => void) => ReactNode
 }) {
@@ -330,11 +334,12 @@ export function ModelMenu({
         {trigger}
       </PopoverTrigger>
       <PopoverContent
-        side="top"
+        side={side}
         align="end"
         aria-label={t('modelMenu.title')}
         data-model-menu=""
         onOpenAutoFocus={onOpenAutoFocus}
+        onEscapeKeyDown={keepEscape}
         className={cn(FLOAT, 'max-h-[min(600px,var(--radix-popover-content-available-height))] w-72')}
       >
         {content}
@@ -519,6 +524,7 @@ function ModelsBeside({ label, children }: { label: string; children: ReactNode 
       alignOffset={-32}
       aria-label={label}
       data-model-list=""
+      onEscapeKeyDown={keepEscape}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         if (ref.current) focusPick(ref.current)

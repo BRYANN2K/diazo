@@ -31,4 +31,15 @@ export const checks = {
   stale: 'The design changed since this result',
   allWidths: 'all widths',
   keyboard: 'keyboard',
+  /* the sentence under a slider whose value breaks the layout: a side, then one of the five ends */
+  breakPast: 'Past {value}, {what}',
+  breakUnder: 'Under {value}, {what}',
+  breakWide: '{thing} is wider than a phone.',
+  breakCutOnPhone: '{thing} is cut on a phone.',
+  breakCut: '{thing} is cut.',
+  breakPastEdge: '{thing} goes past the edge of the frame.',
+  breakCovered: '{thing} is partly covered.',
+  breakTitle: 'the title',
+  breakSomething: 'something',
+  breakNamed: '“{label}”',
 } as const

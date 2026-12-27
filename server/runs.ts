@@ -26,6 +26,7 @@ import {
   type RunOwner,
   type RunPage,
   type RunReviewDecisionPayload,
+  type RunSlidersPayload,
   type RunState,
   type RunStepsPayload,
   type RunUsagePayload,
@@ -577,6 +578,11 @@ export function touchFrame(id: string, frameId: string, details: { name?: string
   if (entry.run.frameIds.includes(frameId)) return
   entry.run = { ...entry.run, frameIds: [...entry.run.frameIds, frameId] }
   publishRun(entry)
+}
+
+/** An execution put sliders in a frame: the runs it works for say so. */
+export function slidersPut(agentRunId: string, payload: RunSlidersPayload) {
+  for (const { run } of entries.values()) if (run.agentRunId === agentRunId) emit(run.id, { type: 'sliders', payload })
 }
 
 /** What a model call consumed: a usage event while the run is open, and the

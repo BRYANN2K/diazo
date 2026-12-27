@@ -9,6 +9,7 @@ import {
   resolvePersonMentions,
 } from '../../shared/personMentions'
 import type { CanvasPerson } from '../lib/api'
+import { useKept } from '../hooks/use-kept'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useT } from '../lib/i18n'
 import { useWhoIs } from '../lib/presence'
@@ -69,10 +70,13 @@ export function useMentionPicker({
   value,
   onChange,
   fieldRef,
+  keep,
 }: {
   value: string
   onChange: (text: string) => void
   fieldRef: RefObject<Field | null>
+  /** the name under which who was picked is kept with the draft (useKept) */
+  keep?: string
 }): MentionPicker {
   const t = useT()
   const whoOf = useWhoIs()
@@ -88,7 +92,7 @@ export function useMentionPicker({
   const [closed, setClosed] = useState<{ start: number; query: string } | null>(null)
   /* what the list picked in this draft: the latest pick of a name stands for
      it, and an emptied field (a sent comment) starts again */
-  const [chosen, setChosen] = useState<MentionOption[]>([])
+  const [chosen, setChosen] = useKept<MentionOption[]>(keep, [])
   if (!value && chosen.length) setChosen([])
   /* where a pick puts the caret: until the field reports it there, its
      select events still carry the caret from before the pick (React fires

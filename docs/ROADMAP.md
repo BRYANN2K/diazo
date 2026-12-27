@@ -11,31 +11,50 @@ The states: **now**, someone is on it; **next**, it comes after that; **later**,
 
 Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the layers and the assets stand at the left, the settings and the comments at the right, and the bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
 
+| Issue     | Outcome                                                                | State |
+| --------- | ---------------------------------------------------------------------- | ----- |
+| [DIA-84]  | The rules of the new interface are in the repository.                  | done  |
+| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.       | done  |
+| [DIA-86]  | The app has its new colours, light first.                              | done  |
+| [DIA-87]  | Two new faces, and four sizes of text.                                 | done  |
+| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.              | done  |
+| [DIA-89]  | What is picked has a thin line and four squares.                       | done  |
+| [DIA-90]  | You are yellow, an agent is cyan, another person is pink.              | done  |
+| [DIA-91]  | A frame's status is a shape, not a colour to learn.                    | done  |
+| [DIA-92]  | The name of the canvas and its layers share one column at the left.    | now   |
+| [DIA-93]  | The pages and the layers are in one tab, the assets in another.        | now   |
+| [DIA-94]  | The agent is a tab of the right column, beside the settings.           | now   |
+| [DIA-95]  | One line asks right beside what is picked, and never hides it.         | now   |
+| [DIA-96]  | Everything in Agent fits its narrow column.                            | now   |
+| [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.        | now   |
+| [DIA-98]  | One column at the right is for what is picked and for the page.        | now   |
+| [DIA-99]  | The comments, Memory and Usage open in the right column.               | now   |
+| [DIA-128] | Each row of the bar's "…" has a second place, before the bar changes.  | now   |
+| [DIA-100] | The bar at the bottom holds the tools and nothing else.                | now   |
+| [DIA-101] | A line above the bar says how a tool works.                            | now   |
+| [DIA-129] | The line beside a thing takes lists and pictures, and keeps its words. | now   |
+| [DIA-130] | A comment stays until somebody solves it, with all its answers.        | now   |
+| [DIA-131] | What you draw is a comment at once, with nothing to send.              | now   |
+| [DIA-132] | You read the words under what you draw, as under a highlighter.        | now   |
+
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-132] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+
+The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
+
 | Issue     | Outcome                                                             | State |
 | --------- | ------------------------------------------------------------------- | ----- |
-| [DIA-84]  | The rules of the new interface are in the repository.               | done  |
-| [DIA-85]  | No glass, no blur, no glow: opaque paper, a line, a soft shadow.    | done  |
-| [DIA-86]  | The app has its new colours, light first.                           | done  |
-| [DIA-87]  | Two new faces, and four sizes of text.                              | done  |
-| [DIA-88]  | Buttons, fields, menus and dialogs have their new shapes.           | done  |
-| [DIA-89]  | What is picked has a thin line and four squares.                    | done  |
-| [DIA-90]  | You are yellow, an agent is cyan, another person is pink.           | done  |
-| [DIA-91]  | A frame's status is a shape, not a colour to learn.                 | done  |
-| [DIA-92]  | The name of the canvas and its layers share one column at the left. | now   |
-| [DIA-93]  | The pages and the layers are in one tab, the assets in another.     | now   |
-| [DIA-94]  | Ask is in that column and never covers the canvas.                  | next  |
-| [DIA-95]  | The field of Ask stands under every tab of that column.             | next  |
-| [DIA-96]  | Everything in Ask fits its narrow column.                           | next  |
-| [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.     | now   |
-| [DIA-98]  | The settings are in one column at the right.                        | next  |
-| [DIA-99]  | The comments, Memory and Usage open in the right column.            | next  |
-| [DIA-100] | The bar at the bottom holds the tools and nothing else.             | next  |
-| [DIA-101] | A line above the bar says how a tool works.                         | now   |
-| [DIA-130] | A comment stays until somebody solves it, with all its answers.     | now   |
-| [DIA-131] | What you draw is a comment at once, with nothing to send.           | now   |
-| [DIA-132] | You read the words under what you draw, as under a highlighter.     | now   |
-
-The first eight are the look, the next ten the shell of the editor. [DIA-130] to [DIA-132] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+| [DIA-154] | A frame carries its own sliders, and nothing loses them.            | now   |
+| [DIA-155] | A slider moves live, and nobody loses their work when it is let go. | now   |
+| [DIA-156] | The numbers of a frame are pulled at the top of its settings.       | now   |
+| [DIA-157] | A colour, a word or an option is chosen among the numbers.          | now   |
+| [DIA-158] | Every new drawing of an agent comes with three to five sliders.     | now   |
+| [DIA-159] | A component keeps following the slider it was made under.           | now   |
+| [DIA-160] | The thing that a slider moves is pulled right on the canvas.        | now   |
+| [DIA-161] | The same slider is pulled on several frames, or on the whole page.  | now   |
+| [DIA-162] | One more slider is asked for right where it is missing.             | now   |
+| [DIA-163] | A value set by hand stays, and an agent asks before it moves it.    | now   |
+| [DIA-164] | The line of a slider is red where it breaks the layout.             | now   |
+| [DIA-165] | One sees somebody else pull a slider, while they pull.              | now   |
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -154,6 +173,20 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-99]: https://linear.app/bryann2k/issue/DIA-99
 [DIA-100]: https://linear.app/bryann2k/issue/DIA-100
 [DIA-101]: https://linear.app/bryann2k/issue/DIA-101
+[DIA-128]: https://linear.app/bryann2k/issue/DIA-128
+[DIA-129]: https://linear.app/bryann2k/issue/DIA-129
 [DIA-130]: https://linear.app/bryann2k/issue/DIA-130
 [DIA-131]: https://linear.app/bryann2k/issue/DIA-131
 [DIA-132]: https://linear.app/bryann2k/issue/DIA-132
+[DIA-154]: https://linear.app/bryann2k/issue/DIA-154
+[DIA-155]: https://linear.app/bryann2k/issue/DIA-155
+[DIA-156]: https://linear.app/bryann2k/issue/DIA-156
+[DIA-157]: https://linear.app/bryann2k/issue/DIA-157
+[DIA-158]: https://linear.app/bryann2k/issue/DIA-158
+[DIA-159]: https://linear.app/bryann2k/issue/DIA-159
+[DIA-160]: https://linear.app/bryann2k/issue/DIA-160
+[DIA-161]: https://linear.app/bryann2k/issue/DIA-161
+[DIA-162]: https://linear.app/bryann2k/issue/DIA-162
+[DIA-163]: https://linear.app/bryann2k/issue/DIA-163
+[DIA-164]: https://linear.app/bryann2k/issue/DIA-164
+[DIA-165]: https://linear.app/bryann2k/issue/DIA-165

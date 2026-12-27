@@ -28,3 +28,17 @@ export function foldFaces<T>(people: readonly T[], places: number, keepNumber = 
 
 /** A figure in a small place: past 99, "99+". */
 export const upTo99 = (count: number): string => (count > 99 ? '99+' : `${count}`)
+
+/* What the head needs beside the word in Share, at its fullest: the button of the
+   column, one face, 1600%, 99+ comments and Play, with their air. `tight` takes
+   some air out of the buttons. */
+const HEAD_NEEDS = { loose: 244, tight: 215 }
+
+/** How Share goes in a head this wide: its word, its word with less air in the
+ *  buttons, or a glyph. The width and the language say it, never the zoom, the
+ *  comments or who is here, so that nothing slides when those change. */
+export function shareFit(headWidth: number, wordWidth: number): 'loose' | 'tight' | 'glyph' {
+  const room = headWidth - wordWidth
+  if (room >= HEAD_NEEDS.loose) return 'loose'
+  return room >= HEAD_NEEDS.tight ? 'tight' : 'glyph'
+}
