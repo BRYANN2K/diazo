@@ -16,6 +16,7 @@ const { useStore } = await import('../src/lib/store')
 const { clearHistory, redo, undo } = await import('../src/lib/history')
 const { connect, disconnect } = await import('../src/lib/ws')
 const { PagePanel } = await import('../src/components/PagePanel')
+const { useGettingStarted, watchGettingStarted } = await import('../src/lib/gettingStarted')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 const canvas: Canvas = {
@@ -51,7 +52,7 @@ const render = () =>
   act(() =>
     root.render(
       <TooltipProvider>
-        <PagePanel />
+        <PagePanel onConnect={() => {}} />
       </TooltipProvider>,
     ),
   )
@@ -212,5 +213,39 @@ describe('with the room, which tells everybody of a save before it answers the o
     await types('')
     await tell(pages('#222222'))
     expect(background('p1')).toBeUndefined()
+  })
+})
+
+describe('"Getting started"', () => {
+  const outsider = { clientId: 'x', name: 'Claude Code', color: '', kind: 'agent' as const }
+  const stored = () => JSON.parse(localStorage.getItem('doop:onboarding') ?? '{}') as object
+  let stop: () => void
+  beforeEach(() => {
+    localStorage.clear()
+    useStore.setState({ tasks: [], presences: {} })
+    stop = watchGettingStarted()
+  })
+  afterEach(() => stop())
+
+  it('takes an agent of one’s own for a step, never Diazo and its specialists', () => {
+    useStore.setState({ presences: { d: { ...outsider, name: 'Diazo' }, me: { ...outsider, kind: 'user' } } })
+    expect(stored()).toEqual({})
+    useStore.setState({ presences: { x: outsider } })
+    expect(stored()).toEqual({ connected: true, tasked: false })
+    /* a step that was done stays done */
+    useStore.setState({ presences: {} })
+    expect(stored()).toEqual({ connected: true, tasked: false })
+  })
+
+  it('takes up what this browser knew, and stops with the canvas', () => {
+    stop()
+    localStorage.setItem('doop:onboarding', '{"connected":true}')
+    stop = watchGettingStarted()
+    expect(useGettingStarted.getState()).toEqual({ connected: true })
+    stop()
+    useStore.setState({
+      tasks: [{ id: 't', agentName: 'Claude Code', color: '', status: '', startedAt: 1 }],
+    })
+    expect(stored()).toEqual({ connected: true })
   })
 })

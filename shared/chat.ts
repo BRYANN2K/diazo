@@ -19,6 +19,11 @@ export function chatThreadId(m: ChatMessage): string {
   return m.threadId ?? m.id
 }
 
+/** An id a client may give its own line, so that sending it again is still one line. */
+export function isChatLineId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w-]{16,32}$/.test(value)
+}
+
 /** Plans a human may act on. A launched, canceled or superseded plan is read-only. */
 export const OPEN_PLAN_STATUSES = ['proposed', 'approved'] as const
 
