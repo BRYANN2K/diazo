@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const auth = vi.hoisted(() => ({
   listAccounts: vi.fn(),
   deleteUser: vi.fn(),
+  useSession: () => ({ data: { user: { id: 'maya' } } }),
 }))
 vi.mock('../src/lib/auth', () => ({ authClient: auth }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn(), reset: vi.fn() } }))
@@ -64,13 +65,17 @@ it('asks a password account for its password before deleting it', async () => {
   expect(assign).toHaveBeenCalledWith('/')
 })
 
-it('deletes a provider-only account without a password', async () => {
+it('deletes a provider-only account without a password, with what it kept in this browser', async () => {
   auth.deleteUser.mockResolvedValue({ data: { success: true }, error: null })
+  localStorage.setItem('doop:comment:maya:canvas:1', 'words')
+  localStorage.setItem('doop:comment:noe:canvas:1', 'theirs')
   await openDialog(['google'])
   expect(document.querySelector('#delete-password')).toBeNull()
   await act(async () => button('Delete account').click())
   expect(auth.deleteUser).toHaveBeenCalledWith({})
   expect(assign).toHaveBeenCalledWith('/')
+  expect(localStorage.getItem('doop:comment:maya:canvas:1')).toBeNull()
+  expect(localStorage.getItem('doop:comment:noe:canvas:1')).toBe('theirs')
 })
 
 it('asks a provider-only account with a stale session to sign in again', async () => {

@@ -94,8 +94,9 @@ describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout:
     const shape = { name: 'Hero', html: '<h1>Hero</h1>', x: 0, y: 0, width: 400, height: 300 }
     const frame = await send<Frame>(`/api/canvases/${id}/frames`, shape)
     const page = await ann.open(id)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     const box = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
+    page.setDefaultTimeout(8_000)
     const field = '[data-mark-window] textarea'
     const foot = (said: string) =>
       page.waitForFunction(
@@ -103,8 +104,8 @@ describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout:
         {},
         said,
       )
-    await page.keyboard.press('c')
-    await page.waitForSelector('[data-tool="comment"][aria-pressed="true"]')
+    await page.keyboard.press('m')
+    await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7)
     await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, field)
     await page.keyboard.type('Too small')

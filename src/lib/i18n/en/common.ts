@@ -8,6 +8,7 @@ export const common = {
   cut: 'Cut',
   copied: 'Copied',
   back: 'Back',
+  noConnection: 'No connection',
   loading: 'Loading…',
   retry: 'Try again',
   empty: 'empty',

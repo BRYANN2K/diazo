@@ -28,15 +28,16 @@ export interface PathInHand {
 export const LINE =
   'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
 
-/** How the tool in use works, just above the bar: its name, its key, one
- *  sentence. When the room is short, only the sentence gives way: Mark's takes a second
- *  line, the others end in "…". The canvas is under it, so nothing but its two buttons
- *  takes the pointer. */
-export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand | null }) {
+/** How the tool in use works, just above the bar: its name, its first key, one
+ *  sentence. Mark has another one once the comment one just left is saved. When the room
+ *  is short, only the sentence gives way: Mark's takes a second line, the others end in
+ *  "…". The canvas is under it, so nothing but its two buttons takes the pointer. */
+export function ToolLine({ tool, path, isSaved }: { tool: ToolWithLine; path: PathInHand | null; isSaved: boolean }) {
   const t = useT()
-  const { label, key } = TOOLS.find(({ id }) => id === tool)!
+  const { label, keys } = TOOLS.find(({ id }) => id === tool)!
   const wraps = tool === 'mark'
   const isNaming = useMentionList((s) => s.isOpen) && wraps
+  const how = isNaming ? 'stage.howNames' : tool === 'mark' && isSaved ? 'stage.howMarkSaved' : HOW[tool]
   return (
     <div data-tool-line={tool} className={cn(LINE, wraps && 'h-auto min-h-8 py-1.5')}>
       {/* ToolLineSaid is what a screen reader hears */}
@@ -44,10 +45,10 @@ export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand 
         {t(label)}
       </span>
       <Tag aria-hidden tone="you" className="flex-none">
-        {isNaming ? '@' : key}
+        {isNaming ? '@' : keys[0]}
       </Tag>
       <span aria-hidden data-tool-how="" className={cn('min-w-0 text-ink-2', wraps ? 'whitespace-normal' : 'truncate')}>
-        {t(path ? 'stage.howPathDrawn' : isNaming ? 'stage.howNames' : HOW[tool])}
+        {t(path ? 'stage.howPathDrawn' : how)}
       </span>
       {path && (
         /* takes the pointer for a button that is off: the press would add a point under it */
@@ -107,7 +108,7 @@ export function ToolLineSaid({ tool }: { tool: ToolWithLine | null }) {
   const meta = TOOLS.find(({ id }) => id === tool)
   return (
     <p role="status" data-tool-said="" className="sr-only">
-      {tool && meta && `${t(meta.label)}, ${meta.key}. ${t(HOW[tool])}`}
+      {tool && meta && `${t(meta.label)}, ${meta.keys[0]}. ${t(HOW[tool])}`}
     </p>
   )
 }

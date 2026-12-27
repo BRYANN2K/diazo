@@ -88,10 +88,9 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     await page.waitForSelector('[data-mark-window]', { hidden: true })
   }
   type At = [Name, number, number]
-  async function draw(page: Page, points: At[], { lift = true, arrow = false } = {}) {
+  async function draw(page: Page, points: At[], { lift = true } = {}) {
     await closeWindow(page)
     const [first, ...rest] = await Promise.all(points.map((p) => onScreen(page, ...p)))
-    if (arrow) await page.keyboard.down('Shift')
     /* a hand rests before it presses: by then the frame has said what is there, late
        when it has just opened */
     const before = await answers(page)
@@ -108,7 +107,6 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     await page.mouse.down()
     for (const at of rest) await page.mouse.move(at.x, at.y, { steps: 6 })
     if (lift) await page.mouse.up()
-    if (arrow) await page.keyboard.up('Shift')
   }
   /** The word of a frame where a stroke crosses it: what is dark there, and what is ink. */
   async function under(page: Page, name: Name, ink: number[]) {
@@ -244,7 +242,7 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
 
   it('reads what is behind the first thing under each stroke', async () => {
     const before = (await strokes()).length
-    const drawn: [At[], InkGround | undefined, { arrow: boolean }?][] = [
+    const drawn: [At[], InkGround | undefined][] = [
       /* over the hour of a dark card, then round the card */
       [
         [
@@ -293,7 +291,6 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
           ['day', 260, 128],
         ],
         'page',
-        { arrow: true },
       ],
       [
         [
@@ -301,10 +298,9 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
           ['night', 300, 100],
         ],
         'dark',
-        { arrow: true },
       ],
     ]
-    for (const [points, , how] of drawn) await draw(light, points, how)
+    for (const [points] of drawn) await draw(light, points)
     await expect
       .poll(async () => (await strokes()).slice(before).map((s) => s.ground), { timeout: 8_000 })
       .toEqual(drawn.map(([, ground]) => ground))

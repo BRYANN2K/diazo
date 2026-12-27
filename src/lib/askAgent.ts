@@ -8,6 +8,7 @@ import { reportLimit } from './agentUi'
 import { api } from './api'
 import { pageThreads, threadState, type ThreadState } from './comments'
 import { getLocale, t, type Translate } from './i18n'
+import { isNotSent } from './keptComments'
 import { dayWords } from './runWords'
 import { useStore, type State } from './store'
 import { timeAgo } from './time'
@@ -20,12 +21,13 @@ import { timeAgo } from './time'
 type Listed = Pick<State, 'comments' | 'canvas' | 'activePageId' | 'unfinishedComments'>
 
 /** The comments of the list that an agent can be asked for now, in its order: those the
- *  list shows, that nobody has and whose words are finished. The number that one reads and
- *  the request both come from here. */
+ *  list shows, that nobody has, whose words are finished and are on the server. The number
+ *  that one reads and the request both come from here. */
 export function askableComments(s: Listed, filter: ThreadState): ElementComment[] {
   return pageThreads(s.comments, s.canvas, s.activePageId)
     .filter((thread) => threadState(thread) === filter)
     .flatMap(({ root, replies }) =>
+      !isNotSent(root.id) &&
       canBeAsked(whoHas(root, { answers: replies, isUnfinished: s.unfinishedComments.includes(root.id) }).is)
         ? [root]
         : [],

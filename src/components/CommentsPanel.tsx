@@ -11,12 +11,27 @@ import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter, keepEscape } from '../lib/keys'
-import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
+import { pageThreads, threadState, useUnsentHere, type CommentThreadGroup, type ThreadState } from '../lib/comments'
+import { hasNoConnection, useNoConnection } from '../lib/connection'
+import {
+  commentOf,
+  forgetUnread,
+  placeOfKept,
+  toldRows,
+  useKept as useKeptComments,
+  type Kept,
+  type Unread,
+} from '../lib/keptComments'
+import { openWindow } from '../lib/markWindow'
+import { authClient } from '../lib/auth'
+import { OnlineButton } from './OnlineButton'
+import { UnsentLine } from './UnsentLine'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { PanelBody } from './ui/panel'
+import { Pressable } from './ui/pressable'
 import { CheckIcon, LinkIcon } from './ui/icons'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ContextMenuRow } from './ContextMenuRow'
@@ -50,7 +65,11 @@ export function CommentsPanel({
   for (const thread of threads) counts[threadState(thread)] += 1
   const shown = threads.filter((thread) => threadState(thread) === filter)
 
-  if (threads.length === 0) {
+  const unsent = useUnsentHere()
+  const unread = useKeptComments((s) => s.unread).filter((one) => one.canvasId === canvas?.id)
+  counts.open += unsent.length
+
+  if (threads.length + unsent.length + unread.length === 0) {
     return (
       <PanelBody className="py-2">
         <div className={emptyNote}>{t('stage.noComments')}</div>
@@ -69,7 +88,9 @@ export function CommentsPanel({
           {t('stage.filterResolved')}
         </FilterTab>
       </div>
-      {shown.length === 0 ? (
+      {filter === 'open' && unread.map((one) => <UnreadRow key={one.key} one={one} />)}
+      {filter === 'open' && unsent.map(({ kept }) => <UnsentRow key={kept.key} kept={kept} />)}
+      {shown.length === 0 && (filter === 'resolved' || unsent.length + unread.length === 0) ? (
         <div className={emptyNote}>{t(filter === 'open' ? 'stage.noOpenThreads' : 'stage.noResolvedThreads')}</div>
       ) : (
         shown.map((thread) => <ThreadRow key={thread.root.id} thread={thread} />)
@@ -105,6 +126,64 @@ function FilterTab({
   )
 }
 
+/** A comment that is in this browser and not on the server: who, when and the words, as for
+ *  the others, then where it is. A click goes to its pin and opens its window. */
+function UnsentRow({ kept }: { kept: Kept }) {
+  const { data: session } = authClient.useSession()
+  const root = commentOf(kept, session?.user.name ?? '')
+  const t = useT()
+  function open() {
+    const place = placeOfKept(kept)
+    if (place) useStore.getState().requestFlyToPoint(place.point.x, place.point.y)
+    openWindow(kept)
+  }
+  return (
+    <div className="mx-1.5 py-1">
+      <Pressable
+        layout="inline"
+        data-unsent-row={kept.key}
+        title={t('stage.goToPin')}
+        onClick={open}
+        {...pointing(root.id)}
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-left text-label hover:bg-sub"
+      >
+        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+          <Avatar aria-hidden name={root.from} who="you" size={18} className="shadow-none" />
+          <b title={root.from} className="truncate font-medium text-ink">
+            {root.from}
+          </b>
+        </span>
+        <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
+        <span className="col-span-2 line-clamp-3 min-w-0 pl-[22px] break-words text-ink-soft">
+          <RowWords root={root} />
+        </span>
+        <UnsentLine kept={kept} className="col-span-2 pl-[22px] text-caption" />
+      </Pressable>
+    </div>
+  )
+}
+
+/** Words that another version of the app kept, and that this one cannot send. */
+function UnreadRow({ one }: { one: Unread }) {
+  const t = useT()
+  return (
+    <div data-unread-comment="" className="mx-3 my-2 flex flex-col gap-1.5 text-label">
+      <span className="text-danger">{t('ink.unreadTitle')}</span>
+      {one.words && <span className="break-words whitespace-pre-wrap text-ink">{one.words}</span>}
+      <span className="flex gap-2">
+        {one.words && (
+          <Button size="sm" onClick={() => void navigator.clipboard.writeText(one.words).catch(console.error)}>
+            {t('common.copy')}
+          </Button>
+        )}
+        <Button size="sm" variant="danger" onClick={() => forgetUnread(one)}>
+          {t('common.delete')}
+        </Button>
+      </span>
+    </div>
+  )
+}
+
 /** One thread, in the same shape as a task row: who and when on the first
  *  line, the comment under it, then where it is pinned and how many replies.
  *  Open threads carry a reply field and a Resolve action. */
@@ -118,6 +197,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   const [draft, setDraft] = useKept(`reply ${root.id}`, '')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
+  const isOffline = useNoConnection()
   const fieldRef = useRef<HTMLInputElement>(null)
   const mentions = useMentionPicker({
     value: draft,
@@ -145,6 +225,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   async function reply() {
     const text = draft.trim()
     if (!text || sending) return
+    if (hasNoConnection()) return setFailed(true)
     setSending(true)
     setFailed(false)
     try {
@@ -160,6 +241,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   }
 
   const who = useWhoWrote()(root)
+  const kept = useKeptComments((s) => s.list)
+  const unsent = toldRows(kept, root.canvasId).find((row) => row.id === root.id)
 
   function resolve() {
     api
@@ -200,6 +283,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             <span className={cn('col-span-2 min-w-0 break-words pl-[22px] text-ink-soft', !resolved && 'line-clamp-3')}>
               <RowWords root={root} />
             </span>
+            {unsent && <UnsentLine kept={unsent.kept} className="col-span-2 pl-[22px] text-caption" />}
             {(frame || resolved) && (
               <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint in-data-right-column:flex-wrap in-data-right-column:gap-y-0">
                 {resolved && (
@@ -275,7 +359,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             />
             {mentions.list}
           </div>
-          <Button
+          <OnlineButton
             variant="bare"
             className="flex-none gap-1 font-normal"
             title={t('stage.markResolved')}
@@ -283,10 +367,14 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           >
             <CheckIcon className="size-3.5" />
             {t('stage.resolve')}
-          </Button>
+          </OnlineButton>
         </div>
       )}
-      {failed && <div className="pl-[28px] text-caption text-danger">{t('stage.replyFailed')}</div>}
+      {failed && (
+        <div className="pl-[28px] text-caption text-danger">
+          {t(isOffline ? 'common.noConnection' : 'stage.replyFailed')}
+        </div>
+      )}
     </div>
   )
 }

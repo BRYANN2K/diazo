@@ -820,7 +820,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   zoom (in the head at the right, or in a phone's pill above the bar) opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
   pixel grid (⇧'), other people's cursors (⌘⌥\ / Ctrl+Alt+\) and the comment pins (⇧C), each read
   by `code` (registry actions `pixel-grid`, `comments`, `cursors`). Hidden pins still show under
-  the Comment tool and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.
+  Mark and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.
 - Live frames (`src/lib/frameLod.ts`, `src/hooks/use-frame-lods.ts`): every frame is an iframe, so
   once the camera settles `Stage` gives a document only to the frames worth one: on screen (a
   quarter screen of margin), at least 96px on their shorter side, the largest first, within a
@@ -1098,7 +1098,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   its padding, divided by the element's render scale, and re-anchored while a pinch owns the
   finger. Shift keeps the aspect ratio (letting go puts the other axis back); Esc, or the grips
   leaving mid-drag, cancels. The runtime's hit info carries `sizable` and `locked`, so inline
-  text runs, rotated or skewed elements, locked layers, locked frames and the Comment tool get no
+  text runs, rotated or skewed elements, locked layers, locked frames and every tool but Select get no
   grips. `tests/elementResize.test.ts` covers the geometry and `tests/elementResizeBrowser.test.ts`
   drags the grips in Chromium.
 - A selected frame wears the same furniture as a selected element (`FrameResizeHandles.tsx`,
@@ -1257,7 +1257,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 
 - Comment anchors (`shared/comments.ts`): an element comment is `frameId` + `elementId` (the
   element's `data-doop-id`) + `snippet`; a frame comment is `frameId` + design-px `x`/`y` and no
-  `elementId` (the Comment tool makes one on the frame's background, or from its name, which
+  `elementId` (a click with Mark makes one on the frame's background, or from its name, which
   outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps the
   frame and snippet only and is listed without a pin. The browser still sends the runtime's
   positional selector (plus `elementId` when the element already wears one, and always the
@@ -1350,7 +1350,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
   `residentComments.test.ts`, `reviewTools.test.ts`.
 - A drawing is a comment at once (`shared/reviewInk.ts`, `isMark`: a root comment with ink). In the browser
-  `CanvasInk.tsx` holds the pen and the strokes that may still be joined (`joinsMark`), and
+  `CanvasInk.tsx` takes every press of Mark before the frames do, and holds the strokes that may still be joined
+  (`joinsMark`). `markPress` (`src/lib/tools.ts`) says whether a press was a click, a stroke or a dot of the last drawing.
+  A click goes through `placeOfClick` (`src/lib/commentMove.ts`), which asks the frame what is there for one second at
+  most, then `keepClick`; a press meanwhile, or another tool or page, drops it. The dot of a drawing takes nothing from what `readStrokes` says of its strokes.
   `src/lib/drawings.ts` says what a save holds: the page, its frames and what is under the ink are read when the
   pen is lifted. Each stroke
   keeps what it lies on (`ground` in `ink.strokes`, `src/lib/inkGround.ts`): the frame's runtime says what is
@@ -1366,19 +1369,33 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `comment.deleted`, which takes the drawing out of the mail that waits, and `comment.restored`, which puts it back. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
-  `inkPinsBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
+  `inkPinsBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`; for the click, `tools.test.ts`,
+  `commentMove.test.ts` and `onePenBrowser.test.ts`.
 - The words one writes on a comment, drawn or clicked (`src/components/MarkWindow.tsx`). Its author's one place to
   write; answers are written in the thread.
   - `src/lib/commentQueue.ts` saves one comment, and knows neither React nor the network. It holds what its author wants
     and what the server has, and each step is the one request between the two. So only the last words wait behind a
-    request, an older save never lands last, and a comment in the bin does not come back. A save without an answer
-    (15 s) is made again after 1, 3, 8 and 20 s, and when the network returns; a refusal is not. A 409 on the id takes
-    another one.
-  - `src/lib/keptComments.ts` holds the comments this page writes, with their queues, and is the only place that knows
-    what is not saved. They outlive the window and the canvas page. On `pagehide` what is left goes with
+    request, an older save never lands last, and a comment in the bin does not come back. A refusal is not made again
+    by itself. A 409 on the id takes another one.
+  - `src/lib/commentLine.ts` is the one line they all leave by. New comments go one at a time, in the order they were made;
+    new words and bins go beside them. No answer (15 s), a 5xx or a 401 is made again after 1, 3, 8, then every 20 s, and
+    at once when the network, the room or the tab comes back. One that misses three times lets the others pass.
+  - `src/lib/commentEntries.ts` keeps what the server does not have in `localStorage`, one entry each under
+    `doop:comment:<account>:<canvas>:<key>`: the request as it will leave, a number for the order, a version (`v`). It is
+    written as the pen is lifted, a second after the last key and on `pagehide`. **A change of its shape takes the next version
+    and goes on reading the ones before.** An entry nobody can read shows in the list with its words. Nothing drops one by
+    age or by number, nor when a session ends: only the server's answer, its author, "Log out" and the end of the account do.
+  - One tab sends an entry, the others show it. Each tab holds a Web Lock with its name (`src/lib/tabs.ts`), so another one
+    takes over when it is gone, a crash included. Where there are no locks (no https), a tab that does not answer is gone.
+  - A request says whose it is (`x-doop-account`, `shared/accountHeader.ts`). The server answers 401 when another account is
+    signed in, so nothing leaves under another name.
+  - `src/lib/connection.ts` says whether there is a network: the browser, the last answer to a comment, and the room.
+  - `src/lib/logOut.ts` empties the browser of what an account wrote, once the server has logged it out.
+  - `src/lib/keptComments.ts` holds the comments one writes, with their queues, and is the only place that knows
+    what is not saved: `isNotSent(id)`. They outlive the window and the canvas page. On `pagehide` what is left goes with
     `keepalive`, which a browser allows for 64 KB in all: 10,000 letters take 30 KB at most, and a drawing of more
     than 60 KB that is not sent yet makes the browser ask first. `src/lib/markWindow.ts` says which window is
-    open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that are not saved.
+    open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that neither the server nor the browser has.
   - `hasWords` (`src/lib/commentWords.ts`) says whether anything is left once names and spaces are out. A click with
     nothing left is never saved, or is deleted when its window closes.
   - `MAX_WORDS` (`shared/comments.ts`) is the one length, 10,000 letters. Longer words are a 400 with `limit`, never cut. A
@@ -1389,7 +1406,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     waiting mail. `POST /api/comments/:id/restore`, for its author, brings it back and tells nobody again; a task that was given
     back is spent again. After a restart, or five minutes, it is a 410. A frame or a page that is gone is a 409 with
     `gone`, on this route and on a change of words, and nothing is saved.
-  - Tests: `commentQueue.test.ts`, `commentWords.test.ts`, `windowPlace.test.ts`, `thingName.test.ts`,
+  - Tests: `offlineMarks.test.ts`, `offlineMarksBrowser.test.ts`, `commentLine.test.ts`, `commentQueue.test.ts`, `commentWords.test.ts`, `windowPlace.test.ts`, `thingName.test.ts`,
     `mentionOptions.test.ts`, `markWindowBrowser.test.ts`, `drawingHttp.test.ts`, `comments.test.ts`,
     `commentNotifications.test.ts`.
 - When the words of a comment are told. A comment that comes whole is told as it is posted. One whose words
@@ -1461,7 +1478,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - Strokes may come in the pixels of their frame, its turn taken out, as `ink.local` keeps them: `strokesIn: 'frame'`
     with `frameId` and `frame: { updatedAt }`, the version the pen was on. `parseMarkInput` puts them where the frame is
     now (`inkNow`), on the page it is on now. Without it the strokes are points of the canvas, as before. A frame that is
-    gone refuses the first and not the second, which has a place on its page.
+    gone refuses the first and not the second, which has a place on its page. The browser sends the first for a drawing that
+    comes late (`lateBody`, `src/lib/keptComments.ts`): tried once already, kept by a page before, or two seconds behind others.
   - `ink.frameVersion` is the browser's, and never above the version of the frame. A click has none.
   - When its thing left the frame, or something else stands in its place, the comment is saved on the frame, at its
     point. `snippet` keeps the HTML the thing had, and the first of `targets` its tag and its words, for a click too,
@@ -1478,15 +1496,25 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     (`src/lib/frameThingsRuntime.ts`, in the answers to `doop:ink-elements`, `doop:probe` and `doop:locate`), and
     `src/lib/frameThings.ts` reads that answer field by field. A frame that does not answer gives no facts.
   - The facts are saved on the first of `targets` (`facts`, `shared/commentFacts.ts`). A move has `goes` beside them:
-    the thing it goes over or under, by id or by path, with its box that day. What moves is the first target, so it
-    is the one that gets the id. The whole page, or a shape alone on the canvas, is a target on `body`
-    (`isWholeFrame`), which never gets one. No migration: `targets` is JSON.
+    the thing it goes over or under, by id or by path, with its box, its tag and its words that day. What moves is
+    the first target, so it is the one that gets the id. The whole page, or a shape alone on the canvas, is a target
+    on `body` (`isWholeFrame`), which never gets one. No migration: `targets` is JSON.
   - The server keeps the fields it knows (`server/reviewInput.ts`: `parseMarkInput`, `parseClicked`), writes the
     names of the frames itself, and drops what is false. A bad fact never refuses a comment. A pin that is dragged
     loses its facts and takes those of its new thing; its answers have none.
   - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
     `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
+  - The line round what the open comment is about: `useOpenAbout` (`src/lib/openAbout.ts`) lists the things, frame by
+    frame, from `targets`. `AboutLines` gives the list to the document of its frame (`doop:about`), which says where
+    they are, and again when one moved (`doop:about-at`, `src/lib/frameAboutRuntime.ts`). It watches what
+    `doop:things` watches, and nothing while no comment is open. Nothing is written in the document, so no export,
+    thumbnail or screenshot has the line. `useFrameLods` prefers these frames, so that they stay documents on the
+    screen. Tests: `openAbout.test.ts`, `markWindowBrowser.test.ts`.
   - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
+- What a sketch is made of is found the same way in `shared/sketchWords.ts`, which nothing calls until
+  DIA-150: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
+  `personSketch` and `agentSketch` say it, and `parseSketch` reads facts from anybody. When one stroke is
+  something else, there are no parts. Tests: `sketchWords.test.ts`, on `tests/fixtures/sketchWords.json`.
 - An ask (`shared/asks.ts`, `server/commentAsks.ts`): a person asks one agent for some open comments. `askAgent` makes one
   and `whoHas` reads who has a comment (`actions.standingOf` on the server); a new screen or route goes through these
   two. It is a row of `reviews`, told apart by `isAskId`, with no column of its own. `persist.saveAsk` writes it with its

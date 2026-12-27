@@ -47,6 +47,16 @@ export function getIdentity(): { clientId: string; name: string } {
   return { clientId, name }
 }
 
+/** Somebody logs out: their name does not stay in the browser. */
+export function forgetName() {
+  memory.delete('doop:name')
+  try {
+    localStorage.removeItem('doop:name')
+  } catch {
+    /* blocked storage: nothing kept */
+  }
+}
+
 export function setName(name: string) {
   storage.set('doop:name', name)
 }

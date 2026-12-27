@@ -5,7 +5,8 @@ import { keepEscape } from '../lib/keys'
 import { setLeaveGuard } from '../lib/navigate'
 import { ConfirmDialog } from './ui/alert-dialog'
 
-/** Asks before one leaves the canvas with words that the server did not take. */
+/** Asks before one leaves the canvas with words that are on this page alone: the server did not
+ *  take them, and this browser could not keep them. */
 export function LeaveUnsaved() {
   const t = useT()
   const [held, setHeld] = useState<{ go: () => void } | null>(null)

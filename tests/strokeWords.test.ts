@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { frameWorldPoint } from '../shared/frameRotation.ts'
 import { LOCALES } from '../shared/locales.ts'
-import type { InkBox, InkPoint, InkStroke } from '../shared/reviewInk.ts'
+import { boxOf, type InkBox, type InkPoint, type InkStroke } from '../shared/reviewInk.ts'
 import {
   MAX_TARGETS,
   THING_KINDS,
@@ -35,7 +35,7 @@ const drawn = JSON.parse(readFileSync(new URL('./fixtures/strokeWords.json', imp
   strokes: Drawn[]
 }
 
-function play(id: string) {
+function play(id: string, more: InkStroke[] = []) {
   const stroke = drawn.strokes.find((s) => s.id === id)!
   const scene = {
     frame: drawn.frames.find((f) => f.id === stroke.frame),
@@ -43,7 +43,7 @@ function play(id: string) {
     things: drawn.things[stroke.frame],
     zoom: stroke.zoom,
   }
-  return stroke.strokes ? readStrokes(stroke.strokes, scene)! : readClick(stroke.click!, scene)!
+  return stroke.strokes ? readStrokes([...stroke.strokes, ...more], scene)! : readClick(stroke.click!, scene)!
 }
 
 const textAt = (page: string, i: number | undefined) => drawn.things[page]![i!]!.text
@@ -102,6 +102,20 @@ describe('the file of strokes', () => {
     const { facts } = play(id)
     expect(facts.does).toBe(stroke.does)
     expect(english(facts)).toBe(stroke.person.join(' | '))
+  })
+
+  it('says the same of each drawing with a dot beside it, over it or in it', () => {
+    for (const { id, strokes } of drawn.strokes) {
+      if (!strokes) continue
+      const { facts } = play(id)
+      const { x, y, width, height } = boxOf(strokes.flatMap((s) => s.points))
+      for (const [dx, dy] of [
+        [width / 2, -20],
+        [width + 20, height / 2],
+        [width / 2, height / 2],
+      ] as const)
+        expect(play(id, [{ kind: 'pen', points: [{ x: x + dx, y: y + dy }] }]).facts, id).toEqual(facts)
+    }
   })
 
   it('has three strokes for each gesture, and ten that only give the name', () => {

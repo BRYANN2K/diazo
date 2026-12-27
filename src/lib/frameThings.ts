@@ -126,7 +126,8 @@ function placeOf({ facts, beside }: StrokeReading, things: readonly InkElement[]
   const other = beside === undefined ? undefined : things[beside]
   if (!other || facts.does !== 'move') return undefined
   const side = facts.where === 'top' || facts.where === 'above' ? 'over' : 'under'
-  return { side, ...anchorOf(other), bbox: roundBox(other.box) }
+  const { tag, text, box } = other
+  return { side, ...anchorOf(other), tag, ...(text ? { text } : {}), bbox: roundBox(box) }
 }
 
 /** The facts go on the first target, and none is made for them: with nothing under a

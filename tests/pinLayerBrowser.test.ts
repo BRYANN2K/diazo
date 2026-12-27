@@ -430,11 +430,11 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     await page.keyboard.press('Tab')
     expect(await focusName(page)).toBeNull()
 
-    await page.keyboard.press('c')
-    await isTool('comment')
+    await page.keyboard.press('m')
+    await isTool('mark')
     await page.click(pinOf('here'))
     await page.waitForSelector(`${THREAD} textarea`)
-    /* a click on a pin with the Comment tool opens it, and leaves no second one */
+    /* a click on a pin with Mark opens it, and leaves no second one */
     expect(await page.$('[data-mark-window]')).toBeNull()
     await page.click(`${THREAD} textarea`)
     await page.keyboard.type('@')
@@ -444,7 +444,7 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     expect(await page.$(THREAD)).not.toBeNull()
     await page.keyboard.press('Escape')
     await page.waitForSelector(THREAD, { hidden: true })
-    await isTool('comment')
+    await isTool('mark')
     await page.keyboard.press('Escape')
     await isTool('select')
   })
@@ -505,7 +505,7 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     await expect.poll(async () => (await stillBox(page, THREAD)).y).toBe(alone.y)
   })
 
-  it('hides with ⇧C, and shows while a tool leaves comments', async () => {
+  it('hides with ⇧C, and shows while Mark is on, taken by either of its keys', async () => {
     await show([frame('one', 0)], [note('here', { frameId: 'one', x: 200, y: 150 })])
     const toggle = async () => {
       await page.keyboard.down('Shift')
@@ -514,12 +514,9 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     }
     await toggle()
     await page.waitForSelector('[data-comment-pin]', { hidden: true })
-    for (const [key, tool] of [
-      ['m', 'mark'],
-      ['c', 'comment'],
-    ] as const) {
+    for (const key of ['m', 'c'] as const) {
       await page.keyboard.press(key)
-      await isTool(tool)
+      await isTool('mark')
       await page.waitForSelector('[data-comment-pin]')
       await page.keyboard.press('v')
       await page.waitForSelector('[data-comment-pin]', { hidden: true })

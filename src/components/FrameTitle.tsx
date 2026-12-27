@@ -74,7 +74,7 @@ export function FrameTitle({
   return (
     <div
       ref={measure}
-      data-frame-title=""
+      data-frame-title={frame.id}
       data-title-level={level}
       className={cn(
         'pointer-events-auto absolute flex cursor-default select-none items-center justify-end overflow-hidden whitespace-nowrap text-body text-ink-3',
