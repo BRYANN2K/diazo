@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { boxOf, type InkBox, type InkStroke } from '../shared/reviewInk.ts'
-import { SKETCH_GAP_PX, beginsSketch, fromBox, parseSketchInk, placeOnPage, sketchBox } from '../shared/sketch.ts'
+import {
+  SKETCH_GAP_PX,
+  beginsSketch,
+  fromBox,
+  isSketch,
+  parseSketchInk,
+  placeOnPage,
+  sketchBox,
+} from '../shared/sketch.ts'
 import type { StrokeFrame, StrokeThing } from '../shared/strokeWords.ts'
 
 /* Which drawing is a sketch, where the next stroke belongs, and what is around it: at each
@@ -112,6 +120,14 @@ describe('a sketch', () => {
       expect(own!.width * own!.height, id).toBeGreaterThanOrEqual(Math.max(...sizes) * 0.6)
     }
   })
+})
+
+it('is no sketch once it was put on a thing, nor is an answer to one', () => {
+  const ink = { strokes: [rect(BOX)], bbox: BOX, frameId: 'f', sketch: { parts: [] } }
+  expect(isSketch({ ink })).toBe(true)
+  expect(isSketch({ ink, frameId: 'f' })).toBe(false)
+  expect(isSketch({ ink, parentId: 'c1' })).toBe(false)
+  expect(isSketch({ ink: { ...ink, sketch: undefined } })).toBe(false)
 })
 
 describe('the start of a stroke', () => {

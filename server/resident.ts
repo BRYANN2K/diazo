@@ -41,6 +41,7 @@ import { replyInThread } from './tools/comments.ts'
 import { MAX_REWRITE_CHUNK_CHARS, completeHtml } from './tools/frames.ts'
 import { z } from 'zod'
 import { catalogEntry, compactFrameHtml, findComponent } from './componentActions.ts'
+import { sketchBrief, sketchLine, sketchPlace } from './sketchBrief.ts'
 import { withHeldNotes } from './sliderAnswers.ts'
 import { quotedSliderLines, SLIDER_WORDS_NOTE, sliderPeople, type SliderPeople } from './sliderReading.ts'
 import { COMPONENT_TOOLS, COMPONENT_TOOL_NAMES, componentWriteNotes, runComponentTool } from './componentTools.ts'
@@ -661,12 +662,15 @@ function describeMark(m: MarkComment): string {
   const seen = isGone && !several ? whatItWas(m.snippet) : then
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = commentBox(m, frame)!
-  const what = shownToAgent(m) ?? whatWasDrawn(m, (id) => store.getFrame(id)?.name)
+  const sketch = sketchBrief(m, frame)
+  const place = sketch && sketchPlace(sketch)
+  const what = sketch ? sketchLine(sketch) : (shownToAgent(m) ?? whatWasDrawn(m, (id) => store.getFrame(id)?.name))
   const asks = m.intent
     ? `, it asks: ${WHAT_IT_ASKS[m.intent]}${m.intent === 'idea' ? ', reply before changing' : ''}`
     : ''
   return [
-    `${m.intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
+    `${m.intent ? 'a review mark' : sketch ? 'a sketch' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
+    ...(place ? [`  ${place}`] : []),
     ...targets,
     ...(isGone ? [`  what it was drawn on is ${NOT_ON_THE_PAGE}`] : []),
     ...seen,

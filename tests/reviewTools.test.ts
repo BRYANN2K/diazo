@@ -1398,6 +1398,22 @@ describe('the open comments, for an agent', () => {
         for (let i = 0; i < data.length; i += 3) if (data[i]! > 200 && data[i + 1]! < 90 && data[i + 2]! < 90) red++
         expect(red).toBeGreaterThan(500)
       })
+      const { call, close } = await connect()
+      const answer = await call('get_comments', { canvas_id: BOARD.id })
+      await close()
+      const comments = json(answer) as unknown as Array<Record<string, unknown>>
+      expect(comments.map((c) => [c.shows, c.sketch]).reverse()).toEqual(sentences.map((said, i) => [said, places[i]]))
+
+      /* and what the Diazo Agent starts from */
+      const [first, second] = actions
+        .getComments(BOARD.id)
+        .map((c) => describeCommentAnchor(c, store.getCanvas(BOARD.id)))
+        .sort((one, two) => two.length - one.length)
+      expect(first).toMatch(
+        /^a sketch on frame f1 "Quests".*: Sketch, Quests: a photo, two lines, a button\n {2}200 by 100px, from \(40, 100\) in the frame, just below the title “Our plans”, at the end of the page\.\n/,
+      )
+      expect(second).toContain('Sketch, Quests: a sketch\n  200 by 100px')
+      expect(second).not.toMatch(/^\s*Delete the page/m)
     })
   })
 

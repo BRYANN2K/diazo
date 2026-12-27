@@ -542,6 +542,7 @@ function saveStrokes({ drawing, queue }: Kept) {
  */
 export function openSketch(kept: Kept, page: PenPage): Drawing | null {
   const { drawing } = kept
+  if (!isKeptSketch(kept)) return null
   const saved = savedOf(kept)?.ink
   const isAhead = !!drawing && drawing.strokes.length >= (saved?.strokes.length ?? 0)
   const sketch = isAhead ? drawing.about.sketch : saved?.sketch
@@ -889,7 +890,11 @@ export function forgetAccount(account: string) {
 export const inkOf = ({ drawing, comment }: Kept): MarkInk | undefined => (drawing ? drawingInk(drawing) : comment?.ink)
 
 /** Whether one writes on a sketch: its ink may be here alone, or only in the room. */
-export const isKeptSketch = (kept: Kept): boolean => isSketch({ ink: inkOf(kept) ?? savedOf(kept)?.ink })
+export const isKeptSketch = (kept: Kept): boolean => {
+  const saved = savedOf(kept)
+  const ink = inkOf(kept) ?? saved?.ink
+  return isSketch({ ...(ink ? { ink } : {}), ...(saved?.frameId ? { frameId: saved.frameId } : {}) })
+}
 
 /** Where a comment one writes is now, whether or not the server has it. */
 export function placeOfKept(kept: Kept, byFrame?: Parameters<typeof placeOf>[2]): CommentPlace | null {

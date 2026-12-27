@@ -1575,7 +1575,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     all of them in `ink`, on `PATCH /api/comments/:id/mark`. The server keeps the saved ones as they are and puts the new ones after
     (`server/sketchInk.ts`, `saveStrokes` in `server/commentWrites.ts`), so a request that comes twice adds nothing. What it
     refuses for good begins another comment in the browser (`takeBack` in `keptComments.ts`).
-  - `sketchBrief` (`server/sketchBrief.ts`) is what an agent reads of one.
+  - `sketchBrief` (`server/sketchBrief.ts`) is what an agent reads of one, in `get_review`, `get_comments` and the start of a run.
+  - It is about no thing, so none can leave the page: `/anchor` refuses to put it on another. A comment that was put on a thing
+    is no sketch (`sketchOf`).
   - Tests: `sketch.test.ts`, `sketchInk.test.ts`, `commentQueue.test.ts`, `offlineMarks.test.ts`, `sketchHttp.test.ts`,
     `reviewTools.test.ts`, `markSketchBrowser.test.ts`.
 - An ask (`shared/asks.ts`, `server/commentAsks.ts`): a person asks one agent for some open comments. `askAgent` makes one
