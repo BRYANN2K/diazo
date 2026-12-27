@@ -16,7 +16,8 @@ Until a screen is rebuilt, its places follow **Abyss** (December 2026): the rule
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Seven changes of the new interface are in, everywhere: **every surface is opaque** (DIA-85), with no glass,
+Seven changes of the new interface are in everywhere, and the editor has its left column (DIA-92,
+[The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
 (DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
 thin line and four squares** (DIA-89); **you are yellow, an agent is cyan, another person is pink**
@@ -171,8 +172,28 @@ The rules are in [interface.md, Type](design/interface.md#type).
   has the shadow of a menu, the same size at every zoom. One found in the code and not drawn yet has a dashed
   edge in `--edge`, 3px on and 2 off, until a line takes its place: picked, held or under the pointer
   (`DashedLine` in `FrameView.tsx`, also the place of a hidden frame).
-- The editor is a **floating shell** by default: islands on elevation 2, a 12px gutter.
-  Docked is an option (Settings → Appearance).
+
+## The shell of the editor
+
+The rules are in [interface.md, The editor](design/interface.md#the-editor). From 901px up:
+
+- The canvas fills the window and the chrome lies over it. So **what is on the page never moves** when a
+  column opens, closes or is dragged, or when ⌘. hides everything.
+- `LeftColumn` is one column on paper from the top to the bottom of the window, 292px, dragged from 264 to
+  480px and to 35% of the window. **Docked is the default**: flush, with a 1px line. Floating (Settings,
+  Appearance) is the same column with 12px of air and corners of 12.
+- Its head is 48px: the mark, the canvas, the page, one state ("View only", "Can comment" or
+  "Reconnecting…") and the button of the column. The page is cut first, then the canvas, never the state.
+  Closed, the head keeps its place with no background, and each thing in it lies on the colour of the ground.
+- `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the column, the room left, the
+  bar's middle, the rulers' edges. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
+  (`src/lib/stageRoom.ts`), never the middle of the window.
+- The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
+  it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
+  on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
+- The settings go up to the top of the window when docked, and their first row starts at 60px, under the
+  island at the right.
+- At 900px and under, nothing of this: an island at the top left, and Layers in a sheet.
 
 ## Marks over the frames
 
@@ -208,7 +229,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - A name is always beside the mark or under the pointer: a `Tag` on the title line, which becomes a `RowMark` on
   a narrow frame, and a `RowMark` at the end of a row in Layers.
 - `FollowFrame` is the 4px border while you follow somebody, with a black line inside it and a tab that names
-  them and stops. The tab hangs lower when it would run into the top line.
+  them and stops. The border goes round the canvas between the columns, and the tab hangs lower when it
+  would run into an island or the head of the column.
 
 ## The line over a frame
 

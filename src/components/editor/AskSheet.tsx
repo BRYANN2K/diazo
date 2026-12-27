@@ -23,6 +23,8 @@ export function AskSheet({
       ref={ref}
       data-ask-sheet=""
       className={cn(
+        /* on the bar's middle, but never out of the window: it may go over a column */
+        '[--half:min(340px,calc(50vw-8px))] relative left-[calc(clamp(8px+var(--half),var(--bar-middle,50vw),100vw-8px-var(--half))-var(--bar-middle,50vw))]',
         'glass-strong shadow-modal pointer-events-auto mb-0.5 flex w-[min(680px,calc(100vw-16px))] animate-enter flex-col rounded-sheet',
         /* a conversation grows with its lines, and so does a run once its
            story is here; a list keeps one height, so the sheet does not move

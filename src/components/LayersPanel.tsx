@@ -14,6 +14,7 @@ import {
 import type { Frame } from '../../shared/types'
 import type { ComponentDef } from '../../shared/components'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { stageMiddleOnScreen } from '../lib/stageRoom'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
 import { PagesFoot } from './PagesPanel'
 import { useFrameHolders, type Holder } from '../lib/frameHolders'
@@ -267,8 +268,7 @@ export function LayersPanel({
   style,
 }: {
   onAddFrame: () => void
-  /** carries the panel's top and bottom: the page keeps it clear of the top
-   *  line and the bar */
+  /** the panel's place in the window, and the room of the head over it */
   style?: CSSProperties
   /* 'inline' when the panel is filling a mobile Sheet rather than floating */
   surface?: PanelSurface
@@ -300,7 +300,7 @@ export function LayersPanel({
       : '',
   )
   const pickedRows = useMemo(() => new Set(pickedKeys.split('\n')), [pickedKeys])
-  const setLayersOpen = useStore((s) => s.setLayersOpen)
+  const setColumnOpen = useStore((s) => s.setColumnOpen)
   const t = useT()
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
@@ -625,9 +625,8 @@ export function LayersPanel({
       resize={resize}
       data-layers-panel=""
       className={cn(
-        /* summoned (Abyss): glass over the canvas, in from the left */
-        surface === 'floating' && 'top-16 bottom-24 left-3 w-[264px] animate-enter rounded-panel',
-        surface === 'docked' && 'left-0 w-[264px] border-r',
+        /* it does not move in: the head over it stays at its place */
+        surface === 'docked' && 'border-r',
       )}
       style={style}
       onKeyDown={onPanelKeyDown}
@@ -704,7 +703,7 @@ export function LayersPanel({
               size="icon-sm"
               className="-mx-[5px]"
               aria-label={t('panels.layersCollapsePanel')}
-              onClick={() => setLayersOpen(false)}
+              onClick={() => setColumnOpen(false)}
             >
               <Kbd>L</Kbd>
             </Button>
@@ -948,7 +947,7 @@ function FrameRow({
             onClick={onActivate}
             onDoubleClick={startRename}
             onContextMenu={() => {
-              pasteAt.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+              pasteAt.current = stageMiddleOnScreen()
               if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
             }}
             onPointerDown={onPointerDown}
@@ -1104,7 +1103,7 @@ function NodeRow({
             if (!isLayerLocked(frame, node.selector)) startRename()
           }}
           onContextMenu={() => {
-            pasteAt.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+            pasteAt.current = stageMiddleOnScreen()
             onActivate(false)
           }}
           onPointerDown={onPointerDown}

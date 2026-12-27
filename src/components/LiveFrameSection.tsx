@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { liveFrameHtml, parseLiveUrl } from '../../shared/liveFrame'
 import { api, errorMessage } from '../lib/api'
-import { frameCenterPosition, stageViewportSize } from '../lib/framePlacement'
+import { frameCenterPosition } from '../lib/framePlacement'
+import { stageMiddle } from '../lib/stageRoom'
 import { recordCreate } from '../lib/history'
 import { useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
@@ -50,7 +51,7 @@ export function LiveFrameSection({
     setBusy(true)
     setError(null)
     try {
-      const { x, y } = frameCenterPosition(useStore.getState().viewport, stageViewportSize(), size)
+      const { x, y } = frameCenterPosition(useStore.getState().viewport, stageMiddle(), size)
       const frame = await api.createFrame(canvasId, {
         name: live.host + new URL(live.url).pathname.replace(/\/$/, ''),
         html: liveFrameHtml(live.url),

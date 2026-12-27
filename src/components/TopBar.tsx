@@ -71,6 +71,7 @@ export function TopBarTitle({
   loading = false,
   pill = false,
   editor = false,
+  wide = false,
   readOnly = false,
 }: {
   value: string
@@ -81,6 +82,8 @@ export function TopBarTitle({
   /** the editor's top island (Abyss): the name at 13px, no box until hovered,
    *  cut with an ellipsis past 280px and whole in its tooltip */
   editor?: boolean
+  /** editor: as much room as its row gives it, not 280px at most */
+  wide?: boolean
   /** shows the name as text: the caller cannot rename it */
   readOnly?: boolean
 }) {
@@ -88,10 +91,11 @@ export function TopBarTitle({
   const shownPlaceholder = placeholder ?? t('canvas.untitled')
   const [draft, setDraft] = useState<string | null>(null)
   const pillCls = 'h-7 px-1.5 font-sans text-body font-medium hover:bg-fill-2 hover:shadow-none md:text-body'
+  const cap = wide ? 'sm:max-w-none' : 'sm:max-w-[280px]'
   const editorCls =
-    'h-8 rounded-control px-1.5 pb-px font-sans text-body font-medium text-ink hover:bg-fill-2 hover:shadow-none md:h-7 md:rounded-row md:text-body sm:max-w-[280px]'
+    'h-8 rounded-control px-1.5 pb-px font-sans text-body font-medium text-ink hover:bg-fill-2 hover:shadow-none md:h-7 md:rounded-row md:text-body'
   const staticCls = editor
-    ? 'px-1.5 text-body font-medium text-ink sm:max-w-[280px]'
+    ? cn('px-1.5 text-body font-medium text-ink', cap)
     : pill
       ? 'px-1.5 text-body font-medium'
       : 'px-2 py-[5px] font-display text-heading font-medium'
@@ -108,7 +112,7 @@ export function TopBarTitle({
      short name gets a snug pill instead of the padding a character count
      (`size`) would leave after proportional type. The field itself asks for no
      width (`w-0`), or its own 20 characters would set it */
-  const fieldCls = cn(titleCls, 'max-xs:max-w-[calc(100vw-72px)]', pill && pillCls, editor && editorCls)
+  const fieldCls = cn(titleCls, 'max-xs:max-w-[calc(100vw-72px)]', pill && pillCls, editor && editorCls, editor && cap)
   return (
     <span className="grid min-w-0">
       <span

@@ -1,54 +1,37 @@
 import type { CSSProperties } from 'react'
-import { nanoid } from 'nanoid'
 import type { Presence } from '../../../shared/types'
-import { canvasPages } from '../../../shared/pages'
-import { canEditOpenCanvas, useStore } from '../../lib/store'
-import { api } from '../../lib/api'
+import { useIsMobile } from '../../hooks/use-mobile'
 import { PRESENT_SHORTCUT_HINT } from '../../lib/keys'
-import { savePages } from '../../lib/pageEdits'
+import { toggleLayers, useLayersOpen } from '../../lib/layersOpen'
 import { useT } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
-import { MainMenu } from '../MainMenu'
-import { DiazoMark } from '../Logo'
-import { TopBarTitle } from '../TopBar'
 import { PeerAvatars, PresenceFace } from '../PeerAvatars'
-import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
+import { LayersIcon, PlayIcon } from '../ui/icons'
 import { Tooltip } from '../ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu'
-import { ChevronDownIcon, LayersIcon, PlayIcon, PlusIcon } from '../ui/icons'
+import { CanvasName, MarkMenu, PagePicker, Reconnecting, RoleBadge } from './CanvasTitle'
 import { ShortcutLabel } from './EditorBar'
 
 /** A glyph inside a top island; it takes fill 2 while what it opens is open. */
 const lineButton = 'press aria-pressed:bg-fill-2 aria-pressed:text-ink'
 
 /** A top island: 40px with the bar's corners, 6px round its 28px controls (4px
- *  round the 32px ones of a phone). Docked, the islands are flat inside the solid strip. */
-const island = 'pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-bar p-1 md:px-1.5'
+ *  round the 32px ones of a phone). */
+const island = 'glass pointer-events-auto flex h-10 min-w-0 items-center gap-0.5 rounded-bar p-1 md:px-1.5'
 
 /**
- * The editor's top line (Abyss): two glass islands over the canvas, 12px in
- * from the top and the sides, so no chrome sits on a frame. The left one
- * holds the Diazo mark (the main menu: home, Settings, every command, help
- * and the shortcuts), the canvas name (click to rename), "/ page" and the
- * Layers toggle; the right one who is here (the agents too), Play and Share.
- * The gap between them is canvas: it pans and selects. A phone keeps the
- * mark, the name and Share; Layers and Present move into "…".
+ * The islands over the top of the canvas. At the right, 12px from the top and
+ * the side: who is here (the agents too), Play and Share. On a phone there is
+ * one at the left too: the Diazo mark (the main menu), the canvas name and,
+ * where there is room, its page and Layers. On a computer the head of the left
+ * column holds these (LeftColumn). The gap between the islands is canvas: it
+ * pans and selects.
  */
 export function EditorTopBar({
   guest,
   readOnly,
   role,
   connected,
-  docked,
   hidden,
   me,
   others,
@@ -63,7 +46,6 @@ export function EditorTopBar({
   readOnly: boolean
   role: string
   connected: boolean
-  docked: boolean
   hidden: boolean
   me: { name: string; image?: string }
   others: Presence[]
@@ -77,67 +59,19 @@ export function EditorTopBar({
   style?: CSSProperties
 }) {
   const t = useT()
-  const layersOpen = useStore((s) => s.layersOpen)
-  const setLayersOpen = useStore((s) => s.setLayersOpen)
+  const isMobile = useIsMobile()
   return (
     <header
       data-editor-top=""
       className={cn(
         'pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-3 p-3 max-md:gap-2 max-md:p-2',
-        docked && 'h-14 items-center border-b border-line-soft bg-surface py-0 max-md:py-0',
         hidden && 'hidden',
       )}
       style={style}
     >
-      <div data-top-island="left" className={cn(island, !docked && 'glass')}>
-        <MainMenu
-          guest={guest}
-          trigger={
-            <Button
-              variant="bare"
-              size="icon"
-              className="press flex-none text-ink data-[state=open]:bg-fill-2"
-              aria-label={t('actions.mainMenu')}
-              title={t('actions.mainMenu')}
-            >
-              <DiazoMark size={18} tone="color" className="block" />
-            </Button>
-          }
-        />
-        <CanvasName readOnly={readOnly} />
-        <span aria-hidden className="flex-none px-0.5 text-body text-ink-2 max-sm:hidden">
-          /
-        </span>
-        <PagePicker />
-        <Tooltip label={<ShortcutLabel label={t('editor.layersToggle')} keys="L" />} side="bottom">
-          <Button
-            variant="bare"
-            size="icon"
-            data-layers-toggle=""
-            aria-label={t('editor.layersToggle')}
-            aria-pressed={layersOpen}
-            className={cn(lineButton, 'flex-none max-sm:hidden')}
-            onClick={() => setLayersOpen(!layersOpen)}
-          >
-            <LayersIcon />
-          </Button>
-        </Tooltip>
-        {readOnly && (
-          <Badge tone="outline" className="mx-1 flex-none" title={t('canvas.readOnlyBadgeTitle')}>
-            {role === 'comment' ? t('canvas.canComment') : t('canvas.viewOnly')}
-          </Badge>
-        )}
-        {!connected && (
-          <span role="status" className="mx-1.5 flex-none text-meta text-danger">
-            {t('canvas.reconnecting').replace(/^—\s*/, '')}
-          </span>
-        )}
-      </div>
+      {isMobile && <PhoneTitle guest={guest} readOnly={readOnly} role={role} connected={connected} />}
       {/* a guest has neither Share nor a face: on a phone, nothing would be left in it */}
-      <div
-        data-top-island="right"
-        className={cn(island, 'flex-none gap-1', guest && 'max-sm:hidden', !docked && 'glass')}
-      >
+      <div data-top-island="right" className={cn(island, 'ml-auto flex-none gap-1', guest && 'max-sm:hidden')}>
         <span
           data-presence=""
           className="flex items-center px-1 max-sm:hidden"
@@ -193,83 +127,43 @@ export function EditorTopBar({
   )
 }
 
-/* The canvas title doubles as its rename field. */
-function CanvasName({ readOnly }: { readOnly: boolean }) {
-  const canvas = useStore((s) => s.canvas)
-  return (
-    <TopBarTitle
-      editor
-      readOnly={readOnly}
-      loading={!canvas}
-      value={canvas?.name ?? ''}
-      onCommit={(name) => {
-        if (!canvas) return
-        api.renameCanvas(canvas.id, name).catch(console.error)
-        useStore.getState().renameCanvasLocal(name)
-      }}
-    />
-  )
-}
-
-/** "/ Website ˅": the open page, and a menu of the canvas's pages with "Add
- *  page" at its foot. A long name ends in an ellipsis and shows whole in a
- *  tooltip. Someone who cannot edit a canvas of one page has nothing to pick:
- *  they read the name alone. */
-function PagePicker() {
-  const pages = useStore((s) => s.canvas?.pages ?? [])
-  const activePageId = useStore((s) => s.activePageId)
-  const setActivePage = useStore((s) => s.setActivePage)
-  const canEdit = useStore(canEditOpenCanvas)
+/** What a phone's left island holds. */
+function PhoneTitle({
+  guest,
+  readOnly,
+  role,
+  connected,
+}: {
+  guest: boolean
+  readOnly: boolean
+  role: string
+  connected: boolean
+}) {
   const t = useT()
-  const active = pages.find((page) => page.id === activePageId)
-  const name = active?.name ?? ''
-  function addPage() {
-    const { canvas, pushNotice } = useStore.getState()
-    if (!canvas) return
-    const id = nanoid(10)
-    const current = canvasPages(canvas)
-    savePages(canvas, [...current, { id, name: `Page ${current.length + 1}` }], id).catch(() =>
-      pushNotice(t('panels.pagesSaveFailed')),
-    )
-  }
-  if (pages.length < 2 && !canEdit)
-    return (
-      <span title={name} className="min-w-0 max-w-[200px] truncate px-1.5 text-body text-ink-2 max-sm:hidden">
-        {name}
-      </span>
-    )
+  const layersOpen = useLayersOpen()
   return (
-    <DropdownMenu>
-      <Tooltip label={name} side="bottom">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="bare"
-            data-page-picker=""
-            className="min-w-0 max-w-[200px] gap-1 px-1.5 font-normal max-sm:hidden"
-            aria-label={t('canvas.pagePickerAria', { page: name })}
-          >
-            <span className="min-w-0 truncate">{name}</span>
-            <ChevronDownIcon className="size-3 flex-none" />
-          </Button>
-        </DropdownMenuTrigger>
+    <div data-top-island="left" data-canvas-title="" className={island}>
+      <MarkMenu guest={guest} />
+      <CanvasName readOnly={readOnly} />
+      <span aria-hidden className="flex-none px-0.5 text-body text-ink-2 max-sm:hidden">
+        /
+      </span>
+      <PagePicker />
+      <Tooltip label={<ShortcutLabel label={t('editor.layersToggle')} keys="L" />} side="bottom">
+        <Button
+          variant="bare"
+          size="icon"
+          data-layers-toggle=""
+          aria-label={t('editor.layersToggle')}
+          aria-pressed={layersOpen}
+          className={cn(lineButton, 'flex-none max-sm:hidden')}
+          onClick={toggleLayers}
+        >
+          <LayersIcon />
+        </Button>
       </Tooltip>
-      <DropdownMenuContent width="md" align="start">
-        <DropdownMenuRadioGroup value={activePageId ?? ''} onValueChange={setActivePage}>
-          {pages.map((page) => (
-            <DropdownMenuRadioItem key={page.id} value={page.id}>
-              <span className="min-w-0 flex-1 truncate">{page.name}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        {canEdit && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={addPage}>
-              <PlusIcon size="rail" /> {t('panels.pagesAdd')}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      {readOnly && <RoleBadge role={role} className="mx-1" />}
+      {!connected && <Reconnecting className="mx-1.5" />}
+    </div>
   )
 }

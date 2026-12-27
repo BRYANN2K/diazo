@@ -1,5 +1,5 @@
 /* Fitting world boxes into the part of the stage nothing covers. The stage
-   spans the whole window, but the top bar and the floating panels sit over
+   spans the whole window, but the columns, the head and the bar sit over
    its edges; a fit measured against the full stage centres the selection
    under them. The insets say how far in from each edge the open canvas
    begins. */
@@ -24,6 +24,24 @@ export interface Camera {
   x: number
   y: number
   zoom: number
+}
+
+/** A part of the stage, in stage px. */
+export interface Room {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** What the insets leave of the stage. */
+export function roomIn(stage: { width: number; height: number }, insets: StageInsets): Room {
+  return {
+    left: insets.left,
+    top: insets.top,
+    width: Math.max(1, stage.width - insets.left - insets.right),
+    height: Math.max(1, stage.height - insets.top - insets.bottom),
+  }
 }
 
 /** the room the fitted box keeps from the visible area's edges, in screen px */

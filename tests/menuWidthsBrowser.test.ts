@@ -22,7 +22,7 @@ const SUBMENU = '[data-slot="dropdown-menu-sub-content"]'
 const MENUS = [
   {
     name: 'main menu',
-    trigger: '[data-top-island="left"] [aria-haspopup="menu"]',
+    trigger: '[data-canvas-title] [aria-haspopup="menu"]',
     width: 220,
     grows: ['Linux x86_64'],
     submenus: 300,
@@ -59,7 +59,7 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
     )
     await openCanvasPage(page, [FRAME])
     /* a toggle that is on also gives its check some of the room */
-    await page.evaluate(() => window.canvasPageHarness.set({ layersOpen: true, rulers: true, outlines: true }))
+    await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: true, rulers: true, outlines: true }))
     return page
   }
 

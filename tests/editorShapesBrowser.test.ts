@@ -202,7 +202,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     'the editor with its main menu open': {
       async open(viewport) {
         const page = await openEditor(viewport)
-        await page.locator('[data-top-island="left"] [aria-haspopup="menu"]').click()
+        await page.locator('[data-canvas-title] [aria-haspopup="menu"]').click()
         await page.waitForSelector('[role="menu"]')
         return page
       },

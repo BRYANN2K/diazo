@@ -1,7 +1,8 @@
 import { api } from './api'
 import { useStore } from './store'
 import { recordCreate } from './history'
-import { frameCenterPosition, stageViewportSize } from './framePlacement'
+import { frameCenterPosition } from './framePlacement'
+import { stageMiddle } from './stageRoom'
 
 export const CAPTURE_PREFIX = 'DOOP_CAPTURE_V1\n'
 
@@ -56,7 +57,7 @@ export function parseWebCapture(text: string) {
 export async function pasteWebCapture(canvasId: string, text: string) {
   const capture = parseWebCapture(text)
   const state = useStore.getState()
-  const position = frameCenterPosition(state.viewport, stageViewportSize(), capture)
+  const position = frameCenterPosition(state.viewport, stageMiddle(), capture)
   const frame = await api.createFrame(canvasId, { ...capture, ...position, pageId: state.activePageId ?? undefined })
   recordCreate(frame)
   useStore.getState().selectMany([frame.id])
