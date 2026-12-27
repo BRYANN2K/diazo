@@ -213,7 +213,12 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         const page = await openEditor(viewport)
         await page.locator('[data-ask]').click()
         /* a phone has the sheet of Ask in its place */
-        await page.waitForSelector(viewport === WIDE ? '[data-ask-beside]' : '[data-ask-field]')
+        if (viewport !== WIDE) await page.waitForSelector('[data-ask-field]')
+        else {
+          await page.waitForFunction(() => document.activeElement?.closest('[data-ask-beside]'))
+          /* its button is grey while there is nothing to send */
+          await page.keyboard.type('bigger')
+        }
         return page
       },
       black: ['Send'],
