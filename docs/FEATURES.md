@@ -309,7 +309,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   only after its native dialog lists every file and the diff (needs a desktop release).
 - **Frame → code** — the Inspector exports a frame as a React (`.tsx` + `.css`) or Astro component:
   raw values equal to a token become `var(--token)`, mapped components are imported from their
-  files. A diff preview against the repo comes first; the write goes through `repo_apply_patch`
+  files, and one with no file is written out as markup with its CSS. A diff preview against the repo comes first; the write goes through `repo_apply_patch`
   and then maps the frame to its new file. Agents call `export_frame_code` (returns the files).
 - **`doop` CLI** — `bun run doop`, code in `cli/` ([usage](cli.md)): link a project folder to a
   canvas with `.doop.json`, `open` it, `find` frames, `pull` / `push` a frame as an HTML file

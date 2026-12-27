@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { instancesIn } from './componentActions.ts'
-import { CSS_ATTR, INSTANCE_ATTR } from '../shared/components.ts'
+import { CSS_ATTR, DETACHED_ATTR, INSTANCE_ATTR } from '../shared/components.ts'
 import { TOKEN_BLOCK_ATTR, type DesignToken } from '../shared/designTokens.ts'
 import { codePathProblem, normalizeCodePath, type CodeLink } from '../shared/codeLinks.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
@@ -173,12 +173,26 @@ function styleObject(style: string): string {
   return `{{ ${pairs.join(', ')} }}`
 }
 
+/** The rules of a component reach its elements through these marks. An element that leaves as
+ *  markup keeps its mark, under a name that means nothing to Diazo if the code comes back. */
+const CODE_MARKS = new Map([
+  [INSTANCE_ATTR, 'data-diazo-component'],
+  [DETACHED_ATTR, 'data-diazo-detached'],
+])
+
+const withCodeMarks = (css: string) =>
+  [...CODE_MARKS].reduce((text, [name, mark]) => text.replaceAll(`[${name}="`, `[${mark}="`), css)
+
 interface Walk {
   framework: FrameCodeFramework
   /** outermost instances in document order, with their props */
-  instances: { componentId: string; props: Record<string, unknown> }[]
+  instances: { props: Record<string, unknown> }[]
   next: number
   mapped: Map<string, { tag: string }>
+  /** components rendered through their file */
+  imported: Set<string>
+  /** components written out as markup */
+  inlined: Set<string>
   unmapped: Set<string>
   componentName: (id: string) => string
   tokenIdx: Map<string, string>
@@ -198,7 +212,7 @@ function propsOf(props: Record<string, unknown>, jsx: boolean): string {
     .join('')
 }
 
-function render(node: Tree.ChildNode, w: Walk, depth: number): string {
+function render(node: Tree.ChildNode, w: Walk, depth: number, inInstance = false): string {
   const pad = '  '.repeat(depth)
   const jsx = w.framework === 'react'
   if (node.nodeName === '#text') {
@@ -215,14 +229,22 @@ function render(node: Tree.ChildNode, w: Walk, depth: number): string {
   if (tag === 'style' || tag === 'template') return ''
   const instanceOf = attr(node, INSTANCE_ATTR)
   if (instanceOf) {
-    const props = w.instances[w.next++]?.props ?? {}
     const mapped = w.mapped.get(instanceOf)
-    if (mapped) return `${pad}<${mapped.tag}${propsOf(props, jsx)} />\n`
-    w.unmapped.add(w.componentName(instanceOf))
     /* nested instances inside an unmapped one are not outermost — they stay markup */
+    if (!inInstance) {
+      const props = w.instances[w.next++]?.props ?? {}
+      if (mapped) {
+        w.imported.add(instanceOf)
+        return `${pad}<${mapped.tag}${propsOf(props, jsx)} />\n`
+      }
+    }
+    if (!mapped) w.unmapped.add(w.componentName(instanceOf))
+    w.inlined.add(instanceOf)
   }
   let attrs = ''
   for (const a of node.attrs) {
+    const mark = CODE_MARKS.get(a.name)
+    if (mark) attrs += ` ${mark}="${escapeAttr(a.value)}"`
     if (a.name.startsWith('data-doop-')) continue
     if (/^on[a-z]+$/i.test(a.name)) continue // inline handlers never travel
     if (jsx) {
@@ -243,7 +265,7 @@ function render(node: Tree.ChildNode, w: Walk, depth: number): string {
     const text = (kids[0] as Tree.TextNode).value.replace(/\s+/g, ' ').trim()
     if (text.length <= 80) return `${pad}<${tag}${attrs}>${escapeText(text)}</${tag}>\n`
   }
-  const inner = kids.map((k) => render(k, w, depth + 1)).join('')
+  const inner = kids.map((k) => render(k, w, depth + 1, inInstance || !!instanceOf)).join('')
   if (!inner) return `${pad}<${tag}${attrs}${jsx ? ' />' : `></${tag}>`}\n`
   return `${pad}<${tag}${attrs}>\n${inner}${pad}</${tag}>\n`
 }
@@ -310,11 +332,12 @@ export function frameToCode(
   const walk: Walk = {
     framework,
     instances: instancesIn(frame).map((i) => ({
-      componentId: i.component_id,
       props: i.props as Record<string, unknown>,
     })),
     next: 0,
     mapped,
+    imported: new Set(),
+    inlined: new Set(),
     unmapped: new Set(),
     componentName: (id) => defs.get(id)?.name ?? id,
     tokenIdx,
@@ -324,9 +347,8 @@ export function frameToCode(
   const markup = body.childNodes.map((n) => render(n, walk, framework === 'react' ? 3 : 0)).join('')
 
   /* only the components rendered through their file are imported */
-  const usedMapped = new Set(walk.instances.slice(0, walk.next).map((i) => i.componentId))
   for (const [id, { tag }] of mapped) {
-    if (!usedMapped.has(id)) continue
+    if (!walk.imported.has(id)) continue
     const link = links.find((l) => l.targetKind === 'component' && l.targetId === id)!
     imports.push({ component: defs.get(id)!.name, name: tag, from: relativeImport(path, link.path) })
   }
@@ -345,9 +367,9 @@ export function frameToCode(
     .filter((el) => attr(el, TOKEN_BLOCK_ATTR) === undefined)
     .filter((el) => {
       const owner = attr(el, CSS_ATTR)
-      return owner === undefined || !usedMapped.has(owner)
+      return owner === undefined || walk.inlined.has(owner) || !walk.imported.has(owner)
     })
-    .map((el) => substituteTokens(styleText(el).trim(), tokenIdx, walk.tokens))
+    .map((el) => withCodeMarks(substituteTokens(styleText(el).trim(), tokenIdx, walk.tokens)))
     .filter(Boolean)
     .join('\n\n')
 

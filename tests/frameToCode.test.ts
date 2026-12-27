@@ -1,3 +1,4 @@
+import { Window } from 'happy-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', () => ({
@@ -13,6 +14,7 @@ vi.mock('../server/db/persist.ts', () => ({
 
 const { store } = await import('../server/store.ts')
 const actions = await import('../server/actions.ts')
+const { createComponentFromHtml, deleteComponent } = await import('../server/componentActions.ts')
 const { blankComponent } = await import('../server/components.ts')
 const { COMPONENT_ATTR } = await import('../shared/components.ts')
 const { frameToCode, relativeImport, componentNameFor, substituteTokens, FrameCodeError } =
@@ -144,5 +146,76 @@ describe('frameToCode', () => {
       FrameCodeError,
     )
     expect(() => frameToCode(canvas, frame, tokens, [], { framework: 'astro', path: 'src/x.tsx' })).toThrow(/\.astro/)
+  })
+})
+
+describe('the code of a component with no file', () => {
+  /** A frame with these uses, on a canvas with Button (in code), Badge, and Card, which has a Button inside. */
+  function screen(uses: string) {
+    const canvas = store.createCanvas('no file')
+    const make = (name: string, html: string, css: string) =>
+      createComponentFromHtml(canvas.id, { name, html, css }, actor)
+    const button = make('Button', '<button class="btn"><i>+</i><b>Buy</b></button>', '.btn { color: green }')
+    const badge = make(
+      'Badge',
+      '<span class="badge"><b>New</b></span>',
+      '.badge { color: tomato } .badge b { top: 1px }',
+    )
+    make('Card', '<div class="card"><doop-use component="Button"></doop-use></div>', '.card { color: plum }')
+    const { id } = actions.createFrame(canvas.id, { name: 'Shop', html: doc(uses, '.own { color: gold }') }, actor)!
+    const code = (framework: 'react' | 'astro' = 'react') =>
+      frameToCode(store.getCanvas(canvas.id)!, store.getFrame(id)!, [], [link({ targetId: button.id })], { framework })
+    return { canvas, badge, code }
+  }
+
+  /** The colours that a browser would give: each rule against the markup that leaves with it. */
+  function colours(files: { text: string }[]) {
+    const all = files.map((file) => file.text).join('\n')
+    const css = files.length > 1 ? files[1]!.text : /<style is:global>([\s\S]*)<\/style>/.exec(all)![1]!
+    const window = new Window()
+    window.document.body.innerHTML = all.replace(/<style[\s\S]*<\/style>/, '').replaceAll('className=', 'class=')
+    return [...css.matchAll(/([^{}]+)\{[^{}]*?color: (\w+)[^{}]*\}/g)]
+      .filter(([, selector]) => window.document.querySelector(selector!.trim()))
+      .map(([, , colour]) => colour)
+      .sort()
+  }
+
+  it('keeps its CSS, which still finds its elements', () => {
+    const { badge, code } = screen(
+      '<p class="own">Own</p><doop-use component="Button"></doop-use><doop-use component="Badge"></doop-use>',
+    )
+    for (const framework of ['react', 'astro'] as const) {
+      const out = code(framework)
+      expect(colours(out.files), framework).toEqual(['gold', 'tomato'])
+      expect(out.unmapped).toEqual(['Badge'])
+      const all = out.files.map((file) => file.text).join('\n')
+      expect(all).toContain(`data-diazo-component="${badge.id}"`)
+      expect(all).not.toContain('data-doop')
+      expect(all).not.toContain('green') // the mapped component brings its own CSS
+    }
+  })
+
+  it('keeps the CSS of one inside it too, and gives each file its own props', () => {
+    const { code } = screen(
+      '<doop-use component="Card"></doop-use><doop-use component="Button" text="Last"></doop-use><p class="own">Own</p>',
+    )
+    const out = code()
+    expect(colours(out.files)).toEqual(['gold', 'green', 'plum'])
+    expect(out.files[0]!.text.match(/<Button[^>]*>/g)).toEqual([expect.stringContaining('"Last"')])
+    expect(out.imports.map((entry) => entry.name)).toEqual(['Button'])
+  })
+
+  it('imports nothing for a mapped component that is only inside it', () => {
+    const { code } = screen('<doop-use component="Card"></doop-use>')
+    const out = code()
+    expect(out.files[0]!.text).not.toContain('<Button')
+    expect(out.imports).toEqual([])
+    expect(colours(out.files)).toEqual(['green', 'plum'])
+  })
+
+  it('keeps the CSS of one that was deleted, its instances being plain markup', async () => {
+    const { canvas, code } = screen('<doop-use component="Badge"></doop-use>')
+    await deleteComponent(canvas.id, 'Badge', actor)
+    expect(colours(code().files)).toEqual(['tomato'])
   })
 })
