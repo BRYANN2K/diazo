@@ -117,7 +117,7 @@ function notifyFailure(error: unknown, fallback: string) {
 
 /** A server-side change to one frame, adopted locally as one undo step. */
 function adopt(before: Frame, after: Frame) {
-  useStore.getState().upsertFrame(after)
+  useStore.getState().refreshFrame(after)
   if (before.html !== after.html) recordUpdate(after.id, { html: before.html }, { html: after.html }, true)
 }
 
@@ -140,7 +140,11 @@ export async function makeComponent(frame: Frame, selector: string, name: string
     })
     const items = frames.flatMap((after) => {
       const before = framesBefore.find((candidate) => candidate.id === after.id)
-      useStore.getState().upsertFrame(after)
+      const s = useStore.getState()
+      const held = s.canvas?.frames.find((candidate) => candidate.id === after.id)
+      /* somebody edited it since: their version stays, and undo has nothing to put back over it */
+      if (held && held.updatedAt > after.updatedAt) return []
+      s.upsertFrame(after)
       return before && before.html !== after.html
         ? [{ frameId: after.id, before: { html: before.html }, after: { html: after.html } }]
         : []
