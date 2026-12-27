@@ -36,6 +36,8 @@ interface SliderMove {
   saved?: SliderValue
   /** "Keep mine": no value changed, only the question went */
   isQuestionAlone?: boolean
+  /** the name of the frame, when several were pulled together */
+  frameName?: string
 }
 
 type Entry =
@@ -288,12 +290,13 @@ async function applySliders(e: SliderEntry, direction: 'undo' | 'redo'): Promise
   e.at = 0
   const moves = [...e.moves]
   const { settled, ends } = saveSliders(
-    moves.map(({ frameId, variable, name, by, before, after, isQuestionAlone }) => ({
+    moves.map(({ frameId, variable, name, by, before, after, isQuestionAlone, frameName }) => ({
       frameId,
       variable,
       name,
       by,
       ...(isQuestionAlone && { isQuestionAlone }),
+      ...(frameName !== undefined && { frameName }),
       ...(direction === 'undo' ? { value: before, back: true } : { value: after }),
     })),
   )

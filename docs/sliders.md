@@ -106,7 +106,8 @@ Diazo takes `data-why` out, and keeps the question beside the value of the perso
 - **Everybody who can edit may answer**, and the first answer counts. "Move it" writes the value, which is then the
   agent's: `data-left` is this value, `data-by` the agent that asked, and `data-set-by` goes. "Keep mine" only ends the
   question and writes `data-refused`. Any other value set by hand ends it too. A pull that ends where it began
-  answers nothing.
+  answers nothing. While somebody else has a hand on the slider, the two buttons are off: the value they let go of
+  is the answer, and would go over any other.
 - `data-refused` goes when somebody changes the slider, and the same value may be asked for again.
 - ⌘Z after an answer gives back the value, `data-set-by`, `data-left`, `data-by` and the question.
 - A question alone is not a change of the frame: it moves no approval, makes no version, sends no webhook and
@@ -123,6 +124,8 @@ Diazo takes `data-why` out, and keeps the question beside the value of the perso
 - The answer of each tool that writes says what was put back, in one line for each slider, and nothing when nothing was:
   "Time stays at 18:45, set by Noé. Your 16:00 waits for an answer."
 - `get_canvas` says how many each frame has (`sliderCount`).
+- `check_frame` says how far each number may go before something breaks. See
+  [How far a number may go](#how-far-a-number-may-go).
 - `export_frame_code` gives the values, with nothing that is only for Diazo.
 - After a whole frame is written, one note says what to mend: a slider that is broken, one with the name of a token, one that
   nothing reads, more than five, or fewer than three in a new frame. The frame is saved either way. A picture, an
@@ -222,10 +225,43 @@ A broken slider is skipped, with the reason in words. The others still work, and
 Two sliders of one variable are the worst case: the second one is skipped, but its `<style>` still counts for the
 browser, and hides what the first one says.
 
+## How far a number may go
+
+The two ends are chosen at one size of screen. So Diazo tries each number at both ends, while the others keep their value:
+at 375px wide, and at the size of the frame. It counts what breaks there and holds at the value the agent left:
+
+| What breaks                                | At 375px                                                                     | At the size of the frame        |
+| ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
+| Something wider than the screen            | is wider than a phone, or is cut on a phone when the page hides what is past |                                 |
+| A text that is cut                         | is cut on a phone                                                            | is cut                          |
+| Something past the edge of the frame       |                                                                              | goes past the edge of the frame |
+| Two texts or controls on top of each other |                                                                              | is partly covered               |
+
+- When an end breaks, a search by halves finds the last value that holds, to one step. When several things break at that
+  step, the first of the table is the one that is said, the title before the rest.
+- The thing is named by its words, or "the title" for the first `h1`. For a text that is cut, it is the text itself, never the
+  box around it. For the three others, a box that holds the first `h1` is the title too.
+- **The middle of a line is not tried**: a value that breaks there while both ends hold is not found.
+- What was broken already at the value the agent left is not counted.
+- It takes five seconds at most. A slider that was not tried to its end has no limit, and nothing is said of it.
+- A new value of a slider keeps the result until the next trial. Any other change of the frame, or a new size, drops it.
+- The question of an agent is no change here: it drops nothing, stops no trial and asks for none.
+- The page has to draw what a value gives at the next picture after `doop:tune`. A script that gets there little by little
+  is measured on its way. CSS transitions and animations are taken to their end.
+
+`check_frame` has one line for each side that breaks, and says which sliders were not tried. Nothing holds a hand back.
+
 ## While one pulls, and after
 
-A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and the others do not
-see it. Once it is let go:
+A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and no agent. Everybody
+who has the frame open sees it while the hand moves, also people who can only look:
+
+- a value that the slider does not take is not shown, nor a number past its ends;
+- the frame of somebody who also pulls this slider shows their own hand. For everybody else, the last one to move shows;
+- nothing of it shows in a frame that is locked, or that an agent draws;
+- when the one who pulls leaves, or says nothing for five seconds, the frame shows what is saved.
+
+Once it is let go:
 
 - it is saved in the HTML as the server has it then, and nothing else of the frame changes. If somebody changed the
   frame at that moment, it goes in the newer HTML;
@@ -241,6 +277,24 @@ let go as soon as one clicks, and a word with Enter or when one leaves its field
 
 ⌘Z gives back the value from before the pull with who had set it, and the question that the pull answered, also when somebody else has moved the slider since.
 Two values of one slider kept less than 1.5 seconds apart are one step, and so are several frames moved together.
+
+## Several frames at once
+
+Two frames or more share a slider when it has the same variable, the same `data-kind` and, for a number, the same
+`data-unit`. Pick them, or pick nothing for the whole page, and they have one row.
+
+- **Use the same variable for the same thing** in the frames of one app: `--corners` in all of them, in `px`.
+- The ends of the row are the highest low end and the lowest high end. The step is the longest one. A frame takes the
+  value of the row even between two of its own steps. The options are those that all of them have. When no value or less
+  than two options suit all, the slider is not shared.
+- The name and the place of the row are those of the first frame that has it, from the top left.
+- A locked frame does not count, nor one that an agent draws. A hidden one does.
+- The line of the row has no red: [how far a number may go](#how-far-a-number-may-go) is told for one frame alone.
+- [The question of an agent](#an-agent-asks) is about one frame, so the row shows none, and no cyan square. The yellow
+  square stays beside the name of its frame. Pulling the row answers it, and ⌘Z brings it back in that frame.
+- Each frame is saved by itself, four at a time, those one sees first. One that has the value already is not written, and
+  stays approved. **If the tab closes meanwhile**, the browser asks first. The frames that were not saved yet keep the
+  value they had.
 
 ## What leaves Diazo
 

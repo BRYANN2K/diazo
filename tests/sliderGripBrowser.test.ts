@@ -65,7 +65,7 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     things = new PickedFrame(page, frame)
     return page
   }
-  /** In a browser where nobody has pulled a slider yet. */
+  /** In a browser where nobody has changed a slider yet. */
   async function openFresh(how: { width?: number; grips?: boolean } = {}) {
     const page = await open({ kept: {}, ...how })
     await page.evaluate(() => localStorage.removeItem('doop:slider-pulled'))
@@ -590,5 +590,94 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     await others.waitForSelector(LINE)
     expect(await words(others, LINE)).toEqual(['2 sliders', 'Pull one at the right.'])
     expect(await squares(others)).toEqual([])
+  })
+
+  it('lose their sentence with the first one that somebody changes, of any kind', async () => {
+    const other = (name: string, kind: string, value: string, options = '') =>
+      `<style data-doop-slider="${name}" data-kind="${kind}" ${options && `data-options="${options}"`} data-by="Claude Code">:root{--${name.toLowerCase()}:${value}}</style>`
+    const others = [
+      other('Paint', 'colour', '#1f5c43', '#1F5C43,#C94F3D'),
+      other('Light', 'choice', 'day', 'Day,Night'),
+      other('Birds', 'switch', 'off'),
+      other('Sign', 'word', '"Brightside"'),
+    ]
+    await patch({ html: fourThings(others.join('')) })
+    const page = await openFresh()
+    const row = (variable: string) => `[data-tune-row="${variable}"]`
+    const option = (variable: string, at: number) => `${row(variable)} [role="radio"][aria-posinset="${at}"]`
+    const slider = `${row('--water')} [role="slider"]`
+    const pause = () => new Promise((done) => setTimeout(done, 700))
+    async function typeIn(selector: string, text: string) {
+      await page.click(selector, { count: 3 })
+      await page.keyboard.type(text)
+      await page.keyboard.press('Enter')
+    }
+    const number = async (text: string) => {
+      await page.click(`${row('--water')} [data-tune-number]`)
+      await typeIn(`${row('--water')} input`, text)
+    }
+    /** What changes nothing, then what does. */
+    const DOORS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
+      'a pull': [
+        async () => {
+          await pullTo(page, '--water', PLACE['--water'](60))
+          await page.keyboard.press('Escape')
+          await page.mouse.up()
+        },
+        async () => {
+          await pullTo(page, '--water', PLACE['--water'](60))
+          await page.mouse.up()
+        },
+      ],
+      'the way back to the agent': [
+        () => page.hover(`${row('--water')} [data-tune-tick]`),
+        () => page.click(`${row('--water')} [data-tune-tick]`),
+      ],
+      'a typed number': [() => number('40'), () => number('55')],
+      'an arrow': [
+        async () => {
+          await page.focus(slider)
+          await page.keyboard.press('ArrowRight')
+          await page.keyboard.press('ArrowLeft')
+          await pause()
+        },
+        () => page.keyboard.press('ArrowRight'),
+      ],
+      'a colour': [() => page.click(option('--paint', 1)), () => page.click(option('--paint', 2))],
+      'an option': [() => page.click(option('--light', 1)), () => page.click(option('--light', 2))],
+      'on or off': [() => page.hover(row('--birds')), () => page.click(`${row('--birds')} [role="switch"]`)],
+      'a word': [
+        () => typeIn(`${row('--sign')} input`, 'Brightside'),
+        () => typeIn(`${row('--sign')} input`, 'Lakeside'),
+      ],
+    }
+    const count = async () => (await words(page, LINE))?.[0]
+    const again = async () => {
+      await page.reload()
+      await page.waitForSelector('[data-grip="--time"]')
+      await things.look(1)
+    }
+    await things.look(1)
+    /* what an agent changes is not somebody's */
+    const { html } = frame
+    expect(html).toContain('--time:13')
+    await agent('edit_frame_html', { old_str: '--time:13', new_str: '--time:12' })
+    await expect.poll(() => things.value('--time'), SOON).toBe('12')
+    for (const [door, [nothing, change]] of Object.entries(DOORS)) {
+      await expect.poll(count, { ...SOON, message: door }).toBe('8 sliders')
+      const before = await savedHtml()
+      await nothing()
+      await nextFrames(page)
+      expect([door, await count(), (await savedHtml()) === before]).toEqual([door, '8 sliders', true])
+      await change()
+      await expect.poll(count, { ...SOON, message: door }).toBeUndefined()
+      await expect.poll(async () => (await savedHtml()) === before, { ...SOON, message: door }).toBe(false)
+      /* not in the next visit either */
+      await again()
+      await nextFrames(page)
+      expect([door, await count()]).toEqual([door, undefined])
+      await page.evaluate(() => localStorage.removeItem('doop:slider-pulled'))
+      await again()
+    }
   })
 })

@@ -11,6 +11,7 @@ import { remapCompositionRefs, type Composition } from '../shared/motion.ts'
 import { remapFrameTargets } from '../shared/prototype.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import { byStack, frontOf, stackOf } from '../shared/frameStack.ts'
+import { withKnownTrial, withLiveTrial } from '../shared/sliderTrial.ts'
 import { htmlLoaded, setHtml, setHtmlMissHandler, unloadHtml, withHtml } from './frameHtml.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
 import type {
@@ -1295,11 +1296,12 @@ class Store {
     return frame
   }
 
-  /** Record the latest frame checks — derived metadata, like the lint. */
+  /** Record the latest frame checks — derived metadata, like the lint. They keep the trial of the
+   *  sliders that was there, until a newer one comes or the frame is another one. */
   setFrameChecks(frameId: string, checks: Frame['checks']): Frame | undefined {
     const frame = this.getFrame(frameId)
     if (!frame) return undefined
-    frame.checks = checks
+    frame.checks = checks && withLiveTrial(withKnownTrial(checks, frame.checks), frame)
     persist.saveFrame(frame)
     return frame
   }

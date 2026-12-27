@@ -219,8 +219,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
 - `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
-  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has pulled a
-  slider in this browser. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
+  a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
+  approved. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
@@ -248,8 +249,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
 - It shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
-  several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
-  background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
+  several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
+  background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
 - A click on the open page in Layers lets go too. "Page settings" in "…" lets go and opens the column.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - Only the button and "Page settings" write the choice of this browser (`doop:right-column`). Floating, Ask takes the
@@ -290,7 +291,8 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
 - The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
   `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
   the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
-  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column.
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column. While
+  somebody else pulls that slider, it goes with the thing, in the colour of its row and with the ring. Their name is on the row.
 - While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
   agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
   stays level.
@@ -487,6 +489,14 @@ Each has a story.
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
   in words, never by its colour alone. A name gives way before a value.
+  While somebody else pulls it (`hand`), the square has their colour and the 2px of ink, and `SliderHand` puts their name
+  in a `Tag` on the line, 6px from the square, on the side with more room. It takes no room and no click, ends in "…" when
+  it is long, and a screen reader hears it once.
+  Where the layout breaks, `SliderBreaks.tsx` adds two things. `BreakLine` is the part of the line past the last value
+  that holds, in `--danger`, over the ink and the grey and under the tick and the square. `BreakSentence` is one sentence
+  in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
+  is in danger then too. The name, the number, the line, the tick and the square never move for it: only the rows below
+  do, and while the hand is down its room stays. Nothing holds the hand back.
 - `ColourRow`, `ChoiceRow`, `SwitchRow`, `WordRow` (`src/components/tune/`) - the four other kinds, 36px each, among the
   numbers. They have no line and no tick: a `RowMark` beside the name says who set the value, once it is not the agent's.
   It is caught from 22 by 28px, goes back to what the agent had left and says so under the pointer; in cyan it only says
@@ -499,7 +509,15 @@ Each has a story.
   you" as a yellow `Tag` ("asks Noé" in soft ink for the others), the time at the right, then the value of now with
   the reason, and two outlined buttons of 28px, "Move it" and "Keep mine". The line of a number has a cyan square of 11px,
   under one's own (`SliderWish`). The other kinds have one more sentence, with a swatch of 16px for a colour. A frame that asks you
-  something has a yellow `RowMark` after its name, on the canvas and in Layers.
+  something has a yellow `RowMark` after its name, on the canvas and in Layers. It stands under the sentence in danger, when
+  there is one. While somebody else pulls that slider the two buttons are off, and a row of several frames has no question.
+- `SharedTune` (`src/components/tune/`) - the same rows for several frames: "Tune" under how many are picked, "Tune the
+  whole app" after the background of the page. When they do not agree, a number says "12 to 20px" with its square on the
+  highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
+  empty, each with "mixed" in soft ink. A square and a tick to go back stand there only when all of them agree, or when
+  the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
+  While somebody else pulls some of its frames, the row stands where those frames are now, and the square is theirs, with
+  their name, when the frame it stands for is in their hand.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by

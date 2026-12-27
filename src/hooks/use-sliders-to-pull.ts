@@ -10,7 +10,7 @@ export interface SlidersToPull {
   hasGrips: boolean
 }
 
-/** The sliders of the one frame that is picked, for somebody who has not pulled one yet in this browser. It
+/** The sliders of the one frame that is picked, for somebody who has not changed one yet in this browser. It
  *  waits until the frame has said where its things are, so the sentence never changes under the eye. */
 export function useSlidersToPull(): SlidersToPull | null {
   const frame = useStore((s) => {
@@ -19,10 +19,10 @@ export function useSlidersToPull(): SlidersToPull | null {
     const picked = s.canvas?.frames.find((one) => one.id === id)
     return picked && !picked.locked ? picked : null
   })
-  const hasPulled = useSliderHand((s) => s.hasPulled)
+  const hasChanged = useSliderHand((s) => s.hasChanged)
   const followed = useSliderHand((s) => s.followed)
   const isPlaying = useIsPlaying()
-  const { length: count } = useTuneSliders(hasPulled ? null : frame)
+  const { length: count } = useTuneSliders(hasChanged ? null : frame)
   if (!count || isPlaying || !frame || followed?.frameId !== frame.id) return null
   return { count, hasGrips: followed.hasGrips }
 }

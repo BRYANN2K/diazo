@@ -228,6 +228,95 @@ describe.skipIf(!findBrowserPath())('the question of an agent, under a slider', 
     await expect.poll(saved, SOON).toMatchObject({ ...HAND, setBy: mayaId, wish: '16' })
   })
 
+  it('is on no row of several frames, whose pull answers it, and one ⌘Z gives each frame all it had', async () => {
+    const others = await Promise.all(
+      ['7', '20'].map(async (hour, at) => {
+        const html = writeSlider(fourThings(), TIME, hour, at ? { setBy: mayaId, left: '13' } : { setBy: null })!
+        const body = { name: `Lake ${at + 2}`, x: (at + 1) * (WIDTH + 80), width: WIDTH, height: HEIGHT, html }
+        return (await (await maya.client.post(`/api/canvases/${board.canvasId}/frames`, body)).json()) as Frame
+      }),
+    )
+    await agent('set_frame_html', { html: asking(16) })
+    const all = () =>
+      Promise.all(
+        [frame, ...others].map(async ({ id }) => {
+          const { html } = (await (await maya.client.get(`/api/frames/${id}`)).json()) as Frame
+          const { text, setBy, ask } = readSliders(html).sliders.find((one) => one.variable === TIME)!
+          return [text, setBy, ask?.text ?? null]
+        }),
+      )
+    const before = await all()
+    expect(before).toEqual([
+      ['18.75', mayaId, '16'],
+      ['7', null, null],
+      ['20', mayaId, null],
+    ])
+
+    const page = await maya.visit(`/c/${board.canvasId}`, { width: 1440, height: 900 }, 'en', {
+      'doop:right-column': 'open',
+    })
+    page.setDefaultTimeout(15_000)
+    await page.waitForSelector(`[data-tune="shared"] ${ROW}`)
+    /* the name of the frame says it, and the row of all three does not */
+    await page.waitForSelector('[data-title-asks]')
+    expect(await page.$$('[data-title-asks]')).toHaveLength(1)
+    const NOWHERE = '[data-tune-wish], [data-tune-question], [data-grip-wish]'
+    expect(await page.$(NOWHERE)).toBeNull()
+
+    const from = await middleOf(page, `${ROW} [role="slider"]`)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x - 90, from.y, { steps: 4 })
+    expect(await page.$(NOWHERE)).toBeNull()
+    await page.mouse.up()
+    const [value] = await square(page)
+    expect(Number(value)).toBeLessThan(18)
+    await expect.poll(all, SOON).toEqual(before.map(() => [value, mayaId, null]))
+    await page.waitForSelector('[data-title-asks]', { hidden: true })
+
+    await chord(page, 'z')
+    await expect.poll(all, SOON).toEqual(before)
+    await page.waitForSelector('[data-title-asks]')
+  })
+
+  it('waits while somebody else pulls the slider, and what they let go of is the answer for everybody', async () => {
+    await agent('set_frame_html', { html: asking(16) })
+    const [mine, theirs] = await Promise.all([open(maya), open(rui)])
+    const areOff = () => mine.$$eval(`${ASKED} button`, (all) => all.map((el) => el.disabled))
+    expect(await areOff()).toEqual([false, false])
+    await theirs.bringToFront()
+    const from = await middleOf(theirs, `${ROW} [role="slider"]`)
+    await theirs.mouse.move(from.x, from.y)
+    await theirs.mouse.down()
+    await theirs.mouse.move(from.x - 120, from.y, { steps: 4 })
+    const line = () =>
+      mine.evaluate((row) => {
+        const has = (part: string) => document.querySelector<HTMLElement>(`${row} ${part}`)
+        return [
+          has('[role="slider"]')!.dataset.tuneSquare,
+          has('[data-tune-hand]')?.textContent,
+          !!has('[data-tune-wish]'),
+        ]
+      }, ROW)
+    await expect.poll(line, SOON).toEqual(['others', 'Rui Costa', true])
+    expect(await areOff()).toEqual([true, true])
+    /* Esc gives the value back, and the question is there to answer again */
+    await theirs.keyboard.press('Escape')
+    await expect.poll(areOff, SOON).toEqual([false, false])
+    await theirs.mouse.up()
+
+    await theirs.mouse.move(from.x, from.y)
+    await theirs.mouse.down()
+    await theirs.mouse.move(from.x - 120, from.y, { steps: 4 })
+    await expect.poll(areOff, SOON).toEqual([true, true])
+    await theirs.mouse.up()
+    await expect.poll(() => isAsked(mine), SOON).toBe(false)
+    expect(await isAsked(theirs)).toBe(false)
+    const { text, wish } = await saved()
+    expect([Number(text) < 18, wish]).toEqual([true, null])
+    await expect.poll(() => square(mine), SOON).toEqual([text, 'others'])
+  })
+
   it('of two people who answer at once the first wins, and the other reads what was answered', async () => {
     await agent('set_frame_html', { html: asking(16) })
     const [mine, theirs] = await Promise.all([open(maya), open(rui)])

@@ -18,7 +18,21 @@ const server = vi.hoisted(() => {
     saves: [] as string[],
     /** what happens on the server just before each save, one after the other */
     before: [] as (() => void)[],
+    /** how long it takes to answer, and how many saves were under way at most */
+    delay: 0,
+    underWay: 0,
+    most: 0,
   }
+})
+/* how many times an HTML was parsed */
+const reads = vi.hoisted(() => ({ count: 0 }))
+vi.mock('parse5', async (original) => {
+  const parse5 = await original<typeof import('parse5')>()
+  const parse = (...args: [string]) => {
+    reads.count++
+    return parse5.parse(...args)
+  }
+  return { ...parse5, parse }
 })
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/api', () => ({
@@ -28,22 +42,36 @@ vi.mock('../src/lib/api', () => ({
       const frame = server.frames.get(id)
       return frame ? Promise.resolve({ ...frame }) : Promise.reject(new server.ApiError(404))
     },
-    updateFrame: (id: string, patch: Partial<Frame>, expected?: number) => {
+    updateFrame: async (id: string, patch: Partial<Frame>, expected?: number, more?: { givenBack?: string[] }) => {
       server.saves.push(id)
+      server.most = Math.max(server.most, ++server.underWay)
+      if (server.delay) await new Promise((resolve) => setTimeout(resolve, server.delay))
+      server.underWay--
       server.before.shift()?.()
       const frame = server.frames.get(id)
       if (!frame) return Promise.reject(new server.ApiError(404))
       if (expected !== undefined && expected !== frame.updatedAt)
         return Promise.reject(new server.ApiError(409, { frame: { ...frame } }))
-      write(id, patch.html!)
+      /* a question comes back by ⌘Z alone, as on the server */
+      write(id, withQuestionsOf(patch.html!, frame.html, more?.givenBack))
       return Promise.resolve({ ...server.frames.get(id) })
     },
   },
 }))
 
-import { readSliders, writeSlider } from '../shared/sliders'
+import { keepReadings, readSliders, withQuestionsOf, writeSlider } from '../shared/sliders'
 import { clearHistory, recordUpdate, redo, undo } from '../src/lib/history'
-import { giveSlidersBack, keepSliders, showSliders, useShownSliders } from '../src/lib/sliderEdits'
+import {
+  giveSlidersBack,
+  holdPageForSliders,
+  keepSliders,
+  keepSlidersNow,
+  keepSlidersSoon,
+  sendWaitingSliders,
+  showSliders,
+  useShownSliders,
+} from '../src/lib/sliderEdits'
+import { useSliderHand } from '../src/lib/sliderHand'
 import { withKeptSliders } from '../src/lib/sliderSaves'
 import { useStore } from '../src/lib/store'
 
@@ -98,10 +126,22 @@ function open(htmls: Record<string, string>) {
   useStore.getState().setCanvas({ id: 'c', name: 'C', pages: [{ id: 'p', name: 'P' }], frames } as unknown as Canvas)
 }
 
+const lock = (id: string, locked: boolean) => {
+  const frame = { ...server.frames.get(id)!, locked, updatedAt: server.frames.get(id)!.updatedAt + 1 }
+  server.frames.set(id, frame)
+  useStore.getState().upsertFrame({ ...ofFrame(id), ...frame })
+}
+/** A page of so many frames, no two with the same HTML. */
+function many(count: number, words = '') {
+  const ids = Array.from({ length: count }, (_, at) => `f${at}`)
+  open(Object.fromEntries(ids.map((id) => [id, page('16', '', `<p>${id}${words}</p>`)])))
+  return ids
+}
+
 beforeEach(() => {
   vi.useRealTimers()
   server.saves = []
-  server.before = []
+  Object.assign(server, { before: [], delay: 0, most: 0 })
   clearHistory()
   open({ a: page('16'), b: page('12'), d: page('20') })
 })
@@ -155,8 +195,10 @@ describe('a value that is kept', () => {
     expect(notice()).toBe('“Time” could not be saved. The frame shows what is saved.')
     expect(ofFrame('a').html).toContain('--time:16}')
     /* the step that is left is the first one */
+    setBy(NOE, '9')
     await undo()
     expect(server.saves).toHaveLength(9)
+    expect(time().text).toBe('16')
   })
 
   it('stays with the value that another slider got at the same moment', async () => {
@@ -286,6 +328,171 @@ describe('while an agent draws the frame', () => {
   })
 })
 
+describe('a value for several frames', () => {
+  it('leaves alone one that is locked, deleted or drawn by the time the hand lets go', async () => {
+    showSliders(pull('18', 'a', 'b', 'd'))
+    lock('a', true)
+    useStore.getState().setStream('b', { name: 'Claude Code' })
+    await keepSliders(pull('18', 'a', 'b', 'd'), ME)
+    expect(server.saves).toEqual(['d'])
+    expect([shownNow(), notice()]).toEqual([{}, undefined])
+    await undo()
+    expect(server.saves).toEqual(['d', 'd'])
+  })
+
+  it('leaves alone one that is locked while it waits for its turn, and names it', async () => {
+    const ids = many(9)
+    const kept = keepSliders(pull('18', ...ids), ME)
+    lock('f8', true)
+    await kept
+    expect(server.saves).toEqual(ids.slice(0, 8))
+    expect(notice()).toBe('“Time” could not be changed in f8.')
+    expect([time('f8').text, shownNow()]).toEqual(['16', {}])
+  })
+
+  it('is saved in four at a time, those in view first', async () => {
+    const ids = many(9)
+    /* 500px each, in a window of 1024: the camera is on the last two */
+    useStore.setState({ viewport: { x: -3500, y: 0, zoom: 1 } })
+    server.delay = 5
+    await keepSliders(pull('18', ...ids), ME)
+    expect(server.saves).toEqual(['f7', 'f8', ...ids.slice(0, 7)])
+    expect(server.most).toBe(4)
+    useStore.setState({ viewport: { x: 0, y: 0, zoom: 1 } })
+  })
+
+  it('is taken back at once with ⌘Z, and the frames that waited are not written', async () => {
+    const ids = many(12)
+    const kept = keepSliders(pull('18', ...ids), ME)
+    await undo()
+    expect(Object.values(shownNow()).every((texts) => texts[TIME] === '16')).toBe(true)
+    await kept
+    await vi.waitFor(() => expect(shownNow()).toEqual({}))
+    expect(ids.map((id) => time(id).text)).toEqual(ids.map(() => '16'))
+    expect(new Set(server.saves).size).toBeLessThan(ids.length)
+  })
+
+  it('makes the browser ask before the page closes, until all are saved', async () => {
+    const asks = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      holdPageForSliders(event as BeforeUnloadEvent)
+      return event.defaultPrevented
+    }
+    const kept = keepSliders(pull('18', ...many(6)), ME)
+    expect(asks()).toBe(true)
+    await kept
+    expect(asks()).toBe(false)
+  })
+
+  it('is read once in each frame for each HTML it has', async () => {
+    const ids = many(50, 'read')
+    keepReadings(100)
+    for (const id of ids) readSliders(saved(id))
+    reads.count = 0
+    for (let at = 0; at < 20; at++) showSliders(pull(String(10 + at / 4), ...ids))
+    expect(reads.count).toBe(0)
+    await keepSliders(pull('18', ...ids), ME)
+    expect([reads.count, server.saves.length]).toEqual([50, 50])
+    keepReadings(0)
+  })
+})
+
+describe('a question of an agent in one of several frames', () => {
+  const ASK = { text: '9', why: 'Morning light.', by: 'Codex', at: 1000 }
+  const asked = (words = '') =>
+    writeSlider(page('18', ' data-left="16"', `<p>${words}</p>`), TIME, '18', { setBy: NOE, ask: ASK })!
+  const all = (ids: string[]) =>
+    ids.map((id) => {
+      const { text, setBy, ask } = readSliders(saved(id)).sliders[0]!
+      return [text, setBy, ask?.at ?? null]
+    })
+
+  it('is answered by the pull of all of them, and one ⌘Z gives each its value, who had set it and its question', async () => {
+    open({ a: page('12'), b: asked(), d: page('20', ` data-left="16" data-set-by="${ME}"`) })
+    const ids = ['a', 'b', 'd']
+    const before = ids.map((id) => saved(id))
+    const first = [
+      ['12', null, null],
+      ['18', NOE, 1000],
+      ['20', ME, null],
+    ]
+    expect(all(ids)).toEqual(first)
+    showSliders(pull('10', ...ids))
+    await keepSliders(pull('10', ...ids), ME)
+    expect(all(ids)).toEqual(ids.map(() => ['10', ME, null]))
+    await undo()
+    await vi.waitFor(() => expect(shownNow()).toEqual({}))
+    expect(all(ids)).toEqual(first)
+    expect(saved('b')).toBe(before[1])
+    await redo()
+    await vi.waitFor(() => expect(shownNow()).toEqual({}))
+    expect(all(ids)).toEqual(ids.map(() => ['10', ME, null]))
+  })
+
+  it('comes back also when a text is saved in that frame while its ⌘Z waits for its turn', async () => {
+    const ids = many(5)
+    write('f4', asked('f4'))
+    await keepSliders(pull('10', ...ids), ME)
+    expect(all(['f4'])).toEqual([['10', ME, null]])
+    server.delay = 40
+    const back = undo()
+    /* four are under way: the text of the fifth goes first, and the room is late to say so */
+    await vi.waitFor(() => expect(shownNow().f4).toEqual({ [TIME]: '18' }), { interval: 1 })
+    const typed = withKeptSliders('f4', ofFrame('f4').html.replace('<p>f4', '<p>Boats'))
+    expect(typed).toContain('data-ask=')
+    useStore.getState().patchFrameLocal('f4', { html: typed })
+    const { updatedAt } = server.frames.get('f4')!
+    server.frames.set('f4', {
+      ...server.frames.get('f4')!,
+      html: withQuestionsOf(typed, saved('f4')),
+      updatedAt: updatedAt + 1,
+    })
+    expect(all(['f4'])).toEqual([['18', NOE, null]])
+    await back
+    /* the room says nothing at all here, and the page waits for it a moment */
+    await vi.waitFor(() => expect(shownNow()).toEqual({}), { timeout: 3000 })
+    expect(all(['f4'])).toEqual([['18', NOE, 1000]])
+    expect(saved('f4')).toContain('<p>Boats')
+  })
+})
+
+describe('the first value that somebody changes', () => {
+  const KEY = 'doop:slider-pulled'
+  const noted = () => [useSliderHand.getState().hasChanged, localStorage.getItem(KEY)]
+  beforeEach(() => {
+    localStorage.removeItem(KEY)
+    useSliderHand.setState({ hasChanged: false })
+  })
+
+  it('is noted once it is kept, now, a moment later or as the page closes', async () => {
+    const doors = [
+      () => keepSliders(pull('18'), ME),
+      () => (keepSlidersSoon(pull('19'), ME), keepSlidersNow()),
+      () => (keepSlidersSoon(pull('20'), ME), sendWaitingSliders()),
+    ]
+    for (const keep of doors) {
+      localStorage.removeItem(KEY)
+      useSliderHand.setState({ hasChanged: false })
+      await keep()
+      expect(noted()).toEqual([true, '1'])
+    }
+  })
+
+  it('is not one that only shows, that is there already, whose slider is gone, or that is an agent’s', async () => {
+    showSliders(pull('18'))
+    giveSlidersBack(pull(''))
+    showSliders(pull('18'))
+    await keepSliders(pull('16.0'), ME)
+    keepSlidersSoon(pull('18'), ME)
+    keepSlidersSoon(pull('16'), ME)
+    sendWaitingSliders()
+    setBy(null, '12')
+    write('b', '<p>New</p>')
+    await keepSliders(pull('18', 'b'), ME)
+    expect(noted()).toEqual([false, null])
+  })
+})
+
 describe('⌘Z on a slider', () => {
   it('gives back the value from before the pull, with who had set it, whatever others did since', async () => {
     setBy(NOE, '12')
@@ -365,12 +572,55 @@ describe('⌘Z on a slider', () => {
   it('leaves out of the step the frame that could not be saved', async () => {
     server.frames.delete('b')
     await keepSliders(pull('18', 'a', 'b'), ME)
-    expect(notice()).toBe('“Time” could not be saved. The frame shows what is saved.')
+    expect(notice()).toBe('“Time” could not be changed in b.')
     expect(ofFrame('b').html).toBe(page('12'))
     server.saves = []
     await undo()
     expect(server.saves).toEqual(['a'])
     expect(time().text).toBe('16')
+  })
+
+  it('gives each its own value, with who had set it and what was left, and names those it cannot', async () => {
+    setBy(NOE, '14', 'd')
+    server.saves = []
+    await keepSliders(pull('18', 'a', 'b', 'd'), ME)
+    const all = () => ['a', 'b', 'd'].map((id) => time(id))
+    const kept = ['16', '12', '20'].map((left) => ({ text: '18', setBy: ME, left }))
+    const before = [
+      { text: '16', setBy: null, left: '16' },
+      { text: '12', setBy: null, left: '12' },
+      { text: '14', setBy: NOE, left: '20' },
+    ]
+    expect(all()).toEqual(kept)
+    await undo()
+    expect(all()).toEqual(before)
+    await redo()
+    expect(all()).toEqual(kept)
+    expect(server.saves).toHaveLength(9)
+
+    /* one changed by somebody goes back to its value from before all the same; one is locked, one deleted */
+    setBy(NOE, '9', 'a')
+    lock('b', true)
+    server.frames.delete('d')
+    useStore.getState().removeFrame('d')
+    await undo()
+    expect([time('a'), time('b')]).toEqual([before[0], kept[1]])
+    expect(notice()).toBe('“Time” could not be put back in b and d.')
+    /* those two are out of the step */
+    lock('b', false)
+    await redo()
+    expect([time('a').text, time('b').text]).toEqual(['18', '18'])
+    await undo()
+    expect([time('a').text, time('b').text]).toEqual(['16', '18'])
+  })
+
+  it('names three frames at most, then how many more', async () => {
+    const ids = ['Home', 'Prices', 'Map', 'About', 'Help', 'Crew']
+    open(Object.fromEntries(ids.map((id) => [id, page('16')])))
+    for (const id of ids.slice(1)) server.frames.delete(id)
+    await keepSliders(pull('18', ...ids), ME)
+    expect(notice()).toBe('“Time” could not be changed in Prices, Map, About, and 2 more.')
+    expect(time('Home').text).toBe('18')
   })
 
   it('comes after the steps around it', async () => {

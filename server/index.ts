@@ -105,6 +105,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { answerTo } from './sliderAnswers.ts'
 import { GuideLimitError, maxPages, PageLimitError, store } from './store.ts'
 import { parseGuide } from '../shared/guides.ts'
+import { readPulledSliders, type PulledSlider } from '../shared/sliderPull.ts'
 import { getImage, getLayerSvg } from './previews.ts'
 import { LayerNotFoundError, layerRefFromQuery, layerSelector } from './layerExport.ts'
 import { followFrameWrites } from './thumbs.ts'
@@ -115,6 +116,7 @@ import { messageWithoutCost, pageWithoutCost, withoutCost } from './runCost.ts'
 import { parseRunListQuery, runList, RunListError } from './runList.ts'
 import { parseCardRoute } from '../shared/cardRoute.ts'
 import { checkAndStore } from './frameChecks.ts'
+import { tryAndStore } from './sliderTrial.ts'
 import { liveActivitiesRouter, logLiveActivityRequests, startLiveActivityDelivery } from './liveActivities.ts'
 import { onCanvasEvent } from './events.ts'
 import * as imageDescriptions from './imageDescriptions.ts'
@@ -404,6 +406,8 @@ interface Conn {
    *  Showing their borrowed identity as a live cursor would tell the room
    *  the owner is here when they aren't. */
   silent?: boolean
+  /** the hand it has on sliders, while it has one */
+  pull?: string
 }
 
 /* What a signed-out guest is not sent: the team's conversation (comments,
@@ -481,8 +485,9 @@ function refreshRoomRoles(canvasId: string) {
       continue
     }
     send(conn.ws, { type: 'role', role })
-    /* the room now drops this visitor's editing messages, including the one
-       that would clear their badge, so clear it for them */
+    /* the room now drops this visitor's editing messages, including the ones
+       that would clear their badge and let go of a slider, so do it for them */
+    if (!roleAllows(role, 'edit')) relayPull(conn, [])
     if (!roleAllows(role, 'edit') && conn.presence.activeFrameId) {
       conn.presence.activeFrameId = null
       broadcast(canvasId, { type: 'editing', clientId: conn.presence.clientId, frameId: null }, conn.presence.clientId)
@@ -507,6 +512,17 @@ function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: strin
     const shown = c.userId ? forMember(c, msg, priceless) : forGuest(msg)
     if (shown) send(c.ws, shown)
   }
+}
+
+/** Show the room which sliders this connection pulls. Everybody but this socket: another tab of the
+ *  same browser has the same clientId, and follows too. */
+function relayPull(conn: Conn, pulls: PulledSlider[]) {
+  if (!pulls.length && !conn.pull) return
+  const pull = (conn.pull ??= nanoid(8))
+  if (!pulls.length) delete conn.pull
+  const { userId, name } = conn.presence
+  for (const other of room(conn.canvasId))
+    if (other.ws !== conn.ws) send(other.ws, { type: 'slider:pull', pull, userId, name, pulls })
 }
 
 /* Agents show up in presence while they are actively calling tools. */
@@ -3792,7 +3808,7 @@ app.put('/api/frames/:id/lint', (req, res) => {
 
 /* run the frame checks (375 / 768 / 1440 + keyboard walk) in the server's
    renderer; an unchanged document answers from the stored result unless
-   `force` is set. Clients call this once a frame's document settles. */
+   `force` is set. `sliders` asks for the trial of its sliders too. Clients call this once a frame's document settles. */
 app.post('/api/frames/:id/checks', async (req, res) => {
   if (!requireFrame(req, res, req.params.id, 'edit')) return
   const force = req.body?.force === true
@@ -3800,7 +3816,12 @@ app.post('/api/frames/:id/checks', async (req, res) => {
     force,
     priority: force ? 'interactive' : 'background',
   })
-  if (outcome.ok) return res.json({ ok: true, checks: outcome.checks, reused: outcome.reused })
+  if (outcome.ok) {
+    res.json({ ok: true, checks: outcome.checks, reused: outcome.reused })
+    /* the red of its sliders comes after, as a second `frame:checks`, and only for who shows them */
+    if (req.body?.sliders === true) void tryAndStore(req.params.id, userActor(req), { force })
+    return
+  }
   if (outcome.reason === 'not_found') return res.status(404).json({ error: 'frame not found' })
   if (outcome.reason === 'no_renderer')
     return res.status(503).json({ error: 'no renderer configured for frame checks' })
@@ -5145,6 +5166,7 @@ wss.on('connection', (ws, upgradeReq) => {
       ) {
         broadcast(prevConn.canvasId, { type: 'presence:leave', clientId: prevConn.presence.clientId })
       }
+      if (prevConn) relayPull(prevConn, [])
       conns.set(ws, { ws, canvasId: msg.canvasId, userId: session.user.id, presence, silent })
       const others = room(msg.canvasId)
         .filter((c) => c.ws !== ws && !c.silent)
@@ -5241,6 +5263,12 @@ wss.on('connection', (ws, upgradeReq) => {
         )
         break
       }
+      case 'slider:pull': {
+        const frames = store.getCanvas(canvasId)?.frames ?? []
+        const pulls = readPulledSliders(msg.pulls, new Set(frames.map((frame) => frame.id)))
+        if (pulls) relayPull(conn, pulls)
+        break
+      }
       case 'frame:drag':
         broadcast(
           canvasId,
@@ -5265,6 +5293,7 @@ wss.on('connection', (ws, upgradeReq) => {
     if (!conn) return
     conns.delete(ws)
     if (conn.silent) return // never announced a join, so nothing to leave
+    relayPull(conn, [])
     broadcast(conn.canvasId, { type: 'presence:leave', clientId: conn.presence.clientId })
   })
 })

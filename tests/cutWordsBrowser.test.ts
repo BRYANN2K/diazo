@@ -96,6 +96,17 @@ const ASKED = asks(
   '--paint:#1F5C43',
   '--paint:#8A3324',
 )
+/* two frames that share all of them, and no value. Two numbers with a unit as long as the one above end in "…", and are
+   whole under the pointer */
+const TUNED_ONE = TUNED.replace(' millimetres', ' mm')
+const TUNED_TOO = TUNED_ONE.replace('--water:98765432.5', '--water:12.5')
+  .replace('--time:18.75', '--time:6.25')
+  .replaceAll('--paint:#1F5C43', '--paint:#8A3324')
+  .replace('--ink:#1F5C43', '--ink:#8A3324')
+  .replace('--season:late-summer', '--season:first-snow')
+  .replace('--weather:clear-sky', '--weather:snow-on-the-mountain-top')
+  .replace('--birds:on', '--birds:off')
+  .replace(`${PERSON} and daughters`, 'Boats')
 const TYPED = [
   ...SLIDERS,
   'Colour of the water in the evening',
@@ -128,6 +139,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   let longest: RunBoard
   let longestId: string
   let tunedId: string
+  let shared: RunBoard
 
   beforeAll(async () => {
     rig = await EditorRig.start()
@@ -147,6 +159,14 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     const tuned = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html })
     tunedId = ((await tuned.json()) as { id: string }).id
     await askAbout(tunedId)
+    shared = await RunBoard.open(person.client, SETTINGS)
+    for (const html of [TUNED_ONE, TUNED_TOO])
+      await person.client.post(`/api/canvases/${shared.canvasId}/frames`, {
+        name: FRAME,
+        width: 1440,
+        height: 900,
+        html,
+      })
     await person.client.post(`/api/canvases/${longest.canvasId}/tokens`, {
       tokens: [{ name: TOKEN, type: 'color', value: '#aa3311' }],
     })
@@ -197,6 +217,19 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     const page = await openCanvas(visit, `?frame=${longestId}${query}`, longest, SETTINGS)
     /* a phone has those of a frame alone, in a sheet */
     if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
+    return page
+  }
+
+  /** The rows for several frames, whose two numbers are whole. */
+  async function readShared(page: Page): Promise<Page> {
+    await page.waitForSelector('[data-tune="shared"]')
+    const values = await page.$$eval('[data-tune-number]', (all) =>
+      all.map((el) => (el.scrollWidth > el.clientWidth ? `${el.textContent} is cut` : el.textContent)),
+    )
+    expect(values).toEqual([
+      expect.stringMatching(/^12\.5 (to|a) 98765432\.5 mm$/),
+      expect.stringMatching(/^6:15 (to|a) 18:45$/),
+    ])
     return page
   }
 
@@ -337,6 +370,21 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.keyboard.up(mod)
       await page.waitForSelector('[data-right-column="frames"]')
       return page
+    },
+    async 'the settings of the page with sliders'(visit) {
+      const page = await openCanvas(visit, '', shared, SETTINGS)
+      return page.viewport()!.width <= 900 ? page : readShared(page)
+    },
+    async 'several frames picked, with sliders'(visit) {
+      const page = await openCanvas(visit, '', shared, SETTINGS)
+      if (page.viewport()!.width <= 900) return page
+      await page.waitForSelector('[data-tune="shared"]')
+      const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+      await page.keyboard.down(mod)
+      await page.keyboard.press('a')
+      await page.keyboard.up(mod)
+      await page.waitForSelector('[data-right-column="frames"]')
+      return readShared(page)
     },
     async 'the hint of a review, columns open'(visit) {
       const page = await openCanvas(visit)

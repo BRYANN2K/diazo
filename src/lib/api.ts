@@ -871,10 +871,11 @@ export const api = {
   /** Answers what an agent asks about a slider. `asked` names the question (`SliderAsk.at`). */
   answerSlider: (frameId: string, body: { variable: string; asked: number; answer: 'move' | 'keep' }) =>
     req<Frame>(`/api/frames/${frameId}/sliders/answer`, { method: 'POST', body: JSON.stringify(body) }),
-  runFrameChecks: (frameId: string, force = false) =>
+  /** `sliders` asks for the trial of its sliders too: it comes after, in a `frame:checks` */
+  runFrameChecks: (frameId: string, ask: { force: boolean; sliders: boolean }) =>
     req<{ ok: boolean; checks: NonNullable<Frame['checks']>; reused: boolean }>(`/api/frames/${frameId}/checks`, {
       method: 'POST',
-      body: JSON.stringify({ force }),
+      body: JSON.stringify(ask),
     }),
   setFrameLint: (frameId: string, lint: Frame['lint']) =>
     req<{ ok: boolean }>(`/api/frames/${frameId}/lint`, {

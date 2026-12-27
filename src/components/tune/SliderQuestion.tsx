@@ -7,6 +7,7 @@ import { Button } from '../ui/button'
 import { RowMark } from '../ui/row-mark'
 import { Tag } from '../ui/tag'
 import { useNameOf, valueInWords } from './TuneGroup'
+import { useOtherHand } from './use-other-hand'
 
 const DAY_MS = 24 * 60 * 60_000
 
@@ -36,8 +37,10 @@ export function SliderQuestion({
   const [answering, setAnswering] = useState<number | null>(null)
   const isMine = whoIs({ userId: slider.setBy ?? undefined }, me) === 'you'
   const setter = useNameOf(slider.setBy, me.userId)
+  /* the value that somebody else lets go of is the answer, and would go over this one */
+  const isInOtherHand = useOtherHand(frameId, slider, true) !== undefined
   /* the next question has its two buttons again */
-  const isDisabled = isOff || !me.userId || answering === ask.at
+  const isDisabled = isOff || isInOtherHand || !me.userId || answering === ask.at
   const answer = (how: 'move' | 'keep') => {
     setAnswering(ask.at)
     void answerSlider(frameId, { ...slider, ask }, how, me.userId!).finally(() => setAnswering(null))

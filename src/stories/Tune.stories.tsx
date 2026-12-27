@@ -57,9 +57,21 @@ type Story = StoryObj<typeof Row>
 export const AsTheAgentLeftIt: Story = {}
 export const SetByYou: Story = { args: { start: '18.75' } }
 export const SetBySomebodyElse: Story = { args: { start: '12', who: 'others', says: 'Set by Noé' } }
+export const PulledBySomebodyElse: Story = {
+  args: { start: '12', who: 'others', says: 'Inês is moving it', hand: 'Inês' },
+}
+export const OfSeveralFramesThatDiffer: Story = {
+  args: { start: '18.75', mixed: { says: '6:15 to 18:45', from: '18.75' }, tick: null },
+}
 export const JustMovedByAnAgent: Story = {
   args: { who: 'agent', says: 'Claude Code has just moved it', tick: null },
 }
+const BREAKS = {
+  under: { holds: 7, says: 'Under 7:00, “Boats leave” goes past the edge of the frame.' },
+  past: { holds: 18, says: 'Past 18:00, the title is cut on a phone.' },
+}
+export const RedPastTheLastValueThatHolds: Story = { args: { breaks: BREAKS } }
+export const InTheRed: Story = { args: { start: '19.5', breaks: BREAKS } }
 export const Off: Story = { args: { off: 'This frame is locked' } }
 
 const LEFT = { by: 'Claude Code', setBy: null }
@@ -146,6 +158,7 @@ function Asked({ width = 288 }: { width?: number }) {
           who="others"
           says="Set by Noé"
           tick={{ text: '16', says: 'Back to 16:00, as Claude Code left it' }}
+          wish={ask.text}
           off={null}
           onShow={() => {}}
           onKeep={() => {}}

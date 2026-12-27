@@ -378,8 +378,8 @@ Status: current, updated 2026-12-27
   an account, `giveSlidersBack` lets go. Each takes a list, one gesture for one frame or for several. Call `showSliders`
   on the press too: it notes the value ⌘Z goes back to, and ends the step of another slider.
   - A value that shows is in an adopted sheet of the frame's runtime (`frameTuneRuntime.ts`), sent as `doop:tune` and
-    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that shows
-    one is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
+    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that is
+    pulled alone is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
   - `sliderSaves.ts` saves, one queue for each frame: wait while an agent draws (`streams`), then for the texts and
     styles of this page that are on their way (`useFrameSaves`), then a save on the condition of `expectedUpdatedAt`.
     A 409 brings the newer frame: the value is written in that one, and saved again three times at most. `drawnFrames`
@@ -389,12 +389,45 @@ Status: current, updated 2026-12-27
     `FrameView` and `PrototypePlayer` send `doop:sliders`, which changes the `<style>` elements and tells the scripts. A frame where
     a text is edited gets them as well, and `withKeptSliders` puts them in that text's save.
   - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
+  - The others see a pull (`slider:pull`, presence like a cursor, never saved). The door calls `myHand.ts`, which says the
+    whole hand in one message: each value with the list of its frames, and `kept` once it is let go, until its save is over. Ten a
+    second at most, one every two seconds while the hand is still, an empty one at the end. The server checks it
+    (`shared/sliderPull.ts`: 500 frames of this canvas, texts of 200 characters), asks for `edit`, and passes it to
+    every other socket with a name for the hand, the account and its name. It goes by socket because two tabs of one
+    browser have one `clientId`. It ends the hand itself when the socket closes, changes canvas or loses the right.
+    `otherHands.ts` keeps the hands, lets go of one after five silent seconds, and shows a value with `showOthers`, under
+    one's own, where the slider takes it (`canBePulledTo`), in a frame that is drawn here. `handOn` gives a row its hand.
+    A frame that somebody pulls alone is live while it is on the screen, within the budget. One of several that is a
+    picture stays one (`framesAlone`), as on the screen of who pulls.
+  - Tests of that: `sliderHands.test.ts`, `sliderPullRoom.test.ts`, `pullSeenBrowser.test.ts`, a part of `access.test.ts`.
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
+- The trial of the sliders (`server/sliderTrial.ts`): how far each number may go before something breaks. `trySliders`
+  drives one page: `shared/sliderTrialCollect.ts` shows a value as the editor does, lets the page draw once, and runs the
+  collectors of the checks with their trial argument. Two values are compared by `issueKey`, never by a count. What it
+  finds is measured again at the start before it is kept, so a page that moves by itself has no limit.
+  - `tryAndStore` runs one trial at a time for a frame, stops it when the HTML or the size changes, and keeps the result in
+    `FrameChecks.sliders` (`SliderTrial`, `shared/sliderTrial.ts`), told in a second `frame:checks`. `POST
+/api/frames/:id/checks` starts it after its answer when `sliders` is true, and `check_frame` waits ten seconds for it.
+  - Its page has the priority `idle`: it opens when nobody waits, and is closed the moment somebody needs the slot. The
+    trial goes on with another page.
+  - A trial speaks of a frame (`speaksOf`) while the HTML without the values of its sliders, and the size, are the same.
+    `withKnownTrial` keeps it when checks arrive without it, in the store of the server and in the one of the page.
+    `triedFingerprint` leaves out what an agent asks, so a question that comes or goes stops no trial and asks for none.
+  - In the page, `watchSliderTrial` (`src/lib/frameChecks.ts`) asks for the frame whose rows show, once for a document, and
+    `breakSentence` writes the sentence.
+  - Tests: `sliderTrial.test.ts`, and a part of `frameChecksRunner`, `frameChecksBrowser`, `frameChecksHttp`,
+    `frameChecksUi`, `checkFrameTool` and `renderBrowser`.
 - "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
   - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
     one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
-    square and the tick are apart in `SliderLine.tsx`.
+    square, the tick and the name of another hand are apart in `SliderLine.tsx`. The text of a row is one's own shown
+    value, else that of somebody else who pulls (`use-other-hand.ts`), else the one of the frame. The square on the thing
+    (`FrameGrips`) and the row of several frames (`SharedTune`) read the same.
+  - `SliderBreaks.tsx` is the red of a line and the sentence under it. `TuneGroup` asks for the trial, reads it when it
+    speaks of the frame (`speaksOf`), and gives each row the values that hold and the sentences. A result that comes while
+    a value is in a hand, on its row or on the canvas, waits until it is let go. `BreakSentence` reads `useSliderHand`: while
+    the hand is on another slider, no sentence comes or goes.
   - `ColourRow`, `ChoiceRow`, `SwitchRow` and `WordRow` stand in `SliderRow`: the name, the square of who set it, the keys
     that never reach the canvas and the layer of a row that is off. A row takes its slider, its text (null when several
     frames do not agree), who set it and what to call. `use-options.ts` is the radio buttons of the first two. The width
@@ -404,11 +437,25 @@ Status: current, updated 2026-12-27
     start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
   - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
     blur, when the row goes, before ⌘Z. A page that closes sends it with `keepalive` (`sendWaitingSliders`); a frame over
-    60 KB is too long for that, so the browser asks first (`holdPageForSliders`).
+    60 KB, or several over it together, is too long for that, so the browser asks first (`holdPageForSliders`).
   - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
   - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- One slider of several frames (`src/components/tune/SharedTune.tsx`), for the frames picked (`FramesPicked`) and for the
+  open page (`PagePanel`):
+  - `src/lib/sharedSliders.ts` has the sums, with no DOM: `sharedSliders` says what is shared, with which ends, step and
+    options, and `sharedValue` what a row shows. The rows are those of one frame: `NumberRow` takes `mixed`, the
+    others a text of null. It gives no `breaks` and asks for no trial.
+  - `use-shared-sliders.ts` waits for the HTML of all the frames, so the group comes once and whole. `frameReadings.ts` reads
+    one frame in each task of the browser, and each HTML once. While the hand holds a row, the rows stay as they were:
+    a frame that is locked, deleted, drawn or loses the slider leaves the row, and the hand goes on with the others.
+  - `keepSliders` with several frames leaves out those that one may not write any more and starts with those in view.
+    `sliderSaves.ts` sends four saves at a time (`AT_ONCE`) and says the failures in one notice.
+  - `showValues` marks a frame that is pulled alone, and `use-frame-lods.ts` makes only that one live: of several, a
+    picture stays a picture, so a page of fifty keeps its budget of live frames.
+  - Tests: `sharedSliders.test.ts`, `sharedTune.test.tsx`, `severalSlidersBrowser.test.ts`, a part of `sliderHistory`, and two
+    screens of `cutWordsBrowser`.
 - Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
   - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
     the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half
@@ -420,7 +467,7 @@ Status: current, updated 2026-12-27
     (`sliderEdits.ts`). `gripCatch.ts` says which square a pointer catches. The squares never take the pointer themselves:
     the stage hears the press first, so a right click and a double click go to what is under.
   - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
-    one was ever pulled in this browser (`doop:slider-pulled`). `playing.ts` says when a prototype or a film plays.
+    a person ever changed one in this browser (`doop:slider-pulled`), which `sliderEdits.ts` alone says, for every kind. `playing.ts` says when a prototype or a film plays.
   - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
 - A value set by hand, and what an agent asks about it:
   - `server/sliderGuard.ts` is pure: `guardSliders` takes what an agent wrote, the last finished drawing and the frame as it
@@ -436,6 +483,7 @@ Status: current, updated 2026-12-27
     variables in `givenBack`, which ⌘Z sends.
   - In the app: `src/lib/sliderQuestions.ts` (who is asked, the answer), `SliderQuestion.tsx` under a row, `SliderWish` on
     its line, `GripWish.tsx` on the canvas. A step of ⌘Z holds `rest` beside the value: what the agent left and asked.
+    `NumberRow` gets the cyan square as `wish`, which `SharedTune` never gives. The two buttons read `useOtherHand`.
   - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
     `tuneGroup`, `sliderHistory` and `cutWordsBrowser`.
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool

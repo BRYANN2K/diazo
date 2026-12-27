@@ -67,4 +67,36 @@ describe('frame checks over HTTP', () => {
     },
     60_000,
   )
+
+  it.runIf(rendererAvailable())(
+    'answers with the checks first, then the sliders in a second message, and only for who asks',
+    async () => {
+      const slider =
+        '<style data-doop-slider="Title" data-min="24" data-max="96" data-step="1">:root{--title:48}</style>'
+      const html = `<html><head>${slider}<style>h1{margin:0;font-size:calc(var(--title)*1px)}</style></head><body style="margin:0"><h1>Unbelievable</h1></body></html>`
+      const made = await client.post(`/api/canvases/${canvasId}/frames`, { name: 'Tuned', html })
+      const { id } = await made.json()
+      const read = async () => {
+        const canvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
+        return canvas.frames.find((f: { id: string }) => f.id === id).checks
+      }
+      /* a page from before this change does not ask */
+      const plain = await (await client.post(`/api/frames/${id}/checks`, {})).json()
+      expect(plain.checks).not.toHaveProperty('sliders')
+      const asked = await (await client.post(`/api/frames/${id}/checks`, { sliders: true })).json()
+      expect(asked).toMatchObject({ ok: true, reused: true })
+      expect(asked.checks).not.toHaveProperty('sliders')
+      await expect
+        .poll(async () => (await read()).sliders?.limits, { timeout: 20_000 })
+        .toEqual({
+          '--title': { past: { holds: expect.any(Number), ruleId: 'FC-OVERFLOW', onPhone: true, title: true } },
+        })
+      /* the list of issues and the score are those of the frame as it is */
+      const { sliders: _, ...rest } = await read()
+      expect(rest).toEqual(plain.checks)
+      const forced = await (await client.post(`/api/frames/${id}/checks`, { force: true })).json()
+      expect(forced.checks.sliders.limits).toHaveProperty('--title')
+    },
+    60_000,
+  )
 })

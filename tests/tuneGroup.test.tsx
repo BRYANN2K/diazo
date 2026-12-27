@@ -2,7 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FRAME_CHECKS_VERSION, htmlFingerprint, type FrameChecks } from '../shared/frameChecks'
 import { readSliders, writeSlider, type OptionSlider, type PlainSlider } from '../shared/sliders'
+import { sliderlessFingerprint } from '../shared/sliderTrial'
 import type { Canvas, Frame, Presence } from '../shared/types'
 import type { NumberRowProps } from '../src/components/tune/NumberRow'
 
@@ -12,6 +14,8 @@ const server = vi.hoisted(() => ({
   /** what the route of the answers says to the next one */
   answers: [] as { variable: string; asked: number; answer: string }[],
   answered: (): Promise<unknown> => Promise.resolve(),
+  /** the checks that were asked for */
+  checks: [] as unknown[],
   /** how many times each row was drawn, by its variable */
   drawn: {} as Record<string, number>,
 }))
@@ -34,6 +38,11 @@ vi.mock('../src/lib/api', () => ({
     answerSlider: (_id: string, body: { variable: string; asked: number; answer: string }) => {
       server.answers.push(body)
       return server.answered()
+    },
+    /* the checks of a frame that waits: their answer is not of these tests */
+    runFrameChecks: (_id: string, how: unknown) => {
+      server.checks.push(how)
+      return new Promise(() => {})
     },
     updateFrame: (_id: string, patch: Partial<Frame>) => {
       server.saves.push(patch.html!)
@@ -58,7 +67,9 @@ const { ApiError } = await import('../src/lib/api')
 const { clearHistory, undo } = await import('../src/lib/history')
 const { keepSlidersNow, showSliders, giveSlidersBack, holdPageForSliders, sendWaitingSliders } =
   await import('../src/lib/sliderEdits')
+const { handIsFree, holdInHand } = await import('../src/lib/sliderHand')
 const { agentBegan, agentEnded, agentWrote } = await import('../src/lib/agentMoves')
+const { forgetHands, receiveHand } = await import('../src/lib/otherHands')
 const { TuneGroup } = await import('../src/components/tune/TuneGroup')
 const { ColourRow } = await import('../src/components/tune/ColourRow')
 const { ChoiceRow } = await import('../src/components/tune/ChoiceRow')
@@ -137,8 +148,9 @@ const pick = (...ids: string[]) => act(() => useStore.setState({ selectedIds: id
 
 beforeEach(() => {
   vi.useFakeTimers()
-  Object.assign(server, { saves: [], people: [], drawn: {}, answers: [] })
+  Object.assign(server, { saves: [], people: [], checks: [], drawn: {}, answers: [] })
   clearHistory()
+  handIsFree()
   reachedCanvas.mockClear()
   window.addEventListener('keydown', reachedCanvas)
   open(lake())
@@ -206,6 +218,135 @@ describe('the rows', () => {
     press('Enter')
     await settled()
     expect(saved('--mist').text).toBe('55')
+  })
+})
+
+describe('where a number breaks the layout', () => {
+  const PAST_18 = 'Past 18:00, the title is cut on a phone.'
+  const found = (html: string, holds: number, triedAt = 1): Partial<Frame> => ({
+    width: 800,
+    height: 600,
+    checks: {
+      version: FRAME_CHECKS_VERSION,
+      htmlHash: htmlFingerprint(html),
+      sliders: {
+        htmlHash: htmlFingerprint(html),
+        sliderlessHash: sliderlessFingerprint(html),
+        width: 800,
+        height: 600,
+        triedAt,
+        limits: { '--time': { past: { holds, ruleId: 'FC-CLIP', onPhone: true, title: true } } },
+      },
+    } as unknown as FrameChecks,
+  })
+  const red = () => row().querySelector('[data-tune-break]')
+  const sentence = () => row().querySelector('[role="status"]')!.textContent
+  const show = (text: string) => act(() => showSliders([{ frameId: 'f', variable: '--time', text }]))
+  const answer = (holds: number, triedAt: number) =>
+    act(() => useStore.getState().patchFrameLocal('f', found(now().html, holds, triedAt)))
+
+  it('is said for the value that shows, and not for the last one that holds', () => {
+    open(lake(), found(lake(), 18))
+    expect([red() !== null, sentence()]).toEqual([true, ''])
+    show('18')
+    expect(sentence()).toBe('')
+    show('18.25')
+    expect(sentence()).toBe(PAST_18)
+    expect(row().querySelector('[data-tune-number]')!.className).toContain('text-danger')
+    expect(row('--mist').querySelector('[data-tune-break]')).toBeNull()
+    act(() => giveSlidersBack([{ frameId: 'f', variable: '--time' }]))
+    expect(sentence()).toBe('')
+  })
+
+  it('waits for the hand to let go when a new result comes under it', () => {
+    open(lake(), found(lake(), 18))
+    show('17')
+    answer(12, 2)
+    expect(sentence()).toBe('')
+    act(() => giveSlidersBack([{ frameId: 'f', variable: '--time' }]))
+    expect(sentence()).toBe('Past 12:00, the title is cut on a phone.')
+  })
+
+  it('follows a value that is pulled on the canvas, and holds its room and a new result until the hand is free', () => {
+    open(lake(), found(lake(), 18))
+    const time = { frameId: 'f', variable: '--time', name: 'Time' }
+    act(() => holdInHand(time))
+    show('19')
+    expect([sentence(), row().querySelector('p')!.className]).toEqual([
+      PAST_18,
+      expect.not.stringContaining('invisible'),
+    ])
+    show('17')
+    answer(12, 2)
+    expect([sentence(), row().querySelector('p')!.className]).toEqual([PAST_18, expect.stringContaining('invisible')])
+    act(() => {
+      handIsFree()
+      giveSlidersBack([time])
+    })
+    expect(sentence()).toBe('Past 12:00, the title is cut on a phone.')
+  })
+
+  it('moves no row under a hand that is on another one, when somebody else goes into the red', () => {
+    open(lake(), found(lake(), 18))
+    act(() => holdInHand({ frameId: 'f', variable: '--mist', name: 'Mist' }))
+    write(writeSlider(lake(), '--time', '20', { setBy: 'rui' })!)
+    expect([square().getAttribute('aria-valuenow'), sentence()]).toEqual(['20', ''])
+    act(() => handIsFree())
+    expect(sentence()).toBe(PAST_18)
+  })
+
+  it('keeps its room while somebody else pulls at the edge of the red, and moves no row under one’s own hand', () => {
+    open(lake(), found(lake(), 18))
+    const pull = (text: string) =>
+      act(() => {
+        const pulls = text ? [{ variable: '--time', text, frameIds: ['f'] }] : []
+        receiveHand({ type: 'slider:pull', pull: 'one', userId: 'rui', name: 'Rui', pulls })
+      })
+    pull('20')
+    expect(sentence()).toBe(PAST_18)
+    pull('17')
+    expect(row().querySelector('p')!.className).toContain('invisible')
+    pull('')
+    expect(sentence()).toBe('')
+    act(() => holdInHand({ frameId: 'f', variable: '--mist', name: 'Mist' }))
+    pull('20')
+    expect([square().getAttribute('aria-valuenow'), sentence()]).toEqual(['20', ''])
+    act(() => {
+      handIsFree()
+      forgetHands()
+    })
+  })
+
+  it('is not asked for in a frame whose sliders are all of another kind', async () => {
+    const birds = '<style data-doop-slider="Birds" data-kind="switch">:root{--birds:on}</style>'
+    const later = () => act(async () => void (await vi.advanceTimersByTimeAsync(10_000)))
+    open(`<html><head>${birds}</head><body></body></html>`)
+    await later()
+    expect([row('--birds') !== null, server.checks]).toEqual([true, []])
+    write(`<html><head>${birds}${slider('Mist', MIST, 40)}</head><body></body></html>`)
+    await later()
+    expect(server.checks).toEqual([{ force: false, sliders: true }])
+  })
+
+  it('stays when a slider moves, and goes with any other change or a new size', () => {
+    open(lake(), found(lake(), 18))
+    write(writeSlider(lake(), '--time', '20', { setBy: 'maya' })!)
+    expect(sentence()).toBe(PAST_18)
+    write(now().html.replace('Boats', 'Ships'))
+    expect([red(), sentence()]).toEqual([null, ''])
+    open(lake(), found(lake(), 18))
+    expect(red()).not.toBeNull()
+    act(() => useStore.getState().patchFrameLocal('f', { width: 700 }))
+    expect(red()).toBeNull()
+  })
+
+  it('is not shown while an agent draws the frame', () => {
+    open(lake(), found(lake(), 12))
+    expect(sentence()).not.toBe('')
+    act(() => useStore.setState({ streams: { f: { name: 'Claude Code' } } as never }))
+    expect([red(), sentence()]).toEqual([null, ''])
+    act(() => useStore.setState({ streams: {} }))
+    expect(red()).not.toBeNull()
   })
 })
 
@@ -551,6 +692,72 @@ describe('whose value it is', () => {
     expect(input()).toBeNull()
     expect(server.saves).toEqual([])
     expect(reachedCanvas).not.toHaveBeenCalled()
+  })
+})
+
+describe('the hand of somebody else', () => {
+  const pull = (text: string, more: { kept?: true } = {}, who = { userId: 'rui', name: 'Rui Costa' }) =>
+    act(() =>
+      receiveHand({
+        type: 'slider:pull',
+        pull: 'one',
+        ...who,
+        pulls: [{ frameIds: ['f'], variable: '--time', text, ...more }],
+      }),
+    )
+  const over = () => act(() => receiveHand({ type: 'slider:pull', pull: 'one', name: '', pulls: [] }))
+  const name = () => row().querySelector('[data-tune-hand]')?.textContent
+  const status = () => row().querySelector('span[role="status"]')!
+  const shows = () => [square().getAttribute('aria-valuetext'), square().dataset.tuneSquare, name()]
+  afterEach(() => act(forgetHands))
+
+  it('is on the square, with the name beside it, until it lets go', () => {
+    pull('12')
+    expect(shows()).toEqual(['12:00', 'others', 'Rui Costa'])
+    expect(says()).toBe('Rui Costa is moving it. From 5:00 to 21:00')
+    expect(row('--mist').querySelector('[data-tune-hand]')).toBeNull()
+    /* let go, and not saved yet: the value and its colour stay, without the name */
+    pull('12', { kept: true })
+    expect(shows()).toEqual(['12:00', 'others', undefined])
+    expect(says()).toBe('Set by Rui Costa. From 5:00 to 21:00')
+    over()
+    expect(shows()).toEqual(['16:00', 'left', undefined])
+    expect(server.saves).toEqual([])
+  })
+
+  it('is told to a screen reader once, and the row does not draw again for a hand that is still', () => {
+    const region = status()
+    let changes = 0
+    const watch = new MutationObserver((all) => (changes += all.length))
+    watch.observe(region, { childList: true, characterData: true, subtree: true })
+    for (const text of ['12', '13', '14']) pull(text)
+    changes += watch.takeRecords().length
+    expect([status(), region.textContent, changes]).toEqual([region, 'Rui Costa is moving Time', 1])
+    const drawn = server.drawn['--time']
+    pull('14')
+    expect(server.drawn['--time']).toBe(drawn)
+    watch.disconnect()
+  })
+
+  it('gives way to one’s own, and is yellow when it is one’s own account in another tab', () => {
+    pull('12')
+    act(() => showSliders([{ frameId: 'f', variable: '--time', text: '18' }]))
+    expect(shows()).toEqual(['18:00', 'you', undefined])
+    act(() => giveSlidersBack([{ frameId: 'f', variable: '--time' }]))
+    expect(shows()).toEqual(['12:00', 'others', 'Rui Costa'])
+    pull('13', {}, { userId: 'maya', name: 'Maya' })
+    expect(shows()).toEqual(['13:00', 'you', 'Maya'])
+  })
+
+  it('does not show in a frame that is locked or that an agent draws, nor a value it does not take', () => {
+    pull('99')
+    expect(shows()).toEqual(['16:00', 'left', undefined])
+    pull('12')
+    act(() => useStore.getState().patchFrameLocal('f', { locked: true }))
+    expect(shows()).toEqual(['16:00', 'left', undefined])
+    act(() => useStore.getState().patchFrameLocal('f', { locked: false }))
+    act(() => useStore.getState().setStream('f', { name: 'Claude Code' }))
+    expect(shows()).toEqual(['16:00', 'left', undefined])
   })
 })
 
@@ -1000,5 +1207,57 @@ describe('what an agent asks', () => {
   it('cannot be answered in a locked frame', () => {
     open(ofTime(), { locked: true })
     expect(buttons().every((el) => el.disabled)).toBe(true)
+  })
+
+  it('waits while somebody else has a hand on the slider, whose value is the answer once it lets go', () => {
+    open(ofTime())
+    const pull = (text: string, kept?: true) =>
+      act(() => {
+        const pulls = text ? [{ variable: '--time', text, frameIds: ['f'], ...(kept && { kept }) }] : []
+        receiveHand({ type: 'slider:pull', pull: 'one', userId: 'rui', name: 'Rui', pulls })
+      })
+    const areOff = () => buttons().map((el) => el.disabled)
+    expect(areOff()).toEqual([false, false])
+    pull('12')
+    expect(row().querySelector('[data-tune-hand]')!.textContent).toBe('Rui')
+    expect(row().querySelector('[data-tune-wish]')).not.toBeNull()
+    expect(part('why')!.textContent).toBe(`You set Time to 18:45. ${WHY}`)
+    expect(areOff()).toEqual([true, true])
+    pull('12', true)
+    expect(areOff()).toEqual([true, true])
+    /* it gave the value back: the question is yours again */
+    pull('')
+    expect(areOff()).toEqual([false, false])
+    act(forgetHands)
+  })
+
+  it('stands under the sentence in danger, which neither its coming nor its going takes away', () => {
+    const html = lake(slider('Time', `${TIME + BY} data-left="16" data-set-by="maya"`, '18.75'))
+    const checks = {
+      version: FRAME_CHECKS_VERSION,
+      htmlHash: htmlFingerprint(html),
+      sliders: {
+        htmlHash: htmlFingerprint(html),
+        sliderlessHash: sliderlessFingerprint(html),
+        width: 800,
+        height: 600,
+        triedAt: 1,
+        limits: { '--time': { past: { holds: 18, ruleId: 'FC-CLIP', onPhone: true, title: true } } },
+      },
+    } as unknown as FrameChecks
+    const red = () => [
+      !!row().querySelector('[data-tune-break]'),
+      row().querySelector('[role="status"]')!.textContent,
+      !!question(),
+    ]
+    const SAID = 'Past 18:00, the title is cut on a phone.'
+    open(html, { width: 800, height: 600, checks })
+    expect(red()).toEqual([true, SAID, false])
+    const ask = { text: '16', why: WHY, by: 'Codex', at: 1000 }
+    write(writeSlider(html, '--time', '18.75', { setBy: 'maya', ask })!)
+    expect(red()).toEqual([true, SAID, true])
+    expect(row().compareDocumentPosition(question()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    write(writeSlider(html, '--time', '18.75', { setBy: 'maya', refused: '16' })!)
+    expect(red()).toEqual([true, SAID, false])
   })
 })

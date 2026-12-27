@@ -39,6 +39,7 @@ describe('what agents are told about sliders', () => {
     ['a frame drawn again', 'keep the sliders it has, with their values'],
     ['which ones', 'a name from everyday life'],
     ['both ends', 'Both ends give a drawing one could keep'],
+    ['an end that breaks', 'check_frame says where a number breaks the layout, on a phone too. Bring that end in'],
     ['the grip', 'data-doop-grip="--water"'],
     ['frames that go together', 'the same variable, the same kind, the same ends'],
     ['a frame that joins others', 'takes the values they have now'],

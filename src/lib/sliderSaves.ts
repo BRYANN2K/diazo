@@ -11,7 +11,8 @@ import type { Frame } from '../../shared/types'
 import { api, ApiError } from './api'
 import { requestFrame, sendFrameSliders, setFrameTunes, type SliderTexts } from './frameBridge'
 import { useFrameSaves } from './frameSaves'
-import { t } from './i18n'
+import { getLocale, t } from './i18n'
+import { nextTask } from './nextTask'
 import { useStore } from './store'
 
 /**
@@ -23,6 +24,8 @@ import { useStore } from './store'
  * the style that is still on its way, write the value in the HTML and save it on
  * the condition that nobody changed the frame. If somebody did, the server
  * answers with the newer frame: write the value in that one, and save again.
+ *
+ * A value that goes to several frames is saved in a few of them at a time.
  */
 
 /** A newer frame is written and saved again this many times at most. */
@@ -63,26 +66,73 @@ export interface SliderWrite {
   back?: boolean
   /** only the question comes or goes, and only while the slider has this value still */
   isQuestionAlone?: boolean
+  /** the name of the frame, when the value goes to several: a notice says it, a frame that is locked by then is
+   *  left alone, and the save waits for its turn */
+  frameName?: string
 }
 
-/** Why a value was not kept: its slider is gone, it does not take the value any more, or the save failed. */
-export type SliderFault = 'gone' | 'refused' | 'failed'
+/** Why a value was not kept: its slider is gone, it does not take the value any more, the save failed, or it is one
+ *  of several frames and is locked. */
+export type SliderFault = 'gone' | 'refused' | 'failed' | 'locked'
 /** How a save ends: nothing when it is done, and `replaced` when a newer value of the same slider goes instead. */
 export type SliderEnd = SliderFault | 'replaced' | undefined
 
 /* ---- what the frames show ---- */
 
-/** The value each slider shows and that the frame does not have yet, by frame and by variable. */
-export const useShownSliders = create<{ shown: Readonly<Record<string, SliderTexts>> }>(() => ({ shown: {} }))
+interface ShownSliders {
+  /** the value each slider shows and that the frame does not have yet, by frame and by variable */
+  shown: Readonly<Record<string, SliderTexts>>
+  /** the frames that show one alone. One of several that is a picture stays a picture: a page of fifty would
+   *  open fifty documents */
+  alone: Readonly<Record<string, true>>
+}
+export const useShownSliders = create<ShownSliders>(() => ({ shown: {}, alone: {} }))
 
-export function showValue(frameId: string, variable: string, text: string | null) {
-  useShownSliders.setState(({ shown }) => {
-    const { [variable]: _old, ...rest } = shown[frameId] ?? {}
-    const values = text === null ? rest : { ...rest, [variable]: text }
-    const { [frameId]: _frame, ...others } = shown
-    return { shown: Object.keys(values).length ? { ...others, [frameId]: values } : others }
+export interface ShownValue {
+  frameId: string
+  variable: string
+  /** null: what is saved shows again */
+  text: string | null
+}
+
+/** `isAlone` says whether they are the value of one frame or of several. Without it, that stays as it was. */
+export function showValues(values: readonly ShownValue[], isAlone?: boolean) {
+  useShownSliders.setState((s) => {
+    const shown = { ...s.shown }
+    const alone = { ...s.alone }
+    for (const { frameId, variable, text } of values) {
+      const { [variable]: _old, ...rest } = shown[frameId] ?? {}
+      const texts = text === null ? rest : { ...rest, [variable]: text }
+      if (Object.keys(texts).length) shown[frameId] = texts
+      else delete shown[frameId]
+      if (!shown[frameId] || isAlone === false) delete alone[frameId]
+      else if (isAlone) alone[frameId] = true
+    }
+    return { shown, alone }
   })
-  setFrameTunes(frameId, useShownSliders.getState().shown[frameId] ?? {})
+  for (const frameId of new Set(values.map((value) => value.frameId))) tuneFrame(frameId)
+}
+
+const showValue = (frameId: string, variable: string, text: string | null) => showValues([{ frameId, variable, text }])
+
+/** What each frame shows of the hands of others (`otherHands.ts`). One's own value is over it. */
+const ofOthers = new Map<string, SliderTexts>()
+
+export function showOthers(frameId: string, texts: SliderTexts) {
+  const before = ofOthers.get(frameId) ?? {}
+  const names = Object.keys(texts)
+  if (names.length === Object.keys(before).length && names.every((name) => before[name] === texts[name])) return
+  /* no flash: the document has the saved value before the one that shows leaves */
+  const frame = openFrame(frameId)
+  if (frame && !frame.htmlDeferred && !(frameId in useStore.getState().streams))
+    if (Object.keys(before).some((name) => !(name in texts))) void sendFrameSliders(frameId, frame.html)
+  if (names.length) ofOthers.set(frameId, texts)
+  else ofOthers.delete(frameId)
+  tuneFrame(frameId)
+}
+
+function tuneFrame(frameId: string) {
+  setFrameTunes(frameId, { ...ofOthers.get(frameId), ...useShownSliders.getState().shown[frameId] })
 }
 
 /** The sliders somebody holds now: a save that ends leaves their value alone. */
@@ -128,15 +178,22 @@ function withRest(html: string, slider: Slider, write: SliderWrite, rest: Slider
   const { ask = null, refused = null } = isNewer ? slider : rest
   return writeSlider(html, write.variable, text, { setBy, left, by, ask, refused })
 }
-const isFault = (written: string): written is SliderFault => written === 'gone' || written === 'refused'
+const isFault = (written: string): written is SliderFault =>
+  written === 'gone' || written === 'refused' || written === 'locked'
+
+/** The same, for a frame that may be locked. */
+const withPending = ({ html, locked }: Pick<Frame, 'html' | 'locked'>, write: SliderWrite) =>
+  locked && write.frameName !== undefined ? 'locked' : withValue(html, write)
 
 /* ---- saving ---- */
 
 interface Pending extends SliderWrite {
-  /** the frame's HTML from before this value was put in the local copy */
+  /** the frame's HTML from before this value was put in the local copy; null while that copy is the server's */
   prior: string | null
+  /** the live document showed this value already, and its scripts hear it again */
+  heard: boolean
   end: (end: SliderEnd) => void
-  /** it waits for an agent to finish */
+  /** it waits: for an agent to finish, or for its turn */
   park: () => void
 }
 
@@ -145,6 +202,8 @@ interface Work {
   canvasId: string | undefined
   waiting: Map<string, Pending>
   sending: Pending[]
+  /** other frames are saved before this one */
+  isInLine: boolean
 }
 
 const works = new Map<string, Work>()
@@ -152,6 +211,8 @@ const works = new Map<string, Work>()
 const openFrame = (frameId: string) => useStore.getState().canvas?.frames.find((frame) => frame.id === frameId)
 const isOpen = (work: Work) => useStore.getState().canvas?.id === work.canvasId
 const isDrawn = (work: Work) => isOpen(work) && work.frameId in useStore.getState().streams
+/** Whether the value is one of several, for as many frames. */
+const isOneOfSeveral = (write: SliderWrite) => write.frameName !== undefined
 
 /** The value of this slider that is on its way to the server. */
 export function pendingValue(frameId: string, variable: string): SliderValue | undefined {
@@ -159,8 +220,13 @@ export function pendingValue(frameId: string, variable: string): SliderValue | u
   return (work?.waiting.get(variable) ?? work?.sending.find((one) => one.variable === variable))?.value
 }
 
+/** Whether a value that goes to several frames is still to be saved in one of them. */
+export const isSavingSeveral = () =>
+  [...works.values()].some((work) => [...work.sending, ...work.waiting.values()].some(isOneOfSeveral))
+
 export interface SliderSaves {
-  /** each value is saved, given up, or waits for an agent to finish */
+  /** each value is saved, given up, or waits: for an agent to finish, or for its turn. One that waits can still be
+   *  replaced by an older one, so ⌘Z does not wait for it */
   settled: Promise<unknown>
   /** the end of each, in the order they came; a notice has said what went wrong */
   ends: Promise<SliderEnd>[]
@@ -168,20 +234,45 @@ export interface SliderSaves {
 
 /** Save these values. They show at once, and until the frame has them. */
 export function saveSliders(writes: readonly SliderWrite[]): SliderSaves {
-  const saves = writes.map(saveSlider)
+  const showed = writes.map(
+    ({ frameId, variable, value }) => useShownSliders.getState().shown[frameId]?.[variable] === value.text,
+  )
+  showValues(
+    writes.map(({ frameId, variable, value }) => ({ frameId, variable, text: value.text })),
+    !writes.some(isOneOfSeveral),
+  )
+  const saves = writes.map((write, at) => saveSlider(write, showed[at]!))
   const ends = saves.map((save) => save.end)
   void Promise.all(ends).then((all) => {
-    const [first] = all.flatMap((end, at) =>
-      end && end !== 'replaced' ? [{ name: writes[at]!.name, fault: end }] : [],
-    )
-    if (first) sayFault(first.name, first.fault)
+    const faults = all.flatMap((end, at) => (end && end !== 'replaced' ? [{ write: writes[at]!, fault: end }] : []))
+    const [first] = faults
+    if (!first) return
+    if (isOneOfSeveral(first.write)) sayFaults(faults.map(({ write }) => write))
+    else sayFault(first.write.name, first.fault)
   })
   return { settled: Promise.all(saves.map((save) => save.settled)), ends }
 }
 
 function sayFault(name: string, fault: SliderFault) {
-  const words = { gone: 'stage.sliderGone', refused: 'stage.sliderRefused', failed: 'stage.sliderFailed' } as const
+  const words = {
+    gone: 'stage.sliderGone',
+    refused: 'stage.sliderRefused',
+    failed: 'stage.sliderFailed',
+    locked: 'stage.sliderRefused',
+  } as const
   useStore.getState().pushNotice(t(words[fault], { name }))
+}
+
+const MOST_NAMED = 3
+
+/** One notice for all the frames that kept their own value. */
+function sayFaults(writes: readonly SliderWrite[]) {
+  const names = writes.map((write) => openFrame(write.frameId)?.name ?? write.frameName!)
+  const more = names.length - MOST_NAMED
+  const said = [...names.slice(0, MOST_NAMED), ...(more > 0 ? [t('stage.moreFrames', { count: more })] : [])]
+  const frames = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(said)
+  const { name, back } = writes[0]!
+  useStore.getState().pushNotice(t(back ? 'stage.slidersNotBack' : 'stage.slidersNotKept', { name, frames }))
 }
 
 function deferred<T>() {
@@ -190,38 +281,70 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function saveSlider(write: SliderWrite): { settled: Promise<unknown>; end: Promise<SliderEnd> } {
+function saveSlider(write: SliderWrite, showed: boolean): { settled: Promise<unknown>; end: Promise<SliderEnd> } {
   const { frameId, variable } = write
   let work = works.get(frameId)
   const isNew = !work
   if (!work) {
-    work = { frameId, canvasId: useStore.getState().canvas?.id, waiting: new Map(), sending: [] }
+    work = { frameId, canvasId: useStore.getState().canvas?.id, waiting: new Map(), sending: [], isInLine: false }
     works.set(frameId, work)
   }
   const parked = deferred<void>()
   const ended = deferred<SliderEnd>()
   const older = work.waiting.get(variable) ?? work.sending.find((one) => one.variable === variable)
-  const pending: Pending = { ...write, prior: older?.prior ?? null, end: ended.resolve, park: parked.resolve }
+  const pending: Pending = {
+    ...write,
+    prior: older?.prior ?? null,
+    heard: showed,
+    end: ended.resolve,
+    park: parked.resolve,
+  }
   work.waiting.get(variable)?.end('replaced')
   work.waiting.set(variable, pending)
 
-  const showed = useShownSliders.getState().shown[frameId]?.[variable] === write.value.text
-  showValue(frameId, variable, write.value.text)
-  if (isDrawn(work)) pending.park()
-  else putInLocalCopy(pending, showed ? [variable] : [])
+  if (isDrawn(work) || work.isInLine) pending.park()
+  else if (!isOneOfSeveral(write)) putInLocalCopy(pending)
   if (isNew) void run(work)
   return { settled: Promise.race([parked.promise, ended.promise]), end: ended.promise }
 }
 
 /** The page and the live document have the value before the server does, so a text saved meanwhile has it too. */
-function putInLocalCopy(pending: Pending, heard: string[]) {
+function putInLocalCopy(pending: Pending) {
   const frame = openFrame(pending.frameId)
   if (!frame || frame.htmlDeferred) return
-  const html = withValue(frame.html, pending)
+  const html = withPending(frame, pending)
   if (isFault(html)) return
-  pending.prior ??= frame.html
-  if (html !== frame.html) useStore.getState().patchFrameLocal(frame.id, { html })
-  void sendFrameSliders(frame.id, html, heard)
+  if (html !== frame.html) {
+    pending.prior ??= frame.html
+    useStore.getState().patchFrameLocal(frame.id, { html })
+  }
+  void sendFrameSliders(frame.id, html, pending.heard ? [pending.variable] : [])
+}
+
+/* ---- one after the other ---- */
+
+/** How many of the frames of one pull are saved at a time. A browser sends six requests at once, and the others
+ *  are for whatever one does meanwhile. */
+const AT_ONCE = 4
+let atWork = 0
+const line: (() => void)[] = []
+
+/** Resolves when a frame may be saved, with what to call when it is. */
+async function nextTurn(work: Work): Promise<() => void> {
+  if (atWork < AT_ONCE) atWork++
+  else {
+    work.isInLine = true
+    for (const pending of work.waiting.values()) pending.park()
+    await new Promise<void>((go) => line.push(go))
+    work.isInLine = false
+  }
+  /* a long HTML takes a moment to write, and the page paints between two of them */
+  await nextTask()
+  return () => {
+    const next = line.shift()
+    if (next) next()
+    else atWork--
+  }
 }
 
 async function run(work: Work) {
@@ -231,37 +354,54 @@ async function run(work: Work) {
       await drawingOver(work)
       continue
     }
-    await ownEditsSaved(work.frameId)
-    if (isDrawn(work)) continue
-    const batch = [...work.waiting.values()]
-    work.waiting.clear()
-    work.sending = batch
-    const saved = await save(work, batch).catch((error: unknown): Saved => {
-      console.error('saving a slider failed', error)
-      return { faults: new Map(batch.map((pending) => [pending, 'failed'])) }
-    })
-    work.sending = []
-    if (saved === 'drawn') {
-      /* a newer value of the same slider has taken its place meanwhile */
-      const newer = new Map(work.waiting)
-      work.waiting.clear()
-      for (const pending of batch)
-        if (newer.has(pending.variable)) pending.end('replaced')
-        else work.waiting.set(pending.variable, pending)
-      for (const [variable, pending] of newer) work.waiting.set(variable, pending)
+    if (![...work.waiting.values()].every(isOneOfSeveral)) {
+      await saveWaiting(work)
       continue
     }
-    for (const pending of batch) await finish(work, pending, saved)
+    const isOver = await nextTurn(work)
+    try {
+      if (isDrawn(work)) continue
+      for (const pending of work.waiting.values()) putInLocalCopy(pending)
+      await saveWaiting(work)
+    } finally {
+      isOver()
+    }
   }
   works.delete(work.frameId)
+}
+
+/** Save what waits for this frame. When an agent draws it, it waits again. */
+async function saveWaiting(work: Work) {
+  await ownEditsSaved(work.frameId)
+  if (isDrawn(work)) return
+  const batch = [...work.waiting.values()]
+  work.waiting.clear()
+  work.sending = batch
+  const saved = await save(work, batch).catch((error: unknown): Saved => {
+    console.error('saving a slider failed', error)
+    return { faults: new Map(batch.map((pending) => [pending, 'failed'])) }
+  })
+  work.sending = []
+  if (saved === 'drawn') {
+    /* a newer value of the same slider has taken its place meanwhile */
+    const newer = new Map(work.waiting)
+    work.waiting.clear()
+    for (const pending of batch)
+      if (newer.has(pending.variable)) pending.end('replaced')
+      else work.waiting.set(pending.variable, pending)
+    for (const [variable, pending] of newer) work.waiting.set(variable, pending)
+    return
+  }
+  for (const pending of batch) await finish(work, pending, saved)
 }
 
 /** What a browser lets a page send while it closes, in bytes, with room for the rest of the request. */
 const MOST_LEAVING = 60_000
 
-/** Whether the frame is short enough to be sent while the page closes. */
-export function canLeave(frameId: string): boolean {
-  return new Blob([JSON.stringify(openFrame(frameId)?.html ?? '')]).size < MOST_LEAVING
+/** Whether these frames are short enough, all together, to be sent while the page closes. */
+export function canLeave(frameIds: readonly string[]): boolean {
+  const htmls = frameIds.map((frameId) => JSON.stringify(openFrame(frameId)?.html ?? ''))
+  return new Blob(htmls).size < MOST_LEAVING
 }
 
 /** The page closes: each value leaves in the frame as this page has it, and nobody waits for the answer.
@@ -294,8 +434,9 @@ type Saved = 'drawn' | { faults: ReadonlyMap<Pending, SliderFault>; frame?: Fram
 
 async function save(work: Work, batch: Pending[]): Promise<Saved> {
   let frame = localFrame(work)
-  /* what the page holds has our value already, and is not the server's word */
-  let isServers = false
+  /* once the page holds our value, it is not the server's word */
+  /* a text saved meanwhile had the question of a ⌘Z in it, and the server leaves that out: only we give it back */
+  let isServers = batch.every((pending) => pending.prior === null && !pending.value.rest)
   if (!frame) {
     frame = await api.frame(work.frameId)
     isServers = true
@@ -306,7 +447,7 @@ async function save(work: Work, batch: Pending[]): Promise<Saved> {
     const faults = new Map<Pending, SliderFault>()
     let html = frame.html
     for (const pending of batch) {
-      const written = withValue(html, pending)
+      const written = withPending({ ...frame, html }, pending)
       if (isFault(written)) faults.set(pending, written)
       else html = written
     }

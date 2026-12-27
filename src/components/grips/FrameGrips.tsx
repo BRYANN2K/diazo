@@ -15,6 +15,7 @@ import { giveSlidersBack, keepSliders, keepSlidersNow, showSliders, useShownSlid
 import { handIsFree, holdInHand, setFollowed, useSliderHand } from '../../lib/sliderHand'
 import { useStore } from '../../lib/store'
 import { useSetter } from '../tune/TuneGroup'
+import { movingName, useOtherHand, useOtherTexts } from '../tune/use-other-hand'
 import { useTuneSliders } from '../tune/use-tune-sliders'
 import { GripLabel } from './GripLabel'
 import { GripWish } from './GripWish'
@@ -50,7 +51,11 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
   const all = useTuneSliders(frame)
   /* a colour, a choice, a switch and a word have their row alone */
   const sliders = useMemo(() => all.filter((slider) => slider.kind === 'number'), [all])
-  const texts = useShownSliders((s) => s.shown[frame.id])
+  const own = useShownSliders((s) => s.shown[frame.id])
+  const others = useOtherTexts(sliders.map((slider) => ({ frameId: frame.id, slider })))
+  const texts = Object.fromEntries(
+    sliders.map((slider, at) => [slider.variable, own?.[slider.variable] ?? others[at] ?? slider.text]),
+  )
   const names = sliders.map(({ variable }) => variable).join(' ')
   const [grips, setGrips] = useState<Grips>({})
   const [over, setOver] = useState<string | null>(null)
@@ -130,7 +135,11 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
         stage,
         frame: () => latest.current.frame,
         slider: () => latest.current.sliders.find((one) => one.variable === slider.variable) ?? slider,
-        from: useShownSliders.getState().shown[target.frameId]?.[slider.variable] ?? slider.text,
+        /* what the square shows, also when that is in the hand of somebody else */
+        from:
+          useShownSliders.getState().shown[target.frameId]?.[slider.variable] ??
+          latest.current.texts[slider.variable] ??
+          slider.text,
         onMarks: (marks) => setPulling({ ...marks, variable: slider.variable }),
         onShow: (text) => {
           holdInHand(target)
@@ -213,7 +222,8 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
           key={one.slider.variable}
           frameId={frame.id}
           slider={one.slider}
-          text={texts?.[one.slider.variable] ?? one.slider.text}
+          text={texts[one.slider.variable] ?? one.slider.text}
+          isOwn={own?.[one.slider.variable] !== undefined}
           at={one.grip.at}
           backdrop={tone(one)}
           hasRing={one === named || held === one.slider.variable}
@@ -224,7 +234,7 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
           frame={frame}
           at={named.grip.at}
           name={named.slider.name}
-          value={shownValue(named.slider, texts?.[named.slider.variable] ?? named.slider.text)}
+          value={shownValue(named.slider, texts[named.slider.variable] ?? named.slider.text)}
         />
       )}
     </div>
@@ -236,6 +246,7 @@ function Grip({
   frameId,
   slider,
   text,
+  isOwn,
   at,
   backdrop,
   hasRing,
@@ -243,11 +254,14 @@ function Grip({
   frameId: string
   slider: NumberSlider
   text: string
+  /** the value is under one's own hand, or on its way from it */
+  isOwn: boolean
   at: Point
   backdrop: 'light' | 'dark' | undefined
   hasRing: boolean
 }) {
-  const { who } = useSetter(frameId, slider, text)
+  const other = useOtherHand(frameId, slider, !isOwn)
+  const { who } = useSetter(frameId, slider, text, undefined, other)
   return (
     <div
       data-grip={slider.variable}
@@ -262,7 +276,7 @@ function Grip({
         borderWidth: px(1),
         transform: 'translate(-50%, -50%)',
         background: who ? WHO_COLOR[who] : 'white',
-        boxShadow: hasRing ? `0 0 0 ${px(2)} var(--trace)` : undefined,
+        boxShadow: hasRing || movingName(other) ? `0 0 0 ${px(2)} var(--trace)` : undefined,
       }}
     />
   )
