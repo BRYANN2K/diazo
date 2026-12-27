@@ -88,7 +88,7 @@ export function moveFramesToPage(canvas: Canvas, ids: string[], pageId: string) 
         if (!before || framePageId(canvas, before) === pageId) continue
         const frame = await api.updateFrame(id, { pageId })
         if (useStore.getState().canvas?.id !== canvas.id) return
-        useStore.getState().upsertFrame(frame)
+        useStore.getState().refreshFrame(frame)
         /* the server puts it in front on its new page; undo puts it back
            where it was in the old page's stack, not in front there */
         moved.push({
