@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useStore, roleOf } from '../lib/store'
 import { useT } from '../lib/i18n'
-import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
 import { EyeIcon, XIcon } from './ui/icons'
@@ -16,12 +15,10 @@ export function AccessBanner({
   guest,
   onSignUp,
   onSignIn,
-  className,
 }: {
   guest: boolean
   onSignUp?: () => void
   onSignIn?: () => void
-  className?: string
 }) {
   const t = useT()
   const role = useStore(roleOf)
@@ -31,7 +28,7 @@ export function AccessBanner({
 
   if (guest)
     return (
-      <div role="status" className={cn(bannerClass, className)}>
+      <div role="status" className={bannerClass}>
         <span className="min-w-0">{t('canvas.guestBanner')}</span>
         <span className="flex flex-none items-center gap-1.5">
           <Button size="sm" onClick={onSignIn}>
@@ -45,7 +42,7 @@ export function AccessBanner({
     )
 
   return (
-    <div role="status" className={cn(bannerClass, className)}>
+    <div role="status" className={bannerClass}>
       <EyeIcon size="rail" className="flex-none text-ink-soft" />
       <span className="min-w-0">
         {role === 'comment' ? t('canvas.readOnlyCommentBanner') : t('canvas.readOnlyViewBanner')}

@@ -208,7 +208,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
       },
       black: [],
     },
-    'Ask over the canvas': {
+    'Agent beside the canvas': {
       async open(viewport) {
         const page = await openEditor(viewport)
         await page.locator('[data-ask]').click()

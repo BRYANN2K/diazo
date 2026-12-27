@@ -417,7 +417,7 @@ describe('where they are found', () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: [frame('Hero')] })
     await show(
       <TooltipProvider>
-        <AskPanel canvasId="c" onClose={() => {}} />
+        <AskPanel canvasId="c" host={{ in: 'sheet' }} />
       </TooltipProvider>,
     )
     /* and Ask opens on it, however long ago it was asked */

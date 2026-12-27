@@ -116,7 +116,7 @@ whole answer once at the end of the turn.
 
 ### The thread
 
-Ask shows one conversation at a time (`src/components/ask/`), what people said on the right and the
+Ask shows one conversation at a time (`src/components/ask/`), in the tab Agent of the right column, what people said on the right and the
 agent on the left. `src/lib/askThreads.ts` cuts the canvas's chat log into threads, then a thread into
 what each ask led to: its lines, and its run told once. Asks that waited while the agent worked are
 taken on together and share one answer.
@@ -158,8 +158,8 @@ Beside the agent's name stands where the run is:
 
 ### Runs in Ask
 
-Runs (`src/components/ask/AskRuns.tsx`) is a view of the Ask sheet: every run of the canvas, whoever
-asked for it and whichever agent works it. The word Runs in the head of a conversation opens it, with
+Runs (`src/components/ask/AskRuns.tsx`) is a view of the tab Agent, in the right column: every run of the canvas, whoever
+asked for it and whichever agent works it. The word Runs over a conversation opens it, with
 a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
@@ -178,9 +178,12 @@ a yellow square when a run waits for an answer, or an ink dot when one only wait
 - Once its work is over, a run's time is the one between its start and its end, in the list and on its
   page: the list has no events to take the waits out of it.
 
+The tab itself has a square, whoever asked: yellow when a run waits for an answer, else cyan while one
+works (`agentsStand` in `src/lib/runs.ts`). Somebody who cannot edit has no tab, so no square either.
+
 ### The cards above the bar
 
-While Ask is closed a run has a card above the bar, whoever asked for it and whichever agent works it
+While the tab Agent is not in view, a run has a card above the bar, whoever asked for it and whichever agent works it
 (`src/components/editor/RunCardStack.tsx`). Which runs have one, in what order and for how long is in
 `src/lib/runCards.ts`.
 

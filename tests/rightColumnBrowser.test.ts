@@ -21,6 +21,8 @@ const PAGES = [
   { id: 'c:page2', name: 'Flows' },
 ]
 const COLUMN = '[data-right-column]'
+/* what is under its two tabs, on the first one */
+const SETTINGS = `${COLUMN} [role="tabpanel"][id$="-content-settings"]`
 const LEFT = '[data-layers-panel]'
 const OPEN_PAGE = '[data-page-id="c:page1"] > button'
 const LAYOUTS: [string, Record<string, string>][] = [
@@ -116,7 +118,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
   }
   const KINDS = Object.keys(PICKS) as (keyof typeof PICKS)[]
   const state = <T>(read: string) => page.evaluate(`window.canvasPageHarness.get().${read}`) as Promise<T>
-  const words = () => page.$eval(COLUMN, (el) => el.textContent)
+  const words = () => page.$eval(SETTINGS, (el) => el.textContent)
   const kept = () => page.evaluate(() => localStorage.getItem('doop:right-column'))
   const chord = async (key: string, shift = false) => {
     const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
@@ -325,52 +327,52 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     })
   })
 
-  describe('with Ask open', () => {
+  describe('with Agent open', () => {
+    const agent = () => page.$eval(`${COLUMN} [role="tab"][id$="-trigger-agent"]`, (el) => el.ariaSelected)
     const openAsk = async () => {
       await page.click('[data-ask]')
-      await page.waitForSelector('[data-ask-veil]')
+      await page.waitForSelector(`${COLUMN} [data-ask-field]`, { visible: true })
     }
-    const askGone = () => page.waitForSelector('[data-ask-veil]', { hidden: true })
 
-    it('floating, it is away, and back as it was when Ask closes', async () => {
-      for (const [storage, before] of [
-        [FLOATING, 'page'],
-        [{ ...FLOATING, ...FOLDED }, undefined],
-      ] as const) {
-        await open(1440, storage)
-        const was = await kept()
-        await openAsk()
-        await shows(undefined)
-        expect(await page.$eval(FOLD, (el) => el.getAttribute('aria-label'))).toBe('Open the right column')
-        await page.click('[data-ask]')
-        await askGone()
-        await shows(before)
-        expect(await kept()).toBe(was)
-      }
-    })
-
-    it.each([
-      ['its button', () => page.click(FOLD)],
-      ['"Page settings"', () => pageSettings()],
-    ])('floating, %s closes Ask and shows the column, also when it was folded', async (_what, press) => {
-      for (const storage of [FLOATING, { ...FLOATING, ...FOLDED }]) {
-        await open(1440, storage)
-        await openAsk()
-        await press()
-        await askGone()
-        await shows('page')
-        expect(await kept()).toBe('open')
-      }
-    })
-
-    it('docked, it stays', async () => {
-      await open()
+    it.each(LAYOUTS)('%s, it stands where the settings were, also when it was folded', async (_what, layout) => {
+      await open(1440, layout)
+      const before = await boxOf(page, COLUMN)
       await openAsk()
-      expect(await shown()).toBe('page')
+      await shows('agent')
+      expect(await agent()).toBe('true')
+      expect(await boxOf(page, COLUMN)).toEqual(before)
+      await open(1440, { ...layout, ...FOLDED })
+      await shows(undefined)
+      await openAsk()
+      expect(await boxOf(page, COLUMN)).toEqual(before)
+      expect(await kept()).toBe('open')
+    })
+
+    it.each(LAYOUTS)('%s, its button folds it, and brings Agent back', async (_what, layout) => {
+      await open(1440, layout)
+      await openAsk()
+      expect(await page.$eval(FOLD, (el) => el.getAttribute('aria-label'))).toBe('Fold the right column')
       await page.click(FOLD)
       await shows(undefined)
-      expect(await page.$('[data-ask-veil]')).not.toBeNull()
+      expect(await kept()).toBe('closed')
+      expect(await page.$eval(FOLD, (el) => el.getAttribute('aria-label'))).toBe('Open the right column')
+      await page.click(FOLD)
+      await shows('agent')
     })
+
+    it.each(LAYOUTS)(
+      '%s, "Page settings" brings the settings of the page, also when it was folded',
+      async (_, layout) => {
+        for (const folded of [false, true]) {
+          await open(1440, layout)
+          await openAsk()
+          if (folded) await page.click(FOLD)
+          await pageSettings()
+          await shows('page')
+          expect(await kept()).toBe('open')
+        }
+      },
+    )
   })
 
   describe('what is picked', () => {
@@ -394,7 +396,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       const only = async () => {
         await shows('frames')
         expect(await words()).toBe('2 frames selected')
-        expect(await page.$$(`${COLUMN} :is(button, input, select, textarea)`)).toHaveLength(0)
+        expect(await page.$$(`${SETTINGS} :is(button, input, select, textarea)`)).toHaveLength(0)
         expect(await state<string[]>('selectedIds')).toHaveLength(2)
       }
       await chord('a')
