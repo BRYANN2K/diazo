@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { en } from '../src/lib/i18n/en'
 import { ptBR } from '../src/lib/i18n/pt-BR'
 import { findBrowserPath } from '../server/screenshot'
-import { nextFrames, pagePerTest } from './browser'
+import { entered, nextFrames, pagePerTest } from './browser'
 import { FLOATING, headOf } from './rightHeadRig'
 
 /* The head of the timeline between the two open columns, at every width of a computer
@@ -43,6 +43,7 @@ describe.skipIf(!findBrowserPath())('the head of the timeline', { timeout: 60_00
     for (const name of [actions.menuView, motion.open])
       await page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(.,"${name}")])`).click()
     await page.waitForSelector(`${HEAD} button:nth-of-type(2):enabled`)
+    await entered(page, TIMELINE)
     return head
   }
 
@@ -86,6 +87,43 @@ describe.skipIf(!findBrowserPath())('the head of the timeline', { timeout: 60_00
     /* at the narrowest each keeps its name */
     const said = await page.$$eval(`${HEAD} button`, (all) => all.map((el) => el.ariaLabel ?? el.textContent))
     expect(said).toEqual(expect.arrayContaining(NAMES[locale]))
+  })
+
+  /** Sets the window so that the head is exactly this wide, if one of a computer can. */
+  async function makeHead(target: number): Promise<boolean> {
+    let window = target + 660
+    for (let tries = 0; tries < 12; tries++) {
+      window = Math.min(1920, Math.max(901, window))
+      await page.setViewport({ width: window, height: 900 })
+      await nextFrames(page)
+      const off = target - (await page.$eval(HEAD, (head) => (head as HTMLElement).offsetWidth))
+      if (off === 0) return true
+      if (window + off < 901 || window + off > 1920) return false
+      window += off
+    }
+    throw new Error(`no window gives a head of ${target}px`)
+  }
+
+  it.each([
+    ['en', 'docked', {}],
+    ['en', 'floating', { ...FLOATING, 'doop:rulers': '1' }],
+    ['pt-BR', 'docked', {}],
+    ['pt-BR', 'floating', { ...FLOATING, 'doop:rulers': '1' }],
+  ] as const)('has every button whole at each width where it changes, in %s, %s', async (locale, layout, storage) => {
+    await open({ ...storage, 'doop-locale': locale })
+    /* read in the page, so that a number changed later is tried too */
+    const thresholds = await page.$eval(HEAD, (head) => [
+      ...new Set([...head.outerHTML.matchAll(/@max-\[(\d+)px\]/g)].map(([, px]) => Number(px))),
+    ])
+    expect(thresholds).toHaveLength(6)
+    const wrong: string[] = []
+    const missed: number[] = []
+    for (const width of thresholds.flatMap((px) => [px - 1, px, px + 1])) {
+      if (await makeHead(width)) wrong.push(...(await problems()).map((one) => `head ${width}, window ${one}`))
+      else missed.push(width)
+    }
+    expect(wrong).toEqual([])
+    if (layout === 'floating') expect(missed).toEqual([])
   })
 
   it('works with a real press at 901px', async () => {
