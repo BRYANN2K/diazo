@@ -1,12 +1,11 @@
-/** The Abyss editor shell: the top line, the bottom bar and its "…" menu,
- *  Talk and Ask, and Review Ink's bar (src/components/editor/). */
+/** The shell of the editor: the columns, the bottom bar, what a phone has in it (Talk
+ *  and "…"), and Review Ink's bar (src/components/editor/). */
 export const editor = {
   /* the top line */
   layersToggle: 'Layers',
   columnToggle: 'Layers, assets',
   rightColumnFold: 'Fold the right column',
   rightColumnOpen: 'Open the right column',
-  pageSettings: 'Page settings',
 
   /* the "…" of the left column */
   columnMenu: 'About this canvas',
@@ -16,7 +15,7 @@ export const editor = {
   copyCanvasLink: 'Copy the canvas link',
   copyCanvasId: 'Copy the canvas ID',
 
-  /* the bottom bar */
+  /* the bottom bar; Talk, and what is in "…", are a phone's */
   barLabel: 'Canvas tools',
   talk: 'Talk',
   talkTitle: 'Talk: dictate to the agent',

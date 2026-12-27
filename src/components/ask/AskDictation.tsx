@@ -24,8 +24,8 @@ const AskDictationContext = createContext(DEAF)
 export const useAskDictation = () => useContext(AskDictationContext)
 
 /**
- * The one dictation of a canvas, whichever button started it: Talk in the bar, or the
- * microphone of the field. A browser listens for one at a time. It writes in the draft
+ * The one dictation of a canvas, whichever button started it: the microphone of
+ * the field, or Talk in the bar of a phone. A browser listens for one at a time. It writes in the draft
  * of the conversation, and stops once the field is out of view.
  */
 export function AskDictation({ canvasId, guest, children }: { canvasId: string; guest: boolean; children: ReactNode }) {

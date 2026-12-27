@@ -18,6 +18,7 @@ import {
   type Visit,
   type Words,
 } from './cutWordsRig.ts'
+import { toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -101,16 +102,32 @@ async function openSettings(visit: Visit, words: Words, query: string, ready: st
   return page
 }
 
-/** A view of the conversation, or a list in the place of the tabs, by the last rows of "…", which are in this
- *  order in every language. */
+/** A view of the conversation, or a list in the place of the tabs. On a phone by the last rows of "…", which are
+ *  in this order in every language, and on a computer by the first ones of the other "…". */
 async function openAgentView(visit: Visit, words: Words, view: string): Promise<Page> {
   const page = await words.openCanvas(visit)
+  if (page.viewport()!.width > 900) return openInColumn(page, view)
   await page.locator('[data-editor-more]').click()
   const rows = '[role="menu"] > [role="menuitem"]'
   await page.waitForSelector(rows)
   const last = ['runs', 'activity', 'memory', 'usage', 'comments']
   await (await page.$$(rows)).at(last.indexOf(view) - last.length)!.click()
   await page.waitForSelector('[role="menu"]', { hidden: true })
+  await page.waitForSelector(`[data-ask-view="${view}"]`)
+  return page
+}
+
+async function openInColumn(page: Page, view: string): Promise<Page> {
+  const first = ['memory', 'usage', 'activity']
+  if (view === 'runs') await toRuns(page)
+  else if (view === 'comments') await page.locator('[data-head-comments]').click()
+  else {
+    await page.locator('[data-column-menu]').click()
+    const rows = '[role="menu"] > [role="menuitem"]'
+    await page.waitForSelector(rows)
+    await (await page.$$(rows))[first.indexOf(view)]!.click()
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+  }
   await page.waitForSelector(`[data-ask-view="${view}"]`)
   return page
 }

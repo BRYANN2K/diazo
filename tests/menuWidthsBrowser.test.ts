@@ -28,7 +28,6 @@ const MENUS = [
     submenus: 300,
   },
   { name: '"…" of the left column', trigger: '[data-column-menu]', width: 260, grows: [] },
-  { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: [], submenus: 260 },
   {
     name: 'zoom',
     trigger: '[data-zoom-controls] [aria-haspopup="menu"]',
@@ -36,7 +35,8 @@ const MENUS = [
     grows: ['MacIntel', 'Linux x86_64'],
   },
 ]
-/* and the one at the head of the Layers sheet, in a window of 900px */
+/* and in a window of 900px the "…" of the bar, then the one at the head of the Layers sheet */
+const BAR_MENU = { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: [], submenus: 260 }
 const SHEET_MENU = { name: 'head of Layers', trigger: '[data-layers-view]', width: 220 }
 
 /* the one label that needs more than 280px, in the menu of the zoom */
@@ -106,7 +106,7 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
     await page.waitForFunction(
       () => document.querySelector('[data-layers-panel]')?.getBoundingClientRect().width === 264,
     )
-    for (const { name, trigger, width, grows, submenus } of MENUS) {
+    const readAll = async ({ name, trigger, width, grows, submenus }: (typeof MENUS)[number]) => {
       await page.locator(trigger).click()
       const tall = await read(name, MENU, width, grows.includes(platform) ? GROWS_TO : width)
       expect(tall, `${name}, the rows on two lines`).toEqual(name === 'zoom' ? (LONG[locale] ?? []) : [])
@@ -122,10 +122,12 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
       await page.keyboard.press('Escape')
       await page.waitForSelector(MENU, { hidden: true })
     }
+    for (const menu of MENUS) await readAll(menu)
 
     await page.setViewport({ width: 900, height: 1000 })
     await page.waitForSelector('[data-top-island="left"]')
     await page.waitForSelector('[data-layers-panel]', { hidden: true })
+    await readAll(BAR_MENU)
     await page.keyboard.press('l')
     await page.locator(SHEET_MENU.trigger).click()
     expect(await read(SHEET_MENU.name, MENU, SHEET_MENU.width), 'its rows on two lines').toEqual([])

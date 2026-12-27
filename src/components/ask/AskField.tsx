@@ -41,7 +41,7 @@ import { useAskMenu } from './useAskMenu'
 const MAX_LINES = 8
 /** A request for the keyboard older than this is not for a field that mounts now. */
 const FOCUS_REQUEST_TTL_MS = 2000
-/** the microphone while it listens, here and in the bar; still for who asked for less motion */
+/** the microphone while it listens, here and in a phone's bar; still for who asked for less motion */
 export const MIC_PULSE = 'animate-[status-pulse_1.6s_ease-in-out_infinite]'
 
 /**

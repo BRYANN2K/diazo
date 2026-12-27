@@ -424,7 +424,8 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
   })
 
   it.each([1440, 1200, 1024, 901])('leaves the notices at their corner, above the bar, at %ipx', async (width) => {
-    await head.open({ width, storage: FOLDED })
+    /* the line that asks was opened once: nothing stands above the bar for what is picked */
+    await head.open({ width, storage: { ...FOLDED, 'doop:beside-opened': '1' } })
     await page.click('[data-frame-title]')
     await head.set({ notice: { text: 'Saved to the library of the team', at: Date.now(), busy: false } })
     const notice = await page.waitForSelector('::-p-text(Saved to the library of the team)')

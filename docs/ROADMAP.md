@@ -30,7 +30,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-98]  | One column at the right is for what is picked and for the page.        | now   |
 | [DIA-99]  | The comments, Memory and Usage open in the right column.               | now   |
 | [DIA-128] | Each row of the bar's "…" has a second place, before the bar changes.  | now   |
-| [DIA-100] | The bar at the bottom holds the tools and nothing else.                | next  |
+| [DIA-100] | The bar at the bottom holds the tools and nothing else.                | now   |
 | [DIA-101] | A line above the bar says how a tool works.                            | now   |
 | [DIA-129] | The line beside a thing takes lists and pictures, and keeps its words. | now   |
 

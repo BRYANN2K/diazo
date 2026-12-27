@@ -8,6 +8,7 @@ import { findBrowserPath } from '../server/screenshot'
 import { aPlan, aRun, asked, told } from './askRows'
 import { entered, fixtureUrl, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { fromMore as openMore, switchPrototype, toRuns, toRunsAsReader } from './doors'
 import { fallSilent, hear, installEar, listens, sessions } from './fakeEar'
 
 /* The two tabs of the right column (DIA-94): the settings, and the conversation
@@ -28,6 +29,27 @@ const FRAMES = ['One', 'Two', 'Three'].map((name, i) => ({
   html: '<body><main data-doop-id="m"><h1 data-doop-id="h">Title</h1></main></body>',
 }))
 const NO_USAGE = { canvasId: 'c', runs: [], total: {}, members: [], agents: [] }
+const USAGE = {
+  runs: [
+    { id: 'u', kind: 'task', agent: 'Diazo', label: 'Sonnet', models: [], outcome: 'done', startedAt: 1, endedAt: 2 },
+  ],
+  byModel: [],
+  total: { runs: 1, inputTokens: 0, outputTokens: 0, durationMs: 0, costUsd: 0, unpricedRuns: 0, costEstimated: false },
+}
+const DRAWN_OVER = { frameId: 'one', name: 'One', exists: true, created: false, editedSince: true }
+/* one connection with two models: what the menu of the field and its second panel show */
+const RUNNERS = {
+  default: 'anthropic-key',
+  favorites: [],
+  runners: [
+    {
+      provider: 'anthropic-key',
+      name: 'Claude API',
+      model: 'sonnet',
+      models: ['sonnet', 'opus'].map((id) => ({ id, name: id, blurb: '' })),
+    },
+  ],
+}
 const TITLE = 'body:nth-of-type(1) > main:nth-of-type(1) > h1:nth-of-type(1)'
 const comment = (id: string, text: string, extra: Partial<ElementComment> = {}) =>
   ({ id, canvasId: 'c', frameId: 'one', snippet: '', from: 'Ann', text, at: 1, ...extra }) as ElementComment
@@ -83,14 +105,31 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     page.setDefaultTimeout(10_000)
   })
 
-  async function open({ width = 1440, height = 900, storage = {} as Record<string, string> } = {}) {
+  async function open({
+    width = 1440,
+    height = 900,
+    storage = {} as Record<string, string>,
+    usage = NO_USAGE as object,
+  } = {}) {
     await page.setViewport({ width, height })
     await prepareCanvasPage(page)
-    await page.evaluateOnNewDocument((report) => {
-      const send = window.fetch
-      window.fetch = (input, init) =>
-        String(input).endsWith('/canvases/c/usage') ? Promise.resolve(Response.json(report)) : send(input, init)
-    }, NO_USAGE)
+    await page.evaluateOnNewDocument(
+      (answers) => {
+        const send = window.fetch
+        window.fetch = (input, init) => {
+          const path = Object.keys(answers).find((path) => String(input).endsWith(path))
+          if (!path) return send(input, init)
+          /* a run that somebody drew over is asked about before it is rolled back */
+          return Promise.resolve(Response.json(answers[path], { status: path.endsWith('/rollback') ? 409 : 200 }))
+        }
+      },
+      {
+        '/canvases/c/usage': usage,
+        '/agent-runners': RUNNERS,
+        '/runs/u': { events: [], frames: [DRAWN_OVER] },
+        '/runs/u/rollback': { error: 'changed since', conflicts: [DRAWN_OVER] },
+      } as Record<string, unknown>,
+    )
     await page.goto(fixtureUrl('canvasPage.html'))
     await page.evaluate((storage) => {
       localStorage.clear()
@@ -149,12 +188,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   const fold = () => page.locator('[data-right-toggle]').click()
   const shows = (what: string[], message = '') => expect.poll(() => tabs(page), { message }).toEqual(what)
   const view = (name: AskView) => `${COLUMN} [data-ask-view="${name}"]`
-  async function fromMore(name: string) {
-    await page.locator('[data-editor-more]').click()
-    await page.locator(row(name)).click()
-    await page.waitForSelector(MENU, { hidden: true })
-    await nextFrames(page)
-  }
+  const fromMore = (name: string) => openMore(page, name)
   async function fromPalette(words: string) {
     await press(page, 'k', 'Meta')
     await page.waitForSelector('[cmdk-input]')
@@ -409,18 +443,18 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     'a list': () => set({ rightColumnOpen: true, rightTab: 'settings', rightList: { of: 'usage', folded: false } }),
   }
   describe.each(Object.keys(FROM))('from %s', (from) => {
-    const VIEWS: [string, AskView][] = [
-      ['Runs', 'runs'],
-      ['Agent activity', 'activity'],
+    const VIEWS: [string, AskView, () => Promise<void>][] = [
+      ['Runs, under the tabs', 'runs', () => toRuns(page)],
+      ['the activity, in "…"', 'activity', () => fromMore('Everything that happened')],
     ]
-    it.each(VIEWS)('is opened on its view by %s in "…", twice too, with a way back', async (name, view_) => {
+    it.each(VIEWS)('is opened on its view by %s, twice too, with a way back', async (_, view_, go) => {
       await open()
       await FROM[from]!()
-      await fromMore(name)
+      await go()
       expect(await tabs(page)).toEqual(AGENT)
       expect(await seen(page, view(view_))).toBe(true)
       expect(await kept()).toEqual(['agent', 'open'])
-      await fromMore(name)
+      await go()
       expect(await tabs(page)).toEqual(AGENT)
       expect(await seen(page, view(view_))).toBe(true)
       await page.locator(`${COLUMN} [data-ask-back]`).click()
@@ -549,12 +583,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     expect(await tabs(page)).toEqual(SETTINGS)
   })
 
-  it('names the row of L "Layers, assets", in "…", the View menu and the palette', async () => {
+  it('names the row of L "Layers, assets", in the View menu and the palette', async () => {
     await open()
-    await page.locator('[data-editor-more]').click()
-    await page.waitForSelector(row('Layers, assets'))
-    await press(page, 'Escape')
-    await page.waitForSelector(MENU, { hidden: true })
     await fromMainMenu('Layers, assets')
     await closeMenus()
     await fromPalette('Layers, assets')
@@ -569,36 +599,21 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   })
 
   describe('gives way to Settings', () => {
-    it.each(['in view', 'folded'])(
-      'for "Page settings", with Agent %s, which lets go of what is picked',
-      async (how) => {
-        await open()
-        await pick('two')
-        await choose('agent')
-        if (how === 'folded') await fold()
-        await fromMore('Page settings')
-        expect(await tabs(page)).toEqual(SETTINGS)
-        expect(await held()).toEqual([])
-        expect(await page.$eval(COLUMN, (el) => el.getAttribute('data-right-column'))).toBe('page')
-        expect(await kept()).toEqual(['settings', 'open'])
-      },
-    )
-
     it('for Prototype mode, when an element is picked, and only then', async () => {
       await open()
       await pick('two')
       await choose('agent')
-      await fromMore('Prototype mode')
+      await switchPrototype(page)
       expect(await tabs(page)).toEqual(AGENT)
-      await fromMore('Prototype mode')
+      await switchPrototype(page)
       await pickTitle('two')
-      await fromMore('Prototype mode')
+      await switchPrototype(page)
       expect(await tabs(page)).toEqual(SETTINGS)
       expect(
         await page.$eval(`${COLUMN} [role="tab"][aria-selected="true"][data-slot="panel-tab"]`, (el) => el.textContent),
       ).toBe('Prototype')
       await choose('agent')
-      await fromMore('Prototype mode')
+      await switchPrototype(page)
       expect(await tabs(page)).toEqual(AGENT)
     })
   })
@@ -737,6 +752,118 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await chips()).toEqual(['Title'])
     })
 
+    it('Esc closes the models of a connection, then the menu of the model, then gives the canvas the keyboard', async () => {
+      await open()
+      await choose('agent')
+      await pickTitle('two')
+      await page.locator('[data-model-chip]').click()
+      await page.waitForSelector('[data-model-menu]')
+      await page.locator('[data-provider] [data-cell="main"]').click()
+      await page.waitForSelector('[data-model-list]')
+      /** What is open, where the keyboard is, and what is picked on the canvas. */
+      const now = async () => ({
+        open: await page.$$eval('[data-model-menu], [data-model-list]', (all) => all.length),
+        keyboard: await page.evaluate(() => {
+          const at = document.activeElement
+          if (at === document.body) return 'the canvas'
+          if (at?.closest('[data-model-list]')) return 'the models'
+          return at?.closest('[data-model-menu]')
+            ? 'the menu'
+            : at?.matches('[data-model-chip]')
+              ? 'its button'
+              : 'lost'
+        }),
+        picked: [await held(), await chips()],
+      })
+      const picked = [['two'], ['Title']]
+      expect(await now()).toEqual({ open: 2, keyboard: 'the models', picked })
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 1, keyboard: 'the menu', picked })
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 0, keyboard: 'its button', picked })
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 0, keyboard: 'the canvas', picked })
+      expect(await tabs(page)).toEqual(AGENT)
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 0, keyboard: 'the canvas', picked: [[], []] })
+    })
+
+    /** What else opens from the tab: its view, the presses that open it, and how many layers there are then. */
+    const OPENED: [string, AskView, string[], number][] = [
+      ['Compare two models', 'ask', ['[data-model-chip]', '::-p-xpath(//button[contains(.,"Compare two models")])'], 1],
+      ['the agents of the runs', 'runs', ['[data-run-agent]'], 1],
+      ['who takes a run', 'runs', ['[data-run-row]', '[data-run-route]'], 1],
+      ['a reference of Memory', 'memory', ['::-p-text(Moodboard)'], 1],
+      ['a rule of Memory, then what deletes it', 'memory', ['::-p-text(Tone)', '[role="dialog"] ::-p-text(Delete)'], 2],
+      /* the tab stays built under a list, with a button of the same words */
+      ['a skill of Memory', 'memory', [`${view('memory')} ::-p-text(/onboarding)`], 1],
+      [
+        'a run of Usage, then what rolls it back',
+        'usage',
+        ['[title="Open the run"]', '::-p-text(Roll back this run)'],
+        2,
+      ],
+    ]
+    const LAYER =
+      ':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([inert] *, [inert], [data-state="closed"])'
+
+    it.each(OPENED)(
+      'Esc closes %s, one at a time, and what is picked stays picked',
+      async (_, name, presses, count) => {
+        /* with no animation, a layer is gone at the press: nothing in it can stop the key any more */
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+        await open({ usage: USAGE })
+        const made = { updatedAt: 1, updatedBy: 'Ann' }
+        await page.evaluate((made) => {
+          const { get, set } = window.canvasPageHarness
+          const reference = { id: 'm', frameId: 'one', title: 'Moodboard', html: '', width: 4, height: 3 }
+          set({
+            canvas: {
+              ...get().canvas!,
+              guidelines: [{ name: 'tone', title: 'Tone', markdown: 'Warm', ...made }],
+              skills: [{ name: 'onboarding', description: 'Three steps', body: 'Go', ...made }],
+              references: [{ ...reference, pinnedBy: 'Ann', pinnedAt: 1 }],
+            } as never,
+          })
+        }, made)
+        await set({ runs: [aRun('queued', { id: 'r', kind: 'task', taskId: 't', chatMessageId: undefined } as never)] })
+        await choose('agent')
+        const list = isRightList(name)
+        await set(list ? { rightList: { of: name, folded: false } } : { askView: name })
+        await pickTitle('two')
+        const layers = () => page.$$eval(LAYER, (all) => all.length)
+        for (const selector of presses) await page.locator(selector).click()
+        await expect.poll(layers).toBe(count)
+        /* the layers under the last one stop hearing the pointer and the keys in the same render */
+        const settled = () =>
+          page.$$eval(LAYER, (all) =>
+            all.every((el, i) => ((el as HTMLElement).style.pointerEvents === 'none') === i < all.length - 1),
+          )
+        for (let left = count; left > 0; left--) {
+          await expect.poll(settled).toBe(true)
+          await nextFrames(page)
+          await press(page, 'Escape')
+          await expect.poll(layers).toBe(left - 1)
+          expect(await held()).toEqual(['two'])
+          if (list) expect(await seen(page, view(name))).toBe(true)
+          else expect(await tabs(page)).toEqual(AGENT)
+        }
+      },
+    )
+
+    it('Esc closes the menu of a comment, and what is picked stays picked', async () => {
+      await open()
+      await set({ comments: [comment('k', 'Warmer')] })
+      await choose('agent')
+      await set({ rightList: { of: 'comments', folded: false } })
+      await pickTitle('two')
+      await page.locator(`${view('comments')} ::-p-text(Warmer)`).click({ button: 'right' })
+      await page.waitForSelector(MENU)
+      await press(page, 'Escape')
+      await page.waitForSelector(MENU, { hidden: true })
+      expect(await held()).toEqual(['two'])
+    })
+
     it('⌘Z in the field takes back its words, and once out of it the canvas’s last step', async () => {
       await open()
       await pickTitle('two')
@@ -755,12 +882,11 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     })
   })
 
-  describe('Talk', () => {
+  describe('its microphone', () => {
     beforeEach(() => installEar(page))
     const MIC = '[data-ask-mic]'
     const value = () => page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)
-    const pressed = () =>
-      page.$$eval(`[data-talk], ${MIC}`, (all) => all.map((el) => el.getAttribute('aria-pressed') === 'true'))
+    const pressed = () => page.$eval(MIC, (el) => el.getAttribute('aria-pressed') === 'true')
     const told = () => page.$eval('[data-dictation-status]', (el) => el.textContent)
     const draft = () => page.evaluate(() => window.canvasPageHarness.get().composerDrafts.c ?? '')
     const LEAVE: [string, () => Promise<unknown>][] = [
@@ -770,20 +896,10 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       ['⌘.', () => letGoOfKeyboard(page).then(() => press(page, '.', 'Meta'))],
     ]
 
-    it.each(Object.keys(FROM))('opens Agent, then listens, from %s', async (from) => {
-      await open()
-      await FROM[from]!()
-      await page.locator('[data-talk]').click()
-      expect(await tabs(page)).toEqual(AGENT)
-      await nextFrames(page)
-      expect(await listens(page)).toBe(true)
-      await hear(page, 'make it')
-      expect(await value()).toBe('make it')
-    })
-
     it.each(LEAVE)('stops with %s, before a word and after, and what was heard stays', async (_, leave) => {
       await open()
-      await page.locator('[data-talk]').click()
+      await choose('agent')
+      await page.locator(MIC).click()
       await nextFrames(page)
       expect(await listens(page)).toBe(true)
       await leave()
@@ -794,8 +910,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await tabs(page)).toEqual(away)
       expect(await draft()).toBe('late words')
 
-      await set({ uiHidden: false })
-      await page.locator('[data-talk]').click()
+      await set({ uiHidden: false, rightList: null, rightColumnOpen: true, rightTab: 'agent' })
+      await page.locator(MIC).click()
       await hear(page, 'and more')
       expect(await listens(page)).toBe(true)
       await leave()
@@ -803,7 +919,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await draft()).toBe('late words and more')
     })
 
-    it('and the microphone of the field are one: they light, write and stop together', async () => {
+    it('stands before Send, and writes among the words that one types', async () => {
       await open()
       await choose('agent')
       const [model, mic, send] = await page.$$eval(`${COLUMN} [data-ask-field] button`, (all) => {
@@ -825,7 +941,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await page.locator(MIC).click()
       await nextFrames(page)
       expect([await listens(page), await sessions(page)]).toEqual([true, 1])
-      expect(await pressed()).toEqual([true, true])
+      expect(await pressed()).toBe(true)
       expect(await told()).toBe('Listening')
       expect(await onField(page)).toBe(true)
 
@@ -844,17 +960,17 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await page.keyboard.type('p')
       expect(await value()).toBe('Rui: pPlease make it blue again now!')
 
-      await page.locator('[data-talk]').click()
+      await page.locator(MIC).click()
       await nextFrames(page)
-      expect([await listens(page), ...(await pressed())]).toEqual([false, false, false])
+      expect([await listens(page), await pressed()]).toEqual([false, false])
       expect(await told()).toBe('Dictation is off')
 
-      /* a silence puts both back too */
-      await page.locator('[data-talk]').click()
+      /* a silence puts it back too */
+      await page.locator(MIC).click()
       await nextFrames(page)
-      expect(await pressed()).toEqual([true, true])
+      expect(await pressed()).toBe(true)
       await fallSilent(page)
-      expect(await pressed()).toEqual([false, false])
+      expect(await pressed()).toBe(false)
     })
 
     it('sends what was said, and no late word lands in the empty field or in the next request', async () => {
@@ -886,7 +1002,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await set({ runs: [first, second] })
       const PLACES: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
         ['Runs', () => page.locator(`${COLUMN} [data-ask-runs]`).click(), back],
-        ['the activity', () => fromMore('Agent activity'), back],
+        ['the activity', () => fromMore('Everything that happened'), back],
         ['Usage', () => fromMore('Usage'), () => page.locator(`${COLUMN} [data-column-close]`).click()],
         ['a role that reads', () => becomes('view'), () => becomes('edit')],
         [
@@ -1106,9 +1222,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await set({ comments: [comment('k', 'Warmer')], runs: [aRun('needs_review', { id: 'r' } as never)] })
 
       const DOORS: [string, () => Promise<unknown>, string][] = [
-        ['the button in the bar', () => page.locator('[data-editor-bar] ::-p-text(Comments)').click(), 'Comments'],
-        ['Comments in "…"', () => fromMore('Comments'), 'Comments'],
-        ['Runs in "…"', () => fromMore('Runs'), 'Runs'],
+        ['Conversation in "…"', () => fromMore('Conversation'), 'Conversation'],
+        ['Runs, under its name', () => toRunsAsReader(page), 'Runs'],
         ['/', () => press(page, '/'), 'Conversation'],
         ['⌘/', () => press(page, '/', 'Meta'), 'Conversation'],
       ]
@@ -1153,7 +1268,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await open()
       await becomes('comment')
       await set({ runs: [aRun('needs_review', { id: 'r', title: 'Warmer' } as never)] })
-      await fromMore('Runs')
+      await toRunsAsReader(page)
       await page.locator('[data-run-row]').click()
       await expect.poll(title).toBe('Run')
       expect(await seen(page, cross)).toBe(true)
