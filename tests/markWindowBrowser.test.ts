@@ -155,8 +155,9 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
 
   async function open(who: EditorPerson, { id }: Board, viewport?: { width: number; height: number }) {
     const page = await who.open(id, viewport)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-frame-surface] iframe')
+    page.setDefaultTimeout(8_000)
     const frame = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
     return { page, frame }
   }
