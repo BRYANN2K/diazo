@@ -1092,7 +1092,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   list of twenty at most, and the JSON (`reviewBrief.ts`), the words (`reviewWords.ts`), the code (`frameCode.ts`), the
   pictures (`reviewImages.ts`) and `claim` all take it. The first text is what `diazo wait` parses in every version
   installed: `review`, `marks`, `frames` and `reviews` keep their names and types. What was drawn is said by
-  `whatWasDrawn` (`shared/markWords.ts`) for `get_review`, `get_comments` and Diazo. What people wrote stands on lines
+  its facts (`shared/commentFacts.ts`), else by `whatWasDrawn` (`shared/markWords.ts`), for `get_review`,
+  `get_comments` and Diazo. What people wrote stands on lines
   that start with ">", and code in a fence that it cannot close. The code is a piece of `compactFrameHtml`, found through
   `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms). Where a comment is comes from
   `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
@@ -1266,12 +1267,25 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     with no `elementId` and no `selector`. The page a comment names does not count when its frame is there.
   - Tests: `comments.test.ts` (a process that is killed, on a database that refuses), `reviewTools.test.ts`,
     `commentNotifications.test.ts`, `commentAnswers.test.ts`, `drawingHttp.test.ts`.
-- What a stroke means is found in `shared/strokeWords.ts`, which nothing calls until DIA-140. `readStrokes`
+- What a stroke or a click means is found in `shared/strokeWords.ts`. `readStrokes`
   and `readClick` take the ink, the zoom and the things under it (`StrokeThing`: each field says how the page
   reads it, and what is lost without it) and give facts: small JSON, with no box and no place. `personWords`
   (English, Portuguese) and `agentWords` make the words from the facts alone, and `parseFacts` reads facts
   from anybody, or from a later version. When it is not sure, the facts hold the name of the thing and no
   more. Tests: `strokeWords.test.ts`, on strokes kept in `tests/fixtures/strokeWords.json`.
+  - The page is measured once, when one draws, clicks, or drags a pin to another thing
+    (`src/lib/frameThingsRuntime.ts`, in the answers to `doop:ink-elements`, `doop:probe` and `doop:locate`), and
+    `src/lib/frameThings.ts` reads that answer field by field. A frame that does not answer gives no facts.
+  - The facts are saved on the first of `targets` (`facts`, `shared/commentFacts.ts`). A move has `goes` beside them:
+    the thing it goes over or under, by id or by path, with its box that day. What moves is the first target, so it
+    is the one that gets the id. The whole page, or a shape alone on the canvas, is a target on `body`
+    (`isWholeFrame`), which never gets one. No migration: `targets` is JSON.
+  - The server keeps the fields it knows (`server/reviewInput.ts`: `parseMarkInput`, `parseClicked`), writes the
+    names of the frames itself, and drops what is false. A bad fact never refuses a comment. A pin that is dragged
+    loses its facts and takes those of its new thing; its answers have none.
+  - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
+    `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
+  - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks

@@ -82,6 +82,7 @@ import { COMPONENT_TOOLS, runComponentTool } from './componentTools.ts'
 import { existingStyle, existingStyleBrief } from './existingStyle.ts'
 import { registerWebhookTools } from './mcpWebhooks.ts'
 import { registerReviewTool } from './mcpReview.ts'
+import { shownToAgent } from '../shared/commentFacts.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { whatWasDrawn } from '../shared/markWords.ts'
 import { inkSummary, isMark, markNumbers } from '../shared/reviewInk.ts'
@@ -146,12 +147,14 @@ function commentForAgent(comment: ElementComment, canvas: Canvas, numbers: Reado
   const sent = reviewId !== undefined && actions.findReview(reviewId)?.status !== 'draft'
   const n = sent ? numbers.get(comment.id) : undefined
   const frame = comment.ink?.frameId ? store.getFrame(comment.ink.frameId) : undefined
+  const shows = shownToAgent(comment)
   return {
     ...rest,
     ...drawnPlace(comment, canvas),
     at: actions.agentMoment(comment),
     ...(actions.isUnfinished(comment.id) ? { unfinished: true } : {}),
     ...(sent ? { review_id: reviewId } : {}),
+    ...(shows ? { shows } : {}),
     ...(isMark(comment)
       ? {
           ink: {
@@ -913,7 +916,7 @@ export function buildMcpServer(
     {
       title: 'Read comments',
       description:
-        'Read comments and replies on a canvas, newest first, including author, text, parentId thread links, and claim/failure/resolution metadata. An element comment carries its frameId, its elementId (the data-doop-id attribute of the element in the frame HTML) and an HTML snippet from when it was left; a comment on a frame as a whole has no elementId and x, y (design px from the frame top-left) where it was left, and when it has an HTML snippet all the same, the element it was left on is no longer in the frame; a canvas comment is pinned to a point on the canvas instead and carries pageId, x and y (world coordinates) with no frame. A comment somebody drew carries ink: what was drawn, in words (drawn), the frame under it, what its strokes enclose, cross or point at (targets, by data-doop-id or selector), and the other frames they reach (refs); its text may be empty. unfinished: true means that its author is still writing: the words may change, and it asks nobody anything yet, so do not act on it. at is when the comment was left, or when an agent role was asked in it if that came later. Includes resolved comments by default so complete conversations remain readable; set include_resolved to false for unresolved comments only. Returns every open thread and the newest 100 comments, each thread whole; an older solved thread is no longer there. Reading does not claim feedback or comments, or mark them resolved.',
+        'Read comments and replies on a canvas, newest first, including author, text, parentId thread links, and claim/failure/resolution metadata. An element comment carries its frameId, its elementId (the data-doop-id attribute of the element in the frame HTML) and an HTML snippet from when it was left; a comment on a frame as a whole has no elementId and x, y (design px from the frame top-left) where it was left, and when it has an HTML snippet all the same, the element it was left on is no longer in the frame; a canvas comment is pinned to a point on the canvas instead and carries pageId, x and y (world coordinates) with no frame. shows, when it is there, says what the ink or the click is on and what it means, as it was called then: “Small line, Landing Hero. Struck: take it away”. A comment somebody drew carries ink: what was drawn, in words (drawn), the frame under it, what its strokes enclose, cross or point at (targets, by data-doop-id or selector), and the other frames they reach (refs); its text may be empty. unfinished: true means that its author is still writing: the words may change, and it asks nobody anything yet, so do not act on it. at is when the comment was left, or when an agent role was asked in it if that came later. Includes resolved comments by default so complete conversations remain readable; set include_resolved to false for unresolved comments only. Returns every open thread and the newest 100 comments, each thread whole; an older solved thread is no longer there. Reading does not claim feedback or comments, or mark them resolved.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),

@@ -8,7 +8,7 @@ import { copyCommentLink } from '../lib/commentLink'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
 import { getIdentity } from '../lib/identity'
-import { useT } from '../lib/i18n'
+import { useLocale, useT } from '../lib/i18n'
 import { inkOf, placeOfKept, useKept } from '../lib/keptComments'
 import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
 import { PIN } from '../lib/pinBox'
@@ -134,7 +134,8 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
   useEffect(() => () => stopPointing(root.id), [root.id])
   const pointed = pointing(root.id)
   const said = saidByColour(root, t)
-  const words = useStore((s) => wordsOf(s.canvas, root, t))
+  const { locale } = useLocale()
+  const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
   const label = [`${root.from}: ${said ? `${said}: ` : ''}${words}`, answers && t('stage.replies', { count: answers })]
 
   return (
@@ -218,6 +219,7 @@ function bringToView({ x, y }: Point) {
 /** The black tip: who and when for somebody else, the words, how many answers. */
 function PinTip({ root, who, answers }: { root: ElementComment; who: Who; answers: number }) {
   const t = useT()
+  const { locale } = useLocale()
   const canvas = useStore((s) => s.canvas)
   const said = saidByColour(root, t)
   return (
@@ -227,7 +229,7 @@ function PinTip({ root, who, answers }: { root: ElementComment; who: Who; answer
       )}
       <span className="line-clamp-6 break-words whitespace-pre-wrap">
         {said && <span className="font-medium">{said} </span>}
-        {wordsOf(canvas, root, t)}
+        {wordsOf(canvas, root, t, locale)}
       </span>
       {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
     </span>

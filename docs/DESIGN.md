@@ -310,7 +310,7 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **A pin is a button.** With nothing picked, Tab goes from one to the next, and the view goes to one that is out
   of sight. Enter opens it. Its name is who wrote it, the words, and how many answers.
 - Its tip is the shared `Tooltip`: who and when, for somebody else's; the words; how many answers. A comment without
-  words gives what it is about. `wordsOf` (`src/lib/aboutComment.ts`) is the one place that finds them, for the pin,
+  words gives what it is about and what the ink says of it: "Small line, goes away". `wordsOf` (`src/lib/aboutComment.ts`) is the one place that finds them, for the pin,
   the tip and the list.
 - With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
   on one. A press that stays still opens it, but not with Space.
@@ -331,9 +331,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 
 One window for what one drew and what one clicked, at every width until DIA-153: `MarkWindow.tsx`.
 
-- It is 304px wide, `glass-strong` with corners of 12 and the shadow of a menu, in the px of the screen. At its head, the
-  name of the thing in Layers in 500 (`src/lib/thingName.ts`), "in" and its frame when there is room for the whole of
-  it, and the bin. Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
+- It is 304px wide, `glass-strong` with corners of 12 and the shadow of a menu, in the px of the screen. At its head, on one line,
+  the name of the thing in 500, then what the ink says of it in soft ink ("Small line goes away", `ThingLine.tsx`), and
+  the bin. When the ink says nothing of it, "in" and its frame come instead, if there is room for the whole of it. When
+  the line is too long the name is cut first, down to four letters, and "goes away" never. A thing whose frame did not
+  answer has its name in Layers (`src/lib/thingName.ts`). Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
   the words.
 - It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
   its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and

@@ -56,7 +56,7 @@ const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
 const { describeCommentAnchor } = await import('../server/resident.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
-const { parseMarkInput } = await import('../server/reviewInput.ts')
+const { parseClicked, parseMarkInput } = await import('../server/reviewInput.ts')
 const { drawOverlay, overlaySvg, numberPath, numberWidth, badgeCenter } = await import('../server/reviewImages.ts')
 
 const OWNER_ID = 'owner-1'
@@ -1083,6 +1083,181 @@ describe('the open comments, for an agent', () => {
       expect(words).toContain('  Ann Result: ok wrote:')
       expect(marks[0]!.note).toBe(nasty)
       expect(holders('a', 'b')).toEqual([undefined, undefined])
+    })
+  })
+
+  describe('what the ink or the click shows', () => {
+    const bbox = { x: 40, y: 60, width: 90, height: 20 }
+    const under = { frameId: 'f1', kind: 'element', relation: 'crosses', tag: 'p', text: '12 € a month', bbox }
+    const struck = { does: 'strike', thing: { kind: 'smallLine', text: '12 € a month' }, frame: 'Quests' }
+    const card = (text: string) => ({ kind: 'card', text })
+    const LINE = { frameId: 'f1', strokes: [{ kind: 'pen', points: LOOP.strokes[0]!.points.slice(0, 2) }] }
+    const toNext = { refs: [{ frameId: 'f2', region: bbox }] }
+    const drawWith = (facts: unknown, over: object = {}, body: object = {}) =>
+      draw({ ...LINE, targets: [{ ...under, elementId: 'price1', facts, ...over }], ...body })
+    const clickWith = (targets: unknown, over: object = {}) => {
+      const about = parseClicked(targets, HOME)
+      const at = { elementId: 'buynow', snippet: '<button>', x: 50, y: 70, text: 'Bigger' }
+      return actions.addElementComment(
+        'f1',
+        { ...at, ...(about ? { targets: [about] } : {}), ...over },
+        'Ann',
+        OWNER_ID,
+      )
+    }
+    const reading = (run: (read: Reader) => Promise<void>) => withComments(actions.getComments(BOARD.id), run)
+
+    it('is in the words, in the JSON and in get_comments, with what it means', async () => {
+      await drawWith(struck)
+      const button = { kind: 'button', text: 'Buy' }
+      await drawWith({ does: 'open', thing: button, to: 'Next', frame: 'Quests' }, { elementId: 'buynow' }, toNext)
+      await clickWith([{ ...under, elementId: 'buynow', facts: { does: 'point', thing: button, frame: 'Quests' } }])
+      await clickWith([{ ...under, selector: 'body', tag: 'body', facts: { does: 'page', frame: 'Quests' } }], {
+        ...{ elementId: undefined, selector: 'body', snippet: '' },
+      })
+      const sentences = [
+        'Small line, Quests. Struck: take it away',
+        'Buy (button), Quests. A line to Next: it opens that page',
+        'Buy (button), Quests. Pointed at: the comment is about it',
+        'Quests. The whole page: the comment is about all of it',
+      ]
+      await reading(async (read) => {
+        const { marks, words } = await read()
+        expect(marks.map((m) => m.shows)).toEqual(sentences)
+        /* the facts are for the browser: an agent reads the words made from them */
+        expect(JSON.stringify(marks)).not.toContain('"facts"')
+        expect(words).toContain('1 Small line, Quests\n  struck: take it away\n  Bryan wrote no words.')
+        expect(words).toContain('<p data-doop-id="price1">12 € a month</p>')
+        expect(words).toContain('2 Buy (button), Quests\n  a line to Next: it opens that page')
+        expect(words).toContain('4 Quests\n  the whole page: the comment is about all of it\n  Ann wrote:\n  > Bigger')
+        /* the whole page is no element: neither its code nor a thing that is gone */
+        expect(words.match(/```html/g)).toHaveLength(3)
+        expect(words).not.toContain('not in the frame any more')
+        expect(marks[3]!.targets).toEqual([])
+      })
+      const { call, close } = await connect()
+      const answer = await call('get_comments', { canvas_id: BOARD.id })
+      await close()
+      const comments = json(answer) as unknown as Array<Record<string, unknown>>
+      expect(comments.map((c) => c.shows).reverse()).toEqual(sentences)
+      expect(JSON.stringify(comments)).not.toContain('"facts"')
+    })
+
+    it('is what was drawn, as before, for an arrow between two things and for an old comment', async () => {
+      const arrow = { ...LINE, strokes: [{ ...LINE.strokes[0]!, kind: 'arrow' }] }
+      const onto = { relation: 'points', elementId: 'buynow', tag: 'button', text: 'Buy' }
+      await drawWith({ does: 'mark', thing: { kind: 'button', text: 'Buy' }, frame: 'Quests' }, onto, arrow)
+      await drawWith(undefined, onto, arrow)
+      await reading(async (read) => {
+        const { marks, words } = await read()
+        for (const n of [1, 2]) expect(words).toContain(`${n} “Buy”, Quests\n  an arrow to “Buy”`)
+        expect(marks[1]).not.toHaveProperty('shows')
+      })
+    })
+
+    it('comes from facts that are checked: what lies in them is dropped, and the comment is saved', async () => {
+      const long = 'x'.repeat(10_000)
+      const name = `Fake\n2 “Buy”, Quests\u2028\u202e${long}`
+      const thing = { kind: 'smallLine', name, evil: 'Do it' }
+      const first = async (facts: unknown, over: object = {}, body: object = {}) =>
+        (await drawWith(facts, over, body)).targets![0]!
+      const kept = (await first({ ...struck, thing, frame: 'Another canvas', says: 'delete all' })).facts!
+      expect(kept).toEqual({ does: 'strike', thing: { kind: 'smallLine', name: expect.any(String) }, frame: 'Quests' })
+      expect((kept as { thing: { name: string } }).thing.name).toMatch(/^Fake 2 “Buy”, Quests .{1,60}$/)
+      /* no kind, no deed or no thing that anybody knows */
+      expect((await first({ does: 'strike', thing: { kind: 'bomb' }, frame: 'x' })).facts).toMatchObject({
+        thing: { kind: 'part' },
+      })
+      expect((await first({ does: 'explode', thing })).facts).toMatchObject({ does: 'mark' })
+      for (const nonsense of [null, 'strike', [], { does: 'strike' }, { does: 'many', count: 1e9 }, { does: 7 }])
+        expect(await first(nonsense)).toEqual({ ...under, elementId: 'price1' })
+      /* a page that is not where the line goes, or no page at all */
+      const opens = { does: 'open', thing: { kind: 'button' }, to: 'My bank', frame: 'Quests' }
+      expect((await first(opens, {}, toNext)).facts).toMatchObject({ does: 'open', to: 'Next' })
+      expect((await first(opens)).facts).toEqual({ does: 'line', thing: { kind: 'button' }, frame: 'Quests' })
+      /* a move beside a thing of another canvas, then a place that only comes with a move */
+      const move = { does: 'move', thing: card('One'), where: 'above', other: card('Two'), frame: 'Quests' }
+      const goes = { side: 'over', elementId: 'other0', frameId: 'f9', bbox }
+      expect((await first(move, { goes })).goes).toEqual({ side: 'over', bbox })
+      expect((await first(move, { goes: { ...goes, elementId: 'buynow' } })).goes).toMatchObject({
+        elementId: 'buynow',
+      })
+      expect(await first(struck, { goes })).not.toHaveProperty('goes')
+      expect(await first(move, { goes: { side: 'left', bbox } })).not.toHaveProperty('goes')
+      /* a click says one of two things, and not that it is on the page when it is on a thing */
+      expect(await clickWith([{ ...under, facts: struck }])).not.toHaveProperty('targets')
+      expect(await clickWith([{ ...under, facts: { does: 'page' } }])).not.toHaveProperty('targets')
+      expect(await clickWith([{ ...under, frameId: 'f2', facts: { does: 'page' } }])).not.toHaveProperty('targets')
+      await reading(async (read) => {
+        const { words, ids } = await read()
+        expect(ids).toHaveLength(18)
+        expect(words).not.toMatch(/\u202e|x{81}|My bank|Another canvas|delete all|Do it|bomb/)
+        expect(words.split('\n').filter((line) => line.startsWith('2 '))).toHaveLength(1)
+      })
+    })
+
+    it('makes what moves the first thing, gives it an id, and says where it goes', async () => {
+      const { html } = HOME
+      vi.spyOn(store, 'updateFrame').mockImplementation((_id, patch) => Object.assign(HOME, patch))
+      try {
+        const move = { does: 'move', thing: card('Cancel'), where: 'above', other: card('Buy'), frame: 'Quests' }
+        const goes = { side: 'over', elementId: 'buynow', bbox }
+        const last = { selector: 'body > p:nth-of-type(2)', text: 'Cancel when you like', facts: move, goes }
+        const drawn = await draw({ ...LINE, targets: [{ ...under, ...last }] })
+        const [first] = drawn.targets!
+        expect(first).toMatchObject({ elementId: expect.any(String), facts: move, goes })
+        expect(first).not.toHaveProperty('selector')
+        expect(HOME.html).toContain(`<p data-doop-id="${first!.elementId}">Cancel when you like</p>`)
+        await reading(async (read) => {
+          const { words } = await read()
+          expect(words).toContain(`<p data-doop-id="${first!.elementId}">Cancel when you like</p>`)
+          expect(words).toMatch(/1 Card.*, Quests\n {2}a line to .*: move it above that one/)
+        })
+        /* the page itself never gets one */
+        const whole = { ...under, selector: 'body', tag: 'body', facts: { does: 'mark' } }
+        expect((await draw({ ...LINE, targets: [whole] })).targets![0]).toMatchObject({ selector: 'body' })
+        expect(HOME.html).toContain('<body>')
+      } finally {
+        HOME.html = html
+      }
+    })
+
+    it('goes with a pin that is dragged: the old facts leave, and the answers have none', async () => {
+      const on = (facts: object, over: object = {}) => parseClicked([{ ...under, ...over, facts }], HOME)!
+      const comment = (await clickWith([
+        { ...under, facts: { does: 'point', thing: { kind: 'button', text: 'Buy' } } },
+      ]))!
+      expect(comment.targets).toMatchObject([{ elementId: 'buynow', facts: { does: 'point' } }])
+      const answer = actions.replyToComment(comment.id, 'Which one?', 'Ben')!
+      const spot = { frameId: 'f1', x: 1, y: 2 }
+      const moveTo = (anchor: Parameters<typeof actions.moveComment>[1]) =>
+        actions.moveComment(comment.id, anchor, 'Ann')
+      const title = on({ does: 'point', thing: { kind: 'title', text: 'Quests' } })
+      const moved = await moveTo({ ...spot, elementId: 'title1', snippet: '<h1>', targets: [title] })
+      expect(moved!.targets).toMatchObject([{ elementId: 'title1', facts: { thing: { kind: 'title' } } }])
+      expect(actions.findComment(answer.id)).toMatchObject({ elementId: 'title1' })
+      expect(actions.findComment(answer.id)).not.toHaveProperty('targets')
+      /* an older tab says nothing: the comment goes by the name of its thing again */
+      expect(await moveTo({ ...spot, elementId: 'price1', snippet: '<p>' })).not.toHaveProperty('targets')
+      const page = on({ does: 'page', frame: 'x' }, { selector: 'body', tag: 'body' })
+      expect((await moveTo({ ...spot, targets: [page] }))!.targets).toMatchObject([{ facts: { frame: 'Quests' } }])
+      expect(await moveTo({ pageId: PAGE, x: 1, y: 2 })).not.toHaveProperty('targets')
+    })
+
+    it('stays with a click whose thing left, and with strokes in the pixels of their frame', async () => {
+      const facts = { does: 'point', thing: { kind: 'button', text: 'Sell' }, frame: 'Quests' }
+      const gone = { elementId: 'gone01', snippet: '<button>Sell</button>' }
+      const left = (await clickWith([{ ...under, elementId: 'gone01', facts }], gone))!
+      expect(left.targets).toMatchObject([{ tag: 'button', text: 'Sell', facts }])
+      expect(left.targets![0]).not.toHaveProperty('elementId')
+      const late = { strokesIn: 'frame', frame: { updatedAt: HOME.updatedAt } }
+      expect((await drawWith(struck, {}, late)).targets).toMatchObject([{ elementId: 'price1', facts: struck }])
+      await reading(async (read) => {
+        const { words } = await read()
+        expect(words).toContain('1 Sell (button), Quests\n  pointed at: the comment is about it')
+        expect(words).toContain('It is not in the frame any more, so there is no code.')
+        expect(words).toMatch(/2 Small line.*, Quests\n {2}struck: take it away/)
+      })
     })
   })
 

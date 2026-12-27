@@ -247,7 +247,7 @@ import type {
   Presence,
   ServerMessage,
 } from '../shared/types.ts'
-import { parseArrival, parseMarkInput, parseWords } from './reviewInput.ts'
+import { parseArrival, parseClicked, parseMarkInput, parseWords } from './reviewInput.ts'
 
 const PORT = env.PORT
 
@@ -3959,11 +3959,12 @@ app.post(
     const frame = requireFrame(req, res, req.params.id, 'comment')
     if (!frame) return
     const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
+    const clicked = parseClicked(req.body?.targets, frame)
     const canvas = store.getCanvas(frame.canvasId)!
     await answerClick(req, res, canvas, FRAME_GONE, (words) =>
       actions.addElementComment(
         frame.id,
-        { selector, elementId, snippet, x, y, elementOrigin, ...words },
+        { selector, elementId, snippet, x, y, elementOrigin, ...(clicked ? { targets: [clicked] } : {}), ...words },
         req.user!.name,
         req.user!.id,
       ),
@@ -4550,8 +4551,11 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
   let anchor: CommentAnchorInput
   if (typeof frameId === 'string') {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+    const frame = store.getFrame(frameId)
+    const clicked = frame && parseClicked(req.body?.targets, frame)
     anchor = {
       frameId,
+      ...(clicked ? { targets: [clicked] } : {}),
       ...(typeof selector === 'string' ? { selector } : {}),
       ...(typeof elementId === 'string' ? { elementId } : {}),
       elementOrigin,

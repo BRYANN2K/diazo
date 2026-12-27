@@ -443,8 +443,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   is from before: those already sent stay, and `get_review` still reads one by its id. The marks of one never
   sent are open comments of their author.
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
-  `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words with the code
-  each one touches (the HTML of `get_frame`, ready for `edit_frame_html`), and as pictures. A frame, a page, an
+  `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
+  what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for
+  `edit_frame_html`), and as pictures. A frame, a page, an
   author ("me") or a list narrows it. Reading takes nothing. `claim` takes the comments of that answer when the
   person named them, `claim_all` every open one. What another agent has is listed apart. A taken comment has its
   ring on the canvas, goes to Memory once solved, and Retry gives it to Diazo.

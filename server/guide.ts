@@ -436,9 +436,13 @@ The loop, start to finish:
 - The number of a comment is the same in the JSON, in the words and on the pictures.
 - \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the
   turn of the frame on the canvas. It is null when the thing that was clicked is gone.
+- \`shows\` says what the ink or the click is on and what it means, with the names of the day it
+  was made: "Small line, Landing Hero. Struck: take it away". The words of the person come first
+  when the two disagree. An older comment has none.
 - \`targets\` name what is under the ink or the click (data-doop-id or selector, tag, text, box
   in frame px), or a part of a pasted image. \`refs\` are other frames that a stroke
-  reached: "make it like this". If \`frameChanged\` is true, the frame was edited after
+  reached: a line from a button or a link to another frame opens it, any other one says
+  "make it like this". If \`frameChanged\` is true, the frame was edited after
   the drawing was made: check that the thing is still there.
 - A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
   you change anything, and leave it open.

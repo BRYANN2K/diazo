@@ -2,6 +2,7 @@ import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
 import { FRAME_TEXT_RUNTIME } from './frameTextRuntime'
+import { FRAME_THINGS_RUNTIME } from './frameThingsRuntime'
 import { CANVAS_MOD_CHORDS } from './keys'
 import { SLOP_COLLECTOR_SOURCE } from '../../shared/slopCollect'
 
@@ -40,6 +41,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   ${FRAME_REPLAY_RUNTIME}
   ${FRAME_DROP_RUNTIME}
   ${FRAME_PROTO_RUNTIME}
+  ${FRAME_THINGS_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -238,7 +240,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   /* tell the parent which element is selected for editing, so it can anchor
      the element toolbar (comment etc.) to it */
   function activeInfo() {
-    return activeEl ? hitInfo(activeEl) : null
+    return activeEl ? pickInfo(activeEl) : null
   }
 
   function postActive() {
@@ -923,81 +925,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
-  /* the elements that ink may be about, measured in design
-     px. Every visible element whose box meets the ink's area, in document
-     order, each with the index of its nearest listed ancestor; the parent
-     hit-tests them (shared/reviewInk.ts). Reads only: ink never writes the
-     document. */
-  /* what tells an element from another, as hitInfo's snippet does: all of one that
-     holds no other, and the start tag of one that does ('...' says it is cut) */
-  function inkSnippet(el) {
-    var html
-    if (!el.firstElementChild) html = el.outerHTML || ''
-    else {
-      html = '<' + el.tagName.toLowerCase()
-      for (var a = 0; a < el.attributes.length; a++) {
-        var at = el.attributes[a]
-        html += ' ' + at.name + '="' + at.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'
-      }
-      html += '>...'
-    }
-    return html.length > 400 ? html.slice(0, 397) + '...' : html
-  }
-
-  function inkElements(box) {
-    var out = []
-    var index = new Map()
-    /* backdropFrom for many elements: each one is read once */
-    var grounds = new Map()
-    function groundOf(node) {
-      if (!node || node.nodeType !== 1) return 'open'
-      if (!grounds.has(node)) {
-        var paint = paintOf(node)
-        grounds.set(node, paint === undefined ? groundOf(node.parentElement) : paint)
-      }
-      return grounds.get(node)
-    }
-    var skip = { SCRIPT: 1, STYLE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, NOSCRIPT: 1, TEMPLATE: 1 }
-    var all = document.body ? document.body.querySelectorAll('*') : []
-    var bx = box && typeof box.x === 'number' ? box : null
-    var sx = window.scrollX || 0
-    var sy = window.scrollY || 0
-    for (var i = 0; i < all.length && out.length < 1500; i++) {
-      var el = all[i]
-      if (skip[el.tagName]) continue
-      var r = el.getBoundingClientRect()
-      if (!(r.width > 0) || !(r.height > 0)) continue
-      var x = r.left + sx
-      var y = r.top + sy
-      if (bx && (x + r.width < bx.x || x > bx.x + bx.width || y + r.height < bx.y || y > bx.y + bx.height)) continue
-      var cs = getComputedStyle(el)
-      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue
-      var parentIndex = -1
-      for (var p = el.parentElement; p; p = p.parentElement) {
-        if (index.has(p)) { parentIndex = index.get(p); break }
-      }
-      index.set(el, out.length)
-      var words = typeof el.innerText === 'string' ? el.innerText : el.textContent
-      var named = el.getAttribute('data-doop-id')
-      out.push({
-        parent: parentIndex,
-        elementId: named || undefined,
-        snippet: named ? undefined : inkSnippet(el),
-        selector: cssPath(el),
-        tag: el.tagName.toLowerCase(),
-        text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-        box: { x: x, y: y, width: r.width, height: r.height },
-        ground: groundOf(el),
-        backdrop: groundOf(el.parentElement)
-      })
-    }
-    return out
-  }
-
   function probe(x, y) {
     var el = elementAt(x, y)
     if (el) el = el.closest('[data-doop-drawing]') || el
-    return el ? hitInfo(el) : null
+    return el ? pickInfo(el, x, y) : null
   }
 
   /* Right-click can reach a lock so the menu can unlock it. SVGs are one
@@ -1006,7 +937,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var el = document.elementFromPoint(x, y)
     if (!el || el === document.body || el === document.documentElement) return null
     el = el.closest('[data-doop-locked]') || el.closest('[data-doop-drawing]') || el.closest('svg') || el
-    return hitInfo(el)
+    return pickInfo(el, x, y)
   }
 
   function moveHit(x, y, selected) {
@@ -1016,7 +947,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (picked) el = picked
     while (el && el !== document.body && el !== document.documentElement) {
       if (elementGeometry(el).enabled) {
-        var info = hitInfo(el)
+        var info = pickInfo(el, x, y)
         info.snapRects = snapRects(el)
         return info
       }
@@ -1031,7 +962,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var el = null
     try { el = selector ? document.querySelector(selector) : null } catch (e) { /* bad selector */ }
     if (!el || el === document.documentElement || el === document.body) return null
-    return hitInfo(el)
+    return pickInfo(el)
   }
 
   function hoverInfo(el) {
@@ -1836,7 +1767,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
     }
     if (d.type === 'doop:ink-elements') {
-      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box), ground: backdropFrom(document.body) }, '*')
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box, d.ends), ground: backdropFrom(document.body) }, '*')
     }
     if (d.type === 'doop:ink-ground') {
       parent.postMessage({ type: 'doop:ink-ground-result', reqId: d.reqId, ground: groundAt(d.x, d.y) }, '*')
@@ -1925,6 +1856,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         rotation: canSize ? ownRotation(target) || 0 : 0,
         box: target && found ? renderedBox(target, found) : null,
         backdrop: target ? backdropFrom(target.parentElement) : null,
+        about: target && d.about ? thingsAround(target) : undefined,
       }, '*')
     }
   })

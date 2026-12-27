@@ -41,9 +41,10 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-137] | The code has one way to show a comment.                             | now   |
 | [DIA-138] | An agent reads the comments in words, in pictures and in code.      | now   |
 | [DIA-139] | The program knows in a few words what a stroke means.               | now   |
+| [DIA-140] | A click or a stroke says in a few words what it shows.              | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.        | now   |
 
-The first eight are the look, the next ten the shell of the editor. [DIA-130] to [DIA-139], with [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next ten the shell of the editor. [DIA-130] to [DIA-140], with [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -172,4 +173,5 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-137]: https://linear.app/bryann2k/issue/DIA-137
 [DIA-138]: https://linear.app/bryann2k/issue/DIA-138
 [DIA-139]: https://linear.app/bryann2k/issue/DIA-139
+[DIA-140]: https://linear.app/bryann2k/issue/DIA-140
 [DIA-177]: https://linear.app/bryann2k/issue/DIA-177

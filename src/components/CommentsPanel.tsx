@@ -22,7 +22,7 @@ import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
 import { Disclosure } from './ui/collapsible'
 import { reportLimit } from '../lib/agentUi'
-import { useT } from '../lib/i18n'
+import { useLocale, useT } from '../lib/i18n'
 
 const emptyNote = 'px-4 py-6 text-center text-label text-ink-faint'
 
@@ -275,7 +275,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
 /** What a row says: its words, else what it is about. */
 function RowWords({ root }: { root: ElementComment }) {
   const t = useT()
-  const words = useStore((s) => wordsOf(s.canvas, root, t))
+  const { locale } = useLocale()
+  const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
   const said = saidByColour(root, t)
   return (
     <>
