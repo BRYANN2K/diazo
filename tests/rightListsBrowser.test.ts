@@ -412,9 +412,9 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await comments()
       await page.reload()
       await page.waitForSelector(COLUMN)
-      /* a list is forgotten, the tab is not */
+      /* a list is forgotten, and so is the tab: a canvas opens on Agent */
       await page.evaluate((frames) => window.canvasPageHarness.seed(frames), FRAMES)
-      await shows('page')
+      await shows('agent')
     })
 
     it('keeps what was typed and chosen, and forgets it once sent away', async () => {
@@ -517,11 +517,10 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
     const reader = () => page.evaluate(() => localStorage.getItem('doop:reader-column'))
 
     it.each(['comment', 'view'] as const)('is the comments, for "%s", and stays until it is folded', async (role) => {
-      await open(role, { storage: { 'doop:right-column': 'open', 'doop:right-tab': 'agent' } })
+      await open(role, { storage: { 'doop:right-column': 'open' } })
       expect(await shown()).toBe('folded')
       expect(await reader()).toBeNull()
-      const kept = () =>
-        page.evaluate(() => [localStorage.getItem('doop:right-column'), localStorage.getItem('doop:right-tab')])
+      const kept = () => page.evaluate(() => localStorage.getItem('doop:right-column'))
       const editors = await kept()
       /* the first time its button opens on the comments */
       await page.click(FOLD)

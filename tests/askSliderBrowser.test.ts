@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import type { Frame } from '../shared/types.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
 import type { StubReply } from './stubModel.ts'
@@ -47,10 +48,9 @@ describe.skipIf(!findBrowserPath())('a slider one asks for', { timeout: 60_000 }
 
   async function open(person: EditorPerson): Promise<Page> {
     const path = `/c/${board.canvasId}?frame=${lake.id}`
-    const page = await person.visit(path, { width: 1440, height: 900 }, 'en', {
-      ...{ 'doop:right-column': 'open', 'doop:right-tab': 'settings' },
-    })
+    const page = await person.visit(path, { width: 1440, height: 900 }, 'en', { 'doop:right-column': 'open' })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector('[data-tune-row="--water"]')
     return page
   }
@@ -125,6 +125,7 @@ describe.skipIf(!findBrowserPath())('a slider one asks for', { timeout: 60_000 }
     expect(await other.$(ASK)).toBeNull()
 
     await page.reload()
+    await openSettings(page)
     await expect.poll(() => text(page, ASK), SOON).toEqual(['birds Diazo makes it', 'clouds Diazo makes it next'])
     /* something else is picked, and it is found again */
     await page.keyboard.press('Escape')
@@ -139,7 +140,7 @@ describe.skipIf(!findBrowserPath())('a slider one asks for', { timeout: 60_000 }
     await expect.poll(() => rows(other), SOON).toEqual(['--water', '--flock'])
     expect(await other.$(ASK)).toBeNull()
 
-    await page.locator('[data-run-option="Evening"]').click()
+    await page.locator(`${ASK} [data-run-option="Evening"]`).click()
     await expect.poll(() => rows(page), SOON).toEqual(['--water', '--flock', '--clouds'])
     await expect.poll(() => text(page, ASK), SOON).toEqual([])
     const runs = await board.runs()
@@ -154,10 +155,12 @@ describe.skipIf(!findBrowserPath())('a slider one asks for', { timeout: 60_000 }
     const over = ['No slider for trees There is no tree on this page to move.']
     await expect.poll(() => text(page, ASK), SOON).toEqual(over)
     await page.reload()
+    await openSettings(page)
     await expect.poll(() => text(page, ASK), SOON).toEqual(over)
     await page.locator(`${ASK} button`).click()
     await expect.poll(() => page.$(ASK), SOON).toBeNull()
     await page.reload()
+    await openSettings(page)
     await page.waitForSelector('[data-tune-row="--water"]')
     expect(await page.$(ASK)).toBeNull()
     expect((await board.runs()).filter(({ title }) => title.includes('trees'))).toHaveLength(1)

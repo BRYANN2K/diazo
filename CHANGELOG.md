@@ -127,6 +127,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
   other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
   made before follows again after its next change for good.
+- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
+  Your browser no longer remembers the tab, only whether the column is folded.
+- What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
+  are writing something in Agent, its conversation stays.
+- The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
+  Zoom to fit. Under 8%, a frame smaller than the line over it goes without that line.
+- "Edit text", in the small bar above a text, edits that text at once, all of it selected.
+- In Motion, every button at the head of the timeline stays whole when the two columns are open.
 - The line beside what you picked has the lists of Agent: `/` for the skills and the actions, `@` for a frame or a page.
   What you name goes with the thing. The list opens away from it, and never lies on the line.
 - That line takes pictures: paste one, drop it on the line, or choose it with "+". When a request fails they stay with
@@ -172,19 +180,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   what you see if you can only comment or read.
 - In the tab Agent, a table in an answer is a real table and a block of code keeps its lines. When one is wider than
   the column it scrolls in its own box, with the arrows too.
-- "Getting started" is at the top of the page's settings, also with the left column open. It no longer floats over the
-  canvas. A step that an agent does while you look at something else is ticked all the same.
+- "Getting started" is at the top of Agent, until a conversation is open. It no longer floats over the canvas. A step that an agent does while you look at something else is ticked all the same.
 - `/`, or Ask in the bar, opens one line right beside what you picked: a frame, several, an element, or the page when
   nothing is. A yellow tag says what will change. Type, press Enter, and the agent starts. The line never covers what
   it is about, and follows it when you pan or zoom.
-- Each request from that line starts a conversation of its own, listed in Agent. The canvas stays where it is, and you
+- Each request from that line starts a conversation of its own. The canvas stays where it is, and you
   can ask for something else while the first is on its way.
 - A request that could not be sent from that line says why, keeps your words and can be tried again, without ever being
   sent twice.
 - ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
-- The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
-  second one, and nothing covers the canvas any more. Runs and the activity open there
-  too. Settings is open the first time, then your browser opens the tab you used last.
+- The column at the right of the editor has two tabs, Agent and Settings. The conversation with the agent is in the
+  first one, and nothing covers the canvas any more. Runs and the activity open there too.
 - A square on the tab Agent says where the agents stand while you do something else: yellow when a run waits for an
   answer, cyan while one works.
 - What you picked stays picked while you read, type or send, and its settings wait in the other tab. Esc in the
@@ -224,7 +230,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - One undo takes back a new background of the page, also right after a drag in the colour picker.
 - A right click on the canvas no longer changes the settings beside it until its menu closes.
 - The cards of the agents at work stay whole, with their button, while the settings are open.
-- Esc in a field of the settings gives the old value back, and what you picked stays picked. Esc in a menu closes
+- Esc in a field of the settings gives the old value back, then the keyboard to the canvas. What you picked stays
+  picked until the next Esc. Esc in a menu closes
   that menu alone.
 - What is on the page stays where it is when the column opens, closes or changes width, and when ⌘. hides the
   interface. Zoom to fit, links, pastes and new frames aim at the middle of the room that is left.

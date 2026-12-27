@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
+import { openSettings } from './doors.ts'
 import { clickTitle, EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 import { screenPixels } from './screenPixels.ts'
@@ -82,10 +83,10 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     const page = await person.visit(`/c/${board.canvasId}${query}`, { width, height: 900 }, 'en', {
       /* one of the tests folds it, and a browser remembers */
       'doop:right-column': 'open',
-      'doop:right-tab': 'settings',
     })
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('iframe[title="Lake"]')
+    if (width > 900) await openSettings(page)
     if (picked === frame.id && width > 900) await page.waitForSelector('[data-tune-row]')
     return page
   }
@@ -184,8 +185,12 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect([await colour(mine), await value(mine), saves.length]).toEqual(['you', '12', 1])
     expect(await hasFocus(mine)).toBe(true)
     expect(await mine.evaluate(() => getSelection()!.toString())).toBe('')
-    /* the ring is for the keyboard */
-    const ring = () => mine.$eval(squareOf(), (el) => getComputedStyle(el).outlineWidth)
+    /* the ring is for the keyboard; a browser gives a width to one that has no style, too */
+    const ring = () =>
+      mine.$eval(squareOf(), (el) => {
+        const { outlineStyle, outlineWidth } = getComputedStyle(el)
+        return outlineStyle === 'none' ? '0px' : outlineWidth
+      })
     expect(await ring()).toBe('0px')
     await mine.keyboard.press('Shift')
     expect(await ring()).toBe('2px')
@@ -257,7 +262,8 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       }
     }
     /* above its place and its size */
-    const first = await page.$eval('[data-right-column] section h3', (el) => el.textContent)
+    const settings = '[data-right-column] [role="tabpanel"][id$="-content-settings"]'
+    const first = await page.$eval(`${settings} section h3`, (el) => el.textContent)
     expect(first).toBe('Tune')
     const ring = () =>
       page.$eval(squareOf('--mist'), (el) => {
@@ -449,6 +455,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       'doop:right-column': 'open',
     })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector(breakOf(TITLE))
     const number = `${row(TITLE)} [data-tune-number]`
     const danger = await inkOf(page, `${breakOf(TITLE)} span`, 'backgroundColor')
@@ -533,6 +540,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       'doop:right-column': 'open',
     })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector(breakOf(TITLE))
     const onCanvas = `[data-grip="${TITLE}"]`
     await page.waitForSelector(onCanvas)
@@ -571,6 +579,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     page.on('request', (request) => {
       if (request.url().endsWith(`/${frame.id}/checks`)) asked.push(request.postData() ?? '')
     })
+    await openSettings(page)
     await page.waitForSelector('[data-frame-title]')
     await (await page.$$('[data-frame-title]'))[0]!.click()
     await page.waitForSelector(breakOf(TITLE), SOON)
@@ -610,6 +619,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
           /* the narrowest column there is */
           ...(column === 268 && { 'doop:panel-layout': 'floating', 'doop:rulers': '1' }),
         })
+        await openSettings(page)
         await page.waitForSelector('[data-tune-break]')
         const read = await page.$$eval('[data-tune-row] [role="status"] p', (all) =>
           all.map((el) => {
@@ -832,6 +842,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       look()
     })
     await page.reload()
+    await openSettings(page)
     await page.waitForSelector(row('--sign'))
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     await nextFrames(page)
