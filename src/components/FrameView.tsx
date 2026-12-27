@@ -76,9 +76,10 @@ import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Tag } from './ui/tag'
-import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, SparkIcon } from './ui/icons'
+import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, LinkIcon, SparkIcon } from './ui/icons'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
+import { ElementBar, ElementBarButton } from './ElementBar'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
@@ -134,13 +135,9 @@ function designOffset(e: React.PointerEvent<HTMLElement>, rotation = 0): { x: nu
 
 /* Chrome that keeps its size on the screen divides by the `--zoom` variable the
    Stage publishes. A tag or a pin stops growing at 2.4×, so it never dwarfs the
-   frame it sits on. The element toolbar and the composer have no such cap, like
-   the rest of the comment UI (CommentPopovers): what one reads and types in
+   frame it sits on. The element toolbar and the composer (ElementBar) have no such cap,
+   like the rest of the comment UI (CommentPopovers): what one reads and types in
    keeps its size at every zoom, the way Figma's comment pins do. */
-const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_8px))]'
-/* the same popover over a selection wearing its grips: it sits clear of
-   the rotate zones outside the top corners, which reach 25px above */
-const POPOVER_SCALE_CLEAR = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_30px))]'
 
 /* screen px between a frame's name and its top edge, at every zoom */
 const LABEL_GAP = 5
@@ -154,8 +151,6 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
-/* the element toolbar's buttons sit on ink and stay compact */
-const EL_TOOLBAR_BTN = 'px-2 text-ink'
 
 /** A dashed line of one screen pixel just outside its parent. It is drawn, not
  *  a border: a border comes out at a whole number of pixels, and its dashes
@@ -1318,6 +1313,9 @@ export const FrameView = memo(function FrameView({
   const probeIntent = useRef<ProbeIntent>('toolbar')
   /* the design-space point the pending probe asks about */
   const probePoint = useRef({ x: 0, y: 0 })
+  /* a click of the Comment tool on a frame that is a picture of itself: it
+     waits for the document that picking the frame brings, then is asked once */
+  const keptClick = useRef<{ x: number; y: number } | null>(null)
   const activeSelRef = useRef<string | null>(null)
 
   /* ---- hover inspection (paper.design-style element outlines) ---- */
@@ -1421,6 +1419,7 @@ export const FrameView = memo(function FrameView({
 
   function cancelProbe() {
     probeReq.current += 1
+    keptClick.current = null
     if (probeTimer.current) {
       window.clearTimeout(probeTimer.current)
       probeTimer.current = null
@@ -1458,11 +1457,16 @@ export const FrameView = memo(function FrameView({
      cancels it instead of flashing the toolbar; a comment click has no
      double-click to wait out, so it probes at once */
   function probeAt(x: number, y: number, intent: ProbeIntent = 'toolbar') {
-    if (!frame.html || editing) return
+    /* a frame whose HTML is not here yet: only a comment waits for it */
+    if (editing || (!frame.html && !(intent === 'comment' && frame.htmlDeferred))) return
     /* the current pick stays until the probe answers: clearing it here would
        close the element panel and reopen it a beat later on the next
        element. A probe that hits nothing clears it then. */
     closeElementPopovers()
+    if (intent === 'comment' && !runtimeDocument) {
+      keptClick.current = { x, y }
+      return
+    }
     probeIntent.current = intent
     probePoint.current = { x, y }
     probeTimer.current = window.setTimeout(
@@ -1474,6 +1478,16 @@ export const FrameView = memo(function FrameView({
       intent === 'toolbar' ? 250 : 0,
     )
   }
+
+  /* the document has come: ask it about the click it was brought for. Another
+     tool ends the wait, also for an answer on its way; Esc, another frame and a
+     deleted one let go of this frame, which closes what hangs off it
+     (closePopovers) */
+  useEffect(() => {
+    if (tool !== 'comment' && (keptClick.current || probeIntent.current === 'comment')) cancelProbe()
+    const at = keptClick.current
+    if (at && runtimeDocument) probeAt(at.x, at.y, 'comment')
+  }, [runtimeDocument, tool]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* keep comment pins glued to their elements: re-locate whenever the frame's
      html or the comment set changes, or a pin is moved onto another element */
@@ -2598,19 +2612,18 @@ export const FrameView = memo(function FrameView({
                   })}
 
                   {barShown && anchor && (
-                    <div
-                      className={cn(
-                        'pointer-events-auto absolute z-[7] origin-top-left',
-                        furnitureShown && !composing ? POPOVER_SCALE_CLEAR : POPOVER_SCALE,
-                      )}
-                      style={{
-                        left: Math.min(
+                    <ElementBar
+                      frame={frame}
+                      at={{
+                        x: Math.min(
                           Math.max(composing ? (anchor.point?.x ?? anchor.rect.x) : anchor.rect.x, 4),
                           Math.max(4, frame.width - 60),
                         ),
-                        top: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
+                        y: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
                       }}
-                      onPointerDown={(e) => e.stopPropagation()}
+                      /* the box of a comment hangs from the point that was clicked */
+                      thing={composing && anchor.point ? { ...anchor.point, width: 0, height: 0 } : anchor.rect}
+                      clear={furnitureShown && !composing}
                     >
                       {!composing ? (
                         <>
@@ -2627,23 +2640,24 @@ export const FrameView = memo(function FrameView({
                               />
                             </div>
                           )}
-                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]">
-                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
+                          <div
+                            data-element-bar=""
+                            className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]"
+                          >
+                            <span className="in-data-folded:max-w-[90px] in-data-folded:truncate rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
                               {anchor.tag}
                             </span>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
+                            <ElementBarButton
+                              words={t('stage.elementComment')}
                               onClick={() => {
                                 setComposePrefill('')
                                 setComposing(true)
                               }}
                             >
-                              <CommentIcon size="rail" /> {t('stage.elementComment')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
+                              <CommentIcon size="rail" />
+                            </ElementBarButton>
+                            <ElementBarButton
+                              words={t('stage.askAi')}
                               onClick={() => {
                                 /* pre-mentioned → the comment dispatches as an agent
                              job scoped to this element's selector + snippet */
@@ -2651,31 +2665,29 @@ export const FrameView = memo(function FrameView({
                                 setComposing(true)
                               }}
                             >
-                              <SparkIcon size="rail" /> {t('stage.askAi')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
+                              <SparkIcon size="rail" />
+                            </ElementBarButton>
+                            <ElementBarButton
+                              words={t('stage.code')}
                               onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
                             >
-                              <CodeIcon size="button" /> {t('stage.code')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              aria-label={t('stage.copyLinkToElement')}
+                              <CodeIcon size="button" />
+                            </ElementBarButton>
+                            <ElementBarButton
+                              words={t('stage.copyLink')}
+                              name={t('stage.copyLinkToElement')}
                               onClick={() => void copyElementLink(frame, anchor)}
                             >
-                              {t('stage.copyLink')}
-                            </Button>
+                              {/* its words say it all, until they go */}
+                              <LinkIcon size="rail" className="hidden in-data-folded:block" />
+                            </ElementBarButton>
                             {!editing && canEdit && !anchor.locked && anchor.text !== '' && (
-                              <Button
-                                variant="ghost"
-                                className={EL_TOOLBAR_BTN}
+                              <ElementBarButton
+                                words={t('stage.editText')}
                                 onClick={() => enterEdit({ selector: anchor.selector })}
                               >
-                                <EditIcon size="rail" /> {t('stage.editText')}
-                              </Button>
+                                <EditIcon size="rail" />
+                              </ElementBarButton>
                             )}
                           </div>
                           {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
@@ -2712,7 +2724,7 @@ export const FrameView = memo(function FrameView({
                           onCancel={() => (editing ? setComposing(false) : closePopovers())}
                         />
                       )}
-                    </div>
+                    </ElementBar>
                   )}
                 </div>
               )

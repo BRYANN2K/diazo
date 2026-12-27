@@ -222,6 +222,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
+  When their corner itself moves, as the timeline opens or the chrome comes back, they are there at once: a glide
+  would cross the buttons of the timeline.
 - `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
   Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
   Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
@@ -423,6 +425,21 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`showAskedBeside`, `src/lib/askField.ts`). What the column has in view stays, and the canvas keeps the keyboard. The
   last request sent wins, whichever is answered first. While the field of Agent holds words, a name or a picture that
   was not sent, Agent keeps the conversation it has.
+
+## The small bar of an element
+
+- It is over the top left corner of the element that is picked, 8px from it, or 30px when the element has its grips. It
+  has the tag, Comment, Ask AI, Code, Copy link and, for a text one can edit, Edit text (`ElementBar.tsx`).
+- From 901px up it stays between the two columns (`src/lib/elementBarPlace.ts`). Where it fits it does not move. Pushed by
+  a column, it takes 8px of air from it. Under a head or the top of the window it goes below the element, and when the
+  element fills the view it stays at the top of the view.
+- Where the room is narrower than the bar with its words, the words go and the glyphs stay, each with its name in a tip
+  and for a screen reader. The room is measured, in both languages: there is no list of widths.
+- The row of the text's format, the code and the box of a comment on an element stand at the same place, by the same rule.
+- When the element is out of the view, all of it goes with it.
+- The Comment tool opens its box with one click, also on a frame that is a picture of itself because it is tiny on the
+  screen. The click waits for the document of the frame, then asks it what is there. Another tool, Esc or another frame
+  ends the wait.
 
 ## Marks over the frames
 
