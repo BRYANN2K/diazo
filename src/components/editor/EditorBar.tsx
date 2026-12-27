@@ -123,9 +123,10 @@ export function EditorBar({
   guest: boolean
   /** the conversation, and its field, is in view */
   composerOpen: boolean
-  /** whether Ask is open, where its button also closes it (a phone) */
+  /** whether what its button opens is open: the line beside what is picked, or Ask on a phone.
+   *  The button closes it too */
   askPressed?: boolean
-  /** Ask, or the comments of a person who cannot edit */
+  /** the line, Ask on a phone, or the comments of a person who cannot edit */
   onAsk: () => void
   /** Talk is pressed, and will listen: on a computer the field comes in view first.
    *  A phone's sheet waits for the first words */
@@ -257,7 +258,10 @@ function AskButtons({
           </Button>
         </Tooltip>
       )}
-      <Tooltip label={<ShortcutLabel label={t('editor.askTitle')} keys="/" />} side="top">
+      <Tooltip
+        label={<ShortcutLabel label={t(onTalk ? 'actions.askBeside' : 'editor.askTitle')} keys="/" />}
+        side="top"
+      >
         <Button
           data-ask=""
           data-canvas={canvasId}

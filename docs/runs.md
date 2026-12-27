@@ -278,6 +278,12 @@ under reduced motion.
   element with its HTML, and what was deleted since. The images go in its first message when the
   model sees images. A text-only model is told it cannot see them; a desktop CLI, which takes text
   only, looks at their frames with `screenshot_frame`.
+- The line beside what is picked (`src/lib/askBeside.ts`) sends the same `context`: one element, the frames, or the
+  open page when nothing is picked. It names an element by its id, `[data-doop-id="..."]`. An id that is no longer in
+  the saved HTML answers 400, with that selector in `missing`: the element was deleted.
+- `id`, 16 to 32 letters, figures, `-` or `_`, is optional: the id the line will have. Sent again with the same one,
+  because the answer was lost, a request is still one line, one run and one task, and the answer is the line made the
+  first time. An id that another person or another canvas used answers 409.
 - An answer (`POST /api/runs/:runId/answer`) and a reply in the thread take a `context` too.
 - The run opens on the frames pointed at, and on their page.
 

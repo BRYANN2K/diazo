@@ -68,6 +68,9 @@ export interface EditorShell {
    *  above the bar */
   memory: { right: number; room: number }
   notices: { right: number; room: number }
+  /** how far from each edge of the window the canvas shows, for what stands beside a
+   *  thing on it (besidePlace.ts): past the rulers, between the columns, over the bar */
+  shows: StageInsets
 }
 
 export function editorShell(state: ShellState): EditorShell {
@@ -115,6 +118,12 @@ export function editorShell(state: ShellState): EditorShell {
     bar,
     memory: { right: sides.right + memoryAir, room: viewport - canvasLeft - sides.right - 2 * memoryAir },
     notices: placeNotices(viewport, leftOpen ? sides.left - air : 0, rightOpen ? air + rightWidth : 0),
+    shows: {
+      top: ruler,
+      right: sides.right - air,
+      bottom: bottom + BAR_BOTTOM + BAR_H,
+      left: canvasLeft - air,
+    },
   }
 }
 

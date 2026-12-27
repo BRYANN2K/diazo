@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import type { ModelPreferences } from '../shared/modelPreferences.ts'
 import { entered } from './browser.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { until } from './harness.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -67,7 +67,7 @@ describe.skipIf(!findBrowserPath())('the model menu, in the editor', { timeout: 
   /** The Ask panel of a new canvas, its field ready for the keyboard. */
   async function openAsk(person: EditorPerson, canvasId: string) {
     const page = await person.open(canvasId)
-    await page.keyboard.press('/')
+    await openAgent(page)
     await page.waitForSelector('[data-ask-field] textarea:focus')
     return page
   }

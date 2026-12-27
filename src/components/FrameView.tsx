@@ -5,6 +5,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { usePaper } from '../lib/paper'
@@ -1653,6 +1654,8 @@ export const FrameView = memo(function FrameView({
     hoverSel && hoverSel === shellSel
       ? frame.name
       : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* the line that asks about what is picked is open: it stands where the size does */
+  const asking = useAskBeside((s) => !!s.line)
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
   const waiting = isGithubPlaceholder(frame.html)
@@ -1826,6 +1829,8 @@ export const FrameView = memo(function FrameView({
     if (!probe && !openThread) return
     function onKey(e: KeyboardEvent) {
       if (e.key !== 'Escape' || (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui]'))) return
+      /* the menu of the line that asks about it has taken it */
+      if (e.defaultPrevented && useAskBeside.getState().line) return
       closePopovers()
     }
     window.addEventListener('keydown', onKey)
@@ -2122,6 +2127,7 @@ export const FrameView = memo(function FrameView({
             !shapeMoving &&
             !editing &&
             !pathEdit &&
+            !asking &&
             (!wantedSel || shellPicked) &&
             createPortal(
               <SizeTag
@@ -2528,6 +2534,9 @@ export const FrameView = memo(function FrameView({
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
+              /* the line of a request takes the place of the small bar, not of a comment being written */
+              const barShown =
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (!asking || composing)
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
                   {comments.map((c) => {
@@ -2581,7 +2590,7 @@ export const FrameView = memo(function FrameView({
                     )
                   })}
 
-                  {anchor && (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (
+                  {barShown && anchor && (
                     <div
                       className={cn(
                         'pointer-events-auto absolute z-[7] origin-top-left',

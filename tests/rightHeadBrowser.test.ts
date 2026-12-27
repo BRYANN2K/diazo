@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
-import { EditorRig, type EditorPerson } from './editorRig'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig'
 import {
   CLAUDE,
   COMMENTS,
@@ -72,6 +72,9 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
       await page.keyboard.press('l')
       await still()
       await page.click('[data-ask]')
+      await still()
+      await openAgent(page)
+      await page.waitForSelector('[data-ask-field]')
       await still()
       await head.set({ rulers: true })
       expect(await boxOf(page, HEAD)).toEqual({ ...place, left: width - ruled })

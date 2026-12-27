@@ -92,6 +92,17 @@ export const ask: Catalog['ask'] = {
   remove: 'Remover {name}',
   targetGone: 'O que você apontou não está mais no canvas. Já saiu do campo: envie de novo quando quiser.',
 
+  besideLabel: 'Perguntar sobre {name}',
+  besidePlaceholder: 'O que deve mudar?',
+  besidePlaceholderPage: 'O que deve mudar nesta página?',
+  besideAgain: 'Tentar de novo',
+  besideGone: 'Isto foi excluído. Nada é enviado, e suas palavras ficam aqui.',
+  besideOffline: 'Você está sem conexão. Suas palavras ficam aqui.',
+  besideMissing: 'Algo aqui acabou de ser excluído. Tente de novo.',
+  besideDrawing: 'Um agente está desenhando este frame. Tente de novo em instantes.',
+  besideLeftFailed: 'Não foi possível enviar seu pedido sobre “{name}”. Suas palavras continuam lá.',
+  besideLeftLost: 'Não foi possível enviar seu pedido sobre “{name}”.',
+
   pointAt: 'Apontar um frame ou uma página',
   act: 'Skills e ações',
   listFrames: 'Frames desta página',

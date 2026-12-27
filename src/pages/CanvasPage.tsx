@@ -56,6 +56,7 @@ import { CommandPalette } from '../components/CommandPalette'
 import { ShortcutsSheet } from '../components/ShortcutsSheet'
 import { ConvertToLibraryModal } from '../components/library/ConvertToLibraryModal'
 import { FindBar } from '../components/FindBar'
+import { AskBeside } from '../components/ask/AskBeside'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
@@ -73,6 +74,7 @@ import {
 import { clearHistory } from '../lib/history'
 import { keepLayerEscapes } from '../lib/layerEscape'
 import { openAskThread } from '../lib/askField'
+import { closeBeside, toggleBeside, useAskBeside } from '../lib/askBeside'
 import { openAsk, openAskField, openSettings, toggleAsk, useAskInView } from '../lib/askOpen'
 import { openRun, showRuns } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
@@ -119,6 +121,8 @@ const ARROW_NUDGE: Record<string, [number, number]> = {
 }
 /* the Motion timeline sits this far above the canvas area's bottom edge */
 const TIMELINE_GAP = 12
+/** what is between the bar and each thing over it (`gap-2`) */
+const DOCK_GAP = 8
 /* a phone's top line, its islands and their air */
 const PHONE_TOP = 56
 /* what the suggestion of Memory leaves at the right at 900px, with a frame picked */
@@ -414,7 +418,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         if (nudgeSelection(nudge[0] * step, nudge[1] * step)) e.preventDefault()
         return
       }
-      if (e.key === 'Escape') {
+      /* the menu of the line that asks has taken it; a tooltip that it closed has not */
+      if (e.key === 'Escape' && !(e.defaultPrevented && useAskBeside.getState().line)) {
         select(null)
         useStore.getState().setFollowing(null)
       }
@@ -798,7 +803,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
      (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
      the top of the bar up, between the columns */
   const { right: floatRight, room: floatRoom } = shell.notices
-  const floatBottom = chromeBottom + ABOVE_BAR - 12
+  /* the line beside what is picked, while it stands just above the bar: the cards, the
+     chip and the notices are over it */
+  const lineOpen = useAskBeside((s) => !!s.line)
+  const lineOnBar = useAskBeside((s) => (s.side === 'bar' ? s.height : 0))
+  const floatBottom = chromeBottom + ABOVE_BAR - 12 + (lineOnBar && lineOnBar + EDGE)
+  const lineFits = !isMobile && !presenting
+  useEffect(() => {
+    if (!lineFits) closeBeside()
+  }, [lineFits])
+  useEffect(() => closeBeside, [canvasId])
   useEffect(() => {
     if (isMobile || uiHidden) return
     const root = document.documentElement.style
@@ -939,6 +953,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
           zoomSlot={zoomSlot}
         />
+        {lineFits && <AskBeside shell={shell} />}
         <div
           data-chrome-layer=""
           className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
@@ -1029,16 +1044,23 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               />
             )}
             <AccessBanner guest={guest} onSignUp={onSignUp} onSignIn={onSignIn} />
+            {/* the place of the line, 12px from the bar and from what is over it */}
+            {!!lineOnBar && (
+              <div aria-hidden className="flex-none" style={{ height: lineOnBar + 2 * EDGE - 2 * DOCK_GAP }} />
+            )}
             <EditorBar
               canvasId={canvasId}
               guest={guest}
               composerOpen={askShown}
-              /* a phone's button opens and closes the sheet; on a computer it only opens */
-              {...(isMobile ? { askPressed: askShown } : { onTalk: openAgent })}
+              /* the button opens and closes: the sheet on a phone, the line on a computer */
+              {...(isMobile
+                ? { askPressed: askShown }
+                : { onTalk: openAgent, ...(readOnly ? {} : { askPressed: lineOpen }) })}
               onAsk={() => {
                 if (isMobile && askShown) return toggleAsk()
-                if (canEditOpenCanvas(useStore.getState())) openAgent()
-                else openAskView('comments')
+                if (!canEditOpenCanvas(useStore.getState())) openAskView('comments')
+                else if (isMobile) openAgent()
+                else toggleBeside()
               }}
               onDictate={dictate}
               menu={{

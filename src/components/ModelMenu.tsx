@@ -254,6 +254,7 @@ const FLOAT =
 export function ModelMenu({
   trigger,
   over,
+  side = 'top',
   footer,
   onModel,
   ...panel
@@ -263,6 +264,8 @@ export function ModelMenu({
   /** the field the chip sits in: the menu opens above all of it, so what is
    *  written there stays readable */
   over?: RefObject<HTMLElement | null>
+  /** where it opens from that field; on the other side when there is no room */
+  side?: 'top' | 'bottom'
   /** closes the menu when it leads away */
   footer?: (close: () => void) => ReactNode
 }) {
@@ -331,7 +334,7 @@ export function ModelMenu({
         {trigger}
       </PopoverTrigger>
       <PopoverContent
-        side="top"
+        side={side}
         align="end"
         aria-label={t('modelMenu.title')}
         data-model-menu=""
