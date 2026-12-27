@@ -26,7 +26,7 @@ declare global {
 const MAYA = 'maya-sliders@test.dev'
 const RUI = 'rui-sliders@test.dev'
 const SOON = { timeout: 15_000 }
-const IS_OF_SLIDER = /data-doop-slider|--time|--water/
+const IS_OF_SLIDER = /data-doop-slider|slider:pull|--time|--water/
 
 const TIME = `<style data-doop-slider="Time" data-min="5" data-max="21" data-step="0.25" data-unit="time">:root{--time:16}</style>`
 const WATER = `<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1">:root{--water:40}</style>`
@@ -236,11 +236,10 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect((await heard(page)).at(-1)).toBe('--time=16')
     expect(await width(page)).toBe(160)
     expect(sent.saves).toEqual([])
-    /* the room is told: ten times a second at most for both frames, then once for each that is given back.
-       The browser tells the test of a message a moment after it left */
-    await expect.poll(() => JSON.parse(sent.said.at(-1)!), SOON).toEqual({ type: 'slider:pull', pulls: [] })
+    /* the room is told: ten times a second at most for both frames, then once for each that is given back */
     const seconds = (sent.at.at(-1)! - sent.at[0]!) / 1000
     expect(sent.said.length).toBeLessThanOrEqual(10 * seconds + 3)
+    expect(JSON.parse(sent.said.at(-1)!)).toEqual({ type: 'slider:pull', pulls: [] })
     expect(await posted(page)).not.toContain('doop:html')
     expect(await saved(sky)).toBe(SKY)
   })
