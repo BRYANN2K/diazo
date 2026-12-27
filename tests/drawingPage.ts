@@ -165,6 +165,15 @@ export async function holdReplies(type: `doop:${string}-result`) {
     window.heldReplies = { type, events: [] }
   }, type)
 }
+/** Gives the app every answer it missed since holdReplies, once there is one. */
+export async function releaseReplies() {
+  await page.waitForFunction(() => !!window.heldReplies?.events.length)
+  await page.evaluate(() => {
+    const events = window.heldReplies?.events ?? []
+    window.heldReplies = null
+    for (const { data, source } of events) window.dispatchEvent(new MessageEvent('message', { data, source }))
+  })
+}
 
 export async function waitForFrames(count: number) {
   await page.waitForFunction((n) => window.drawingHarness.state().frames.length === n, {}, count)

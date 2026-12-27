@@ -321,7 +321,8 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', { timeout: 
        first pass never needed, and the test counted them as a miss. */
     await typeZoom('8')
     await previewsSettled()
-    expect(await shown()).toBe(grid.length)
+    /* the frame that was live has a new <img>: the picture is in memory, and still has to load into it */
+    await expect.poll(shown, { timeout: 15_000 }).toBe(grid.length)
     expect(asked.length).toBe(before)
   })
 })

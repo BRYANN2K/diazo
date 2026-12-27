@@ -29,9 +29,9 @@ beforeAll(async () => {
       }),
     )
   })
-  await new Promise<void>((resolve) => upstream.listen(0, resolve))
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
   const upstreamPort = (upstream.address() as AddressInfo).port
-  server = await startServer({ LINEAR_API_URL: `http://localhost:${upstreamPort}` })
+  server = await startServer({ LINEAR_API_URL: `http://127.0.0.1:${upstreamPort}` })
   owner = await new Client(server).signUp('linear-owner@test.dev', 'Owner')
   stranger = await new Client(server).signUp('linear-stranger@test.dev', 'Stranger')
 }, 60_000)

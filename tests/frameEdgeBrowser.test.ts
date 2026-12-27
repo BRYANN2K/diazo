@@ -276,12 +276,18 @@ describe.skipIf(!findBrowserPath())('the edge of a frame that waits to be drawn'
         /** In this state the frame that waits has the line of any frame, in its place, and no dash.
          *  On whole pixels that is one row: its own edge does not stay under the line. */
         const likeAny = async (what: string, state: (id: string) => Promise<void>) => {
+          /* each look is a picture of the page, which alone can last longer than a poll's own second */
           await state('any')
-          await expect.poll(async () => kinds(await over('any')), { message: `${what} at ${zoom}` }).toContain('line')
+          await expect
+            .poll(async () => kinds(await over('any')), { message: `${what} at ${zoom}`, timeout: 5000 })
+            .toContain('line')
           const place = kinds(await over('any')).indexOf('line')
           await state('waits')
           await expect
-            .poll(async () => kinds(await over('waits')).indexOf('line'), { message: `${what} at ${zoom}` })
+            .poll(async () => kinds(await over('waits')).indexOf('line'), {
+              message: `${what} at ${zoom}`,
+              timeout: 5000,
+            })
             .toBe(place)
           const shown = kinds(await over('waits'))
           expect(shown, `${what} at ${zoom}`).not.toContain('dashed')

@@ -592,6 +592,8 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   it('bolds a picked text layer whole from the canvas and undoes it in one step', async () => {
     const source = layerFrame('<p style="width:200px;height:80px;margin:80px">Hello <b>world</b></p>')
     await seedFrames([source])
+    /* the frame does the formatting: a command sent before it has its document is lost */
+    await visibleDrawing('Layers', 'p')
     const paragraph = 'body:nth-of-type(1) > p:nth-of-type(1)'
     await page.evaluate((selector) => window.drawingHarness.pick({ frameId: 'layers', selector }), paragraph)
     await page.waitForFunction(
@@ -600,7 +602,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       paragraph,
     )
     expect(await page.evaluate(() => window.drawingHarness.formatText('bold'))).toBe(true)
-    await expect.poll(() => saved[0]?.html).toContain('<b>Hello world</b>')
+    await expect.poll(() => saved[0]?.html, { timeout: 10_000 }).toContain('<b>Hello world</b>')
     await page.evaluate(() => window.drawingHarness.undo())
     await expect.poll(() => saved[0]?.html).toBe(source.html)
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement?.selector)).toBe(paragraph)

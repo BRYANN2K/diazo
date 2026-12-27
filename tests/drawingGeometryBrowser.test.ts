@@ -4,9 +4,11 @@ import {
   commentMoves,
   drag,
   drawingPage,
+  holdReplies,
   page,
   patchRequests,
   pickVectorPath,
+  releaseReplies,
   saved,
   seedFrames,
   visibleDrawing,
@@ -317,29 +319,13 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     }
     await seedFrames([source])
     const rect = await visibleDrawing('Slow')
-    const iframe = (await (await page.$('iframe[title="Slow"]'))!.contentFrame())!
-    await iframe.evaluate(() =>
-      window.addEventListener(
-        'message',
-        (event) => {
-          if (event.data?.type !== 'doop:drawing-hit' || event.data.delayed) return
-          event.stopImmediatePropagation()
-          setTimeout(() => {
-            window.dispatchEvent(
-              new MessageEvent('message', { data: { ...event.data, delayed: true }, source: event.source }),
-            )
-            document.body.dataset.replied = 'true'
-          }, 250)
-        },
-        true,
-      ),
-    )
+    await holdReplies('doop:drawing-hit-result')
     await page.mouse.move(rect.x + 40, rect.y + 40)
     await page.mouse.down()
     await page.mouse.move(900, 600)
     if (cancel) await page.keyboard.press('Escape')
     await page.mouse.up()
-    await iframe.waitForFunction(() => document.body.dataset.replied === 'true')
+    await releaseReplies()
     if (cancel) {
       await page.evaluate(
         () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -348,8 +334,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       expect(await page.$('iframe[title="Moving drawing"]')).toBeNull()
     } else {
       const result = await waitForFrames(2)
-      expect(result[0]!.html).not.toContain('data-doop-drawing')
       expect(result[1]).toMatchObject({ width: 100, height: 100, name: 'Rectangle' })
+      /* the drawing leaves its source once its own frame is saved */
+      await page.waitForFunction(() => !window.drawingHarness.state().frames[0]!.html.includes('data-doop-drawing'))
     }
   })
 
