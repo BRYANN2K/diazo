@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH, type Point, type Thing } from './gripRig.ts'
 import { RunBoard } from './runRig.ts'
@@ -61,6 +62,7 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     })
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('iframe[title="Things"]')
+    if (width > 900) await openSettings(page)
     if (grips) await page.waitForSelector('[data-grip="--time"]')
     things = new PickedFrame(page, frame)
     return page
@@ -70,6 +72,7 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     const page = await open({ kept: {}, ...how })
     await page.evaluate(() => localStorage.removeItem('doop:slider-pulled'))
     await page.reload()
+    if ((how.width ?? 1440) > 900) await openSettings(page)
     await page.waitForSelector(how.grips === false ? '[data-frame-selection]' : '[data-grip="--time"]')
     return page
   }
