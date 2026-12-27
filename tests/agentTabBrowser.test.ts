@@ -110,6 +110,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     height = 900,
     storage = {} as Record<string, string>,
     usage = NO_USAGE as object,
+    answers = {} as Record<string, unknown>,
   } = {}) {
     await page.setViewport({ width, height })
     await prepareCanvasPage(page)
@@ -128,6 +129,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         '/agent-runners': RUNNERS,
         '/runs/u': { events: [], frames: [DRAWN_OVER] },
         '/runs/u/rollback': { error: 'changed since', conflicts: [DRAWN_OVER] },
+        ...answers,
       } as Record<string, unknown>,
     )
     await page.goto(fixtureUrl('canvasPage.html'))
@@ -855,6 +857,14 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     ]
     const LAYER =
       ':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([inert] *, [inert], [data-state="closed"])'
+    const layers = () => page.$$eval(LAYER, (all) => all.length)
+    /** The layers under the last one stop hearing the pointer and the keys in the same render.
+     *  The panels of the model menu, which are not modal, never stop hearing the pointer. */
+    const settled = () =>
+      page.$$eval(LAYER, (all) => {
+        const hears = all.map((el) => (el as HTMLElement).style.pointerEvents)
+        return !hears.some(Boolean) || hears.every((one, i) => (one === 'none') === i < all.length - 1)
+      })
 
     it.each(OPENED)(
       'Esc closes %s, one at a time, and what is picked stays picked',
@@ -880,14 +890,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         const list = isRightList(name)
         await set(list ? { rightList: { of: name, folded: false } } : { askView: name })
         await pickTitle('two')
-        const layers = () => page.$$eval(LAYER, (all) => all.length)
         for (const selector of presses) await page.locator(selector).click()
         await expect.poll(layers).toBe(count)
-        /* the layers under the last one stop hearing the pointer and the keys in the same render */
-        const settled = () =>
-          page.$$eval(LAYER, (all) =>
-            all.every((el, i) => ((el as HTMLElement).style.pointerEvents === 'none') === i < all.length - 1),
-          )
         for (let left = count; left > 0; left--) {
           await expect.poll(settled).toBe(true)
           await nextFrames(page)
@@ -899,6 +903,166 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         }
       },
     )
+
+    /* The doors are read in the page, so that a new row is tried the day it is there: each
+       one that opens something, then each button of what it opened. */
+    describe('Esc keeps what is picked behind', () => {
+      /** The frame, and the element in it: some of the canvas's listeners let go of one alone. */
+      const picked = () =>
+        page.evaluate(() => {
+          const { selectedIds, selectedElement } = window.canvasPageHarness.get()
+          return [...selectedIds, selectedElement?.selector].join(' ')
+        })
+      /** Esc until nothing is open, and the name of the door if one of them let go of the
+       *  frame. A window may take one for a list of its own first. */
+      async function lostBy(door: string): Promise<string[]> {
+        for (let presses = 0; (await layers()) > 0; presses++) {
+          expect(presses, `${door} does not close`).toBeLessThan(5)
+          await expect.poll(settled, { message: door }).toBe(true)
+          await nextFrames(page)
+          await press(page, 'Escape')
+          if ((await picked()) !== `two ${TITLE}`) return [door]
+        }
+        return []
+      }
+      /** What is in the last layer that a person may press, and is not a way out of the canvas. */
+      const buttons = () =>
+        page.evaluate((layer) => {
+          const last = [...document.querySelectorAll(layer)].at(-1)
+          return [...(last?.querySelectorAll('button') ?? [])]
+            .filter((el) => el.checkVisibility() && !el.disabled)
+            .map((el) => el.getAttribute('aria-label') || el.textContent || '')
+        }, LAYER)
+      const pressButton = async (index: number) => {
+        await page.evaluate(
+          (layer, index) => {
+            const last = [...document.querySelectorAll(layer)].at(-1)!
+            const all = [...last.querySelectorAll('button')].filter((el) => el.checkVisibility() && !el.disabled)
+            all[index]!.focus()
+            all[index]!.click()
+          },
+          LAYER,
+          index,
+        )
+        await nextFrames(page)
+      }
+      const start = async () => {
+        while (await layers()) await press(page, 'Escape')
+        await letGoOfKeyboard(page)
+        await pickTitle('two')
+        await page.focus(FIELD)
+      }
+      /** The door itself, then each button of what it opens. Says how many layers it was. */
+      async function tryDoor(door: string, go: () => Promise<unknown>) {
+        await start()
+        await go()
+        await nextFrames(page)
+        const count = await layers()
+        if (!count) return { count, lost: [] }
+        const inside = await buttons()
+        const lost = await lostBy(door)
+        for (const [i, name] of inside.entries()) {
+          await start()
+          await go()
+          await nextFrames(page)
+          await pressButton(i)
+          lost.push(...(await lostBy(`${door}, then ${name}`)))
+        }
+        return { count, lost }
+      }
+      const OPTION = '[data-ask-menu] [role="option"]'
+      const prepared = async (answers: Record<string, unknown> = {}) => {
+        /* a layer is gone at the press, and nothing in it can stop the key any more */
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+        await open({ answers })
+        await page.evaluate(() => {
+          const { get, set } = window.canvasPageHarness
+          const skill = { name: 'onboarding', description: 'Three steps', body: 'Go', updatedAt: 1, updatedBy: 'Ann' }
+          set({ canvas: { ...get().canvas!, skills: [skill] } as never })
+          /* the chooser of the system is no layer of ours */
+          HTMLInputElement.prototype.click = () => {}
+        })
+        await choose('agent')
+      }
+
+      it.each(['/', '@'])(
+        'each row of the list of %s',
+        async (sign) => {
+          await prepared()
+          const list = async () => {
+            await page.focus(FIELD)
+            await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).select())
+            await page.keyboard.type(sign)
+            await page.waitForSelector(OPTION)
+          }
+          await start()
+          await list()
+          const rows = await page.$$eval(OPTION, (all) => all.map((el) => el.textContent ?? ''))
+          const opens: string[] = []
+          const lost: string[] = []
+          for (const name of rows) {
+            const tried = await tryDoor(name, async () => {
+              await list()
+              /* by its name: a frame that was named already has left the list */
+              const at = () => page.$eval(`${OPTION}[aria-selected="true"]`, (el) => el.textContent)
+              for (let down = 0; down < rows.length && (await at()) !== name; down++) await press(page, 'ArrowDown')
+              expect(await at()).toBe(name)
+              await press(page, 'Enter')
+            })
+            if (tried.count) opens.push(name)
+            lost.push(...tried.lost)
+          }
+          expect(rows.length).toBeGreaterThan(2)
+          if (sign === '/') expect(opens.length, rows.join()).toBeGreaterThanOrEqual(2)
+          expect(lost).toEqual([])
+        },
+        90_000,
+      )
+
+      it('each row of the menu of the model', async () => {
+        await prepared()
+        const { count, lost } = await tryDoor('the model', () => page.click('[data-model-chip]'))
+        expect(count).toBe(1)
+        expect(lost).toEqual([])
+      }, 90_000)
+
+      it('the window that says no task is left, brought by the server', async () => {
+        await prepared({ '/agent-allowance': { limit: 3, used: 3, byoModel: false } })
+        const { count, lost } = await tryDoor('no task left', async () => {
+          await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).select())
+          await page.keyboard.type('Warmer')
+          await press(page, 'Enter')
+          await page.waitForSelector(LAYER)
+        })
+        expect(count).toBe(1)
+        expect(lost).toEqual([])
+      }, 90_000)
+
+      it('a guide, which has a listener of its own', async () => {
+        await prepared()
+        const guide = () => page.evaluate(() => window.canvasPageHarness.get().selectedGuideId)
+        await set({ selectedGuideId: 'g' })
+        await press(page, '/', 'Meta')
+        await page.keyboard.type('/Connect')
+        await press(page, 'Enter')
+        await page.waitForSelector(LAYER)
+        await press(page, 'Escape')
+        expect([await layers(), await guide()]).toEqual([0, 'g'])
+        await press(page, 'Escape')
+        expect(await guide()).toBeNull()
+      })
+
+      it('but a tooltip has no keyboard, and Esc still lets go', async () => {
+        await prepared()
+        await start()
+        await letGoOfKeyboard(page)
+        await page.hover('[data-composer-send]')
+        await page.waitForSelector('[role="tooltip"]')
+        await press(page, 'Escape')
+        await page.waitForSelector('[role="tooltip"]', { hidden: true })
+        expect(await held()).toEqual([])
+      })
+    })
 
     it('Esc closes the menu of a comment, and what is picked stays picked', async () => {
       await open()

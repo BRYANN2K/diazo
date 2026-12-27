@@ -113,12 +113,43 @@ describe('tables and blocks of code, where there is a box for them', () => {
   })
 
   it('gives each row as many cells as the head, whatever it has', () => {
-    const [table] = proseBlocks('A | B\n--|--\n1\n1 | 2 | 3', { boxes: true })
+    const [table] = proseBlocks('A | B\n--|--\n1 |\n1 | 2 | 3', { boxes: true })
     if (table?.kind !== 'table') throw new Error('not a table')
     expect(table.rows.map(words)).toEqual([
       ['1', ''],
       ['1', '2'],
     ])
+  })
+
+  it('ends a table at a line with no bar between two cells, which is text', () => {
+    for (const line of ['Monthly is the cheapest.', 'Write it \\| like this', '**Bold** words'])
+      expect(kinds(`${TABLE}\n${line}`)).toEqual(['table', 'paragraph'])
+    expect(kinds(`${TABLE}\n- One\n- Two`)).toEqual(['table', 'list'])
+    expect(proseBlocks(`${TABLE}\nThat is all.\nReally.`, { boxes: true })[1]).toEqual({
+      kind: 'paragraph',
+      spans: [{ kind: 'text', text: 'That is all.\nReally.' }],
+    })
+  })
+
+  it('never shows a row as text first, nor text as a row, while it is written', () => {
+    const seen = (line: string) =>
+      Array.from({ length: line.length }, (_, at) => {
+        const blocks = proseBlocks(`${TABLE}\n${line.slice(0, at + 1)}`, { boxes: true, streaming: true })
+        const [table] = blocks
+        if (table?.kind !== 'table') throw new Error('not a table')
+        return `${table.rows.length} ${blocks
+          .slice(1)
+          .map((block) => block.kind)
+          .join()}`
+      })
+    /* a row with no bar before it waits for the one inside it, then enters the table */
+    expect(seen('Team | 12')).toEqual([...Array(5).fill('2 '), ...Array(4).fill('3 ')])
+    /* words wait for the end of their line, then stand under the table */
+    expect(new Set(seen('That is all.'))).toEqual(new Set(['2 ']))
+    expect(seen('That is all.\n').at(-1)).toBe('2 paragraph')
+    expect(seen('That is all.\nR').at(-1)).toBe('2 paragraph')
+    /* and nothing is held back once the answer is whole */
+    expect(kinds(`${TABLE}\nThat is all.`)).toEqual(['table', 'paragraph'])
   })
 
   it('reads a block of code as it is, without its fences', () => {
@@ -168,5 +199,9 @@ describe('tables and blocks of code, where there is a box for them', () => {
     expect(lastWords(`Before.\n\n${TABLE}`, 5)).toBe(TABLE)
     expect(lastWords(`Before.\n\n${CODE}`, 6)).toBe(CODE)
     expect(lastWords(`${CODE}\nAnd after it`, 5)).toBe('…er it')
+    /* a row may have no bar before it, and one being written none yet */
+    expect(lastWords(`${TABLE}\nTeam | 12`, 5)).toBe(`${TABLE}\nTeam | 12`)
+    expect(lastWords(`${TABLE}\nTeam`, 2)).toBe(`${TABLE}\nTeam`)
+    expect(lastWords(`${TABLE}\nThat is all.\n`, 5)).toBe('…all.\n')
   })
 })

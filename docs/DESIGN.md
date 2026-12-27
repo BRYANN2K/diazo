@@ -312,7 +312,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   more entry there.
 - Nothing there moves sideways but a table and a block of code in an answer (`SidewaysBox` in `AskProse.tsx`): each
   scrolls in a box of its own, which has a name and takes the keyboard. While an answer is being written, a table
-  is one from its second line on, and a block of code from its first.
+  is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
+  being written it waits for its end, so that no row shows as text first.
+- Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
 - The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, over a list, or with
   the column folded. None while Mark is on. Out of sight they keep their count.
 - The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
@@ -333,6 +335,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`givesValueBack` in `src/lib/keys.ts`, `leaveFieldOnEscape` in `src/lib/leaveField.ts`). The next Esc lets go of what
   is picked. Esc in one of its menus closes that menu alone. What the app opens from it stands beside it, over the canvas
   (`ColumnAnchor`). A typed name that is cut shows whole under the pointer.
+- While a dialog, a menu, a list or a popover is open over the canvas, Esc is that layer's, wherever it was opened
+  from (`src/lib/layerEscape.ts`): the canvas does not hear it, so a new layer has nothing to add. A tooltip is not one.
 - The canvas keeps 320px between the two columns down to 901px. The left one gives way first, down to 264px, then the
   right one with its head, down to 268px, and both take their width back. The width somebody chose is never written
   over. Both are worked out as if the two columns were open, so folding one never changes the other. Floating with
