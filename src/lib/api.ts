@@ -74,6 +74,7 @@ import type {
 import type { Automation, AutomationRun, AutomationTrigger, Schedule, Step } from '../../shared/automations'
 import type { BillingInterval, Plan } from '../../shared/billing'
 import type { LinkAccess } from '../../shared/canvasRole'
+import { ACCOUNT_HEADER } from '../../shared/accountHeader'
 import type { CommentAnchorInput } from '../../shared/comments'
 import type { ComponentCode, ComponentDef, ComponentProp, PartOverride } from '../../shared/components'
 
@@ -474,17 +475,6 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-/** The words of a new comment. */
-interface NewWords {
-  text: string
-  /** the people picked from the @ list, for names several share */
-  mentions?: readonly string[]
-  /** chosen by the browser: the same one again is the same comment */
-  id: string
-  /** the words may still change, so nobody is told yet */
-  done: false
-}
-
 /** A drawing as the Mark tool posts it: world strokes, the frame under it as the pen saw it, and what the hit-test found. */
 export interface DrawingPost {
   /** chosen by the browser: the same one again is the same comment */
@@ -511,6 +501,11 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, await res.text())
   return res.json()
 }
+
+const ofAccount = (account: string | null) => ({
+  'Content-Type': 'application/json',
+  ...(account ? { [ACCOUNT_HEADER]: account } : {}),
+})
 
 export const api = {
   listWebhooks: () => req<WebhookInfo[]>('/api/webhooks'),
@@ -1111,39 +1106,18 @@ export const api = {
     req(`/api/canvases/${canvasId}/cards/${cardId}/retry`, { method: 'POST' }),
   stopCard: (canvasId: string, cardId: string) =>
     req(`/api/canvases/${canvasId}/cards/${cardId}/stop`, { method: 'POST' }),
-  /** x/y: where the comment was left, in frame design px */
-  /** a comment on an element (its positional selector, which the server turns into a stamped
-   *  data-doop-id, or the id it already carries) or, with neither, on the frame at the point */
-  addComment: (
-    frameId: string,
-    input: {
-      selector?: string
-      elementId?: string
-      snippet: string
-      x: number
-      y: number
-      elementOrigin?: { x: number; y: number }
-      targets?: readonly MarkTarget[]
-    } & NewWords,
-    outlive = false,
-  ) =>
-    req<ElementComment>(`/api/frames/${frameId}/comments`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-      keepalive: outlive,
-    }),
+  /* The comments one writes (src/lib/keptComments.ts). Each request says whose it is: the
+     server does not take it for whoever else is signed in by then. With `outlive` it goes
+     on when its page is closed. */
+  /** a comment drawn, or left on a thing, a frame or a point of the page. The same id again
+   *  is the same comment */
+  makeComment: (path: string, body: string, account: string | null, outlive: boolean) =>
+    req<ElementComment>(path, { method: 'POST', body, keepalive: outlive, headers: ofAccount(account) }),
   /** the stable id of the element a positional selector names, stamped into the frame if needed */
   ensureElementId: (frameId: string, selector: string, snippet?: string) =>
     req<{ elementId: string }>(`/api/frames/${frameId}/element-id`, {
       method: 'POST',
       body: JSON.stringify({ selector, ...(snippet ? { snippet } : {}) }),
-    }),
-  /** a comment pinned to a point on the canvas (world coordinates on a page) rather than to an element */
-  addCanvasComment: (canvasId: string, input: { pageId: string; x: number; y: number } & NewWords, outlive = false) =>
-    req<ElementComment>(`/api/canvases/${canvasId}/comments`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-      keepalive: outlive,
     }),
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
@@ -1160,21 +1134,28 @@ export const api = {
     req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
-  /* a drawing (shared/reviewInk.ts) is a comment: saved at once, then its author's words, or its end.
-     `body` is a DrawingPost; with `outlive` the request goes on when its page is closed */
-  addDrawing: (canvasId: string, body: string, outlive: boolean) =>
-    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body, keepalive: outlive }),
   /** new words for one's own comment, drawn or clicked, and whether they are finished; that alone without `note` */
-  rewordComment: (id: string, words: { note?: string; done: boolean; mentions?: readonly string[] }, outlive = false) =>
+  rewordComment: (
+    id: string,
+    words: { note?: string; done: boolean; mentions?: readonly string[] },
+    account: string | null,
+    outlive = false,
+  ) =>
     req<ElementComment>(`/api/comments/${id}/mark`, {
       method: 'PATCH',
       body: JSON.stringify(words),
       keepalive: outlive,
+      headers: ofAccount(account),
     }),
-  deleteComment: (id: string, outlive = false) =>
-    req<{ ok: boolean }>(`/api/comments/${id}/mark`, { method: 'DELETE', keepalive: outlive }),
+  deleteComment: (id: string, account: string | null, outlive = false) =>
+    req<{ ok: boolean }>(`/api/comments/${id}/mark`, {
+      method: 'DELETE',
+      keepalive: outlive,
+      headers: ofAccount(account),
+    }),
   /** undo of that, within a few minutes */
-  restoreComment: (id: string) => req<ElementComment>(`/api/comments/${id}/restore`, { method: 'POST' }),
+  restoreComment: (id: string, account: string | null) =>
+    req<ElementComment>(`/api/comments/${id}/restore`, { method: 'POST', headers: ofAccount(account) }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),

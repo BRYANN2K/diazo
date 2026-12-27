@@ -8,16 +8,19 @@ import {
   joinsMark,
   padBox,
   unionBox,
+  type InkBox,
   type InkGround,
   type InkPoint,
   type InkStroke,
 } from '../../shared/reviewInk'
+import { placeOfClick } from '../lib/commentMove'
 import { shownComments } from '../lib/comments'
+import { IS_MAC } from '../lib/actions/chords'
 import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
 import { gesture } from '../lib/gesture'
 import { penGround } from '../lib/inkGround'
 import { HEAD_SIZE, INK_PX } from '../lib/inkShape'
-import { keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
+import { keepClick, keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
 import { closeWindow, mayWrite, openWindow, stopJoining, useMarkWindow, useShownWindow } from '../lib/markWindow'
 import { closeThread, openThread, useOpenThread } from '../lib/openThread'
 import { usePaper } from '../lib/paper'
@@ -26,15 +29,16 @@ import { usePointed } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { useStore } from '../lib/store'
 import type { ResolvedTheme } from '../lib/theme'
-import { resolvePointerAction } from '../lib/tools'
+import { markPress, resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 
 /**
- * Ink on the stage: the Mark tool draws strokes in world space above the frames.
- * The strokes drawn close in time and space are one comment. Its window opens as
- * the pen is lifted (MarkWindow.tsx), and it is saved as soon as the pen rests or
- * its person does anything else (src/lib/keptComments.ts). Ink never writes a
- * frame's HTML.
+ * The Mark tool, over the frames and the page. A press that stays still is a click: a
+ * comment on what is there, which picks nothing. One that moves draws ink in world space
+ * (`markPress` tells the two apart). The strokes drawn close in time and space are one
+ * comment. Its window opens as the pen is lifted (MarkWindow.tsx). A drawing is saved as
+ * soon as the pen rests or its person does anything else, a click with its first word
+ * (src/lib/keptComments.ts). Neither writes a frame's HTML.
  */
 
 const INK_SCALE = 'max(1, calc(1 / var(--zoom, 1)))'
@@ -44,7 +48,7 @@ const INK_WIDTH = `calc(${INK_PX}px * ${INK_SCALE})`
    stroke that is already long keeps the look it has until the pen lifts */
 const GROUND_WAIT_MS = 100
 
-/** The stroke under the pen: lifted, it is ink; dropped, it never was. */
+/** The press of the pen: lifted, it is what it was; dropped, it never was. */
 interface Pen {
   lift: () => void
   drop: () => void
@@ -54,6 +58,14 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   /* the strokes that one more may still join */
   const group = useRef<Kept | null>(null)
   const [live, setLive] = useState<InkStroke | null>(null)
+  /* the last comment left since the tool was taken */
+  const [last, setLast] = useState<Kept | null>(null)
+  /* the server has it all: what is only in this browser says so on its own pin and window */
+  const isSaved = useKept((s) =>
+    s.list.some((one) => one.kept === last && one.exists && !one.gone && !one.late && !one.failure),
+  )
+  /* one more for each press: what a frame says of an older click comes too late */
+  const presses = useRef(0)
   const pen = useRef<Pen | null>(null)
   const timer = useRef<number | null>(null)
   const [ground] = useState(penGround)
@@ -81,14 +93,21 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     /* anything else one does ends the stroke, on the page it was drawn on, and saves */
     const leave = () => {
       pen.current?.lift()
+      presses.current++
       commit()
     }
     const unsub = useStore.subscribe((s, prev) => {
       if (s.tool === prev.tool && s.activePageId === prev.activePageId && s.canvas?.id === prev.canvas?.id) return
       leave()
+      if (s.tool !== prev.tool) setLast(null)
     })
     /* a press beside the page: the bar, a menu, the head, a window. The pen may start on a pin */
     function onPress(e: PointerEvent) {
+      /* a second finger, wherever it lands: two move the page, and the first one meant nothing */
+      if (e.pointerType === 'touch' && !e.isPrimary && pen.current) {
+        pen.current.drop()
+        rest()
+      }
       const target = e.target as Element
       if (!stage.current?.contains(target) || isWindow(target)) commit()
     }
@@ -116,7 +135,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       window.removeEventListener('pagehide', onPageHide)
       leave()
     }
-  }, [commit, stage])
+  }, [commit, rest, stage])
 
   function toWorld(clientX: number, clientY: number): InkPoint {
     const rect = stage.current!.getBoundingClientRect()
@@ -124,29 +143,49 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     return { x: (clientX - rect.left - vp.x) / vp.zoom, y: (clientY - rect.top - vp.y) / vp.zoom }
   }
 
+  /** The drawing that ink in this box joins, if there is one. */
+  function joined(bbox: InkBox, startedAt: number, page: PenPage, zoom: number) {
+    const kept = group.current
+    const open = kept?.drawing
+    /* once its window is closed, or its comment in the bin, a drawing takes no other stroke */
+    if (!open || kept !== useMarkWindow.getState().open || !samePage(open.page, page)) return null
+    const mark = { strokes: open.strokes.length, bbox: open.bbox, endedAt: open.endedAt }
+    return joinsMark(mark, { bbox, startedAt }, zoom) ? { kept, open } : null
+  }
+
   /** One more stroke: it joins the ones before it, or starts another comment. */
   function addStroke(stroke: InkStroke, startedAt: number, page: PenPage, zoom: number) {
     const bbox = boxOf(stroke.points)
-    /* once its window is closed, or its comment in the bin, a drawing takes no other stroke */
-    const kept = group.current === useMarkWindow.getState().open ? group.current : null
-    const open = kept?.drawing
-    const joins =
-      !!open &&
-      samePage(open.page, page) &&
-      joinsMark({ strokes: open.strokes.length, bbox: open.bbox, endedAt: open.endedAt }, { bbox, startedAt }, zoom)
-    if (group.current && !joins) commit()
-    const next =
-      kept && open && joins
-        ? drawingOf({ page, strokes: [...open.strokes, stroke], bbox: unionBox([open.bbox, bbox]), zoom }, open)
-        : drawingOf({ page, strokes: [stroke], bbox, zoom }, null)
-    const drawn = kept && joins ? kept : keepDrawing(next)
-    if (drawn === kept) redraw(kept, next)
+    const before = joined(bbox, startedAt, page, zoom)
+    if (group.current && !before) commit()
+    const next = before
+      ? drawingOf(
+          { page, strokes: [...before.open.strokes, stroke], bbox: unionBox([before.open.bbox, bbox]), zoom },
+          before.open,
+        )
+      : drawingOf({ page, strokes: [stroke], bbox, zoom }, null)
+    const drawn = before?.kept ?? keepDrawing(next)
+    if (before) redraw(drawn, next)
     else openWindow(drawn, { joining: true })
     group.current = drawn
+    setLast(drawn)
     /* what it lies on, and the name of what is under it, are known a moment later */
     void next.read.then(() => {
       if (drawn.drawing === next) redraw(drawn, next)
     })
+  }
+
+  /** A comment on what is under the point, or on the frame whose name was clicked. Its
+   *  window opens once the frame has said what is there. */
+  async function click(at: InkPoint, { canvasId, pageId }: PenPage, named: string | undefined) {
+    const press = presses.current
+    const { canvas } = useStore.getState()
+    if (canvas?.id !== canvasId) return
+    const place = await placeOfClick(canvas, pageId, at, named)
+    if (press !== presses.current || !mayWrite()) return
+    const kept = keepClick(canvasId, place)
+    openWindow(kept)
+    setLast(kept)
   }
 
   function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -157,9 +196,11 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     const s = useStore.getState()
     if (s.tool !== 'mark') return
     const target = e.target as Element
-    if (isWindow(target) || target.closest('[data-ruler]')) return
+    if (isWindow(target) || target.closest(OWN_PRESS)) return
     const pin = target.closest<HTMLElement>('[data-comment-pin]')?.dataset.commentPin
-    if (!e.isPrimary || gesture.pinching) return
+    const named = target.closest<HTMLElement>('[data-frame-title]')?.dataset.frameTitle
+    /* ⌃ and a click is a right click on a Mac */
+    if (!e.isPrimary || gesture.pinching || (IS_MAC && e.ctrlKey)) return
     const action = resolvePointerAction({
       tool: 'mark',
       target: 'background',
@@ -174,16 +215,23 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     /* words that are not saved come first */
     if (!mayWrite()) return
     stopTimer()
+    presses.current++
     const startedAt = Date.now()
     const start = toWorld(e.clientX, e.clientY)
+    const from = { x: e.clientX, y: e.clientY }
     const points: InkPoint[] = [start]
-    let arrow = e.shiftKey
+    /* the farthest it went, in px of the screen */
+    let reach = 0
+    const goes = (to: PointerEvent) => {
+      reach = Math.max(reach, Math.hypot(to.clientX - from.x, to.clientY - from.y))
+    }
     let under = ground.at(start)
-    const drawn = (): InkStroke =>
-      arrow
-        ? { kind: 'arrow', points: [start, points[points.length - 1]!], ground: under }
-        : { kind: 'pen', points: [...points], ground: under }
-    setLive(drawn())
+    const joins = !!joined(boxOf(points), startedAt, pressed, s.viewport.zoom)
+    const was = () => markPress({ reach, pointerType: e.pointerType, joins })
+    const drawn = (): InkStroke => ({ kind: 'pen', points: [...points], ground: under })
+    /* a click leaves no ink, so there is none before it is a stroke */
+    const show = () => setLive(was() === 'click' ? null : drawn())
+    show()
     const el = e.currentTarget
     const pointerId = e.pointerId
     el.setPointerCapture(pointerId)
@@ -198,22 +246,30 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     }
     function lift() {
       drop()
-      const zoom = useStore.getState().viewport.zoom
-      const box = boxOf(points)
-      /* a tap is not ink: it is a press elsewhere, which closes the window, or a click on a pin */
-      if (Math.max(box.width, box.height) * zoom < 4) {
+      const press = was()
+      /* a pin has its own click, also beside ink that takes a dot */
+      if (press !== 'stroke' && pin) {
         commit()
         closeWindow()
-        if (pin) togglePin(pin)
+        togglePin(pin)
         return
       }
-      const whole = drawn()
-      const stroke = arrow ? whole : { ...whole, points: lightStroke(points, 0.8 / zoom) }
+      if (press === 'click') {
+        commit()
+        /* the window lets the pen through while a stroke may join, and is no page to click on */
+        if (isInWindow(from)) return
+        closeWindow()
+        void click(start, pressed!, named)
+        return
+      }
+      const { zoom } = useStore.getState().viewport
+      /* a dot is one point, wherever the hand shook */
+      const light = press === 'dot' ? [start] : lightStroke(points, 0.8 / zoom)
       /* the frames as they are now, unless another page is already there */
       const now = penPage()
-      addStroke(stroke, startedAt, now && samePage(now, pressed!) ? now : pressed!, zoom)
+      addStroke({ ...drawn(), points: light }, startedAt, now && samePage(now, pressed!) ? now : pressed!, zoom)
     }
-    /** Two fingers move the page: the stroke of the first one was not meant. */
+    /** Two fingers move the page: what the first one did was not meant. */
     function giveUp() {
       drop()
       commit()
@@ -223,16 +279,17 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       if (gesture.pinching) return giveUp()
       const zoom = useStore.getState().viewport.zoom
       for (const sample of ev.getCoalescedEvents?.() ?? [ev]) {
+        goes(sample)
         const at = toWorld(sample.clientX, sample.clientY)
         const last = points[points.length - 1]!
         if (Math.hypot(at.x - last.x, at.y - last.y) * zoom >= 1.5) points.push(at)
       }
-      arrow = ev.shiftKey
-      setLive(drawn())
+      show()
     }
     function up(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return
       if (gesture.pinching) return giveUp()
+      goes(ev)
       lift()
       rest()
     }
@@ -244,18 +301,26 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     void ground.ask(start).then((read) => {
       if (pen.current !== held || read === under || Date.now() - startedAt > GROUND_WAIT_MS) return
       under = read
-      setLive(drawn())
+      show()
     })
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancelled)
   }
 
-  return { layer: <InkLayer live={live} />, onPointerDown, onPointerMove }
+  return { layer: <InkLayer live={live} />, isSaved, onPointerDown, onPointerMove }
 }
 
 /** What stands over the page and is not a pin: the pen does not draw in it. */
 const isWindow = (target: Element) => !!target.closest('[data-comment-ui]') && !target.closest('[data-comment-pin]')
+
+/** What has a press of its own among what the pen goes over: a ruler, a button in the line over a frame. */
+const OWN_PRESS = '[data-ruler], [data-frame-title] button'
+
+function isInWindow({ x, y }: InkPoint) {
+  const box = document.querySelector('[data-mark-window]')?.getBoundingClientRect()
+  return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+}
 
 function togglePin(id: string) {
   if (useOpenThread.getState().id === id) closeThread()

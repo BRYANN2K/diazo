@@ -481,6 +481,44 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(button()!.getAttribute('aria-disabled')).toBeNull()
   })
 
+  it('asks nobody without a network, and says so, on its button and in its open menu', async () => {
+    const { setConnection } = await import('../src/lib/connection')
+    const reason = () => document.getElementById(button()!.getAttribute('aria-describedby')!)?.textContent
+    await show()
+    await open()
+    try {
+      await act(async () => setConnection({ browser: false }))
+      expect(title()).toBe('No connection')
+      await choose('Diazo')
+      expect(asked).not.toHaveBeenCalled()
+      await key(row('Diazo'), 'Escape')
+      expect([button()!.getAttribute('aria-disabled'), reason()]).toEqual(['true', 'No connection'])
+      await open()
+      expect(title()).toBeUndefined()
+    } finally {
+      await act(async () => setConnection({ browser: true }))
+    }
+    await open()
+    expect(title()).toBe('Who does these 3')
+  })
+
+  it('leaves out a comment until the server has its last words', async () => {
+    const { api } = await import('../src/lib/api')
+    const { finish, keepComment, writeWords } = await import('../src/lib/keptComments')
+    let save!: (comment: ElementComment) => void
+    vi.spyOn(api, 'rewordComment').mockReturnValue(new Promise((done) => (save = done)))
+    await show()
+    const kept = keepComment(THREE[0]!, 'p')
+    await act(async () => {
+      writeWords(kept, 'Bigger')
+      finish(kept)
+    })
+    await open()
+    expect(title()).toBe('Who does these 2')
+    await act(async () => save({ ...THREE[0]!, text: 'Bigger' }))
+    await expect.poll(title).toBe('Who does these 3')
+  })
+
   it('copies the link, the ids and what to call, for any number of them, and asks nobody', async () => {
     const many = Array.from({ length: 150 }, (_, at) => note(`id${at}`, 'hero', { text: 'secret words', at: 200 - at }))
     await show({ comments: many })

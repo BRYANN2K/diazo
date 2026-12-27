@@ -135,7 +135,7 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
 
     /* a comment one leaves on the canvas goes to the list */
     await letGo()
-    await press(page, 'c')
+    await press(page, 'm')
     await page.mouse.click(free.x + 110, free.y + 70)
     await page.waitForSelector('[data-comment-ui] textarea')
     await page.keyboard.type('Closer together')

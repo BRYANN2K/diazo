@@ -2,24 +2,41 @@ import { useLayoutEffect, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
 import { followView } from '../hooks/use-window-place'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
+import { useNoConnection } from '../lib/connection'
 import { useLocale, useT } from '../lib/i18n'
 import { inkOnStage, pinOnStage } from '../lib/pinBox'
+import { placeOfKept, type Kept } from '../lib/keptComments'
 import { placeOf } from '../lib/pinPlaces'
 import type { Who } from '../lib/presence'
 import { stageRoom } from '../lib/stageRoom'
-import { useStore } from '../lib/store'
+import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
 import { placeTip, type TipPlace } from '../lib/tipPlace'
 import { TooltipContent } from './ui/tooltip'
+import { UnsentLine } from './UnsentLine'
 
 /** The black tip of a pin: who and when for somebody else, the words, how many answers.
  *  It finds a place that hides nothing of what was drawn (src/lib/tipPlace.ts), and keeps
  *  it while the camera moves: the tip alone is drawn again, never its pin. */
-export function PinTip({ root, who, answers }: { root: ElementComment; who: Who; answers: number }) {
+export function PinTip({
+  root,
+  who,
+  answers,
+  unsent,
+}: {
+  root: ElementComment
+  who: Who
+  answers: number
+  /** the server does not have it yet */
+  unsent?: Kept
+}) {
   const t = useT()
   const { locale } = useLocale()
   const canvas = useStore((s) => s.canvas)
   const said = saidByColour(root, t)
+  /* a pin that one could take elsewhere stays where it is */
+  const isStuck = useNoConnection() && !root.ink && !unsent
+  const canComment = useStore(canCommentOpenCanvas)
   /* a state, because Radix puts the box on the page one render later */
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   /* from the bottom left corner of its pin, as the shared tip counts */
@@ -32,7 +49,7 @@ export function PinTip({ root, who, answers }: { root: ElementComment; who: Who;
     const apply = () => {
       const s = useStore.getState()
       const now = s.comments.find((c) => c.id === root.id)
-      const place = s.canvas && now && placeOf(s.canvas, now)
+      const place = unsent ? placeOfKept(unsent) : s.canvas && now && placeOf(s.canvas, now)
       if (!place) return
       const pin = pinOnStage(place)
       const tip = { width: box.offsetWidth, height: box.offsetHeight }
@@ -47,7 +64,7 @@ export function PinTip({ root, who, answers }: { root: ElementComment; who: Who;
       stop()
       grows.disconnect()
     }
-  }, [root.id, box])
+  }, [root.id, box, unsent])
 
   return (
     <TooltipContent
@@ -70,6 +87,8 @@ export function PinTip({ root, who, answers }: { root: ElementComment; who: Who;
           {wordsOf(canvas, root, t, locale)}
         </span>
         {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
+        {unsent && <UnsentLine kept={unsent} />}
+        {isStuck && canComment && <span className="text-ink-2">{t('common.noConnection')}</span>}
       </span>
     </TooltipContent>
   )

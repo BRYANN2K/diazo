@@ -127,7 +127,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
 
     it('has pink squares for another person, with every tool, and nobody can pull them', async () => {
       await set(room(holding(RUI)))
-      for (const tool of ['select', 'hand', 'comment']) {
+      for (const tool of ['select', 'hand', 'mark']) {
         await set({ tool })
         expect(await squares(), tool).toEqual({ count: 4, colours: [PINK], pullable: false })
       }

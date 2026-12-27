@@ -161,7 +161,6 @@ describe.skipIf(!findBrowserPath())('what a stroke shows, on a page', { timeout:
     await close(page)
 
     /* a click on the words of the button is on the button, and one beside everything on the page */
-    await page.keyboard.press('c')
     const label = centre(await boxOf('#label'))
     await page.mouse.click(label.x, label.y)
     await says(page, ['Start free', 'button'])
@@ -190,7 +189,6 @@ describe.skipIf(!findBrowserPath())('what a stroke shows, on a page', { timeout:
     await draw(page, [inside(three, 0.7, 0.5), inside(one, 0.8, 0.2)])
     await says(page, ['Card', 'moves to the top'])
     await close(page)
-    await page.keyboard.press('c')
     const label = centre(await boxOf('#label'))
     await page.mouse.click(label.x, label.y)
     await page.waitForSelector(WINDOW)

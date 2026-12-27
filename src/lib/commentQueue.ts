@@ -7,8 +7,10 @@ import { MAX_WORDS } from '../../shared/comments'
  * last, only the last words wait behind a request, and a comment the bin took away
  * does not come back, in whatever order the answers arrive.
  *
- * It outlives its window, and knows neither the screen nor the network: `port`
- * makes the requests and `failureOf` reads what went wrong.
+ * It outlives its window, and its page: `state` is all it knows, for whoever keeps it.
+ * It knows neither the screen nor the network: `port` makes the requests, `failureOf`
+ * reads what went wrong, and `ready` says that a request waits. When it leaves, and when
+ * it is tried again, is the line's (commentLine.ts).
  */
 
 export interface Words {
@@ -54,7 +56,42 @@ export interface QueueView {
   failure: Exclude<Failure, { kind: 'taken' }> | null
   /** its author deleted it, or gave it up */
   gone: boolean
+  /** its author let go of what was not saved: nobody waits for it */
+  givenUp: boolean
 }
+
+/** What its author wants. */
+interface Wanted {
+  text: string
+  picked?: readonly string[]
+  /** the window is closed, so the words are finished */
+  done: boolean
+  gone: boolean
+}
+
+/** What the server has, as far as anybody knows: a request that is out may land or not. */
+interface Has {
+  there: 'no' | 'maybe' | 'yes'
+  text: string
+  picked?: readonly string[]
+  done: boolean
+  /** false once new words are on their way: they may be there or not */
+  sure: boolean
+  /** deleted by the bin */
+  removed: 'no' | 'maybe' | 'yes'
+}
+
+/** A comment between its author and the server, to go on with later. */
+export interface QueueState {
+  want: Wanted
+  has: Has
+  /** what the server refused: it does not leave by itself */
+  refused?: Why
+}
+
+export type Step = 'create' | 'change' | 'finish' | 'remove' | 'restore'
+/** `idle`: nothing waited. `silent`: no answer, so it leaves again later. */
+export type Sent = 'idle' | 'done' | 'silent' | 'refused'
 
 export interface QueueEvents {
   /** the first answer that the comment is there */
@@ -75,10 +112,18 @@ export interface QueueOptions {
   existing?: string
   /** hold every request back until `release`: more strokes may join */
   held?: boolean
+  /** go on from here */
+  state?: QueueState
   port: CommentPort
+  /** what makes the comment is still known, so it can be made again */
+  canMake?: () => boolean
   failureOf: (err: unknown) => Failure
   hasWords: (text: string) => boolean
   newId: () => string
+  /** a request waits: `send` makes it */
+  ready: () => void
+  /** what is not on the server is another thing now: it is time to keep it */
+  keep: () => void
   /** something in the view changed */
   changed: () => void
   events: QueueEvents
@@ -86,48 +131,40 @@ export interface QueueOptions {
 
 /** From the last key to the save. */
 export const REST_MS = 1_000
-/** From a save without an answer to the next try. */
-export const RETRY_MS = [1_000, 3_000, 8_000, 20_000]
-
-type Step = 'create' | 'change' | 'finish' | 'remove' | 'restore'
-
 export type CommentQueue = ReturnType<typeof commentQueue>
 
 export function commentQueue(options: QueueOptions) {
-  const { drawn, port, failureOf, hasWords, newId, changed, events } = options
+  const { drawn, port, failureOf, hasWords, newId, ready, keep, changed, events } = options
   let id = options.id
   let held = options.held === true
+  const { existing, state } = options
 
-  const want = {
-    text: options.existing ?? '',
-    picked: undefined as readonly string[] | undefined,
-    /** the window is closed, so the words are finished */
-    done: options.existing !== undefined,
-    gone: false,
-  }
-  const has = {
-    /** after a request without an answer nobody knows */
-    there: (options.existing === undefined ? 'no' : 'yes') as 'no' | 'maybe' | 'yes',
-    text: options.existing ?? '',
-    picked: undefined as readonly string[] | undefined,
-    done: options.existing !== undefined,
-    /** false once new words had no answer: they may be there or not */
-    sure: true,
-    /** deleted by the bin; after a deletion without an answer nobody knows */
-    removed: 'no' as 'no' | 'maybe' | 'yes',
-  }
+  const want: Wanted = state ? { ...state.want } : { text: existing ?? '', done: existing !== undefined, gone: false }
+  const has: Has = state
+    ? { ...state.has }
+    : {
+        there: existing === undefined ? 'no' : 'yes',
+        text: existing ?? '',
+        done: existing !== undefined,
+        sure: true,
+        removed: 'no',
+      }
   /* the last key is a second old */
-  let due = false
+  let due = !!state
   let out: Step | null = null
-  let failure: QueueView['failure'] = null
-  /* nothing is sent before the next try */
-  let stopped = false
-  let tries = 0
+  let failure: QueueView['failure'] = state?.refused ? { kind: 'refused', why: state.refused } : null
+  /* the server refused: nothing leaves until somebody says so */
+  let stopped = failure !== null
   /* given up: whatever fails now is nobody's news */
   let quiet = false
+  /* let go of: what comes back is nobody's either */
+  let over = false
+  /* the server had nothing to bring back, so it is made once more */
+  let isMadeAgain = false
+  /* its author was told that the bin has no answer yet */
+  let isWaitSaid = false
   let resting: ReturnType<typeof setTimeout> | undefined
-  let retrying: ReturnType<typeof setTimeout> | undefined
-  let created = options.existing !== undefined
+  let created = has.there === 'yes'
 
   const isKept = () => drawn || hasWords(want.text)
   const sameWords = () =>
@@ -151,28 +188,47 @@ export function commentQueue(options: QueueOptions) {
 
   const isTooLong = () => want.text.trim().length > MAX_WORDS
 
+  const waits = (): Step | null => (over ? null : next())
+
+  /** Say what waits, if anything does. */
   function pump(): void {
-    const step = next()
-    if (!step) return changed()
-    const tooLong = isTooLong()
+    const step = waits()
     /* a drawing is saved whatever is typed on it */
-    if (tooLong && (step === 'change' || (step === 'create' && !drawn)))
-      return fail(step, { kind: 'refused', why: 'long' })
-    out = step
-    const sent: Words = { text: tooLong ? '' : want.text.trim(), ...(want.picked ? { picked: want.picked } : {}) }
-    const done = want.done
+    if (step && isTooLong() && (step === 'change' || (step === 'create' && !drawn))) return refuse(step, 'long')
     changed()
-    request(step, sent, done).then(
-      (saved) => {
-        out = null
-        land(step, sent, done, saved)
-        pump()
-      },
-      (err: unknown) => {
-        out = null
-        fail(step, failureOf(err))
-      },
-    )
+    if (step) ready()
+  }
+
+  /** Make the request that waits. */
+  async function send(): Promise<Sent> {
+    const step = waits()
+    if (!step) return 'idle'
+    const words: Words = {
+      text: isTooLong() ? '' : want.text.trim(),
+      ...(want.picked ? { picked: want.picked } : {}),
+    }
+    const { done } = want
+    const before = { ...has }
+    out = step
+    /* from here on nobody knows: the page may be killed before the answer */
+    if (step === 'create') has.there = 'maybe'
+    if (step === 'change') has.sure = false
+    if (step === 'remove') has.removed = 'maybe'
+    keep()
+    changed()
+    try {
+      const saved = await request(step, words, done)
+      out = null
+      if (over) return 'done'
+      land(step, words, done, saved)
+      keep()
+      pump()
+      return 'done'
+    } catch (err) {
+      out = null
+      if (over) return 'silent'
+      return fail(step, failureOf(err), before)
+    }
   }
 
   function request(step: Step, words: Words, done: boolean): Promise<Saved | undefined> {
@@ -185,7 +241,7 @@ export function commentQueue(options: QueueOptions) {
 
   function land(step: Step, sent: Words, done: boolean, saved: Saved | undefined) {
     failure = null
-    tries = 0
+    isWaitSaid = false
     if (step === 'remove') {
       has.removed = 'yes'
       return
@@ -203,36 +259,63 @@ export function commentQueue(options: QueueOptions) {
     events.created()
   }
 
-  function fail(step: Step, found: Failure): void {
+  function fail(step: Step, found: Failure, before: Has): Sent {
     if (found.kind === 'taken') {
       id = newId()
-      return pump()
-    }
-    if (found.kind === 'silent') {
-      if (step === 'create') has.there = 'maybe'
-      if (step === 'change') has.sure = false
-      if (step === 'remove') has.removed = 'maybe'
-      /* the words are there, and the server finishes them by itself after two minutes */
-      if (step === 'finish') {
-        has.done = true
-        return pump()
-      }
-      return tryLater(step, found)
-    }
-    if (step === 'remove') return stay(found.why)
-    if (step === 'restore') {
-      want.gone = true
       has.there = 'no'
-      changed()
-      return events.lost()
+      keep()
+      pump()
+      return 'done'
     }
+    /* the words are there, and the server finishes them by itself after two minutes */
     if (step === 'finish') {
       has.done = true
-      return pump()
+      pump()
+      return 'done'
     }
+    if (found.kind === 'silent') {
+      if (step !== 'remove' && step !== 'restore') failure = quiet ? null : found
+      else if (!isWaitSaid && !quiet) {
+        isWaitSaid = true
+        events.removeWaits()
+      }
+      changed()
+      return 'silent'
+    }
+    /* what is refused was not done, and what was in doubt before still is */
+    Object.assign(has, before)
+    if (step === 'remove') stay(found.why)
+    else if (step === 'restore') cannotComeBack(found.why)
+    else if (step === 'create' && isMadeAgain && found.why === 'deleted') lose()
+    else refuse(step, found.why)
+    return 'refused'
+  }
+
+  function refuse(step: Step, why: Why) {
     stopped = true
-    if (!quiet) failure = found
+    if (!quiet) failure = { kind: 'refused', why }
+    /* given up: there is nothing left to want */
+    else if (step === 'change') Object.assign(want, { text: has.text, picked: has.picked })
+    keep()
     changed()
+  }
+
+  /** The server has no such comment to bring back. It may never have had it: then it is made again. */
+  function cannotComeBack(why: Why) {
+    if (why !== 'deleted' || !options.canMake?.()) return lose()
+    isMadeAgain = true
+    has.there = 'no'
+    has.removed = 'no'
+    keep()
+    pump()
+  }
+
+  function lose() {
+    want.gone = true
+    has.there = 'no'
+    keep()
+    changed()
+    events.lost()
   }
 
   /** The server did not delete it: a comment that is not there is deleted all the same. */
@@ -240,32 +323,23 @@ export function commentQueue(options: QueueOptions) {
     if (why === 'deleted') {
       has.there = 'no'
       has.removed = 'no'
+      keep()
       return pump()
     }
     want.gone = false
     want.text = has.text
     want.picked = has.picked
     want.done = true
+    has.removed = 'no'
+    keep()
     changed()
     if (!quiet) events.stays(why)
   }
 
-  function tryLater(step: Step, found: { kind: 'silent' }) {
-    stopped = true
-    if (step === 'remove' || step === 'restore') {
-      if (tries === 0 && !quiet) events.removeWaits()
-    } else if (!quiet) failure = found
-    const wait = RETRY_MS[Math.min(tries, RETRY_MS.length - 1)]!
-    tries++
-    clearTimeout(retrying)
-    retrying = setTimeout(again, wait)
-    changed()
-  }
-
   /** The next try, now. What failed is still said until the answer. */
   function again() {
-    clearTimeout(retrying)
     stopped = false
+    keep()
     pump()
   }
 
@@ -276,7 +350,23 @@ export function commentQueue(options: QueueOptions) {
     due = true
   }
 
+  /** Whether there is something that the server does not have, or may not have. */
+  function isUnsent(): boolean {
+    if (want.gone) return has.there !== 'no' && has.removed !== 'yes'
+    if (!isKept()) return has.there !== 'no'
+    return has.there !== 'yes' || has.removed !== 'no' || !sameWords()
+  }
+
   return {
+    waits,
+    send,
+    isUnsent,
+    state: (): QueueState => ({
+      want: { ...want },
+      has: { ...has },
+      ...(failure?.kind === 'refused' ? { refused: failure.why } : {}),
+    }),
+
     view: (): QueueView => ({
       id,
       text: want.text,
@@ -285,6 +375,7 @@ export function commentQueue(options: QueueOptions) {
       exists: has.there === 'yes' && has.removed === 'no',
       failure,
       gone: want.gone,
+      givenUp: quiet,
     }),
 
     /** Each key. */
@@ -295,6 +386,7 @@ export function commentQueue(options: QueueOptions) {
       clearTimeout(resting)
       resting = setTimeout(() => {
         due = true
+        keep()
         pump()
       }, REST_MS)
       /* shorter words may be taken */
@@ -315,6 +407,7 @@ export function commentQueue(options: QueueOptions) {
     finish() {
       want.done = true
       hurry()
+      keep()
       pump()
     },
 
@@ -332,7 +425,10 @@ export function commentQueue(options: QueueOptions) {
     /** The bin, when all is well. */
     remove() {
       want.gone = true
+      stopped = false
+      failure = null
       hurry()
+      keep()
       pump()
     },
 
@@ -353,7 +449,6 @@ export function commentQueue(options: QueueOptions) {
       want.gone = has.there !== 'yes'
       failure = null
       quiet = true
-      tries = 0
       hurry()
       again()
     },
@@ -364,9 +459,15 @@ export function commentQueue(options: QueueOptions) {
       again()
     },
 
+    /** Let go of it: no request leaves any more, and no answer counts. */
+    dispose() {
+      over = true
+      clearTimeout(resting)
+    },
+
     /** The page closes: what is not there leaves now, without waiting its turn. */
     farewell() {
-      if (held || quiet || failure?.kind === 'refused') return
+      if (over || held || quiet || failure?.kind === 'refused') return
       const words: Words = { text: want.text.trim(), ...(want.picked ? { picked: want.picked } : {}) }
       const leave = (request: Promise<unknown>) => void request.catch(() => {})
       const drop = want.gone || (!isKept() && has.there !== 'no')

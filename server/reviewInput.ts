@@ -109,16 +109,23 @@ function target(value: unknown, frameOf: FrameOf): MarkTarget | null {
   if (!bbox) return null
   const elementId = shortText(value.elementId)
   const selector = shortText(value.selector, MAX_ELEMENT_SELECTOR_CHARS)
-  const tag = shortText(value.tag)
-  const text = shortText(value.text)
   return {
     frameId: value.frameId,
     kind: value.kind,
     relation: value.relation,
     ...(elementId ? { elementId } : selector ? { selector } : {}),
+    ...likeOf(value),
+    bbox,
+  }
+}
+
+/** What an element was, in its tag and its words. */
+function likeOf(value: Record<string, unknown>): Pick<MarkTarget, 'tag' | 'text'> {
+  const tag = shortText(value.tag)
+  const text = shortText(value.text)
+  return {
     ...(tag ? { tag: tag.toLowerCase().slice(0, 40) } : {}),
     ...(text ? { text: text.slice(0, 80) } : {}),
-    bbox,
   }
 }
 
@@ -148,7 +155,7 @@ function placeOf(value: unknown): MovePlace | undefined {
   const bbox = box(value.bbox)
   const selector = shortText(value.selector, MAX_ELEMENT_SELECTOR_CHARS)
   const way = isElementId(value.elementId) ? { elementId: value.elementId } : selector ? { selector } : {}
-  return bbox ? { side: value.side, ...way, bbox } : undefined
+  return bbox ? { side: value.side, ...way, ...likeOf(value), bbox } : undefined
 }
 
 /** The first target with its facts, from what the browser sent as the first. */

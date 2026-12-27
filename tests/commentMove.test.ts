@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
-import { frameAtPoint, resolveCommentDrop } from '../src/lib/commentMove'
+import { frameAtPoint, placeOfClick, resolveCommentDrop } from '../src/lib/commentMove'
 import { sameCommentAnchor, elementCommentPosition } from '../shared/comments'
 
 /** Dropping a comment pin: which frame is under it, what it re-anchors to. */
@@ -198,5 +198,38 @@ describe('elementCommentPosition', () => {
       x: 100,
       y: 50,
     })
+  })
+})
+
+describe('placeOfClick', () => {
+  const canvasWith = (...frames: Frame[]) => ({ ...canvas, frames })
+
+  it('is on the frame at the point when it has no document that answers', async () => {
+    /* no frame of this test has a document */
+    expect(await placeOfClick(canvas, 'first', { x: 150, y: 80 })).toMatchObject({
+      pageId: 'first',
+      frameId: 'over',
+      selector: 'body',
+      snippet: '',
+      x: 50,
+      y: 30,
+      elementOrigin: { x: 50, y: 30 },
+    })
+  })
+
+  it('is on a locked frame as on any other, and on the canvas beside them', async () => {
+    const locked = canvasWith(frame('held', 0, 0, { locked: true }))
+    expect(await placeOfClick(locked, 'first', { x: 20, y: 20 })).toMatchObject({ frameId: 'held', x: 20, y: 20 })
+    expect(await placeOfClick(locked, 'first', { x: 500, y: 20 })).toEqual({ pageId: 'first', x: 500, y: 20 })
+  })
+
+  it('is on the whole frame from its name, just inside its corner, or at its middle when it is small', async () => {
+    const at = async (one: Frame) => {
+      const { frameId, x, y } = await placeOfClick(canvasWith(one), 'first', { x: 400, y: -10 }, one.id)
+      return [frameId, x, y]
+    }
+    expect(await at(frame('wide', 0, 0))).toEqual(['wide', 12, 12])
+    expect(await at(frame('turned', 0, 0, { rotation: 30 }))).toEqual(['turned', 12, 12])
+    expect(await at(frame('tiny', 0, 0, { width: 16, height: 10 }))).toEqual(['tiny', 8, 5])
   })
 })

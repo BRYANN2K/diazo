@@ -14,7 +14,9 @@ import {
 } from '../lib/askAgent'
 import { useClock } from '../lib/clock'
 import type { ThreadState } from '../lib/comments'
+import { useNoConnection } from '../lib/connection'
 import { useT } from '../lib/i18n'
+import { useKept } from '../lib/keptComments'
 import { keepEscape } from '../lib/keys'
 import { useMyself, whoIs } from '../lib/presence'
 import { useStore } from '../lib/store'
@@ -83,18 +85,23 @@ export function AskAnAgent({
   /* after a pointer the button has the keyboard again, without its tip over the page */
   const [isQuiet, setQuiet] = useState(false)
   const asking = useAsking((s) => s.agent)
+  const isOffline = useNoConnection()
 
   const comments = useStore((s) => s.comments)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
   const unfinishedComments = useStore((s) => s.unfinishedComments)
+  /* a comment is free once the server has it as it is here */
+  useKept((s) => s.list)
   const free = askableComments({ comments, canvas, activePageId, unfinishedComments }, filter)
   const { agents, isKnown, refresh } = useOutsideAgents(canvasId, frameOfMost(free, commentFrameId))
   const { drew, others } = inOrder(agents, order)
   if (beside && isKnown && !order) setOrder({ names: agents.map(({ name }) => name), drew: drew?.name })
 
   const nothingLeft = t(filter === 'open' ? 'stage.askAllTaken' : 'stage.askShowOpen')
-  const reason = asking !== null ? t('stage.askSending', { name: asking }) : free.length ? null : nothingLeft
+  /* why nobody can be asked, if it is so */
+  const off = isOffline ? t('common.noConnection') : free.length ? null : nothingLeft
+  const reason = asking !== null ? t('stage.askSending', { name: asking }) : off
 
   function onOpenChange(opens: boolean) {
     if (!opens) {
@@ -112,7 +119,7 @@ export function AskAnAgent({
   /* read again as it is pressed: somebody may have solved or taken one since the last drawing */
   const freeNow = () => askableComments(useStore.getState(), filter).map((comment) => comment.id)
   const ask = (name: string) => void askForComments(canvasId, name, freeNow())
-  const isOff = !free.length
+  const isOff = off !== null
 
   return (
     <DropdownMenu modal={false} open={beside !== null} onOpenChange={onOpenChange}>
@@ -157,7 +164,7 @@ export function AskAnAgent({
         onKeyDown={() => setQuiet(false)}
       >
         <DropdownMenuCaption data-ask-title="">
-          {isOff ? nothingLeft : t('stage.askWhoDoes', { count: free.length })}
+          {off ?? t('stage.askWhoDoes', { count: free.length })}
         </DropdownMenuCaption>
         {drew && <OutsideRow agent={drew} hint={t('stage.askDrewPage')} isOff={isOff} onAsk={ask} />}
         <AgentRow name={DIAZO} hint={t('stage.askStartsNow')} isHere isOff={isOff} onAsk={ask} />
