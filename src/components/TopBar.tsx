@@ -72,6 +72,7 @@ export function TopBarTitle({
   pill = false,
   editor = false,
   readOnly = false,
+  maxLength,
 }: {
   value: string
   onCommit: (name: string) => void
@@ -83,6 +84,8 @@ export function TopBarTitle({
   editor?: boolean
   /** shows the name as text: the caller cannot rename it */
   readOnly?: boolean
+  /** where the field stops, for what is typed and what is pasted */
+  maxLength?: number
 }) {
   const t = useT()
   const shownPlaceholder = placeholder ?? t('canvas.untitled')
@@ -123,6 +126,7 @@ export function TopBarTitle({
         className={cn(fieldCls, 'col-start-1 row-start-1 w-0 min-w-full truncate sm:min-w-full')}
         title={editor && draft === null ? value : undefined}
         value={shown}
+        maxLength={maxLength}
         placeholder={shownPlaceholder}
         onFocus={() => setDraft(value)}
         onChange={(e) => setDraft(e.target.value)}

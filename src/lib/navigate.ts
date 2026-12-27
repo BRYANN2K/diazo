@@ -1,4 +1,7 @@
-type Leave = () => void
+import { tellShellHeld } from './desktopHold'
+
+/** What leaves the page. A promise that fails says that the page is still there. */
+type Leave = () => unknown
 
 /** Set while a page holds work that is not saved. */
 let guard: { ask: (go: Leave) => void; onPop: (event: PopStateEvent) => void } | null = null
@@ -33,21 +36,33 @@ interface Traversals {
 /**
  * Hold the page: until the returned function is called, every way out asks
  * first. `ask` gets what the person was doing, to call if they leave after all.
- * A reload and a closed tab get the browser's own question.
+ * A reload and a closed tab get the browser's own question; the desktop app
+ * asks the page before it quits or closes its window.
  */
 export function holdPage(ask: (go: Leave) => void): () => void {
   const traversals = (window as { navigation?: Traversals }).navigation
   const place = () => traversals?.currentEntry?.key ?? location.href
   const home = place()
 
+  let over = false
+  function take() {
+    guard = held
+    window.addEventListener('beforeunload', onUnload)
+    tellShellHeld(true)
+  }
   function release() {
+    if (guard !== held) return
+    guard = null
     window.removeEventListener('beforeunload', onUnload)
-    if (guard === held) guard = null
+    tellShellHeld(false)
   }
   function hold(go: Leave) {
     ask(() => {
       release()
-      go()
+      /* an update that could not be installed: the page is still there, and so is the work */
+      Promise.resolve(go()).catch(() => {
+        if (!over) take()
+      })
     })
   }
   function traverse(to: string, delta: number) {
@@ -71,7 +86,9 @@ export function holdPage(ask: (go: Leave) => void): () => void {
   }
 
   const held = { ask: hold, onPop }
-  guard = held
-  window.addEventListener('beforeunload', onUnload)
-  return release
+  take()
+  return () => {
+    over = true
+    release()
+  }
 }

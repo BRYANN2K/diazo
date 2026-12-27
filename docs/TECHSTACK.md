@@ -613,8 +613,15 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   while integrations await I/O. Receipt lookup is batched. Later agent briefs include earlier
   draft-result links and completion summaries, so localization can build on generated sizes.
   The editor page holds its unsaved work with `holdPage` (`src/lib/navigate.ts`): `navigate`, the
-  back and forward buttons and the desktop tabs then ask before they leave. Tests:
-  `automationLeave.test.tsx`, `automationLeaveBrowser.test.ts`.
+  back and forward buttons and the desktop tabs then ask before they leave. So does the desktop
+  app: the page tells it that it holds something (`src/lib/desktopHold.ts`, `page_hold.rs`), and
+  quitting, closing the window and restarting into an update come back to the page as a question. A
+  page that does not answer within five seconds no longer holds the app. The answer of a save is
+  merged into the draft (`keepDraft`): what was changed since it was sent stays. The hours of a
+  schedule and of its next run are written on the clock of `schedule.tz`, whose name shows when the
+  reader is not in it (`otherZone`); a run that is over is on the reader's clock. Tests:
+  `automationLeave.test.tsx`, `automationLeaveBrowser.test.ts`, `automationClock.test.tsx`,
+  `automationClockBrowser.test.ts`.
 
 ## 4. Canvas Drawing
 

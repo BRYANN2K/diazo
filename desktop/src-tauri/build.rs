@@ -69,6 +69,8 @@ fn main() {
             "app_menu_state",
             "update_card_ready",
             "update_restart",
+            "page_hold",
+            "page_leave",
             "local_server_status",
         ]));
     let attributes = if chromium {

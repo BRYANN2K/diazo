@@ -22,6 +22,7 @@ export const automations = {
   scheduleWeekly5: 'Every Friday',
   scheduleWeekly6: 'Every Saturday',
   scheduleWhenTime: '{when} {time}',
+  scheduleInZone: '{when} ({zone})',
 
   /* why an automation cannot run yet */
   incompleteApprovalCanvas: 'Pick a canvas to watch for approvals',

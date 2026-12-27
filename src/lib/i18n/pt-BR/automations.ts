@@ -21,6 +21,7 @@ export const automations: Catalog['automations'] = {
   scheduleWeekly5: 'Toda sexta-feira',
   scheduleWeekly6: 'Todo sábado',
   scheduleWhenTime: '{when}, {time}',
+  scheduleInZone: '{when} ({zone})',
 
   incompleteApprovalCanvas: 'Escolha um canvas para acompanhar as aprovações',
   incompleteAddStep: 'Adicione uma etapa',

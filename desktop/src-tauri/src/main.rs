@@ -60,6 +60,7 @@ mod live;
 mod motion;
 mod local_server;
 mod orca;
+mod page_hold;
 mod repo;
 mod server;
 mod speech;
@@ -166,6 +167,10 @@ fn place_traffic_lights(ns_window_ptr: *mut std::ffi::c_void) {
 #[cfg(target_os = "macos")]
 const CLOSE_TAB: &str = "close-tab";
 
+/// Menu item id for Cmd+Q.
+#[cfg(target_os = "macos")]
+const QUIT: &str = "quit";
+
 /// Tauri's default macOS menu minus "Close Window" (Cmd+W), which is replaced
 /// by "Close Tab" in the File menu. Everything else stays: the app menu
 /// (with Check for Updates added below About), Edit (the predefined items
@@ -206,7 +211,10 @@ fn app_submenu(app: &AppHandle) -> tauri::Result<Submenu<ShellRuntime>> {
     let services = PredefinedMenuItem::services(app, None)?;
     let hide = PredefinedMenuItem::hide(app, None)?;
     let hide_others = PredefinedMenuItem::hide_others(app, None)?;
-    let quit = PredefinedMenuItem::quit(app, None)?;
+    // not the predefined Quit: that one sends `terminate:`, which ends the
+    // WebKit build without asking `ExitRequested` (src/page_hold.rs)
+    let quit = format!("Quit {}", pkg.name);
+    let quit = MenuItem::with_id(app, QUIT, quit, true, Some("Cmd+Q"))?;
     let mut app_items: Vec<&dyn IsMenuItem<ShellRuntime>> = vec![&about, &check_updates];
     // only while another server is chosen: the way back from one that no
     // longer loads (src/server.rs)
@@ -346,6 +354,7 @@ fn main() {
         .manage(orca::OrcaState::default())
         .manage(speech::SpeechState::default())
         .manage(app_menu::AppMenu::default())
+        .manage(page_hold::PageHold::default())
         .invoke_handler(tauri::generate_handler![
             claude::claude_status,
             claude::claude_connect,
@@ -406,6 +415,8 @@ fn main() {
             app_menu::app_menu_state,
             updates::update_card_ready,
             updates::update_restart,
+            page_hold::page_hold,
+            page_hold::page_leave,
             local_server::local_server_status
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -418,6 +429,8 @@ fn main() {
     let builder = builder.menu(build_menu).on_menu_event(|app, event| {
         if event.id() == CLOSE_TAB {
             let _ = app.emit(CLOSE_TAB, ());
+        } else if event.id() == QUIT {
+            app.exit(0);
         } else if event.id() == updates::menu::MENU_ID {
             updates::menu::check(app);
         } else if event.id() == server::menu::MENU_ID {
@@ -442,8 +455,13 @@ fn main() {
                     place_traffic_lights(ns_window);
                 }
             }
-            #[cfg(not(target_os = "macos"))]
-            let _ = (window, event);
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main"
+                    && page_hold::ask(window.app_handle(), page_hold::Way::Close)
+                {
+                    api.prevent_close();
+                }
+            }
         })
         .setup(|app| {
             // macOS registers doop:// from the bundle's Info.plist, so it
@@ -493,7 +511,7 @@ fn main() {
             // (traffic-light inset arrived with the overlay title bar, 0.1.2)
             // and the platform tells it which window framing it lives under.
             let desktop_marker = format!(
-                "window.__DOOP_DESKTOP__ = '{}'; window.__DOOP_DESKTOP_PLATFORM__ = '{}'; window.__DOOP_CLAUDE_CLI__ = true; window.__DOOP_CLAUDE_INSTALL__ = true; window.__DOOP_CLAUDE_CHOOSE__ = true; window.__DOOP_CLAUDE_EXTENSION__ = {}; window.__DOOP_CODEX_SETUP__ = true; window.__DOOP_VIEW_MENU__ = true; window.__DOOP_APP_MENU__ = {}; window.__DOOP_LOCAL_FONTS__ = true; window.__DOOP_LOCAL_REPO__ = true; window.__DOOP_REPO_PATCH__ = true; window.__DOOP_LOCAL_DRIFT__ = true; window.__DOOP_LIVE_SNAPSHOT__ = true; window.__DOOP_UPDATE_CARD__ = true; window.__DOOP_SERVER_CHOOSE__ = true; window.__DOOP_MOTION_RENDER__ = true; window.__DOOP_BLENDER__ = {}; window.__DOOP_ACP_AGENTS__ = ['devin', 'grok']; window.__DIAZO_LOCAL_SERVER__ = {}; window.__DIAZO_ORCA__ = true; window.__DOOP_ORCA__ = true;",
+                "window.__DOOP_DESKTOP__ = '{}'; window.__DOOP_DESKTOP_PLATFORM__ = '{}'; window.__DOOP_CLAUDE_CLI__ = true; window.__DOOP_CLAUDE_INSTALL__ = true; window.__DOOP_CLAUDE_CHOOSE__ = true; window.__DOOP_CLAUDE_EXTENSION__ = {}; window.__DOOP_CODEX_SETUP__ = true; window.__DOOP_VIEW_MENU__ = true; window.__DOOP_APP_MENU__ = {}; window.__DOOP_LOCAL_FONTS__ = true; window.__DOOP_LOCAL_REPO__ = true; window.__DOOP_REPO_PATCH__ = true; window.__DOOP_LOCAL_DRIFT__ = true; window.__DOOP_LIVE_SNAPSHOT__ = true; window.__DOOP_UPDATE_CARD__ = true; window.__DIAZO_PAGE_HOLD__ = true; window.__DOOP_SERVER_CHOOSE__ = true; window.__DOOP_MOTION_RENDER__ = true; window.__DOOP_BLENDER__ = {}; window.__DOOP_ACP_AGENTS__ = ['devin', 'grok']; window.__DIAZO_LOCAL_SERVER__ = {}; window.__DIAZO_ORCA__ = true; window.__DOOP_ORCA__ = true;",
                 app.package_info().version,
                 std::env::consts::OS,
                 cfg!(any(target_os = "macos", target_os = "windows")),
@@ -568,6 +586,7 @@ fn main() {
                     .on_page_load(move |window, payload| {
                         if payload.event() == PageLoadEvent::Started {
                             updates::page_loading(window.app_handle());
+                            page_hold::page_loading(window.app_handle());
                         }
                         #[cfg(all(chromium, target_os = "macos"))]
                         if migrating {
@@ -611,7 +630,14 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to start Diazo")
         .run(|app, event| {
-            if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+                // no code: the last window is gone, nothing is left to ask
+                if code.is_some_and(|code| code != tauri::RESTART_EXIT_CODE)
+                    && page_hold::ask(app, page_hold::Way::Quit)
+                {
+                    api.prevent_exit();
+                    return;
+                }
                 claude::shutdown(&app.state::<claude::ClaudeState>());
                 acp::shutdown(&app.state::<acp::AcpState>());
                 blender::shutdown(&app.state::<blender::BlenderState>());
