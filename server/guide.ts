@@ -500,6 +500,10 @@ The loop, start to finish:
   reached: a line from a button or a link to another frame opens it, any other one says
   "make it like this". If \`frameChanged\` is true, the frame was edited after
   the drawing was made: check that the thing is still there.
+- One comment may be on several things that its author put together: "2 buttons, Landing
+  Hero. Shown together: one comment for both". It asks the same for each. The words give
+  them one by one, a, b, c, each with its code, and \`targets\` has each with its own
+  \`shows\`. Resolve the comment once all of them are done.
 - A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
   you change anything, and leave it open.
 - A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads

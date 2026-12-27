@@ -12,7 +12,15 @@ import type { QueueState } from './commentQueue'
 
 const PREFIX = 'doop:comment:'
 /** A change of shape takes the next number, and `readEntry` goes on reading the ones before. */
-export const ENTRY_VERSION = 1
+export const ENTRY_VERSION = 2
+/** Before a comment could be on several things. An entry that says nothing of them still has
+ *  this number, so that a tab opened before the update reads it, sends it or copies it. */
+const FIRST_VERSION = 1
+
+/** The number of an entry: the later one for things that the server waits for, which an
+ *  older tab would lose. For a comment that nobody has yet they are in its request too. */
+export const versionOf = ({ want, has }: QueueState): CommentEntry['v'] =>
+  want.things && has.there !== 'no' ? ENTRY_VERSION : FIRST_VERSION
 
 /** The request that makes a comment, without its id and its words. */
 export interface Making {
@@ -23,7 +31,7 @@ export interface Making {
 }
 
 export interface CommentEntry {
-  v: typeof ENTRY_VERSION
+  v: typeof ENTRY_VERSION | typeof FIRST_VERSION
   /** the order they were made in. Not a time: the clock of a computer may go back */
   order: number
   /** the tab that sends it; '' once that tab has closed */
@@ -62,7 +70,7 @@ export function entryNamed(storageKey: string, account: string): { canvasId: str
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 function isEntry(value: unknown): value is CommentEntry {
-  if (!isRecord(value) || value.v !== ENTRY_VERSION) return false
+  if (!isRecord(value) || (value.v !== ENTRY_VERSION && value.v !== FIRST_VERSION)) return false
   const { state, make } = value
   const isMade = make === undefined || (isRecord(make) && typeof make.path === 'string' && isRecord(make.body))
   const texts = [value.id, value.canvasId, value.canvasName, value.pageId, value.tab]

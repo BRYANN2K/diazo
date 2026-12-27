@@ -41,6 +41,7 @@ export const ink = {
   whyPage: 'Its page is gone.',
   whyDeleted: 'This comment was deleted.',
   whyLong: 'These words are too long.',
+  fullOfThings: 'Twelve things at most.',
   whyOther: 'The server did not take it.',
   /* before one leaves for another canvas or Home */
   leaveTitle: 'Leave without saving?',
