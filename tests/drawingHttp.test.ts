@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import { connect } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElementComment } from '../shared/types.ts'
 import { Client, startServer, type Room, type Server } from './harness.ts'
@@ -51,6 +53,33 @@ async function comments(): Promise<ElementComment[]> {
   const joined = await owner.room(canvasId)
   joined.close()
   return joined.messages.find((m) => m.type === 'init')!.comments as ElementComment[]
+}
+/** Requests on one connection, each right behind the other: the server gets them in this
+ *  order, and works on them at the same time. With `fetch` each one has a connection of its
+ *  own, and any of them can arrive first. */
+async function closeBehind(by: Client, requests: Array<[method: string, path: string, body: object]>) {
+  const { hostname, port } = new URL(by.base)
+  const socket = connect(Number(port), hostname).setEncoding('utf8')
+  let heard = ''
+  socket.on('data', (text) => (heard += String(text)))
+  const written = requests.map(([method, path, body], i) => {
+    const sent = JSON.stringify(body)
+    const headers = [
+      `${method} ${path} HTTP/1.1`,
+      `Host: ${hostname}`,
+      `Cookie: ${by.header()}`,
+      'Content-Type: application/json',
+      `Content-Length: ${Buffer.byteLength(sent)}`,
+      `Connection: ${i === requests.length - 1 ? 'close' : 'keep-alive'}`,
+    ]
+    return `${headers.join('\r\n')}\r\n\r\n${sent}`
+  })
+  socket.write(written.join(''))
+  await once(socket, 'close')
+  return heard.split(/(?=HTTP\/1\.1 \d)/).map((answer) => ({
+    status: Number(answer.split(' ')[1]),
+    body: JSON.parse(answer.slice(answer.indexOf('\r\n\r\n'))) as Record<string, unknown>,
+  }))
 }
 const restore = (by: Client, id: string) => json(by.post(`/api/comments/${id}/restore`, {}))
 const spent = async (by: Client = owner) =>
@@ -242,10 +271,11 @@ describe('words that cannot be saved', () => {
 describe('a page that closes', () => {
   it('sends the ink and its words at once, and words may overtake the comment', async () => {
     const id = 'closing-01'
-    const [, late] = await Promise.all([
-      owner.post(`/api/canvases/${canvasId}/marks`, stroke({ id, note: 'Too smal', done: false })),
-      json(owner.patch(`/api/comments/${id}/mark`, { note: 'Too small', done: true })),
+    const [drawn, late] = await closeBehind(owner, [
+      ['POST', `/api/canvases/${canvasId}/marks`, stroke({ id, note: 'Too smal', done: false })],
+      ['PATCH', `/api/comments/${id}/mark`, { note: 'Too small', done: true }],
     ])
+    expect(drawn).toMatchObject({ status: 200, body: { id } })
     expect(late).toMatchObject({ status: 200, body: { text: 'Too small' } })
     expect((await comments()).find((c) => c.id === id)).toMatchObject({ text: 'Too small', ink: { frameId } })
   })
