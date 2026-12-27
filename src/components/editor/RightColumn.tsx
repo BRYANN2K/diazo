@@ -1,15 +1,17 @@
 import { Activity, memo, useState, type ReactNode } from 'react'
-import { showRightTab } from '../../lib/askOpen'
+import { closeRight, showRightTab } from '../../lib/askOpen'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { useT } from '../../lib/i18n'
 import { keepAskKeys } from '../../lib/keepAskKeys'
-import type { RightTab } from '../../lib/rightTab'
+import { isRightList, type RightList, type RightTab } from '../../lib/rightTab'
 import { useRightView } from '../../lib/rightView'
 import { agentsStand } from '../../lib/runs'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
+import { RightListPanel } from '../ask/AskPanel'
 import { ElementPanel } from '../ElementPanel'
 import { Inspector } from '../Inspector'
 import { PagePanel } from '../PagePanel'
+import { cn } from '@/lib/utils'
 import { Panel, PanelHeader } from '../ui/panel'
 import { RowMark } from '../ui/row-mark'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
@@ -19,9 +21,12 @@ import { keepTabKeys } from './ColumnTabs'
  * The one column at the right of the editor, on a computer, under the head that
  * stays (RightHead). Somebody who can edit has two tabs in it, the settings and
  * the conversation with the agent, and no cross: the button of the head folds it.
- * Somebody who cannot edit has one thing, which brings its own name and cross.
+ * The comments, Memory and Usage are lists that take the place of the two tabs, one
+ * at a time, with a name and a cross. Somebody who cannot edit has no tabs, but one
+ * thing with a name and a cross: the comments, or the conversation.
  */
 export function RightColumn({
+  canvasId,
   place,
   docked,
   hidden = false,
@@ -29,11 +34,12 @@ export function RightColumn({
   agent,
   onConnect,
 }: {
+  canvasId: string
   place: EditorShell['rightColumn']
   docked: boolean
   /** ⌘. has hidden the chrome: display:none, so what the column holds is kept */
   hidden?: boolean
-  shown: RightTab
+  shown: RightTab | RightList
   /** the conversation and its other views */
   agent: ReactNode
   /** opens Connect AI, from the settings of the page */
@@ -41,16 +47,20 @@ export function RightColumn({
 }) {
   const view = useRightView()
   const canEdit = useStore(canEditOpenCanvas)
+  /* what a list has taken the place of, if the column was open: its cross gives it back
+     as it was, so it stays built */
+  const tab = useStore((s) => (canEditOpenCanvas(s) && s.rightColumnOpen ? s.rightTab : null))
+  const list = isRightList(shown) ? shown : null
   return (
     <Panel
       surface={docked ? 'docked' : 'floating'}
-      data-right-column={shown === 'agent' ? 'agent' : view.of}
+      data-right-column={shown === 'settings' ? view.of : shown}
       className={hidden ? 'hidden' : docked ? 'border-l' : undefined}
       style={{ ...place, paddingTop: HEAD_H }}
     >
-      {canEdit ? (
-        <RightTabs shown={shown} agent={agent} onConnect={onConnect} />
-      ) : (
+      {tab && <RightTabs tab={tab} inView={!list} agent={agent} onConnect={onConnect} />}
+      {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} />}
+      {!canEdit && !list && (
         <div data-right-panel="" className="flex min-h-0 flex-1 flex-col" onKeyDown={keepAskKeys}>
           {agent}
         </div>
@@ -59,24 +69,36 @@ export function RightColumn({
   )
 }
 
-/** Both tabs keep what they hold while the other one is open: a scroll, an open
- *  section, an answer half typed. */
-function RightTabs({ shown, agent, onConnect }: { shown: RightTab; agent: ReactNode; onConnect: () => void }) {
+/** Both tabs keep what they hold while the other one is open, or a list: a scroll, an
+ *  open section, an answer half typed. */
+function RightTabs({
+  tab,
+  inView,
+  agent,
+  onConnect,
+}: {
+  tab: RightTab
+  /** no list is in their place */
+  inView: boolean
+  agent: ReactNode
+  onConnect: () => void
+}) {
   const t = useT()
+  const shown = inView ? tab : null
   /* the conversation is not built until it is asked for */
-  const [asked, setAsked] = useState(shown === 'agent')
-  if (shown === 'agent' && !asked) setAsked(true)
+  const [asked, setAsked] = useState(tab === 'agent')
+  if (tab === 'agent' && !asked) setAsked(true)
   return (
     <Tabs
-      value={shown}
+      value={tab}
       onValueChange={(next) => showRightTab(next as RightTab)}
-      className="min-h-0 flex-1 flex-col gap-0"
+      className={cn('min-h-0 flex-1 flex-col gap-0', !inView && 'hidden')}
     >
       <TabsList
         variant="plain"
         aria-label={t('panels.rightTabsLabel')}
         className="mx-2.5 mb-2 flex-none"
-        onKeyDown={shown === 'agent' ? keepAskKeys : keepTabKeys}
+        onKeyDown={tab === 'agent' ? keepAskKeys : keepTabKeys}
       >
         <TabsTrigger value="settings">{t('panels.tabSettings')}</TabsTrigger>
         <AgentTab />

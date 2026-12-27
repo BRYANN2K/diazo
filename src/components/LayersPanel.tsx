@@ -16,6 +16,7 @@ import type { ComponentDef } from '../../shared/components'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { stageMiddleOnScreen } from '../lib/stageRoom'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { PagesFoot, PagesPanel, sectionHeading } from './PagesPanel'
 import { useFrameHolders, type Holder } from '../lib/frameHolders'
 import { useMyself } from '../lib/presence'
@@ -581,9 +582,13 @@ export function LayersPanel({
     if ((e.target as HTMLElement).tagName === 'INPUT') return
     const index = rows.findIndex((r) => r.key === currentKey)
     const row = index >= 0 ? rows[index] : undefined
+    const walkTo = (to: VisibleRow) => {
+      activate(to)
+      pickedByHand()
+    }
     const step = (dir: 1 | -1) => {
       const next = rows[index < 0 ? (dir === 1 ? 0 : rows.length - 1) : index + dir]
-      if (next) activate(next)
+      if (next) walkTo(next)
     }
     const shift = (dir: 1 | -1) => {
       if (!row || readOnly) return
@@ -608,7 +613,7 @@ export function LayersPanel({
         if (row?.open) setOpen(row.key, false)
         else if (row?.kind === 'node') {
           const parent = rows.find((r) => r.key === row.parentKey)
-          if (parent) activate(parent)
+          if (parent) walkTo(parent)
         }
         break
       case 'Enter':
@@ -1015,6 +1020,11 @@ function useItemRename(name: string, allowed: boolean, onCommit: (value: string)
   }
 }
 
+/** The menu of a row, opened or closed. A right click on it is over once it is closed. */
+function menuOver(open: boolean) {
+  if (!open) pickedByHand()
+}
+
 function FrameRow({
   row,
   inSheet,
@@ -1051,7 +1061,7 @@ function FrameRow({
   const t = useT()
   return (
     <>
-      <ContextMenu>
+      <ContextMenu onOpenChange={menuOver}>
         {/* every item in the frame menu is an edit */}
         <ContextMenuTrigger asChild disabled={readOnly}>
           <Row
@@ -1073,7 +1083,10 @@ function FrameRow({
             onToggleHidden={readOnly ? undefined : () => setFrameHidden(frame, !frame.hidden)}
             locked={!!frame.locked}
             onToggleLocked={readOnly ? undefined : () => setFramesLocked([frame], !frame.locked)}
-            onClick={onActivate}
+            onClick={() => {
+              onActivate()
+              pickedByHand()
+            }}
             onDoubleClick={startRename}
             onContextMenu={() => {
               pasteAt.current = stageMiddleOnScreen()
@@ -1173,7 +1186,7 @@ function NodeRow({
   const frameHeldBy = useFrameHolders(frame.id, selected)
   const picked: Holder[] = selected ? [{ key: 'you', who: 'you', name: me.name, here: true }] : []
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={menuOver}>
       <ContextMenuTrigger asChild disabled={readOnly}>
         <Row
           data-row-key={row.key}
@@ -1233,7 +1246,10 @@ function NodeRow({
           }
           title={standalone ? frame.name : (componentName ?? node.label)}
           className={cn(quiet && 'text-ink-3', dragging && 'opacity-40')}
-          onClick={(e) => onActivate(e.shiftKey || e.metaKey || e.ctrlKey)}
+          onClick={(e) => {
+            onActivate(e.shiftKey || e.metaKey || e.ctrlKey)
+            pickedByHand()
+          }}
           onDoubleClick={() => {
             if (!isLayerLocked(frame, node.selector)) startRename()
           }}

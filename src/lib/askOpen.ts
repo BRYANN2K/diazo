@@ -1,12 +1,18 @@
 import { phoneLayout, useIsMobile } from '../hooks/use-mobile'
-import type { RightTab } from './rightTab'
+import { isRightList, type RightList, type RightTab } from './rightTab'
 import { rightShown } from './rightView'
-import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from './store'
+import { showRuns } from './runsView'
+import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from './store'
 
 /* The conversation is in the column at the right of a computer, and in a sheet
-   on a phone, which starts closed. Whether it is in view, and every way to bring
-   it in view or back to the settings, are here. A guest has none of it: their
-   callers leave them out. */
+   on a phone, which starts closed. The comments, Memory and Usage are lists that
+   take the place of the tabs in that column, and views of that sheet. Whether the
+   conversation is in view, and every way to bring one of them in view or to put it
+   away, are here. A guest has none of it: their callers leave them out. */
+
+const LIST = '[data-right-list]'
+/** what a key opened the list from; its cross gives it the keyboard back */
+let opener: HTMLElement | null = null
 
 const inView = (s: ReturnType<typeof useStore.getState>, phone: boolean) =>
   phone ? s.askSheetOpen : rightShown(s) === 'agent' && !s.uiHidden
@@ -16,31 +22,110 @@ export function useAskInView(): boolean {
   return useStore((s) => inView(s, phone))
 }
 
-/** One of an editor's two tabs. Whatever was being typed in the other is left
- *  first, as by a click anywhere else: a hidden field must not keep the keyboard. */
+/** What the keyboard is on, when it is in the column. */
+function focusedInColumn(): HTMLElement | null {
+  const focused = document.activeElement
+  return focused instanceof HTMLElement && focused.closest('[data-right-panel]') ? focused : null
+}
+
+/** One of an editor's two tabs, in the place of a list. Whatever was being typed in
+ *  the other is left first, as by a click anywhere else: a hidden field must not keep
+ *  the keyboard. */
 export function showRightTab(tab: RightTab): void {
   const s = useStore.getState()
-  const focused = document.activeElement
-  if (s.rightTab !== tab && focused instanceof HTMLElement && focused.closest('[data-right-panel]')) focused.blur()
+  if (s.rightTab !== tab || s.rightList) focusedInColumn()?.blur()
+  s.setRightList(null)
   s.setRightTab(tab)
 }
 
 function openColumn(tab: RightTab): void {
   const s = useStore.getState()
   if (s.uiHidden) s.toggleUiHidden()
-  if (!canEditOpenCanvas(s)) return s.setReaderColumnOpen(true)
+  opener = null
+  if (!canEditOpenCanvas(s)) {
+    s.setReaderShows('agent')
+    return s.setReaderColumnOpen(true)
+  }
   showRightTab(tab)
   s.setRightColumnOpen(true)
 }
 
 /** Brings the conversation in view, on the view it has: from a folded column,
- *  from the settings, or with the interface hidden. */
+ *  from the settings or a list, or with the interface hidden. */
 export function openAsk(): void {
   if (!phoneLayout()) return openColumn('agent')
   const s = useStore.getState()
   if (s.uiHidden) s.toggleUiHidden()
   s.setAskSheetOpen(true)
 }
+
+/** Every door to a view goes through here. On a computer the comments, Memory and
+ *  Usage are lists, and the others are views of the conversation. */
+export function openAskView(canvasId: string, view: AskView): void {
+  if (isRightList(view) && !phoneLayout()) return openList(view)
+  if (view === 'runs') showRuns(canvasId)
+  else useStore.getState().setAskView(view)
+  openAsk()
+}
+
+/* ---- the lists ---- */
+
+/** What the keyboard is on, if it is a key that brought it there. A row of a menu goes
+ *  away with its menu: the button of that menu stands for it. */
+function pressedByKey(): HTMLElement | null {
+  const focused = document.activeElement
+  if (!(focused instanceof HTMLElement) || !focused.matches(':focus-visible')) return null
+  const button = focused.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+  return button ? document.getElementById(button) : focused
+}
+
+function openList(list: RightList): void {
+  const s = useStore.getState()
+  const edits = canEditOpenCanvas(s)
+  if (!edits && list !== 'comments') return
+  if (s.uiHidden) s.toggleUiHidden()
+  const from = pressedByKey()
+  opener = from
+  focusedInColumn()?.blur()
+  if (edits) s.setRightList({ of: list, folded: false })
+  else {
+    s.setReaderShows('comments')
+    s.setReaderColumnOpen(true)
+  }
+  if (from) requestAnimationFrame(() => document.querySelector<HTMLElement>(LIST)?.focus({ preventScroll: true }))
+}
+
+/** The cross of a list, and of the column of somebody who cannot edit. An editor has
+ *  back what was there before: the tab, or the folded column. After a key, the keyboard
+ *  goes to what opened the list, or to a door that stays, in the head; after a pointer,
+ *  to the canvas, as after Esc. */
+export function closeRight(): void {
+  const s = useStore.getState()
+  const byKey = focusedInColumn()?.matches(':focus-visible')
+  if (canEditOpenCanvas(s)) s.setRightList(null)
+  else s.setReaderColumnOpen(false)
+  if (!byKey) return
+  const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-head-comments]')
+  back?.focus()
+}
+
+/** The comments button of the head. */
+export function toggleComments(): void {
+  if (rightShown(useStore.getState()) === 'comments') closeRight()
+  else openList('comments')
+}
+
+/** The button of the column: folds what it holds, and opens it again on the same. A list
+ *  that is folded touches nothing that the browser keeps of an editor. */
+export function foldRight(): void {
+  const s = useStore.getState()
+  const open = !!rightShown(s)
+  if (!canEditOpenCanvas(s)) s.setReaderColumnOpen(!open)
+  else if (s.rightList) s.setRightList({ ...s.rightList, folded: open })
+  else s.setRightColumnOpen(!open)
+}
+
+/* ---- the conversation and the settings ---- */
 
 /** Opens the conversation with the cursor in its field, for whoever has one: an
  *  editor writes to the agent, somebody who can only comment writes to the room.

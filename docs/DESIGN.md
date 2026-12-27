@@ -17,7 +17,7 @@ and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced
 November 2026.
 
 Seven changes of the new interface are in everywhere, and the editor has its two columns, with the agent in the right
-one (DIA-92, DIA-94, DIA-98, [The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
+one (DIA-92, DIA-94, DIA-98, DIA-99, [The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
 (DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
 thin line and four squares** (DIA-89); **you are yellow, an agent is cyan, another person is pink**
@@ -208,11 +208,12 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   on it is at most `--bar-room` wide, so nothing goes over a column.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
-  as wide with the column folded, and for somebody who has no column. Docked it is in the corner, floating it has
+  as wide with the column folded, and for a guest, who has no column. The comments button opens the comments and closes
+  them, and keeps fill 2 while they are in view. Docked it is in the corner, floating it has
   12px of air. A guest has the faces of the others, the zoom, and Play with its word.
 - The button (`FoldButton`) has the glyph of the left column, turned round. It stays at the left end of the head,
   and its name is what it will do: "Fold the right column", or "Open the right column". So it has no `aria-expanded`.
-  Somebody who cannot edit has no button: their column opens on what they ask for, and has a cross.
+  It folds a list too, and opens it again. Only a guest has no button.
 - With no column under it, it has no background: each thing lies on the colour of the ground, and what is
   empty between them is the canvas's. `HeadGround.tsx` says it for both heads.
 - The faces (`HeadFaces`) give way first: you, then the others, four places at most, then "+5" for the rest. One
@@ -228,12 +229,26 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   open the first time, then the one used last in this browser, on every canvas (`src/lib/rightTab.ts`). Nothing that
   is picked or let go changes the tab: what is picked is named in the field of Agent, and its settings wait.
 - **The agent never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
-  thread. Runs, one run, the activity, the comments, Memory and Usage open in the same tab, and that line then has
+  thread. Runs, one run and the activity open in the same tab, and that line then has
   their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
 - A `RowMark` on the tab says where the agents stand, whoever asked, also while the tab is open (`agentsStand()` in
   `src/lib/runs.ts`): yellow when a run waits for an answer, else cyan while one works. The name of the tab says it to a
   screen reader. Finished work that waits for a look has its black dot on Runs, and nothing on the tab.
-- `src/lib/askOpen.ts` is the only way in to the tab. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
+- **The comments, Memory and Usage take the place of the two tabs**, one at a time, with a name and a cross
+  (`RightListPanel`). They have one door, `openAskView()`, which opens a folded column and brings back what ⌘. hid. The
+  cross gives back what was there: the tab one had, or the folded column. No browser keeps a list (`rightList`).
+- For an editor, **a pick does the same as the cross**. `pickedByHand()` (`src/lib/rightView.ts`) says so, and only
+  where somebody points at one thing, on the canvas or in Layers, with the pointer or the keys: once the pointer is up
+  or the menu of a right click is closed, and also for what was picked already. A new gesture that picks calls it. What
+  the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
+  frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
+- Agent, "Page settings" and a card above the bar take the place of a list. The tabs stay built behind it, so each
+  keeps its scroll.
+- What one typed in a list and did not send, a rule or a skill being written and the filter of the comments are kept
+  as long as the canvas is open (`useKept`, `src/hooks/use-kept.ts`).
+- A list that a key opened takes the keyboard, and its cross gives it back to what opened it. After a pointer it is the
+  canvas that has it. The keys are those of the tab Agent, below.
+- `src/lib/askOpen.ts` is the only way in to the tab, and to the lists. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
   `openAskField()` puts the cursor in its field too, and used twice they close nothing. `openSettings()` is the same for
   the other tab. Ask in the View menu goes back to Settings the second time (`toggleAsk()`). While the agent is not in
   view, the cards above the bar tell what it does.
@@ -246,9 +261,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model
   of the field are kept, and a thread opens at its end.
 - **Somebody who cannot edit has no tabs.** The comments, the runs and the conversation, which is called "Conversation",
-  open in this column from the doors they have, under a line with a name and a cross. It is closed when they arrive,
-  and neither read from nor written to what this browser keeps for an editor (`readerColumnOpen`). A guest has none of
-  it.
+  open in this column from the doors they have, under a line with a name and a cross. The button of the head folds it
+  and opens it again on what it had, the comments the first time. What one picks changes nothing in it. It is folded the
+  first time, then as this browser left it, under a key of its own (`doop:reader-column`): it never mixes with what is
+  kept for an editor. They have neither Memory nor Usage, nor the suggestion of Memory. A guest has none of it.
 - What the conversation holds was drawn for 680px, and holds in 268. What it takes to fit the column is behind
   `in-data-right-column:`, or `AskHostContext` where a class is not enough, so the sheet of a phone stays as it is
   until lot 9. **Our words go on a second line**; only what somebody typed ends in "…", and it is whole under the
@@ -259,9 +275,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
   being written it waits for its end, so that no row shows as text first.
 - Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
-- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, or with the column
-  folded. None while Mark is on. Out of sight they keep their count. Over Memory or the comments, the `RowMark` of
-  the tab is what says that a run waits.
+- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, over a list, or with
+  the column folded. None while Mark is on. Out of sight they keep their count.
 - The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
@@ -272,7 +287,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   away, it gives the keyboard to the next field. A phone keeps its button at the top left and its sheet.
 - A click on the open page in Layers lets go too, and leaves the tab. "Page settings" in "…" lets go and opens the column on Settings.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
-- The button, and every door that opens the column, write the choice of this browser (`doop:right-column`,
+- The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`,
   `doop:right-tab`).
 - The shades of one drag in the picker of the page's background are one undo step, and ⌘Z works with the focus still
   on the swatch (`data-canvas-undo`).

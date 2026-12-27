@@ -7,6 +7,8 @@ import { useT, type PlainMessageKey } from '../../lib/i18n'
 import type { Run } from '../../../shared/runs'
 import { waitsOnPerson } from '../../lib/runs'
 import { cn } from '@/lib/utils'
+import type { RightList } from '../../lib/rightTab'
+import { keepAskKeys } from '../../lib/keepAskKeys'
 import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
@@ -30,21 +32,28 @@ interface AskPanelProps {
   onConnect?: () => void
 }
 
-/** What people who cannot edit may read; anything else is the comments. */
+/** What people who cannot edit may read in a phone's sheet; anything else is the comments. */
 const READ: readonly AskView[] = ['ask', 'runs', 'comments']
 
-function useAskView(): AskView {
-  return useStore((s) => (canEditOpenCanvas(s) || READ.includes(s.askView) ? s.askView : 'comments'))
+/** In the column the comments, Memory and Usage are lists of their own (RightListPanel):
+ *  one that a phone's sheet left open is the conversation here. */
+function useAskView(inSheet: boolean): AskView {
+  return useStore((s) => {
+    const edits = canEditOpenCanvas(s)
+    if (inSheet) return edits || READ.includes(s.askView) ? s.askView : 'comments'
+    return s.askView === 'runs' || (s.askView === 'activity' && edits) ? s.askView : 'ask'
+  })
 }
 
 /**
  * Ask (mockup 06): one conversation with the agent and the one field under
- * it. The runs, the comments, the activity, Memory and the usage are views of
- * the same panel, opened from the bar's "…" menu, each with its way back. Its
- * host gives it a surface: the column at the right, or a phone's sheet.
+ * it. The runs and the activity are views of the same panel, opened from the
+ * bar's "…" menu, each with its way back; so are the comments, Memory and the
+ * usage in a phone's sheet. Its host gives it a surface: the column at the
+ * right, or that sheet.
  */
 export function AskPanel({ host, ...panel }: AskPanelProps & { host: AskHost }) {
-  const view = useAskView()
+  const view = useAskView(host.in === 'sheet')
   return (
     <AskHostContext value={host}>
       {view === 'ask' ? (
@@ -211,16 +220,48 @@ const TITLE: Record<Other, PlainMessageKey> = {
   usage: 'usage.tab',
 }
 
-function OtherView({ view, canvasId }: { view: Other; canvasId: string }) {
+/** The comments, Memory or Usage in place of the tabs of the right column: a name and a
+ *  cross, and no way back to the conversation. */
+export function RightListPanel({
+  list,
+  canvasId,
+  onClose,
+}: {
+  list: RightList
+  canvasId: string
+  onClose: () => void
+}) {
+  const t = useT()
+  const host = useMemo<AskHost>(() => ({ in: 'column', onClose }), [onClose])
+  return (
+    <AskHostContext value={host}>
+      {/* it takes the focus itself when a key opens it */}
+      <section
+        data-right-panel=""
+        data-right-list={list}
+        aria-label={t(TITLE[list])}
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col outline-none"
+        onKeyDown={keepAskKeys}
+      >
+        <OtherView view={list} canvasId={canvasId} back={false} />
+      </section>
+    </AskHostContext>
+  )
+}
+
+function OtherView({ view, canvasId, back = true }: { view: Other; canvasId: string; back?: boolean }) {
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   const inSheet = useContext(AskHostContext).in === 'sheet'
   return (
     <>
       <AskHeader title={t(TITLE[view])}>
-        <HeaderAction data-ask-back="" onClick={backToAsk}>
-          {t(canEdit && inSheet ? 'ask.back' : 'ask.log')}
-        </HeaderAction>
+        {back && (
+          <HeaderAction data-ask-back="" onClick={backToAsk}>
+            {t(canEdit && inSheet ? 'ask.back' : 'ask.log')}
+          </HeaderAction>
+        )}
       </AskHeader>
       <div
         data-ask-view={view}

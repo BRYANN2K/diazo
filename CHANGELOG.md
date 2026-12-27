@@ -16,6 +16,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
+- The comments, Memory and Usage open in the column at the right, in the place of its two tabs, each with a name and a
+  cross. The cross gives the column back as it was. So does picking something, on the canvas or in Layers. Agent always
+  opens on the conversation.
+- The comments button at the top right closes the comments too, and is lit while they are open. A click on a comment
+  goes to its place and keeps the list open.
+- A reply you did not send, or a rule or a skill you were writing, is still there when you come back to it, as long as
+  the canvas stays open.
+- If you can only comment or read a canvas, the button at the top right folds your column and opens it again, and your
+  browser remembers it. The column no longer closes at each visit. The suggestions of Memory are for editors only.
 - Everything in the tab Agent fits its column, also at its narrowest: a plan, a question, a run, the menus, a very long
   word. Our words go on a second line instead of ending in "…", and the column never moves sideways. The same holds for
   what you see if you can only comment or read.
@@ -32,7 +41,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   not be sent says why, keeps your words and can be tried again, without ever being sent twice.
 - ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
 - The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
-  second one, and nothing covers the canvas any more. Runs, the activity, the comments, Memory and Usage open there
+  second one, and nothing covers the canvas any more. Runs and the activity open there
   too. Settings is open the first time, then your browser opens the tab you used last.
 - A square on the tab Agent says where the agents stand while you do something else: yellow when a run waits for an
   answer, cyan while one works.
@@ -40,7 +49,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   conversation gives the keyboard back to the canvas, and closes nothing.
 - The keys you press in the conversation no longer move or delete what is picked on the canvas.
 - If you can only comment or read a canvas, the comments, the runs and the conversation open in the same column, with
-  a cross that closes it. It is closed when you arrive.
+  a cross that closes it. It is closed the first time.
 - `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
 - Adapt, on a block you just added, opens the plan that comes back.
 - In the menus, the row of the left column is "Layers, assets".
