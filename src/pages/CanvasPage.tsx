@@ -74,6 +74,7 @@ import {
   svgMarkupOf,
 } from '../lib/frameClipboard'
 import { clearHistory } from '../lib/history'
+import { keepLayerEscapes } from '../lib/layerEscape'
 import { openAskThread } from '../lib/askField'
 import { closeBeside, toggleBeside, useAskBeside } from '../lib/askBeside'
 import {
@@ -383,6 +384,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [loadedCanvasId, fontScope, guest])
+
+  useEffect(keepLayerEscapes, [])
 
   /* broadcast which frame I'm focused on */
   useEffect(() => {
