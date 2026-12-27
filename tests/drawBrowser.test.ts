@@ -80,8 +80,9 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
   /** The canvas with the pen on, and where the frame is on the screen. */
   async function pen(who: EditorPerson, { id }: Board, viewport?: { width: number; height: number }) {
     const page = await who.open(id, viewport)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-frame-surface] iframe')
+    page.setDefaultTimeout(8_000)
     await page.keyboard.press('m')
     await page.waitForFunction(() => document.querySelector('[data-tool="mark"][aria-pressed="true"]'))
     const frame = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
