@@ -228,7 +228,7 @@ export function MotionTimeline({
           the agent's and of Export. Each button stays, as a glyph with its name in a tip */}
       <header
         data-timeline-head=""
-        className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap @max-[380px]:gap-0.5 @max-[380px]:px-1 @max-[380px]:[&_button]:px-1.5"
+        className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap @max-[400px]:gap-0.5 @max-[400px]:px-1 @max-[400px]:[&_button]:px-1.5"
       >
         <IconButton
           aria-label={playing ? t('motion.pause') : t('motion.play')}
@@ -253,8 +253,8 @@ export function MotionTimeline({
           </span>
         </Tooltip>
         {length && <span className="text-caption text-ink-3 @max-[1040px]:hidden">{length}</span>}
-        <span aria-hidden className="h-[18px] w-px flex-none bg-line-soft @max-[380px]:hidden" />
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 @max-[380px]:gap-0.5">
+        <span aria-hidden className="h-[18px] w-px flex-none bg-line-soft @max-[400px]:hidden" />
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 @max-[400px]:gap-0.5">
           {comp && (
             <Tooltip label={t('motion.addKeyTitle')}>
               <Button size="sm" className="flex-none" onClick={keyCameraHere}>
@@ -282,8 +282,8 @@ export function MotionTimeline({
         {comp && (
           <Tooltip label={t('motion.export')}>
             <Button size="sm" className="flex-none" onClick={() => setExporting(true)}>
-              <SaveIcon className="hidden size-3.5 @max-[420px]:block" />
-              <span className="@max-[420px]:sr-only">{t('motion.export')}</span>
+              <SaveIcon className="hidden size-3.5 @max-[440px]:block" />
+              <span className="@max-[440px]:sr-only">{t('motion.export')}</span>
             </Button>
           </Tooltip>
         )}
