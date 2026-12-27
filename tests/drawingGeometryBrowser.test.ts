@@ -381,7 +381,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   })
 
   it('preserves canvas comments and lets comment pins interrupt drawing without creating a shape', async () => {
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     await page.mouse.click(220, 200)
     await page.waitForSelector('[data-comment-ui] textarea')
     expect(await page.$eval('.stage', (el) => getComputedStyle(el).cursor)).toContain('url(')
@@ -422,7 +422,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(saved).toHaveLength(0)
   })
 
-  it('comments on a frame as a whole where the Comment tool finds no element', async () => {
+  it('comments on a frame as a whole where Mark finds no element', async () => {
     await seedFrames([
       {
         id: 'plain',
@@ -442,7 +442,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const handle = await page.waitForSelector('iframe[title="Plain"]')
     const text = (await (await (await handle!.contentFrame())!.waitForSelector('#a'))!.boundingBox())!
     const box = (await handle!.boundingBox())!
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await page.waitForSelector('[data-comment-ui] textarea')
     /* the whole frame is never an element pick: ⌫ deletes the pick, and `body` would empty the frame */
@@ -478,10 +478,12 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(Math.abs(pin.x + pin.width / 2 - (box.x + box.width / 2))).toBeLessThan(3)
     expect(Math.abs(pin.y + pin.height / 2 - (box.y + box.height / 2))).toBeLessThan(3)
     await page.keyboard.press('Escape')
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     await page.mouse.click(text.x + 10, text.y + text.height / 2)
     await page.waitForSelector('[data-comment-ui] textarea')
-    expect(await page.evaluate(() => window.drawingHarness.state().selectedElement?.selector)).toBe('#a')
+    /* a click picks nothing, neither the thing nor its frame */
+    const { selectedElement, selectedIds } = await page.evaluate(() => window.drawingHarness.state())
+    expect([selectedElement, selectedIds]).toEqual([null, []])
   })
 
   it("comments on a frame filled by its layers from the frame's name", async () => {
@@ -502,7 +504,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       },
     ])
     await page.waitForSelector('iframe[title="Full"]')
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     const title = (await (await page.waitForSelector('[data-frame-title]'))!.boundingBox())!
     /* hovering the name outlines the whole frame */
     await page.mouse.move(title.x + 4, title.y + title.height / 2)

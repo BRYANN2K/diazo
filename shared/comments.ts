@@ -92,7 +92,7 @@ export function isElementComment(c: ElementComment): c is ElementAnchoredComment
 }
 
 /** A comment on a frame as a whole, pinned at the point clicked (design px
- *  from the frame's top-left): a Comment-tool click on the frame's own
+ *  from the frame's top-left): a click with Mark on the frame's own
  *  background, where no element sits under the pointer. */
 export type FrameComment = ElementComment & { frameId: string; elementId?: undefined; x: number; y: number }
 

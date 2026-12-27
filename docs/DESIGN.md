@@ -222,9 +222,11 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
-- `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence. Mark's
+- `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence. When a
+  tool has two keys, as Mark has M and C, it shows the first. Mark says "Click a thing, or draw on it.", then "It is saved.
+  Draw the next one, or stop here." as soon as the server has what one just left, until the next one. Its
   sentence is never cut: in a small window it takes a second line, and the whole is 48px tall.
-  Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none. While a path is being drawn it ends with Finish and Cancel, the only two things
+  Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand and Zoom have none. While a path is being drawn it ends with Finish and Cancel, the only two things
   in it that take the pointer. When the room is short the sentence of the others ends in "…", and nothing else gives way.
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
@@ -360,8 +362,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 ## The bar
 
 - On a computer it holds the tools and Ask, and nothing else (`EditorBar.tsx`): Select, Hand, Mark; Frame, Rectangle,
-  Circle, Vector path, Text; Comment, Prototype mode; Ask. A 1px line stands between two groups of tools, none before
-  Ask, and none for somebody who cannot draw: Select, Hand, Mark and Comment for who can comment, Select and Hand for
+  Circle, Vector path, Text; Prototype mode; Ask. A 1px line stands between two groups of tools, none before
+  Ask, and none for somebody who cannot draw: Select, Hand and Mark for who can comment, Select and Hand for
   who can only look. It is 44px tall, 4px round tools of 36px with glyphs of 18px, 2px from one tool to the next.
 - Everything else has its place elsewhere: the main menu, the "…" of the left column, the head at the right, the tabs.
   A new command goes there, never in the bar.
@@ -379,7 +381,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   from one stop to the next, and the canvas does not move. Tab goes through every tool.
 - The tool in use is whole in view each time it changes, whatever changed it, and each time the room does. So is the one
   that has the keyboard, with its ring. Between two changes, one can scroll it away.
-- Mark is one tool among the others: the bar stays as it is while the pen is on.
+- Mark is one tool among the others: the bar stays as it is while the pen is on. It is the one tool to comment with, and
+  has two keys, M and C: its tip and the list of shortcuts show both.
 - At 900px and under the bar is the one from before, until lot 9: Talk, Ask, the tools without Vector path, then "…"
   with the rest. It takes the same list of tools and the same button.
 
@@ -465,6 +468,20 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
   of one's own square shows.
 
+- **What an open comment is about has the same line** (`AboutLines.tsx`), as long as its window or its thread is open:
+  each thing, twelve at most, or the frame for the whole page, an image and a shape alone on the canvas. It has no
+  squares and no tag, and takes no click. A comment off every frame, a drawing over nothing and a thing that has left
+  the page have none.
+- For a move, a dashed line of 1px, 4 on and 3 off, is where the thing goes: as wide as the thing beside it, in the
+  middle of the space between two things, or between the first or the last one and the edge of what holds them. It is
+  on the edge itself when there is no space, and gone once the thing is there.
+- With the pointer on another thing, that one has its line and its black tag beside it. After a click with Mark the
+  line is round the whole thing, the button and not its label.
+- `useOpenAbout` (`src/lib/openAbout.ts`) makes the list from the `targets` of the comment, and it is the only thing to
+  change for one more line. The document of the frame says where the things are, once and then when one has moved
+  (`frameAboutRuntime.ts`): nothing that moves costs nothing. A thing without an id is found by its path as long as its
+  tag and its words are its own. While the comment is open its frame stays a page, on the screen, also from afar.
+
 ## Who is there
 
 The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
@@ -485,6 +502,25 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   them and stops. The border goes round the canvas between the columns, and the tab hangs lower when it
   would run into an island or the head of the column.
 
+## One tool to click and to draw
+
+- Mark is for who can comment. Over the frames and the page its pointer is a yellow pencil (`cursor-mark` in
+  `src/styles.css`), its tip at the point one marks. Over a pin, a window, a ruler or a column it is the pointer of that.
+- **How far a press goes says what it is**, in px of the screen at every zoom: under 4px it is a click, from 4px a stroke,
+  also when it comes back to its start. A finger has 8px, a pen has the 4px of a mouse. A press that stays still where a
+  stroke would join the last drawing is a dot of it, the one of an "i". `markPress` (`src/lib/tools.ts`) is the only
+  place that tells the three apart, and `joinsMark` the only one that knows the 1.4 s and the 90px.
+- **A click is on what is under it** (`placeOfClick`, `src/lib/commentMove.ts`): the thing, the frame for its ground or
+  its name, or the point of the page. It works on a locked frame, and on one with no document, where it is on the frame. The
+  name under the pointer puts a line round the whole frame.
+- **It picks nothing**: what is picked, the settings and the list at the right stay as they are. It closes the window
+  that is open and opens its own. No ink shows before a press is a stroke.
+- Space, the middle button and two fingers move the page, and a right click opens its menu: none of them leaves a dot. A
+  press on a button in the line over a frame, on a ruler or on the small bar of a thing is theirs.
+- Mark moves no pin: a press on one opens it, and a stroke may start there. Select drags it.
+- In the small bar of a thing, Comment is for who can comment and opens the same window. **Ask AI is for who can edit**: it
+  opens the line that asks beside the thing, or Ask on a phone, and leaves no comment.
+
 ## What one draws
 
 - With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
@@ -492,8 +528,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   mark had before. It shows while one draws it, while its thread or its window is open, and while its pin or its
   row in the list is under the pointer or has the focus of the keyboard (`src/lib/pointedComment.ts`). At any other
   time the page shows the designs and the pins alone, with the pen on too. A finger opens the thread, which shows it.
-- It is 6px wide with round ends, 6 on the screen when one zooms out, and has no edge and no shadow. The head of an
-  arrow grows with its line.
+- It is 6px wide with round ends, 6 on the screen when one zooms out, and has no edge and no shadow. An arrow is
+  a stroke from before: nothing draws one any more. Its head grows with its line.
 - On something light it multiplies, so one reads the words under it. On something dark, or when nobody can tell (a
   picture, a gradient, a frame shown as a picture, an old mark), it is plain. Each stroke keeps what it lies on:
   `light`, `dark` or `page`, read when it is drawn (`src/lib/inkGround.ts`). `page` is the colour of the page for
@@ -517,7 +553,7 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
   they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
   or with the focus over all but the squares of the sliders. So two at one place are two stops of Tab. The columns, the bar and the head stay over them.
-- They stay when Mark is put away. ⇧C hides and shows them. While Mark or Comment is on they always show.
+- They stay when Mark is put away. ⇧C hides and shows them. While Mark is on they always show.
 - **A pin is a button.** With nothing picked, Tab goes from one to the next, and the view goes to one that is out
   of sight. Enter opens it. Its name is who wrote it, the words, and how many answers.
 - Its tip is the shared `Tooltip`: who and when, for somebody else's; the words; how many answers. A comment without
@@ -545,8 +581,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   thread or the line that asks, the tool, then what is picked. The focus goes back to the pin, or to the row the
   thread was opened from.
 - **The thread, the window for two words and the line that asks are never open together**: they stand at the same
-  place, and the one that opens closes the other. What was not sent is kept. Words that are not saved keep their
-  window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
+  place, and the one that opens closes the other. What was not sent is kept. Words that nobody has, neither the server nor
+  the browser, keep their window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
 
 ## The window for two words
 
@@ -562,13 +598,29 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
   follows its thing when the view moves. It goes over the cards of the agents, never under one, unless
   it would then hide its thing. When nothing is free it takes the corner that hides the least ink.
-- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. What is not saved has a
-  danger edge, "Not saved" in danger with the reason if there is one, and "Try again" in black. Then no other thing can be
-  drawn or clicked: a press brings the keyboard back to the field.
+- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. **"Saved on this computer"**
+  has the same tick and the same soft ink: the browser has it and the server does not. It says "Saved on this phone" at
+  900px and under. With a network it waits two seconds, so that a normal save never shows it; without one it comes at once.
+- What the server refuses has a danger edge, "Not saved" in danger with the reason, and "Try again" in black where that can
+  help. It holds nobody: the window closes, and one draws on. Only when the browser itself cannot keep it (its room is full,
+  or off) does the window wait: no other thing can be drawn or clicked, and a press brings the keyboard back to the field.
 - Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
   Esc closes the list of names first. After it, the keyboard is the canvas's.
 - For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
-- While a comment is not saved yet, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
+- While a comment is on its way, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
+
+### What the server does not have yet
+
+- Its pin is a pin like the others, and a button (`data-unsent`): its name ends with "Saved on this computer", it opens the
+  window, and it cannot be dragged. Refused, it is "!" on danger, as one that an agent left. When its frame is gone it stays
+  where it was put on the page.
+- In the list it has its row (`UnsentRow`), with the author, the words, and under them `UnsentLine`: the same words as the
+  window, or "Not saved." and why. New words on a comment that the server has show in its own row and in its thread.
+- `OnlineButton` is a `Button` that needs the network: Solve, Send of an answer, Send of a request to an agent. Without
+  it, it is off and its tip says "No connection". It keeps the focus (`aria-disabled`), so the keyboard and a reader hear why.
+- "Log out" with comments that are only here asks with a `ConfirmDialog`: how many, "Stay", which has the focus, and "Log
+  out" with its words in danger. Home shows a `Callout`, once, for a canvas that is closed since (`ClosedCanvases`), with
+  the words to copy.
 
 ## The line over a frame
 

@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
-import { leavingComments } from './leavingComments'
+import { leavingComments, unsentWords } from './leavingComments'
 import { withKnownTrial } from '../../shared/sliderTrial'
 import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
@@ -325,8 +325,8 @@ export interface State {
   toggleSelect(id: string): void
   /** marquee: replace the selection with these frames */
   selectMany(ids: string[]): void
-  /** picks a tool the caller's role allows; drawing needs edit, the
-   *  Comment tool needs comment — anything else is ignored */
+  /** picks a tool the caller's role allows; drawing needs edit, Mark
+   *  needs comment — anything else is ignored */
   setTool(tool: Tool): void
   /** the share link changed under an open canvas: the caller's role now */
   setRole(role: CanvasRole): void
@@ -399,6 +399,14 @@ function newestFirst(c: ElementComment, comments: readonly ElementComment[]): El
   const after = comments.findIndex((other) => other.at <= c.at)
   const place = after < 0 ? comments.length : after
   return [...comments.slice(0, place), c, ...comments.slice(place)]
+}
+
+/** A comment that the room says, with the new words its author has here. */
+function withUnsentWords(c: ElementComment): ElementComment {
+  const unsent = unsentWords.get(c.id)
+  if (!unsent) return c
+  unsent.saved = c.text
+  return { ...c, text: unsent.text }
 }
 
 const LEFT_COLUMN_KEY = 'doop:left-column'
@@ -664,9 +672,10 @@ export const useStore = create<State>((set, get) => ({
       return { tasks }
     }),
   setFeedback: (feedback) => set({ feedback }),
-  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)) }),
-  upsertComment: (c) => {
-    if (leavingComments.has(c.id)) return
+  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)).map(withUnsentWords) }),
+  upsertComment: (sent) => {
+    if (leavingComments.has(sent.id)) return
+    const c = withUnsentWords(sent)
     set((s) => {
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
@@ -1096,10 +1105,10 @@ export function canCommentOpenCanvas(s: Pick<State, 'canvas'>): boolean {
   return roleAllows(roleOf(s), 'comment')
 }
 
-/** Select, Hand and the Comment tool for commenters; every tool for editors. */
+/** Select, Hand and Mark for commenters; every tool for editors. */
 export function toolAllowed(tool: Tool, role: CanvasRole): boolean {
   if (isDrawingTool(tool)) return roleAllows(role, 'edit')
-  /* a mark is a comment with ink: the same right */
-  if (tool === 'comment' || tool === 'mark') return roleAllows(role, 'comment')
+  /* what Mark leaves is a comment: the same right */
+  if (tool === 'mark') return roleAllows(role, 'comment')
   return true
 }

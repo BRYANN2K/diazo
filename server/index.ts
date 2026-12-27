@@ -31,6 +31,7 @@ import {
 import { z } from 'zod'
 import { previewDocument } from './componentPreview.ts'
 import { codeSchema, propSchema } from './componentTools.ts'
+import { ACCOUNT_HEADER } from '../shared/accountHeader.ts'
 import { canvasPages, framePageId, pageFrames, samePages } from '../shared/pages.ts'
 import { canvasOpenedOn, frameHtmlBatches, MAX_LOAD_FRAME_IDS, openingPageId } from '../shared/frameHtml.ts'
 import { normalizePageBackground } from '../shared/pageBackground.ts'
@@ -1181,6 +1182,9 @@ app.use('/api', async (req, res, next) => {
     }
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
     if (!session) return res.status(401).json({ error: 'unauthorized' })
+    /* a comment written without a network leaves for the account that wrote it, or waits */
+    const from = req.get(ACCOUNT_HEADER)
+    if (from && from !== session.user.id) return res.status(401).json({ error: 'another account' })
     req.user = session.user
     req.impersonatedBy = (session.session as { impersonatedBy?: string | null }).impersonatedBy ?? undefined
     /* Viewing as someone else is read-only, full stop. Every doop mutation is

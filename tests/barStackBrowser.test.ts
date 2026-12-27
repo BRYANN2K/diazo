@@ -164,9 +164,25 @@ describe.skipIf(!findBrowserPath())('what stands above the bar', { timeout: 30_0
   })
 
   it('has the line of Mark over the line that asks, on two rows between two columns', async () => {
+    /* the server has what one draws, so the line has its long sentence */
+    head = headOf(page, (path) => (path.endsWith('/marks') ? { id: 'drawn', canvasId: 'c', text: '' } : undefined))
     await head.open({ width: 901 })
     await head.set({ tool: 'mark' })
-    await page.waitForSelector(LINE)
+    const first = await page
+      .waitForSelector(`${LINE} [data-tool-how]`)
+      .then((el) => el!.evaluate((how) => how.textContent))
+    await page.mouse.move(420, 700)
+    await page.mouse.down()
+    await page.mouse.move(520, 700, { steps: 4 })
+    await page.mouse.up()
+    await page.waitForFunction(
+      (line, was) => document.querySelector(line)!.textContent !== was,
+      {},
+      `${LINE} [data-tool-how]`,
+      first,
+    )
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[data-mark-window]', { hidden: true })
     await page.keyboard.press('/')
     await page.waitForSelector(`${ASKS}[data-side="bar"]:not(.opacity-0)`)
     await still(page)
