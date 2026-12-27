@@ -509,10 +509,7 @@ function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: strin
 }
 
 /* Agents show up in presence while they are actively calling tools. */
-interface AgentPresence extends Presence {
-  lastSeen: number
-}
-const agentPresences = new Map<string, Map<string, AgentPresence>>() // canvasId -> name -> presence
+const agentPresences = new Map<string, Map<string, Presence>>() // canvasId -> name -> presence
 
 function agentTouch(
   canvasId: string,
@@ -532,12 +529,10 @@ function agentTouch(
       color: colorFor(agentName),
       kind: 'agent',
       owner,
-      lastSeen: Date.now(),
       activeFrameId: frameId ?? null,
     }
     byName.set(agentName, p)
   }
-  p.lastSeen = Date.now()
   if (owner && !p.owner) p.owner = owner
   if (frameId !== undefined) p.activeFrameId = frameId
   let statusChanged = false
@@ -560,24 +555,20 @@ function agentTouch(
   }
 }
 
+/** The agent went silent (actions.expireSilentAgents says when). */
+function agentLeave(canvasId: string, agentName: string) {
+  const p = agentPresences.get(canvasId)?.get(agentName)
+  if (!p) return
+  agentPresences.get(canvasId)?.delete(agentName)
+  broadcast(canvasId, { type: 'presence:leave', clientId: p.clientId })
+}
+
 setInterval(() => {
-  const now = Date.now()
-  for (const [canvasId, byName] of agentPresences) {
-    for (const [name, p] of byName) {
-      /* an agent with a posted status is likely thinking between tool calls —
-         keep it (and its status) on screen longer before expiring */
-      if (now - p.lastSeen > (p.status ? 60_000 : 20_000)) {
-        byName.delete(name)
-        broadcast(canvasId, { type: 'presence:leave', clientId: p.clientId })
-        actions.endAgentTasks(canvasId, p.name) // an agent that went silent is no longer "working on" anything
-      }
-    }
-  }
   /* a claimed card outlives its agent's presence, up to CLAIM_IDLE_MS */
-  for (const { canvasId, agent } of externalRuns.idleClaims(now)) actions.endAgentTasks(canvasId, agent)
+  for (const { canvasId, agent } of externalRuns.idleClaims()) actions.endAgentTasks(canvasId, agent)
 }, 5000)
 
-actions.wire(broadcast, agentTouch)
+actions.wire(broadcast, agentTouch, agentLeave)
 wireRuns(broadcast)
 wireRunFrames(broadcast)
 wireDevTasks(broadcast)

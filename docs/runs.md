@@ -464,7 +464,7 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   it" in its next tool result (the same channel as human feedback, `withFeedback` in
   `server/mcp.ts`), once. A `set_status` before it has read that opens no new run, and
   `finish_card` on a stopped run says it was stopped.
-- **A claimer that leaves.** Its presence expires after 20 s without a status or 60 s with one,
+- **A claimer that leaves.** Its presence expires 30 s after its last sign, status or not,
   but the claim outlives it: writing a large page can keep an agent silent for minutes. When it
   has called no tool on the canvas for `CLAIM_IDLE_MS` (10 minutes) before `finish_card`, the
   card goes back to the queue: the run moves `running` to `queued` with

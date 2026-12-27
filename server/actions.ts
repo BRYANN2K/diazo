@@ -152,6 +152,7 @@ type AgentTouch = (
   status?: string | null,
   owner?: string,
 ) => void
+type AgentLeave = (canvasId: string, agentName: string) => void
 
 /* lazy because the resident depends on this module; single-flight because of
    two import() calls made at once, a test that replaces the resident only
@@ -176,12 +177,48 @@ function tellCardStopped(canvasId: string) {
 let broadcast: Broadcast = () => {}
 let agentTouch: AgentTouch = () => {}
 
-export function wire(b: Broadcast, t: AgentTouch) {
+let agentLeave: AgentLeave = () => {}
+
+export function wire(b: Broadcast, t: AgentTouch, leave: AgentLeave = () => {}) {
   broadcast = b
+  agentLeave = leave
   /* every sign of life also keeps a claimed card with its agent */
   agentTouch = (canvasId, agentName, ...rest) => {
+    noteSign(canvasId, agentName, rest[0])
     externalRuns.seen(canvasId, agentName)
     t(canvasId, agentName, ...rest)
+  }
+}
+
+/** How long an agent may give no sign before it is gone: its face, its arrow
+ *  and what it was drawing leave together. */
+const AGENT_SILENT_MS = 30_000
+
+/** The last sign of each agent, and the frame it is on. */
+const lastSigns = new Map<string, Map<string, { at: number; frameId: string | null }>>() // canvasId -> name -> sign
+
+function noteSign(canvasId: string, agentName: string, onFrame?: string | null) {
+  const byName = lastSigns.get(canvasId) ?? new Map<string, { at: number; frameId: string | null }>()
+  lastSigns.set(canvasId, byName)
+  const at = Date.now()
+  const frameId = onFrame === undefined ? (byName.get(agentName)?.frameId ?? null) : onFrame
+  byName.set(agentName, { at, frameId })
+  /* any sign keeps the frame it is on, not one it left for another */
+  const stream = frameId ? streams.get(frameId) : undefined
+  if (stream?.actor.name === agentName) stream.lastActivity = at
+}
+
+/** Lets go of the agents that went silent, with the frames they left half drawn. */
+export function expireSilentAgents(now = Date.now()) {
+  expireIdleStreams(now)
+  for (const [canvasId, byName] of lastSigns) {
+    for (const [name, { at }] of byName) {
+      if (now - at <= AGENT_SILENT_MS) continue
+      byName.delete(name)
+      agentLeave(canvasId, name)
+      endAgentTasks(canvasId, name) // an agent that went silent is no longer "working on" anything
+    }
+    if (byName.size === 0) lastSigns.delete(canvasId)
   }
 }
 
@@ -3148,7 +3185,6 @@ const TICK_MS = 80
 const REVEAL_MIN_MS = 2500 // even a tiny one-shot plays for a beat
 const REVEAL_MAX_MS = 5000 // even a huge one-shot lands within 5s
 const REVEAL_CHARS_PER_MS = 8
-const STREAM_IDLE_MS = 30_000
 
 function revealDuration(chars: number): number {
   return Math.min(REVEAL_MAX_MS, Math.max(REVEAL_MIN_MS, chars / REVEAL_CHARS_PER_MS))
@@ -3264,14 +3300,14 @@ setInterval(() => {
     const partial = r.shown >= total ? frame.html : healPartialHtml(frame.html.slice(0, r.shown))
     broadcast(frame.canvasId, { type: 'frame:updated', frame: { ...frame, html: partial }, actor: r.actor })
   }
-  expireIdleStreams(now)
+  expireSilentAgents(now)
 }, TICK_MS)
 
 /** An agent that died mid-stream never sends the last chunk, so its work is settled here: a
  *  component change skipped while it streamed, the stylesheets, a main written in the stream. */
 export function expireIdleStreams(now = Date.now()) {
   for (const [frameId, s] of streams) {
-    if (now - s.lastActivity <= STREAM_IDLE_MS) continue
+    if (now - s.lastActivity <= AGENT_SILENT_MS) continue
     const before = store.getFrame(frameId)
     const prepared = before ? prepareWrite(before.canvasId, frameId, before.html, before.html, s.actor.name) : undefined
     if (before && prepared && prepared.html !== before.html) {
