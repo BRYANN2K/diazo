@@ -288,6 +288,12 @@ export function ModelMenu({
     setOpened(undefined)
   }
   const close = () => show(false)
+  /* a menu closes when the window crosses the width, and does not become a sheet */
+  const [seen, setSeen] = useState(phone)
+  if (seen !== phone) {
+    setSeen(phone)
+    show(false)
+  }
   const content = (
     <ModelPanel
       {...panel}
