@@ -26,6 +26,7 @@ declare global {
 const MAYA = 'maya-sliders@test.dev'
 const RUI = 'rui-sliders@test.dev'
 const SOON = { timeout: 15_000 }
+const IS_OF_SLIDER = /data-doop-slider|slider:pull|--time|--water/
 
 const TIME = `<style data-doop-slider="Time" data-min="5" data-max="21" data-step="0.25" data-unit="time">:root{--time:16}</style>`
 const WATER = `<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1">:root{--water:40}</style>`
@@ -158,19 +159,20 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
   const giveBack = (page: Page, variable: string, frame: Frame) =>
     page.evaluate((frameId, variable) => window.sliderApp.giveSlidersBack([{ frameId, variable }]), frame.id, variable)
 
-  /** What the app sends from here on: its requests, and what it says in the room about a slider. The
-   *  checks that every browser runs on a frame it has just drawn, whoever changed it, are not of it. */
+  /** What the app sends from here on about a slider: the saves of a frame, and whatever else has a slider
+   *  or its value in it, a request or a word in the room. */
   async function sentBy(page: Page) {
     const sent = { saves: [] as string[], said: [] as string[], at: [] as number[] }
     page.on('request', (request) => {
       const { pathname } = new URL(request.url())
-      if (pathname.startsWith('/api/') && request.method() !== 'GET' && !/\/(lint|checks)$/.test(pathname))
+      if (request.method() !== 'GET' && /^\/api\/frames\/[^/]+$/.test(pathname))
         sent.saves.push(`${request.method()} ${pathname}`)
+      else if (IS_OF_SLIDER.test(request.url() + (request.postData() ?? ''))) sent.said.push(request.url())
     })
     const session = await page.createCDPSession()
     await session.send('Network.enable')
     session.on('Network.webSocketFrameSent', ({ response }) => {
-      if (!/slider|--time|--water/.test(response.payloadData)) return
+      if (!IS_OF_SLIDER.test(response.payloadData)) return
       sent.said.push(response.payloadData)
       sent.at.push(Date.now())
     })
@@ -220,10 +222,6 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const page = await open(maya)
     const before = await seen(page)
     const sent = await sentBy(page)
-    const all: string[] = []
-    await page.waitForFunction(() => window.sliderApp.useStore.getState().canvas!.frames.every((frame) => frame.lint))
-    await page.waitForNetworkIdle()
-    page.on('request', (request) => all.push(request.url()))
     const values = Array.from({ length: 60 }, (_, at) => String(5 + at / 4))
     await show(page, '--time', values, lake, sky)
     await frameBarrier(page, 'iframe[title="Sky"]')
@@ -238,7 +236,6 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect((await heard(page)).at(-1)).toBe('--time=16')
     expect(await width(page)).toBe(160)
     expect(sent.saves).toEqual([])
-    expect(all).toEqual([])
     /* the room is told: ten times a second at most for both frames, then once for each that is given back */
     const seconds = (sent.at.at(-1)! - sent.at[0]!) / 1000
     expect(sent.said.length).toBeLessThanOrEqual(10 * seconds + 3)
@@ -371,7 +368,7 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     ['gone', (html: string) => html.replace(TIME, ''), '“Time” is not in this frame any more. Nothing was changed.'],
     [
       'of another kind',
-      (html: string) => html.replace(/data-min="5".*?--time:16/, 'data-kind="switch">:root{--time:on'),
+      (html: string) => toSwitch(html),
       '“Time” does not take this value any more. The frame shows what is saved.',
     ],
   ])('gives way to a newer frame that the room has not told yet: slider %s', async (_, change, words) => {
@@ -409,12 +406,63 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const page = await open(maya)
     await silenceRoom(page)
     await typeWords(page, 'Boats wait')
+    await textSaved('Boats wait')
     await holdFirstSave(page, () => write(rui, lake, LAKE.replace(TIME, '')))
     await keep(page, '--time', '18', mayaId, lake)
     expect(await notice(page)).toBe('“Time” is not in this frame any more. Nothing was changed.')
     await endText(page)
     await expect.poll(() => saved(lake), SOON).toContain('Boats wait')
     expect(await saved(lake)).not.toContain('--time:18')
+  })
+
+  const toSwitch = (html: string) => html.replace(/data-min="5".*?--time:16/, 'data-kind="switch">:root{--time:on')
+
+  it.each([
+    ['is gone', (html: string) => html.replace(TIME, '')],
+    ['has another kind', toSwitch],
+  ])('is not in a text that was open when the room said first that its slider %s', async (_, change) => {
+    const page = await open(maya)
+    await typeWords(page, 'Boats wait')
+    await textSaved('Boats wait')
+    const newer = change(LAKE)
+    await holdFirstSave(page, async () => {
+      await write(rui, lake, newer)
+      await page.waitForFunction(
+        (id, html) => window.sliderApp.useStore.getState().canvas!.frames.find((one) => one.id === id)!.html === html,
+        {},
+        lake.id,
+        newer,
+      )
+    })
+    await show(page, '--time', ['18'], lake)
+    await keep(page, '--time', '18', mayaId, lake)
+    expect(await notice(page)).toContain('“Time”')
+    await frameBarrier(page, 'iframe[title="Lake"]')
+    expect(await width(page)).toBe(160)
+    await endText(page)
+    await expect.poll(() => saved(lake), SOON).toContain('Boats wait')
+    expect(readSliders(await saved(lake)).sliders[0]).toMatchObject({ kind: 'number', text: '16', setBy: null })
+  })
+
+  it('leaves an open text alone, with the other slider that was let go of just after it', async () => {
+    const page = await open(maya)
+    await typeWords(page, 'Boats wait')
+    await textSaved('Boats wait')
+    let water: Promise<void> | undefined
+    await holdFirstSave(page, async () => {
+      await write(rui, lake, LAKE.replace(TIME, ''))
+      water = keep(page, '--water', '70', mayaId, lake)
+      await page.waitForFunction(() => Object.values(window.sliderApp.useShownSliders.getState().shown)[0]?.['--water'])
+    })
+    await keep(page, '--time', '18', mayaId, lake)
+    await water
+    await endText(page)
+    await expect.poll(() => saved(lake), SOON).toContain('Boats wait')
+    const sliders = readSliders(await saved(lake)).sliders.map(({ text, setBy }) => [text, setBy])
+    expect(sliders).toEqual([
+      ['16', null],
+      ['70', mayaId],
+    ])
   })
 
   it('waits for an agent that draws the frame, and goes in its finished HTML', async () => {
@@ -456,12 +504,15 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     await inLake.waitForFunction(() => (document.activeElement as HTMLElement)?.isContentEditable)
     await page.keyboard.type(words)
   }
+  /** The text saves itself while it is open: here that save is over, and none is on its way. */
+  const textSaved = (words: string) => expect.poll(() => saved(lake), SOON).toContain(words)
   /** The text is let go, and saved. */
   const endText = (page: Page) => page.keyboard.press('Escape')
 
   it('goes in the document where somebody edits a text, and that text keeps it', async () => {
     const [mine, theirs] = await Promise.all([open(maya), open(rui)])
     await typeWords(theirs, 'Boats leave')
+    await textSaved('Boats leave')
     await keep(mine, '--time', '18', mayaId, lake)
     await expect.poll(() => width(theirs), SOON).toBe(180)
     await theirs.keyboard.type(' at noon')
