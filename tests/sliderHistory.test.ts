@@ -43,7 +43,16 @@ vi.mock('../src/lib/api', () => ({
 
 import { readSliders, writeSlider } from '../shared/sliders'
 import { clearHistory, recordUpdate, redo, undo } from '../src/lib/history'
-import { giveSlidersBack, keepSliders, showSliders, useShownSliders } from '../src/lib/sliderEdits'
+import {
+  giveSlidersBack,
+  keepSliders,
+  keepSlidersNow,
+  keepSlidersSoon,
+  sendWaitingSliders,
+  showSliders,
+  useShownSliders,
+} from '../src/lib/sliderEdits'
+import { useSliderHand } from '../src/lib/sliderHand'
 import { withKeptSliders } from '../src/lib/sliderSaves'
 import { useStore } from '../src/lib/store'
 
@@ -283,6 +292,43 @@ describe('while an agent draws the frame', () => {
     await kept
     expect(server.saves).toEqual(['a'])
     expect(saved()).toBe(page('18', ` data-left="16" data-set-by="${ME}"`, '<p>Last line</p>'))
+  })
+})
+
+describe('the first value that somebody changes', () => {
+  const KEY = 'doop:slider-pulled'
+  const noted = () => [useSliderHand.getState().hasChanged, localStorage.getItem(KEY)]
+  beforeEach(() => {
+    localStorage.removeItem(KEY)
+    useSliderHand.setState({ hasChanged: false })
+  })
+
+  it('is noted once it is kept, now, a moment later or as the page closes', async () => {
+    const doors = [
+      () => keepSliders(pull('18'), ME),
+      () => (keepSlidersSoon(pull('19'), ME), keepSlidersNow()),
+      () => (keepSlidersSoon(pull('20'), ME), sendWaitingSliders()),
+    ]
+    for (const keep of doors) {
+      localStorage.removeItem(KEY)
+      useSliderHand.setState({ hasChanged: false })
+      await keep()
+      expect(noted()).toEqual([true, '1'])
+    }
+  })
+
+  it('is not one that only shows, that is there already, whose slider is gone, or that is an agent’s', async () => {
+    showSliders(pull('18'))
+    giveSlidersBack(pull(''))
+    showSliders(pull('18'))
+    await keepSliders(pull('16.0'), ME)
+    keepSlidersSoon(pull('18'), ME)
+    keepSlidersSoon(pull('16'), ME)
+    sendWaitingSliders()
+    setBy(null, '12')
+    write('b', '<p>New</p>')
+    await keepSliders(pull('18', 'b'), ME)
+    expect(noted()).toEqual([false, null])
   })
 })
 

@@ -219,8 +219,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
 - `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
-  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has pulled a
-  slider in this browser. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
+  a slider in this browser, of any kind and in any way. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has

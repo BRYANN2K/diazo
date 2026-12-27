@@ -420,7 +420,7 @@ Status: current, updated 2026-12-27
     (`sliderEdits.ts`). `gripCatch.ts` says which square a pointer catches. The squares never take the pointer themselves:
     the stage hears the press first, so a right click and a double click go to what is under.
   - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
-    one was ever pulled in this browser (`doop:slider-pulled`). `playing.ts` says when a prototype or a film plays.
+    a person ever changed one in this browser (`doop:slider-pulled`), which `sliderEdits.ts` alone says, for every kind. `playing.ts` says when a prototype or a film plays.
   - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
   in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
