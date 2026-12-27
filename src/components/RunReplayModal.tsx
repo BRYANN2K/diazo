@@ -3,6 +3,7 @@ import type { Frame, FrameVersion } from '../../shared/types'
 import type { RunFrameChange, RunTimeline } from '../../shared/runReplay'
 import { ApiError, api, errorMessage } from '../lib/api'
 import { recordServerChange } from '../lib/history'
+import { keepEscape } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
 import { useT } from '../lib/i18n'
@@ -64,7 +65,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
 
   const agent = timeline?.run?.agent ?? timeline?.events[0]?.actorName ?? ''
   return (
-    <Modal size="xl" onClose={onClose}>
+    <Modal size="xl" onClose={onClose} onEscapeKeyDown={keepEscape}>
       <ModalTitle className="break-words">{t('replay.title', { agent })}</ModalTitle>
       <ModalLede>
         {timeline?.run ? `${timeline.run.label} · ${timeAgo(timeline.run.startedAt)}` : t('replay.lede')}

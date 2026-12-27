@@ -7,7 +7,7 @@ import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
-import { isComposingEnter } from '../lib/keys'
+import { isComposingEnter, keepEscape } from '../lib/keys'
 import { isCanvasComment } from '../../shared/comments'
 import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
 import { cn } from '@/lib/utils'
@@ -210,7 +210,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent onEscapeKeyDown={keepEscape}>
           <ContextMenuRow
             icon={<LinkIcon />}
             label={t('stage.copyCommentLink')}
