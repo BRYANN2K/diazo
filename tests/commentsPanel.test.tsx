@@ -533,6 +533,8 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
     expect(asked).not.toHaveBeenCalled()
     copied.mockRejectedValue(new Error('refused'))
+    /* a menu that closes gives the keyboard back a moment later: that would close the next one */
+    await expect.poll(() => document.activeElement).toBe(button())
     await open()
     await choose('Copy for another agent')
     expect(told()).toEqual(['Copied. Paste it to your agent.', 'Couldn’t copy it. Please try again.'])
