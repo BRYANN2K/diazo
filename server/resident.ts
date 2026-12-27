@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { nanoid } from 'nanoid'
 import { SPEECH_TOOLS, runSpeechTool } from './speechTools.ts'
 import { BLENDER_TOOLS, runBlenderTool } from './blenderTools.ts'
@@ -3357,7 +3358,7 @@ export async function execTool(
         const canvas = store.getCanvas(canvasId)
         if (!canvas) return fail('canvas not found')
         const reader = runState.askerId ?? runState.payerId
-        const outcome = runComponentTool(block.name, block.input as Record<string, unknown>, {
+        const outcome = await runComponentTool(block.name, block.input as Record<string, unknown>, {
           canvas,
           actor,
           /* libraries are read as the person who asked: their canvases, and no one else's */
@@ -3370,11 +3371,13 @@ export async function execTool(
         let { data } = outcome.result
         if (block.name === 'get_component' && data && typeof data === 'object' && 'id' in data)
           data = { ...data, code_link: await componentCodeLink(canvasId, String((data as { id: unknown }).id)) }
-        const notes = (frames ?? []).flatMap((frame) => {
+        const notes: string[] = []
+        for (const frame of frames ?? []) {
           runState.mutatedFrames.add(frame.id)
           runState.verifiedFrames.delete(frame.id)
-          return componentWriteNotes(frame)
-        })
+          await nextTurn() // a widely used component touches many frames, and each is read for its notes
+          notes.push(...componentWriteNotes(frame))
+        }
         const lintNotes: string[] = []
         for (const frame of frames ?? []) {
           lintNotes.push(await lintNote(frame.id, actor, runState))

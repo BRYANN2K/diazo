@@ -158,10 +158,10 @@ describe('reuse notes stay accurate', () => {
 })
 
 describe('reuse inside components', () => {
-  it('names rows a main repeats by hand, and what auto_props=false costs', () => {
+  it('names rows a main repeats by hand, and what auto_props=false costs', async () => {
     const canvasId = canvasWithTokens()
-    const run = (name: string, input: Record<string, unknown>) => {
-      const outcome = runComponentTool(name, input, {
+    const run = async (name: string, input: Record<string, unknown>) => {
+      const outcome = await runComponentTool(name, input, {
         canvas: store.getCanvas(canvasId)!,
         actor: agent,
         canRead: () => true,
@@ -170,7 +170,7 @@ describe('reuse inside components', () => {
       if (!outcome.ok) throw new Error(outcome.error)
       return outcome.result
     }
-    const created = run('create_component', {
+    const created = await run('create_component', {
       name: 'Sidebar',
       html: `<aside class="sb">${row('Overview', '12')}${row('Files', '1,284')}${row('Trash', '3')}</aside>`,
       css: '.sb{display:flex}',
@@ -180,8 +180,8 @@ describe('reuse inside components', () => {
     expect(created.note).toContain('update_component “Sidebar” with a <doop-use> for each')
     expect(created.note).toContain('auto_props=false')
     /* built from nested instances, the same main says nothing */
-    run('create_component', { name: 'NavItem', html: row('Overview', '12'), css: '.nav-item{display:flex}' })
-    const nested = run('create_component', {
+    await run('create_component', { name: 'NavItem', html: row('Overview', '12'), css: '.nav-item{display:flex}' })
+    const nested = await run('create_component', {
       name: 'Rail',
       html: `<aside class="rail"><doop-use component="NavItem"></doop-use><doop-use component="NavItem"></doop-use><doop-use component="NavItem"></doop-use></aside>`,
       css: '.rail{display:flex}',
@@ -195,8 +195,8 @@ const screen = page(
   `<nav><a href="#">Home</a><a href="#">Pricing</a></nav><main><h1>Sign up</h1><form><input placeholder="Email"><button class="btn">Start</button><button class="btn ghost">Later</button></form></main>`,
 )
 
-function componentOn(canvasId: string, name: string, html: string) {
-  const outcome = runComponentTool(
+async function componentOn(canvasId: string, name: string, html: string) {
+  const outcome = await runComponentTool(
     'create_component',
     { name, html, css: '.x{display:block}' },
     {
@@ -212,11 +212,11 @@ function componentOn(canvasId: string, name: string, html: string) {
 const systemNotes = (notes: string[]) => notes.filter((note) => note.startsWith('COMPONENT SYSTEM:'))
 
 describe('the component system notes', () => {
-  it('asks for a component system before the first screen, and for composing from one after', () => {
+  it('asks for a component system before the first screen, and for composing from one after', async () => {
     const canvasId = store.createCanvas('plan', 'ana').id
     expect(componentSystemPlan(store.getCanvas(canvasId)!)).toContain('has no components yet')
     expect(componentSystemPlan(store.getCanvas(canvasId)!)).toContain('create_components')
-    componentOn(canvasId, 'Button', '<button class="btn">Go</button>')
+    await componentOn(canvasId, 'Button', '<button class="btn">Go</button>')
     const plan = componentSystemPlan(store.getCanvas(canvasId)!)
     expect(plan).toContain("compose this screen from the canvas's components (Button;")
   })
@@ -228,10 +228,10 @@ describe('the component system notes', () => {
     expect(notes[0]).toContain('create_components')
   })
 
-  it('names the components a screen ignores, and goes quiet once it uses one', () => {
+  it('names the components a screen ignores, and goes quiet once it uses one', async () => {
     const canvasId = store.createCanvas('kit', 'ana').id
-    componentOn(canvasId, 'Button', '<button class="btn">Go</button>')
-    componentOn(canvasId, 'Badge', '<span class="badge">New</span>')
+    await componentOn(canvasId, 'Button', '<button class="btn">Go</button>')
+    await componentOn(canvasId, 'Badge', '<span class="badge">New</span>')
     const ignored = systemNotes(write(canvasId, screen))
     expect(ignored).toEqual([expect.stringContaining('components are Button, Badge, and this screen uses none')])
     const composed = screen.replace('<button class="btn">Start</button>', '<doop-use component="Button"></doop-use>')

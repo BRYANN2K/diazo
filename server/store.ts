@@ -92,6 +92,8 @@ class Store {
   private holds = new Map<string, number>()
   /** rooms, agents and streams the store cannot see (wired by index.ts) */
   private inUse: (canvasId: string) => boolean = () => false
+  /** what must be over before a canvas or a page is copied (wired by actions.ts) */
+  private beforeCopy: (canvasId: string) => Promise<void> = async () => {}
   private canvasListeners: CanvasEventListener[] = []
   private frameListeners: FrameWriteListener[] = []
 
@@ -197,6 +199,10 @@ class Store {
 
   setInUse(check: (canvasId: string) => boolean) {
     this.inUse = check
+  }
+
+  setBeforeCopy(wait: (canvasId: string) => Promise<void>) {
+    this.beforeCopy = wait
   }
 
   isLoaded(canvasId: string): boolean {
@@ -383,6 +389,7 @@ class Store {
   ): Promise<Canvas | undefined> {
     const source = await this.load(id)
     if (!source) return undefined
+    await this.beforeCopy(id)
     const now = Date.now()
     const canvasId = nanoid(10)
     const sourceFrames = options.dropDemo ? source.frames.filter((frame) => !frame.demo) : source.frames
@@ -488,6 +495,7 @@ class Store {
   private async copyPage(canvasId: string, pageId: string, by: string): Promise<PageCopy | undefined> {
     const canvas = await this.load(canvasId)
     if (!canvas) return undefined
+    await this.beforeCopy(canvasId)
     const pages = canvasPages(canvas)
     const source = pages.find((page) => page.id === pageId)
     if (!source) return undefined

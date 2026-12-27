@@ -1107,7 +1107,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   frame write passes `prepareFrameHtml` (`server/components.ts`): `<doop-use>` expands, a changed main
   becomes a revision, instances reconcile against the revision they were rendered from
   (`server/componentEngine.ts`) and upgrade. `actions.propagateComponents` carries a change across the
-  canvas. The components pass runs first on every write, then `withLibraryFaces`, so an expanded
+  canvas, one frame a turn of the event loop past the first five. `spreadEnds` waits for it: the component
+  tools and routes answer when every frame is done, a copy or a deletion waits (`settleSpreads`), and a
+  server that stops finishes it before its last flush (`finishSpreads`). A server that is killed does not:
+  a frame left behind follows at its next write or at the component's next change. A save made from the
+  version before a frame's turn is merged, not refused (`onlyComponentsSince`). The components pass runs first on every write, then `withLibraryFaces`, so an expanded
   `<doop-use>` naming a library family gets its face. Agents read and write the short form
   (`get_frame`, `edit_frame_html`); tools live once in `server/componentTools.ts` for MCP and the
   resident agent. A resident call to a component or design-library tool, or `screenshot_component`,
@@ -1122,6 +1126,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   or a double-click on its name on that face, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow); an instance's row is not renamed on its own. Stored in `components`
   (migration `0052_components`). Tests: `components.test.ts`, `componentsEdgeCases.test.ts`,
+  `componentSpread.test.ts`, `componentSpreadHttp.test.ts`,
   `componentTools.test.ts`, `componentsRoutes.test.ts`, `componentsBrowser.test.ts`.
 - AI library curation (`shared/libraryCuration.ts`, `server/libraryCuration.ts`,
   `server/libraryCurationApply.ts`, `server/libraryCurationRoutes.ts`, spec section "AI curation"):

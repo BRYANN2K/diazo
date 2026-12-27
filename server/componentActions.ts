@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { parse, parseFragment, serializeOuter, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { canvasPages, COMPONENTS_PAGE } from '../shared/pages.ts'
 import {
@@ -498,12 +499,14 @@ export interface UpdateResult {
   }
 }
 
-function orphanedOverrides(canvas: Canvas, def: ComponentDef, template: string) {
+/** Reads every frame with an instance, one at a time so that others are answered in between. */
+async function orphanedOverrides(canvas: Canvas, def: ComponentDef, template: string) {
   const keys = new Set(partsOf(template).keys())
   const ctx = contextFor(canvas.id)
   const orphaned: UpdateResult['impact']['overrides_orphaned'] = []
-  for (const frame of canvas.frames) {
+  for (const frame of [...canvas.frames]) {
     if (!referencesComponent(frame.html, def.id)) continue
+    await nextTurn()
     for (const found of findMarked(frame.html, INSTANCE_ATTR)) {
       if (attrOf(found.el, INSTANCE_ATTR) !== def.id) continue
       const state = readInstance(found.el, def, ctx)
@@ -533,7 +536,8 @@ function nextHtml(def: ComponentDef, input: UpdateInput): string | undefined {
   return input.html
 }
 
-export function updateComponent(canvasId: string, ref: string, input: UpdateInput, actor: Actor): UpdateResult {
+/** What an update starts from: the component as it is now, and its new main when that changes. */
+function draftUpdate(canvasId: string, ref: string, input: UpdateInput) {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) fail('canvas not found')
   const def = requireComponent(canvasId, ref)
@@ -542,13 +546,37 @@ export function updateComponent(canvasId: string, ref: string, input: UpdateInpu
       `component “${def.name}” is at revision ${def.rev}, not ${input.expectedRev} — someone changed it; read it again`,
     )
   const html = nextHtml(def, input)
-  const nextRoot = html !== undefined ? alignedRoot(html, def) : undefined
+  return { canvas, def, nextRoot: html !== undefined ? alignedRoot(html, def) : undefined }
+}
+
+/** Change a component; resolves once every frame that uses it has the new design. */
+export async function updateComponent(
+  canvasId: string,
+  ref: string,
+  input: UpdateInput,
+  actor: Actor,
+): Promise<UpdateResult> {
+  const { canvas, def, nextRoot } = draftUpdate(canvasId, ref, input)
+  const orphaned = nextRoot ? await orphanedOverrides(canvas, def, stampedTemplate(nextRoot)) : []
+  const result = applyUpdate(canvasId, ref, input, actor, orphaned)
+  if (!result.dry_run) await actions.spreadEnds(canvasId)
+  return result
+}
+
+function applyUpdate(
+  canvasId: string,
+  ref: string,
+  input: UpdateInput,
+  actor: Actor,
+  orphaned: UpdateResult['impact']['overrides_orphaned'] = [],
+): UpdateResult {
+  const { canvas, def, nextRoot } = draftUpdate(canvasId, ref, input)
   const usage = usageOf(canvas, def.id)
   const impact: UpdateResult['impact'] = {
     instances: usage.instances,
     frames: usage.frames,
     approvals_affected: usage.frames.filter((frame) => frame.approved).length,
-    overrides_orphaned: nextRoot ? orphanedOverrides(canvas, def, stampedTemplate(nextRoot)) : [],
+    overrides_orphaned: orphaned,
   }
   if (input.dryRun) return { component: def, dry_run: true, impact }
 
@@ -571,8 +599,10 @@ export function updateComponent(canvasId: string, ref: string, input: UpdateInpu
     const root = nextRoot ?? alignedRoot(def.template, def)
     writeMain(canvasId, meta, root, input.css, actor, input.head ? def.head : undefined)
   } else actions.broadcastComponent(canvasId, requireComponent(canvasId, def.id), actor)
-  /* new defaults change what instances render even when the main's markup did not move */
-  if (propsChanged) actions.propagateComponents(canvasId, [requireComponent(canvasId, def.id)], actor)
+  /* new defaults change what instances render even when the main's markup did not move;
+     when it did, its own write carries them */
+  if (propsChanged && requireComponent(canvasId, def.id).rev === meta.rev)
+    actions.propagateComponents(canvasId, [requireComponent(canvasId, def.id)], actor)
   if (input.name !== undefined && def.mainFrameId && store.getFrame(def.mainFrameId)?.name === def.name) {
     actions.updateFrame(def.mainFrameId, { name: meta.name }, actor)
   }
@@ -629,7 +659,12 @@ function withSourceCss(html: string, id: string, css: string): string {
   return head ? `${html.slice(0, head.index)}${block}\n${html.slice(head.index)}` : `${block}\n${html}`
 }
 
-export function restoreComponentVersion(canvasId: string, ref: string, rev: number, actor: Actor): UpdateResult {
+export async function restoreComponentVersion(
+  canvasId: string,
+  ref: string,
+  rev: number,
+  actor: Actor,
+): Promise<UpdateResult> {
   const def = requireComponent(canvasId, ref)
   const snapshot = def.history.find((entry) => entry.rev === rev)
   if (!snapshot) {
@@ -816,7 +851,8 @@ function validateProps(def: ComponentDef, props: Record<string, string> | undefi
 }
 
 /** Remove a component; every instance keeps its look as plain markup, and its main stays too. */
-export function deleteComponent(canvasId: string, ref: string, actor: Actor) {
+export async function deleteComponent(canvasId: string, ref: string, actor: Actor) {
+  await actions.settleSpreads(canvasId)
   const canvas = store.getCanvas(canvasId)
   if (!canvas) fail('canvas not found')
   const def = requireComponent(canvasId, ref)
@@ -1162,7 +1198,7 @@ function pullFrom(
   sourceCanvasId: string,
   actor: Actor,
 ) {
-  updateComponent(
+  applyUpdate(
     targetCanvasId,
     local.id,
     {
@@ -1182,7 +1218,12 @@ function pullFrom(
 }
 
 /** Bring an imported component up to its library's current revision. */
-export function syncComponent(canvasId: string, ref: string, actor: Actor, canRead: (canvasId: string) => boolean) {
+export async function syncComponent(
+  canvasId: string,
+  ref: string,
+  actor: Actor,
+  canRead: (canvasId: string) => boolean,
+) {
   const def = requireComponent(canvasId, ref)
   if (!def.source) fail(`“${def.name}” was not imported from a library`)
   if (!canRead(def.source.canvasId)) fail('this account cannot read that library canvas')
@@ -1190,5 +1231,6 @@ export function syncComponent(canvasId: string, ref: string, actor: Actor, canRe
   if (!origin) fail('its library no longer has this component')
   /* the whole tree: a nested component can move without this one moving, and this one can start using new ones */
   const updated = importDependencies(canvasId, def.source.canvasId, origin, actor, new Set())
+  await actions.spreadEnds(canvasId)
   return { component: requireComponent(canvasId, def.id), updated }
 }

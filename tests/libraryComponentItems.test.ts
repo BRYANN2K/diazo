@@ -88,6 +88,6 @@ describe('component items', () => {
     expect(store.getCanvas('proj')!.components).toHaveLength(1)
     expect(store.getFrame('target')!.html.match(/data-doop-instance=/g)).toHaveLength(2)
     /* sync_component works on what arrived through the library */
-    expect(() => components.syncComponent('proj', imported[0]!.id, actor, () => true)).not.toThrow()
+    await expect(components.syncComponent('proj', imported[0]!.id, actor, () => true)).resolves.toBeTruthy()
   })
 })

@@ -1016,6 +1016,8 @@ export interface Located {
 
 /** Outermost elements with a marker, by source range. Nothing below a found one is visited. */
 export function findMarked(html: string, attribute: string): Located[] {
+  /* most frames hold no main: no need to parse one to learn that */
+  if (!html.toLowerCase().includes(attribute)) return []
   const doc = parse(html, { sourceCodeLocationInfo: true })
   const found: Located[] = []
   const stack: ChildNode[] = [...doc.childNodes].reverse()

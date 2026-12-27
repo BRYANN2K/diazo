@@ -1,5 +1,6 @@
 import type { LibraryInfo } from '../shared/library.ts'
 import type { ResolvedMentions } from '../shared/personMentions.ts'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { nanoid } from 'nanoid'
 import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
 import { prepareChunk, prepareFrameHtml, referencesComponent } from './components.ts'
@@ -3349,71 +3350,184 @@ export function broadcastComponentDeleted(canvasId: string, id: string, actor: A
   broadcast(canvasId, { type: 'component', id, component: null, actor })
 }
 
-export interface PropagationReport {
-  components: string[]
-  frames: { id: string; name: string; approvalLost: boolean }[]
+/** A changed component on its way to the frames that use it. */
+interface Spread {
+  canvasId: string
+  actor: Actor
+  /** the components it carries, by name, for its line in the activity */
+  names: string[]
+  /** their ids: each spreads once, so two that hold each other end */
+  carried: Set<string>
+  /** frames whose turn has not come; only ids, a frame is read when it is written */
+  waiting: Set<string>
+  /** frames that had their turn */
+  visited: Set<string>
+  /** frames it changed: whether each lost its sign-off */
+  touched: Map<string, boolean>
+  ended: Promise<void>
+  end: () => void
 }
 
-/** A main changed: bring every frame using it up to date, and tell the room. Frames
- *  mid-stream catch up when their stream ends, since prepareFrameHtml upgrades instances. */
-export function propagateComponents(
-  canvasId: string,
-  changed: ComponentDef[],
-  actor: Actor,
-  originFrameId?: string,
-): PropagationReport {
-  const report: PropagationReport = { components: [], frames: [] }
-  const queue = [...changed]
-  const seen = new Set<string>()
-  const touched = new Map<string, PropagationReport['frames'][number]>()
-  for (let def = queue.shift(); def; def = queue.shift()) {
-    if (seen.has(def.id)) continue
-    seen.add(def.id)
-    report.components.push(def.name)
-    broadcast(canvasId, { type: 'component', id: def.id, component: def, actor })
-    const canvas = store.getCanvas(canvasId)
-    if (!canvas) break
-    for (const frame of [...canvas.frames]) {
-      if (frame.id === originFrameId && !seen.has(`origin:${frame.id}`)) {
-        seen.add(`origin:${frame.id}`)
-        continue
-      }
-      /* a one-shot reveal is only playback of what is already stored, so it updates like any frame */
-      if (streams.has(frame.id) || !referencesComponent(frame.html, def.id)) continue
-      const prepared = prepareFrameHtml(canvas, frame.id, frame.html, actor.name, frame.html)
-      queue.push(...prepared.changed)
-      /* the ordinary write's font pass too: a main that took up a library family
-         brings its face along to every frame it reaches */
-      const html = withLibraryFaces(canvasId, prepared.html)
-      if (html === frame.html) continue
-      const prior = priorState(frame)
-      const wasApproved = frame.approval?.status === 'ready_for_dev'
-      const updated = store.updateFrame(frame.id, { html }, actor.name)
-      if (!updated) continue
-      noteHtmlChange(prior, actor, { tweak: true, derived: true })
-      broadcast(canvasId, { type: 'frame:updated', frame: updated, actor })
-      touched.set(frame.id, {
-        id: frame.id,
-        name: frame.name,
-        approvalLost: wasApproved || !!touched.get(frame.id)?.approvalLost,
-      })
+const spreads = new Set<Spread>()
+
+/** Frames done within the call, so a small canvas is up to date when it returns. */
+const FRAMES_AT_ONCE = 5
+
+/** A main changed: bring every frame using it up to date, and tell the room. The first
+ *  frames follow at once, the others one by one with the server answering in between
+ *  (`spreadEnds` waits for them). Frames mid-stream catch up when their stream ends,
+ *  since prepareFrameHtml upgrades instances. */
+export function propagateComponents(canvasId: string, changed: ComponentDef[], actor: Actor, originFrameId?: string) {
+  const release = store.hold(canvasId)
+  let resolve = () => {}
+  const spread: Spread = {
+    canvasId,
+    actor,
+    names: [],
+    carried: new Set(),
+    waiting: new Set(),
+    visited: new Set(),
+    touched: new Map(),
+    ended: new Promise<void>((done) => (resolve = done)),
+    end: () => {
+      spreads.delete(spread)
+      release()
+      resolve()
+    },
+  }
+  spreads.add(spread)
+  void spreadOn()
+  /* the origin was written with the first change already in it */
+  changed.forEach((def, i) => carry(spread, def, i === 0 ? originFrameId : undefined))
+  for (let i = 0; i < FRAMES_AT_ONCE && spreads.has(spread); i++) takeTurn(spread)
+}
+
+function carry(spread: Spread, def: ComponentDef, exceptFrameId?: string) {
+  if (spread.carried.has(def.id)) return
+  spread.carried.add(def.id)
+  spread.names.push(def.name)
+  broadcast(spread.canvasId, { type: 'component', id: def.id, component: def, actor: spread.actor })
+  for (const frame of store.getCanvas(spread.canvasId)?.frames ?? []) {
+    if (frame.id === exceptFrameId) spread.visited.add(frame.id)
+    else if (referencesComponent(frame.html, def.id)) spread.waiting.add(frame.id)
+  }
+}
+
+let spreadingOn = false
+
+/** One frame a turn of the event loop, whatever the number of spreads: each in its turn. */
+async function spreadOn() {
+  if (spreadingOn) return
+  spreadingOn = true
+  while (spreads.size) {
+    for (const spread of [...spreads]) {
+      await nextTurn()
+      if (spreads.has(spread)) takeTurn(spread)
     }
   }
-  report.frames = [...touched.values()]
-  if (report.frames.length) {
-    const lost = report.frames.filter((frame) => frame.approvalLost).length
-    const count = report.frames.length
-    logActivity(
-      canvasId,
-      actor,
-      `updated ${report.components.map((name) => `“${name}”`).join(', ')} in ${count} frame${count === 1 ? '' : 's'}${
-        lost ? `; ${lost} approved frame${lost === 1 ? '' : 's'} now need${lost === 1 ? 's' : ''} review` : ''
-      }`,
-    )
-    touch(canvasId, actor)
-  }
-  return report
+  spreadingOn = false
 }
+
+/** The next frame of a spread, and its end when none is left. Never throws: whoever
+ *  waits for the end must get it. */
+function takeTurn(spread: Spread) {
+  const { canvasId, waiting } = spread
+  try {
+    /* frames holding a main first: what they change in turn reaches the others in the same write */
+    const main = store.getComponents(canvasId).find((def) => def.mainFrameId && waiting.has(def.mainFrameId))
+    const next = main?.mainFrameId ?? waiting.values().next().value
+    if (next !== undefined) reachFrame(canvasId, next)
+    if (waiting.size) return
+    /* a last look: a frame may have come meanwhile */
+    for (const frame of store.getCanvas(canvasId)?.frames ?? []) {
+      if (spread.visited.has(frame.id)) continue
+      if ([...spread.carried].some((id) => referencesComponent(frame.html, id))) waiting.add(frame.id)
+    }
+    if (waiting.size) return
+    spread.end()
+    tellSpread(spread)
+  } catch (error) {
+    console.error(`[components] a change stopped spreading on canvas ${canvasId}`, error)
+    spread.end()
+  }
+}
+
+/** Bring one frame up to date, read and written in one go, for every spread that waits for it. */
+function reachFrame(canvasId: string, frameId: string) {
+  const asking = [...spreads].filter((spread) => spread.canvasId === canvasId && spread.waiting.delete(frameId))
+  for (const spread of asking) spread.visited.add(frameId)
+  const latest = asking.at(-1)
+  const canvas = store.getCanvas(canvasId)
+  const frame = store.getFrame(frameId)
+  /* a one-shot reveal is only playback of what is already stored, so it updates like any frame */
+  if (!latest || !canvas || !frame || streams.has(frameId)) return
+  const { actor } = latest
+  try {
+    const prepared = prepareFrameHtml(canvas, frameId, frame.html, actor.name, frame.html)
+    for (const def of prepared.changed) carry(latest, def)
+    /* the ordinary write's font pass too: a main that took up a library family
+       brings its face along to every frame it reaches */
+    const html = withLibraryFaces(canvasId, prepared.html)
+    if (html === frame.html) return
+    const prior = priorState(frame)
+    const wasApproved = frame.approval?.status === 'ready_for_dev'
+    const updated = store.updateFrame(frameId, { html }, actor.name)
+    if (!updated) return
+    const earlier = spreadStamps.get(frameId)
+    spreadStamps.set(frameId, {
+      from: earlier?.to === prior.updatedAt ? earlier.from : prior.updatedAt,
+      to: updated.updatedAt,
+    })
+    for (const { touched } of asking) touched.set(frameId, wasApproved || !!touched.get(frameId))
+    noteHtmlChange(prior, actor, { tweak: true, derived: true })
+    broadcast(canvasId, { type: 'frame:updated', frame: updated, actor })
+  } catch (error) {
+    console.error(`[components] frame ${frameId} did not follow its component`, error)
+  }
+}
+
+function tellSpread({ canvasId, actor, names, touched }: Spread) {
+  const count = touched.size
+  if (!count || !store.getCanvas(canvasId)) return
+  const lost = [...touched.values()].filter(Boolean).length
+  logActivity(
+    canvasId,
+    actor,
+    `updated ${names.map((name) => `“${name}”`).join(', ')} in ${count} frame${count === 1 ? '' : 's'}${
+      lost ? `; ${lost} approved frame${lost === 1 ? '' : 's'} now need${lost === 1 ? 's' : ''} review` : ''
+    }`,
+  )
+  touch(canvasId, actor)
+}
+
+/** The stamps between which only a spread wrote a frame. */
+const spreadStamps = new Map<string, { from: number; to: number }>()
+
+/** Whether a component is all that changed a frame since this stamp. A save made from
+ *  that version loses nothing: prepareFrameHtml merges it with the new design. */
+export function onlyComponentsSince(frame: Frame, updatedAt: number): boolean {
+  const stamps = spreadStamps.get(frame.id)
+  return stamps !== undefined && stamps.to === frame.updatedAt && stamps.from <= updatedAt && updatedAt <= stamps.to
+}
+
+/** Resolves once every change now spreading on a canvas has reached its frames. */
+export async function spreadEnds(canvasId: string): Promise<void> {
+  await Promise.all([...spreads].filter((spread) => spread.canvasId === canvasId).map((spread) => spread.ended))
+}
+
+/** Finish in one go what still spreads, everywhere or on one canvas: the server stops. */
+export function finishSpreads(canvasId?: string) {
+  const left = () => [...spreads].filter((spread) => canvasId === undefined || spread.canvasId === canvasId)
+  for (let now = left(); now.length; now = left()) for (const spread of now) if (spreads.has(spread)) takeTurn(spread)
+}
+
+/** For whoever reads every frame of a canvas at once (a copy, a deletion): waits for the
+ *  changes under way, and finishes those begun since, so that it always comes back. */
+export async function settleSpreads(canvasId: string): Promise<void> {
+  await spreadEnds(canvasId)
+  finishSpreads(canvasId)
+}
+store.setBeforeCopy(settleSpreads)
 
 /** A finished document with the @font-face rules for the canvas's library
  *  fonts it uses (shared/fonts.ts) and the stylesheet link for the hosted

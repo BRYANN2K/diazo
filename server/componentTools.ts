@@ -69,7 +69,7 @@ interface ComponentTool {
   readOnly: boolean
   destructive?: boolean
   shape: z.ZodRawShape
-  run(input: Record<string, unknown>, context: ToolContext): ToolResult
+  run(input: Record<string, unknown>, context: ToolContext): ToolResult | Promise<ToolResult>
 }
 
 /** One create_components call: a canvas's starting kit, not its whole library. */
@@ -328,7 +328,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     name: 'update_component',
     title: 'Update a component',
     description:
-      "Change a component's main; every instance on the canvas follows at once, keeping its props and overrides, so this is how a sweeping design change is one call rather than one edit per screen. Small changes: find + replace on the template (from get_component). Rewrites: html, keeping data-doop-part attributes where you can so overrides stay attached. The result reports the impact: which frames changed, which approved frames lost sign-off, which overrides no longer have an element to apply to. Pass dry_run=true to read that report first, which you should for a component with many instances. A changed main is one undo-able revision: restore_component_version goes back.",
+      "Change a component's main; every instance on the canvas follows, frame by frame, before this call returns, keeping its props and overrides, so this is how a sweeping design change is one call rather than one edit per screen. Small changes: find + replace on the template (from get_component). Rewrites: html, keeping data-doop-part attributes where you can so overrides stay attached. The result reports the impact: which frames changed, which approved frames lost sign-off, which overrides no longer have an element to apply to. Pass dry_run=true to read that report first, which you should for a component with many instances. A changed main is one undo-able revision: restore_component_version goes back.",
     readOnly: false,
     destructive: true,
     shape: {
@@ -347,8 +347,8 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       expected_rev: z.number().optional().describe('Refuse if the component has moved past this revision'),
       dry_run: z.boolean().optional().describe('Report the impact and change nothing'),
     },
-    run(input, { canvas, actor }) {
-      const result = updateComponent(
+    async run(input, { canvas, actor }) {
+      const result = await updateComponent(
         canvas.id,
         String(input.component),
         {
@@ -477,11 +477,11 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     readOnly: false,
     destructive: true,
     shape: { component: COMPONENT_REF },
-    run({ component }, { canvas, actor }) {
+    async run({ component }, { canvas, actor }) {
       /* read before the delete: afterwards nothing marks these frames */
       const def = findComponent(canvas.id, String(component))
       const touched = def ? outcomeFrames({ canvas } as ToolContext, def).map((frame) => frame.id) : []
-      const result = deleteComponent(canvas.id, String(component), actor)
+      const result = await deleteComponent(canvas.id, String(component), actor)
       return { data: { ok: true, ...result }, frames: canvas.frames.filter((frame) => touched.includes(frame.id)) }
     },
   },
@@ -493,8 +493,8 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     readOnly: false,
     destructive: true,
     shape: { component: COMPONENT_REF, rev: z.number() },
-    run({ component, rev }, { canvas, actor }) {
-      const result = restoreComponentVersion(canvas.id, String(component), Number(rev), actor)
+    async run({ component, rev }, { canvas, actor }) {
+      const result = await restoreComponentVersion(canvas.id, String(component), Number(rev), actor)
       return {
         data: { ok: true, ...result, component: summary(canvas, result.component), rev: result.component.rev },
         frames: outcomeFrames({ canvas } as ToolContext, result.component),
@@ -511,10 +511,11 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       source_canvas_id: z.string().describe('The library canvas'),
       component: COMPONENT_REF,
     },
-    run({ source_canvas_id, component }, { canvas, actor, canRead }) {
+    async run({ source_canvas_id, component }, { canvas, actor, canRead }) {
       const source = String(source_canvas_id)
       if (!canRead(source)) throw new ComponentError('this account cannot read that canvas')
       const def = importComponent(canvas.id, source, String(component), actor)
+      await actions.spreadEnds(canvas.id)
       return { data: { ok: true, component: summary(canvas, def) }, note: `Use it with ${usageExample(def)}.` }
     },
   },
@@ -526,8 +527,8 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     readOnly: false,
     destructive: true,
     shape: { component: COMPONENT_REF },
-    run({ component }, { canvas, actor, canRead }) {
-      const result = syncComponent(canvas.id, String(component), actor, canRead)
+    async run({ component }, { canvas, actor, canRead }) {
+      const result = await syncComponent(canvas.id, String(component), actor, canRead)
       return {
         data: { ok: true, updated: result.updated, component: summary(canvas, result.component) },
         frames: result.updated ? outcomeFrames({ canvas } as ToolContext, result.component) : [],
@@ -539,15 +540,15 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
 export const COMPONENT_TOOL_NAMES = COMPONENT_TOOLS.map((tool) => tool.name)
 
 /** Run a tool's handler, turning a ComponentError into a message the agent can act on. */
-export function runComponentTool(
+export async function runComponentTool(
   name: string,
   input: Record<string, unknown>,
   context: ToolContext,
-): { ok: true; result: ToolResult } | { ok: false; error: string } {
+): Promise<{ ok: true; result: ToolResult } | { ok: false; error: string }> {
   const tool = COMPONENT_TOOLS.find((candidate) => candidate.name === name)
   if (!tool) return { ok: false, error: `unknown tool ${name}` }
   try {
-    return { ok: true, result: tool.run(input, context) }
+    return { ok: true, result: await tool.run(input, context) }
   } catch (error) {
     if (error instanceof ComponentError) return { ok: false, error: error.message }
     throw error

@@ -374,16 +374,24 @@ process.on('unhandledRejection', (reason) => {
 /* Shutting down: the runner starts nothing new and gives running runs up to
    DOOP_RUNNER_GRACE_MS, then ends their leases so the next process resumes
    them; what a worker asked for is answered and its next requests are sent
-   away until that process is up; then the debounced frame writes are flushed
+   away until that process is up; then the components still spreading reach
+   their last frames in one go, and the debounced frame writes are flushed
    — with a hard-exit timeout so a wedged DB can never keep the process (and
    the port) alive */
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.once(sig, () => {
-    setTimeout(() => process.exit(0), env.DOOP_RUNNER_GRACE_MS + 1500).unref()
+    const deadline = Date.now() + env.DOOP_RUNNER_GRACE_MS + 1500
+    const leave = setTimeout(() => process.exit(0), env.DOOP_RUNNER_GRACE_MS + 1500).unref()
     Promise.all([agentRunner.drain(), drainJobs(env.DOOP_RUNNER_GRACE_MS)])
       .catch((err) => console.error('runner drain on shutdown failed', err))
       .then(() => Promise.all([flushRuns(), flushRunFrames()]))
-      .then(() => persist.flush((id) => store.getFrame(id)))
+      .then(() => {
+        actions.finishSpreads()
+        /* that may have used the time that was left: the flush gets some of its own */
+        clearTimeout(leave)
+        setTimeout(() => process.exit(0), Math.max(1500, deadline - Date.now())).unref()
+        return persist.flush((id) => store.getFrame(id))
+      })
       .catch((err) => console.error('flush on shutdown failed', err))
       .finally(() => process.exit(0))
   })
@@ -1380,6 +1388,8 @@ function requireFrame(
   frameId: string,
   need: CanvasRole,
   expectedUpdatedAt?: unknown,
+  /** a write that loses nothing when only a component changed the frame since */
+  overComponents = false,
 ) {
   const frame = store.getFrame(frameId)
   if (!frame) {
@@ -1398,7 +1408,10 @@ function requireFrame(
       return null
     }
     // PATCH and DELETE mutate the store synchronously after this check.
-    if (frame.updatedAt !== expectedUpdatedAt) {
+    if (
+      frame.updatedAt !== expectedUpdatedAt &&
+      !(overComponents && actions.onlyComponentsSince(frame, expectedUpdatedAt))
+    ) {
       res.status(409).json({ error: 'The frame changed while you were editing. Please try again.', frame })
       return null
     }
@@ -3485,7 +3498,7 @@ app.get('/api/frames/:id', (req, res) => {
 })
 
 app.patch('/api/frames/:id', (req, res) => {
-  const current = requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt)
+  const current = requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt, true)
   if (!current) return
   const { actor: _ignored, expectedUpdatedAt: _version, ...patch } = req.body ?? {}
   const actor = userActor(req)
@@ -3560,12 +3573,12 @@ function componentBody<T>(res: express.Response, schema: z.ZodType<T>, body: unk
 }
 
 function componentRoute(res: express.Response, run: () => unknown) {
-  try {
-    res.json(run())
-  } catch (error) {
-    if (error instanceof ComponentError) return res.status(400).json({ error: error.message })
-    throw error
-  }
+  new Promise((resolve) => resolve(run()))
+    .then((result) => res.json(result))
+    .catch((error: unknown) => {
+      if (error instanceof ComponentError) return res.status(400).json({ error: error.message })
+      res.req.next!(error)
+    })
 }
 
 app.get('/api/canvases/:id/components', (req, res) => {
@@ -3640,7 +3653,11 @@ app.post('/api/canvases/:id/components/import', (req, res) => {
   const origin = store.getCanvas(source)
   if (!origin || !roleAllows(canvasRole(req.user!.id, origin), 'view'))
     return res.status(403).json({ error: 'this account cannot read that canvas' })
-  componentRoute(res, () => importComponent(canvas.id, source, String(req.body?.component ?? ''), userActor(req)))
+  componentRoute(res, async () => {
+    const imported = importComponent(canvas.id, source, String(req.body?.component ?? ''), userActor(req))
+    await actions.spreadEnds(canvas.id)
+    return imported
+  })
 })
 
 app.patch('/api/canvases/:id/components/:componentId', (req, res) => {
@@ -3798,7 +3815,7 @@ app.post('/api/frames/:id/append', (req, res) => {
 })
 
 app.delete('/api/frames/:id', (req, res) => {
-  if (!requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt)) return
+  if (!requireFrame(req, res, req.params.id, 'edit', req.body?.expectedUpdatedAt, true)) return
   const actor = userActor(req)
   const frame = actions.deleteFrame(req.params.id, actor)
   if (!frame) return res.status(404).json({ error: 'frame not found' })

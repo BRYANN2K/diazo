@@ -119,7 +119,7 @@ describe('components edge cases', () => {
     expect(store.getFrame(page.id)!.html).toContain('color: red')
   })
 
-  it('an instance of a deleted component keeps its look', () => {
+  it('an instance of a deleted component keeps its look', async () => {
     const { def } = makeComponent(
       canvasId,
       'Pill',
@@ -128,7 +128,7 @@ describe('components edge cases', () => {
     )
     const page = actions.createFrame(canvasId, { name: 'Page', html: '' }, actor)!
     actions.updateFrame(page.id, { html: doc(`<doop-use component="${def.id}"></doop-use>`) }, actor)
-    deleteComponent(canvasId, def.id, actor)
+    await deleteComponent(canvasId, def.id, actor)
     const html = store.getFrame(page.id)!.html
     expect(html).not.toContain(` ${INSTANCE_ATTR}=`)
     const [, selector] = /([^\n{]*\.pill[^{]*)\{\s*color: red/.exec(html) ?? []
@@ -390,7 +390,7 @@ describe('components edge cases', () => {
       expect(withCarriedFaces(css, '')).toBe(css)
     })
 
-    it('brings in a component the library added inside this one', () => {
+    it('brings in a component the library added inside this one', async () => {
       const { source, lib } = library()
       const badge = makeComponent(
         source,
@@ -398,20 +398,20 @@ describe('components edge cases', () => {
         (id) => `<b class="badge" ${COMPONENT_ATTR}="${id}">New</b>`,
         '.badge { color: green }',
       )
-      updateComponent(
+      await updateComponent(
         source,
         lib.def.id,
         { html: `<div class="card"><h2>Title</h2><doop-use component="${badge.def.id}"></doop-use></div>` },
         actor,
       )
-      const { updated } = syncComponent(canvasId, lib.def.id, actor, () => true)
+      const { updated } = await syncComponent(canvasId, lib.def.id, actor, () => true)
       expect(updated).toBe(true)
       expect(store.getComponents(canvasId).some((candidate) => candidate.id === badge.def.id)).toBe(true)
       const local = store.getComponents(canvasId).find((candidate) => candidate.id === lib.def.id)!
       expect(local.template).toContain(badge.def.id)
     })
 
-    it('notices a change that only a nested library component made', () => {
+    it('notices a change that only a nested library component made', async () => {
       const source = store.createCanvas('library').id
       const badge = makeComponent(source, 'Badge', (id) => `<b ${COMPONENT_ATTR}="${id}">New</b>`)
       const card = makeComponent(
@@ -420,14 +420,14 @@ describe('components edge cases', () => {
         (id) => `<div ${COMPONENT_ATTR}="${id}"><doop-use component="${badge.def.id}"></doop-use></div>`,
       )
       importComponent(canvasId, source, card.def.id, actor)
-      updateComponent(source, badge.def.id, { html: `<b>Newer</b>` }, actor)
-      const { updated } = syncComponent(canvasId, card.def.id, actor, () => true)
+      await updateComponent(source, badge.def.id, { html: `<b>Newer</b>` }, actor)
+      const { updated } = await syncComponent(canvasId, card.def.id, actor, () => true)
       expect(updated).toBe(true)
       const local = store.getComponents(canvasId).find((candidate) => candidate.id === badge.def.id)!
       expect(local.template).toContain('Newer')
     })
 
-    it('carries the library’s fonts', () => {
+    it('carries the library’s fonts', async () => {
       const source = store.createCanvas('library').id
       const oldFont = '<link rel="stylesheet" href="https://fonts.example/old.css">'
       const newFont = '<link rel="stylesheet" href="https://fonts.example/new.css">'
@@ -446,7 +446,7 @@ describe('components edge cases', () => {
         { html: sourceHtml.replace(oldFont, newFont).replace('>Hi<', '>Hello<') },
         actor,
       )
-      syncComponent(canvasId, lib.def.id, actor, () => true)
+      await syncComponent(canvasId, lib.def.id, actor, () => true)
       const local = store.getComponents(canvasId).find((candidate) => candidate.id === lib.def.id)!
       expect(local.head.join('')).toContain('new.css')
     })
@@ -484,7 +484,7 @@ describe('components edge cases', () => {
     expect(store.getFrame(page.id)!.html).toContain('Body')
   })
 
-  it('takes a revision’s fonts back when it is restored', () => {
+  it('takes a revision’s fonts back when it is restored', async () => {
     const oldFont = '<link rel="stylesheet" href="https://fonts.example/old.css">'
     const newFont = '<link rel="stylesheet" href="https://fonts.example/new.css">'
     const { def, frame } = makeComponent(
@@ -498,7 +498,7 @@ describe('components edge cases', () => {
     const first = store.getComponents(canvasId).find((candidate) => candidate.id === def.id)!.rev
     const html = store.getFrame(frame.id)!.html
     actions.updateFrame(frame.id, { html: html.replace(oldFont, newFont).replace('>One<', '>Two<') }, actor)
-    restoreComponentVersion(canvasId, def.id, first, actor)
+    await restoreComponentVersion(canvasId, def.id, first, actor)
     const restored = store.getComponents(canvasId).find((candidate) => candidate.id === def.id)!
     expect(restored.head.join('')).toContain('old.css')
     expect(restored.head.join('')).not.toContain('new.css')
@@ -558,11 +558,11 @@ describe('components edge cases', () => {
     expect(store.getFrame(page.id)!.html).toContain(`>${body}</code>`)
   })
 
-  it('an idle stream still catches up on a component change', () => {
+  it('an idle stream still catches up on a component change', async () => {
     const { def } = makeComponent(canvasId, 'Pill', (id) => `<div class="pill" ${COMPONENT_ATTR}="${id}">Old</div>`)
     const page = actions.createFrame(canvasId, { name: 'Page', html: '' }, actor)!
     actions.appendFrameHtml(page.id, doc(`<doop-use component="${def.id}"></doop-use>`), actor, { start: true })
-    updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, actor)
+    await updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, actor)
     expect(store.getFrame(page.id)!.html).not.toContain('Fresh')
     actions.expireIdleStreams(Date.now() + 60_000)
     expect(store.getFrame(page.id)!.html).toContain('Fresh')

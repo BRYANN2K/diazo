@@ -3,6 +3,7 @@ import { BLENDER_TOOLS, runBlenderTool } from './blenderTools.ts'
 import { env } from './env.ts'
 import packageJson from '../package.json' with { type: 'json' }
 import { createHash } from 'node:crypto'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { eq } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import * as authSchema from './db/auth-schema.ts'
@@ -1708,7 +1709,7 @@ export function buildMcpServer(
         if (!canvas) return noCanvas(canvasId)
         arrive(canvasId, agent)
         const actor = actorFrom(agent)
-        const outcome = runComponentTool(tool.name, raw, {
+        const outcome = await runComponentTool(tool.name, raw, {
           canvas,
           actor,
           canRead: (id) => !!canvasFor(id, 'view'),
@@ -1721,7 +1722,10 @@ export function buildMcpServer(
         if (tool.name === 'get_component' && data && typeof data === 'object' && 'id' in data)
           data = { ...data, code_link: await componentCodeLink(canvasId, String((data as { id: unknown }).id)) }
         const result = note ? textWithNudge(data, note) : text(data)
-        for (const frame of frames ?? []) withComponentNotes(result, frame)
+        for (const frame of frames ?? []) {
+          await nextTurn() // a widely used component touches many frames, and each is read for its notes
+          withComponentNotes(result, frame)
+        }
         return tool.readOnly
           ? withFeedbackNotice(result, canvasId, agent ? actor : undefined)
           : withFeedback(result, canvasId, actor)

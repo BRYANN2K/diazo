@@ -64,7 +64,9 @@ style properties to a part override; a deleted element to `hidden`; moved or add
 override on that one element, which stays linked above and beside. Setting something back to the
 template's value removes the override.
 
-`propagateComponents` then rewrites each referencing frame as an ordinary write: history is filed, sign-off
+`propagateComponents` then rewrites each referencing frame as an ordinary write, the first five within the
+call and the others one at a time, so that the server answers everybody in between. A frame is read again at
+its turn, and takes the newest revision: history is filed, sign-off
 on an approved frame moves to `needs_review`, the room sees `frame:updated` and a `component` message, and
 one activity line names the frames. A frame mid-stream catches up when its stream ends, including one whose agent went silent.
 
