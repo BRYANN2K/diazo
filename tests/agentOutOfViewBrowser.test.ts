@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { Page } from 'puppeteer-core'
+import type { AgentTask } from '../shared/types'
+import { findBrowserPath } from '../server/screenshot'
+import { aRun } from './askRows'
+import { nextFrames, pagePerTest } from './browser'
+import { boxOf, CLAUDE, FLOATING, headOf, room } from './rightHeadRig'
+
+/* What an editor has while the tab Agent is not in view (DIA-96): the cards of the
+   agents at work above the bar, and "Getting started" at the top of the page's
+   settings. */
+
+const COLUMN = '[data-right-column]'
+const FIRST_STEPS = `${COLUMN} [data-getting-started]`
+const CARD = '[data-run-card]'
+const tab = (value: 'settings' | 'agent') => `${COLUMN} [role="tab"][id$="-trigger-${value}"]`
+const button = (words: string) => `${FIRST_STEPS} ::-p-xpath(.//button[normalize-space(.)="${words}"])`
+
+describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { timeout: 40_000 }, () => {
+  const pages = pagePerTest()
+  let page: Page
+  let head: ReturnType<typeof headOf>
+  beforeEach(async () => {
+    page = await pages.open()
+    page.setDefaultTimeout(10_000)
+    head = headOf(page)
+  })
+
+  const seen = (selector: string) =>
+    page.$$eval(selector, (all) => all.some((el) => el.checkVisibility({ visibilityProperty: true })))
+  const choose = async (value: 'settings' | 'agent') => {
+    await page.locator(tab(value)).click()
+    await page.waitForSelector(`${tab(value)}[aria-selected="true"]`)
+    await nextFrames(page)
+  }
+  const hideAll = async () => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.down('Meta')
+    await page.keyboard.press('.')
+    await page.keyboard.up('Meta')
+    await nextFrames(page)
+  }
+  /** Each step, with a line through its name once it is done. */
+  const steps = () =>
+    page.$$eval(`${FIRST_STEPS} span`, (all) =>
+      all
+        .filter((el) => /your own agent|Give it a task/.test(el.textContent) && !el.children.length)
+        .map((el) => getComputedStyle(el).textDecorationLine === 'line-through'),
+    )
+  const focused = () =>
+    page.evaluate(() => {
+      const el = document.activeElement!
+      return { name: el.getAttribute('aria-label'), in: !!el.closest('[data-right-panel]') }
+    })
+
+  describe('"Getting started"', () => {
+    it.each([
+      ['docked', {}],
+      ['floating', FLOATING],
+    ])(
+      'is first in the settings of the page, with the left column open or not, and never over the canvas: %s',
+      async (_, storage) => {
+        await head.open({ storage })
+        const first = (await page.waitForSelector(FIRST_STEPS, { visible: true }))!
+        const [card, column, name] = [
+          await boxOf(page, FIRST_STEPS),
+          await boxOf(page, COLUMN),
+          await boxOf(page, '[data-page-frames]'),
+        ]
+        expect(card.left).toBeGreaterThanOrEqual(column.left)
+        expect(card.right).toBeLessThanOrEqual(column.right)
+        /* right under the name of the page, and the background after it */
+        expect(card.top - name.bottom).toBeGreaterThanOrEqual(0)
+        expect(card.top - name.bottom).toBeLessThan(24)
+        expect((await boxOf(page, `${COLUMN} input[aria-label="Background"]`)).top).toBeGreaterThan(card.bottom)
+        expect(await first.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none')
+        expect(await seen('[data-layers-panel]')).toBe(true)
+        const said = () => page.evaluate(() => document.body.innerText.split('Getting started').length - 1)
+        expect(await said()).toBe(1)
+        await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: false }))
+        await nextFrames(page)
+        expect(await seen(FIRST_STEPS)).toBe(true)
+        expect(await said()).toBe(1)
+        /* it is the page's: a frame that is picked has its own settings */
+        await page.click('[data-frame-name]')
+        await page.waitForSelector(FIRST_STEPS, { hidden: true })
+        expect(await said()).toBe(0)
+      },
+    )
+
+    it('ticks what an agent did while Agent was in view, then is put away for good', async () => {
+      await head.open()
+      await page.waitForSelector(FIRST_STEPS)
+      expect(await steps()).toEqual([false, false])
+      await choose('agent')
+      const task: AgentTask = { id: 't', agentName: CLAUDE.name, color: '', status: 'Drawing', startedAt: 1 }
+      await head.set(room(CLAUDE))
+      await head.set({ tasks: [task] })
+      await head.set({ tasks: [], presences: {} })
+      await choose('settings')
+      expect(await steps()).toEqual([true, true])
+      expect(await page.$eval(FIRST_STEPS, (el) => el.textContent)).toContain('open Agent, then Runs')
+
+      await page.locator(button('Got it')).click()
+      await page.waitForSelector(FIRST_STEPS, { hidden: true })
+      expect(await focused()).toEqual({ name: expect.stringMatching(/background/i), in: true })
+      const kept = await page.evaluate(() => localStorage.getItem('doop:onboarding')!)
+      expect(JSON.parse(kept)).toEqual({ connected: true, tasked: true, dismissed: true })
+      await head.open({ storage: { 'doop:onboarding': kept } })
+      await page.waitForSelector('[data-page-frames]')
+      expect(await page.$(FIRST_STEPS)).toBeNull()
+    })
+
+    it('leaves the Connect window open when it goes, and the keyboard in the settings after the cross', async () => {
+      await head.open()
+      await page.locator(button('Connect AI')).click()
+      await page.waitForSelector('[role="dialog"]', { visible: true })
+      /* somebody picks a frame, and an agent comes */
+      await head.set({ selectedId: 'one', selectedIds: ['one'], ...room(CLAUDE) })
+      await page.waitForSelector(FIRST_STEPS, { hidden: true })
+      expect(await seen('[role="dialog"]')).toBe(true)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[role="dialog"]', { hidden: true })
+
+      await head.set({ selectedId: null, selectedIds: [] })
+      await page.waitForSelector(FIRST_STEPS)
+      expect(await steps()).toEqual([true, false])
+      await page.focus(`${FIRST_STEPS} button[aria-label="Dismiss"]`)
+      await page.keyboard.press('Enter')
+      await page.waitForSelector(FIRST_STEPS, { hidden: true })
+      expect(await focused()).toEqual({ name: expect.stringMatching(/background/i), in: true })
+    })
+
+    it('is an editor’s, and on a phone the button at the top left and its sheet', async () => {
+      await head.open()
+      for (const role of ['comment', 'view'] as const) {
+        await page.evaluate((role) => window.canvasPageHarness.get().setRole(role), role)
+        await head.set({ readerColumnOpen: true })
+        expect(await page.evaluate(() => document.body.innerText.includes('Getting started'))).toBe(false)
+      }
+      await head.open({ width: 390, height: 800 })
+      const opens = '::-p-xpath(//button[starts-with(normalize-space(.),"Getting started")])'
+      const { x, y, width, height } = (await (await page.waitForSelector(opens))!.boundingBox())!
+      expect([x, y]).toEqual([12, 12])
+      /* its end: the island with the name of the canvas lies over its start */
+      await page.mouse.click(x + width - 12, y + height / 2)
+      const sheet = (await page.waitForSelector('[role="dialog"]', { visible: true }))!
+      expect(await sheet.evaluate((el) => el.textContent)).toContain('Two steps to bring your own agent')
+      await page.locator('::-p-xpath(//button[normalize-space(.)="Dismiss checklist"])').click()
+      await page.waitForSelector(opens, { hidden: true })
+    })
+  })
+
+  it('the cards of the agents show, and only then, and keep their count meanwhile', async () => {
+    await head.open()
+    await head.set({ runs: [aRun('running', { id: 'a' }), aRun('needs_input', { id: 'b', chatMessageId: 'q2' })] })
+    await page.waitForSelector(CARD, { visible: true })
+    const is = async (shown: boolean, when: string) => {
+      await nextFrames(page)
+      expect(await seen(CARD), when).toBe(shown)
+    }
+    await choose('agent')
+    await is(false, 'on Agent')
+    for (const askView of ['runs', 'memory', 'activity', 'comments'] as const) {
+      await head.set({ askView })
+      await is(false, `on ${askView}`)
+      /* what waits is told by the tab, whatever it shows */
+      const told = await page.$eval(tab('agent'), (el) => el.getAttribute('aria-label'))
+      expect(told, askView).toBe('Agent, a run waits for an answer')
+    }
+    await page.locator('[data-right-toggle]').click()
+    await is(true, 'with the column folded')
+    await page.locator('[data-right-toggle]').click()
+    await is(false, 'with the column back')
+    /* one that ends out of sight is not told as new later */
+    await head.set({ runs: [aRun('needs_input', { id: 'b', chatMessageId: 'q2' })] })
+    await choose('settings')
+    await is(true, 'on Settings')
+    expect(await page.$$(CARD)).toHaveLength(1)
+    await hideAll()
+    await is(false, 'with everything hidden')
+    await hideAll()
+    await is(true, 'with everything back')
+    await head.set({ tool: 'mark' })
+    await is(false, 'while one marks')
+    await head.set({ tool: 'select' })
+    await is(true, 'with Mark put away')
+
+    /* somebody who cannot edit has the conversation in the same place */
+    await page.evaluate(() => window.canvasPageHarness.get().setRole('comment'))
+    await is(true, 'for a commenter, with nothing open')
+    await head.set({ readerColumnOpen: true })
+    await is(false, 'for a commenter, on the conversation')
+  })
+})

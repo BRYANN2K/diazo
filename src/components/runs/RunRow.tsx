@@ -62,7 +62,13 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
         <span title={title} className="truncate text-body font-medium text-ink">
           {title}
         </span>
-        <span title={about} className={cn('truncate text-meta', QUIET)}>
+        <span
+          title={about}
+          className={cn(
+            'truncate text-meta in-data-right-column:@max-[420px]:break-words in-data-right-column:@max-[420px]:whitespace-normal',
+            QUIET,
+          )}
+        >
           {about}
         </span>
       </span>
@@ -71,7 +77,13 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
       <span className="flex max-w-[46%] flex-none flex-col items-end gap-px in-data-right-column:@max-[420px]:max-w-full in-data-right-column:@max-[420px]:basis-full in-data-right-column:@max-[420px]:flex-row in-data-right-column:@max-[420px]:items-center in-data-right-column:@max-[420px]:justify-between in-data-right-column:@max-[420px]:flex-wrap in-data-right-column:@max-[420px]:gap-x-2 in-data-right-column:@max-[420px]:pl-10">
         <span className="flex max-w-full items-center gap-1 text-meta text-ink-2">
           <RunStateMark state={run.state} />
-          <span title={standing} className={cn('truncate tabular-nums', runTone(run.state))}>
+          <span
+            title={standing}
+            className={cn(
+              'truncate tabular-nums in-data-right-column:@max-[420px]:break-words in-data-right-column:@max-[420px]:whitespace-normal',
+              runTone(run.state),
+            )}
+          >
             {standing}
           </span>
         </span>

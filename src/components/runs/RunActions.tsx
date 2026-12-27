@@ -100,7 +100,10 @@ export function RunActions({
         <ReviewNotes review={review} />
       </div>
       {(acts || left.length > 0) && (
-        <footer data-run-actions="" className="flex flex-none flex-col border-t border-line-soft px-5 py-3">
+        <footer
+          data-run-actions=""
+          className="flex flex-none flex-col border-t border-line-soft px-5 py-3 in-data-right-column:sticky in-data-right-column:bottom-0 in-data-right-column:bg-paper"
+        >
           {problem && (
             <p role="alert" data-run-problem="" className="m-0 pb-2 text-meta break-words text-danger">
               {problem}

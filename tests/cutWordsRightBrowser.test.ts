@@ -98,6 +98,8 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   'Agent on one run': {
+    /* not PHONE: the sheet still cuts "· started 14:40" to one line there. A phone keeps
+       its look until lot 9, which draws that sheet again and gives this view back */
     views: COLUMN,
     async open(visit, words) {
       const page = await openAgentView(visit, words, 'runs')
@@ -125,6 +127,8 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   'Agent on the comments': {
+    /* not PHONE: the sheet still cuts the placeholder of the reply there, for the same
+       reason and until the same lot */
     views: COLUMN,
     async open(visit, words) {
       const page = await openAgentView(visit, words, 'comments')

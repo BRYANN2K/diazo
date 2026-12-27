@@ -231,7 +231,7 @@ export function AskField({
             </>
           )}
           <FieldChips selection={selection} busy={busy} />
-          <span className="ml-auto flex min-w-0 flex-none items-center in-data-right-column:flex-1 in-data-right-column:justify-end">
+          <span className="ml-auto flex min-w-0 flex-none items-center in-data-right-column:flex-1 in-data-right-column:flex-wrap in-data-right-column:justify-end in-data-right-column:gap-y-1">
             {canEdit && <ModelPicker disabled={busy} over={boxRef} onCompare={() => setDuel(true)} />}
             <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
               <Button

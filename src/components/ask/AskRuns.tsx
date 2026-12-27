@@ -55,7 +55,7 @@ export function AskRuns({ canvasId, onAsk }: { canvasId: string; onAsk: () => vo
     >
       <AskHeader
         title={t(runId ? 'runs.one' : 'runs.title')}
-        {...(runId
+        {...(runId && inSheet
           ? {
               about: (
                 <span title={t('runs.id')} data-run-id="" className="text-caption select-all">

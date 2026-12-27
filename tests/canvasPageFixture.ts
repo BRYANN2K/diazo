@@ -52,8 +52,13 @@ export type FixtureResponse =
 export type FixtureResponder = (path: string) => FixtureResponse | Promise<FixtureResponse>
 
 /** The stubs alone, for a test that has something to do before the page
- *  loads. `respond` answers other paths the test serves itself (frame images). */
-export async function prepareCanvasPage(page: Page, respond?: FixtureResponder): Promise<void> {
+ *  loads. `respond` answers other paths the test serves itself (frame images), and
+ *  `api` the paths under `/api/` that a test needs more from than an empty object. */
+export async function prepareCanvasPage(
+  page: Page,
+  respond?: FixtureResponder,
+  api?: (path: string) => unknown,
+): Promise<void> {
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(window, 'WebSocket', {
       value: class {
@@ -78,7 +83,7 @@ export async function prepareCanvasPage(page: Page, respond?: FixtureResponder):
         ? { user: { id: 'u', name: 'Tester', email: 'tester@test.dev' }, session: { id: 's', userId: 'u' } }
         : path === '/api/canvases/c/fonts' || path === '/api/canvases/c/people'
           ? []
-          : {}
+          : (api?.(path) ?? {})
     void request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   })
 }
