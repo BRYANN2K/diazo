@@ -164,9 +164,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Ask beside what is picked** — `/`, or Ask in the bar, opens one line beside the frame, the frames or the element you
   picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of
   its own. `/` lists the skills and the actions, `@` names a frame or a page, and a picture is pasted, dropped or chosen,
-  as in Agent. It has the same "+", and "Skills" opens the list of `/`. Words you did not send wait for the same thing, for thirty days, in your browser and for your account
-  alone. A request tried again is never sent twice. Until you have opened it once, a line above the bar says its key.
-  For an editor on a computer.
+  as in Agent. It has the same "+", "Skills" opens the list of `/`, and its menus stay with it while you pan or zoom.
+  Words you did not send wait for the same thing, for thirty days, in your browser and for your account alone. A request
+  tried again is never sent twice. Until you have opened it once, a line above the bar says its key. For an editor on a
+  computer.
 - **Canvas skills** (upstream issue #380) — named know-how per canvas: a saved brief, or "how we
   do a pricing page here". Agents see each skill's "when to use it" line and load the matching
   one on their own (`list_skills`, `get_skill`, `set_skill` over MCP, and the same tools for the

@@ -3,6 +3,7 @@ import * as ContextMenuPrimitive from '@radix-ui/react-context-menu'
 
 import { keepMenuKeys } from '@/lib/keys'
 import { cn } from '@/lib/utils'
+import { useStripHeight, useStripPadding } from './app-inset'
 import { menuItemVariants } from './menu'
 import type { VariantProps } from 'class-variance-authority'
 
@@ -23,14 +24,16 @@ function ContextMenuContent({
   onKeyDown,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const hasStrip = useStripHeight() > 0
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
-        collisionPadding={8}
+        collisionPadding={useStripPadding(8)}
         className={cn(
           /* the width of a dropdown's `md`: every menu of the editor is one column */
           'z-[70] menu-grow [--menu-width:220px] rounded-menu glass-strong p-1',
+          hasStrip && 'max-h-(--radix-context-menu-content-available-height) overflow-y-auto',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',
           className,
         )}

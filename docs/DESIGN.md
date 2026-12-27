@@ -222,6 +222,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
+  When their corner itself moves, as the timeline opens or the chrome comes back, they are there at once: a glide
+  would cross the buttons of the timeline.
 - `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
   Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
   Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
@@ -417,6 +419,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
   bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
   opens on the side away from the thing.
+- **A menu of the line stays 8px from it** as the camera moves, and changes side with 24px to spare, as the line does.
+  Spread `useBesideMenu()` (`src/hooks/use-beside-menu.ts`) on its content, a `PopoverContent` or a
+  `DropdownMenuContent` whose menu is `modal={false}`. Where no side has room for its foot and a few lines, the whole
+  menu scrolls, foot included.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
   it does. A pan does not close it. A window that the line opened, Compare models, Connect an agent or New skill, leaves it open under it.
 - Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
@@ -431,6 +437,21 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`showAskedBeside`, `src/lib/askField.ts`). What the column has in view stays, and the canvas keeps the keyboard. The
   last request sent wins, whichever is answered first. While the field of Agent holds words, a name or a picture that
   was not sent, Agent keeps the conversation it has.
+
+## The small bar of an element
+
+- It is over the top left corner of the element that is picked, 8px from it, or 30px when the element has its grips. It
+  has the tag, Comment, Ask AI, Code, Copy link and, for a text one can edit, Edit text (`ElementBar.tsx`).
+- From 901px up it stays between the two columns (`src/lib/elementBarPlace.ts`). Where it fits it does not move. Pushed by
+  a column, it takes 8px of air from it. Under a head or the top of the window it goes below the element, and when the
+  element fills the view it stays at the top of the view.
+- Where the room is narrower than the bar with its words, the words go and the glyphs stay, each with its name in a tip
+  and for a screen reader. The room is measured, in both languages: there is no list of widths.
+- The row of the text's format, the code and the box of a comment on an element stand at the same place, by the same rule.
+- When the element is out of the view, all of it goes with it.
+- The Comment tool opens its box with one click, also on a frame that is a picture of itself because it is tiny on the
+  screen. The click waits for the document of the frame, then asks it what is there. Another tool, Esc or another frame
+  ends the wait.
 
 ## Marks over the frames
 
@@ -708,6 +729,10 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   re-skin, `DropdownMenuCaption` over a group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one
   rows (the check is drawn for you), and `description` on an item or radio item for the caption sub-line under
   its label. A menu with no key keeps its width, and a `description` never widens one.
+  **Whatever floats stays whole under the strip at the top of the window**, the tabs of the desktop app or the banner of a
+  borrowed session: `UnderStrip` (`app-inset.tsx`) says its height once, to the page and to the five pieces that float
+  (`useStripPadding`). A menu of a right click is no taller than the room, and scrolls, only where there is a strip
+  (`useStripHeight`).
   The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
   the same 28px rows, each a star then a name, with a second panel beside it for a connection's
   models, a sheet on a phone. A connection goes by its own name with its logo before it, in the

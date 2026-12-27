@@ -1,6 +1,6 @@
 import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
@@ -123,6 +123,7 @@ import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/mod
 import { createCenteredFrame } from '../lib/framePlacement'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
+import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { watchGettingStarted } from '../lib/gettingStarted'
 import { isDrawingTool } from '../lib/tools'
@@ -788,6 +789,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     bottom: chromeBottom,
     barWidth,
   })
+  /* read by what lies over a frame: the small bar of an element (ElementBar) */
+  useLayoutEffect(() => useOpenShell.setState({ shell: isMobile || uiHidden ? null : shell }))
+  useEffect(() => () => useOpenShell.setState({ shell: null }), [])
   /* the floating chrome lies in a layer that starts past the rulers */
   const layerStart = shell.step ? { top: shell.step, left: shell.step } : undefined
   /* the line beside what is picked, while it stands just above the bar: what else stands

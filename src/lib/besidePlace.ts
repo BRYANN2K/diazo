@@ -1,6 +1,8 @@
 /* Where the line beside what is picked stands (docs/design/interface.md). Pure:
    boxes in, one place out, in px from the top left of the stage. */
 
+import { HEAD_H, type EditorShell } from './editorShell'
+
 export interface Box {
   left: number
   top: number
@@ -35,6 +37,22 @@ export interface BesideRoom {
   /** what stands above the bar, where it is with no line under it: the cards of the
    *  agents, the chip of a review, the line of a tool */
   stack?: readonly Box[]
+}
+
+/** What the columns, the bar and the heads leave of a stage of this size. */
+export function besideRoom(
+  { shows, column, head, bar }: EditorShell,
+  { width, height }: { width: number; height: number },
+): BesideRoom {
+  const view = { left: shows.left, top: shows.top, right: width - shows.right, bottom: height - shows.bottom }
+  return {
+    view,
+    middle: bar.middle,
+    heads: [
+      { left: column.left, top: column.top, right: column.left + column.width, bottom: column.top + HEAD_H },
+      { left: width - head.right - head.width, top: head.top, right: width - head.right, bottom: head.top + HEAD_H },
+    ],
+  }
 }
 
 /** 440px, or what the room between the columns leaves. */
@@ -142,4 +160,28 @@ export function boxRound(points: readonly { x: number; y: number }[]): Box | nul
   const xs = points.map(({ x }) => x)
   const ys = points.map(({ y }) => y)
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+}
+
+/* ---- its menus ---- */
+
+export type MenuSide = 'top' | 'bottom'
+
+/**
+ * Which side of the line a menu opens on, `wanted` px tall: `away` from the thing, else
+ * the other, else where there is more room, and there it scrolls. It leaves the side it is
+ * on (`was`) only for one with `BESIDE_SPARE` to gain, as the line does.
+ */
+export function menuSide(
+  spare: Record<MenuSide, number>,
+  wanted: number,
+  away: MenuSide,
+  was: MenuSide | null = null,
+): MenuSide {
+  const now = was ?? away
+  const other: MenuSide = now === 'top' ? 'bottom' : 'top'
+  const gain = was ? BESIDE_SPARE : 1
+  if (now !== away && spare[away] >= wanted + gain) return away
+  if (spare[now] >= wanted) return now
+  const isRoomy = now === away && spare[other] >= wanted
+  return isRoomy || spare[other] - spare[now] >= gain ? other : now
 }
