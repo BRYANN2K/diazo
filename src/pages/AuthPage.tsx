@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { authClient } from '../lib/auth'
 import { authErrorCode, authErrorMessage } from '../lib/authError'
 import { BrandMark } from '../components/ui/brand-mark'
@@ -221,6 +221,10 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
   const resetToken = location.pathname === '/auth/reset' ? new URLSearchParams(location.search).get('token') : null
   const [mode, setMode] = useState<AuthMode>(resetToken ? 'reset' : (initialMode ?? 'signin'))
   const [name, setNameField] = useState('')
+  const nameMissing = mode === 'signup' && !name.trim()
+  /* the form was sent without a name: the line under the field asks for it */
+  const [nameRefused, setNameRefused] = useState(false)
+  const nameInput = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(() => {
@@ -239,6 +243,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
 
   function switchMode(next: AuthMode) {
     setMode(next)
+    setNameRefused(false)
     setError(null)
     setNotice(null)
     setSuggestMode(null)
@@ -325,6 +330,11 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
     setNotice(null)
     setSuggestMode(null)
     setUnverified(false)
+    if (nameMissing) {
+      setNameRefused(true)
+      nameInput.current?.focus()
+      return
+    }
     setBusy(true)
     try {
       if (mode === 'forgot') {
@@ -348,7 +358,7 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
       const res =
         mode === 'signup'
           ? await authClient.signUp.email({
-              name: name.trim() || email.split('@')[0] || email,
+              name: name.trim(),
               email,
               password,
               callbackURL: verifiedLanding(),
@@ -459,12 +469,17 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
       >
         <div className="mt-3 flex flex-col gap-3.5">
           {mode === 'signup' && (
-            <Field label={t('auth.nameLabel')}>
+            <Field label={t('auth.nameLabel')} error={nameRefused && t('auth.nameRequired')}>
               <Input
+                ref={nameInput}
                 variant="well"
                 inputSize="lg"
+                required
                 value={name}
-                onChange={(e) => setNameField(e.target.value)}
+                onChange={(e) => {
+                  setNameField(e.target.value)
+                  if (e.target.value.trim()) setNameRefused(false)
+                }}
                 placeholder="Kevin"
                 autoComplete="name"
               />
@@ -547,6 +562,8 @@ export function AuthPage({ initialMode }: { initialMode?: 'signin' | 'signup' } 
           block
           className="mt-2 h-11 text-lead md:text-body"
           type="submit"
+          /* `submit` asks for the name first; the browser checks the rest once there is one */
+          formNoValidate={nameMissing}
           disabled={busy}
         >
           {busy
