@@ -366,7 +366,7 @@ async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<S
   if (refusal) takeBack(work, pending)
   const truth = refusal ? await serverFrame(work, frame) : frame!
   /* a text that left before the refusal had the value in it: then it is saved after all */
-  const fault = truth && holdsOurs(truth.html, pending) ? undefined : refusal
+  const fault = refusal && truth && holdsOurs(truth.html, pending) ? undefined : refusal
   const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
   /* the room may be ahead of this answer: then the page has the last word already */
   if (local && truth && !local.htmlDeferred && local.updatedAt <= truth.updatedAt) {
