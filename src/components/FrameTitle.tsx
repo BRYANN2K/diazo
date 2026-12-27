@@ -7,14 +7,13 @@ import type { Holder } from '../lib/frameHolders'
 import { frameNote } from '../lib/frameRuns'
 import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
 import { getLocale, useT } from '../lib/i18n'
-import { useNoteCounts } from '../lib/noteCounts'
+import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isSyncedFrame } from '../lib/sync'
 import { ROW_MARK, TITLE_LEVEL } from '../lib/titleFit'
 import { cn } from '@/lib/utils'
 import { FrameStatusMark } from './FrameApproval'
 import { checksWords, FrameChecksBadge } from './FrameChecksBadge'
-import { NoteCountList } from './FrameNoteCounts'
 import { noteWords, RunLabel } from './FrameRunLabel'
 import { LiveFrameBadge } from './LiveFrameBadge'
 import { BrandMark } from './ui/brand-mark'
@@ -44,14 +43,14 @@ export function FrameTitle({
   const canAnswer = useStore(canEditOpenCanvas)
   const reviewing = useStore((s) => s.tool === 'mark')
   const note = useStore((s) => frameNote(s, frame.id))
-  const counts = useNoteCounts(frame.id)
   const { html, locked } = frame
   const synced = isSyncedFrame(html)
   const github = isGithubFrame(html)
   const live = isLiveFrame(html)
   const reopened = isReopened(frame.approval)
   const drawing = note?.kind === 'drafting'
-  /* a picked frame has its checks in the settings, one under review its counts */
+  const asksMe = asksWords(t, useAsksMe(frame))
+  /* a picked frame has its checks in the settings */
   const checks = selected || reviewing ? undefined : checksWords(t, frame)
 
   const content = JSON.stringify([
@@ -62,10 +61,10 @@ export function FrameTitle({
     github,
     live && liveFrameUrl(html),
     note && noteWords(t, note, canAnswer),
-    counts,
     named.map((holder) => holder.name),
     reopened,
     checks,
+    !!asksMe,
   ])
   const { measure, measuring, level, checks: checksFit } = useTitleFit(content, frame.width)
   const folded = level >= TITLE_LEVEL.marks
@@ -87,13 +86,24 @@ export function FrameTitle({
         data-frame-name=""
         className={cn(
           'truncate',
-          measuring ? 'flex-none' : 'min-w-0 flex-1',
+          measuring ? 'flex-none' : asksMe ? 'min-w-0' : 'min-w-0 flex-1',
           strong && 'text-ink',
           level >= TITLE_LEVEL.noName && 'hidden',
         )}
       >
         {frame.name}
       </span>
+      {asksMe && (
+        <RowMark
+          who="you"
+          role="img"
+          aria-label={asksMe}
+          title={asksMe}
+          data-title-asks=""
+          className="mr-auto"
+          {...titlePart()}
+        />
+      )}
       {/* on the smallest frames what has no room goes to a second line, whole and out of sight */}
       <span className="flex h-4.5 min-w-0 flex-wrap items-center justify-end gap-x-2 overflow-hidden empty:hidden">
         {locked && level < TITLE_LEVEL.noLock && (
@@ -138,7 +148,6 @@ export function FrameTitle({
         )}
         {live && <LiveFrameBadge frame={frame} folded={folded} />}
         {note && !drawing && <RunLabel note={note} folded={folded} />}
-        {counts && <NoteCountList counts={counts} level={level} />}
         {named.length > 0 && (
           <span data-frame-holders="" className="flex h-4.5 flex-none items-center gap-1">
             {named.map(({ key, who, name }) => (

@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { canvasPages } from '../../../shared/pages'
 import { api } from '../../lib/api'
 import { useT } from '../../lib/i18n'
+import { keepEscape } from '../../lib/keys'
 import { savePages } from '../../lib/pageEdits'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
@@ -131,7 +132,7 @@ export function PagePicker({ className }: { className?: string }) {
           </Button>
         </DropdownMenuTrigger>
       </Tooltip>
-      <DropdownMenuContent width="md" align="start">
+      <DropdownMenuContent width="md" align="start" onEscapeKeyDown={keepEscape}>
         <DropdownMenuRadioGroup value={activePageId ?? ''} onValueChange={setActivePage}>
           {pages.map((page) => (
             <DropdownMenuRadioItem key={page.id} value={page.id}>

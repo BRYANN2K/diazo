@@ -174,7 +174,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
     })
   })
 
-  it('gives a pin the colour and the letters of who wrote it', async () => {
+  it('gives a pin the colour and one letter of who wrote it', async () => {
     await open([frame('one', 0)])
     const pin = (id: string, from: string, fromUserId: string | undefined, x: number) =>
       ({
@@ -186,7 +186,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
         from,
         fromUserId,
         text: 'Look',
-        at: 1,
+        at: Number(id),
         snippet: '',
       }) as ElementComment
     await set({
@@ -200,14 +200,14 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
         pin('4', 'Diazo', undefined, 180),
       ],
     })
-    const pins = await page.$$eval('[data-comment-ui] > [data-who]', (all) =>
+    const pins = await page.$$eval('[data-comment-pin]', (all) =>
       all.map((el) => [el.textContent, getComputedStyle(el).backgroundColor, getComputedStyle(el).color]),
     )
     expect(pins).toEqual([
-      ['T', YELLOW, BLACK],
-      ['RC', PINK, BLACK],
-      ['C', CYAN, BLACK],
       ['D', CYAN, BLACK],
+      ['C', CYAN, BLACK],
+      ['R', PINK, BLACK],
+      ['T', YELLOW, BLACK],
     ])
   })
 

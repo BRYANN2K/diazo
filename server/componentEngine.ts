@@ -34,6 +34,7 @@ import {
   type PartOverride,
 } from '../shared/components.ts'
 import { ELEMENT_ID_ATTR, isElementId, newElementId } from '../shared/elementId.ts'
+import { cssInFrame } from './componentSliders.ts'
 
 /**
  * The component engine: pure string-and-tree work with no store behind it.
@@ -1074,7 +1075,7 @@ export function withDetachedCss(html: string, def: Pick<ComponentDef, 'id' | 're
   if (own.length) html = insertIntoHead(html, own.join('\n'))
   const key = detachedKey(def)
   if (!def.css.trim() || html.includes(`${DETACHED_CSS_ATTR}="${key}"`)) return html
-  const css = def.css
+  const css = cssInFrame(def, html)
     .replaceAll(`[${INSTANCE_ATTR}="${def.id}"]`, `[${DETACHED_ATTR}="${key}"]`)
     .replaceAll(`__${def.id}`, `__${def.id}-${def.rev}`)
   return insertIntoHead(html, `<style ${DETACHED_CSS_ATTR}="${key}">\n${css}\n</style>`)
@@ -1090,10 +1091,42 @@ export function splice(html: string, edits: { start: number; end: number; text: 
 /** Short form of a whole document: instances as `<doop-use>`, their CSS copies gone.
  *  What agents read: a screen of 40 buttons costs 40 lines rather than 40 subtrees. */
 export function compactDocument(html: string, ctx: EngineContext): string {
-  if (!html.includes(INSTANCE_ATTR) && !html.includes(CSS_ATTR)) return html
+  return compactWithPlaces(html, ctx).html
+}
+
+export interface CompactPlace {
+  start: number
+  end: number
+  /** the place is inside an instance, and this is the `<doop-use>` that holds it */
+  isInstance: boolean
+}
+
+/** The short form, and where a piece of the whole document is in it. */
+export function compactWithPlaces(
+  html: string,
+  ctx: EngineContext,
+): { html: string; placeOf: (start: number, end: number) => CompactPlace } {
+  if (!html.includes(INSTANCE_ATTR) && !html.includes(CSS_ATTR))
+    return { html, placeOf: (start, end) => ({ start, end, isInstance: false }) }
   const instances = findInstancesEverywhere(html)
   const edits = instances.map((found) => ({ start: found.start, end: found.end, text: useTagFor(found.el, ctx) }))
-  return stripComponentHead(splice(html, edits))
+  const spliced = splice(html, edits)
+  /* what is cut from the head is cut whole, so a place after it moves by what
+     is cut from the text before that place */
+  const moved = (offset: number) => {
+    const before = edits.filter((edit) => edit.end <= offset)
+    const shift = before.reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0)
+    return stripComponentHead(spliced.slice(0, offset + shift)).length
+  }
+  return {
+    html: stripComponentHead(spliced),
+    placeOf(start, end) {
+      const holder = edits.find((edit) => edit.start <= start && end <= edit.end)
+      if (!holder) return { start: moved(start), end: moved(end), isInstance: false }
+      const from = moved(holder.start)
+      return { start: from, end: from + holder.text.length, isInstance: true }
+    },
+  }
 }
 
 /** Outermost instances, also those below a main: the main itself is not an instance. */
@@ -1133,7 +1166,7 @@ export function syncComponentHead(html: string, defs: ComponentDef[]): string {
       const marked = markedHeadTag(tag)
       if (!stripped.includes(tag) && !blocks.includes(marked)) blocks.push(marked)
     }
-    if (def.css.trim()) blocks.push(`<style ${CSS_ATTR}="${def.id}">\n${def.css}\n</style>`)
+    if (def.css.trim()) blocks.push(`<style ${CSS_ATTR}="${def.id}">\n${cssInFrame(def, stripped)}\n</style>`)
   }
   if (!blocks.length) return stripped === html ? html : stripped
   const next = insertIntoHead(stripped, blocks.join('\n'))

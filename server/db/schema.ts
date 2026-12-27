@@ -485,6 +485,8 @@ export const comments = pgTable(
        its strokes, colour and bounds (world and frame px), what it is about
        and the review it belongs to */
     ink: jsonb('ink').$type<MarkInk>(),
+    /* the intent of an old review's mark, or what is kept of a comment whose words
+       may change: who was told (server/commentLife.ts, `toNote`) */
     intent: text('intent'),
     targets: jsonb('targets').$type<MarkTarget[]>(),
     refs: jsonb('refs').$type<MarkRef[]>(),
@@ -1371,7 +1373,7 @@ export const runEvents = pgTable(
     runId: text('run_id').notNull(),
     seq: integer('seq').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
-    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
+    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'sliders' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
   },

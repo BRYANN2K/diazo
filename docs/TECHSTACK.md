@@ -361,6 +361,165 @@ Status: current, updated 2026-12-27
   `set_token_themes`, mirrored on the resident agent; the Tokens part of Assets, in the left column
   (`TokensPanel.tsx`) and token menus on the Design panel's colour, radius and font-size fields.
   Tests: `designTokens.test.ts`, `designTokenWrites.test.ts`, `designTokensHttp.test.ts`.
+- Sliders (`shared/sliders.ts`, format in [sliders.md](sliders.md)): the few values a frame leaves to the hand, one
+  `<style data-doop-slider>` each, in its own HTML and nowhere else. No DOM: the browser and the server share it, and
+  parse5 reads the HTML as a browser does. `readSliders` gives the sliders and why any other was skipped; a frame
+  without one costs one look for the attribute's name, and the last 16 answers are kept. `textFor` turns what one
+  chooses into the text to write, `writeSlider` puts it in by source offset, with who left it and who set it, and
+  `withoutSliderMarks` is the HTML that leaves Diazo: "Export HTML", "Copy HTML" of a frame or of an element, and the
+  document inside an SVG (`frameSvg`, `renderLayerSvg`). `withTokenBlock` leaves out a token that has the
+  variable of a slider, and a renamed token leaves that frame alone. An element that is copied or moved
+  (`src/lib/styleCarry.ts`) takes the value, never the slider, and not even the value where the destination has this
+  slider. How one is pulled, and the rows that do it, are the next two entries. Tests: `sliders.test.ts`, and a part of
+  `designTokens`, `designTokenWrites`, `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameRaster`,
+  `layerExport`, `elementContextMenu`, `frameVersions`, `components`, `componentTools`, `findText`, `reuseNotes` and
+  `elementPanelBrowser`.
+- Pulling a slider (`src/lib/sliderEdits.ts`, the only door): `showSliders` shows values, `keepSliders` saves them for
+  an account, `giveSlidersBack` lets go. Each takes a list, one gesture for one frame or for several. Call `showSliders`
+  on the press too: it notes the value ⌘Z goes back to, and ends the step of another slider.
+  - A value that shows is in an adopted sheet of the frame's runtime (`frameTuneRuntime.ts`), sent as `doop:tune` and
+    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that is
+    pulled alone is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
+  - `sliderSaves.ts` saves, one queue for each frame: wait while an agent draws (`streams`), then for the texts and
+    styles of this page that are on their way (`useFrameSaves`), then a save on the condition of `expectedUpdatedAt`.
+    A 409 brings the newer frame: the value is written in that one, and saved again three times at most. `drawnFrames`
+    in the store says that a drawing passed by here, so the HTML of the page may be a mended part of it: the frame is
+    read from the server first.
+  - Two versions of a frame that differ by their sliders alone (`differBySlidersAlone`) are not rendered again:
+    `FrameView` and `PrototypePlayer` send `doop:sliders`, which changes the `<style>` elements and tells the scripts. A frame where
+    a text is edited gets them as well, and `withKeptSliders` puts them in that text's save.
+  - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
+  - The others see a pull (`slider:pull`, presence like a cursor, never saved). The door calls `myHand.ts`, which says the
+    whole hand in one message: each value with the list of its frames, and `kept` once it is let go, until its save is over. Ten a
+    second at most, one every two seconds while the hand is still, an empty one at the end. The server checks it
+    (`shared/sliderPull.ts`: 500 frames of this canvas, texts of 200 characters), asks for `edit`, and passes it to
+    every other socket with a name for the hand, the account and its name. It goes by socket because two tabs of one
+    browser have one `clientId`. It ends the hand itself when the socket closes, changes canvas or loses the right.
+    `otherHands.ts` keeps the hands, lets go of one after five silent seconds, and shows a value with `showOthers`, under
+    one's own, where the slider takes it (`canBePulledTo`), in a frame that is drawn here. `handOn` gives a row its hand.
+    A frame that somebody pulls alone is live while it is on the screen, within the budget. One of several that is a
+    picture stays one (`framesAlone`), as on the screen of who pulls.
+  - Tests of that: `sliderHands.test.ts`, `sliderPullRoom.test.ts`, `pullSeenBrowser.test.ts`, a part of `access.test.ts`.
+  - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
+    door on `window`).
+- The trial of the sliders (`server/sliderTrial.ts`): how far each number may go before something breaks. `trySliders`
+  drives one page: `shared/sliderTrialCollect.ts` shows a value as the editor does, lets the page draw once, and runs the
+  collectors of the checks with their trial argument. Two values are compared by `issueKey`, never by a count. What it
+  finds is measured again at the start before it is kept, so a page that moves by itself has no limit.
+  - `tryAndStore` runs one trial at a time for a frame, stops it when the HTML or the size changes, and keeps the result in
+    `FrameChecks.sliders` (`SliderTrial`, `shared/sliderTrial.ts`), told in a second `frame:checks`. `POST
+/api/frames/:id/checks` starts it after its answer when `sliders` is true, and `check_frame` waits ten seconds for it.
+  - Its page has the priority `idle`: it opens when nobody waits, and is closed the moment somebody needs the slot. The
+    trial goes on with another page.
+  - A trial speaks of a frame (`speaksOf`) while the HTML without the values of its sliders, and the size, are the same.
+    `withKnownTrial` keeps it when checks arrive without it, in the store of the server and in the one of the page.
+    `triedFingerprint` leaves out what an agent asks, so a question that comes or goes stops no trial and asks for none.
+  - In the page, `watchSliderTrial` (`src/lib/frameChecks.ts`) asks for the frame whose rows show, once for a document, and
+    `breakSentence` writes the sentence.
+  - Tests: `sliderTrial.test.ts`, and a part of `frameChecksRunner`, `frameChecksBrowser`, `frameChecksHttp`,
+    `frameChecksUi`, `checkFrameTool` and `renderBrowser`.
+- "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
+  - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
+    one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
+    square, the tick and the name of another hand are apart in `SliderLine.tsx`. The text of a row is one's own shown
+    value, else that of somebody else who pulls (`use-other-hand.ts`), else the one of the frame. The square on the thing
+    (`FrameGrips`) and the row of several frames (`SharedTune`) read the same.
+  - `SliderBreaks.tsx` is the red of a line and the sentence under it. `TuneGroup` asks for the trial, reads it when it
+    speaks of the frame (`speaksOf`), and gives each row the values that hold and the sentences. A result that comes while
+    a value is in a hand, on its row or on the canvas, waits until it is let go. `BreakSentence` reads `useSliderHand`: while
+    the hand is on another slider, no sentence comes or goes.
+  - `ColourRow`, `ChoiceRow`, `SwitchRow` and `WordRow` stand in `SliderRow`: the name, the square of who set it, the keys
+    that never reach the canvas and the layer of a row that is off. A row takes its slider, its text (null when several
+    frames do not agree), who set it and what to call. `use-options.ts` is the radio buttons of the first two. The width
+    of the row decides where the options are, in CSS (`@container`, wrapping, options by pairs), so nothing is measured.
+    `data-keeps-space` on a row keeps Space from the hand of the canvas, also after a click (`Stage.tsx`).
+  - `use-number-pull.ts` is beside `useValueSlide`: the steps are the slider's, the row is the whole range, and a pull may
+    start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
+  - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
+    blur, when the row goes, before ⌘Z. A page that closes sends it with `keepalive` (`sendWaitingSliders`); a frame over
+    60 KB, or several over it together, is too long for that, so the browser asks first (`holdPageForSliders`).
+  - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
+    `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
+    those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
+  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsRightBrowser`.
+- One slider of several frames (`src/components/tune/SharedTune.tsx`), for the frames picked (`FramesPicked`) and for the
+  open page (`PagePanel`):
+  - `src/lib/sharedSliders.ts` has the sums, with no DOM: `sharedSliders` says what is shared, with which ends, step and
+    options, and `sharedValue` what a row shows. The rows are those of one frame: `NumberRow` takes `mixed`, the
+    others a text of null. It gives no `breaks` and asks for no trial.
+  - `use-shared-sliders.ts` waits for the HTML of all the frames, so the group comes once and whole. `frameReadings.ts` reads
+    one frame in each task of the browser, and each HTML once. While the hand holds a row, the rows stay as they were:
+    a frame that is locked, deleted, drawn or loses the slider leaves the row, and the hand goes on with the others.
+  - `keepSliders` with several frames leaves out those that one may not write any more and starts with those in view.
+    `sliderSaves.ts` sends four saves at a time (`AT_ONCE`) and says the failures in one notice.
+  - `showValues` marks a frame that is pulled alone, and `use-frame-lods.ts` makes only that one live: of several, a
+    picture stays a picture, so a page of fifty keeps its budget of live frames.
+  - Tests: `sharedSliders.test.ts`, `sharedTune.test.tsx`, `severalSlidersBrowser.test.ts`, a part of `sliderHistory`, and two
+    screens of `cutWordsRightBrowser`.
+- Asking for one more slider (`src/components/tune/TuneAsks.tsx`), in both groups:
+  - `src/lib/askForSlider.ts` has the states, with no React and no store. A request keeps a step alone (written, sending,
+    refused, sent). The rest is read again each time from its run: whose turn it is, a question, the end. A new state
+    goes there, and its words in `sliderAskWords.ts`.
+  - The slider that answers is the one that the run says it added: the event `sliders` ([runs.md](runs.md)), which
+    `tellSliders` (`server/actions.ts`) writes where an agent's HTML is finished. Its name plays no part.
+  - `src/lib/sliderAsks.ts` sends, once for each id (`putRequest`), and keeps: one entry of `parkedWords.ts` for each
+    request, 24 on a canvas, 12 canvases, thirty days. `sliderAsksMet` forgets, once the room is in, a request whose run
+    the server gives no more. `watchSliderAsks` follows them while the canvas is open, whatever is picked.
+  - While a slider of the group is in the hand, no row comes (`use-still.ts`). `tunable.ts` says which frames take sliders.
+  - Tests: `askForSlider.test.ts`, `tuneAsks.test.tsx`, `runSliders.test.ts` (the event, on a real server),
+    `askSliderBrowser.test.ts`, and two screens of `cutWordsRightBrowser`.
+- Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
+  - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
+    the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half
+    a pixel or more, until it is told to stop. `tryGrip` asks where one can go: up to 30 values shown and measured before
+    the browser paints, transitions off, then the value of now again. It saves nothing and sends nothing.
+  - `gripPath.ts` has the sums, with no DOM: `valuesToTry`, `pathOf`, `valueNear` (the value for a place, the one nearest
+    to now where a path meets itself), `placeFor` (the place for a value) and `staysWithin`.
+  - `gripPull.ts` is one pull, from the press on. It has the steps and the keys of the row and the same door
+    (`sliderEdits.ts`). `gripCatch.ts` says which square a pointer catches. The squares never take the pointer themselves:
+    the stage hears the press first, so a right click and a double click go to what is under.
+  - `FrameGrips` draws the squares in the layer of the pins, through the context `PinLayer` that `Stage` fills: a frame
+    is under that layer whatever its `z-index`. `IN_PIN_LAYER` (`PinLayer.ts`) has the order there: a pin, a pin that is
+    touched, the squares, an open pin. The path, the outline and the cyan square stay in the frame, under the pins.
+  - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
+    a person ever changed one in this browser (`doop:slider-pulled`), which `sliderEdits.ts` alone says, for every kind. `playing.ts` says when a prototype or a film plays.
+  - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`), and with the pins, the pen,
+    ⌘Z and Esc `markOnTheShellBrowser.test.ts`.
+- A value set by hand, and what an agent asks about it:
+  - `server/sliderGuard.ts` is pure: `guardSliders` takes what an agent wrote, the last finished drawing and the frame as it
+    is now, and gives the HTML to keep with what was held back. `guarded` in `server/actions.ts` is the one door to it, for
+    a new frame, an update, a piece of a drawing, one that was cut, and an older version. A new way to write a frame
+    goes through there: `sliderGuard.test.ts` lists every call that writes and fails on one it does not know.
+  - `server/sliderAnswers.ts` carries what was held back to the answer of the tool (`withHeldNotes`, around each tool of
+    MCP and of the resident agent), and remembers the last answers for whoever comes second.
+  - `POST /api/frames/:id/sliders/answer` takes the variable, the time of the question and "move" or "keep". It writes in
+    the HTML the server has. 409 says why not, with the first answer and the frame.
+  - The question is in the HTML (`SliderAsk`). A write that changes only questions is `quiet` in `store.updateFrame`: no
+    version, no approval, no webhook, and `updatedBy` stays. A person's save never changes a question, but for the
+    variables in `givenBack`, which ⌘Z sends.
+  - In the app: `src/lib/sliderQuestions.ts` (who is asked, the answer), `SliderQuestion.tsx` under a row, `SliderWish` on
+    its line, `GripWish.tsx` on the canvas. A step of ⌘Z holds `rest` beside the value: what the agent left and asked.
+    `NumberRow` gets the cyan square as `wish`, which `SharedTune` never gives. The two buttons read `useOtherHand`.
+  - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
+    `tuneGroup`, `sliderHistory` and `cutWordsRightBrowser`.
+- The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
+  in hand, Mark too, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  `STANDS_ABOVE` of `use-notice-lift.ts`.
+- Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
+  slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
+  `cssInFrame` leaves that rule out in a frame that has the slider, so nothing hides it, and a token of the same name never
+  counts on an instance elsewhere. A variable that a `style()` query compares is also held on `:where(:root)`, since a
+  query asks the parent of an element. `cssOfMain` compares a main with its component as if each slider had the value that
+  is held, so a pull is no revision and `propagateComponents` is not called. `rawCss` holds the value on `:where(:root)`,
+  under any slider, and `besideSliders` puts it there when a new `css` sets it on `:root`. Tests: `components`.
+- Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
+  `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
+  or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished
+  HTML, so a drawing in pieces does not lose who had set a value. A copy, a restore, the spread of a component and a
+  person's write go past it. `sliderNotes` (`server/sliderNotes.ts`) is the note after a whole-frame write, and
+  `sliderReading.ts` the words of `get_frame` and of the request of Diazo's agent, where they are quoted as data. Tests:
+  `sliderGuidance.test.ts`, `sliderStamps.test.ts`, `sliderReading.test.ts`, and a part of `reuseNotes`, `mcp-tools`,
+  `frameToCode` and `chatActions`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks
@@ -539,14 +698,28 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `askContextHttp.test.ts`, `askContextMigration.test.ts`, `askDesignHttp.test.ts`,
   `askDesignStagesHttp.test.ts`, `chatActions.test.ts`; `tests/stubModel.ts` plays the model over
   HTTP, as a person's own provider or as the server's tier.
-- Ask on the client (`src/components/ask/`, on the sheet of `src/components/editor/AskSheet.tsx`):
+- Ask on the client (`src/components/ask/`, in the tab Agent of the right column, `RightColumn.tsx`, or in a
+  phone's sheet). `src/lib/askOpen.ts` is the one truth for "the agent is in view" and the one way to open it;
+  `rightTab.ts` keeps the tab used last, and `keepAskKeys.ts` says what the keys do there.
   `src/lib/askThreads.ts` cuts the chat log into threads, `askRun.ts` a run's events into steps, words
   and time, `askMenu.ts` finds the `@` or the `/` being typed and `askText.ts` reads the agent's words
   (never as HTML); all four are pure. `askField.ts` holds what the next ask carries and sends it.
+  `askRequest.ts` puts one request on the server, for that field and for the line below.
   `use-stick-to-end.ts` follows the end of a thread, `use-keep-focus.ts` gives the keyboard back to the
   field when the control it was on goes away. Tests: one file for each of these in `tests/`,
   `askField.test.tsx`, `askPanel.test.tsx`, and `askPanelBrowser.test.ts` on the real server and a stub
-  model (the keyboard alone, two people, a guest).
+  model (the keyboard alone, two people, a guest), `agentTabBrowser.test.ts` (the tab, each way to it, the
+  keys, what it keeps) and `agentTabRolesBrowser.test.ts` (who has it).
+- The line beside what is picked (`src/components/ask/AskBeside.tsx`, an editor's on a computer). `askBeside.ts` holds
+  the line, the words of each thing and the requests on their way. Its state is its own, and it changes its names and
+  pictures with the same pure functions as `askField.ts` (`askExtras.ts`). `askEntries.tsx` has the rows of the two lists
+  for both. `besideDrafts.ts` keeps the words in the browser: 24 things on a canvas and 12 canvases, the ones touched
+  longest ago leave first, and none after thirty days. It is a shelf of `parkedWords.ts`, as `composerDrafts.ts` is, which
+  holds them for one account and empties both when it signs out.
+  `askThing.ts` says what it is about and finds it again in a later save, by its `data-doop-id`, else by its markup;
+  `besidePlace.ts` says where it and its list stand. Both are pure. The id of an element is asked for at the first letter; that
+  save goes to the room with `annotation: true`, so no screen shows it as an edit. Tests: one file for each,
+  `slashKeys.test.ts` (`/` on eight kinds of keyboard) and `askBesideBrowser.test.ts`.
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
@@ -559,7 +732,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
   key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Client:
   `src/lib/runList.ts` (one list per canvas), `runsView.ts` (the filters, the scroll and the open run,
-  kept while Ask is closed), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
+  kept while the agent is not in view), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
   `runWords.ts` (what a row and a run's page both say). Rows have a fixed height and use
   `content-visibility`, so a thousand scroll without a virtual list. Tests: `runList.test.ts` and
   `runListHttp.test.ts` (the server's), `runListView.test.ts`, `runLines.test.ts`,
@@ -686,19 +859,28 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `thumbs.test.ts`, `previews.test.ts`, `framePreviewHttp.test.ts`, `framePreviewsBrowser.test.ts`,
   `frameLodBrowser.test.ts`, `framePreviewPerformance.test.ts`.
 - Canvas panel layout (Settings → Appearance → Canvas panels, `src/lib/panelLayout.ts`, per
-  browser under `doop:panel-layout`): `docked` (the default) lays the left column and the Inspector /
-  element panel flush on the window's edges (`Panel surface="docked"`), `floating` gives them 12px of
-  air. The stage fills the window in both, so the camera never changes when a column does. Phones
+  browser under `doop:panel-layout`): `docked` (the default) lays the left column and the right one
+  (`RightColumn.tsx`: the settings of a frame or an element, how many frames, or the open page) flush on the window's
+  edges (`Panel surface="docked"`), `floating` gives them 12px of air. The stage fills the window in both, so the camera never changes when a column does. Phones
   and ⌘. ignore the setting. `editorShell()` (`src/lib/editorShell.ts`) holds both geometries: the column,
   the insets, the bar's middle and room, the edges the rulers lie on.
   The left column (`src/components/editor/LeftColumn.tsx`) is open unless this browser closed it
   (`doop:left-column`, `open` or `closed`; `doop:layers-open` is not read any more). Its width is `layers` in
   `doop:canvas-panel-widths`, written by a drag alone; 252, which every browser used to save, counts as
-  no choice (`src/lib/panelWidths.ts`). Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`,
-  `leftColumnBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
-- What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): a note, the line of
+  no choice (`src/lib/panelWidths.ts`). The right column is open unless this browser folded it (`doop:right-column`,
+  `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows: a tab, or
+  the comments, Memory or Usage in the place of the tabs (`rightList`, never stored; `src/lib/askOpen.ts` opens and
+  closes them). Its "…" is `ColumnMenu.tsx`, whose folder row is what was known when the menu opened. Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
+  The bar (`EditorBar.tsx`) has one list of tools for a computer and a phone. On a computer they are in `ToolStrip.tsx`,
+  which scrolls: `src/lib/barTools.ts` says how wide it is, so that its edge cuts a tool in half, and where it stops.
+  Ask is outlined while Agent shows a `YesButton` (`src/lib/asksYes.ts`). Tests: `barTools.test.ts`,
+  `askPanel.test.tsx`, `runWaiting.test.tsx`, `editorBarBrowser.test.ts`, `barDoorsBrowser.test.ts`.
+  Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
+  `rightColumnBrowser.test.ts`, `rightListsBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
+- What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): the place of the
+  line that asks while it stands on the bar (`data-beside-place`), a note, the line of
   a drawing tool (`ToolLine`, which the Stage draws in a slot of the dock, since it owns the path in hand) or of a
-  commenter (`CommentLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
+  commenter (`CommentLine`) or of a slider (`TuneLine`) and the run cards. `ToastStack` and `UpdateCard` are mounted
   outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
   (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
   something of the dock. In a window too low for that they stay in the corner. Tests: `noticeLift.test.ts`,
@@ -720,11 +902,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Page background (`shared/pageBackground.ts`): a page may carry `background` (`#rrggbb`),
   kept across page-list saves the way `startFrameId` is and copied with the page and the
   canvas; `PUT /api/canvases/:id/pages/:pageId/background { color | null }` (edit role) and MCP
-  `set_page_background` set it, peers get the page list. `PagePanel.tsx` is the page's own
-  settings in the properties slot: with nothing selected, the rail's sliders icon opens it
-  (`pagePanelOpen`, kept until closed) in place of the frame Inspector, as Figma's Design panel
-  shows "Page" then; its Background `ColorField` edits the active page, one undo step
-  (`page-background` history entry).
+  `set_page_background` set it, peers get the page list. `PagePanel.tsx` is what the right
+  column shows with nothing picked: the name of the active page, how many frames it has, and its Background
+  `ColorField`. One gesture in the picker is one undo step (`page-background` history entry, `PaintGesture`), and a
+  shade still waiting to be saved is dropped once a newer one is there. A native ⌘Z with the focus on that swatch
+  goes to the canvas (`leavesUndoToCanvas`, `src/lib/keys.ts`).
   `src/lib/paper.ts` resolves the paper a page shows (its colour, else the theme) and its tone;
   `Stage` paints it with contrast dots and a standalone drawing takes its ink from that tone.
   Tests: `pageBackground.test.ts`, the background cases in `storePages.test.ts`, `pages.test.ts`
@@ -744,13 +926,21 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   copy the selection, then remove it the way ⌫ does (one undo step, locked frames and layers stay),
   editors only and only once the copy landed. Tests: `cutSelection.test.ts`, the cut cases in
   `elementContextMenuBrowser.test.ts`.
+- Dictation (`src/components/ask/AskDictation.tsx`, over `src/hooks/useDictation.ts`): one session for the canvas,
+  whichever button started it (the microphone of Ask's field, or Talk in the bar of a phone). `hear()` (`src/lib/heardWords.ts`)
+  says where the words go in a draft that somebody may be typing in. It stops once `useAskFieldInView()` is false, and
+  `cut()` drops what comes late after a send. Tests: `heardWords.test.ts`, `useDictation.test.tsx`, `askField.test.tsx`,
+  the Talk cases in `agentTabBrowser.test.ts` (`fakeEar.ts` stands in for the browser's recogniser).
 - Canvas commands (`src/lib/actions/`): every editor command is one entry in `registry.ts` (id,
   label key in the `actions` catalog, menu and section, chords, `edit`, `enabled`, `checked`,
   `run`), and the keyboard (`dispatchActionKey`, called first by `CanvasPage`'s keydown), the ⌘K
   palette (`CommandPalette.tsx`, cmdk through `ui/command.tsx`; text that names no command goes to
   Ask's field), the main menu off the bar's Doop mark (`MainMenu.tsx`: Go to files, then File,
   Edit, View, Object, Text, Arrange, Help) and the ⌃⇧? sheet (`ShortcutsSheet.tsx`) all read it.
-  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. Chords (`chords.ts`)
+  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. A command that is not for this person or
+  this window says so with `there`: `rowsOf(menu)` leaves its row out of all of these, and of the desktop's menu bar,
+  which gets its menus again when a row comes or goes (`appMenu.ts`). One that cannot run now has a grey row, and
+  `reason` for it to say why. Chords (`chords.ts`)
   are `mod` (⌘ on a Mac, Ctrl elsewhere), ⌥ chords by `code`, `macOnly` / `notMac` per platform (⌘Y
   is outlines on a Mac, redo elsewhere), `global` for the two that act from fields (⌘K palette, ⌘/
   agent; a bare `/` opens the agent outside fields). A chord whose command is disabled or finds
@@ -1066,8 +1256,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps the
   frame and snippet only and is listed without a pin. The browser still sends the runtime's
   positional selector (plus `elementId` when the element already wears one, and always the
-  point); the server stamps and stores the id. `FrameView` places pins by
-  `doop:locate` on `[data-doop-id="…"]`. Comments stored before element ids carry their old
+  point); the server stamps and stores the id. `FrameView` gives its frame the ids that have a
+  comment (`doop:things`), and the frame answers where each is, then again when the page is edited, a font, a
+  picture or a sheet arrives, the frame is resized, scrolls, or a transition ends (`doop:things-at`). The answers
+  are in `useThings` (`src/lib/pinPlaces.ts`), and until the first one a pin stands on its saved point. Comments stored before element ids carry their old
   selector in the `selector` column, which `actions.backfillElementIds` resolves once after the
   server starts listening, frame by frame with awaited, ordered writes (the stamped frame, then
   the comments naming its ids); unresolvable paths become lost anchors, a row that throws or a
@@ -1080,6 +1272,43 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   starts weeks later. That is in memory only: `writeComment` never writes it, the next start finds the row the
   same, and Retry makes it an ordinary request. While the server runs, a request goes on waiting however many
   comments follow. Tests: `comments.test.ts`, `commentWindow.test.ts`, `commentWindowBrowser.test.ts`.
+- Whether a comment is on the canvas now (`isOnCanvas` in `shared/comments.ts`, `commentsOnCanvas` for a list): one
+  about a frame, clicked or drawn (`commentFrameId`), goes with its frame, and an answer goes with its root. Nothing is
+  deleted. The server asks it in `actions.getComments` (the first message of a room, `get_comments`), `reviewMarks`
+  (`get_review`), `waitingRequests` (what an agent may begin) and `isCommentShown` (an email when it leaves); what
+  must see every comment reads `allComments`. The browser keeps them all in its store and asks it in `shownComments`
+  and `pageThreads`. A new reader of comments goes through one of these.
+- What an agent reads of the comments (`get_review`, `server/mcpReview.ts`): `chooseComments` (`commentChoice.ts`) gives one
+  list of twenty at most, and the JSON (`reviewBrief.ts`), the words (`reviewWords.ts`), the code (`frameCode.ts`), the
+  pictures (`reviewImages.ts`) and `claim` all take it. The first text is what `diazo wait` parses in every version
+  installed: `review`, `marks`, `frames` and `reviews` keep their names and types. What was drawn is said by
+  `whatWasDrawn` (`shared/markWords.ts`) for `get_review`, `get_comments` and Diazo. What people wrote stands on lines
+  that start with ">", and code in a fence that it cannot close. The code is a piece of `compactFrameHtml`, found through
+  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms). Where a comment is comes from
+  `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
+  as its HTML and its picture are. The page that is rendered for the pictures says where a clicked thing is now, as the
+  frame does in the browser. `frameChanged` is for a new design (HTML or size): a new place, turn, page, name or status
+  takes the version of the open drawings along (`keepDrawings`), and `keepVersion` does it for one that comes late or is
+  brought back. That is in memory (`stampedVersions`): after a start, a drawing that comes from before such a change says
+  that the frame changed. A click that came after its thing had left has no `elementId`: it keeps its point and, in
+  `targets`, the words of the thing, so `isLost` is true and nothing is looked for in the code. Tests: `agentPlaces.test.ts`, `reviewTools.test.ts`, `frameCode.test.ts`, `mcp-comments.test.ts`,
+  `cli/test/wait.test.ts`, which also runs the first `wait` published (`cli/test/firstWait.ts`).
+- A deleted frame comes back under its id. Undo sends it (`POST /api/canvases/:id/frames`, edit role) and
+  `actions.recreateFrame` takes it when it looks like one of ours, no frame has it, in memory or in the database, and no
+  other canvas keeps anything under it (`isFrameIdFree`); else the frame gets a new one, nothing says why, and
+  `remapId` moves the undo steps to it. No agent can ask for an id. The activity has a line for every deleted frame, so
+  the id of one goes to no other canvas. A new table that keeps a frame with its canvas goes into
+  `persist.frameIdIsTaken`. Its sliders keep who set them and what is asked (`givenBack` in `createFrame`), which a copy
+  does not. A copied canvas gives a new id to the reference of a frame that is gone.
+  `bringCommentsBack` then gives the room the frame's comments with the ordinary `comment` message: no event, no email,
+  no line of activity, no run. A request that no agent had begun gives its task back when the frame is deleted
+  (`giveBackWaitingTasks`, to the account that paid), and comes back stopped (`FRAME_WAS_GONE_REASON`, written in its
+  row): Retry asks again and spends one. `holdTask` writes down who paid, and every way to ask a role calls it. Words
+  that were not finished tell nobody while the frame is gone, and start their two minutes again when it is back
+  (`startRest`). Meanwhile the words cannot be changed, and a comment in the bin cannot be undone: the answer is
+  `gone: 'frame'` (`lostPlace` in `server/actions.ts`). The writes of one frame, its deletion among them, go one after the other (`inFrameTurn` in
+  `server/db/persist.ts`), and undo waits for the answer to the deletion. Tests: `history.test.ts`,
+  `comments.test.ts`, `frameComesBack.test.ts`, `frameComesBackBrowser.test.ts`.
 - Agents answer in the thread (`server/resident.ts`): a resident run about `@mentioned` comments
   posts its closing summary as the agent's reply in each thread (one message per thread) before
   resolving it, and a failed run posts the reason and marks the comment failed for a retry
@@ -1093,9 +1322,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   person's `@mention` answer queues fresh work carrying the whole conversation. MCP agents have
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
 - People are @mentioned the same way (`shared/personMentions.ts`): `@` and the person's name as
-  their account spells it, matched without case, longest name first. Typing `@` in a comment, a
-  reply, the Comments panel or the note of a drawing opens a picker (`src/components/MentionPicker.tsx`,
-  ↑/↓, ↩ or Tab, Esc) listing the people the canvas is shared with (`GET
+  their account spells it, matched without case, longest name first. Typing `@` in the window for two words, a
+  reply or the Comments panel opens a picker (`src/components/MentionPicker.tsx`,
+  ↑/↓, ↩ or Tab, Esc; six lines, of which people and agents keep three each) listing the people the canvas is shared with (`GET
 /api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members, banned
   accounts left out, names only) and, for those who may edit, the agents. The text is the whole
   record: nothing new is stored. A name several people share goes to the ones picked (the
@@ -1105,29 +1334,129 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and
   the words of a drawing, emits them on `comment.created` / `comment.replied`, and
   `server/commentNotifications.ts` emails each mentioned person at once (`mentionEmail`) and
-  leaves them out of the two-minute digest. A thread's pin, its Comments panel row, its popover
-  and the note of a drawing copy a link to it (`src/lib/commentLink.ts`, the same
+  leaves them out of the two-minute digest. A thread, its pin and its Comments panel row copy a link to it (`src/lib/commentLink.ts`, the same
   `?frame=…&comment=` / `?page=…&comment=` shape as the email's): the canvas opens on the thread,
-  on the frame the root is pinned to now, or on the mark with its note open. Tests:
+  on the frame the root is pinned to now, or on the page the drawing is on now. Tests:
   `personMentions.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
   `residentComments.test.ts`, `reviewTools.test.ts`.
 - A drawing is a comment at once (`shared/reviewInk.ts`, `isMark`: a root comment with ink). In the browser
   `CanvasInk.tsx` holds the pen and the strokes that may still be joined (`joinsMark`), and
-  `src/lib/drawings.ts` saves them: the page, its frames and what is under the ink are read when the pen
-  is lifted, so another page, another canvas, Home or a closed tab loses nothing. The browser chooses the
-  id, so a save made twice is one comment; one that fails is made again and its person is told. On the
+  `src/lib/drawings.ts` says what a save holds: the page, its frames and what is under the ink are read when the
+  pen is lifted. Each stroke
+  keeps what it lies on (`ground` in `ink.strokes`, `src/lib/inkGround.ts`): the frame's runtime says what is
+  behind the first thing under it (`doop:ink-elements`), and what is at a point (`doop:ink-ground`) for the pen
+  before it goes down and for any other frame the stroke meets. The server drops a ground it does not know. On the
   server `parseMarkInput` (`server/reviewInput.ts`) reads the post, and `actions.addDrawnComment` gives
-  the first thing under the ink its id (`ensureElementId`), then goes through `postComment` like a click. The
+  the first thing under the ink its id (`ensureElementId`), then goes through `postWritten` like a click. The
   id is a new version of the frame and no change of its design: `carryDrawings` brings `ink.frameVersion` of
   the open drawings along, in memory and, once the frame is written, in their rows
-  (`persist.moveDrawnVersion`). `rewordDrawing` and `deleteDrawing` are behind `drawingLock`
-  (`shared/comments.ts`): the author alone, until an answer or an agent. Two events stay inside the server
-  (`isInternalEvent`): `comment.mentioned`, a name written after the stroke, told at once, and
-  `comment.deleted`, which takes the drawing out of the mail that waits. `settleCommentedFrame` moves a frame
+  (`persist.moveDrawnVersion`). `writeWords` and `deleteDrawing` are behind `drawingLock`
+  (`shared/comments.ts`): the author alone, until an answer or an agent. Three events stay inside the server
+  (`isInternalEvent`): `comment.mentioned`, a name written after the stroke, told at once,
+  `comment.deleted`, which takes the drawing out of the mail that waits, and `comment.restored`, which puts it back. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
-  `reviewNotesBrowser.test.ts`.
+  `inkPinsBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
+- The words one writes on a comment, drawn or clicked (`src/components/MarkWindow.tsx`). Its author's one place to
+  write; answers are written in the thread.
+  - `src/lib/commentQueue.ts` saves one comment, and knows neither React nor the network. It holds what its author wants
+    and what the server has, and each step is the one request between the two. So only the last words wait behind a
+    request, an older save never lands last, and a comment in the bin does not come back. A save without an answer
+    (15 s) is made again after 1, 3, 8 and 20 s, and when the network returns; a refusal is not. A 409 on the id takes
+    another one.
+  - `src/lib/keptComments.ts` holds the comments this page writes, with their queues, and is the only place that knows
+    what is not saved. They outlive the window and the canvas page. On `pagehide` what is left goes with
+    `keepalive`, which a browser allows for 64 KB in all: 10,000 letters take 30 KB at most, and a drawing of more
+    than 60 KB that is not sent yet makes the browser ask first. `src/lib/markWindow.ts` says which window is
+    open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that are not saved.
+  - `hasWords` (`src/lib/commentWords.ts`) says whether anything is left once names and spaces are out. A click with
+    nothing left is never saved, or is deleted when its window closes.
+  - `MAX_WORDS` (`shared/comments.ts`) is the one length, 10,000 letters. Longer words are a 400 with `limit`, never cut. A
+    whole comment from an older tab has no limit, as that tab cannot say it.
+  - `changes: true` on a click says that its author may still change it, so the browser can ask `drawingLock`. It is only for the
+    browser: `get_comments` leaves it out.
+  - Undo: `deleteDrawing` keeps the comment five minutes in memory (`UNDO_MS`), with its life, its place and what it had in the
+    waiting mail. `POST /api/comments/:id/restore`, for its author, brings it back and tells nobody again; a task that was given
+    back is spent again. After a restart, or five minutes, it is a 410. A frame or a page that is gone is a 409 with
+    `gone`, on this route and on a change of words, and nothing is saved.
+  - Tests: `commentQueue.test.ts`, `commentWords.test.ts`, `windowPlace.test.ts`, `thingName.test.ts`,
+    `mentionOptions.test.ts`, `markWindowBrowser.test.ts`, `drawingHttp.test.ts`, `comments.test.ts`,
+    `commentNotifications.test.ts`.
+- When the words of a comment are told. A comment that comes whole is told as it is posted. One whose words
+  may still change is saved and shown to the room, and nothing else leaves until they are finished.
+  - How the browser says it, one word for every route: `done: false` in the body of
+    `POST /api/canvases/:id/comments`, `POST /api/frames/:id/comments` and `POST /api/canvases/:id/marks` says
+    that they are not finished. `PATCH /api/comments/:id/mark` takes `{ note, done: false }` for each change and
+    `{ done: true }`, with `note` or alone, at the end. Without `done` the words are finished, as from an older
+    tab. `mentions` holds the people picked in the list of names. An answer always comes whole.
+  - `server/commentLife.ts` is the state, pure: what each step (changed, finished, interrupted) sends.
+    `server/commentWords.ts` does what takes time, the names and the meter, one telling at a time for a comment.
+    `actions.writeWords` and `tellWords` write it down. Names read in older words are dropped (`change`).
+  - The clock is `DOOP_COMMENT_REST_MS`, two minutes after the last change; only a test sets it. It goes with
+    the comment, its page and its canvas. An answer, Solve and an agent that takes the comment end the wait, and
+    `comment.created` leaves before their own event (`endWait`). Solve asks no role.
+  - The row remembers, in the `intent` column of `comments` (`life:{…}`), which only a mark of an old review
+    used: whether the words wait, whether `comment.created` left, and who was told. A stop of the server tells
+    nobody; the next start waits two minutes again. A comment without this note was told when it came.
+  - The name of a role is only a word when the author cannot edit, by the rights of the moment it leaves. With no
+    task left the comment is saved, and the answer is a 403 `resident_limit` with `used`, `limit` and `comment`.
+    `get_comments` gives `unfinished: true` while the words wait, and `at` is the moment a role was asked when
+    that came after the comment (in memory, until DIA-168).
+  - The browser may choose the `id` of a comment, 8 to 32 letters, figures, `-` or `_`. `once`
+    (`server/commentWrites.ts`) looks for it in memory and in the database. Sent again by the same person on the same
+    canvas, the answer is the comment as it stands. Taken by anything else it is a 409, and deleted a 410.
+    `persist.writeComment` is the second lock: it writes over a row of the same person on the same canvas only.
+  - Tests: `commentLife.test.ts`, `commentNotifications.test.ts`, `comments.test.ts` (over the real server, with
+    a mailbox and a webhook receiver in `post.ts`), `mcp-comments.test.ts`, `drawingHttp.test.ts`,
+    `canvasCommentsRoute.test.ts`.
+- When a comment is written, and what a refusal says. A browser that lost its network sends late, and may send twice.
+  - Six requests are answered once the database has done what they ask: the three that make a comment (above),
+    `PATCH` and `DELETE /api/comments/:id/mark`, and `POST /api/comments/:id/restore`. The order is written, told,
+    answered (`actions.postWritten`, `server/commentWrites.ts`). When the database refuses, the answer is a 503,
+    nobody heard of anything, and a task that was spent is given back. A row that it would refuse every time is a 400.
+    Everything else on a comment is written behind its answer, as before: an answer in the thread, Solve, a pin that
+    moves, a claim.
+  - A request has its answer after ten seconds at most, a 503, also when the session cannot be read (`answerInTime`,
+    `server/commentAnswers.ts`). The work goes on, and the same request sent again finds it.
+  - The requests about one id are served one after the other (`inOrder`), so the last one said is the last one written.
+    Sent again, a request whose write was refused is written again (`persist.commentStored`), also when memory has the
+    comment. Somebody who answers while new words are written wins: the words stay as they were, and the author gets a 409.
+  - The database may write a comment and lose its connection before it says so. The browser hears a 503, and nobody was
+    told. Sent again, the comment is made then (`isUntold`). Its author may bin it instead: the row is emptied before
+    the 200 (`findUntold`, `removeUntold`), and Undo brings it back, told then for the first time. `PATCH` of its words
+    is a 404 until it is sent again: a browser sends the whole comment as long as it has no answer to it.
+  - `DELETE` of a comment that is not here is a 200. One that arrives after its own deletion is a 410: the row of a
+    deleted comment stays, empty, as an answer to itself (`parentId` is its own `id`), which no list keeps, so a restart
+    remembers it too. For an id that never came, the server remembers the newest thousand, in memory, until its author
+    asks to undo.
+  - `at` is the moment a comment is told. When a newer one was told while the database wrote, it takes a later moment,
+    so `diazo wait`, which wakes for what is newer than the last thing it saw, never misses it.
+  - `why` stands beside the sentence of a refusal (`shared/commentRefusals.ts`). The older fields stay: `gone`, `lock`.
+
+    | `why`      | When                                                                   | Status   |
+    | ---------- | ---------------------------------------------------------------------- | -------- |
+    | `frame`    | The frame it is about was deleted                                      | 404, 409 |
+    | `page`     | The page was deleted, and it is on no frame                            | 400, 409 |
+    | `access`   | This person may not comment on this canvas, or there is no such canvas | 403, 404 |
+    | `answered` | Somebody answered, so its words stay and it cannot be deleted          | 409      |
+    | `agent`    | An agent has it                                                        | 409      |
+    | `solved`   | It is solved                                                           | 409      |
+
+    No `why`: words that are too long or a bad request (400), signed out (401), a deleted comment (404 or 410), an id
+    that is taken (409), somebody else's comment (403 with `lock: 'author'`), no task left (403 `resident_limit`, and
+    the comment is saved), too many requests (429), a database that refuses (503).
+
+  - Strokes may come in the pixels of their frame, its turn taken out, as `ink.local` keeps them: `strokesIn: 'frame'`
+    with `frameId` and `frame: { updatedAt }`, the version the pen was on. `parseMarkInput` puts them where the frame is
+    now (`inkNow`), on the page it is on now. Without it the strokes are points of the canvas, as before. A frame that is
+    gone refuses the first and not the second, which has a place on its page.
+  - `ink.frameVersion` is the browser's, and never above the version of the frame. A click has none.
+  - When its thing left the frame, or something else stands in its place, the comment is saved on the frame, at its
+    point. `snippet` keeps the HTML the thing had, and the first of `targets` its tag and its words, for a click too,
+    with no `elementId` and no `selector`. The page a comment names does not count when its frame is there.
+  - Tests: `comments.test.ts` (a process that is killed, on a database that refuses), `reviewTools.test.ts`,
+    `commentNotifications.test.ts`, `commentAnswers.test.ts`, `drawingHttp.test.ts`.
 - What a stroke means is found in `shared/strokeWords.ts`, which nothing calls until DIA-140. `readStrokes`
   and `readClick` take the ink, the zoom and the things under it (`StrokeThing`: each field says how the page
   reads it, and what is lost without it) and give facts: small JSON, with no box and no place. `personWords`
@@ -1139,9 +1468,20 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
   of a draft are read as open comments, and nothing is written for them when the server starts. Tests:
   `oldReviews.test.ts`.
-- Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPin`): anyone who may
-  comment drags a thread's root pin; a ghost rides the pointer in the world layer
-  (`CanvasComments`), above every frame, since the pin itself sits inside a clipped frame surface.
+- Where a comment is (`commentPlace` in `shared/commentPlace.ts`): its page, its point and its ink now, from the frame
+  it is about. The pin, the ink, the camera, the link, the list, the count and the frames an agent draws all ask it
+  (the browser through `placeOf`, which adds what the frames said of their things). Ink is kept twice: `strokes` in
+  points of the canvas, as drawn, and `local` in the axes of the frame, with the frame's `turn` that day; the second
+  gives where it is once the frame moved. A stroke follows the frame under its start, else the one under its end.
+  A drawing from before December 2026 has no `turn`: `settledInk` gives it the one its frame has when the server
+  starts, and the row is written just before that frame is turned or resized (`saveTurns` in `server/actions.ts`).
+  Tests: `commentPlace.test.ts`, `oldReviews.test.ts`, `inkPinsBrowser.test.ts`.
+- The pins are one layer in `.world` (`CommentPins.tsx`), and each keeps its size through `--zoom`, so the camera draws
+  none of them again. The thread (`ThreadWindow.tsx`, `src/lib/openThread.ts`) and the window for two words share one
+  hook for their place (`src/hooks/use-window-place.ts`). What is typed and not sent is in `src/lib/threadDrafts.ts`.
+  Tests: `pinLayerBrowser.test.ts`, `inkPinsBrowser.test.ts`, `aboutComment.test.ts`.
+- Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPins.tsx`): anyone who may
+  comment drags a thread's root pin; a ghost rides the pointer in the layer of the pins. The pin of a drawing stays on its ink.
   On release the drop point is resolved in order: the topmost visible frame under it is probed
   (`doop:probe`) for an element, else the frame as a whole at that design point, else the canvas
   at that world point, so a thread changes kind either way (element → canvas comment and back).
@@ -1329,7 +1669,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `motion::tests`, `blender::tests`.
 
 - Motion Studio UI (`src/components/motion/`, `src/lib/motion/`, contract `docs/motion-api.md`):
-  the bar's Motion button mounts `MotionTimeline` over the stage for the active page (transport,
+  Motion, in the View menu, mounts `MotionTimeline` over the stage for the active page (transport,
   ruler, camera lane, shots, element lanes, one playhead, collaborators' playheads). The room is
   the source: `init.canvas.compositions`, `composition` and `composition:playhead` messages land
   in `src/lib/motion/store.ts` (src/lib/ws.ts); REST answers a page the room has not mentioned.

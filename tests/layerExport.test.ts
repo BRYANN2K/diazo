@@ -177,6 +177,22 @@ describe.skipIf(!findBrowserPath())('the layer crop', () => {
     await expect(renderLayerSvg(FRAME, '.missing')).rejects.toBeInstanceOf(LayerNotFoundError)
   }, 60_000)
 
+  it('serializes a layer without what is only for Diazo, after the page has read it', async () => {
+    const frame: Frame = {
+      ...FRAME,
+      html: `<!doctype html><html><head><style data-doop-slider="Rain" data-min="0" data-max="9" data-left="2" data-by="Diazo" data-set-by="u1">:root{--rain:4}</style></head>
+        <body style="margin:0"><table><tr><td class="cell" data-doop-grip="--rain">?</td></tr></table><script>
+          const kind = document.querySelector('[data-doop-slider]').dataset.setBy
+          const rain = getComputedStyle(document.documentElement).getPropertyValue('--rain')
+          document.querySelector('[data-doop-grip]').textContent = 'Rain ' + rain + (kind ? ' by hand' : '')
+        </script></body></html>`,
+    }
+    const svg = (await renderLayerSvg(frame, '[data-doop-grip="--rain"]')).toString('utf8')
+    expect(svg).toContain('<style>:root{--rain:4}</style>')
+    expect(svg).toContain('<td class="cell">Rain 4 by hand</td>')
+    expect(svg).not.toMatch(/data-(?:doop-slider|doop-grip|set-by|left|by|min|max)/)
+  }, 60_000)
+
   it('rejects a selector that matches nothing, an invalid one and an empty box', async () => {
     for (const layer of ['.missing', 'div[', '.empty', '.hairline']) {
       await expect(renderFrame(FRAME, 1, { layer })).rejects.toBeInstanceOf(LayerNotFoundError)

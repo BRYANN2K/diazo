@@ -39,6 +39,7 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
+import type { TurnedRect } from '../../shared/frameRotation'
 import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
@@ -471,6 +472,17 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
+/** The words of a new comment. */
+interface NewWords {
+  text: string
+  /** the people picked from the @ list, for names several share */
+  mentions?: readonly string[]
+  /** chosen by the browser: the same one again is the same comment */
+  id: string
+  /** the words may still change, so nobody is told yet */
+  done: false
+}
+
 /** A drawing as the Mark tool posts it: world strokes, the frame under it as the pen saw it, and what the hit-test found. */
 export interface DrawingPost {
   /** chosen by the browser: the same one again is the same comment */
@@ -478,11 +490,15 @@ export interface DrawingPost {
   pageId: string
   strokes: InkStroke[]
   frameId?: string
-  frame?: { x: number; y: number; updatedAt: number }
+  frame?: TurnedRect & { updatedAt: number }
   targets: MarkTarget[]
   refs: MarkRef[]
   /** the excerpt of the first thing under the ink */
   snippet?: string
+  /** its words may still change; the ones it has go with it */
+  done?: false
+  note?: string
+  mentions?: readonly string[]
 }
 
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -846,21 +862,38 @@ export const api = {
         actor: actor(),
       }),
     }),
-  updateFrame: async (frameId: string, patch: Partial<Frame>, expectedUpdatedAt?: number) => {
+  /** `keepalive`: the request outlives the page that closes */
+  updateFrame: async (
+    frameId: string,
+    patch: Partial<Frame>,
+    expectedUpdatedAt?: number,
+    {
+      givenBack,
+      ...init
+    }: Pick<RequestInit, 'keepalive'> & {
+      /** the variables of the sliders that ⌘Z puts back with what was asked about them */
+      givenBack?: string[]
+    } = {},
+  ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
       return await req<Frame>('/api/frames/' + frameId, {
+        ...init,
         method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
+        body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
       })
     } finally {
       finish()
     }
   },
-  runFrameChecks: (frameId: string, force = false) =>
+  /** Answers what an agent asks about a slider. `asked` names the question (`SliderAsk.at`). */
+  answerSlider: (frameId: string, body: { variable: string; asked: number; answer: 'move' | 'keep' }) =>
+    req<Frame>(`/api/frames/${frameId}/sliders/answer`, { method: 'POST', body: JSON.stringify(body) }),
+  /** `sliders` asks for the trial of its sliders too: it comes after, in a `frame:checks` */
+  runFrameChecks: (frameId: string, ask: { force: boolean; sliders: boolean }) =>
     req<{ ok: boolean; checks: NonNullable<Frame['checks']>; reused: boolean }>(`/api/frames/${frameId}/checks`, {
       method: 'POST',
-      body: JSON.stringify({ force }),
+      body: JSON.stringify(ask),
     }),
   setFrameLint: (frameId: string, lint: Frame['lint']) =>
     req<{ ok: boolean }>(`/api/frames/${frameId}/lint`, {
@@ -1085,14 +1118,17 @@ export const api = {
       selector?: string
       elementId?: string
       snippet: string
-      text: string
       x: number
       y: number
       elementOrigin?: { x: number; y: number }
-      /** the people picked from the @ list, for names several share */
-      mentions?: string[]
-    },
-  ) => req<ElementComment>(`/api/frames/${frameId}/comments`, { method: 'POST', body: JSON.stringify(input) }),
+    } & NewWords,
+    outlive = false,
+  ) =>
+    req<ElementComment>(`/api/frames/${frameId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      keepalive: outlive,
+    }),
   /** the stable id of the element a positional selector names, stamped into the frame if needed */
   ensureElementId: (frameId: string, selector: string, snippet?: string) =>
     req<{ elementId: string }>(`/api/frames/${frameId}/element-id`, {
@@ -1100,10 +1136,12 @@ export const api = {
       body: JSON.stringify({ selector, ...(snippet ? { snippet } : {}) }),
     }),
   /** a comment pinned to a point on the canvas (world coordinates on a page) rather than to an element */
-  addCanvasComment: (
-    canvasId: string,
-    input: { pageId: string; x: number; y: number; text: string; mentions?: string[] },
-  ) => req(`/api/canvases/${canvasId}/comments`, { method: 'POST', body: JSON.stringify(input) }),
+  addCanvasComment: (canvasId: string, input: { pageId: string; x: number; y: number } & NewWords, outlive = false) =>
+    req<ElementComment>(`/api/canvases/${canvasId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      keepalive: outlive,
+    }),
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
@@ -1118,13 +1156,17 @@ export const api = {
      `body` is a DrawingPost; with `outlive` the request goes on when its page is closed */
   addDrawing: (canvasId: string, body: string, outlive: boolean) =>
     req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body, keepalive: outlive }),
-  rewordDrawing: (id: string, note: string, mentions: string[]) =>
+  /** new words for one's own comment, drawn or clicked, and whether they are finished; that alone without `note` */
+  rewordComment: (id: string, words: { note?: string; done: boolean; mentions?: readonly string[] }, outlive = false) =>
     req<ElementComment>(`/api/comments/${id}/mark`, {
       method: 'PATCH',
-      body: JSON.stringify({ note, mentions }),
-      keepalive: true,
+      body: JSON.stringify(words),
+      keepalive: outlive,
     }),
-  deleteDrawing: (id: string) => req<{ ok: boolean }>(`/api/comments/${id}/mark`, { method: 'DELETE' }),
+  deleteComment: (id: string, outlive = false) =>
+    req<{ ok: boolean }>(`/api/comments/${id}/mark`, { method: 'DELETE', keepalive: outlive }),
+  /** undo of that, within a few minutes */
+  restoreComment: (id: string) => req<ElementComment>(`/api/comments/${id}/restore`, { method: 'POST' }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),
@@ -1274,7 +1316,8 @@ export const api = {
     req<CanvasFindResult>(`/api/canvases/${canvasId}/find?q=${encodeURIComponent(q)}${matchCase ? '&case=1' : ''}`),
   sendChat: (
     canvasId: string,
-    input: { text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
+    /** `id`: the line's own, for a request that may be sent twice */
+    input: { id?: string; text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
   ) => req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
   editChatPlan: (messageId: string, plan: Pick<ChatPlan, 'summary' | 'screens' | 'openQuestions'>) =>
     req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify(plan) }),

@@ -2,6 +2,7 @@ import { env, windowsBrowserDirectories } from './env.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import { withoutSliderMarks } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { servedAssetResponse } from './assets.ts'
 import { guardPublicPageRequests, type fetchPinnedPublicUrl } from './publicUrl.ts'
@@ -504,7 +505,8 @@ async function layerRect(page: Page, selector: string): Promise<LayerRect> {
 }
 
 /** A layer of a frame as an SVG file (server/layerExport.ts): the document
- *  as it rendered, scripts left out, cropped to the layer's box. */
+ *  as it rendered, scripts left out, cropped to the layer's box. Anybody can
+ *  open its address, so the marks of the sliders go, once the page has drawn. */
 export function renderLayerSvg(frame: Frame, selector: string, opts: PageOptions = {}): Promise<Buffer> {
   return renderer.withPage(
     'rendering the layer',
@@ -520,7 +522,7 @@ export function renderLayerSvg(frame: Frame, selector: string, opts: PageOptions
         for (const script of root.querySelectorAll('script')) script.remove()
         return new XMLSerializer().serializeToString(root)
       })
-      return Buffer.from(layerSvg(xhtml, frame, clip))
+      return Buffer.from(layerSvg(withoutSliderMarks(xhtml), frame, clip))
     },
     { priority: opts.priority },
   )
@@ -538,6 +540,44 @@ export function renderFrame(
     async (page) => {
       await loadFrameInto(page, frame)
       return screenshotOn(page, frame, scale, opts)
+    },
+    { priority: opts.priority },
+  )
+}
+
+/** A box in the px of its frame. */
+export interface FrameBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** The same picture, and where these elements are in it. One that is not there, or that
+ *  shows nothing, has no box. */
+export function renderFrameWithBoxes(
+  frame: Frame,
+  scale: number,
+  selectors: readonly string[],
+  opts: RenderOptions = {},
+): Promise<{ png: Buffer; boxes: Map<string, FrameBox> }> {
+  return renderer.withPage(
+    'rendering the frame',
+    RENDER_TIMEOUT_MS,
+    async (page) => {
+      await loadFrameInto(page, frame)
+      const png = await screenshotOn(page, frame, scale, opts)
+      const boxes = new Map<string, FrameBox>()
+      for (const selector of selectors) {
+        const rect = await layerRect(page, selector).catch((error: unknown) => {
+          if (error instanceof LayerNotFoundError) return undefined
+          throw error
+        })
+        if (!rect || rect.right <= rect.left || rect.bottom <= rect.top) continue
+        const { left: x, top: y } = rect
+        boxes.set(selector, { x, y, width: rect.right - x, height: rect.bottom - y })
+      }
+      return { png, boxes }
     },
     { priority: opts.priority },
   )

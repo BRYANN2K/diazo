@@ -25,11 +25,11 @@ const POPOVER = '[data-comment-popover]'
 
 /** The pins of the page in view, as they read. */
 const pins = (page: Page) =>
-  page.$$eval('[data-comment-ui] [data-who]', (all) => all.map((el) => el.firstChild?.textContent ?? ''))
+  page.$$eval('[data-comment-pin]', (all) => all.map((el) => el.firstChild?.textContent ?? ''))
 
 /** Click a pin, by the comment it is of. */
 async function clickPin(page: Page, text: string) {
-  const pin = await page.waitForSelector(`[data-who][title*="${text}"]`)
+  const pin = await page.waitForSelector(`[data-comment-pin][aria-label*="${text}"]`)
   await pin!.click()
   await page.waitForSelector(POPOVER)
 }
@@ -42,7 +42,7 @@ async function listed(page: Page): Promise<string[]> {
   await page.click(COMMENTS)
   await page.waitForSelector('[role=button] .line-clamp-3')
   const rows = await page.$$eval('[role=button] .line-clamp-3', (all) => all.map((el) => el.textContent ?? ''))
-  await page.click('[aria-label="Close Ask"]')
+  await page.click('[data-column-close]')
   await page.waitForSelector('[role=button] .line-clamp-3', { hidden: true })
   return rows
 }

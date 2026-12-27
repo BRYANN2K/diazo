@@ -1,4 +1,5 @@
-import { backgroundTone } from '../../shared/pageBackground'
+import { PAGE_BACKGROUND_RE, backgroundTone } from '../../shared/pageBackground'
+import type { InkGround } from '../../shared/reviewInk'
 import type { ResolvedTheme } from './theme'
 
 /**
@@ -49,4 +50,11 @@ export function backdropTone(
   if (backdrop === OPEN && seeThrough) return undefined
   if (!backdrop || backdrop === OPEN) return 'light'
   return backgroundTone(backdrop)
+}
+
+/** What ink lies on, from what a frame answered. Undefined when it cannot be
+ *  known: ink there hides what is under it, and is never lost on it. */
+export function inkGround(backdrop: unknown, seeThrough: boolean | undefined): InkGround | undefined {
+  if (backdrop === OPEN) return seeThrough ? 'page' : 'light'
+  return typeof backdrop === 'string' && PAGE_BACKGROUND_RE.test(backdrop) ? backgroundTone(backdrop) : undefined
 }

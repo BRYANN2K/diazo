@@ -261,7 +261,11 @@ describe('share link roles', () => {
         y: 1,
         text: '@Doop make it red',
       })
-      expect(res.status).toBe(403)
+      /* saved, and the name is only a word: no agent has the request */
+      expect(res.status).toBe(200)
+      const saved = await res.json()
+      expect(saved).toMatchObject({ text: '@Doop make it red' })
+      for (const key of ['forAgent', 'targetAgent']) expect(saved).not.toHaveProperty(key)
     })
 
     it('lets the visitor’s agent reply over MCP but not edit', async () => {
