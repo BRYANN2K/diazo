@@ -1129,6 +1129,8 @@ changes or goes, the canvas is replaced by the one of the HTML, the old one give
 browser keeps about sixteen for all the frames), and any other script that draws in it runs again
 (`src/lib/frameCanvasRuntime.ts`). Once a page has a canvas, a script that changed or went does nothing more
 to one: its timers, frames and listeners do not run, and a promise of it gets a canvas that nobody sees.
+What a function of another script draws later, after an `await`, a timer or an image, belongs to the script
+that called it, and ends with it; one loop that draws for several scripts goes on for those that are there.
 A changed script may declare its `const`, `let` or `class` again (it then runs inside a block), and a script
 that reads a name it declares runs again after it (`src/lib/frameScriptNames.ts` reads the names of a script).
 A script that declares the same name (`var c` in each card) does not: it keeps its canvas, and the name has the

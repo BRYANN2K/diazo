@@ -11,6 +11,7 @@
  * - later: what is named inside a function;
  * - writes: what it reads and changes, by x.y = 1, x.push(1) or x++;
  * - puts and gets: x.y = 1 and x.y, with the y;
+ * - calls: the functions of others that it calls, x() or x.y(), and new x();
  * - gives: the y of any x.y = 1;
  * - guards: what it asks the typeof of;
  * - strict: it starts with 'use strict'.
@@ -27,7 +28,7 @@ export const FRAME_SCRIPT_NAMES = `
     if (read) return read
     if (readTexts.size > 100) readTexts.clear()
     try { read = readTokens(tokensOf(text)) } catch (e) { read = null }
-    read = read || { names: {}, reads: {}, later: {}, writes: {}, puts: {}, gets: {}, gives: {}, guards: {}, fills: {}, early: {}, strict: false }
+    read = read || { names: {}, reads: {}, later: {}, writes: {}, puts: {}, gets: {}, gives: {}, guards: {}, fills: {}, early: {}, calls: {}, strict: false }
     readTexts.set(text, read)
     return read
   }
@@ -104,7 +105,7 @@ export const FRAME_SCRIPT_NAMES = `
     return all
   }
   function readTokens(all) {
-    var out = { names: Object.create(null), reads: Object.create(null), later: Object.create(null), writes: Object.create(null), puts: Object.create(null), gets: Object.create(null), gives: Object.create(null), guards: Object.create(null), fills: Object.create(null), early: Object.create(null), strict: false }
+    var out = { names: Object.create(null), reads: Object.create(null), later: Object.create(null), writes: Object.create(null), puts: Object.create(null), gets: Object.create(null), gives: Object.create(null), guards: Object.create(null), fills: Object.create(null), early: Object.create(null), calls: Object.create(null), strict: false }
     var filledAt = Object.create(null) // name -> the token from which it has a value
     var filledInside = Object.create(null)
     var none = { kind: '', v: '', up: -1, pair: -1 }
@@ -269,11 +270,13 @@ export const FRAME_SCRIPT_NAMES = `
       out.reads[name] = true
       var next = i + 1
       var member = ''
+      var path = name
       for (;;) {
-        if (/^[?]?[.]$/.test(tok(next).v)) member = tok(next + 1).v
+        if (/^[?]?[.]$/.test(tok(next).v)) path += '.' + (member = tok(next + 1).v)
         else if (tok(next).v !== '[') break
         next = tok(next).v === '[' ? tok(next).pair + 1 : next + 2
       }
+      if (tok(next).v === '(') out.calls[path] = true
       if (/^([+][+]|--)$/.test(before.v) || /^([+][+]|--)$/.test(tok(next).v) || /^([-+*%&|^]|<<|>>>?|[*][*]|&&|[|][|]|[?][?]|[/])?=$/.test(tok(next).v) ||
         (tok(next).v === '(' && /^(push|pop|shift|unshift|splice|sort|reverse|fill|set|add|delete|clear)$/.test(member))) out.writes[name] = true
     })

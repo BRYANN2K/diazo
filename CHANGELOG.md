@@ -179,8 +179,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   and its undo, left a few giant blurred shapes until a reload. Changing a text or a style elsewhere
   in the page now leaves the drawing as it was. A change to the script draws it anew, also when it
   starts with a `const` or when another script reads its values, and a script that is removed draws
-  nothing more, even if it was still waiting. When a card with a chart is changed, removed, added or
-  moved, the others keep their own chart, also when their scripts use the same names.
+  nothing more, even if it was still waiting, or a function that it called was. When a card with a
+  chart is changed, removed, added or moved, the others keep their own chart, also when their scripts
+  use the same names.
 - Fix a script that ran twice while an agent wrote a page piece by piece: a menu heard each click
   twice, and a chart came out at twice its size.
 - Fix a request that ended as failed, "with unresolved lint errors", although its page was drawn.

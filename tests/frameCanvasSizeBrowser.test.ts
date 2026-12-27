@@ -70,7 +70,7 @@ async function openRig(pages: TestPages, density: number) {
   const render = (html: string) => ask({ type: 'doop:html', html })
   /** What a frame that opens on this HTML shows; an undo asks for the same one again. */
   const loaded = new Map<string, Awaited<ReturnType<typeof look>>>()
-  async function fresh(html: string) {
+  async function fresh(html: string, wait = 0) {
     const seen = loaded.get(html)
     if (seen) return seen
     await page.evaluate(() => {
@@ -81,6 +81,7 @@ async function openRig(pages: TestPages, density: number) {
     await frameReady(page, 1)
     const second = page.frames().at(-1)!
     await ask({ type: 'doop:html', html }, 1)
+    await pause(wait)
     await settle(second)
     const canvases = await look(second)
     await page.evaluate(() => document.querySelectorAll('iframe')[1]!.remove())
@@ -98,6 +99,8 @@ const frameReady = (page: Page, count: number) =>
     { timeout: 60_000 },
     count,
   )
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Lets the scripts that wait for a timer or a frame draw. */
 const settle = (frame: Frame) =>
@@ -788,6 +791,180 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
       await rig.render(version)
       expect(await shown(), version).toEqual(await rig.fresh(version))
     }
+  })
+
+  /* ---- a function of one script waits, then draws for the script that called it ---- */
+  const canvases = (ids: string[]) => ids.map((id) => `<canvas id="${id}"></canvas>`).join('')
+  const LATER = 'function later(ms) { return new Promise(function (ok) { setTimeout(ok, ms) }) }'
+  /** Doubles the pixels it finds: a drawing too many, or on a canvas used before, shows. */
+  const DOUBLE = `var c = document.getElementById(id); if (c) { c.width *= 2; var g = c.getContext('2d'); g.fillStyle = k; g.fillRect(0, 0, 9999, 9999) }`
+  const FILL = DOUBLE.replace('c.width *= 2; ', '')
+  const paintNow = (id: string, k: Colour) => `(function () { var id = '${id}', k = '${COLOUR[k]}'; ${FILL} })()`
+  /** Plays the versions with a pause between them; the last one must be what a fresh load gives. */
+  async function endsLikeFresh(what: string, versions: string[], between: number, wait: number) {
+    for (const [at, version] of versions.entries()) {
+      if (at) await pause(between)
+      await rig.render(version)
+      if (!at) await mark()
+    }
+    /* both wait at the same time */
+    const [wanted] = await Promise.all([rig.fresh(versions.at(-1)!, wait), pause(wait)])
+    expect(await shown(), what).toEqual(wanted)
+  }
+
+  it('drops what a function of another script draws late for a script that changed or went', async () => {
+    const helpers =
+      inScript('function later() { return new Promise(function (ok) { setTimeout(ok, 150) }) }') +
+      inScript(`async function draw(k) { await later(); var id = 'a'; ${DOUBLE} }`)
+    const before = canvases(['a']) + helpers + inScript(`${paintNow('a', 'red')}; draw('${COLOUR.blue}')`)
+    for (const after of [inScript(paintNow('a', 'green')), ''])
+      await endsLikeFresh(after ? 'it changed' : 'it went', [before, canvases(['a']) + helpers + after], 50, 250)
+  })
+
+  const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+  const draws = `function () { ${DOUBLE} }`
+  /* the body of "function draw(id, k)" */
+  const LATE: Record<string, string> = {
+    await: `(async function () { await later(120); ${DOUBLE} })()`,
+    'two awaits': `(async function () { await later(60); await later(60); ${DOUBLE} })()`,
+    'await of Promise.all': `(async function () { await Promise.all([later(120), later(9)]); ${DOUBLE} })()`,
+    'for await': `(async function () { for await (var x of [later(120)]) { ${DOUBLE} } })()`,
+    then: `later(120).then(${draws})`,
+    finally: `later(120).finally(${draws})`,
+    'a rejection': `later(120).then(function () { throw 1 }).catch(${draws})`,
+    timer: `setTimeout(${draws}, 120)`,
+    'a timer in a timer': `setTimeout(function () { setTimeout(${draws}, 60) }, 60)`,
+    interval: `var n = 0, i = setInterval(function () { if (n++ === 3) { clearInterval(i); ${DOUBLE} } }, 30)`,
+    frame: `var end = performance.now() + 120; (function again() { if (performance.now() < end) return requestAnimationFrame(again); ${DOUBLE} })()`,
+    idle: `setTimeout(function () { requestIdleCallback(${draws}, { timeout: 9 }) }, 110)`,
+    microtask: `setTimeout(function () { queueMicrotask(${draws}) }, 120)`,
+    'image.onload': `var i = new Image(); i.onload = ${draws}; setTimeout(function () { i.src = '${PIXEL}' }, 110)`,
+    'a listener': `var i = new Image(); i.addEventListener('load', ${draws}); setTimeout(function () { i.src = '${PIXEL}' }, 110)`,
+    reader: `setTimeout(function () { var r = new FileReader(); r.onload = ${draws}; r.readAsText(new Blob(['1'])) }, 110)`,
+    'a message': `var m = new MessageChannel(); m.port1.onmessage = ${draws}; setTimeout(function () { m.port2.postMessage(1) }, 120)`,
+    animation: `document.body.animate([{ opacity: 1 }, { opacity: 1 }], 120).onfinish = ${draws}`,
+    toBlob: `setTimeout(function () { document.createElement('canvas').toBlob(${draws}) }, 110)`,
+    'an observer': `setTimeout(function () { new ResizeObserver(function (all, one) { one.disconnect(); ${DOUBLE} }).observe(document.body) }, 110)`,
+  }
+  /* for each way, in one page: a script that changes, one that goes, and a neighbour, which call the same function */
+  it('follows each way to wait back to the script that called, during the wait and after it', async () => {
+    const ways = Object.values(LATE)
+    const page = (edited: boolean) =>
+      canvases(ways.flatMap((_, n) => [`a${n}`, `b${n}`, `n${n}`])) +
+      inScript(LATER) +
+      ways.map((body, n) => inScript(`function draw${n}(id, k) { ${body} }`)).join('') +
+      ways
+        .map((_, n) => {
+          const call = (id: string, k: Colour) => inScript(`draw${n}('${id}${n}', '${COLOUR[k]}')`)
+          return call('a', edited ? 'green' : 'blue') + (edited ? '' : call('b', 'blue')) + call('n', 'black')
+        })
+        .join('')
+    const alone = (edited: boolean) =>
+      canvases(ways.map((_, n) => `a${n}`)) +
+      inScript(LATER) +
+      ways.map((body, n) => inScript(`function draw${n}(id, k) { ${body} }`)).join('') +
+      ways.map((_, n) => inScript(edited ? paintNow(`a${n}`, 'green') : `draw${n}('a${n}', '${COLOUR.blue}')`)).join('')
+    for (const between of [40, 300]) {
+      await endsLikeFresh(`${between} ms, three callers`, [page(false), page(true)], between, 300)
+      const kept = await marks()
+      ways.forEach((_, n) => expect(kept[n * 3 + 2], `${Object.keys(LATE)[n]}, the neighbour`).toBe(n * 3 + 3))
+      await empty()
+      await endsLikeFresh(`${between} ms, one caller`, [alone(false), alone(true)], between, 300)
+      await empty()
+    }
+  })
+
+  it('goes on with one loop for all when the script that started it changes or goes', async () => {
+    const LOOPS: Record<string, string> = {
+      frame: `requestAnimationFrame(function again() { all.forEach(paint); requestAnimationFrame(again) })`,
+      interval: `setInterval(function () { all.forEach(paint) }, 20)`,
+      await: `(async function () { for (;;) { await later(20); all.forEach(paint) } })()`,
+      'one load': `later(100).then(function () { ready = true; all.forEach(paint) })`,
+    }
+    const names = Object.keys(LOOPS)
+    /* for each loop its own list, and two callers; the second never changes */
+    const page = (first: Colour | null, second: Colour = 'black') =>
+      canvases(names.flatMap((_, n) => [`a${n}`, `n${n}`])) +
+      inScript(`${LATER} function paint(one) { var id = one.id, k = one.k; ${FILL} }`) +
+      names
+        .map(
+          (name, n) =>
+            inScript(
+              `var add${n} = (function () { var all = [], on = false, ready = false; return function (id, k) { all.push({ id: id, k: k }); if (ready) paint(all[all.length - 1]); if (!on) { on = true; ${LOOPS[name]} } } })()`,
+            ) +
+            (first ? inScript(`add${n}('a${n}', '${COLOUR[first]}')`) : '') +
+            inScript(`add${n}('n${n}', '${COLOUR[second]}')`),
+        )
+        .join('')
+    for (const [what, versions] of Object.entries({
+      'the first changes': [page('blue'), page('green')],
+      'the first goes': [page('blue'), page(null)],
+      'the first goes, then the second changes': [page('blue'), page(null), page(null, 'red')],
+    })) {
+      await endsLikeFresh(what, versions, 40, 200)
+      if (versions.length === 2) {
+        const kept = await marks()
+        names.forEach((name, n) => expect(kept[n * 2 + 1], `${what}, ${name}`).toBe(n * 2 + 2))
+      }
+      await empty()
+    }
+  })
+
+  it('draws again both parts of a canvas when one of them is drawn late by a function of another script', async () => {
+    const ids = ['await', 'timer'].flatMap((way) => ['0', '1', '2', '3'].map((n) => way + n))
+    const helpers = inScript(
+      `${LATER} async function drawawait(id, k) { await later(100); ${DOUBLE} } function drawtimer(id, k) { setTimeout(function () { ${DOUBLE} }, 100) }`,
+    )
+    /* 0: the ground changes, 1: it goes, 2: the late part changes, 3: it goes */
+    const page = (edited: boolean) =>
+      canvases(ids) +
+      helpers +
+      ids
+        .map((id) => {
+          const [way, n] = [id.slice(0, -1), edited ? Number(id.at(-1)) : 9]
+          const ground = (k: Colour) => inScript(paintNow(id, k).replace(FILL, DOUBLE))
+          const late = (k: Colour) => inScript(`draw${way}('${id}', '${COLOUR[k]}')`)
+          return (n === 1 ? '' : ground(n === 0 ? 'red' : 'black')) + (n === 3 ? '' : late(n === 2 ? 'green' : 'blue'))
+        })
+        .join('')
+    for (const between of [40, 250]) {
+      await endsLikeFresh(`${between} ms`, [page(false), page(true)], between, 250)
+      await empty()
+    }
+  })
+
+  it('leaves a page its promises: a subclass, a rejection nobody handles, a constructor written over', async () => {
+    const odd = inScript(`'use strict'; window.seen = (async function () {
+      var said = [], unhandled = 0
+      addEventListener('unhandledrejection', function () { unhandled++ })
+      class Mine extends Promise {}
+      var mine = Mine.resolve(3).then(function (n) { return n + 1 })
+      said.push(mine instanceof Mine, mine.constructor === Mine, await mine)
+      Promise.reject(1); Promise.reject(2).then(function () {}); Promise.resolve(Promise.reject(3)); Promise.all([Promise.reject(4)])
+      Promise.reject(5).finally(function () {}); (async function () { throw 6 })()
+      Promise.reject(7).catch(function () {}); try { await Promise.reject(8) } catch (e) { said.push(e) }
+      Promise.race([]); said.push(await Promise.any([Promise.reject(9), 10]))
+      await new Promise(function (ok) { setTimeout(ok, 30) }); said.push(unhandled)
+      var order = [], p = Promise.resolve()
+      ;(async function () { await p; order.push('a'); await p; order.push('b'); await null; order.push('c') })()
+      p.then(function () { order.push('d') }).then(function () { order.push('e') }).finally(function () { order.push('f') })
+      queueMicrotask(function () { order.push('g') })
+      await new Promise(function (ok) { setTimeout(ok, 9) }); said.push(order.join(''))
+      var own = Promise.resolve(); own.constructor = Mine
+      said.push(own.constructor === Mine, p.constructor === Promise, Promise.prototype.constructor === Promise)
+      Promise.prototype.constructor = Mine; said.push(p.constructor === Mine, await p)
+      Promise.prototype.constructor = Promise; said.push(p.constructor === Promise)
+      try { await { then: 1 }; Promise.prototype.then.call(1) } catch (e) { said.push(e.name) }
+      return JSON.stringify(said)
+    })()`)
+    const seen = async (html: string) => {
+      await rig.render(html)
+      return rig.frame.evaluate(() => (window as unknown as { seen: Promise<string> }).seen)
+    }
+    /* a page without a canvas has the browser's own */
+    const browsers = await seen(`<p>1</p>${odd}`)
+    await rig.render('<canvas id="a"></canvas>')
+    expect(await seen(`<canvas id="a"></canvas>${odd}`)).toBe(browsers)
   })
 
   /* each script waits in its own way, looks its canvas up only then, doubles it and paints it red */

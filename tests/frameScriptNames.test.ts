@@ -64,6 +64,11 @@ describe('the names that a script shares with its page', () => {
     expect([words(read.fills).join(', '), words(read.early).join(', ')]).toEqual([fills, early])
   })
 
+  it('tells which functions of others it calls', () => {
+    const read = readScript('draw(a); new Chart(b.c); App.add(d); function own() { late() } own(); e.f')
+    expect(words(read.calls)).toEqual(['App.add', 'Chart', 'draw', 'late'])
+  })
+
   it('tells what goes on in a function, a box and a typeof', () => {
     const read = readScript("'use strict'; var c; App.a = App.b; typeof d; function f() { c }")
     expect(words(read.later)).toEqual(['c'])

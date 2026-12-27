@@ -305,7 +305,7 @@ export const FRAME_CANVAS_RUNTIME = `
   var anyGone = false
   var watching = false // from the first canvas on
   var morphing = false // a render writes on the canvases, no script does
-  var askedFor = null // the life whose call started the callback that runs
+  var askedFor = null // the errand that runs
   var hearing = false // a listener runs
   /* anything else in a script element is data, and stays as it is written */
   var SCRIPT_TYPE = /^(module|(text|application)\\/(x-)?(java|ecma)script|text\\/(javascript1\\.[0-5]|jscript|livescript))?$/i
@@ -318,24 +318,123 @@ export const FRAME_CANVAS_RUNTIME = `
   function noteDrawer(known, script) {
     if (known.drawnBy.indexOf(script) === -1) known.drawnBy.push(script)
   }
-  /* the lives in the call stack, the nearest first */
-  function livesInStack(lines) {
-    var limit = Error.stackTraceLimit
+  /* the lines of the call stack that belong to a script, the nearest first: { life, at } */
+  function linesInStack(limit, awaiting) {
+    var before = Error.stackTraceLimit
     var prepare = Error.prepareStackTrace
-    Error.stackTraceLimit = lines
+    Error.stackTraceLimit = limit
     Error.prepareStackTrace = undefined
     var stack = String(new Error().stack)
-    Error.stackTraceLimit = limit
+    Error.stackTraceLimit = before
     Error.prepareStackTrace = prepare
     var found = []
     var files = ranScripts.filter(function (life) { return life.file })
     stack.split('\\n').forEach(function (line) {
+      /* who awaits what runs: an errand knows it better */
+      if (!awaiting && line.indexOf('at async ') !== -1) return
       var name = /doop-script-\\d+/.exec(line)
       /* a file keeps its own name, so only one that is still there counts */
       var life = name ? livesByName[name[0]] : files.find(function (one) { return line.indexOf(one.name + ':') !== -1 })
-      if (life && found.indexOf(life) === -1) found.push(life)
+      if (life) found.push({ life: life, at: line.trim() })
     })
     return found
+  }
+  function livesIn(lines) {
+    return lines.map(function (line) { return line.life }).filter(function (life, i, all) { return all.indexOf(life) === i })
+  }
+
+  /* ---- an errand ----
+     What a function of one script does for another one that called it, and ends
+     later. When the wait is over, the call stack has the function alone and no
+     word of who asked. So an errand starts with the first wait, and is there
+     again each time that the browser calls back, through every wait that follows.
+     { by: the life that asked, place: the lines of the function between that
+     life and the wait, through: the lives of these lines, mine: there is none,
+     by waits itself, waits: how many are not over } */
+  var openAt = Object.create(null) // place -> how many errands wait that started there
+  var apart = Object.create(null) // the places where two waited at once: each caller has its own
+  /* An await of what is no promise ("await null", a value that was there already)
+     tells us nothing, and the errand is lost. It goes on in the same turn of the
+     browser, so the last errand is remembered for some microtasks more, unless
+     scripts are mixed in there. */
+  var recent = null
+  var mixed = false
+  var hops = 0
+  function remember(errand) {
+    if (recent && recent.by !== errand.by) mixed = true
+    recent = errand
+    var hopping = hops > 0
+    hops = 12
+    if (!hopping) hop()
+  }
+  function hop() {
+    queueMicrotaskFirst.call(window, function () {
+      if (--hops) return hop()
+      recent = null
+      mixed = false
+    })
+  }
+  function errandFor(lives) {
+    if (askedFor || !recent || mixed || !lives.length) return askedFor
+    return lives.every(function (life) { return recent.through.indexOf(life) !== -1 }) ? recent : null
+  }
+  function errandNow() {
+    if (askedFor && isAlone(askedFor.by)) return askedFor
+    return errandOf(linesInStack(10))
+  }
+  function errandOf(lines) {
+    if (!lines.length) return askedFor
+    var lives = livesIn(lines)
+    var running = document.currentScript && lifeOf(document.currentScript)
+    var now = errandFor(lives)
+    if (now && now.mine && lives.length === 1 && lives[0] === now.by) return now
+    var by = running || lives.find(function (life) { return !worksForOthers(life, now) })
+    if (!by && now) return now
+    if (!by) by = lives[lives.length - 1]
+    var between = []
+    for (var i = 0; i < lines.length && lines[i].life !== by; i++) between.push(lines[i].at)
+    if (now && now.mine && now.by === by && !between.length) return now
+    var errand = { by: by, place: between.join(), mine: !between.length, through: [], waits: 0 }
+    for (; i > 0; i--) errand.through.push(lines[i - 1].life)
+    if (!errand.mine) {
+      openAt[errand.place] = (openAt[errand.place] || 0) + 1
+      if (openAt[errand.place] > 1) apart[errand.place] = true
+    }
+    return errand
+  }
+  /* the errand's word stays true when the only script that called it is gone */
+  function worksForOthers(life, errand) {
+    return (!!errand && errand.through.indexOf(life) !== -1) || helps(life)
+  }
+  function endWait(errand) {
+    if (!--errand.waits && !errand.mine) openAt[errand.place]--
+  }
+  /* the callback, with the errand it belongs to; after says what to do once it ran */
+  function carry(callback, errand, after) {
+    return function () {
+      var before = askedFor
+      askedFor = errand
+      remember(errand)
+      try { return callback.apply(this, arguments) } finally {
+        askedFor = before
+        if (after) after()
+      }
+    }
+  }
+  /* no other script calls it, and it calls none */
+  function isAlone(life) {
+    return !life.gone && asLongAsNoScriptChanges(life, 'alone', function () {
+      return !ranScripts.some(function (one) { return one !== life && (calls(life, one) || calls(one, life)) })
+    })
+  }
+  function asLongAsNoScriptChanges(where, key, find) {
+    var now = ranScripts.length + ' ' + scriptCount
+    if (where.foundAt !== now) {
+      where.foundAt = now
+      where.found = Object.create(null)
+    }
+    if (!(key in where.found)) where.found[key] = find()
+    return where.found[key]
   }
 
   /* answers with the canvas the caller may work on: the one of the page, or
@@ -344,27 +443,52 @@ export const FRAME_CANVAS_RUNTIME = `
     var known = canvasSizes.get(el)
     if (!known || morphing) return el
     var script = document.currentScript
-    var lives = anyGone || !script ? livesInStack(100) : []
-    var late = askedFor && askedFor.gone && !known.drawnBy.some(function (one) { return !isGone(one) })
-    if (late || lives.some(function (life) { return life.gone })) {
+    var lives = anyGone || !script ? livesIn(linesInStack(100, !askedFor)) : []
+    var drawers = lives.some(function (life) { return life.gone }) ? null
+      : script ? (script.hasAttribute('data-v-ran') ? [{ el: script }] : [])
+      : drawersOf(el, known, lives)
+    if (!drawers) {
       if (!known.ghost) known.ghost = el.cloneNode(false)
       return known.ghost
     }
-    if (script) {
-      if (script.hasAttribute('data-v-ran')) noteDrawer(known, script)
-      return el
-    }
-    var others = lives.filter(function (life) { return known.drawnBy.indexOf(life.el) === -1 && !helps(life) && !(hearing && borrows(life, el, known)) })
-    if (!known.drawnBy.length && !others.length) {
-      /* only a helper is there: it draws for the script that says this id, else for the one that called */
-      others = el.id ? ranScripts.filter(function (life) { return lives.some(function (one) { return calls(life, one) }) &&
-        ["'", '"', String.fromCharCode(96)].some(function (quote) { return life.text.indexOf(el.id + quote) !== -1 }) }) : []
-      if (!others.length && askedFor && !askedFor.gone) others = [askedFor]
-      if (!others.length) others = lives.slice(-1)
-      if (!others.length && asksContext) known.late = true
-    }
-    others.forEach(function (life) { noteDrawer(known, life.el) })
+    if (!script && !lives.length && !askedFor && !known.drawnBy.length && asksContext) known.late = true
+    drawers.forEach(function (life) { noteDrawer(known, life.el) })
     return el
+  }
+  /* The scripts for which this late drawing is made, or nothing when they are
+     all gone. A function that another script calls is never one of them alone. */
+  function drawersOf(el, known, lives) {
+    var errand = errandFor(lives)
+    var own = lives.filter(function (life) { return !worksForOthers(life, errand) })
+    if (own.length) return own.filter(function (life) { return !(hearing && borrows(life, el, known)) })
+    if (!lives.length && !errand) return []
+    var by = errand && errand.by
+    if (by && by.gone && (errand.mine || apart[errand.place])) return null
+    /* it may be one loop, or one load, for all: then it goes on for the others that call the same function */
+    var callers = asLongAsNoScriptChanges(errand || lives[0], 'callers', function () {
+      return ranScripts.filter(function (life) {
+        return life === by || (by ? callsTheSame(by, life) || calls(life, by) : lives.some(function (one) { return calls(life, one) }))
+      })
+    })
+    function named(list) {
+      return list.filter(function (life) { return saysCanvas(life, el) })
+    }
+    if (named(callers).length) return named(callers)
+    if (by && !by.gone) return [by]
+    var drew = callers.filter(function (life) { return known.drawnBy.indexOf(life.el) !== -1 })
+    if (drew.length) return drew
+    /* nobody says its name: it may be of any of them that says no canvas at all */
+    var free = !(el.id || el.getAttribute('class')) || named(lives).length ? callers
+      : named(ranScripts).length ? []
+      : callers.filter(function (life) { return !pageCanvases().some(function (one) { return saysCanvas(life, one) }) })
+    if (free.length) return free
+    return by ? null : known.drawnBy.length ? [] : lives.slice(-1)
+  }
+  /* its text has the id or a class of the canvas, at the end of a string */
+  function saysCanvas(life, el) {
+    return [el.id].concat((el.getAttribute('class') || '').split(/\\s+/)).some(function (name) {
+      return name && ["'", '"', String.fromCharCode(96)].some(function (quote) { return life.text.indexOf(name + quote) !== -1 })
+    })
   }
 
   /* From the first canvas on: a gone script's timers, frames and listeners do
@@ -402,42 +526,45 @@ export const FRAME_CANVAS_RUNTIME = `
         set: function (value) { own.set.call(canvasFor(this), value) },
       })
     })
-    /* The callback is the nearest script's: a library's loop, started by the
-       first script that calls it, goes on for the others */
-    ;['setTimeout', 'setInterval', 'requestAnimationFrame', 'requestIdleCallback'].forEach(function (name) {
-      var asked = window[name]
-      if (asked) window[name] = function (callback) {
-        var lives = typeof callback === 'function' ? livesInStack(10) : []
-        if (!lives.length) return asked.apply(window, arguments)
-        var life = lives[0]
-        var asker = (document.currentScript && lifeOf(document.currentScript)) || lives[lives.length - 1]
+    /* The callback is the nearest script's, and does not run once that one is gone */
+    ;[['setTimeout', 'clearTimeout'], ['setInterval', 'clearInterval'], ['requestAnimationFrame', 'cancelAnimationFrame'],
+      ['requestIdleCallback', 'cancelIdleCallback'], ['queueMicrotask']].forEach(function (pair) {
+      var asked = window[pair[0]]
+      var cancel = window[pair[1]]
+      var again = pair[0] === 'setInterval'
+      /* the id that the page has -> what waits; a timeout and an interval share their ids */
+      var waiting = pair[0] === 'requestAnimationFrame' ? frames : pair[0] === 'setInterval' ? timers : pair[0] === 'setTimeout' ? timers : new Map()
+      if (!asked) return
+      window[pair[0]] = function (callback) {
+        var lines = typeof callback === 'function' ? linesInStack(10) : []
+        var errand = lines.length ? errandOf(lines) : typeof callback === 'function' ? askedFor : null
+        if (!errand) return asked.apply(window, arguments)
+        var life = lines.length ? lines[0].life : errand.by
+        var id
+        function over() {
+          if (waiting.delete(id) || !cancel) endWait(errand)
+        }
         var args = Array.prototype.slice.call(arguments)
-        var entry = { asker: asker, at: 0 }
+        var run = carry(callback, errand, again ? null : over)
+        errand.waits++
         args[0] = function () {
-          if (name === 'requestAnimationFrame') frames.delete(id)
-          if (life.gone) {
-            if (name === 'setInterval') clearInterval(id)
-            return
-          }
-          var before = askedFor
-          askedFor = asker
-          try { return callback.apply(this, arguments) } finally { askedFor = before }
+          if (!lines.length || !life.gone) return run.apply(this, arguments)
+          if (again) cancel.call(window, id)
+          over()
         }
-        var id = asked.apply(window, args)
-        if (name === 'requestAnimationFrame') {
-          entry.ask = function () { entry.at = asked.call(window, args[0]) }
-          entry.at = id
-          frames.set(id, entry)
-        }
+        id = asked.apply(window, args)
+        if (cancel) waiting.set(id, { asker: errand.by, at: id, over: over, ask: function () { this.at = asked.call(window, args[0]) } })
         return id
       }
+      if (cancel) window[pair[1]] = function (id) {
+        var entry = waiting.get(Number(id))
+        if (entry) entry.over()
+        return cancel.call(window, entry ? entry.at : id)
+      }
+      if (pair[0] === 'requestAnimationFrame') cancelFrame = cancel
     })
-    cancelFrame = window.cancelAnimationFrame
-    window.cancelAnimationFrame = function (id) {
-      var entry = frames.get(id)
-      frames.delete(id)
-      return cancelFrame.call(window, entry ? entry.at : id)
-    }
+    watchPromises()
+    watchCallbacks()
     /* one stand-in for a callback, wherever it listens: it runs while a script that added it is there */
     var standIns = new WeakMap()
     var add = EventTarget.prototype.addEventListener
@@ -449,27 +576,37 @@ export const FRAME_CANVAS_RUNTIME = `
     }
     EventTarget.prototype.addEventListener = function (type, callback, options) {
       var target = this || window
-      var lives = callback && /^(function|object)$/.test(typeof callback) ? livesInStack(10) : []
-      var life = lives[0]
-      if (!life) return add.apply(this, arguments)
+      var lines = callback && /^(function|object)$/.test(typeof callback) ? linesInStack(10) : []
+      if (!lines.length) return add.apply(this, arguments)
+      var life = lines[0].life
       var one = standIns.get(callback)
       if (!one) {
-        one = { lives: [], run: function (ev) {
+        one = { lives: [], errand: null, run: function (ev) {
           if (one.lives.every(function (each) { return each.gone })) return
-          var before = hearing
+          var before = [hearing, askedFor]
           hearing = true
-          try { return typeof callback === 'function' ? callback.call(this, ev) : callback.handleEvent(ev) } finally { hearing = before }
+          askedFor = one.errand
+          try { return typeof callback === 'function' ? callback.call(this, ev) : callback.handleEvent(ev) } finally {
+            hearing = before[0]
+            askedFor = before[1]
+          }
         } }
         standIns.set(callback, one)
       }
       if (one.lives.indexOf(life) === -1) one.lives.push(life)
+      /* the same function for several scripts is one errand, of the first that is there */
+      if (!one.errand || one.errand.by.gone) {
+        if (one.errand) endWait(one.errand)
+        one.errand = errandOf(lines)
+        one.errand.waits++
+      }
       /* one that listens once, or until a signal, may be over without a word: it keeps its place */
       if ((target === window || target === document) && !(options && (options.once || options.signal))) {
         var known = heard.some(function (each) {
           return each.target === target && each.type === type && each.run === one.run && captures(each.options) === captures(options)
         })
         if (!known) heard.push({
-          asker: lives[lives.length - 1], target: target, type: type, run: one.run, options: options,
+          asker: one.errand.by, target: target, type: type, run: one.run, options: options,
           ask: function () {
             remove.call(target, type, one.run, options)
             add.call(target, type, one.run, options)
@@ -491,11 +628,127 @@ export const FRAME_CANVAS_RUNTIME = `
     return !!(options && typeof options === 'object' ? options.capture : options)
   }
 
+  /* A then carries the errand itself. An await never calls it, but it reads the
+     constructor of the promise just before it registers what follows: so one
+     reaction of ours goes just before it, and one microtask just after. All
+     that reads the constructor for another reason keeps quiet meanwhile: to
+     react to a promise is to handle its rejection. */
+  function watchPromises() {
+    var proto = Promise.prototype
+    var then = proto.then
+    var soon = queueMicrotaskFirst
+    var quiet = false
+    var given = Promise
+    function quietly(does) {
+      return function () {
+        var before = quiet
+        quiet = true
+        try { return does.apply(this, arguments) } finally { quiet = before }
+      }
+    }
+    function put(where, name, value) {
+      Object.defineProperty(where, name, { configurable: true, writable: true, enumerable: false, value: value })
+    }
+    var register = quietly(then)
+    put(proto, 'then', function then(ok, no) {
+      var errand = typeof ok === 'function' || typeof no === 'function' ? errandNow() : null
+      if (!errand) return register.apply(this, arguments)
+      function over() { endWait(errand) }
+      errand.waits++
+      return register.apply(this, [ok, no].map(function (callback) {
+        return typeof callback === 'function' ? carry(callback, errand, over) : callback
+      }))
+    })
+    put(proto, 'finally', quietly(proto.finally))
+    ;['resolve', 'all', 'allSettled', 'any', 'race'].forEach(function (name) {
+      if (Promise[name]) put(Promise, name, quietly(Promise[name]))
+    })
+    Object.defineProperty(proto, 'constructor', {
+      configurable: true,
+      enumerable: false,
+      get: function () {
+        if (quiet || this === proto || !(this instanceof Promise)) return given
+        var errand = errandNow()
+        if (!errand) return given
+        function starts() {
+          askedFor = errand
+          remember(errand)
+          soon.call(window, function () {
+            if (askedFor === errand) askedFor = null
+            endWait(errand)
+          })
+        }
+        try {
+          register.call(this, starts, starts)
+          errand.waits++
+        } catch (e) { /* it only looks like a promise */ }
+        return given
+      },
+      set: function (value) {
+        if (this === proto) given = value
+        else Object.defineProperty(this, 'constructor', { configurable: true, writable: true, enumerable: true, value: value })
+      },
+    })
+  }
+  /* the other ways to be called back: image.onload and its like, the observers, toBlob */
+  function watchCallbacks() {
+    var held = new WeakMap() // target -> name -> { callback, run }
+    ;['HTMLElement', 'FileReader', 'MessagePort', 'Animation', 'XMLHttpRequestEventTarget', 'XMLHttpRequest', 'WebSocket', 'Worker', 'IDBRequest'].forEach(function (kind) {
+      var proto = window[kind] && window[kind].prototype
+      if (proto) Object.getOwnPropertyNames(proto).forEach(function (name) {
+        var own = Object.getOwnPropertyDescriptor(proto, name)
+        if (!/^on/.test(name) || !own.set || !own.configurable) return
+        Object.defineProperty(proto, name, {
+          configurable: true,
+          enumerable: own.enumerable,
+          get: function () {
+            var run = own.get.call(this)
+            var mine = run && held.get(this)
+            return mine && mine[name] && mine[name].run === run ? mine[name].callback : run
+          },
+          set: function (callback) {
+            var errand = typeof callback === 'function' ? errandNow() : null
+            var all = held.get(this) || {}
+            if (all[name]) endWait(all[name].errand)
+            delete all[name]
+            if (errand) {
+              errand.waits++
+              all[name] = { callback: callback, errand: errand, run: carry(callback, errand) }
+              held.set(this, all)
+            }
+            own.set.call(this, errand ? all[name].run : callback)
+          },
+        })
+      })
+    })
+    ;['ResizeObserver', 'IntersectionObserver', 'MutationObserver'].forEach(function (name) {
+      if (window[name]) window[name] = new Proxy(window[name], {
+        construct: function (made, args, target) {
+          var errand = typeof args[0] === 'function' ? errandNow() : null
+          if (errand) errand.waits++
+          return Reflect.construct(made, errand ? [carry(args[0], errand)].concat(args.slice(1)) : args, target)
+        },
+      })
+    })
+    var toBlob = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      var errand = typeof callback === 'function' ? errandNow() : null
+      var args = Array.prototype.slice.call(arguments)
+      if (errand) {
+        errand.waits++
+        args[0] = carry(callback, errand, function () { endWait(errand) })
+      }
+      return toBlob.apply(this, args)
+    }
+  }
+
   /* What waits for the next frame, and what listens to the window or the
      document, is called in the order it was asked for: the page's order in a
      fresh load. A script that ran again asked last, so those of the scripts
      after it ask again. */
-  var frames = new Map() // the id that the page has -> { asker, at, ask }
+  var frames = new Map() // the id that the page has -> { asker, at, ask, over }
+  var timers = new Map()
+  var queueMicrotaskFirst = window.queueMicrotask
   var heard = [] // { asker, target, type, run, options, ask }
   var cancelFrame = null
   function lineUpCallbacks() {
@@ -569,6 +822,7 @@ export const FRAME_CANVAS_RUNTIME = `
     anyGone = true
     ranScripts = ranScripts.filter(function (life) { return ended.indexOf(life) === -1 })
     ended.forEach(function (life) {
+      life.read = readScript(life.text)
       life.gone = true
       life.el = null
       if (!life.refused) forgetNames(life)
@@ -765,7 +1019,29 @@ export const FRAME_CANVAS_RUNTIME = `
   }
   /* a helper of the others, as a library is: it draws for the script that calls it */
   function helps(life) {
-    return life.file || ranScripts.some(function (one) { return calls(one, life) })
+    return life.file || asLongAsNoScriptChanges(life, 'helps', function () {
+      return ranScripts.some(function (one) { return calls(one, life) })
+    })
+  }
+  function callsTheSame(one, other) {
+    var mine = one.read || readScript(one.text)
+    var its = readScript(other.text)
+    return Object.keys(mine.calls).some(function (path) {
+      var name = path.split('.')[0]
+      if (!its.calls[path]) return false
+      var givers = ranScripts.filter(function (life) { return !life.file && (readScript(life.text).names[name] || readScript(life.text).gives[name]) })
+      if (givers.length) return givers.some(function (life) { return life !== one && life !== other })
+      return ranScripts.some(function (life) { return life.file }) && !isOfBrowser(name)
+    })
+  }
+  /* what a file declares cannot be read: it is what is there and not the browser's */
+  function isOfBrowser(name) {
+    var own = Object.getOwnPropertyDescriptor(window, name)
+    var value = own && own.value
+    if (!own) return false
+    if (own.get || /^(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback|queueMicrotask|clearTimeout|clearInterval|cancelAnimationFrame|cancelIdleCallback)$/.test(name)) return true
+    if (typeof value === 'function') return /\\[native code\\]/.test(Function.prototype.toString.call(value))
+    return !!value && typeof value === 'object' && Object.prototype.toString.call(value) !== '[object Object]'
   }
   function calls(life, helper) {
     if (helper.file) return !life.file // we cannot read what a file declares
