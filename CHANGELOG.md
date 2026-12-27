@@ -15,6 +15,26 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - After ten minutes with nobody on it, a request says so: "Claude Code has not looked yet", and how long your comments have
   waited. When its connection is taken away in the settings while it has comments, it says "Claude Code was disconnected" at
   once, and the comments wait again.
+- The comments you ask an agent to do are one run, from the moment you ask. The card above the bar says "Claude Code on your
+  comments", then the comment it is on and how far it is: "A softer title, 2 of 3". In Runs you see each comment: done, being
+  done, next.
+- Stop an agent on your comments from the run, the list or the thread. What is solved stays solved, and nobody is asked for
+  the others any more. The thread says who stopped it, after how long, and "Nothing changed." when it wrote nothing. "Ask
+  again" is right there.
+- When you tell your own agent in its own window to do comments, that is a run too, and it is yours.
+- Your own agent does one thing at a time on a canvas, a card or an ask. After ten minutes without a sign of it, its comments
+  wait for it again. They stay with it when the server restarts; before, a restart stopped them all.
+- Draw a sketch where the page has nothing yet: a box, then what goes in it. It is one comment. While its window is open,
+  each stroke that starts in the box, or close to it, joins it, however long you wait. Each one is saved as it comes.
+- The window says what a sketch looks like: "Looks like a photo, two lines and a button." The pin, the list and the thread
+  say it in short when you wrote no word.
+- An agent reads what a sketch looks like, its size in the frame, and what is just above and just below it.
+- A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
+  where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
+- "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves
+  it as it is.
+- An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
+  finds each thing again before the page is saved, when there is no doubt which one it is.
 - Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
   of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and

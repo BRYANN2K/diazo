@@ -10,6 +10,7 @@ import { useWindowPlace } from '../hooks/use-window-place'
 import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
 import { reportLimit } from '../lib/agentUi'
 import { useAgentWork } from '../lib/agentWork'
+import { askedWork } from '../lib/askedRun'
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
@@ -28,6 +29,8 @@ import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
+import { AskRunLine } from './AskRunLine'
+import { GoneLine } from './GoneLine'
 import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
 import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
@@ -81,6 +84,7 @@ function Thread({
   const canvas = useStore((s) => s.canvas)
   const canComment = useStore(canCommentOpenCanvas)
   const work = useAgentWork().get(root.id)
+  const isAsked = useStore((s) => !!askedWork(root, s.runs))
   useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
@@ -199,8 +203,10 @@ function Thread({
           <XIcon size={16} />
         </IconButton>
       </div>
-      <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work} />
-      {work && <AgentLine work={work} since className="flex-none px-3 pb-3" />}
+      <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work || isAsked} />
+      <AskRunLine comment={root} className="flex-none px-3 pb-3">
+        {work && <AgentLine work={work} since />}
+      </AskRunLine>
       <div className="flex-none border-t border-line p-3">
         {canComment ? <AnswerField root={root} authors={authors} /> : <ReadOnlyLine />}
       </div>
@@ -293,6 +299,7 @@ function Message({
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
         {isRoot && <UnsentWords id={comment.id} />}
+        {isRoot && <GoneLine root={comment} className="mt-1.5" />}
         {solvedAlone && (
           <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">
             <CheckIcon size={12} />

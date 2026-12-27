@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { compactFrameWithPlaces } from './componentActions.ts'
-import { resolveElement } from './elementIds.ts'
+import { cutStart, resolveElement } from './elementIds.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { isImageElementHtml } from '../shared/reviewInk.ts'
 import type { Frame } from '../shared/types.ts'
@@ -76,14 +76,7 @@ function looksLike(el: Tree.Element, thing: ThingRef): boolean {
 }
 
 /** The start of a piece of HTML, with no tag, no comment and no letter cut in two. */
-export function cutHtml(html: string, most = MAX_CODE): string {
-  if (html.length <= most) return html
-  const start = html.slice(0, most)
-  const open = /<(?:!--(?:(?!-->)[\s\S])*|[/!]?[a-zA-Z](?:[^"'>]|"[^"]*"|'[^']*')*(?:"[^"]*|'[^']*)?|[/!]?)$/.exec(
-    start,
-  )
-  return (open ? start.slice(0, open.index) : start).replace(/&[#\w]*$|[\ud800-\udbff]$/, '')
-}
+export const cutHtml = (html: string, most = MAX_CODE): string => cutStart(html, most)
 
 function timesIn(html: string, piece: string): number {
   let times = 0

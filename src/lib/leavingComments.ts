@@ -1,4 +1,5 @@
 import { fieldsOf, onThings, thingFields, type ThingFields } from '../../shared/commentThings'
+import type { MarkInk } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import type { Things } from './commentQueue'
 
@@ -36,4 +37,31 @@ export function withUnsentThings(comment: ElementComment): ElementComment {
 export function holdThings(id: string, things: Things | undefined) {
   if (!things) unsentThings.delete(id)
   else if (unsentThings.get(id)?.things !== things) unsentThings.set(id, { things, saved: {} })
+}
+
+/* the same for the ink of a sketch that took one more stroke */
+const unsentInk = new Map<string, { ink: MarkInk; saved: MarkInk | undefined }>()
+
+/** Its ink with the strokes that the server does not have yet; undefined once it has them. */
+export function sayInk(comment: ElementComment, ink: MarkInk | undefined): ElementComment {
+  const before = unsentInk.get(comment.id)
+  if (!before && !ink) return comment
+  const saved = before?.saved ?? comment.ink
+  if (ink) unsentInk.set(comment.id, { ink, saved })
+  else unsentInk.delete(comment.id)
+  return { ...comment, ink: ink ?? saved }
+}
+
+/** A comment that the room says, with the strokes its author drew here. */
+export function withUnsentInk(comment: ElementComment): ElementComment {
+  const unsent = unsentInk.get(comment.id)
+  if (!unsent) return comment
+  unsent.saved = comment.ink
+  return { ...comment, ink: unsent.ink }
+}
+
+/** Strokes that wait for a comment the room has not said yet, or a comment that is let go of. */
+export function holdInk(id: string, ink: MarkInk | undefined) {
+  if (ink) unsentInk.set(id, { ink, saved: undefined })
+  else unsentInk.delete(id)
 }

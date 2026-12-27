@@ -88,6 +88,8 @@ export type MarkPress =
   | 'stroke'
   /** ink too: the one of an "i", in the drawing it joins */
   | 'dot'
+  /** the hand on a sketch */
+  | 'nothing'
 
 /** A press that goes this far draws, in px of the screen. A finger is less steady than a
  *  mouse; a pen has a point, so it has the limit of the mouse. */
@@ -98,17 +100,22 @@ const FINGER_DRAWS_FROM_PX = 8
  * The one place that tells a click from a stroke. `reach` is the farthest the press went
  * from where it began, in px of the screen: a stroke that comes back to its start is a
  * stroke. `joins` says whether a stroke begun there would join the last drawing
- * (`joinsMark`).
+ * (`joinsMark`). `sketch` is there when it would join an open sketch, which waits for as long
+ * as one likes: a dot only just after a stroke, then nothing in its box, where one may lay the
+ * hand, and a click beside it.
  */
 export function markPress({
   reach,
   pointerType,
   joins,
+  sketch,
 }: {
   reach: number
   pointerType: string
   joins: boolean
+  sketch?: { isInBox: boolean; isJustDrawn: boolean } | null
 }): MarkPress {
   if (reach >= (pointerType === 'touch' ? FINGER_DRAWS_FROM_PX : DRAWS_FROM_PX)) return 'stroke'
-  return joins ? 'dot' : 'click'
+  if (sketch && !sketch.isJustDrawn) return sketch.isInBox ? 'nothing' : 'click'
+  return joins || sketch ? 'dot' : 'click'
 }

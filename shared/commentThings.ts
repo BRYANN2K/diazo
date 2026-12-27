@@ -1,6 +1,6 @@
 import { factsIn, isWholeFrame } from './commentFacts.ts'
 import { FRAME_COMMENT_SELECTOR } from './comments.ts'
-import { isMark, type MarkTarget } from './reviewInk.ts'
+import { isOnItsInk, isPointedAgain, type MarkTarget } from './reviewInk.ts'
 import { MAX_TARGETS, type StrokeFacts, type ThingKind } from './strokeWords.ts'
 import type { ElementComment } from './types.ts'
 
@@ -53,7 +53,7 @@ export function thingsOf(comment: OnThings): MarkTarget[] {
   const whole = factsIn(targets)
   const last = list.length - 1
   /* the pin of a click is on its last thing, also after somebody moved it */
-  const pin = !ink && x !== undefined && y !== undefined ? { x, y } : undefined
+  const pin = (!ink || isPointedAgain(comment)) && x !== undefined && y !== undefined ? { x, y } : undefined
   return list.map(({ facts: _facts, ...thing }, i) => {
     const alone = thing.alone ?? saidAlone(whole, thing, i)
     const click =
@@ -63,6 +63,11 @@ export function thingsOf(comment: OnThings): MarkTarget[] {
     return { ...thing, ...(alone ? { alone } : {}), ...(click ? { click } : {}) }
   })
 }
+
+/** The HTML each thing had when somebody commented on it, in their order. A drawing keeps
+ *  the one of its first thing beside them. */
+export const snippetsOf = ({ ink, snippet, targets = [] }: Pick<OnThings, 'ink' | 'snippet' | 'targets'>): string[] =>
+  targets.map(({ click }, i) => click?.snippet ?? (i === 0 && ink ? (snippet ?? '') : ''))
 
 /** How many more things a loop went round than a comment keeps. */
 export function uncounted({ targets }: Pick<OnThings, 'targets'>): number {
@@ -135,7 +140,7 @@ export type ThingFields = Pick<ElementComment, 'targets' | 'elementId' | 'x' | '
 }
 
 export const thingFields = (comment: ElementComment, things: readonly MarkTarget[]): ThingFields => ({
-  ...(isMark(comment) ? {} : pinnedOn(things)),
+  ...(isOnItsInk(comment) ? {} : pinnedOn(things)),
   targets: gathered(things, uncounted(comment)),
 })
 
@@ -154,7 +159,7 @@ export function fieldsOf({ targets, elementId, x, y, elementOrigin, snippet }: E
 export function onThings(comment: ElementComment, on: ThingFields): ElementComment {
   const { targets: _targets, ...own } = comment
   const targets = on.targets ? { targets: on.targets } : {}
-  if (isMark(comment)) return { ...own, ...targets }
+  if (isOnItsInk(comment)) return { ...own, ...targets }
   const { elementId: _elementId, elementOrigin: _elementOrigin, x: _x, y: _y, ...rest } = own
   return { ...rest, ...on }
 }

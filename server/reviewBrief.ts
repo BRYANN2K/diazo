@@ -2,6 +2,7 @@ import * as actions from './actions.ts'
 import type { Choice } from './commentChoice.ts'
 import { findThings, type FoundThing, type ThingRef } from './frameCode.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
+import { sketchForAgent } from './sketchBrief.ts'
 import { store } from './store.ts'
 import { renderFrame, renderFrameWithBoxes, type FrameBox } from './screenshot.ts'
 import { renderedHeight } from './renderLimits.ts'
@@ -21,11 +22,12 @@ import { isTogether } from '../shared/commentThings.ts'
 import { elementCommentPosition, isWaiting } from '../shared/comments.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { quoted } from '../shared/markWords.ts'
+import { NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import {
   briefEntry,
   commentFrameId,
-  isMark,
+  isOnItsInk,
   markNumbers,
   padBox,
   reviewHead,
@@ -143,7 +145,7 @@ function thingsOf(comment: ElementComment): ThingRef[] {
   /* one for each target, so that the two lists go together: the whole frame is no element */
   if (isTogether(comment))
     return (comment.targets ?? []).map((t) => (isElement(t) ? { ...bareTarget(t), group: comment.id } : {}))
-  if (!isMark(comment) && comment.elementId) return [{ elementId: comment.elementId }]
+  if (!isOnItsInk(comment) && comment.elementId) return [{ elementId: comment.elementId }]
   return (comment.targets ?? []).filter(isElement)
 }
 
@@ -170,7 +172,7 @@ function togetherTargets(comment: ElementComment): BriefTarget[] {
 
 function targetsOf(comment: ElementComment, first: FoundThing | undefined): BriefTarget[] {
   if (isTogether(comment)) return togetherTargets(comment)
-  return isMark(comment) ? (comment.targets ?? []).map(bareTarget) : clickedTarget(comment, first)
+  return isOnItsInk(comment) ? (comment.targets ?? []).map(bareTarget) : clickedTarget(comment, first)
 }
 
 /** Read the chosen comments. Every frame they are on is read once. */
@@ -200,11 +202,11 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
     /* a click whose thing left the frame has no pin, so it has no place either. One that
        came after its thing had left is on its frame, at its point */
     const pinned = isTogether(comment) ? things.at(-1) : things[0]
-    const isGone = !isMark(comment) && comment.elementId !== undefined && !pinned
+    const hasNoPin = !isOnItsInk(comment) && comment.elementId !== undefined && !pinned
     return {
       comment,
       entry: briefEntry(comment, numbers?.get(comment.id) ?? i + 1, {
-        box: isGone ? null : commentBox(comment, frame),
+        box: hasNoPin ? null : commentBox(comment, frame),
         ...(frame ? { frame: briefFrame(frame) } : {}),
         targets: targetsOf(comment, things[0]),
         answers: actions.commentThread(comment).filter((c) => c.id !== comment.id),
@@ -213,6 +215,9 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
       ...(pageName ? { pageName } : {}),
       isHidden: !!frame?.hidden,
       isUnfinished: actions.isUnfinished(comment.id),
+      isGone: actions.hasThingLeft(comment),
+      left: actions.whichLeft(comment),
+      isDrawnNow: !!frame && actions.isDrawnInPieces(frame.id),
     }
   })
 }
@@ -234,21 +239,31 @@ const shown = (comment: ElementComment): { shows?: string } => {
   return shows ? { shows } : {}
 }
 
+/** One entry of the JSON. */
+type BriefMark = BriefEntry & { shows?: string; thing?: typeof NOT_ON_THE_PAGE; unfinished?: true }
+
 /** The first text. `diazo wait` reads this one, in every version installed: `review`,
  *  `marks`, `frames` and `reviews` keep their names, their types and their meaning. */
 export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice: Choice, review?: Review) {
   return {
     review: review ? reviewHead(review, actions.askedAgent(review)) : null,
-    marks: reads.map(({ comment, entry, isUnfinished }): BriefEntry & { shows?: string; unfinished?: true } => ({
+    marks: reads.map(({ comment, entry, isUnfinished, isGone }): BriefMark => ({
       ...entry,
       ...shown(comment),
+      ...sketchForAgent(comment, entry.frame ? store.getFrame(entry.frame) : undefined),
+      ...(isGone ? { thing: NOT_ON_THE_PAGE } : {}),
       ...(isUnfinished ? { unfinished: true } : {}),
     })),
     frames: frameStatuses(canvas.id, reads),
     reviews: sentReviews(canvas.id),
     withAnotherAgent: choice.withAnother.map((c) => {
       const asked = keptFor(c)
-      return { ...placeOf(c), claimedBy: c.claimedBy, ...(asked ? { asked } : {}) }
+      return {
+        ...placeOf(c),
+        claimedBy: c.claimedBy,
+        ...(asked ? { asked } : {}),
+        ...(choice.withNamesake.has(c.id) ? { forAnotherAccount: true } : {}),
+      }
     }),
     notInThisAnswer: choice.others.map(placeOf),
     ...(review ? { how: isAskId(review.id) ? HOW_AN_ASK_WORKS : HOW_A_REVIEW_WORKS } : {}),
@@ -271,7 +286,7 @@ const colorOf = ({ entry }: ReadComment): MarkColor => entry.color ?? 'red'
 /** A drawing where it is now: in the px of its frame, or of the canvas off every frame. */
 function overlayMark(read: ReadComment, frame?: Frame): OverlayMark[] {
   const { comment, entry } = read
-  if (!isMark(comment)) return []
+  if (!isOnItsInk(comment)) return []
   const strokes = frame ? inkOnFrame(comment.ink, frame) : comment.ink.strokes
   return [{ n: entry.n, color: colorOf(read), strokes }]
 }
@@ -281,7 +296,7 @@ function overlayMark(read: ReadComment, frame?: Frame): OverlayMark[] {
  *  its corner, where the number of the box is. One whose thing shows nowhere has no pin. */
 function overlayPin(read: ReadComment, boxes: ReadonlyMap<string, FrameBox>): OverlayPin[] {
   const { comment, entry } = read
-  if (isMark(comment)) return []
+  if (isOnItsInk(comment)) return []
   const own = { n: entry.n, color: colorOf(read) }
   const { x, y, elementId } = comment
   if (!elementId) return x === undefined || y === undefined ? [] : [{ ...own, at: { x, y } }]
@@ -295,9 +310,9 @@ function overlayPin(read: ReadComment, boxes: ReadonlyMap<string, FrameBox>): Ov
 /** The things that a picture has a box for beside the pin: those its author added. */
 function besidePin(comment: ElementComment): string[] {
   if (!isTogether(comment)) return []
-  const pinned = isMark(comment) ? undefined : comment.elementId
+  const pinned = isOnItsInk(comment) ? undefined : comment.elementId
   return (comment.targets ?? []).flatMap(({ elementId, click }) =>
-    elementId && elementId !== pinned && (click || !isMark(comment)) ? [elementIdSelector(elementId)] : [],
+    elementId && elementId !== pinned && (click || !isOnItsInk(comment)) ? [elementIdSelector(elementId)] : [],
   )
 }
 
@@ -313,7 +328,7 @@ function placeOfPin(pin: OverlayPin | undefined): InkBox | null {
 const AROUND_A_POINT = 120
 
 function closeUpBox({ comment, entry }: ReadComment, pin: OverlayPin | undefined): InkBox | undefined {
-  if (!pin) return isMark(comment) ? (entry.bbox ?? undefined) : undefined
+  if (!pin) return isOnItsInk(comment) ? (entry.bbox ?? undefined) : undefined
   if (pin.box) return pin.box
   return pin.at && padBox(pointBox(pin.at), AROUND_A_POINT)
 }
@@ -350,7 +365,7 @@ export async function reviewImages(
       r.entry.refs.filter((ref) => ref.frameId === frameId).map((ref) => ({ n: r.entry.n, color: colorOf(r), ref })),
     )
     const selectors = here.flatMap(({ comment }) => [
-      ...(!isMark(comment) && comment.elementId ? [elementIdSelector(comment.elementId)] : []),
+      ...(!isOnItsInk(comment) && comment.elementId ? [elementIdSelector(comment.elementId)] : []),
       ...besidePin(comment),
     ])
     const scale = renderScale(frame)
@@ -369,7 +384,7 @@ export async function reviewImages(
             return box ? [{ n: read.entry.n, color: colorOf(read), box }] : []
           }),
         )
-        if (!isMark(read.comment) && read.comment.elementId) places.set(read.comment.id, placeOfPin(pin))
+        if (!isOnItsInk(read.comment) && read.comment.elementId) places.set(read.comment.id, placeOfPin(pin))
       }
       const marks = here.flatMap((read) => overlayMark(read, frame))
       overlaid = await drawOverlay(png, frame, scale, marks, refs, [...pins.values(), ...[...others.values()].flat()])

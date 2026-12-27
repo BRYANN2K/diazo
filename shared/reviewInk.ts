@@ -13,6 +13,7 @@
 import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
 import { isAskId } from './asks.ts'
 import type { MovePlace } from './commentFacts.ts'
+import type { Sketch } from './sketch.ts'
 import type { StrokeFacts } from './strokeWords.ts'
 import type { ElementComment } from './types.ts'
 
@@ -103,6 +104,8 @@ export interface MarkInk {
   /** how far the frame was turned when `local` was worked out, 0 included. Absent on
    *  a drawing from before December 2026, whose `local` left the turn out */
   turn?: number
+  /** it is a sketch of something that is not on the page yet (shared/sketch.ts) */
+  sketch?: Sketch
 }
 
 export type TargetRelation = 'encloses' | 'crosses' | 'points'
@@ -177,6 +180,15 @@ export type MarkComment = ElementComment & { ink: MarkInk }
 export function isMark(comment: ElementComment): comment is MarkComment {
   return comment.ink !== undefined && !comment.parentId
 }
+
+/** Whether a drawing was put on another thing since ("Point at it again"): it stands there as
+ *  a click does, by its `frameId`, which no other drawing has. Its ink is kept, and shows no more. */
+export const isPointedAgain = (comment: Pick<ElementComment, 'ink' | 'frameId'>): boolean =>
+  comment.ink !== undefined && comment.frameId !== undefined
+
+/** A drawn comment that is still where its ink is. */
+export const isOnItsInk = (comment: ElementComment): comment is MarkComment =>
+  isMark(comment) && !isPointedAgain(comment)
 
 /** A mark of a review, from before a drawing was a comment. */
 export type ReviewMark = MarkComment & { intent: MarkIntent; reviewId: string }
@@ -761,9 +773,9 @@ export function briefEntry(
     answers = [],
   }: { box: InkBox | null; frame?: BriefFrame; targets?: BriefTarget[]; answers?: readonly ElementComment[] },
 ): BriefEntry {
-  const mark = isMark(comment) ? comment : undefined
+  const mark = isOnItsInk(comment) ? comment : undefined
   const version = mark?.ink.frameVersion
-  const color = mark?.ink.color ?? (comment.intent && COLOR_OF_INTENT[comment.intent])
+  const color = comment.ink?.color ?? (comment.intent && COLOR_OF_INTENT[comment.intent])
   return {
     n,
     ...(comment.intent ? { intent: comment.intent } : {}),

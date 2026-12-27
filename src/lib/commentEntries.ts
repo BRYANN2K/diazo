@@ -12,15 +12,21 @@ import type { QueueState } from './commentQueue'
 
 const PREFIX = 'doop:comment:'
 /** A change of shape takes the next number, and `readEntry` goes on reading the ones before. */
-export const ENTRY_VERSION = 2
+export const ENTRY_VERSION = 3
+/** Before a sketch could take one more stroke once the server has it. */
+const THINGS_VERSION = 2
 /** Before a comment could be on several things. An entry that says nothing of them still has
  *  this number, so that a tab opened before the update reads it, sends it or copies it. */
 const FIRST_VERSION = 1
+const VERSIONS = [FIRST_VERSION, THINGS_VERSION, ENTRY_VERSION] as const
 
-/** The number of an entry: the later one for things that the server waits for, which an
- *  older tab would lose. For a comment that nobody has yet they are in its request too. */
-export const versionOf = ({ want, has }: QueueState): CommentEntry['v'] =>
-  want.things && has.there !== 'no' ? ENTRY_VERSION : FIRST_VERSION
+/** The number of an entry: a later one for things or strokes that the server waits for, which
+ *  an older tab would lose. For a comment that nobody has yet they are in its request too. */
+export function versionOf({ want, has }: QueueState): CommentEntry['v'] {
+  if (has.there === 'no') return FIRST_VERSION
+  if (want.strokes !== undefined && (has.strokes ?? 0) < want.strokes) return ENTRY_VERSION
+  return want.things ? THINGS_VERSION : FIRST_VERSION
+}
 
 /** The request that makes a comment, without its id and its words. */
 export interface Making {
@@ -31,7 +37,7 @@ export interface Making {
 }
 
 export interface CommentEntry {
-  v: typeof ENTRY_VERSION | typeof FIRST_VERSION
+  v: (typeof VERSIONS)[number]
   /** the order they were made in. Not a time: the clock of a computer may go back */
   order: number
   /** the tab that sends it; '' once that tab has closed */
@@ -70,7 +76,7 @@ export function entryNamed(storageKey: string, account: string): { canvasId: str
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 function isEntry(value: unknown): value is CommentEntry {
-  if (!isRecord(value) || (value.v !== ENTRY_VERSION && value.v !== FIRST_VERSION)) return false
+  if (!isRecord(value) || !VERSIONS.some((v) => v === value.v)) return false
   const { state, make } = value
   const isMade = make === undefined || (isRecord(make) && typeof make.path === 'string' && isRecord(make.body))
   const texts = [value.id, value.canvasId, value.canvasName, value.pageId, value.tab]

@@ -573,6 +573,9 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
   `done` when its last comment is solved. An outside agent's run keeps nothing for a [review](#review): what it drew stays.
 - **Asked twice.** The same person who asks the same agent for the same comments gets the same run. Other comments are another
   run. Two people are two runs, and the agent does the oldest first.
+- **One agent.** While an agent holds the run, all that is left of the ask is its own, also what it did not take yet. An agent of
+  the same name that works for another account gets none of it, and reads why. It can take them once the first has
+  been silent for ten minutes. An agent that closed all it took, and left some, reads "STILL ASKED OF YOU" once.
 - **Told in its own window.** The agent takes comments that no person asked for: the server writes the ask
   (`reviewId` and `targetAgent` on the comments, a row in `reviews`), for the account that runs the agent, and the run starts at
   once. The row has no `sentAt` and `reviews` leaves it out, so the agent's own `diazo wait` sleeps on. No email and no webhook

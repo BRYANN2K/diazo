@@ -9,6 +9,7 @@ export const stage: Catalog['stage'] = {
   modePrototype: 'Modo protótipo: conecte interações',
   howMark: 'Clique em algo ou desenhe por cima.',
   howMarkSaved: 'Está salvo. Desenhe o próximo ou pare aqui.',
+  howPointAgain: 'Clique no item de que este comentário fala. Esc deixa tudo como está.',
   howNames: 'Digite um nome. Enter escolhe a linha cinza, Esc fecha a lista.',
   howFrame: 'Clique para 640 × 480 ou arraste para o tamanho que quiser.',
   howRectangle:
@@ -231,6 +232,10 @@ export const stage: Catalog['stage'] = {
   pinWho: '{name}, {when}',
   thread: 'Comentário de {name}',
   solve: 'Resolver',
+  goneThing: ', não está mais aqui',
+  goneNameless: 'Não está mais aqui',
+  pointAgain: 'Apontar de novo',
+  notPointed: 'Não foi possível mover o comentário.',
   send: 'Enviar',
   replyLabel: 'Sua resposta',
   replyAskAgents: 'Responda, ou @ para chamar um agente',
