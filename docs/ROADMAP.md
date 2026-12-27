@@ -9,7 +9,7 @@ The states: **now**, someone is on it; **next**, it comes after that; **later**,
 
 ## The new interface
 
-Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the layers and the assets stand at the left, the settings and the comments at the right, and the bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
+Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The chat is at the right, with the settings in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
 
 | Issue     | Outcome                                                             | State |
 | --------- | ------------------------------------------------------------------- | ----- |
@@ -89,7 +89,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 
 ## Not decided
 
-- **Rust.** Writing the web server in Rust is a brainstorm ([DIA-26], [DIA-27], [DIA-28]). The current server is measured first, and a first Rust crate may join the repository to try it. No decision is taken yet. Until then, server-side changes are paused: DIA-10, DIA-12, DIA-13 and DIA-14 wait.
+- **Rust.** Writing the web server in Rust is a brainstorm ([DIA-26], [DIA-27], [DIA-28]). The current server is measured first, and a first Rust crate may join the repository to try it. No decision is taken yet. Until then, server-side changes are paused: DIA-10, DIA-12, DIA-13 and DIA-14 wait. The new interface is the exception: since 27 December 2026, its issues may change the server without waiting.
 - **Motion Studio and Orca.** Part of both is merged. What is left is described in the proposals ([Motion Studio](../.workflow/changes/motion-studio/proposal.md), [Orca](../.workflow/changes/orca-integration/proposal.md)), and the last lots of the new interface take it up.
 - **What came with doop.** The iOS app stays: it shows the web pages and adds the lock screen. Nobody has decided what happens to the browser and editor plugins, and the Team plan ([PRD](PRD.md), Q1 and Q2). Leave them alone for now.
 
