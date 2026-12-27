@@ -25,6 +25,7 @@ vi.mock('../src/lib/api', () => ({
   ApiError: class extends Error {},
   api: {
     canvasPeople: () => Promise.resolve(server.people),
+    frame: () => Promise.resolve(now()),
     /* the checks of a frame that waits: their answer is not of these tests */
     runFrameChecks: (_id: string, how: unknown) => {
       server.checks.push(how)
