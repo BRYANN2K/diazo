@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness.ts'
 
 /**
@@ -236,6 +237,49 @@ describe('canvas access model', () => {
   it('a member who leaves loses access', async () => {
     expect((await invited.delete(`/api/canvases/${canvasId}/members/${invitedId}`)).status).toBe(200)
     expect((await invited.get(`/api/canvases/${canvasId}`)).status).toBe(403)
+  })
+
+  it('shows a pull of a slider to everybody, from somebody who can edit only', async () => {
+    const link = (linkAccess: string) => owner.patch(`/api/canvases/${canvasId}`, { linkAccess })
+    const pull = { type: 'slider:pull', pulls: [{ frameId, variable: '--time', text: '18' }] }
+    const enter = async (client?: Client) => {
+      const ws = new WebSocket(`${BASE.replace('http', 'ws')}/ws`, client && { headers: { Cookie: client.header() } })
+      const messages: { type: string; name?: string }[] = []
+      ws.on('message', (data) => messages.push(JSON.parse(String(data))))
+      ws.on('open', () =>
+        ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `p-${Math.random()}`, name: 'p', kind: 'user' })),
+      )
+      await expect.poll(() => messages.some((message) => message.type === 'init')).toBe(true)
+      return { ws, send: () => ws.send(JSON.stringify(pull)), seen: () => messages.filter((m) => m.type === pull.type) }
+    }
+    await link('view')
+    const [editor, visitor, guest] = [await enter(owner), await enter(stranger), await enter()]
+    const refused = async () => {
+      visitor.send()
+      guest.send()
+      /* once the server has answered on the same connections, it has read what was before */
+      for (const { ws } of [visitor, guest])
+        await new Promise((resolve) => {
+          ws.once('pong', resolve)
+          ws.ping()
+        })
+      expect(editor.seen()).toEqual([])
+    }
+    await refused()
+    await link('comment')
+    await refused()
+
+    editor.send()
+    for (const { seen } of [visitor, guest]) await expect.poll(seen).toEqual([expect.objectContaining(pull)])
+    await link('edit')
+    visitor.send()
+    await expect.poll(editor.seen).toEqual([expect.objectContaining(pull)])
+    /* a guest never edits, whatever the link says */
+    guest.send()
+    await expect.poll(guest.seen).toHaveLength(2)
+    expect(editor.seen()).toHaveLength(1)
+    for (const { ws } of [editor, visitor, guest]) ws.close()
+    await link('none')
   })
 
   it('canvas deletion stays owner-only', async () => {

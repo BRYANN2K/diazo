@@ -84,8 +84,15 @@ browser, and hides what the first one says.
 
 ## While one pulls, and after
 
-A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and the others do not
-see it. Once it is let go:
+A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and no agent. Everybody
+who has the frame open sees it while the hand moves, also people who can only look:
+
+- a value that the slider does not take is not shown, nor a number past its ends;
+- the frame of somebody who also pulls this slider shows their own hand. For everybody else, the last one to move shows;
+- nothing of it shows in a frame that is locked, or that an agent draws;
+- when the one who pulls leaves, or says nothing for five seconds, the frame shows what is saved.
+
+Once it is let go:
 
 - it is saved in the HTML as the server has it then, and nothing else of the frame changes. If somebody changed the
   frame at that moment, it goes in the newer HTML;

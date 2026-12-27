@@ -79,7 +79,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   older versions keep them. "Export HTML", "Copy HTML" and the SVG export, of a frame or of an element, give it as it
   looks, without what is only for Diazo. A value shows live while the hand moves, with no request, and is saved once when
   it is let go, in the HTML as it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the
-  value from before. No screen shows them yet.
+  value from before. Everybody who has the frame open sees it move while somebody pulls. No screen shows them yet.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

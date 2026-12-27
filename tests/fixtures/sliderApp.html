@@ -10,11 +10,20 @@
       /* No screen has a slider yet, so a test pulls one through the door. These are the
          modules the app itself runs on: `?canvas=` names the canvas it opens. */
       import { giveSlidersBack, keepSliders, showSliders, useShownSliders } from '/src/lib/sliderEdits.ts'
+      import { useOtherHands } from '/src/lib/otherHands.ts'
       import { snapshotFrame } from '/src/lib/frameBridge.ts'
       import { useStore } from '/src/lib/store.ts'
 
       history.replaceState(null, '', '/c/' + new URLSearchParams(location.search).get('canvas'))
-      window.sliderApp = { giveSlidersBack, keepSliders, showSliders, useShownSliders, snapshotFrame, useStore }
+      window.sliderApp = {
+        giveSlidersBack,
+        keepSliders,
+        showSliders,
+        useShownSliders,
+        useOtherHands,
+        snapshotFrame,
+        useStore,
+      }
       await import('/src/main.tsx')
     </script>
   </body>

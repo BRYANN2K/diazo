@@ -389,6 +389,16 @@ Status: current, updated 2026-12-27
     `FrameView` and `PrototypePlayer` send `doop:sliders`, which changes the `<style>` elements and tells the scripts. A frame where
     a text is edited gets them as well, and `withKeptSliders` puts them in that text's save.
   - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
+  - The others see a pull (`slider:pull`, presence like a cursor, never saved). The door calls `myHand.ts`, which says the
+    whole hand in one message: each value with its frame, and `kept` once it is let go, until its save is over. Ten a
+    second at most, one every two seconds while the hand is still, an empty one at the end. The server checks it
+    (`shared/sliderPull.ts`: twenty frames of this canvas, texts of 200 characters), asks for `edit`, and passes it to
+    every other socket with a name for the hand, the account and its name. It goes by socket because two tabs of one
+    browser have one `clientId`. It ends the hand itself when the socket closes, changes canvas or loses the right.
+    `otherHands.ts` keeps the hands, lets go of one after five silent seconds, and shows a value with `showOthers`, under
+    one's own, where the slider takes it (`canStandAt`), in a frame that is drawn here. `handOn` gives a row its hand.
+    A frame under somebody's hand is live while it is on the screen, within the budget.
+  - Tests of that: `sliderHands.test.ts`, `sliderPullRoom.test.ts`, `pullSeenBrowser.test.ts`, a part of `access.test.ts`.
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a

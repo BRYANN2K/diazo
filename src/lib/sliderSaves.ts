@@ -61,7 +61,27 @@ export function showValue(frameId: string, variable: string, text: string | null
     const { [frameId]: _frame, ...others } = shown
     return { shown: Object.keys(values).length ? { ...others, [frameId]: values } : others }
   })
-  setFrameTunes(frameId, useShownSliders.getState().shown[frameId] ?? {})
+  tuneFrame(frameId)
+}
+
+/** What each frame shows of the hands of others (`otherHands.ts`). One's own value is over it. */
+const ofOthers = new Map<string, SliderTexts>()
+
+export function showOthers(frameId: string, texts: SliderTexts) {
+  const before = ofOthers.get(frameId) ?? {}
+  const names = Object.keys(texts)
+  if (names.length === Object.keys(before).length && names.every((name) => before[name] === texts[name])) return
+  /* no flash: the document has the saved value before the one that shows leaves */
+  const frame = openFrame(frameId)
+  if (frame && !frame.htmlDeferred && !(frameId in useStore.getState().streams))
+    if (Object.keys(before).some((name) => !(name in texts))) void sendFrameSliders(frameId, frame.html)
+  if (names.length) ofOthers.set(frameId, texts)
+  else ofOthers.delete(frameId)
+  tuneFrame(frameId)
+}
+
+function tuneFrame(frameId: string) {
+  setFrameTunes(frameId, { ...ofOthers.get(frameId), ...useShownSliders.getState().shown[frameId] })
 }
 
 /** The sliders somebody holds now: a save that ends leaves their value alone. */

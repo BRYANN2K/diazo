@@ -8,6 +8,7 @@ import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
 import { withShownBackgrounds } from './pageEdits'
+import { forgetHands, receiveHand } from './otherHands'
 import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
@@ -41,6 +42,7 @@ export function disconnect() {
   stopLoading?.()
   stopLoading = null
   requested.clear()
+  forgetHands()
   socket?.close()
   socket = null
 }
@@ -134,6 +136,7 @@ function open() {
     /* a superseded socket must not trigger reconnects */
     if (socket !== s) return
     useStore.getState().setConnected(false)
+    forgetHands()
     if (joinedAsGuest && (ev.code === 4401 || ev.code === 4403)) {
       /* a guest may not look (any more): App swaps in the sign-in form at
          this same URL, rather than reloading into the same refusal */
@@ -300,6 +303,9 @@ function handle(msg: ServerMessage) {
       break
     case 'composition:playhead':
       if (msg.clientId !== me) useMotionStore.getState().setPlayhead(msg)
+      break
+    case 'slider:pull':
+      receiveHand(msg)
       break
     case 'canvas:renamed':
       s.renameCanvasLocal(msg.name)

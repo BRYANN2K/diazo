@@ -120,7 +120,8 @@ export class EditorPerson {
   async closePages(): Promise<void> {
     const pages = this.pages
     this.pages = []
-    await Promise.all(pages.map((page) => page.close()))
+    /* a test may have closed one itself */
+    await Promise.all(pages.map((page) => (page.isClosed() ? undefined : page.close())))
   }
 
   close(): Promise<void> {

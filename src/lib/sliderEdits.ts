@@ -1,6 +1,7 @@
 import { isSameValue } from '../../shared/sliders'
 import { api } from './api'
 import { closeSliderStep, recordSliders, sliderMoveEnded, trackSave } from './history'
+import { handGivesBack, handKeeps, handShows } from './myHand'
 import { holdSlider, pendingValue, saveSliders, showValue, sliderIn, sliderKey, type SliderValue } from './sliderSaves'
 import { useStore } from './store'
 
@@ -40,7 +41,7 @@ const gestureOf = (targets: readonly SliderTarget[]) =>
     .sort()
     .join('\n')
 
-/** Show these values. Nothing is saved and nothing is sent. */
+/** Show these values, here and on the screens of the others. Nothing is saved. */
 export function showSliders(pulls: readonly SliderPull[]) {
   closeSliderStep(gestureOf(pulls))
   for (const { frameId, variable, text } of pulls) {
@@ -50,6 +51,7 @@ export function showSliders(pulls: readonly SliderPull[]) {
     holdSlider(frameId, variable, true)
     showValue(frameId, variable, text)
   }
+  handShows(pulls)
 }
 
 /** Let go of them: each frame shows what is saved, or what is on its way there. */
@@ -59,11 +61,21 @@ export function giveSlidersBack(targets: readonly SliderTarget[]) {
     holdSlider(frameId, variable, false)
     showValue(frameId, variable, pendingValue(frameId, variable)?.text ?? null)
   }
+  handGivesBack(targets)
 }
 
 /** Keep these values, set by the account `by`: one save for each frame, and one step of ⌘Z for all.
  *  A frame that has the value already is not written. Resolves once each is saved or given up. */
 export async function keepSliders(pulls: readonly SliderPull[], by: string): Promise<void> {
+  const savesOver = handKeeps(pulls)
+  try {
+    await keep(pulls, by)
+  } finally {
+    savesOver()
+  }
+}
+
+async function keep(pulls: readonly SliderPull[], by: string): Promise<void> {
   const loading = loadHtml(pulls)
   if (loading) {
     trackSave(loading)

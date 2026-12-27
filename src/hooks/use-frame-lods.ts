@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { useStore, type Viewport } from '../lib/store'
 import { frameLods, liveFrameBudget, type FrameLod, type LodRect } from '../lib/frameLod'
 import { CAMERA_SETTLE_MS } from '../lib/layoutZoom'
+import { useOtherHands } from '../lib/otherHands'
 import { useShownSliders } from '../lib/sliderSaves'
 
 interface SettledView {
@@ -40,6 +41,10 @@ export function useFrameLods(
   )
   /* a picture cannot show the value of a slider that is pulled */
   const tunedIds = useShownSliders((s) => Object.keys(s.shown).join('\n'))
+  /* nor one that somebody else pulls: live while it is on the screen, and nothing to draw elsewhere */
+  const handIds = useOtherHands((s) =>
+    [...new Set(Object.values(s.hands).flatMap((hand) => hand.values.map((value) => value.frameId)))].sort().join('\n'),
+  )
 
   useEffect(() => {
     const stage = stageRef.current
@@ -71,7 +76,19 @@ export function useFrameLods(
     return frameLods(frames, view.camera, view, {
       budget,
       pinned,
-      preferred: new Set(streamIds ? streamIds.split('\n') : []),
+      preferred: new Set(`${streamIds}\n${handIds}`.split('\n').filter(Boolean)),
     })
-  }, [frames, view, budget, selectedIds, prototypeMode, streamIds, pickedFrameId, menuFrameId, peerFrameIds, tunedIds])
+  }, [
+    frames,
+    view,
+    budget,
+    selectedIds,
+    prototypeMode,
+    streamIds,
+    pickedFrameId,
+    menuFrameId,
+    peerFrameIds,
+    tunedIds,
+    handIds,
+  ])
 }
