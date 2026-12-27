@@ -16,6 +16,7 @@ import { shownComments } from '../lib/comments'
 import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
 import { gesture } from '../lib/gesture'
 import { penGround } from '../lib/inkGround'
+import { HEAD_SIZE, INK_PX } from '../lib/inkShape'
 import { keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
 import { closeWindow, mayWrite, openWindow, stopJoining, useMarkWindow, useShownWindow } from '../lib/markWindow'
 import { closeThread, openThread, useOpenThread } from '../lib/openThread'
@@ -36,12 +37,8 @@ import { cn } from '../lib/utils'
  * frame's HTML.
  */
 
-/* ink keeps a readable width at every zoom: 6 world px, never under 6 screen px */
-const INK_PX = 6
 const INK_SCALE = 'max(1, calc(1 / var(--zoom, 1)))'
 const INK_WIDTH = `calc(${INK_PX}px * ${INK_SCALE})`
-/* the barbs of an arrow, which grow with its line */
-const HEAD_SIZE = 24
 
 /* what the frame says of the point where the pen went down counts this long; a
    stroke that is already long keeps the look it has until the pen lifts */
