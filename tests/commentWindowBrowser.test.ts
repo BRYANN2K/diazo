@@ -42,7 +42,7 @@ async function listed(page: Page): Promise<string[]> {
   await page.click(COMMENTS)
   await page.waitForSelector('[role=button] .line-clamp-3')
   const rows = await page.$$eval('[role=button] .line-clamp-3', (all) => all.map((el) => el.textContent ?? ''))
-  await page.click('[aria-label="Close Ask"]')
+  await page.click('[data-column-close]')
   await page.waitForSelector('[role=button] .line-clamp-3', { hidden: true })
   return rows
 }

@@ -337,25 +337,33 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       await light.waitForSelector('[data-pin-tip]')
       await light.keyboard.press('Escape')
       await light.waitForSelector('[data-pin-tip]', { hidden: true })
-      const { x, y, zoom } = await onScreen(light, 'white', 290, 100)
-      const wanted = Math.max(6, 6 * zoom)
-      const reach = Math.ceil(wanted)
-      const column = (
-        await screenPixels(light, { x: Math.round(x), y: Math.round(y) - reach, width: 1, height: reach * 2 })
-      ).map(([p]) => rgb(p!))
-      const ink = column.filter((p) => near(p, YELLOW)).length
-      const seen = `zoom ${zoom}: ${ink}`
-      expect(ink, seen).toBeGreaterThanOrEqual(wanted - 2)
-      expect(ink, seen).toBeLessThanOrEqual(wanted + 1)
+      /* the ink away from the crossing and the crossing itself, in one picture */
+      const look = async () => {
+        const [{ x, y, zoom }, cross] = await Promise.all([
+          onScreen(light, 'white', 290, 100),
+          onScreen(light, 'white', 310, 100),
+        ])
+        const wanted = Math.max(6, 6 * zoom)
+        const [left, reach] = [Math.round(x), Math.ceil(wanted)]
+        const pixels = await screenPixels(light, {
+          ...{ x: left, y: Math.round(y) - reach },
+          ...{ width: Math.round(cross.x) - left + 1, height: reach * 2 },
+        })
+        const column = pixels.map((row) => rgb(row[0]!))
+        const ink = column.filter((p) => near(p, YELLOW)).length
+        const isWide = ink >= wanted - 2 && ink <= wanted + 1
+        return { column, isWide, middle: pixels[reach]!.at(-1)!, seen: `zoom ${zoom}: ${ink} for ${wanted}` }
+      }
+      let last = await look()
+      /* a slow machine paints the ink after the tip is gone */
+      await expect
+        .poll(async () => (last.isWide || (last = await look()).isWide ? 'as wide as wanted' : last.seen), {
+          timeout: 8_000,
+        })
+        .toBe('as wide as wanted')
+      const { column, middle, seen } = last
       /* from white to yellow and back, and nothing else: no edge, no shadow */
       for (const [r, g] of column) expect(Math.min(r!, g!), seen).toBeGreaterThanOrEqual(252)
-      const cross = await onScreen(light, 'white', 310, 100)
-      const [[middle]] = (await screenPixels(light, {
-        x: Math.round(cross.x),
-        y: Math.round(cross.y),
-        width: 1,
-        height: 1,
-      })) as [[string]]
       expect(near(rgb(middle), YELLOW), middle).toBe(true)
     }
   })

@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, pagePerTest } from './browser'
-import { FACES, INES, CLAUDE, LIST, NUMBER, RUI, boxOf, crowd, headOf, room, threads } from './rightHeadRig'
+import { FACES, FLOATING, INES, CLAUDE, LIST, NUMBER, RUI, boxOf, crowd, headOf, room, threads } from './rightHeadRig'
 
 /* Who is here, at the head of the right column (docs/design/interface.md, "Who is
    here"): the faces, and the number that opens the list of everybody. */
 
+/* the head at its smallest, 268px: at 320 fewer people fold into the number */
+const SMALL = { width: 901, storage: { ...FLOATING, 'doop:rulers': '1' } }
 const YELLOW = 'rgb(255, 255, 45)'
 const CYAN = 'rgb(16, 203, 255)'
 const PINK = 'rgb(243, 196, 212)'
@@ -28,18 +30,22 @@ describe.skipIf(!findBrowserPath())('who is here, at the right', { timeout: 30_0
       [2, 6, ['T', 'RC']],
       [3, 6, ['T', '+2']],
       [6, 6, ['T', '+5']],
-      [6, 99, ['6']],
-      [2, 99, ['2']],
-      [1, 99, ['T']],
-    ])('for %i here and %i comments are you, then the others, then a number', async (count, comments, shown) => {
-      await head.open()
-      await head.set({ ...room(...[RUI, INES, ...crowd(3)].slice(0, count - 1)), comments: threads(comments) })
-      expect(await head.faces()).toEqual(shown)
-      const sizes = await page.$$eval(`${FACES} [data-slot=avatar]`, (all) =>
-        all.map((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height]),
-      )
-      for (const size of sizes) expect(size).toEqual([24, 24])
-    })
+      [6, 99, ['T', '+5']],
+      [6, 99, ['6'], SMALL],
+      [2, 99, ['2'], SMALL],
+      [1, 99, ['T'], SMALL],
+    ])(
+      'for %i here and %i comments are you, then the others, then a number',
+      async (count, comments, shown, size: Partial<typeof SMALL> = {}) => {
+        await head.open(size)
+        await head.set({ ...room(...[RUI, INES, ...crowd(3)].slice(0, count - 1)), comments: threads(comments) })
+        expect(await head.faces()).toEqual(shown)
+        const sizes = await page.$$eval(`${FACES} [data-slot=avatar]`, (all) =>
+          all.map((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height]),
+        )
+        for (const size of sizes) expect(size).toEqual([24, 24])
+      },
+    )
 
     it('are four at most, for a guest, who has none of their own', async () => {
       await head.open({ guest: true })
@@ -94,7 +100,7 @@ describe.skipIf(!findBrowserPath())('who is here, at the right', { timeout: 30_0
     const lit = (name: string) => page.waitForSelector(`${LIST} [data-highlighted] ::-p-text(${name})`)
 
     it('opens the list of everybody: you first, whose they are, what they do, and whom you follow', async () => {
-      await head.open()
+      await head.open(SMALL)
       await head.set(room(RUI, CLAUDE))
       await page.click(NUMBER)
       await page.waitForSelector(LIST)
@@ -123,7 +129,7 @@ describe.skipIf(!findBrowserPath())('who is here, at the right', { timeout: 30_0
     })
 
     it('works with the keyboard alone, and changes your name from there', async () => {
-      await head.open()
+      await head.open(SMALL)
       await head.set(room(RUI, INES))
       await page.focus(NUMBER)
       await page.keyboard.press('Enter')
@@ -148,7 +154,7 @@ describe.skipIf(!findBrowserPath())('who is here, at the right', { timeout: 30_0
     })
 
     it('agrees with the list while somebody arrives or leaves', async () => {
-      await head.open()
+      await head.open(SMALL)
       await head.set(room(RUI, INES))
       await page.click(NUMBER)
       await page.waitForSelector(LIST)
@@ -170,7 +176,7 @@ describe.skipIf(!findBrowserPath())('who is here, at the right', { timeout: 30_0
     })
 
     it('scrolls a list of thirty inside the window, to the last of them', async () => {
-      await head.open({ height: 600 })
+      await head.open({ ...SMALL, height: 600 })
       await head.set(room(...crowd(29)))
       expect(await head.faces()).toEqual(['T', '+29'])
       await page.click(NUMBER)

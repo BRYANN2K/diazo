@@ -1,4 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+} from 'react'
 import { wasAsked } from '../../shared/comments'
 import { canvasPages } from '../../shared/pages'
 import type { ElementComment } from '../../shared/types'
@@ -10,17 +19,20 @@ import { pageThreads } from '../lib/comments'
 import { getIdentity } from '../lib/identity'
 import { useLocale, useT } from '../lib/i18n'
 import { inkOf, placeOfKept, useKept } from '../lib/keptComments'
+import { keepEscape } from '../lib/keys'
 import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
 import { PIN } from '../lib/pinBox'
 import { placeOf, useThings } from '../lib/pinPlaces'
 import { pointing, stopPointing } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote, type Who } from '../lib/presence'
+import { useSliderHand } from '../lib/sliderHand'
 import { stageRoom } from '../lib/stageRoom'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 import { ContextMenuRow } from './ContextMenuRow'
+import { IN_PIN_LAYER } from './PinLayer'
 import { faceLetters } from './ui/avatar'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { LinkIcon } from './ui/icons'
@@ -41,6 +53,8 @@ const FACE = 'grid size-6 place-items-center pin-shape border border-on-mark tex
 /* a click has its pin on its point; a drawing has its own off the corner of its ink */
 const ON_POINT = 'absolute -left-3 -top-3'
 const OFF_CORNER = 'absolute bottom-0 left-0'
+/* under the pointer or with the focus, over the others */
+const LIFTED = { '--lifted': IN_PIN_LAYER.lifted } as CSSProperties
 
 /** What an agent does with a thread, as far as its pin says it. */
 type AgentState = 'working' | 'failed' | undefined
@@ -53,7 +67,7 @@ function agentState(thread: readonly ElementComment[]): AgentState {
 
 const letter = (name: string, who: Who) => faceLetters(name, who).slice(0, 1)
 
-export function CommentPins() {
+export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
   const canvas = useStore((s) => s.canvas)
   const comments = useStore((s) => s.comments)
   const activePageId = useStore((s) => s.activePageId)
@@ -76,7 +90,12 @@ export function CommentPins() {
 
   return (
     /* `data-comment-ui`: the tools leave it its own cursors, and do not draw in it */
-    <div data-comment-ui="" data-comment-pins="" className="pointer-events-none absolute left-0 top-0 z-[22]">
+    <div
+      ref={layer}
+      data-comment-ui=""
+      data-comment-pins=""
+      className="pointer-events-none absolute left-0 top-0 z-[22]"
+    >
       {pins.map(
         ({ root, replies, at }, i) =>
           /* the pin being dragged stays: the drag is its own */
@@ -130,6 +149,8 @@ interface PinProps {
 const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }: PinProps) {
   const t = useT()
   const isDragged = useStore((s) => s.commentDrag?.id === root.id)
+  /* the square of a slider on it has the pointer, and says its own name */
+  const isUnderGrip = useSliderHand((s) => s.isOver)
   const press = usePinPress(root, isOpen)
   useEffect(() => () => stopPointing(root.id), [root.id])
   const pointed = pointing(root.id)
@@ -140,13 +161,13 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
 
   return (
     <div
-      className={cn(POINT, 'hover:z-[9999]! focus-within:z-[9999]!')}
-      style={{ left: x, top: y, zIndex: isOpen ? 9999 : rank }}
+      className={cn(POINT, !isOpen && 'hover:z-(--lifted)! focus-within:z-(--lifted)!')}
+      style={{ left: x, top: y, zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
     >
       <ContextMenu onOpenChange={(open) => open && press.abandon()}>
         <Tooltip
           label={<PinTip root={root} who={who} answers={answers} />}
-          disabled={isOpen || isDragged}
+          disabled={isOpen || isDragged || isUnderGrip}
           side="bottom"
           className="max-w-[280px] px-2.5 py-2"
         >
@@ -186,7 +207,7 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
             </Pressable>
           </ContextMenuTrigger>
         </Tooltip>
-        <ContextMenuContent>
+        <ContextMenuContent onEscapeKeyDown={keepEscape}>
           <ContextMenuRow
             icon={<LinkIcon />}
             label={t('stage.copyCommentLink')}
@@ -332,8 +353,8 @@ function UnsavedPins({ pageId }: { pageId: string | null }) {
         key={isDrawn ? id : keyAt(id, one.place ?? {})}
         aria-hidden
         {...(isDrawn ? { 'data-drawn-pin': '' } : { 'data-click-pin': '' })}
-        className={cn(POINT, 'z-[9998]')}
-        style={{ left: place.point.x, top: place.point.y }}
+        className={POINT}
+        style={{ left: place.point.x, top: place.point.y, zIndex: IN_PIN_LAYER.unsaved }}
       >
         <span className={cn(FACE, isDrawn ? OFF_CORNER : ON_POINT)} style={{ background: WHO_COLOR.you }}>
           {letter(session?.user.name || me.name, 'you')}
@@ -351,7 +372,7 @@ function DraggedPin() {
   if (!drag || !root) return null
   const who = whoOf(root)
   return (
-    <div data-comment-drag="" className={cn(POINT, 'z-[9999]')} style={{ left: drag.x, top: drag.y }}>
+    <div data-comment-drag="" className={POINT} style={{ left: drag.x, top: drag.y, zIndex: IN_PIN_LAYER.open }}>
       <span className={cn(FACE, ON_POINT, 'shadow-pop')} style={{ background: WHO_COLOR[who] }}>
         {letter(root.from, who)}
       </span>

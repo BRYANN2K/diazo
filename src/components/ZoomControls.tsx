@@ -4,6 +4,7 @@ import { useStore } from '../lib/store'
 import { useIsMobile } from '../hooks/use-mobile'
 import { useQuietReturn } from '../hooks/use-quiet-return'
 import { ALT_KEY, MOD_KEY } from '../lib/keys'
+import { toggleTool } from '../lib/modes'
 import { parseZoomPercent } from '../lib/viewOptions'
 import { cn } from '../lib/utils'
 import { Ground } from './editor/HeadGround'
@@ -11,6 +12,7 @@ import { Button } from './ui/button'
 import { MenuHint } from './ui/menu'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -51,6 +53,7 @@ export function ZoomControls({
   const isMobile = useIsMobile()
   const hasSelection = useStore((s) => s.selectedIds.length > 0)
   const rulers = useStore((s) => s.rulers)
+  const zoomTool = useStore((s) => s.tool === 'zoom')
   const toggleRulers = useStore((s) => s.toggleRulers)
   const viewOptions = useStore((s) => s.viewOptions)
   const toggleViewOption = useStore((s) => s.toggleViewOption)
@@ -75,6 +78,8 @@ export function ZoomControls({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {trigger}
       <DropdownMenuContent
+        /* Esc closes the menu alone: what is picked keeps its settings */
+        onEscapeKeyDown={(e) => e.stopPropagation()}
         side={isMobile ? 'top' : 'bottom'}
         align="end"
         width="md"
@@ -105,6 +110,20 @@ export function ZoomControls({
           {t('canvas.zoomOut')}
           {hint(`${MOD_KEY}−`)}
         </DropdownMenuItem>
+        {!isMobile && (
+          <DropdownMenuCheckboxItem
+            indicator="end"
+            checked={zoomTool}
+            keys={<MenuHint>Z</MenuHint>}
+            onSelect={() => {
+              /* the next click and the next key are the canvas's */
+              quietReturn.skip()
+              toggleTool('zoom')
+            }}
+          >
+            <span className="min-w-0 flex-1">{t('canvas.zoomToolRow')}</span>
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onFit}>
           {t('canvas.zoomToFit')}

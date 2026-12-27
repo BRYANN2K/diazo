@@ -11,6 +11,7 @@ import {
   withFontFaces,
   type CustomFont,
 } from '../shared/fonts.ts'
+import { withWebFontLinks } from '../shared/webFonts.ts'
 import { ttf, woff, woff2, woffClaiming, woffRepeating } from './fontFiles.ts'
 
 function font(family: string, over: Partial<CustomFont> = {}): CustomFont {
@@ -127,6 +128,18 @@ describe('withFontFaces', () => {
     expect(withFontFaces(plain, LIBRARY)).toBe(plain)
     const once = withFontFaces(page('font-family: "Brand Sans"'), LIBRARY)
     expect(withFontFaces(once, LIBRARY)).toBe(once)
+  })
+
+  it('leaves a slider beside it as it was written', () => {
+    const slider =
+      '<style data-doop-slider="Sign" data-kind="word" data-left="&quot;a&quot;">:root{--sign:"b \\\\ } <\\/style> é"}</style>'
+    const html = page('font-family: "Brand Sans"').replace('<title>', `${slider}<title>`)
+    const own = withFontFaces(html, LIBRARY)
+    expect(own).toContain('data-doop-fonts')
+    expect(own).toContain(slider)
+    const web = withWebFontLinks(html.replace('Brand Sans', 'Inter'))
+    expect(web).toContain('fonts.googleapis.com')
+    expect(web).toContain(slider)
   })
 
   it('appends to the existing block when another family comes into use', () => {

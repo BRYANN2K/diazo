@@ -17,6 +17,7 @@ export const actions: Catalog['actions'] = {
   paletteEmpty: 'Nenhuma ação encontrada',
   paletteAsk: 'Perguntar ao agente: “{query}”',
   askAgent: 'Perguntar ao agente',
+  askBeside: 'Perguntar ao lado do que está selecionado',
   goToFiles: 'Ir para os arquivos',
 
   /* File */

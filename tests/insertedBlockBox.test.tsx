@@ -36,6 +36,9 @@ beforeEach(() => {
   root = createRoot(container)
   vi.clearAllMocks()
   useStore.setState({
+    rightTab: 'settings',
+    rightColumnOpen: false,
+    notice: null,
     canvas: {
       id: 'c1',
       name: 'Portal',
@@ -80,8 +83,14 @@ it('Adapt sends the instruction to the chat with the block’s reference and lin
     text: 'Adapt [data-doop-ref=cp.btn] in the frame “Login” (/c/c1?frame=login&element=bbbbbb): more compact; keep the structure.',
   })
   expect(useInsertedBox.getState().item).toBeNull()
-  /* Ask opens on the conversation that line started */
-  expect(useStore.getState().askView).toBe('ask')
+  /* the column opens on the conversation that line started, and no notice sends one there */
+  expect(useStore.getState()).toMatchObject({
+    askView: 'ask',
+    rightTab: 'agent',
+    rightColumnOpen: true,
+    notice: null,
+  })
+  expect(useStore.getState().chat.map(({ id }) => id)).toContain('line')
   expect(useAskField.getState()).toMatchObject({ canvasId: 'c1', threadId: 'line' })
 })
 

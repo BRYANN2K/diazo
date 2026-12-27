@@ -146,3 +146,23 @@ describe('frameToCode', () => {
     expect(() => frameToCode(canvas, frame, tokens, [], { framework: 'astro', path: 'src/x.tsx' })).toThrow(/\.astro/)
   })
 })
+
+describe('the sliders of a frame, in code', () => {
+  const html =
+    '<!doctype html><html><head>' +
+    '<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1" data-unit="%" data-left="20" data-by="Codex" data-set-by="noe-id">:root{--water:40}</style>' +
+    '<style>.lake{height:calc(var(--water) * 1%)}</style></head>' +
+    '<body><style data-doop-slider="Birds" data-kind="switch">:root{--birds:on}</style>' +
+    '<div class="lake" data-doop-grip="--water">Lake</div></body></html>'
+
+  it.each(['react', 'astro'] as const)('%s keeps the values, and nothing that is only for Diazo', (framework) => {
+    const canvas = store.createCanvas('sliders to code')
+    const frame = actions.createFrame(canvas.id, { name: 'Lake', html }, actor)!
+    const code = frameToCode(canvas, frame, tokens, [], { framework })
+    const text = code.files.map((file) => file.text).join('\n')
+    expect(text).toContain(':root{--water:40}')
+    expect(text).toContain(':root{--birds:on}')
+    expect(text).toContain('calc(var(--water) * 1%)')
+    expect(text).not.toMatch(/data-|noe-id|Codex/)
+  })
+})

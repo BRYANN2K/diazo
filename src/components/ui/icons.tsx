@@ -39,6 +39,7 @@ import {
   Blocks,
   Component as LucideComponent,
   Calendar,
+  Bookmark,
   BookOpen,
   Brain,
   Building2,
@@ -64,6 +65,7 @@ import {
   EyeOff,
   Folder,
   FolderPlus,
+  Gauge,
   File,
   FileText,
   LayoutTemplate,
@@ -78,6 +80,7 @@ import {
   PictureInPicture2,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRight,
   PanelRightClose,
   Pencil,
   PencilRuler,
@@ -88,7 +91,6 @@ import {
   Plus,
   Puzzle,
   RadioTower,
-  Route,
   Scissors,
   Settings,
   Share2,
@@ -387,6 +389,7 @@ export const SearchIcon = drawn(
 export const PlusIcon = icon(Plus)
 export const CollapseAllIcon = icon(ChevronsDownUp)
 export const PanelLeftIcon = icon(PanelLeft)
+export const PanelRightIcon = icon(PanelRight)
 export const PanelCollapseIcon = icon(PanelLeftClose)
 export const PanelExpandIcon = icon(PanelLeftOpen)
 export const PanelCollapseRightIcon = icon(PanelRightClose)
@@ -424,7 +427,13 @@ export const ImageIcon = drawn(
     <path d="M20.5 16l-5-5-9 8.5" />
   </>,
 )
+/** an SVG: a layer, and the format of an export */
 export const VectorIcon = icon(PenTool)
+/** the Vector path tool: two points joined by a curve */
+export const VectorPathIcon = drawn(
+  'vector-path',
+  <path d="M4.5 4h3.5v3.5H4.5zM16 16.5h3.5V20H16zM8 5.7h4.7a5 5 0 0 1 5 5v5.8" />,
+)
 /** the Mark tool: ink drawn over screens (the pencil of the Abyss bar) */
 export const MarkIcon = drawn(
   'pen',
@@ -541,6 +550,9 @@ export const MoonIcon = icon(Moon)
 /* the editor chrome's own glyphs */
 export const FolderIcon = icon(Folder)
 export const BookOpenIcon = icon(BookOpen)
+/** Memory and Usage, in the "…" of the left column */
+export const BookmarkIcon = icon(Bookmark)
+export const GaugeIcon = icon(Gauge)
 /** Design libraries: the rail row and the gallery. */
 export const LibraryIcon = drawn('library', <path d="M5 4.5v15M9.5 4.5v15M14 5l4.6 14.5" />)
 export const SlidersIcon = icon(SlidersHorizontal)
@@ -613,7 +625,8 @@ export const CalendarIcon = icon(Calendar)
 export const PrototypeIcon = icon(MousePointerClick)
 /** the tool rail's mode switch: drawing and editing, or wiring up the flow */
 export const EditModeIcon = icon(PencilRuler)
-export const PrototypeModeIcon = icon(Route)
+/** Prototype mode: two frames joined by a line */
+export const PrototypeModeIcon = drawn('prototype-mode', <path d="M4 7h5.5v10H4zM14.5 7H20v10h-5.5zM9.5 12h5" />)
 export const FlowStartIcon = icon(Flag)
 export const HotspotIcon = icon(SquareMousePointer)
 /** review comments: the square bubble */
