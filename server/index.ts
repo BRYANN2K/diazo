@@ -39,7 +39,7 @@ import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
 import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
-import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
+import type { CommentAnchorInput, DrawingLock, StaysSolved } from '../shared/comments.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
@@ -1172,6 +1172,7 @@ app.use('/api/live-activities', logLiveActivityRequests)
    wait for ever for a database that is slow, the one behind the session included */
 app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
 app.post('/api/comments/:id/restore', answerInTime())
+app.post('/api/comments/:id/open-again', answerInTime())
 app.patch('/api/comments/:id/mark', answerInTime())
 app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
@@ -4619,6 +4620,28 @@ app.post('/api/comments/:id/resolve', (req, res) => {
   res.json(actions.resolveComment(req.params.id, req.user!.name, { user: { id: req.user!.id, name: req.user!.name } }))
 })
 
+const STAYS_SOLVED: Record<StaysSolved, { status: number; error: string }> = {
+  comment: { status: 404, error: 'comment not found' },
+  frame: { status: 409, error: 'The frame of this comment is deleted, so it stays solved.' },
+  page: { status: 409, error: 'The page of this comment is deleted, so it stays solved.' },
+}
+
+/* Solved, then open again, for whoever may comment (openAgain in server/actions.ts). It
+   answers once the database has it; asked again after an error, it writes what is missing. */
+app.post(
+  '/api/comments/:id/open-again',
+  answered<{ id: string }>(async (req, res) => {
+    const { id } = req.params
+    const found = actions.findComment(id)
+    if (found && !requireCanvas(req, res, found.canvasId, 'comment')) return
+    const gone = actions.whyStaysSolved(id)
+    if (gone) return res.status(STAYS_SOLVED[gone].status).json({ error: STAYS_SOLVED[gone].error, gone })
+    const comment = actions.openAgain(id, req.user!.name)!
+    await Promise.all(actions.commentThread(comment).map(persist.commentStored))
+    res.json(comment)
+  }),
+)
+
 /* drag a thread's pin somewhere else: onto an element, a frame as a whole
    or the canvas. The whole thread moves, and anyone who may comment may move */
 app.patch('/api/comments/:id/anchor', async (req, res) => {
@@ -5352,6 +5375,15 @@ function sendFrameHtml(conn: Conn, msg: Extract<ClientMessage, { type: 'frames:l
   for (const batch of frameHtmlBatches(frames)) send(conn.ws, { type: 'frames:html', frames: batch })
 }
 
+/** Answer a `comment:standing`: where the comment of a link stands, for whoever may look at
+ *  the canvas, a guest too. One word: open, solved or gone. Never its words, a name or a
+ *  date, and one of another canvas is gone like one that never was. */
+function sendStanding(conn: Conn, { id }: Extract<ClientMessage, { type: 'comment:standing' }>) {
+  if (!connRole(conn)) return conn.ws.close(4403, 'no access')
+  if (typeof id !== 'string') return
+  send(conn.ws, { type: 'comment:standing', id, is: actions.commentStanding(conn.canvasId, id) })
+}
+
 wss.on('connection', (ws, upgradeReq) => {
   ws.on('error', () => {})
   /* the session cookie rides the upgrade request; resolve it once */
@@ -5478,6 +5510,10 @@ wss.on('connection', (ws, upgradeReq) => {
     /* reading is not editing: a view-as connection may load HTML too */
     if (msg.type === 'frames:load') {
       sendFrameHtml(conn, msg)
+      return
+    }
+    if (msg.type === 'comment:standing') {
+      sendStanding(conn, msg)
       return
     }
     if (conn.silent) return // view-as connections receive updates but never emit
