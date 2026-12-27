@@ -48,7 +48,7 @@ export function FrameTitle({
   const live = isLiveFrame(html)
   const reopened = isReopened(frame.approval)
   const drawing = note?.kind === 'drafting'
-  /* a picked frame has its checks in the settings, one under review its counts */
+  /* a picked frame has its checks in the settings */
   const checks = selected || reviewing ? undefined : checksWords(t, frame)
 
   const content = JSON.stringify([

@@ -19,7 +19,7 @@ export type MarkColor = 'red' | 'green' | 'blue'
 export type MarkIntent = 'fix' | 'keep' | 'idea'
 
 export const MARK_COLORS: readonly MarkColor[] = ['red', 'green', 'blue']
-export const MARK_INTENTS: readonly MarkIntent[] = ['fix', 'keep', 'idea']
+const MARK_INTENTS: readonly MarkIntent[] = ['fix', 'keep', 'idea']
 
 /** A colour is an intent shortcut: red fix, green keep, blue idea or question. */
 export const INTENT_OF_COLOR: Readonly<Record<MarkColor, MarkIntent>> = { red: 'fix', green: 'keep', blue: 'idea' }
