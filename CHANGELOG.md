@@ -41,6 +41,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   not come back after a reload.
 - The "+" of the tab Agent and of that line opens one menu with all that goes with your words: attach images, point at a
   frame or a page, use a skill, compare models, connect an agent. The paper clip of Agent is gone on a computer.
+- Past conversations are one press away: a clock at the top of Agent, before Runs, lists all that the canvas keeps, the
+  last one first, with where the work stands. It is in "+" and in the list of `/` too, also from the line beside what you
+  picked. If you can only comment or read, you have the clock as well. On a phone nothing changes.
 - "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
   one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.

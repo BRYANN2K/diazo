@@ -28,6 +28,7 @@ import {
   type BesideLine,
 } from '../../lib/askBeside'
 import { IMAGE_TYPES, type AskAttachment } from '../../lib/askExtras'
+import { openAskView } from '../../lib/askOpen'
 import type { AskThing } from '../../lib/askThing'
 import {
   besidePlace,
@@ -140,6 +141,10 @@ function Line({
 
   const starts = {
     onAttach: () => fileRef.current?.click(),
+    onPast: () => {
+      leaveBeside()
+      openAskView(line.canvasId, 'past')
+    },
     onDuel: () => setDuel(true),
     onConnect,
   }

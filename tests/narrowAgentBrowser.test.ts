@@ -158,6 +158,15 @@ const READING: Record<string, State> = {
       await shown(page, '[data-ask-thread]')
     },
   },
+  'the past conversations': {
+    async open(page) {
+      await set(page, { askView: 'past', chat: [...TALK, ...SOME_THREADS] })
+      await shown(page, '[data-ask-recent]')
+      const runs = Object.values(CARDS).slice(0, SOME_THREADS.length)
+      await set(page, { runs: runs.map(({ run }, at) => ({ ...run, id: `t_${at}`, chatMessageId: `t${at}` })) })
+    },
+  },
+  'no past conversation': view('past', '[data-ask-past-empty]', { chat: [], runs: [] }),
   'a question with choices': answered('asks', '[data-run-option]'),
   'an open plan': answered('plans', '[data-ask-plan="proposed"]', [planLine()]),
   'the list of runs': view('runs', '[data-run-row]', ROOM),
