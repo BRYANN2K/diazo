@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
 /* Mirrors --breakpoint-md in styles.css: below this the canvas swaps its
    rails for sheets and the dashboard hides its sidebar. Change both together. */
@@ -13,17 +13,15 @@ export function phoneLayout(): boolean {
   }
 }
 
-/** One shared breakpoint for the dashboard rail and canvas workspace. */
+function subscribe(changed: () => void): () => void {
+  const query = window.matchMedia(MOBILE_QUERY)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+/** One shared breakpoint for the dashboard rail and canvas workspace. Everything
+ *  that asks in one render has one answer: with two, a sheet of the phone opened
+ *  for a moment as the window crossed the width. */
 export function useIsMobile(): boolean {
-  const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
-
-  useEffect(() => {
-    const query = window.matchMedia(MOBILE_QUERY)
-    const sync = () => setMobile(query.matches)
-    sync()
-    query.addEventListener('change', sync)
-    return () => query.removeEventListener('change', sync)
-  }, [])
-
-  return mobile
+  return useSyncExternalStore(subscribe, phoneLayout)
 }

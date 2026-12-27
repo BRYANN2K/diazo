@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useT } from '../lib/i18n'
 import { chordHint, firstChord } from '../lib/actions/chords'
-import { ACTIONS, MENUS, isEnabled, runAction, type CanvasAction } from '../lib/actions/registry'
+import { MENUS, actionLabel, isEnabled, rowsOf, runAction, type CanvasAction } from '../lib/actions/registry'
 import {
   Command,
   CommandEmpty,
@@ -26,7 +26,7 @@ export function CommandPalette({ onClose, onAsk }: { onClose: () => void; onAsk:
   const [groups] = useState(() =>
     MENUS.map((menu) => ({
       menu,
-      actions: ACTIONS.filter((a) => a.menu === menu.id && a.id !== 'palette' && isEnabled(a)),
+      actions: rowsOf(menu.id).filter((a) => a.id !== 'palette' && isEnabled(a)),
     })).filter((g) => g.actions.length),
   )
   const ask = useMemo(() => (onAsk && query.trim() ? query.trim() : null), [onAsk, query])
@@ -63,13 +63,13 @@ export function CommandPalette({ onClose, onAsk }: { onClose: () => void; onAsk:
                 return (
                   <CommandItem
                     key={action.id}
-                    value={`${t(action.label)} ${t(menu.label)} ${action.id}`}
+                    value={`${t(actionLabel(action))} ${t(menu.label)} ${action.id}`}
                     onSelect={() => choose(action)}
                   >
                     <span className="flex size-3.5 flex-none items-center text-ink">
                       {on && <CheckIcon width={14} height={14} aria-hidden />}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{t(action.label)}</span>
+                    <span className="min-w-0 flex-1 truncate">{t(actionLabel(action))}</span>
                     {chord && <CommandShortcut>{chordHint(chord)}</CommandShortcut>}
                   </CommandItem>
                 )

@@ -152,9 +152,11 @@ export async function drag(from: [number, number], to: [number, number]) {
   await page.mouse.move(...to, { steps: 5 })
   await page.mouse.up()
 }
-/** Turns the vector pen on: it lives in the editor bar's "…" menu, not on the bar. */
+/** Turns the vector pen on, from the bar, or from its "…" on a phone. */
 export async function pickVectorPath() {
-  await page.click('[data-editor-more]')
+  const more = await page.$('[data-editor-more]')
+  if (!more) return page.click('[data-tool="path"]')
+  await more.click()
   const item = await page.waitForSelector('[role="menuitemcheckbox"][aria-label="Vector path"]')
   await item!.click()
   await page.waitForSelector('[data-editor-menu]', { hidden: true })

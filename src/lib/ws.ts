@@ -279,7 +279,8 @@ function handle(msg: ServerMessage) {
       if (msg.actor.kind === 'agent') agentWrote(msg.frame, msg.actor.name)
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
+      if (!msg.annotation && msg.actor.clientId !== me && !s.streams[msg.frame.id])
+        s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
       if (msg.active) agentBegan(msg.frameId, msg.actor.name)

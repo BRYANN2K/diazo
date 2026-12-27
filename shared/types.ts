@@ -851,7 +851,8 @@ export type ServerMessage =
    *  person, who may have two tabs; the name and the account are the server's. No `pulls`: it is over */
   | { type: 'slider:pull'; pull: string; userId?: string; name: string; pulls: PulledSlider[] }
   | { type: 'frame:created'; frame: Frame; actor: Actor }
-  | { type: 'frame:updated'; frame: Frame; actor: Actor }
+  /** `annotation`: only the ids that point at its elements changed */
+  | { type: 'frame:updated'; frame: Frame; actor: Actor; annotation?: true }
   | { type: 'frame:deleted'; frameId: string; actor: Actor }
   | { type: 'frame:streaming'; frameId: string; active: boolean; actor: Actor }
   /** a lint pass landed: the badge and Quality rail read this — slimmer than

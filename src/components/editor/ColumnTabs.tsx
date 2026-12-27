@@ -11,27 +11,25 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 
 /** The arrows, Home and End change the tab. The canvas listens on window, and
  *  would move what is picked, or go to another page, with the same press. */
-function keepTabKeys(e: KeyboardEvent) {
+export function keepTabKeys(e: KeyboardEvent) {
   if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.stopPropagation()
 }
 
 /** The tabs of the left column, and what they hold. The strips stay in place:
- *  each list scrolls under them. */
-export function ColumnTabs({ guest, layers }: { guest: boolean; layers: ReactNode }) {
+ *  each list scrolls under them. `end` closes the row of the tabs. */
+export function ColumnTabs({ guest, layers, end }: { guest: boolean; layers: ReactNode; end?: ReactNode }) {
   const t = useT()
   const tab = useStore((s) => s.leftTab)
   const setTab = useStore((s) => s.setLeftTab)
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(next as LeftTab)} className="min-h-0 flex-1 flex-col gap-0">
-      <TabsList
-        variant="plain"
-        aria-label={t('panels.tabsLabel')}
-        className="mx-2.5 mb-3 flex-none"
-        onKeyDown={keepTabKeys}
-      >
-        <TabsTrigger value="layers">{t('panels.tabLayers')}</TabsTrigger>
-        <TabsTrigger value="assets">{t('panels.tabAssets')}</TabsTrigger>
-      </TabsList>
+      <div className="mx-2.5 mb-3 flex flex-none items-center">
+        <TabsList variant="plain" aria-label={t('panels.tabsLabel')} onKeyDown={keepTabKeys}>
+          <TabsTrigger value="layers">{t('panels.tabLayers')}</TabsTrigger>
+          <TabsTrigger value="assets">{t('panels.tabAssets')}</TabsTrigger>
+        </TabsList>
+        {end}
+      </div>
       {/* kept while the other tab is open, so that its rows, its scroll and its
           search are where they were */}
       <TabsContent
