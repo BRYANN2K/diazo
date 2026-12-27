@@ -397,7 +397,7 @@ export async function promoteItem(item: LibraryItem, actor: Actor): Promise<{ co
       actions.annotateFrame(frame.id, addAttributes(frame.html, [{ el, attrs: [[ELEMENT_ID_ATTR, elementId]] }]), actor)
     }
     try {
-      const created = createComponentFromElement(
+      const created = await createComponentFromElement(
         item.canvasId,
         { name: item.label.slice(0, 80) || item.itemId, frameId: frame.id, element: elementId },
         actor,

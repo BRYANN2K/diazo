@@ -3615,7 +3615,7 @@ app.post('/api/canvases/:id/components', (req, res) => {
   const { actor } = componentContext(req, canvas)
   const body = componentBody(res, componentCreateBody, req.body)
   if (!body) return
-  componentRoute(res, () => {
+  componentRoute(res, async () => {
     if (typeof body.html === 'string') {
       return {
         component: createComponentFromHtml(
@@ -3626,7 +3626,7 @@ app.post('/api/canvases/:id/components', (req, res) => {
         converted: [],
       }
     }
-    const created = createComponentFromElement(
+    const created = await createComponentFromElement(
       canvas.id,
       {
         name: String(body.name ?? ''),

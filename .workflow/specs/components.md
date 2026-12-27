@@ -70,6 +70,15 @@ its turn, and takes the newest revision: history is filed, sign-off
 on an approved frame moves to `needs_review`, the room sees `frame:updated` and a `component` message, and
 one activity line names the frames. A frame mid-stream catches up when its stream ends, including one whose agent went silent.
 
+Deleting a component, and converting the same elements (`replace_matching`), go through the frames one at a
+time too (`sweepFrames`), and answer at the end. A canvas has one of these at a time, in the order they were asked.
+
+- A deleted component stays until its last frame is cut loose, so a frame that waits is whole, and an instance
+  that somebody adds meanwhile is cut too. When another component is built from it meanwhile, the delete stops
+  and says how many instances are plain markup already. The component stays, and deleting again takes the rest.
+- A conversion takes each frame as it is at its turn: one locked or deleted meanwhile is left out. The answer
+  names the frames that others wrote in (`edited`), and the editor's undo leaves those as they are.
+
 ## Agent surface
 
 `server/componentTools.ts` holds each tool's schema and handler once, for MCP and the resident agent:

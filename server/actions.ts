@@ -3453,7 +3453,7 @@ function takeTurn(spread: Spread) {
 }
 
 /** Bring one frame up to date, read and written in one go, for every spread that waits for it. */
-function reachFrame(canvasId: string, frameId: string) {
+export function reachFrame(canvasId: string, frameId: string) {
   const asking = [...spreads].filter((spread) => spread.canvasId === canvasId && spread.waiting.delete(frameId))
   for (const spread of asking) spread.visited.add(frameId)
   const latest = asking.at(-1)
@@ -3515,19 +3515,72 @@ export async function spreadEnds(canvasId: string): Promise<void> {
   await Promise.all([...spreads].filter((spread) => spread.canvasId === canvasId).map((spread) => spread.ended))
 }
 
-/** Finish in one go what still spreads, everywhere or on one canvas: the server stops. */
+/** Finish in one go what still spreads, everywhere or on one canvas: the server stops.
+ *  Everywhere, the sweeps too, and first: what they write may spread. */
 export function finishSpreads(canvasId?: string) {
+  while (canvasId === undefined && sweeps[0]) sweeps[0].step()
   const left = () => [...spreads].filter((spread) => canvasId === undefined || spread.canvasId === canvasId)
   for (let now = left(); now.length; now = left()) for (const spread of now) if (spreads.has(spread)) takeTurn(spread)
 }
 
-/** For whoever reads every frame of a canvas at once (a copy, a deletion): waits for the
- *  changes under way, and finishes those begun since, so that it always comes back. */
+/** For whoever reads every frame of a canvas at once (a copy): waits for the sweeps and the
+ *  changes under way, and finishes the changes begun since, so that it always comes back. */
 export async function settleSpreads(canvasId: string): Promise<void> {
+  while (sweeps.some((sweep) => sweep.canvasId === canvasId)) await nextTurn()
   await spreadEnds(canvasId)
   finishSpreads(canvasId)
 }
 store.setBeforeCopy(settleSpreads)
+
+/** Work that goes through the frames of a canvas: a step does one of them. */
+interface Sweep {
+  canvasId: string
+  step: () => void
+}
+
+const sweeps: Sweep[] = []
+
+/** Do this work one frame a turn of the event loop, others being answered in between: it
+ *  yields after each frame. A canvas has one at a time, in the order they were asked, so
+ *  a component is never deleted while its copies are still being linked. */
+export function sweepFrames<T>(canvasId: string, work: Generator<undefined, T>): Promise<T> {
+  const release = store.hold(canvasId)
+  const ended = new Promise<T>((resolve, reject) => {
+    const sweep: Sweep = {
+      canvasId,
+      step: () => {
+        try {
+          const next = work.next()
+          if (!next.done) return
+          resolve(next.value)
+        } catch (error) {
+          reject(error)
+        }
+        sweeps.splice(sweeps.indexOf(sweep), 1)
+        release()
+      },
+    }
+    sweeps.push(sweep)
+  })
+  void sweepOn()
+  return ended
+}
+
+let sweepingOn = false
+
+/** One frame a turn, whatever the number of canvases: each in its turn. */
+async function sweepOn() {
+  if (sweepingOn) return
+  sweepingOn = true
+  while (sweeps.length) {
+    const firsts = sweeps.filter((sweep, i) => sweeps.findIndex((other) => other.canvasId === sweep.canvasId) === i)
+    for (const sweep of firsts) {
+      await nextTurn()
+      if (sweeps.includes(sweep)) sweep.step()
+    }
+  }
+  sweepingOn = false
+}
 
 /** A finished document with the @font-face rules for the canvas's library
  *  fonts it uses (shared/fonts.ts) and the stylesheet link for the hosted

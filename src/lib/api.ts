@@ -877,10 +877,13 @@ export const api = {
     canvasId: string,
     body: { name: string; frameId: string; element: string; replaceMatching?: boolean; description?: string },
   ) =>
-    req<{ component: ComponentDef; converted: { frameId: string; instances: number }[]; frames: Frame[] }>(
-      `/api/canvases/${canvasId}/components`,
-      { method: 'POST', body: JSON.stringify(body) },
-    ),
+    req<{
+      component: ComponentDef
+      converted: { frameId: string; instances: number }[]
+      /** of `frames`, those that others wrote in meanwhile */
+      edited: string[]
+      frames: Frame[]
+    }>(`/api/canvases/${canvasId}/components`, { method: 'POST', body: JSON.stringify(body) }),
   updateComponent: (
     canvasId: string,
     componentId: string,

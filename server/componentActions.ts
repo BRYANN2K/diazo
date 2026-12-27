@@ -312,6 +312,8 @@ export interface CreateFromElement {
 export interface CreateResult {
   component: ComponentDef
   converted: { frameId: string; instances: number }[]
+  /** of the frames this wrote, those that others wrote in too before it was over */
+  edited: string[]
 }
 
 function checkCapacity(canvasId: string) {
@@ -334,7 +336,12 @@ function withinInstance(el: Element): boolean {
   return false
 }
 
-export function createComponentFromElement(canvasId: string, input: CreateFromElement, actor: Actor): CreateResult {
+/** Resolves once every matching element is an instance, when that was asked. */
+export async function createComponentFromElement(
+  canvasId: string,
+  input: CreateFromElement,
+  actor: Actor,
+): Promise<CreateResult> {
   checkCapacity(canvasId)
   const name = validName(input.name, canvasId)
   const props = validProps(input.props)
@@ -362,9 +369,17 @@ export function createComponentFromElement(canvasId: string, input: CreateFromEl
     throw error
   }
   const saved = requireComponent(canvasId, def.id)
-  const converted = input.replaceMatching ? convertMatching(canvasId, shape, saved, actor) : []
-  actions.logComponent(canvasId, actor, `made “${saved.name}” a component`)
-  return { component: requireComponent(canvasId, def.id), converted }
+  if (!input.replaceMatching) {
+    logMade(canvasId, saved, actor)
+    return { component: saved, converted: [], edited: [] }
+  }
+  const asked = new Map(store.getCanvas(canvasId)?.frames.map((each) => [each.id, each.html]))
+  const result = await actions.sweepFrames(canvasId, convertMatching(canvasId, shape, saved, actor, asked))
+  return { component: requireComponent(canvasId, def.id), ...result }
+}
+
+function logMade(canvasId: string, def: ComponentDef, actor: Actor) {
+  actions.logComponent(canvasId, actor, `made “${def.name}” a component`)
 }
 
 const clip = (text: string | undefined) => text?.slice(0, MAX_COMPONENT_DESCRIPTION)
@@ -824,15 +839,15 @@ export function changeInstances(
   return { frame: next, missing: changes.map((change) => change.instanceId).filter((id) => !seen.has(id)) }
 }
 
-/** Every instance of one component in this markup, cut loose with its look. */
-function detachAll(html: string, def: ComponentDef): { html: string; count: number } {
+/** Every instance of one component in this markup, cut loose with its look, and their ids. */
+function detachAll(html: string, def: ComponentDef): { html: string; ids: string[] } {
   let next = html
-  let count = 0
+  const ids: string[] = []
   for (;;) {
     const found = findAllMarked(next, INSTANCE_ATTR).filter((el) => attrOf(el.el, INSTANCE_ATTR) === def.id)
-    if (!found.length) return { html: count ? withDetachedCss(next, def) : next, count }
+    if (!found.length) return { html: ids.length ? withDetachedCss(next, def) : next, ids }
     const batch = innermost(found)
-    count += batch.length
+    ids.push(...batch.map((located) => attrOf(located.el, ELEMENT_ID_ATTR) ?? ''))
     next = splice(
       next,
       batch.map((located) => ({ start: located.start, end: located.end, text: detachedMarkup(located.el, def) })),
@@ -850,12 +865,16 @@ function validateProps(def: ComponentDef, props: Record<string, string> | undefi
   }
 }
 
-/** Remove a component; every instance keeps its look as plain markup, and its main stays too. */
+/** Remove a component; every instance keeps its look as plain markup, and its main stays too.
+ *  Resolves once it is gone and no frame uses it. */
 export async function deleteComponent(canvasId: string, ref: string, actor: Actor) {
-  await actions.settleSpreads(canvasId)
-  const canvas = store.getCanvas(canvasId)
-  if (!canvas) fail('canvas not found')
-  const def = requireComponent(canvasId, ref)
+  const { id, name } = requireDeletable(canvasId, requireComponent(canvasId, ref))
+  return actions.sweepFrames(canvasId, detachEverywhere(canvasId, id, name, actor))
+}
+
+/** The component, refused while another one is built from it. `cut` instances are plain
+ *  already when that other one came during the delete, and the refusal says so. */
+function requireDeletable(canvasId: string, def: ComponentDef, cut = 0): ComponentDef {
   const dependents = store
     .getComponents(canvasId)
     .filter((other) => other.id !== def.id && /component="([^"]+)"/.test(other.template))
@@ -864,18 +883,60 @@ export async function deleteComponent(canvasId: string, ref: string, actor: Acto
     )
   if (dependents.length)
     fail(
-      `“${def.name}” is used inside ${dependents.map((other) => `“${other.name}”`).join(', ')} — remove it there first`,
+      `“${def.name}” is used inside ${dependents.map((other) => `“${other.name}”`).join(', ')} — remove it there first${
+        cut ? `; ${cut} instance${cut === 1 ? ' is' : 's are'} plain markup already` : ''
+      }`,
     )
-  /* gone from the store first, so these writes treat its main as plain markup */
-  store.deleteComponent(canvasId, def.id)
+  return def
+}
+
+/** A frame a step. The component stays until the last one, so that a frame which waits is
+ *  whole for whoever reads or writes it, and a server that is killed leaves no instance
+ *  of nothing. */
+function* detachEverywhere(canvasId: string, id: string, name: string, actor: Actor) {
   let detached = 0
-  for (const frame of [...canvas.frames]) {
-    if (!referencesComponent(frame.html, def.id)) continue
-    const cut = detachAll(frame.html, def)
-    detached += cut.count
-    actions.updateFrame(frame.id, { html: cut.html }, actor)
+  const counted = new Set<string>()
+  const current = () => {
+    if (!store.getCanvas(canvasId)) fail('canvas not found')
+    const def = findComponent(canvasId, id) ?? fail(`no component “${name}” on this canvas`)
+    return requireDeletable(canvasId, def, detached)
   }
-  actions.broadcastComponentDeleted(canvasId, def.id, actor)
+  const using = (attribute: string) =>
+    (store.getCanvas(canvasId)?.frames ?? []).filter((frame) => frame.html.includes(` ${attribute}="${id}"`))
+  const detachIn = (frame: Frame, def: ComponentDef) => {
+    const cut = detachAll(frame.html, def)
+    actions.updateFrame(frame.id, { html: cut.html }, actor)
+    /* one linked again meanwhile (an undo, a whole new design) is cut again, and counts once */
+    const ids = cut.ids.map((instance) => `${frame.id} ${instance}`)
+    detached += ids.filter((key) => !counted.has(key)).length
+    for (const key of ids) counted.add(key)
+  }
+  /* what each frame was after its turn: a marker that is only words there does not come back */
+  const left = new Map<string, string>()
+  const waiting = () => {
+    const mains = using(COMPONENT_ATTR)
+    return using(INSTANCE_ATTR).filter((frame) => !mains.includes(frame) && left.get(frame.id) !== frame.html)
+  }
+
+  for (let frames = waiting(); frames.length; frames = waiting()) {
+    for (const { id: frameId } of frames) {
+      /* a change of the component on its way to this frame comes first */
+      actions.reachFrame(canvasId, frameId)
+      const def = current()
+      const frame = store.getFrame(frameId)
+      if (frame?.html.includes(` ${INSTANCE_ATTR}="${id}"`)) {
+        detachIn(frame, def)
+        left.set(frameId, frame.html)
+      }
+      yield
+    }
+  }
+  for (const frame of using(COMPONENT_ATTR)) actions.reachFrame(canvasId, frame.id)
+  const def = current()
+  /* gone from the store before its main is written, which is then plain markup */
+  store.deleteComponent(canvasId, id)
+  for (const frame of using(COMPONENT_ATTR)) detachIn(frame, def)
+  actions.broadcastComponentDeleted(canvasId, id, actor)
   actions.logComponent(
     canvasId,
     actor,
@@ -1018,14 +1079,21 @@ function describeCandidate(shape: string, occurrences: Occurrence[], size: numbe
   }
 }
 
-function convertMatching(canvasId: string, shape: string | undefined, def: ComponentDef, actor: Actor) {
-  const canvas = store.getCanvas(canvasId)
+/** A frame a step, each as it is at its turn. `asked` is what every frame was when this was asked. */
+function* convertMatching(
+  canvasId: string,
+  shape: string | undefined,
+  def: ComponentDef,
+  actor: Actor,
+  asked: Map<string, string>,
+): Generator<undefined, Pick<CreateResult, 'converted' | 'edited'>> {
   const template = parseTemplateRoot(def.template)
-  if (!canvas || !template || !shape) return []
   const converted: CreateResult['converted'] = []
-  for (const frame of [...canvas.frames]) {
+  for (const frameId of template && shape ? [...asked.keys()] : []) {
+    yield
+    const frame = store.getFrame(frameId)
     /* a locked frame is not to be edited, however good the reason */
-    if (frame.demo || frame.locked) continue
+    if (!template || !frame || frame.demo || frame.locked) continue
     const doc = parse(frame.html, { sourceCodeLocationInfo: true })
     const measured = measureTree(doc)
     const edits: { start: number; end: number; text: string }[] = []
@@ -1045,11 +1113,15 @@ function convertMatching(canvasId: string, shape: string | undefined, def: Compo
       stack.push(...node.childNodes)
     }
     if (!edits.length) continue
+    const untouched = frame.html === asked.get(frameId)
     /* the next prepare diffs each against the template: differing words become props */
-    actions.updateFrame(frame.id, { html: splice(frame.html, edits) }, actor)
-    converted.push({ frameId: frame.id, instances: edits.length })
+    const written = actions.updateFrame(frameId, { html: splice(frame.html, edits) }, actor)
+    if (written && untouched) asked.set(frameId, written.html)
+    converted.push({ frameId, instances: edits.length })
   }
-  return converted
+  logMade(canvasId, def, actor)
+  const wrote = new Set([def.mainFrameId ?? '', ...converted.map((entry) => entry.frameId)])
+  return { converted, edited: [...wrote].filter((id) => store.getFrame(id)?.html !== asked.get(id)) }
 }
 
 function keyLike(el: Element, template: Element) {

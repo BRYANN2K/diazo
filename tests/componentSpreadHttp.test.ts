@@ -13,7 +13,8 @@ import type { ActivityItem, Frame } from '../shared/types.ts'
  * A component used in 100 frames changes, over the REAL server (DIA-76):
  * everybody else is answered meanwhile, what a person does to a frame that
  * still waits for its turn is kept, each frame is written once, and a server
- * asked to stop in the middle finishes first.
+ * asked to stop in the middle finishes first. The same holds while an element
+ * of these frames is converted, and while its component is deleted (DIA-124).
  */
 
 const USING = 100
@@ -29,6 +30,8 @@ const ROWS = Array.from(
   (_, i) =>
     `<div class="row r${i % 12}"><h3>Interview ${i}</h3><p style="margin:0">Notes about the onboarding step, and what to try next.</p></div>`,
 ).join('\n')
+/** What each frame has twice, and the main once: the same element, not a component yet. */
+const LINK = '<a class="link"><i>+</i><b>More</b></a>'
 const doc = (body: string) =>
   `<!doctype html><html><head><style>.btn{padding:8px;color:#fff;background:#111}.row{display:flex}</style></head><body>${body}</body></html>`
 
@@ -72,6 +75,39 @@ const reached = (room: Room, look: string) => [
   ),
 ]
 
+/** The links of a frame, and how many of them are instances. */
+const links = (html: string) => {
+  const tags = [...html.matchAll(/<a [^>]*class="link"[^>]*>/g)].map((m) => m[0])
+  return [tags.length, tags.filter((tag) => tag.includes(' data-doop-instance=')).length]
+}
+
+/** The frames the room has seen with this many linked links. */
+const relinked = (room: Room, count: number) =>
+  frameIds.filter((id) =>
+    room.messages.some((m) => {
+      const frame = m.type === 'frame:updated' ? (m.frame as Frame) : undefined
+      return frame?.id === id && links(frame.html)[1] === count
+    }),
+  )
+
+const convertLinks = () => ({ name: 'Link', frameId: mainId, element: 'mainln', replaceMatching: true })
+const componentNames = async () =>
+  (await read<{ name: string }[]>(owner, `/api/canvases/${canvasId}/components`)).map((def) => def.name).sort()
+
+/** Every frame of the canvas and its components, as the database has them while the server is down. */
+async function storedAfterStop() {
+  let frames: { id: string; html: string }[] = []
+  let names: string[] = []
+  await restart(async (pg) => {
+    frames = (await pg.query<(typeof frames)[number]>('SELECT id, html FROM frames WHERE canvas_id = $1', [canvasId]))
+      .rows
+    names = (await pg.query<{ name: string }>('SELECT name FROM components WHERE canvas_id = $1', [canvasId])).rows.map(
+      (row) => row.name,
+    )
+  })
+  return { html: new Map(frames.map((row) => [row.id, row.html])), names: names.sort() }
+}
+
 const spreadLines = (items: ActivityItem[]) => items.filter((item) => /^updated “Button” in/.test(item.message))
 const heardLines = (room: Room) =>
   spreadLines(room.messages.flatMap((m) => (m.type === 'activity' ? [m.item as ActivityItem] : [])))
@@ -104,6 +140,14 @@ function askMeanwhile() {
   }
 }
 
+async function openAgent() {
+  const { secret } = (await (await owner.post('/api/agent-keys', { name: 'Spread' })).json()) as { secret: string }
+  const agent = new McpClient({ name: 'spread', version: '1.0.0' })
+  const requestInit = { headers: { Authorization: `Bearer ${secret}` } }
+  await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', server.base), { requestInit }))
+  return agent
+}
+
 beforeAll(async () => {
   stub = await StubModel.start()
   server = await startServer(ENV)
@@ -115,14 +159,17 @@ beforeAll(async () => {
   canvasId = await canvas(owner, 'Wide')
   const frame = async (name: string, html: string) =>
     ((await (await owner.post(`/api/canvases/${canvasId}/frames`, { name, html })).json()) as Frame).id
-  mainId = await frame('Main', doc('<button class="btn" data-doop-id="mainbt">Buy</button>'))
+  mainId = await frame(
+    'Main',
+    doc(`<button class="btn" data-doop-id="mainbt">Buy</button>${LINK.replace('<a', '<a data-doop-id="mainln"')}`),
+  )
   const made = await owner.post(`/api/canvases/${canvasId}/components`, {
     name: 'Button',
     frameId: mainId,
     element: 'mainbt',
   })
   componentId = ((await made.json()) as { component: { id: string } }).component.id
-  const uses = `<doop-use component="${componentId}"></doop-use>`.repeat(4)
+  const uses = `<doop-use component="${componentId}"></doop-use>`.repeat(4) + LINK.repeat(2)
   frameIds = []
   for (let i = 0; i < USING; i++) frameIds.push(await frame(`Screen ${i}`, doc(uses + ROWS)))
   /* from here on the database counts the writes each frame gets */
@@ -215,10 +262,7 @@ describe('a component used in 100 frames changes', () => {
   }, 120_000)
 
   it('by an agent, who is answered when every frame has it', async () => {
-    const { secret } = (await (await owner.post('/api/agent-keys', { name: 'Spread' })).json()) as { secret: string }
-    const agent = new McpClient({ name: 'spread', version: '1.0.0' })
-    const requestInit = { headers: { Authorization: `Bearer ${secret}` } }
-    await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', server.base), { requestInit }))
+    const agent = await openAgent()
     const stop = askMeanwhile()
     const answer = (await agent.callTool({
       name: 'update_component',
@@ -278,5 +322,96 @@ describe('a component used in 100 frames changes', () => {
     server = await startServer(ENV, server.dataDir)
     const after = await framesOf(owner)
     for (const id of frameIds) expect(looks(after.get(id)!.html), id).toEqual(Array(4).fill('parting'))
+  }, 120_000)
+})
+
+describe('an element of 100 frames is converted, and its component deleted', () => {
+  it('in the editor, while everybody else is answered', async () => {
+    const room = await owner.room(canvasId)
+    let stop = askMeanwhile()
+    const making = owner.post(`/api/canvases/${canvasId}/components`, convertLinks())
+    await until(() => relinked(room, 2).length > 0, 'the first frame to be converted')
+    const locked = frameIds.filter((id) => !relinked(room, 2).includes(id)).at(-1)!
+    expect((await owner.patch(`/api/frames/${locked}`, { locked: true })).status).toBe(200)
+    const made = (await (await making).json()) as {
+      converted: { frameId: string; instances: number }[]
+      edited: string[]
+      frames: Frame[]
+    }
+    await stop()
+    const open = frameIds.filter((id) => id !== locked)
+    expect(new Map(made.converted.map((entry) => [entry.frameId, entry.instances]))).toEqual(
+      new Map(open.map((id) => [id, 2])),
+    )
+    expect(made.edited).toEqual([])
+    expect(made.frames.map((frame) => frame.id).sort()).toEqual([mainId, ...open].sort())
+    let now = await framesOf(owner)
+    expect(open.map((id) => links(now.get(id)!.html))).toEqual(open.map(() => [2, 2]))
+    expect(links(now.get(locked)!.html)).toEqual([2, 0])
+
+    const link = made.frames
+      .find((frame) => frame.id === mainId)!
+      .html.match(/data-doop-component="([^"]+)"[^>]*mainln|mainln[^>]*data-doop-component="([^"]+)"/)!
+    room.messages.length = 0
+    stop = askMeanwhile()
+    const removing = owner.delete(`/api/canvases/${canvasId}/components/${link[1] ?? link[2]}`)
+    await until(() => relinked(room, 0).length > 0, 'the first frame to be cut')
+    /* in the middle nobody is told that it is gone, and it is not */
+    expect(await componentNames()).toEqual(['Button', 'Link'])
+    expect(await (await removing).json()).toEqual({ deleted: 'Link', instances_detached: open.length * 2 })
+    await stop()
+    now = await framesOf(owner)
+    expect(frameIds.map((id) => links(now.get(id)!.html))).toEqual(frameIds.map(() => [2, 0]))
+    expect(await componentNames()).toEqual(['Button'])
+    expect((await owner.patch(`/api/frames/${locked}`, { locked: false })).status).toBe(200)
+    room.close()
+  }, 120_000)
+
+  it('by an agent, while everybody else is answered', async () => {
+    const agent = await openAgent()
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const stop = askMeanwhile()
+      const answer = (await agent.callTool({
+        name,
+        arguments: { agent_name: 'Tess', canvas_id: canvasId, ...args },
+      })) as { content: { text: string }[] }
+      const now = await framesOf(owner)
+      await stop()
+      return { told: JSON.parse(answer.content[0]!.text), linked: frameIds.map((id) => links(now.get(id)!.html)[1]) }
+    }
+    const made = await call('create_component', {
+      name: 'Link',
+      frame_id: mainId,
+      element: 'mainln',
+      replace_matching: true,
+    })
+    expect(made.told.converted).toHaveLength(frameIds.length)
+    expect(made.linked).toEqual(frameIds.map(() => 2))
+    const gone = await call('delete_component', { component: 'Link' })
+    expect(gone.told).toMatchObject({ ok: true, deleted: 'Link', instances_detached: frameIds.length * 2 })
+    expect(gone.linked).toEqual(frameIds.map(() => 0))
+    await agent.close()
+  }, 120_000)
+
+  it('to the end when the server is asked to stop in the middle', async () => {
+    let room = await owner.room(canvasId)
+    const making = owner.post(`/api/canvases/${canvasId}/components`, convertLinks()).catch(() => undefined)
+    await until(() => relinked(room, 2).length > 0, 'the first frame to be converted')
+    expect(relinked(room, 2).length, 'stopped in the middle').toBeLessThan(frameIds.length)
+    room.close()
+    let stored = await storedAfterStop()
+    await making
+    expect(frameIds.map((id) => links(stored.html.get(id)!))).toEqual(frameIds.map(() => [2, 2]))
+    expect(stored.names).toEqual(['Button', 'Link'])
+
+    room = await owner.room(canvasId)
+    const removing = owner.delete(`/api/canvases/${canvasId}/components/Link`).catch(() => undefined)
+    await until(() => relinked(room, 0).length > 0, 'the first frame to be cut')
+    expect(relinked(room, 0).length, 'stopped in the middle').toBeLessThan(frameIds.length)
+    room.close()
+    stored = await storedAfterStop()
+    await removing
+    expect(frameIds.map((id) => links(stored.html.get(id)!))).toEqual(frameIds.map(() => [2, 0]))
+    expect(stored.names).toEqual(['Button'])
   }, 120_000)
 })

@@ -132,7 +132,7 @@ export async function makeComponent(frame: Frame, selector: string, name: string
   if (refuseLocked(frame, selector)) return null
   const framesBefore = useStore.getState().canvas?.frames ?? []
   try {
-    const { component, converted, frames } = await api.createComponent(frame.canvasId, {
+    const { component, converted, edited, frames } = await api.createComponent(frame.canvasId, {
       name,
       frameId: frame.id,
       element: selector,
@@ -141,7 +141,8 @@ export async function makeComponent(frame: Frame, selector: string, name: string
     const items = frames.flatMap((after) => {
       const before = framesBefore.find((candidate) => candidate.id === after.id)
       useStore.getState().upsertFrame(after)
-      return before && before.html !== after.html
+      /* undo would write over what somebody else did in this frame meanwhile: it stays linked */
+      return before && before.html !== after.html && !edited.includes(after.id)
         ? [{ frameId: after.id, before: { html: before.html }, after: { html: after.html } }]
         : []
     })

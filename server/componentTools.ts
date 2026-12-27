@@ -177,7 +177,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       auto_props: z.boolean().optional().describe('false = do not infer props'),
       code: codeSchema.optional(),
     },
-    run(input, { canvas, actor }) {
+    async run(input, { canvas, actor }) {
       const shared = {
         name: String(input.name ?? ''),
         description: input.description as string | undefined,
@@ -208,7 +208,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       }
       if (typeof input.frame_id !== 'string' || typeof input.element !== 'string')
         throw new ComponentError('pass html, or frame_id with element')
-      const { component, converted } = createComponentFromElement(
+      const { component, converted } = await createComponentFromElement(
         canvas.id,
         {
           ...shared,

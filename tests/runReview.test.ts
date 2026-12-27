@@ -190,7 +190,11 @@ describe('what a run answers for', () => {
 
   it('a component changed in its main frame is reviewed there, not in the frames that use it', async () => {
     const main = addFrame('Main', page('Main').replace('</body>', '<div data-doop-id="card01"><p>Old</p></div></body>'))
-    componentActions.createComponentFromElement(canvasId, { name: 'Card', frameId: main.id, element: 'card01' }, ann)
+    await componentActions.createComponentFromElement(
+      canvasId,
+      { name: 'Card', frameId: main.id, element: 'card01' },
+      ann,
+    )
     const user = addFrame('User', page('User').replace('</body>', '<doop-use component="Card"></doop-use></body>'))
     expect(html(user.id)).toContain('Old')
     const { run, finish } = cardRun()

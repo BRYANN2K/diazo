@@ -459,8 +459,8 @@ describe('components edge cases', () => {
     },
   )
 
-  it('does not infer a prop from a class that would collide with <doop-use>', () => {
-    const created = createComponentFromElement(
+  it('does not infer a prop from a class that would collide with <doop-use>', async () => {
+    const created = await createComponentFromElement(
       canvasId,
       { name: 'Reserved', frameId: makeFrame(`<p class="id">Hello</p>`), element: 'p' },
       actor,
