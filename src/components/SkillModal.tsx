@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MAX_SKILL_CHARS, MAX_SKILL_DESCRIPTION_CHARS, skillSlug } from '../../shared/skills'
 import { api, errorMessage } from '../lib/api'
+import { keepEscape } from '../lib/keys'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { getLocale, useT } from '@/lib/i18n'
 import { useKept } from '../hooks/use-kept'
@@ -74,7 +75,7 @@ export function SkillModal({
 
   if (editing) {
     return (
-      <Modal size="xl" onClose={() => !busy && onClose()}>
+      <Modal size="xl" onClose={() => !busy && onClose()} onEscapeKeyDown={keepEscape}>
         <ModalTitle>{creating ? t('panels.skillNew') : t('panels.skillEdit', { name: slug })}</ModalTitle>
         <div className="mt-3 flex flex-col gap-3">
           {creating && (
@@ -135,7 +136,7 @@ export function SkillModal({
   }
 
   return (
-    <Modal size="xl" onClose={() => !busy && onClose()}>
+    <Modal size="xl" onClose={() => !busy && onClose()} onEscapeKeyDown={keepEscape}>
       {!skill ? (
         <>
           <ModalTitle>{t('panels.skillGone')}</ModalTitle>
@@ -164,6 +165,7 @@ export function SkillModal({
               </Button>
             )}
             <ConfirmDialog
+              onEscapeKeyDown={keepEscape}
               open={confirmDelete}
               onOpenChange={setConfirmDelete}
               title={t('panels.skillDeleteTitle', { name: skill.name })}
