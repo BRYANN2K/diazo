@@ -333,6 +333,10 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
         await new Promise((done) => setTimeout(done, 500))
       }
       await pointAtLast(light)
+      /* the tip of the pin and its shadow lie over what is measured, and the ink stays without them */
+      await light.waitForSelector('[data-pin-tip]')
+      await light.keyboard.press('Escape')
+      await light.waitForSelector('[data-pin-tip]', { hidden: true })
       const { x, y, zoom } = await onScreen(light, 'white', 290, 100)
       const wanted = Math.max(6, 6 * zoom)
       const reach = Math.ceil(wanted)
