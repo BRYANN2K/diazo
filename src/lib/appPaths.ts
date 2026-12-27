@@ -6,10 +6,11 @@ import { DESKTOP_CONNECT_PATH } from '../../shared/desktopConnect'
    not there, signed in or not, so a page added to src/App.tsx is added here
    too, with its line in tests/appAddresses.test.tsx. */
 
-/* `/` and the two `/auth` ones have no page of their own: Home when signed
-   in, the sign-in form when not */
+/* `/`, the file that holds the app, and the two `/auth` ones have no page of
+   their own: Home when signed in, the sign-in form when not */
 const PAGES = [
   '/',
+  '/index.html',
   '/auth',
   '/auth/reset',
   '/oauth/consent',

@@ -100,6 +100,7 @@ const local = (url: string) => url.replace('https://diazo.test', '')
 const ADDRESSES: [string, string, string?][] = [
   /* no page of their own */
   ['/', 'Home'],
+  ['/index.html', 'Home'], // the file itself, asked for by its name
   ['/auth', 'Home'], // the desktop and iPhone apps open here
   ['/auth/', 'Home'],
   ['/auth?error=desktop_handoff', 'Home'],
