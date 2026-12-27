@@ -10,6 +10,16 @@ export const shell = {
   website: 'Diazo website',
   appearance: 'Appearance',
   logOut: 'Log out',
+  logOutUnsent: {
+    one: '{count} comment is only on this computer. Logging out deletes it.',
+    other: '{count} comments are only on this computer. Logging out deletes them.',
+  },
+  logOutUnsentPhone: {
+    one: '{count} comment is only on this phone. Logging out deletes it.',
+    other: '{count} comments are only on this phone. Logging out deletes them.',
+  },
+  logOutStay: 'Stay',
+  logOutFailed: 'You are still logged in: the server did not answer.',
   updateTitle: 'Update available',
   updateBody: 'Diazo {version} is ready. Restart to apply the update.',
   updateAgentNote: 'Restarting stops an agent run in progress.',

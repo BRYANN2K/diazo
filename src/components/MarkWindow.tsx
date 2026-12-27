@@ -6,7 +6,19 @@ import { authClient } from '../lib/auth'
 import { useAskBeside } from '../lib/askBeside'
 import { hasWords } from '../lib/commentWords'
 import { useLocale, useT } from '../lib/i18n'
-import { binComment, giveUp, inkOf, mayTryAgain, placeOfKept, useKept, whyWords, type Kept } from '../lib/keptComments'
+import {
+  binComment,
+  giveUp,
+  inkOf,
+  keptView,
+  mayTryAgain,
+  placeOfKept,
+  retry,
+  useKept,
+  whyWords,
+  writeWords,
+  type Kept,
+} from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { closeWindow, leaveWindow, useMarkWindow, useShownWindow } from '../lib/markWindow'
 import { besideComment } from '../lib/pinBox'
@@ -17,6 +29,7 @@ import { WINDOW_W } from '../lib/windowPlace'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { useAgentMention, useMentionPicker } from './MentionPicker'
+import { SavedHere } from './UnsentLine'
 import { ThingLine } from './ThingLine'
 import { Button } from './ui/button'
 import { ControlScale } from './ui/control-scale'
@@ -41,7 +54,9 @@ export function MarkWindow({ stage }: { stage: RefObject<HTMLElement | null> }) 
   /* a save that fails after the window closed brings it back: once the line that asks is closed,
      never on the words one is typing there */
   const asks = useAskBeside((s) => s.line !== null)
-  if (asks || !kept || (pageId && kept.pageId !== pageId)) return null
+  /* its frame may be on another page since, and its own page may be gone */
+  const on = kept && (placeOfKept(kept)?.pageId ?? kept.pageId)
+  if (asks || !kept || (pageId && on !== pageId)) return null
   return <OpenWindow key={kept.key} kept={kept} stage={stage} />
 }
 
@@ -51,7 +66,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
   const field = useRef<HTMLTextAreaElement>(null)
   const joining = useMarkWindow((s) => s.joining && s.open === kept)
   const asked = useMarkWindow((s) => s.asked)
-  const view = useKept((s) => s.list.find((one) => one.kept === kept)) ?? kept.queue.view()
+  const view = useKept((s) => s.list.find((one) => one.kept === kept)) ?? keptView(kept)
   const lock = useLiveLock(view.id, view.exists)
   const { side, above } = useWindowPlace({ stage, root, width: WINDOW_W, shape: kept.drawing ?? kept }, () => {
     const place = placeOfKept(kept)
@@ -59,13 +74,13 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
   })
   const { text, failure } = view
 
-  const write = (next: string) => kept.queue.write(next)
+  const write = (next: string) => writeWords(kept, next)
   const mentions = useMentionPicker({
     value: text,
     onChange: write,
     fieldRef: field,
     initial: view.picked,
-    onPicked: (next, picked) => kept.queue.write(next, picked),
+    onPicked: (next, picked) => writeWords(kept, next, picked),
     above,
   })
 
@@ -138,7 +153,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
       e.preventDefault()
       e.stopPropagation()
       /* what is not saved is tried again before anything closes */
-      if (failure?.kind === 'silent') return kept.queue.retry()
+      if (failure?.kind === 'silent') return retry(kept)
       return leave()
     }
     if (e.key === 'Tab') return tabInside(e)
@@ -219,7 +234,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
         onRetry={() => {
           /* the button goes once it is saved, and one goes on typing */
           field.current?.focus()
-          kept.queue.retry()
+          retry(kept)
         }}
       />
     </div>
@@ -304,7 +319,7 @@ function Foot({
   onRetry: () => void
 }) {
   const t = useT()
-  const { text, saved, failure } = kept.queue.view()
+  const { text, saved, failure, here } = keptView(kept)
   const people = useMentionPeople({ ask: false })
   const role = useAgentMention(text, picked)
   const left = MAX_WORDS - text.trim().length
@@ -320,10 +335,10 @@ function Foot({
       </span>
       {/* one region that stays, so that a screen reader hears each "Saved" once */}
       <span role="status" className={cn('flex min-w-0 items-center gap-1 text-ink-2', trouble && 'hidden')}>
-        {!trouble && saved && isSaid && (
+        {!trouble && (saved || here) && isSaid && (
           <>
             <CheckIcon size={14} />
-            {t('ink.saved')}
+            {here ? <SavedHere /> : t('ink.saved')}
           </>
         )}
       </span>

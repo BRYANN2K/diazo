@@ -5,6 +5,7 @@ import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
 import type { Somebody } from './presence'
+import { setConnection } from './connection'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
 import { withShownBackgrounds } from './pageEdits'
@@ -45,6 +46,7 @@ export function disconnect() {
   stopLoading = null
   requested.clear()
   forgetHands()
+  setConnection({ room: true })
   socket?.close()
   socket = null
 }
@@ -121,6 +123,7 @@ function open() {
        and the server drops anything sent before the socket has a canvas */
     sendWs(joinMessage(canvasId, clientId, name))
     useStore.getState().setConnected(true)
+    setConnection({ room: true })
   }
 
   s.onmessage = (ev) => {
@@ -169,6 +172,7 @@ function open() {
       return
     }
     if (currentCanvasId) {
+      setConnection({ room: false })
       retryTimer = window.setTimeout(open, 1200)
     }
   }

@@ -52,6 +52,16 @@ const isClosed = (page: Page) => page.waitForSelector(WINDOW, { hidden: true })
 const isSaved = (page: Page) =>
   page.waitForFunction((el) => document.querySelector<HTMLElement>(el)?.innerText.trim() === 'Saved', {}, SAID)
 
+/** A browser whose room is full: it keeps no comment, so the window has to. */
+const refuseToKeep = (page: Page) =>
+  page.evaluate(() => {
+    const { setItem } = Storage.prototype
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('doop:comment:')) throw new DOMException('full', 'QuotaExceededError')
+      setItem.call(this, key, value)
+    }
+  })
+
 async function stroke(page: Page, from: { x: number; y: number }, { width = 60, lift = true } = {}) {
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
@@ -440,9 +450,10 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await soon(async () => (await texts(on)).sort()).toEqual(['', 'Both'])
   })
 
-  it('says that it is not saved, draws nothing meanwhile, and saves once it can', async () => {
+  it('with no room in the browser, says that it is not saved, draws nothing meanwhile, and saves once it can', async () => {
     const on = await board()
     const { page, frame } = await open(ann, on)
+    await refuseToKeep(page)
     const net = await server(page)
     await begin(page, frame, 'stroke')
     net.answer = 'none'
@@ -464,7 +475,12 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await (await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][contains(., "Go to files")])'))!.click()
     await (await page.waitForSelector('::-p-xpath(//*[@role="alertdialog"]//button[.="Stay"])'))!.click()
     await page.waitForSelector('[role="alertdialog"]', { hidden: true })
-    net.answer = 'real'
+    /* it also tries again by itself: the server is back as the hand comes down, so the hand is first */
+    await page.exposeFunction('serverIsBack', () => void (net.answer = 'real'))
+    await page.evaluate(() => {
+      const { serverIsBack } = window as unknown as { serverIsBack: () => void }
+      document.addEventListener('pointerdown', serverIsBack, { capture: true, once: true })
+    })
     await page.locator(`${WINDOW} [data-window-stop="2"]`).click()
     await isSaved(page)
     /* and one goes on typing */
@@ -475,9 +491,10 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect((await on.comments())[0]!.ink!.strokes).toHaveLength(1)
   })
 
-  it('gives up what is not saved: a click goes, and other words come back', async () => {
+  it('with no room in the browser, gives up what is not saved: a click goes, and other words come back', async () => {
     const on = await board()
     const { page, frame } = await open(ann, on)
+    await refuseToKeep(page)
     const net = await server(page)
     net.answer = 'none'
     await begin(page, frame, 'click')
@@ -502,9 +519,10 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await texts(on)).toEqual(['Once'])
   })
 
-  it('says why when its frame goes while one types, and the browser asks before the tab closes', async () => {
+  it('with no room in the browser, says why when its frame goes while one types, and asks before the tab closes', async () => {
     const on = await board()
     const { page, frame } = await open(ann, on)
+    await refuseToKeep(page)
     await begin(page, frame, 'click')
     await page.keyboard.type('Too small')
     await isSaved(page)

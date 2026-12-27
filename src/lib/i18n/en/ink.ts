@@ -8,6 +8,10 @@ export const ink = {
   placeholderAgents: 'Two words, or @ to ask an agent',
   placeholderPeople: 'Two words, or @ to name somebody',
   saved: 'Saved',
+  /* it is in this browser, and the server does not have it yet */
+  savedComputer: 'Saved on this computer',
+  savedPhone: 'Saved on this phone',
+  unreadTitle: 'Not saved. This version of Diazo cannot send it.',
   notSaved: 'Not saved',
   tryAgain: 'Try again',
   lettersLeft: { one: '{count} letter left', other: '{count} letters left' },
@@ -22,6 +26,10 @@ export const ink = {
   removeWaits: 'No answer yet. We keep trying.',
   lost: 'It could not be brought back.',
   noTaskLeft: 'Saved, but nobody was asked: you have no task left to give an agent.',
+  whatToDo: 'What to do',
+  /* Home, when the canvas is closed to who wrote */
+  closedCanvas: 'You can no longer open {name}. What you wrote there was not saved.',
+  closedCanvasUnnamed: 'You can no longer open a canvas. What you wrote there was not saved.',
   changeWords: 'Change your words',
   /* why the server says no */
   whyAuthor: 'Only the person who wrote this can change it.',

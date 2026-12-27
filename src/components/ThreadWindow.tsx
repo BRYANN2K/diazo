@@ -16,8 +16,9 @@ import { reportLimit } from '../lib/agentUi'
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
+import { useNoConnection } from '../lib/connection'
 import { useLocale, useT, type Translate } from '../lib/i18n'
-import { keepComment } from '../lib/keptComments'
+import { keepComment, toldRows, useKept } from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { openWindow, useShownWindow } from '../lib/markWindow'
 import { closeThread, useOpenThread } from '../lib/openThread'
@@ -30,15 +31,16 @@ import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
+import { OnlineButton } from './OnlineButton'
 import { RoleMark } from './RoleMark'
 import { ThingLine } from './ThingLine'
 import { Avatar } from './ui/avatar'
-import { Button } from './ui/button'
 import { ControlScale } from './ui/control-scale'
 import { IconButton } from './ui/icon-button'
 import { CheckIcon, LinkIcon, ReloadIcon, SparkIcon, XIcon } from './ui/icons'
 import { Pressable } from './ui/pressable'
 import { Textarea } from './ui/textarea'
+import { UnsentLine } from './UnsentLine'
 
 /**
  * The thread of a comment, clicked or drawn, beside its pin: the thing it is about,
@@ -177,9 +179,9 @@ function Thread({
       <div className="flex h-11 flex-none items-center gap-1 border-b border-line pr-2 pl-3">
         <ThingLine name={about?.name} frame={about?.frame} />
         {canComment && !isSolved && (
-          <Button size="sm" onClick={solve}>
+          <OnlineButton size="sm" onClick={solve}>
             {t('stage.solve')}
-          </Button>
+          </OnlineButton>
         )}
         <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>
           <LinkIcon size={16} />
@@ -246,19 +248,20 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
         <div className={cn('text-body break-words whitespace-pre-wrap text-ink', !comment.text && 'text-ink-2')}>
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
+        {isRoot && <UnsentWords id={comment.id} />}
         {status && <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">{status}</div>}
         {comment.failedAt ? (
           <div className="mt-1 flex items-center gap-2 text-label text-danger">
             <span className="min-w-0">{failureText(comment, t)}</span>
             {canEdit && (
-              <Button
+              <OnlineButton
                 size="sm"
                 className="flex-none"
                 onClick={() => void api.retryComment(comment.id).catch(reportLimit)}
               >
                 <ReloadIcon size={12} />
                 {t('stage.retry')}
-              </Button>
+              </OnlineButton>
             )}
           </div>
         ) : null}
@@ -294,6 +297,31 @@ function RootWords({ root, children }: { root: ElementComment; children: ReactNo
     >
       {children}
       <span className="sr-only">. {t('ink.changeWords')}</span>
+    </Pressable>
+  )
+}
+
+/** New words of one's own that the server does not have: where they are. What it refused opens
+ *  the window, with what one can do about it. */
+function UnsentWords({ id }: { id: string }) {
+  const t = useT()
+  const list = useKept((s) => s.list)
+  const row = toldRows(
+    list,
+    useStore((s) => s.canvas?.id),
+  ).find((one) => one.id === id)
+  if (!row) return null
+  const line = <UnsentLine kept={row.kept} className="text-label" />
+  if (!row.failure) return <div className="mt-1">{line}</div>
+  return (
+    <Pressable
+      layout="inline"
+      data-unsent-words=""
+      title={t('ink.changeWords')}
+      className="mt-1 block text-left"
+      onClick={() => openWindow(row.kept)}
+    >
+      {line}
     </Pressable>
   )
 }
@@ -351,6 +379,7 @@ function ReadOnlyLine() {
 function AnswerField({ id, above }: { id: string; above: boolean }) {
   const t = useT()
   const { text, sending, failed } = useDraft(id)
+  const isOffline = useNoConnection()
   const field = useRef<HTMLTextAreaElement>(null)
   const canAskAgents = useStore(canEditOpenCanvas)
   const mentions = useMentionPicker({ value: text, onChange: (next) => writeDraft(id, next), fieldRef: field, above })
@@ -391,7 +420,7 @@ function AnswerField({ id, above }: { id: string; above: boolean }) {
             send()
           }}
         />
-        <Button
+        <OnlineButton
           variant="action"
           size="sm"
           className="absolute right-1 bottom-1"
@@ -403,7 +432,7 @@ function AnswerField({ id, above }: { id: string; above: boolean }) {
           }}
         >
           {t('stage.send')}
-        </Button>
+        </OnlineButton>
         {mentions.list}
       </div>
       {failed && (
@@ -412,8 +441,8 @@ function AnswerField({ id, above }: { id: string; above: boolean }) {
           role="alert"
           className="mt-2 flex items-center justify-between gap-2 text-label text-danger"
         >
-          <span className="min-w-0">{t('stage.notSent')}</span>
-          <Button
+          <span className="min-w-0">{t(isOffline ? 'common.noConnection' : 'stage.notSent')}</span>
+          <OnlineButton
             size="sm"
             onClick={() => {
               field.current?.focus()
@@ -421,7 +450,7 @@ function AnswerField({ id, above }: { id: string; above: boolean }) {
             }}
           >
             {t('ink.tryAgain')}
-          </Button>
+          </OnlineButton>
         </div>
       )}
       {role && !failed && (

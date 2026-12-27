@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_WORDS } from '../shared/comments'
-import { REST_MS, RETRY_MS, commentQueue, type Failure, type Saved } from '../src/lib/commentQueue'
+import { RETRY_MS, commentLine } from '../src/lib/commentLine'
+import { REST_MS, commentQueue, type Failure, type QueueState, type Saved } from '../src/lib/commentQueue'
 
-/* One comment and its saves, on a server that answers when the test says so. */
+/* One comment and its saves, alone in the line, on a server that answers when the test says so. */
 
 type Call = {
   what: string
@@ -13,7 +14,9 @@ type Call = {
 const SILENT: Failure = { kind: 'silent' }
 const refusal = (why: Extract<Failure, { kind: 'refused' }>['why']): Failure => ({ kind: 'refused', why })
 
-function setUp(options: { drawn?: boolean; existing?: string; held?: boolean } = {}) {
+function setUp(
+  options: { drawn?: boolean; existing?: string; held?: boolean; state?: QueueState; canMake?: () => boolean } = {},
+) {
   const calls: Call[] = []
   const said: string[] = []
   const ask = (what: string, text = '') =>
@@ -29,6 +32,7 @@ function setUp(options: { drawn?: boolean; existing?: string; held?: boolean } =
       })
     })
   let ids = 0
+  const kept: string[] = []
   const queue = commentQueue({
     id: 'id-0',
     drawn: false,
@@ -42,6 +46,8 @@ function setUp(options: { drawn?: boolean; existing?: string; held?: boolean } =
     failureOf: (err) => err as Failure,
     hasWords: (text) => text.replaceAll('@Noé', '').trim() !== '',
     newId: () => `id-${++ids}`,
+    ready: () => line.ready(),
+    keep: () => kept.push(JSON.stringify(queue.state())),
     changed: () => {},
     events: {
       created: () => said.push('created'),
@@ -51,12 +57,18 @@ function setUp(options: { drawn?: boolean; existing?: string; held?: boolean } =
     },
     ...options,
   })
+  const line = commentLine({ members: () => [{ key: 'one', order: 1, queue }], turn: () => undefined })
+  /* what the page does for a button that one presses */
+  const now = (act: () => void) => {
+    act()
+    line.kick()
+  }
   const sent = () => calls.map((c) => c.what)
   const type = async (text: string) => {
     queue.write(text)
     await vi.advanceTimersByTimeAsync(REST_MS)
   }
-  return { queue, calls, said, sent, type, last: () => calls.at(-1)! }
+  return { queue, calls, said, sent, type, now, kept, last: () => calls.at(-1)! }
 }
 
 beforeEach(() => void vi.useFakeTimers())
@@ -194,10 +206,10 @@ describe('the bin', () => {
   })
 
   it('deletes also what may have landed without an answer', async () => {
-    const { queue, sent, type, last } = setUp()
+    const { queue, sent, type, now, last } = setUp()
     await type('a')
     await last().refuse(SILENT)
-    queue.giveUp()
+    now(queue.giveUp)
     expect(last().what).toBe('remove')
     await last().refuse(refusal('deleted'))
     await vi.advanceTimersByTimeAsync(60_000)
@@ -227,13 +239,13 @@ describe('the bin', () => {
   })
 
   it('undone while its deletion has no answer, asks for the comment back', async () => {
-    const { queue, said, type, last } = setUp()
+    const { queue, said, type, now, last } = setUp()
     await type('back')
     await last().answer()
     queue.remove()
     await last().refuse(SILENT)
     expect(said).toContain('waits')
-    queue.undo()
+    now(queue.undo)
     expect(last().what).toBe('restore')
   })
 
@@ -252,7 +264,7 @@ describe('the bin', () => {
 
 describe('when it fails', () => {
   it('says so, tries again by itself, and at once by hand', async () => {
-    const { queue, sent, type, last } = setUp()
+    const { queue, sent, type, now, last } = setUp()
     await type('a')
     await last().refuse(SILENT)
     expect(queue.view().failure).toEqual(SILENT)
@@ -260,7 +272,7 @@ describe('when it fails', () => {
     expect(sent()).toHaveLength(2)
     expect(queue.view().failure).toEqual(SILENT)
     await last().refuse(SILENT)
-    queue.retry()
+    now(queue.retry)
     expect(sent()).toHaveLength(3)
     await last().answer()
     expect(queue.view()).toMatchObject({ failure: null, saved: true })
@@ -283,12 +295,12 @@ describe('when it fails', () => {
   })
 
   it('given up after words without an answer, puts the last saved ones back', async () => {
-    const { queue, type, last } = setUp()
+    const { queue, type, now, last } = setUp()
     await type('a')
     await last().answer()
     await type('ab')
     await last().refuse(SILENT)
-    queue.giveUp()
+    now(queue.giveUp)
     expect(last().what).toBe('change "a" done')
     await last().refuse(SILENT)
     expect(queue.view().failure).toBeNull()
@@ -334,5 +346,67 @@ describe('the page closes', () => {
     empty.queue.write('@Noé')
     empty.queue.farewell()
     expect(empty.sent()).toEqual([])
+  })
+})
+
+describe('kept, and gone on with', () => {
+  /* what a killed page leaves: the last thing that was kept */
+  const after = (kept: string[]) => JSON.parse(kept.at(-1)!) as QueueState
+
+  it('says that nobody knows before a request leaves, and asks again under the same id', async () => {
+    const before = setUp()
+    await before.type('a')
+    expect(after(before.kept).has.there).toBe('maybe')
+    const { queue, last } = setUp({ state: { ...after(before.kept) } })
+    queue.release()
+    expect(last().what).toBe('create id-0 "a"')
+    /* the first request had arrived, with other words */
+    await last().answer({ text: 'old' })
+    expect(last().what).toBe('change "a" open')
+    await last().answer()
+    expect(queue.isUnsent()).toBe(false)
+  })
+
+  it('tells the server of a bin when the answer to the comment never came', async () => {
+    const before = setUp()
+    await before.type('a')
+    before.queue.remove()
+    const { queue, sent } = setUp({ state: after(before.kept) })
+    queue.release()
+    expect(sent()).toEqual(['remove'])
+  })
+
+  it('stays refused, and leaves only when somebody says so', async () => {
+    const before = setUp({ drawn: true })
+    before.queue.release()
+    await before.last().refuse(refusal('frame'))
+    const { queue, sent, now } = setUp({ drawn: true, state: after(before.kept) })
+    queue.release()
+    expect(queue.view().failure).toEqual(refusal('frame'))
+    expect(sent()).toEqual([])
+    now(queue.retry)
+    expect(sent()).toEqual(['create id-0 ""'])
+  })
+
+  it('makes a comment again that the server never had, when its bin is undone', async () => {
+    const { queue, said, type, now, last } = setUp({ canMake: () => true })
+    await type('a')
+    await last().refuse(SILENT)
+    now(queue.remove)
+    await last().refuse(SILENT)
+    now(queue.undo)
+    expect(last().what).toBe('restore')
+    await last().refuse(refusal('deleted'))
+    expect(last().what).toBe('create id-0 "a"')
+    await last().refuse(refusal('deleted'))
+    expect(said).toContain('lost')
+  })
+
+  it('sends nothing once it is let go of', async () => {
+    const { queue, sent } = setUp()
+    queue.write('a')
+    queue.dispose()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sent()).toEqual([])
   })
 })

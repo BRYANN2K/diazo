@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { canvasPages } from '../../shared/pages'
-import { closeWindow, mayWrite, useMarkWindow } from './markWindow'
+import { unsentWith } from './keptComments'
+import { closeWindow, mayWrite, openWindow, useMarkWindow } from './markWindow'
 import { placeOf } from './pinPlaces'
 import { usePointed } from './pointedComment'
 import { useStore } from './store'
@@ -18,10 +19,16 @@ const NOTHING: OpenThread = { id: null, from: null, byKeyboard: false }
 
 export const useOpenThread = create<OpenThread>(() => NOTHING)
 
-/** Open the thread of a comment. The window for two words closes first; when its
- *  words are not saved it stays, and nothing else opens. */
+/** Open the thread of a comment. The window for two words closes first; when nobody has
+ *  its words it stays, and nothing else opens. A comment that the server does not have
+ *  yet has no thread: its window opens. */
 export function openThread(id: string, how: Partial<Pick<OpenThread, 'from' | 'byKeyboard'>> = {}): boolean {
   if (!closeWindow()) return mayWrite()
+  const unsent = unsentWith(id)
+  if (unsent) {
+    openWindow(unsent)
+    return true
+  }
   useOpenThread.setState({ ...NOTHING, ...how, id })
   return true
 }

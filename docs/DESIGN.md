@@ -559,8 +559,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   thread or the line that asks, the tool, then what is picked. The focus goes back to the pin, or to the row the
   thread was opened from.
 - **The thread, the window for two words and the line that asks are never open together**: they stand at the same
-  place, and the one that opens closes the other. What was not sent is kept. Words that are not saved keep their
-  window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
+  place, and the one that opens closes the other. What was not sent is kept. Words that nobody has, neither the server nor
+  the browser, keep their window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
 
 ## The window for two words
 
@@ -576,13 +576,29 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
   follows its thing when the view moves. It goes over the cards of the agents, never under one, unless
   it would then hide its thing. When nothing is free it takes the corner that hides the least ink.
-- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. What is not saved has a
-  danger edge, "Not saved" in danger with the reason if there is one, and "Try again" in black. Then no other thing can be
-  drawn or clicked: a press brings the keyboard back to the field.
+- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. **"Saved on this computer"**
+  has the same tick and the same soft ink: the browser has it and the server does not. It says "Saved on this phone" at
+  900px and under. With a network it waits two seconds, so that a normal save never shows it; without one it comes at once.
+- What the server refuses has a danger edge, "Not saved" in danger with the reason, and "Try again" in black where that can
+  help. It holds nobody: the window closes, and one draws on. Only when the browser itself cannot keep it (its room is full,
+  or off) does the window wait: no other thing can be drawn or clicked, and a press brings the keyboard back to the field.
 - Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
   Esc closes the list of names first. After it, the keyboard is the canvas's.
 - For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
-- While a comment is not saved yet, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
+- While a comment is on its way, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
+
+### What the server does not have yet
+
+- Its pin is a pin like the others, and a button (`data-unsent`): its name ends with "Saved on this computer", it opens the
+  window, and it cannot be dragged. Refused, it is "!" on danger, as one that an agent left. When its frame is gone it stays
+  where it was put on the page.
+- In the list it has its row (`UnsentRow`), with the author, the words, and under them `UnsentLine`: the same words as the
+  window, or "Not saved." and why. New words on a comment that the server has show in its own row and in its thread.
+- `OnlineButton` is a `Button` that needs the network: Solve, Send of an answer, Send of a request to an agent. Without
+  it, it is off and its tip says "No connection". It keeps the focus (`aria-disabled`), so the keyboard and a reader hear why.
+- "Log out" with comments that are only here asks with a `ConfirmDialog`: how many, "Stay", which has the focus, and "Log
+  out" with its words in danger. Home shows a `Callout`, once, for a canvas that is closed since (`ClosedCanvases`), with
+  the words to copy.
 
 ## The line over a frame
 

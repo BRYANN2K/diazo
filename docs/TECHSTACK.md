@@ -1368,14 +1368,27 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   write; answers are written in the thread.
   - `src/lib/commentQueue.ts` saves one comment, and knows neither React nor the network. It holds what its author wants
     and what the server has, and each step is the one request between the two. So only the last words wait behind a
-    request, an older save never lands last, and a comment in the bin does not come back. A save without an answer
-    (15 s) is made again after 1, 3, 8 and 20 s, and when the network returns; a refusal is not. A 409 on the id takes
-    another one.
-  - `src/lib/keptComments.ts` holds the comments this page writes, with their queues, and is the only place that knows
-    what is not saved. They outlive the window and the canvas page. On `pagehide` what is left goes with
+    request, an older save never lands last, and a comment in the bin does not come back. A refusal is not made again
+    by itself. A 409 on the id takes another one.
+  - `src/lib/commentLine.ts` is the one line they all leave by. New comments go one at a time, in the order they were made;
+    new words and bins go beside them. No answer (15 s), a 5xx or a 401 is made again after 1, 3, 8, then every 20 s, and
+    at once when the network, the room or the tab comes back. One that misses three times lets the others pass.
+  - `src/lib/commentEntries.ts` keeps what the server does not have in `localStorage`, one entry each under
+    `doop:comment:<account>:<canvas>:<key>`: the request as it will leave, a number for the order, a version (`v`). It is
+    written as the pen is lifted, a second after the last key and on `pagehide`. **A change of its shape takes the next version
+    and goes on reading the ones before.** An entry nobody can read shows in the list with its words. Nothing drops one by
+    age or by number, nor when a session ends: only the server's answer, its author, "Log out" and the end of the account do.
+  - One tab sends an entry, the others show it. Each tab holds a Web Lock with its name (`src/lib/tabs.ts`), so another one
+    takes over when it is gone, a crash included. Where there are no locks (no https), a tab that does not answer is gone.
+  - A request says whose it is (`x-doop-account`, `shared/accountHeader.ts`). The server answers 401 when another account is
+    signed in, so nothing leaves under another name.
+  - `src/lib/connection.ts` says whether there is a network: the browser, the last answer to a comment, and the room.
+  - `src/lib/logOut.ts` empties the browser of what an account wrote, once the server has logged it out.
+  - `src/lib/keptComments.ts` holds the comments one writes, with their queues, and is the only place that knows
+    what is not saved: `isNotSent(id)`. They outlive the window and the canvas page. On `pagehide` what is left goes with
     `keepalive`, which a browser allows for 64 KB in all: 10,000 letters take 30 KB at most, and a drawing of more
     than 60 KB that is not sent yet makes the browser ask first. `src/lib/markWindow.ts` says which window is
-    open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that are not saved.
+    open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that neither the server nor the browser has.
   - `hasWords` (`src/lib/commentWords.ts`) says whether anything is left once names and spaces are out. A click with
     nothing left is never saved, or is deleted when its window closes.
   - `MAX_WORDS` (`shared/comments.ts`) is the one length, 10,000 letters. Longer words are a 400 with `limit`, never cut. A
@@ -1386,7 +1399,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     waiting mail. `POST /api/comments/:id/restore`, for its author, brings it back and tells nobody again; a task that was given
     back is spent again. After a restart, or five minutes, it is a 410. A frame or a page that is gone is a 409 with
     `gone`, on this route and on a change of words, and nothing is saved.
-  - Tests: `commentQueue.test.ts`, `commentWords.test.ts`, `windowPlace.test.ts`, `thingName.test.ts`,
+  - Tests: `offlineMarks.test.ts`, `offlineMarksBrowser.test.ts`, `commentLine.test.ts`, `commentQueue.test.ts`, `commentWords.test.ts`, `windowPlace.test.ts`, `thingName.test.ts`,
     `mentionOptions.test.ts`, `markWindowBrowser.test.ts`, `drawingHttp.test.ts`, `comments.test.ts`,
     `commentNotifications.test.ts`.
 - When the words of a comment are told. A comment that comes whole is told as it is posted. One whose words
@@ -1456,7 +1469,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - Strokes may come in the pixels of their frame, its turn taken out, as `ink.local` keeps them: `strokesIn: 'frame'`
     with `frameId` and `frame: { updatedAt }`, the version the pen was on. `parseMarkInput` puts them where the frame is
     now (`inkNow`), on the page it is on now. Without it the strokes are points of the canvas, as before. A frame that is
-    gone refuses the first and not the second, which has a place on its page.
+    gone refuses the first and not the second, which has a place on its page. The browser sends the first for a drawing that
+    comes late (`lateBody`, `src/lib/keptComments.ts`): tried once already, kept by a page before, or two seconds behind others.
   - `ink.frameVersion` is the browser's, and never above the version of the frame. A click has none.
   - When its thing left the frame, or something else stands in its place, the comment is saved on the frame, at its
     point. `snippet` keeps the HTML the thing had, and the first of `targets` its tag and its words, for a click too,
