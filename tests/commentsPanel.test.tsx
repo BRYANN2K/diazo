@@ -14,6 +14,16 @@ vi.mock('../src/components/TeamAllowance', () => ({
   useAllowance: () => ({ allowance: undefined }),
 }))
 
+/* how often the words of a comment are cut into names */
+const cut = vi.hoisted(() => vi.fn())
+vi.mock('../src/lib/nameTags', async (original) => {
+  const real = await original<typeof import('../src/lib/nameTags')>()
+  return {
+    ...real,
+    taggedPieces: (...args: Parameters<typeof real.taggedPieces>) => (cut(args[0]), real.taggedPieces(...args)),
+  }
+})
+
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
 const { RightListPanel } = await import('../src/components/ask/AskPanel')
 const { useAsking } = await import('../src/lib/askAgent')
@@ -124,6 +134,40 @@ it('picks a person to @mention from the reply field and highlights mentions', as
   })
   expect(input.value).toBe('thanks @Ada Lovelace ')
   expect(document.querySelector('[data-mention-list]')).toBeNull()
+})
+
+it('cuts the names of two hundred comments once, and not at each letter one types in a field', async () => {
+  const { api } = await import('../src/lib/api')
+  vi.spyOn(api, 'canvasPeople').mockResolvedValue([{ id: 'u1', name: 'Ada Lovelace' }])
+  const many = Array.from({ length: 200 }, (_, i) => ({
+    ...{ id: `n${i}`, canvasId: 'c4', frameId: 'f', from: 'Bob', at: i + 1, snippet: '' },
+    text: `Ping @Ada Lovelace ${i}`,
+  }))
+  useStore.setState({
+    canvas: {
+      id: 'c4',
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
+    } as Canvas,
+    activePageId: 'p',
+    comments: many,
+  })
+  await act(async () => root.render(<Panel />))
+  expect(container.querySelectorAll('[data-mention="others"]')).toHaveLength(200)
+  const input = container.querySelector('input')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  cut.mockClear()
+  for (const value of ['h', 'hi', 'hi @Ada Lovelace'])
+    act(() => {
+      setValue.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  /* its own words alone, and those of the 200 comments never */
+  expect(cut.mock.calls.filter(([text]) => String(text).startsWith('Ping'))).toEqual([])
+  /* the letters are in the layer behind the field, for the eye alone */
+  const layer = container.querySelector('[data-names-behind]')!
+  expect([layer.getAttribute('aria-hidden'), layer.textContent]).toEqual(['true', 'hi @Ada Lovelace'])
+  expect(layer.querySelector('[data-mention]')?.textContent).toBe('@Ada Lovelace')
 })
 
 it('offers a comment-only visitor people, not agents, and closes the list on blur', async () => {
