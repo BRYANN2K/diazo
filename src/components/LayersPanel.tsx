@@ -277,6 +277,7 @@ export function LayersPanel({
   resize,
   style,
   tabsEnd,
+  foot,
 }: {
   /** somebody with a link and no account, who has no library */
   guest?: boolean
@@ -290,6 +291,8 @@ export function LayersPanel({
   resize?: PanelResize
   /** the column only: what closes the row of its tabs */
   tabsEnd?: ReactNode
+  /** in the column, what stands under the open tab, whichever it is */
+  foot?: ReactNode
 }) {
   /* a row's pointerleave never fires if the panel goes away under it */
   useEffect(() => () => useStore.getState().setHoveredLayer(null), [])
@@ -778,6 +781,7 @@ export function LayersPanel({
             </>
           }
         />
+        {foot}
       </Panel>
     )
 

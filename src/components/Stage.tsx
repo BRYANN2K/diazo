@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
@@ -41,6 +42,7 @@ import { ClipboardIcon, PlusIcon } from './ui/icons'
 import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
+import { ToolLine, ToolLineSaid } from './editor/ToolLine'
 import { isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
@@ -171,6 +173,7 @@ export function Stage({
   insets = NO_INSETS,
   edges = NO_EDGES,
   zoomSlot = null,
+  toolSlot = null,
 }: {
   onAddFrame: () => void
   /** px the columns, the head and the bar cover at each of the stage's edges:
@@ -183,6 +186,8 @@ export function Stage({
   edges?: { left: number; right: number }
   /** where the zoom is on a computer: in the head at the right */
   zoomSlot?: HTMLElement | null
+  /** where the line of a drawing tool is on a computer: above the bar */
+  toolSlot?: HTMLElement | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
   /* a follow under way, fitted again in the room a column leaves or gives back */
@@ -1217,10 +1222,23 @@ export function Stage({
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
 
-        {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
-            line of its own under the top line, over the bar; the tools themselves are in the
-            page's bottom bar (EditorBar) */}
-        {isDrawingTool(tool) && !uiHidden && (
+        {/* how the drawing tool in use works, with the vector pen's Finish and Cancel:
+            above the bar on a computer, under the top line on a phone */}
+        {toolSlot && <ToolLineSaid tool={isDrawingTool(tool) && !uiHidden ? tool : null} />}
+        {toolSlot &&
+          isDrawingTool(tool) &&
+          createPortal(
+            <ToolLine
+              tool={tool}
+              path={
+                drawing.pathActive
+                  ? { canFinish: drawing.canFinishPath, onFinish: drawing.finish, onCancel: drawing.cancel }
+                  : null
+              }
+            />,
+            toolSlot,
+          )}
+        {!toolSlot && isDrawingTool(tool) && !uiHidden && (
           <div
             data-drawing-hint
             className="glass absolute left-(--bar-middle,50%) z-[35] flex w-max max-w-[min(420px,var(--bar-room,calc(100vw-16px)))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"

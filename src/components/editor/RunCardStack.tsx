@@ -34,6 +34,7 @@ import {
   type RunTold,
 } from '../../lib/runWords'
 import { useStore } from '../../lib/store'
+import { useIsMobile } from '../../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { JellyGlyph } from '../abyss/JellyGlyph'
 import { Button } from '../ui/button'
@@ -43,7 +44,7 @@ import { Pressable } from '../ui/pressable'
 import { RowMark } from '../ui/row-mark'
 import { runTone } from '../../lib/runTone'
 
-/* The agents' runs, stacked 12px above the bar (Abyss rule 3): a 48px glass
+/* The agents' runs, stacked above the bar (Abyss rule 3): a 48px glass
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
    one line of title and one of meta, its state on a small tile, and one quiet
    action. Which runs have one, in what order and for how long is in
@@ -117,6 +118,7 @@ function Cards({
   onOpenRun,
 }: Omit<RunCardStackProps, 'hidden'> & { stack: RunCards; cards: readonly RunCard[] }) {
   const t = useT()
+  const isMobile = useIsMobile()
   const ref = useRef<HTMLElement>(null)
   useLookedAt(stack, ref)
   const names = useFrameNames()
@@ -136,7 +138,11 @@ function Cards({
       data-run-cards=""
       /* on a phone the stack keeps to the left and leaves the zoom pill its
          corner above the bar's right end */
-      className="pointer-events-none isolate mb-1 flex w-[min(340px,var(--bar-room,calc(100vw-16px)))] flex-col max-sm:w-[min(340px,calc(100vw-88px))] max-sm:self-start"
+      className={cn(
+        'pointer-events-none isolate flex w-[min(340px,var(--bar-room,calc(100vw-16px)))] flex-col max-sm:w-[min(340px,calc(100vw-88px))] max-sm:self-start',
+        /* on a computer the air round it is the stack's, not that of its first card */
+        isMobile ? 'mb-1' : more === 0 && '-mt-2',
+      )}
     >
       {more > 0 && (
         <Pressable

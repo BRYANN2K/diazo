@@ -27,6 +27,9 @@ const BAR_AIR = 8
 /* the notices: their air, and the card of a new version (UpdateCard) */
 const NOTICE_AIR = 24
 const NOTICE_W = 320
+/* with less room than this for the bar, the line of a path tightens, so that its sentence
+   keeps a letter and its "…" */
+const SHORT_ROOM = 312
 /* the narrowest canvas the two columns squeeze, while their minimums allow */
 const CANVAS_MIN = 320
 
@@ -71,6 +74,8 @@ export interface EditorShell {
   /** how far from each edge of the window the canvas shows, for what stands beside a
    *  thing on it (besidePlace.ts): past the rulers, between the columns, over the bar */
   shows: StageInsets
+  /** the widest line that can stand on the bar, and whether that is short */
+  line: { room: number; short: boolean }
 }
 
 export function editorShell(state: ShellState): EditorShell {
@@ -96,6 +101,7 @@ export function editorShell(state: ShellState): EditorShell {
   /* a floating column already has its air */
   const memoryAir = docked ? EDGE : 0
   const canvasLeft = sides.left + (docked ? ruler : 0)
+  const short = bar.room < SHORT_ROOM
 
   return {
     column: {
@@ -124,6 +130,8 @@ export function editorShell(state: ShellState): EditorShell {
       bottom: bottom + BAR_BOTTOM + BAR_H,
       left: canvasLeft - air,
     },
+    /* where it is short, the air a floating column has round it is enough */
+    line: { room: bar.room + (short && !docked ? 2 * BAR_AIR : 0), short },
   }
 }
 

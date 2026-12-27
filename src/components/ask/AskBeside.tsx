@@ -63,7 +63,7 @@ function Line({ line, shell }: { line: BesideLine; shell: EditorShell }) {
     field?.setSelectionRange(field.value.length, field.value.length)
   }, [])
   /* the words wrap elsewhere when a column is dragged */
-  const width = besideWidth(roomOf(shell, { width: window.innerWidth, height: window.innerHeight }))
+  const width = besideWidth(roomOf(shell, { width: window.innerWidth, height: window.innerHeight }).view)
   useLayoutEffect(() => {
     if (fieldRef.current) autosize(fieldRef.current, MAX_LINES)
   }, [text, width])
@@ -218,7 +218,7 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     const stage = box?.parentElement
     if (!box || !stage || (frameId && !corners.current)) return
     const room = roomOf(shell, { width: stage.clientWidth, height: stage.clientHeight })
-    box.style.width = `${besideWidth(room)}px`
+    box.style.width = `${besideWidth(room.view)}px`
     const height = box.offsetHeight
     const at = besidePlace(onScreen(thing, corners.current), height, room, was.current)
     was.current = at.side
