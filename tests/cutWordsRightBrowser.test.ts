@@ -1,11 +1,13 @@
 import type { Page } from 'puppeteer-core'
 import {
+  ASKING,
   BUSY,
   FACES,
   MIDDLE,
   NARROW,
   PHONE,
   QUESTION,
+  REMARK,
   SETTINGS,
   WIDE,
   describeWords,
@@ -15,6 +17,7 @@ import {
 } from './cutWordsRig.ts'
 import { toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
+import { RunBoard } from './runRig.ts'
 
 /* No word of the interface is cut on the screens that show the column at the right, or
    its head at its fullest. The others are in tests/cutWordsBrowser.test.ts. */
@@ -67,6 +70,18 @@ const SCREENS: Record<string, Screen> = {
     async open(visit, words) {
       const page = await words.openCanvas(visit, `?frame=${words.frameId}`)
       await page.waitForSelector('[data-frame-touched]')
+      return page
+    },
+  },
+  /* on a canvas of its own each time: "just now" is longer than a minute later */
+  'the card of a run that asks': {
+    views: COLUMN,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      words.rig.stub.says(() => ({ text: REMARK }))
+      await board.runOf(await board.queueCard(QUESTION), 'needs_input')
+      const page = await words.openCanvas(visit, '', board, ASKING)
+      await page.waitForSelector('[data-run-card="needs_input"]')
       return page
     },
   },
