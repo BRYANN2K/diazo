@@ -5,6 +5,7 @@
 ### Features
 
 * **desktop:** ask the installed Claude Code which models it has, so the menu shows each one by name and version and a new one as soon as Claude Code knows it
+* **desktop:** ask before quitting, closing the window or restarting to update while the page holds unsaved work
 
 ### Bug Fixes
 
