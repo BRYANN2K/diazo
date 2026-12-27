@@ -64,9 +64,7 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
     >
       <RunTile run={run} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span title={title} className="truncate text-body font-medium text-ink">
-          <RunTitle run={run} title={title} reader={reader} />
-        </span>
+        <RunTitle run={run} title={title} reader={reader} />
         <span
           title={about}
           className={cn(

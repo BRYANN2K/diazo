@@ -26,6 +26,7 @@ vi.mock('../server/agentModel.ts', async (importOriginal) => ({
 const actions = await import('../server/actions.ts')
 const runs = await import('../server/runs.ts')
 const externalRuns = await import('../server/externalRuns.ts')
+const runFrames = await import('../server/runFrames.ts')
 const { queueDeps, claimHolder } = await import('../server/runQueue.ts')
 const { store } = await import('../server/store.ts')
 const { agentRunner } = await import('../server/residentRunner.ts')
@@ -245,6 +246,8 @@ describe('an ask on comments is one run', () => {
     expect(runs.canvasRuns(canvasId).map((run) => run.id)).toEqual([runId])
     expect(runs.getRun(runId)!.frameIds).toEqual([frameId])
     expect(externalRuns.claimedRunOf(canvasId, asAgent())).toBe(runId)
+    /* nobody is asked to review them */
+    expect(runFrames.pendingFrames(canvasId)).toEqual({})
   })
 
   it.each([

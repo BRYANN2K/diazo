@@ -50,8 +50,7 @@ export function AskAgain({ run, only }: { run: AskedRun; only?: string }) {
 /**
  * The work of an agent on one comment, in the list and in its thread: `children` say who is on
  * it (`AgentLine`), with Stop beside them; once a person stopped it, who did, after how long, and
- * Ask again.
- * The buttons are for who can edit.
+ * Ask again. The buttons are for who can edit.
  */
 export function AskRunLine({
   comment,
@@ -80,10 +79,12 @@ export function AskRunLine({
     )
   }
   if (!children && !work) return null
+  const canStop = work !== undefined && canEdit
   return (
     <div className={cn('flex items-start gap-2 text-label', className)}>
-      <div className="min-w-0 flex-1">{children}</div>
-      {work && canEdit && <StopAsk run={work.run} />}
+      {/* the first line is level with the middle of the button */}
+      <div className={cn('min-w-0 flex-1', canStop && 'pt-[5px]')}>{children}</div>
+      {canStop && <StopAsk run={work.run} />}
     </div>
   )
 }
