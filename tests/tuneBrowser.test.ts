@@ -620,6 +620,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       look()
     })
     await page.reload()
+    await openSettings(page)
     await page.waitForSelector(row('--sign'))
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     await nextFrames(page)
