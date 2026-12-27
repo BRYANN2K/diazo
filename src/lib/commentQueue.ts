@@ -1,4 +1,5 @@
 import { MAX_WORDS } from '../../shared/comments'
+import type { MarkTarget } from '../../shared/reviewInk'
 
 /**
  * The saves of one comment, one after the other. It knows what its author wants
@@ -17,7 +18,13 @@ export interface Words {
   text: string
   /** who was picked in the list of names; undefined when nobody said */
   picked?: readonly string[]
+  /** all it is on, once its author added a thing or took one out; undefined before */
+  things?: Things
 }
+
+export type Things = readonly MarkTarget[]
+/** What one save changes: the words, the things, or both. */
+export type Change = Partial<Words>
 
 /** The comment as the server has it now. */
 export interface Saved {
@@ -27,8 +34,8 @@ export interface Saved {
 export interface CommentPort {
   /** the same id again is the same comment, as it stands. `last`: the page closes */
   create: (id: string, words: Words, last?: boolean) => Promise<Saved>
-  /** new words, or with none only that they are finished */
-  change: (id: string, words: Words | undefined, done: boolean, last?: boolean) => Promise<Saved>
+  /** new words, other things, or with neither only that the words are finished */
+  change: (id: string, words: Change | undefined, done: boolean, last?: boolean) => Promise<Saved>
   remove: (id: string, last?: boolean) => Promise<unknown>
   restore: (id: string) => Promise<Saved>
 }
@@ -64,6 +71,7 @@ export interface QueueView {
 interface Wanted {
   text: string
   picked?: readonly string[]
+  things?: Things
   /** the window is closed, so the words are finished */
   done: boolean
   gone: boolean
@@ -74,6 +82,8 @@ interface Has {
   there: 'no' | 'maybe' | 'yes'
   text: string
   picked?: readonly string[]
+  /** undefined while it is on what it was made on */
+  things?: Things
   done: boolean
   /** false once new words are on their way: they may be there or not */
   sure: boolean
@@ -170,6 +180,13 @@ export function commentQueue(options: QueueOptions) {
   const sameWords = () =>
     has.sure && want.text.trim() === has.text.trim() && (want.picked ?? []).join() === (has.picked ?? []).join()
 
+  const sameThings = () => want.things === undefined || JSON.stringify(want.things) === JSON.stringify(has.things)
+  /** What a save of now says: only what the server does not have. */
+  const changes = (): Change => ({
+    ...(sameWords() ? {} : { text: want.text.trim(), ...(want.picked ? { picked: want.picked } : {}) }),
+    ...(sameThings() ? {} : { things: want.things }),
+  })
+
   function next(): Step | null {
     if (held || stopped || out) return null
     if (want.gone) return has.there !== 'no' && has.removed !== 'yes' ? 'remove' : null
@@ -182,7 +199,9 @@ export function commentQueue(options: QueueOptions) {
       want.gone = true
       return 'remove'
     }
-    if (!sameWords()) return due ? 'change' : null
+    /* a thing does not wait for the words one is typing */
+    if (!sameThings() || (!sameWords() && due)) return 'change'
+    if (!sameWords()) return null
     return want.done && !has.done ? 'finish' : null
   }
 
@@ -194,7 +213,8 @@ export function commentQueue(options: QueueOptions) {
   function pump(): void {
     const step = waits()
     /* a drawing is saved whatever is typed on it */
-    if (step && isTooLong() && (step === 'change' || (step === 'create' && !drawn))) return refuse(step, 'long')
+    if (step && isTooLong() && ((step === 'change' && sameThings()) || (step === 'create' && !drawn)))
+      return refuse(step, 'long')
     changed()
     if (step) ready()
   }
@@ -206,21 +226,27 @@ export function commentQueue(options: QueueOptions) {
     const words: Words = {
       text: isTooLong() ? '' : want.text.trim(),
       ...(want.picked ? { picked: want.picked } : {}),
+      ...(want.things ? { things: want.things } : {}),
     }
+    /* words that are being typed, or too long, stay behind what goes alone */
+    const { things, ...said } = changes()
+    const change: Change = { ...(due && !isTooLong() ? said : {}), ...(things ? { things } : {}) }
     const { done } = want
     const before = { ...has }
     out = step
     /* from here on nobody knows: the page may be killed before the answer */
     if (step === 'create') has.there = 'maybe'
-    if (step === 'change') has.sure = false
+    if (change.text !== undefined && step === 'change') has.sure = false
     if (step === 'remove') has.removed = 'maybe'
     keep()
     changed()
     try {
-      const saved = await request(step, words, done)
+      const saved = await request(step, step === 'change' ? change : words, done)
       out = null
       if (over) return 'done'
-      land(step, words, done, saved)
+      /* made twice, it is the first one that the server has: what it is on is said again */
+      const isAgain = step === 'create' && before.there === 'maybe'
+      land(step, step === 'change' ? change : isAgain ? { ...words, things: undefined } : words, done, saved)
       keep()
       pump()
       return 'done'
@@ -231,15 +257,15 @@ export function commentQueue(options: QueueOptions) {
     }
   }
 
-  function request(step: Step, words: Words, done: boolean): Promise<Saved | undefined> {
-    if (step === 'create') return port.create(id, words)
+  function request(step: Step, words: Change, done: boolean): Promise<Saved | undefined> {
+    if (step === 'create') return port.create(id, { text: '', ...words })
     if (step === 'change') return port.change(id, words, done)
     if (step === 'finish') return port.change(id, undefined, true)
     if (step === 'restore') return port.restore(id)
     return port.remove(id).then(() => undefined)
   }
 
-  function land(step: Step, sent: Words, done: boolean, saved: Saved | undefined) {
+  function land(step: Step, sent: Change, done: boolean, saved: Saved | undefined) {
     failure = null
     isWaitSaid = false
     if (step === 'remove') {
@@ -248,8 +274,14 @@ export function commentQueue(options: QueueOptions) {
     }
     has.removed = 'no'
     has.there = 'yes'
+    if (sent.things && (step === 'create' || step === 'change')) has.things = sent.things
+    if (step === 'change' && sent.text === undefined) {
+      /* other things leave the words as they are, finished or not */
+      has.done ||= done
+      return
+    }
     has.sure = true
-    if (step === 'change') has.text = sent.text
+    if (step === 'change') has.text = sent.text ?? ''
     else if (saved && step !== 'finish') has.text = saved.text
     if (step === 'create' || step === 'change') has.picked = sent.picked
     /* the server finishes the words of a comment it brings back */
@@ -295,7 +327,7 @@ export function commentQueue(options: QueueOptions) {
     stopped = true
     if (!quiet) failure = { kind: 'refused', why }
     /* given up: there is nothing left to want */
-    else if (step === 'change') Object.assign(want, { text: has.text, picked: has.picked })
+    else if (step === 'change') Object.assign(want, { text: has.text, picked: has.picked, things: has.things })
     keep()
     changed()
   }
@@ -329,6 +361,7 @@ export function commentQueue(options: QueueOptions) {
     want.gone = false
     want.text = has.text
     want.picked = has.picked
+    want.things = has.things
     want.done = true
     has.removed = 'no'
     keep()
@@ -354,7 +387,7 @@ export function commentQueue(options: QueueOptions) {
   function isUnsent(): boolean {
     if (want.gone) return has.there !== 'no' && has.removed !== 'yes'
     if (!isKept()) return has.there !== 'no'
-    return has.there !== 'yes' || has.removed !== 'no' || !sameWords()
+    return has.there !== 'yes' || has.removed !== 'no' || !sameWords() || !sameThings()
   }
 
   return {
@@ -371,7 +404,8 @@ export function commentQueue(options: QueueOptions) {
       id,
       text: want.text,
       picked: want.picked,
-      saved: has.there === 'yes' && has.removed === 'no' && has.sure && want.text.trim() === has.text.trim(),
+      saved:
+        has.there === 'yes' && has.removed === 'no' && has.sure && want.text.trim() === has.text.trim() && sameThings(),
       exists: has.there === 'yes' && has.removed === 'no',
       failure,
       gone: want.gone,
@@ -396,6 +430,18 @@ export function commentQueue(options: QueueOptions) {
       }
       changed()
     },
+
+    /** All it is on, from now on. `from` is what it was on: the server has that, unless
+     *  something waits. It leaves at once, or with the first word of a click. */
+    put(things: Things, from: Things) {
+      if (sameThings()) has.things = from
+      want.things = things
+      keep()
+      pump()
+    },
+
+    /** All it is on while the server does not have it; undefined once it has. */
+    things: (): Things | undefined => (sameThings() && has.there === 'yes' ? undefined : want.things),
 
     /** No other stroke joins: the drawing may leave. */
     release() {
@@ -445,6 +491,7 @@ export function commentQueue(options: QueueOptions) {
     giveUp() {
       want.text = has.text
       want.picked = has.picked
+      want.things = has.things
       want.done = true
       want.gone = has.there !== 'yes'
       failure = null
@@ -468,7 +515,11 @@ export function commentQueue(options: QueueOptions) {
     /** The page closes: what is not there leaves now, without waiting its turn. */
     farewell() {
       if (over || held || quiet || failure?.kind === 'refused') return
-      const words: Words = { text: want.text.trim(), ...(want.picked ? { picked: want.picked } : {}) }
+      const words: Words = {
+        text: want.text.trim(),
+        ...(want.picked ? { picked: want.picked } : {}),
+        ...(want.things ? { things: want.things } : {}),
+      }
       const leave = (request: Promise<unknown>) => void request.catch(() => {})
       const drop = want.gone || (!isKept() && has.there !== 'no')
       if (drop) {
@@ -479,10 +530,10 @@ export function commentQueue(options: QueueOptions) {
       if (has.there !== 'yes') {
         leave(port.create(id, words, true))
         /* the first request may be there before this one, without the last words */
-        if (out === 'create' && words.text) leave(port.change(id, words, true, true))
+        if (out === 'create' && (words.text || words.things)) leave(port.change(id, words, true, true))
         return
       }
-      if (!sameWords()) leave(port.change(id, words, true, true))
+      if (!sameWords() || !sameThings()) leave(port.change(id, changes(), true, true))
       else if (!has.done) leave(port.change(id, undefined, true, true))
     },
   }

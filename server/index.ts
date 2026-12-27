@@ -40,6 +40,7 @@ import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
 import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
 import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
+import { commentFrameId } from '../shared/reviewInk.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
@@ -256,7 +257,7 @@ import type {
   Presence,
   ServerMessage,
 } from '../shared/types.ts'
-import { parseArrival, parseClicked, parseMarkInput, parseWords } from './reviewInput.ts'
+import { parseArrival, parseClicked, parseMarkInput, parseThings, parseTogether, parseWords } from './reviewInput.ts'
 
 const PORT = env.PORT
 
@@ -4020,11 +4021,13 @@ app.post(
     if (!frame) return
     const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
     const clicked = parseClicked(req.body?.targets, frame)
+    /* its author put several together before its first word */
+    const targets = parseTogether(req.body?.targets, frame) ?? (clicked ? [clicked] : undefined)
     const canvas = store.getCanvas(frame.canvasId)!
     await answerClick(req, res, canvas, FRAME_GONE, (words) =>
       actions.addElementComment(
         frame.id,
-        { selector, elementId, snippet, x, y, elementOrigin, ...(clicked ? { targets: [clicked] } : {}), ...words },
+        { selector, elementId, snippet, x, y, elementOrigin, ...(targets ? { targets } : {}), ...words },
         req.user!.name,
         req.user!.id,
       ),
@@ -4737,7 +4740,18 @@ async function ownWords(req: express.Request, res: express.Response): Promise<El
   return mayChange(req, res, found) ? found : undefined
 }
 
+/** What a request puts a comment on, all of it, when it says so. Answers the refusal itself. */
+function newThings(req: express.Request, res: express.Response, found: ElementComment) {
+  if (req.body?.targets === undefined) return { things: undefined }
+  const frame = store.getFrame(commentFrameId(found) ?? '')
+  const read = frame ? parseThings(req.body.targets, frame) : { error: 'This comment is on no frame.' }
+  if ('things' in read) return read
+  res.status(400).json(read)
+  return undefined
+}
+
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
+   `targets` all the things it is on when its author added one or took one out,
    `done: false` says that they may still change, and `done: true` that they are
    finished, with new words or alone. Without `done` they are, as from an older tab.
    They are saved in every case; who they name is told once they are finished. */
@@ -4752,7 +4766,8 @@ app.patch(
     if ('error' in words) return res.status(400).json(words)
     /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
     const said = actions.findComment(req.params.id)
-    if (words.text === undefined && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
+    const isEnd = words.text === undefined && req.body.targets === undefined
+    if (isEnd && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
       if (requireCanvas(req, res, said.canvasId, 'comment')) await answerStored(res, said)
       return
     }
@@ -4762,16 +4777,24 @@ app.patch(
     /* only ink says something by itself */
     if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
     const what = actions.lostPlace(found)
-    if (words.text !== undefined && what)
+    if (!isEnd && what)
       return refuseGone(res, {
         status: 409,
-        error: `This ${what} is gone, so the words could not be saved.`,
+        error: `This ${what} is gone, so the ${words.text === undefined ? 'comment' : 'words'} could not be saved.`,
         gone: what,
       })
+    const on = newThings(req, res, found)
+    if (!on) return
     const waiting = actions.isUnfinished(found.id)
     const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
     if (text !== found.text || others) {
       const lock = await commentWrites.saveWords(found, text, picked, req.user!.id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    if (on.things) {
+      const { id, name } = req.user!
+      const now = actions.findComment(found.id) ?? found
+      const lock = await commentWrites.saveThings(now, on.things, name, id)
       if (lock) return refuseLocked(res, found, lock)
     }
     const limit = words.done ? await commentWords.finishWords(found.id) : undefined
