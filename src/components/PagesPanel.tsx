@@ -371,7 +371,11 @@ export function PagesPanel({
                       e.preventDefault()
                       return
                     }
-                    useStore.getState().setActivePage(page.id)
+                    const s = useStore.getState()
+                    if (page.id !== s.activePageId) return s.setActivePage(page.id)
+                    /* the page one is on: with nothing picked, the column at the right shows
+                       it. The second click of a double click is there to rename */
+                    if (!inSheet && !readOnly && e.detail < 2) s.select(null)
                   }}
                   onDoubleClick={() => {
                     if (busy || readOnly || didDrag.current) return

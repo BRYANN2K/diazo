@@ -10,6 +10,7 @@ import {
   type ComponentContext,
 } from '../lib/components'
 import { useT } from '../lib/i18n'
+import { givesValueBack } from '../lib/keys'
 import { isLayerLocked } from '../lib/layerEdits'
 import { useStore } from '../lib/store'
 import { Button } from './ui/button'
@@ -32,7 +33,9 @@ export function ComponentSection({ frame, selector }: { frame: Frame; selector: 
     >
       <header className="flex min-w-0 items-center gap-1.5 text-body font-medium text-ink">
         <ComponentIcon size="rail" className="flex-none text-ink" />
-        <span className="truncate">{context.def.name}</span>
+        <span className="truncate" title={context.def.name}>
+          {context.def.name}
+        </span>
         <span className="ml-auto flex-none text-caption font-normal text-ink-faint">
           {context.kind === 'main' ? t('components.main') : t('components.instance')}
         </span>
@@ -148,6 +151,7 @@ function PropField({
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur()
+          if (givesValueBack(event)) setDraft(shown)
         }}
       />
     </label>
@@ -189,6 +193,7 @@ function MainControls({ frame, context }: { frame: Frame; context: Extract<Compo
         rows={2}
         onChange={(event) => setDescription(event.target.value)}
         onBlur={save}
+        onKeyDown={(event) => givesValueBack(event) && setDescription(def.description)}
       />
       {def.props.length > 0 && (
         <p className="text-caption text-ink-soft">

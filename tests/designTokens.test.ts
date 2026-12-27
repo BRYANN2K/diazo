@@ -210,3 +210,42 @@ describe('exports', () => {
     expect(md.indexOf('### Colour')).toBeLessThan(md.indexOf('### Spacing'))
   })
 })
+
+describe('a token with the name of a slider', () => {
+  const slider = (attrs = '') =>
+    `<style data-doop-slider="Space" data-min="0" data-max="40" data-step="1"${attrs}>:root{--spacing-4:12}</style>`
+  const page = (head: string) =>
+    `<!doctype html><html><head>${head}</head><body style="padding:calc(var(--spacing-4) * 1px);color:var(--color-ink)"></body></html>`
+  const block = (css: string) => `<style ${TOKEN_BLOCK_ATTR}>${css}</style>`
+  const themed = [
+    token('--spacing-4', 'spacing', '16px', 1, { themes: { dark: '20px' } }),
+    token('--color-ink', 'color', '#111', 2, { themes: { dark: '#eee' } }),
+  ]
+
+  it('leaves the variable to the slider, whichever of the two stands first', () => {
+    const old = block(':root{--color-ink:#111;--spacing-4:16px}')
+    const own = block(':root{--color-ink:#111}')
+    expect(withTokenBlock(page(slider()), TOKENS)).toBe(page(own + slider()))
+    expect(withTokenBlock(page(old + slider()), TOKENS)).toBe(page(own + slider()))
+    expect(withTokenBlock(page(slider() + old), TOKENS)).toBe(page(slider() + own))
+  })
+
+  it('leaves it alone in every theme', () => {
+    const html = withTokenBlock(page(slider()), themed, ['dark'])
+    expect(html).toContain('[data-doop-theme="dark"]{--color-ink:#eee}')
+    expect(html.match(/--spacing-4:/g)).toHaveLength(1)
+  })
+
+  it('settles: a frame that is up to date is not written again', () => {
+    for (const tokens of [TOKENS, themed, [token('--spacing-4', 'spacing', '16px')]]) {
+      const html = withTokenBlock(page(slider()), tokens, ['dark'])
+      expect(withTokenBlock(html, tokens, ['dark'])).toBe(html)
+    }
+  })
+
+  it('gives the token back once the slider is gone, or is broken', () => {
+    const html = withTokenBlock(page(slider()), TOKENS)
+    expect(withTokenBlock(html.replace(slider(), ''), TOKENS)).toContain('--spacing-4:16px')
+    expect(withTokenBlock(html.replace('data-step="1"', 'data-step="0"'), TOKENS)).toContain('--spacing-4:16px')
+  })
+})

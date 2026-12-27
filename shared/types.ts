@@ -9,6 +9,7 @@ import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
 import type { CardRoute } from './cardRoute.ts'
 import type { PendingFrames, Run, RunEvent, RunFrame } from './runs.ts'
+import type { PulledSlider } from './sliderPull.ts'
 import type { FrameLint } from './slopRules.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
@@ -779,6 +780,8 @@ export type ClientMessage =
   | { type: 'frames:load'; pageId?: string; frameIds?: string[] }
   /** a client's playhead on a page's composition — presence, like cursor */
   | { type: 'composition:playhead'; pageId: string; t: number; playing?: boolean }
+  /** every slider this client pulls now or is saving, in all their frames; none: it has let go */
+  | { type: 'slider:pull'; pulls: PulledSlider[] }
 
 export type ServerMessage =
   | {
@@ -844,8 +847,12 @@ export type ServerMessage =
       height: number
       rotation?: number
     }
+  /** the hand of somebody on the sliders: presence, never saved. `pull` names the hand and not the
+   *  person, who may have two tabs; the name and the account are the server's. No `pulls`: it is over */
+  | { type: 'slider:pull'; pull: string; userId?: string; name: string; pulls: PulledSlider[] }
   | { type: 'frame:created'; frame: Frame; actor: Actor }
-  | { type: 'frame:updated'; frame: Frame; actor: Actor }
+  /** `annotation`: only the ids that point at its elements changed */
+  | { type: 'frame:updated'; frame: Frame; actor: Actor; annotation?: true }
   | { type: 'frame:deleted'; frameId: string; actor: Actor }
   | { type: 'frame:streaming'; frameId: string; active: boolean; actor: Actor }
   /** a lint pass landed: the badge and Quality rail read this — slimmer than

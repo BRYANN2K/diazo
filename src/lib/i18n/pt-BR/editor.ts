@@ -3,13 +3,22 @@ import type { Catalog } from '..'
 export const editor: Catalog['editor'] = {
   layersToggle: 'Camadas',
   columnToggle: 'Camadas, recursos',
-  pageSettings: 'Configurações da página',
+  rightColumnFold: 'Recolher a coluna direita',
+  rightColumnOpen: 'Abrir a coluna direita',
+
+  columnMenu: 'Sobre este canvas',
+  everything: 'Tudo o que aconteceu',
+  connectAgent: 'Conectar um agente',
+  linkedFolder: 'Pasta vinculada',
+  copyCanvasLink: 'Copiar o link do canvas',
+  copyCanvasId: 'Copiar o ID do canvas',
 
   barLabel: 'Ferramentas do canvas',
   talk: 'Falar',
   talkTitle: 'Falar: dite para o agente',
   talkListening: 'Ouvindo',
   talkStop: 'Parar o ditado',
+  talkStopped: 'Ditado desligado',
   talkDenied: 'O Diazo não conseguiu usar o microfone ({error}).',
   ask: 'Perguntar',
   askTitle: 'Pergunte ao agente',

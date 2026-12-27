@@ -13,6 +13,122 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   showed its newest hundred comments, and an older one went even when it was open. An old one that is still open
   comes back when the server starts. If it had asked an agent and none took it, it reads as stopped, with Retry:
   nothing starts by itself.
+- Ask for a slider where it is missing. "+" beside "Tune" opens a field under the last row: write "birds", press Enter,
+  and Diazo makes it. A row says so meanwhile, also after a reload, and the slider takes its place. If Diazo has a
+  question, you answer it there. If no slider comes, the row says why. It works for one frame, for several and for the
+  whole page.
+- A frame without sliders says so, with one button: "Give me some".
+- A slider that you set stays where you put it, whatever an agent writes in the frame. When the agent has a reason to
+  change it, it asks: its question waits under the row, with the value it would like as a cyan square on the line and
+  on the thing itself. "Move it" gives it that value, "Keep mine" ends the question, and pulling the slider answers too.
+  ⌘Z brings all of it back. A yellow square beside the name of the frame says that a question waits for you. The agent
+  goes on with the rest meanwhile.
+- `diazo push` counts as your own hand: a slider that it changes is set by you.
+- Pull one slider for several frames. Pick a few frames, or none for the whole page, and what they share has one row:
+  "Tune", or "Tune the whole app". It says "12 to 20px" when they differ, and all of them follow your hand. Letting go
+  is one step of ⌘Z, and each frame gets its own value back. Locked frames are left alone, and the line above the bar
+  says how many follow, and how many are approved and go back to review.
+- Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
+  water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
+  line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between
+  two cards, is pulled right or up for more. The keys are those of the row. On a computer only.
+- One line above the bar says how many sliders the frame has, until you have changed one: a
+  number, a colour, an option, on or off, or a word. While you pull, it says that
+  letting go keeps the value and that ⌘Z goes back.
+- Pick a frame that has sliders: "Tune" comes first in its settings, with a row for each number. Pull the row, type
+  the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
+  once you set it, pink when somebody else did, and cyan when an agent has just moved it. A tick stays where the agent
+  had left it, and a click on it goes back there. The rows are off while an agent draws the frame, and in a locked
+  one. A phone has none yet.
+- "Tune" also has a row for a colour, a small choice, on or off, and a word. They are kept as soon as you choose, and a
+  word with Enter or when you leave its field. A small square beside the name says who set it, and a click on it goes
+  back to what the agent had left.
+- The line of a number is red past the value where it breaks the layout, and one sentence says what happens there: "Past
+  72, the title is cut on a phone." Diazo tries both ends of each slider when you pick the frame, on a phone and at the
+  size of the frame. You can still go there. An agent reads the same in `check_frame`.
+- A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
+  They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
+  and the SVG export, of a frame or of an element, give it as it looks, without them. How to write one:
+  `docs/sliders.md`.
+- Every agent, Diazo's or your own, leaves three to five sliders in each new frame it draws, made for that drawing. It is
+  told when one does nothing or is broken. An agent that comes later reads the values, and who set them. A frame that was
+  already there gets some only when you ask.
+- The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
+  open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- While somebody pulls a slider, the frame follows on the screen of everybody who has it open, also of people who can
+  only look. In "Tune", the square of that row is pink with their name beside it. Nothing is saved until they let go,
+  and the saved value is back if they leave in the middle.
+- A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
+  other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
+  made before follows again after its next change for good.
+- The line beside what you picked has the lists of Agent: `/` for the skills and the actions, `@` for a frame or a page.
+  What you name goes with the thing. The list opens away from it, and never lies on the line.
+- That line takes pictures: paste one, drop it on the line, or choose it with "+". When a request fails they stay with
+  your words, and trying again does not put them on the canvas twice.
+- What you wrote there and did not send comes back after a reload too, on the same thing, with its hour: "Kept from
+  14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
+  not come back after a reload.
+- Until you have opened that line once, picking something shows its key above the bar.
+- Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
+  line of a tool leave it its place.
+- A file that is not an image says so when you attach it to a request. It was left out without a word.
+- The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
+  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  if you can only read, Select and Hand.
+- Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
+  yes in the tab Agent, so that one button at a time asks for a click.
+- In a small window the tools scroll sideways, with a tool cut in half at the edge, and Ask stays in view. The tool you
+  use comes into view when it changes.
+- Talk and the "…" of the bar are gone on a computer. Dictation is the microphone in the field of Agent. The rest is in
+  the main menu, in the "…" of the left column, in the menu of the zoom, and at the top right. On a phone nothing changes.
+- A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
+  Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
+  comment or read, it has the conversation and the two copies, and with a link and no account the two copies.
+- A microphone in the field of the tab Agent writes what you say after what is there, and you can type meanwhile. It
+  is the same dictation as Talk: the two buttons light and stop together. It stops when you send, and as soon as the
+  field is out of view. A screen reader hears when it starts and when it stops.
+- Prototype mode and Motion are in the View menu and in the command palette, with a tick while they are on. The Zoom
+  tool is in the menu of the zoom, with its key, Z.
+- Version history says why it is off in the main menu too, also to somebody who uses the keyboard or a screen reader.
+- Home, End, the arrows and the letters pressed in an open menu stay in the menu. They no longer pick another frame or
+  another tool behind it.
+- The comments, Memory and Usage open in the column at the right, in the place of its two tabs, each with a name and a
+  cross. The cross gives the column back as it was. So does picking something, on the canvas or in Layers. Agent always
+  opens on the conversation.
+- The comments button at the top right closes the comments too, and is lit while they are open. A click on a comment
+  goes to its place and keeps the list open.
+- A reply you did not send, or a rule or a skill you were writing, is still there when you come back to it, as long as
+  the canvas stays open.
+- If you can only comment or read a canvas, the button at the top right folds your column and opens it again, and your
+  browser remembers it. The column no longer closes at each visit. The suggestions of Memory are for editors only.
+- Everything in the tab Agent fits its column, also at its narrowest: a plan, a question, a run, the menus, a very long
+  word. Our words go on a second line instead of ending in "…", and the column never moves sideways. The same holds for
+  what you see if you can only comment or read.
+- In the tab Agent, a table in an answer is a real table and a block of code keeps its lines. When one is wider than
+  the column it scrolls in its own box, with the arrows too.
+- "Getting started" is at the top of the page's settings, also with the left column open. It no longer floats over the
+  canvas. A step that an agent does while you look at something else is ticked all the same.
+- `/`, or Ask in the bar, opens one line right beside what you picked: a frame, several, an element, or the page when
+  nothing is. A yellow tag says what will change. Type, press Enter, and the agent starts. The line never covers what
+  it is about, and follows it when you pan or zoom.
+- Each request from that line starts a conversation of its own, listed in Agent. The canvas stays where it is, and you
+  can ask for something else while the first is on its way.
+- A request that could not be sent from that line says why, keeps your words and can be tried again, without ever being
+  sent twice.
+- ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
+- The column at the right of the editor has two tabs, Settings and Agent. The conversation with the agent is in the
+  second one, and nothing covers the canvas any more. Runs and the activity open there
+  too. Settings is open the first time, then your browser opens the tab you used last.
+- A square on the tab Agent says where the agents stand while you do something else: yellow when a run waits for an
+  answer, cyan while one works.
+- What you picked stays picked while you read, type or send, and its settings wait in the other tab. Esc in the
+  conversation gives the keyboard back to the canvas, and closes nothing.
+- The keys you press in the conversation no longer move or delete what is picked on the canvas.
+- If you can only comment or read a canvas, the comments, the runs and the conversation open in the same column, with
+  a cross that closes it. It is closed the first time.
+- `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
+- Adapt, on a block you just added, opens the plan that comes back.
+- In the menus, the row of the left column is "Layers, assets".
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.
@@ -34,6 +150,16 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - Who is here, the zoom, the comments, Play and Share are together at the top right, and never move. The faces
   that do not fit become a number, which opens the list of everybody: follow somebody there, or change your own
   name. The zoom has left the bottom right corner. The comments have a button with how many are open.
+- The editor has one column at the right too, under the head, from the top to the bottom of the window. It shows the
+  settings of the frame or the element you picked, how many frames when you picked several, and the page when you
+  picked nothing: its name, how many frames it has and its background. It is open the first time. A button at the
+  top right folds it, and your browser remembers it. Click the open page in Layers to let go of what is picked; a
+  double click still renames it.
+- One undo takes back a new background of the page, also right after a drag in the colour picker.
+- A right click on the canvas no longer changes the settings beside it until its menu closes.
+- The cards of the agents at work stay whole, with their button, while the settings are open.
+- Esc in a field of the settings gives the old value back, and what you picked stays picked. Esc in a menu closes
+  that menu alone.
 - What is on the page stays where it is when the column opens, closes or changes width, and when ⌘. hides the
   interface. Zoom to fit, links, pastes and new frames aim at the middle of the room that is left.
 - The columns lie on the edges of the window by default. A browser that chose Floating in Settings,

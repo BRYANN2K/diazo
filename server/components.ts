@@ -14,7 +14,7 @@ import {
   type ComponentIssue,
   type ComponentProp,
 } from '../shared/components.ts'
-import { extractComponentCss, frameHeadTags, frameStylesheets } from './componentCss.ts'
+import { frameHeadTags, frameStylesheets } from './componentCss.ts'
 import {
   attrOf,
   derivePropsAndSlots,
@@ -30,6 +30,7 @@ import {
   usedComponentIds,
   type EngineContext,
 } from './componentEngine.ts'
+import { cssInFrame, cssOfMain } from './componentSliders.ts'
 import { store } from './store.ts'
 import type { Canvas } from '../shared/types.ts'
 
@@ -129,7 +130,14 @@ export function bumpRevision(def: ComponentDef, by: string): ComponentDef {
   return { ...def, history, rev: def.rev + 1, updatedAt: Date.now(), updatedBy: by }
 }
 
-function prepareMains(canvas: Canvas, frameId: string, html: string, by: string, ctx: EngineContext) {
+function prepareMains(
+  canvas: Canvas,
+  frameId: string,
+  html: string,
+  priorHtml: string,
+  by: string,
+  ctx: EngineContext,
+) {
   const changed: ComponentDef[] = []
   const moved: ComponentDef[] = []
   const claimed = new Set<string>()
@@ -171,12 +179,23 @@ function prepareMains(canvas: Canvas, frameId: string, html: string, by: string,
       continue
     }
     const variants = def.props.filter((prop) => prop.type === 'enum').map((prop) => `data-${prop.name}`)
-    const { css, rawCss } = extractComponentCss(sheet(), found.el, id, variants)
+    const {
+      css,
+      rawCss,
+      same: sameCss,
+    } = cssOfMain({
+      html,
+      priorHtml,
+      sheet: sheet(),
+      root: found.el,
+      def,
+      variantAttrs: variants,
+    })
     const head = headTags()
     const { props, slots } = derivePropsAndSlots(template, def.props)
     const same =
       def.template === template &&
-      def.css === css &&
+      sameCss &&
       JSON.stringify(def.head) === JSON.stringify(head) &&
       JSON.stringify(def.props) === JSON.stringify(props) &&
       JSON.stringify(def.slots) === JSON.stringify(slots)
@@ -186,7 +205,8 @@ function prepareMains(canvas: Canvas, frameId: string, html: string, by: string,
       same || def.rev === 0
         ? { ...def, rev: def.rev || 1, updatedAt: Date.now(), updatedBy: by }
         : bumpRevision(def, by)
-    const saved = { ...next, template, css, rawCss, head, props, slots, mainFrameId: frameId }
+    const content = same ? {} : { template, css, rawCss, head, props, slots }
+    const saved = { ...next, ...content, mainFrameId: frameId }
     store.saveComponent(canvas.id, saved)
     if (!same) changed.push(saved)
     else moved.push(saved)
@@ -242,13 +262,13 @@ export function prepareFrameHtml(
 ): PreparedHtml {
   if (!touchesComponents(incoming)) {
     const lost = frameId && priorHtml.includes(`${COMPONENT_ATTR}="`)
-    const moved = lost ? prepareMains(canvas, frameId, incoming, by, contextFor(canvas.id)).moved : []
+    const moved = lost ? prepareMains(canvas, frameId, incoming, priorHtml, by, contextFor(canvas.id)).moved : []
     return { html: incoming, issues: removedInstanceIssues(priorHtml, incoming), changed: [], moved }
   }
   const ctx = contextFor(canvas.id)
   try {
     const expanded = expandUses(incoming, ctx)
-    const mains = prepareMains(canvas, frameId, expanded, by, ctx)
+    const mains = prepareMains(canvas, frameId, expanded, priorHtml, by, ctx)
     const instances = prepareInstances(mains.html, ctx)
     const html = syncComponentHead(instances, closureOf(usedComponentIds(instances), canvas.id))
     return {
@@ -304,7 +324,7 @@ export function prepareChunk(canvas: Canvas, chunk: string, soFar: string): stri
   const expanded = expandUses(chunk, ctx)
   const styles = closureOf(usedComponentIds(expanded), canvas.id)
     .filter((def) => def.css.trim() && !soFar.includes(`${CSS_ATTR}="${def.id}"`))
-    .map((def) => `<style ${CSS_ATTR}="${def.id}">\n${def.css}\n</style>`)
+    .map((def) => `<style ${CSS_ATTR}="${def.id}">\n${cssInFrame(def, soFar + chunk)}\n</style>`)
   return `${styles.join('\n')}${expanded}`
 }
 

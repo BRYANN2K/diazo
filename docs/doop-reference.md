@@ -162,9 +162,12 @@ layers of that frame, so agents read and edit them like any other markup.
 - **Rulers and guides** — ⇧R shows rulers; drag out of one to add a guide. Guides belong to the page,
   undo like any edit, and everything snaps to them within 8 screen pixels.
 - **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
-  300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — **Ask** rises from the bar; the runs, the comments, the agent activity, Memory and
-  the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides all UI.
+  300%. The zoom menu has 50/100/200% presets, the Zoom tool (Z) and the rulers toggle.
+- **Panels** — **Ask** is the tab Agent of the column at the right; the runs are behind Runs
+  under its tabs, and the comments open in the same column from their button at the top right. On a phone all of these are
+  in the "…" of the bar. On a computer the "…" beside the tabs of the left
+  column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of the
+  canvas. L shows Layers, and ⌘. hides all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom
   sheets for canvas actions, Layers and the Inspector.
@@ -284,7 +287,8 @@ returns `409` when the reviewed revision is stale. A workspace admin replaces th
 
 ## Clickable prototypes
 
-Turn frames into a flow you can click through. Switch on **Prototype mode** (top bar), pick an
+Turn frames into a flow you can click through. Switch on **Prototype mode** (in the bar, in View in
+the main menu, or in the "…" of the bar on a phone), pick an
 element and add an interaction in its **Prototype** tab, or drag the handle on its right edge
 onto another frame. Each interaction is a trigger (click, hover, press, a key or a delay) and an
 action (go to a frame, open one as an overlay, go back, close the overlay, scroll, open a link),
@@ -861,9 +865,11 @@ Steering happens at three layers (the same architecture paper.design uses, plus 
    the agent it hasn't _seen_ its design yet and to call `get_frame_screenshot` before moving on.
    Other results remind an agent to read canvas style guides it hasn't opened, to announce itself
    with `set_status`, and point out HTML that arrived escaped; open human feedback rides along too.
+   After a whole frame is written, one note says what to mend in its [sliders](sliders.md), or that a new
+   frame has fewer than three.
 
 `get_guide` has one topic, `doop-instructions`, covering human feedback, the design brief, images,
-style guides and memory, redesigns, prototypes and exporting; extensions such as Linear add their
+style guides and memory, redesigns, sliders, prototypes and exporting; extensions such as Linear add their
 own lines. The built-in Doop Agent gets the same text in its system prompt and most of the same
 tools; `tests/agentToolParity.test.ts` lists the MCP tools it does not have yet.
 
@@ -881,13 +887,13 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | **Canvases**             |                                                                                                                                                |
 | `list_canvases`          | List the canvases you can open, including workspace canvases                                                                                   |
 | `create_canvas`          | Create a canvas (optionally in a workspace), returns its shareable id                                                                          |
-| `get_canvas`             | Canvas layout: every frame's position/size/meta                                                                                                |
+| `get_canvas`             | Canvas layout: every frame's position/size/meta, and how many sliders it has                                                                   |
 | `find_in_canvas`         | Search frames across every page (and every canvas when no id is given): names, visible text and script strings — ⌘F with All pages, for agents |
 | `set_canvas_pages`       | Create, rename, reorder or delete canvas pages                                                                                                 |
 | `set_page_background`    | Paint one page's canvas a colour of its own, or clear it back to the theme paper                                                               |
 | **Frames**               |                                                                                                                                                |
 | `create_frame`           | Add a frame with HTML (auto-placed if no x/y)                                                                                                  |
-| `get_frame`              | Read a frame including its HTML                                                                                                                |
+| `get_frame`              | Read a frame including its HTML, and its [sliders](sliders.md): name, value, ends, who set it                                                  |
 | `append_frame_html`      | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                                               |
 | `set_frame_html`         | Replace a frame's design in one shot — renders live for everyone                                                                               |
 | `edit_frame_html`        | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                                                |
@@ -954,9 +960,10 @@ going silent) ends the open task. Agents that never call `set_status` still show
 infers a task from what they visibly do (_"Designing 'Hero'"_, italicized in the panel), closes it
 when the stream finishes, and nudges them in tool results to start announcing — so the panel works
 even for sessions that connected before the tool existed or skipped the guide. **Runs**, in the head of
-Ask and in the bar's "…" menu, lists the work of every agent with where it stands and how long it
-took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Agent activity**, in the
-same menu, is the raw event feed. Task history survives agents leaving and is sent to late joiners.
+Ask, lists the work of every agent with where it stands and how long it
+took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Everything that
+happened**, in the "…" beside the tabs of the left column, is the raw event feed. On a phone both are in the "…" of the
+bar, where the feed is called "Agent activity". Task history survives agents leaving and is sent to late joiners.
 
 ### Steering agents: feedback on tasks
 

@@ -154,9 +154,9 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
     <p
       data-review-hint=""
       className={cn(
-        'glass pointer-events-auto flex h-8 w-max max-w-[var(--bar-room,calc(100vw-16px))] items-center gap-1.5 rounded-control px-3 text-meta text-ink-2 max-sm:hidden',
+        'glass pointer-events-auto flex min-h-8 w-max max-w-[var(--bar-room,calc(100vw-16px))] flex-wrap items-center gap-1.5 rounded-control px-3 py-1.5 text-meta text-ink-2 max-sm:hidden',
         /* on a computer it has a place of its own in what stands above the bar */
-        isMobile ? 'absolute bottom-full mb-2' : 'mb-3',
+        isMobile ? 'absolute bottom-full mb-2' : 'mb-[calc(12px+var(--asks-on-bar,0px))]',
       )}
     >
       <span aria-hidden className="size-1.5 flex-none rounded-full bg-fix" />
@@ -167,12 +167,15 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
       ) : (
         <>
           <span>{t('editor.reviewHint')}</span>
-          <Kbd>1</Kbd>
-          <Kbd>2</Kbd>
-          <Kbd>3</Kbd>
-          <span>{t('editor.reviewColour')}</span>
-          <Kbd>Esc</Kbd>
-          <span>{t('editor.reviewExit')}</span>
+          {/* the keys go to a second line together, between two columns */}
+          <span className="flex items-center gap-1.5">
+            <Kbd>1</Kbd>
+            <Kbd>2</Kbd>
+            <Kbd>3</Kbd>
+            <span>{t('editor.reviewColour')}</span>
+            <Kbd>Esc</Kbd>
+            <span>{t('editor.reviewExit')}</span>
+          </span>
         </>
       )}
     </p>

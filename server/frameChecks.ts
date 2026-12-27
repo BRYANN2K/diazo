@@ -53,7 +53,7 @@ const EXTRA_TAB_STOPS = 5
 const MAX_TAB_STOPS = 150
 
 /* one animation frame plus a beat, so resize-driven script layout settles */
-const SETTLE_EXPR = 'new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 30) }) })'
+export const SETTLE_EXPR = 'new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, 30) }) })'
 
 async function measureWidth(page: CheckPage, width: number): Promise<ViewportSnapshot> {
   await page.setViewport({ width, height: viewportHeightFor(width), deviceScaleFactor: 1 })
@@ -65,7 +65,7 @@ async function measureWidth(page: CheckPage, width: number): Promise<ViewportSna
 
 /** The tallest viewport the layout pass opens; a taller frame is still
  *  measured whole, against its own height (the page scrolls, the DOM is all there). */
-const MAX_LAYOUT_VIEWPORT_HEIGHT = 4000
+export const MAX_LAYOUT_VIEWPORT_HEIGHT = 4000
 
 /** Lay the page out at the frame's own size and collect its layout problems. */
 export async function measureLayout(page: CheckPage, size: { width: number; height: number }): Promise<LayoutSnapshot> {
@@ -173,8 +173,9 @@ export async function checkAndStore(
     /* the document moved on while the page rendered: the result describes
        an html the frame no longer has, so it is returned but not stored */
     const now = store.getFrame(frameId)
-    if (now && htmlFingerprint(now.html) === checks.htmlHash) actions.setFrameChecks(frameId, checks, actor)
-    return { ok: true, checks, reused: false }
+    const isCurrent = !!now && htmlFingerprint(now.html) === checks.htmlHash
+    const stored = isCurrent ? actions.setFrameChecks(frameId, checks, actor)?.checks : undefined
+    return { ok: true, checks: stored ?? checks, reused: false }
   } catch (error) {
     console.warn(`[frame-checks] frame ${frameId} could not be checked`, error)
     return { ok: false, reason: 'failed', error: error instanceof Error ? error.message : String(error) }

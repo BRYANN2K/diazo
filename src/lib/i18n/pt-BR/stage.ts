@@ -48,6 +48,12 @@ export const stage: Catalog['stage'] = {
   /* a frame on the canvas */
   moveElementFailed: 'Não foi possível mover o elemento',
   elementGone: 'Este elemento não existe mais. Mostrando o frame dele.',
+  sliderGone: '“{name}” não está mais neste frame. Nada foi alterado.',
+  sliderRefused: '“{name}” não aceita mais este valor. O frame mostra o que está salvo.',
+  sliderFailed: 'Não foi possível salvar “{name}”. O frame mostra o que está salvo.',
+  slidersNotKept: 'Não foi possível alterar “{name}” em {frames}.',
+  slidersNotBack: 'Não foi possível restaurar “{name}” em {frames}.',
+  moreFrames: { one: 'mais {count}', other: 'mais {count}' },
   lockedTip: 'Bloqueado — desbloqueie no painel Camadas ou no Inspetor',
   synced: 'Sincronizado do app ao vivo',
   githubPlaceholderTip: 'Encontrado no repositório, espera ser desenhado',
@@ -211,6 +217,7 @@ export const stage: Catalog['stage'] = {
   mentionPeople: 'Pessoas',
   mentionAgents: 'Agentes',
   replyPanelPlaceholder: 'Responder… @diazo para chamar o agente',
+  replyColumnPlaceholder: 'Responder… @diazo chama o agente',
   replyTo: 'Responder a {name}',
   markResolved: 'Marcar esta conversa como resolvida',
 }

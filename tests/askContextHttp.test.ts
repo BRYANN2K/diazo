@@ -94,6 +94,9 @@ describe('a context the server refuses', () => {
       status: 400,
       body: { error: 'an ask carries at most 4 attachments' },
     })
+    /* an element known by its id, and deleted since */
+    const element = { frameId: hero.id, selector: '[data-doop-id="abc123"]' }
+    expect(await refused({ element })).toMatchObject({ status: 400, body: { missing: [element.selector] } })
     expect(await refused('the hero')).toMatchObject({ status: 400 })
     expect(await board.chat()).toHaveLength(before)
     expect(await board.runs()).toEqual([])

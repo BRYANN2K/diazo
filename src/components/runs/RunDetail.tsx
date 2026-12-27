@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formatTokens } from '../../../shared/agentRuns'
 import type { ListedRun } from '../../../shared/runList'
 import { isWorkOver, type Run } from '../../../shared/runs'
@@ -26,6 +26,7 @@ import {
   type RunTold,
 } from '../../lib/runWords'
 import { cn } from '@/lib/utils'
+import { AskHostContext } from '../ask/AskParts'
 import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
 import { RunActions } from './RunActions'
@@ -55,9 +56,8 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
     <section
       aria-label={t('runs.detail', { title: run ? runTitle(run, t) : runId })}
       data-run-detail={run?.state ?? ''}
-      /* until then the sheet keeps the list's height (AskSheet) */
-      data-run-read={story.read || story.failed || story.gone ? '' : undefined}
-      className="flex min-h-0 flex-1 flex-col"
+      /* in the column all of it scrolls when a question or a failure leaves the timeline no room */
+      className="flex min-h-0 flex-1 flex-col in-data-right-column:overflow-y-auto"
     >
       {run && told ? (
         <>
@@ -101,6 +101,7 @@ function RunHead({
 }) {
   const t = useT()
   const names = useFrameNames()
+  const inColumn = useContext(AskHostContext).in === 'column'
   const when = useClock((now) => {
     const time = minuteWords(run.startedAt ?? run.createdAt, now)
     const began = t(run.startedAt === undefined ? 'runs.opened' : 'runs.started', { time })
@@ -127,10 +128,16 @@ function RunHead({
         <p
           title={about}
           data-run-about=""
-          className="m-0 line-clamp-1 text-meta break-words text-ink-3 tabular-nums @max-[460px]:line-clamp-2"
+          className="m-0 line-clamp-1 text-meta break-words text-ink-3 tabular-nums @max-[460px]:line-clamp-2 in-data-right-column:@max-[460px]:line-clamp-none"
         >
           {about}
         </p>
+        {/* a sheet has it at its head, which has no room for it in the column */}
+        {inColumn && (
+          <p title={t('runs.id')} data-run-id="" className="m-0 text-meta break-all text-ink-3 select-all">
+            {run.id}
+          </p>
+        )}
       </div>
       {/* a narrow panel has it on a line of its own, under the names */}
       <p
@@ -138,7 +145,14 @@ function RunHead({
         className="m-0 mt-1.5 flex min-w-0 items-center gap-1 text-meta text-ink-2 @max-[460px]:col-start-2 @max-[460px]:mt-0.5"
       >
         <RunStateMark state={run.state} />
-        <span data-run-standing="" title={standing} className={cn('truncate tabular-nums', runTone(run.state))}>
+        <span
+          data-run-standing=""
+          title={standing}
+          className={cn(
+            'truncate tabular-nums in-data-right-column:min-w-0 in-data-right-column:break-words in-data-right-column:whitespace-normal',
+            runTone(run.state),
+          )}
+        >
           {standing}
         </span>
       </p>
@@ -147,7 +161,7 @@ function RunHead({
         <p
           data-run-why=""
           title={run.error}
-          className="col-span-full col-start-2 m-0 line-clamp-3 pt-1 text-meta break-words text-danger"
+          className="col-span-full col-start-2 m-0 line-clamp-3 pt-1 text-meta break-words text-danger in-data-right-column:line-clamp-none"
         >
           {run.error}
         </p>
@@ -197,14 +211,18 @@ function RunFigures({ figures }: { figures: readonly Figure[] }) {
       className={cn(
         'mx-5 mt-0 mb-3 flex flex-none flex-wrap gap-x-5 gap-y-2 rounded-field bg-fill px-3 py-2.5',
         /* five do not fit a narrow panel: two lines, in columns */
-        figures.length > 4 && '@max-[460px]:grid @max-[460px]:grid-cols-3',
+        figures.length > 4 &&
+          '@max-[460px]:grid @max-[460px]:grid-cols-3 in-data-right-column:@max-[460px]:grid-cols-2',
       )}
     >
       {figures.map(({ what, value }) => (
         /* they share the room left, so five or two fill the box alike */
         <div key={what} className="flex max-w-full min-w-0 flex-auto flex-col gap-0.5">
           <dt className="text-meta text-ink-3">{t(`runs.${what}`)}</dt>
-          <dd title={value} className="m-0 truncate text-body text-ink tabular-nums">
+          <dd
+            title={value}
+            className="m-0 truncate text-body text-ink tabular-nums in-data-right-column:whitespace-normal"
+          >
             {value}
           </dd>
         </div>

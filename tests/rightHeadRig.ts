@@ -51,8 +51,8 @@ export const thread = (at: number, patch: Partial<ElementComment> = {}) =>
   }) as ElementComment
 export const threads = (count: number) => Array.from({ length: count }, (_, at) => thread(at))
 
-/** What a test does with the head of a page of its own. `api`: answers of the API, by path. */
-export function headOf(page: Page, api?: Record<string, unknown>) {
+/** What a test does with the head of a page of its own. `api`: its own answers of the API, by path. */
+export function headOf(page: Page, api?: (path: string) => unknown) {
   let prepared = false
   async function open({
     width = 1440,
