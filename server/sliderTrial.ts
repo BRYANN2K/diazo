@@ -33,7 +33,7 @@ import type { Actor, Frame } from '../shared/types.ts'
 import * as actions from './actions.ts'
 import { htmlLoaded } from './frameHtml.ts'
 import { MAX_LAYOUT_VIEWPORT_HEIGHT, SETTLE_EXPR, type CheckPage } from './frameChecks.ts'
-import { withDeadline } from './renderBrowser.ts'
+import { RenderTimeoutError, withDeadline } from './renderBrowser.ts'
 import { loadFramePage, rendererAvailable } from './screenshot.ts'
 import { SLIDER_WORDS_NOTE } from './sliderReading.ts'
 import { store } from './store.ts'
@@ -158,7 +158,8 @@ async function openRig(
     } catch (error) {
       /* a script that never stops: its page is closed, and nobody waits for the answer */
       result.catch(() => {})
-      throw Date.now() >= until ? new TrialOver() : error
+      /* a timer may ring a millisecond before the clock says so: the time is over all the same */
+      throw error instanceof RenderTimeoutError || Date.now() >= until ? new TrialOver() : error
     }
   }
   const width = Math.max(1, Math.round(frame.width))
