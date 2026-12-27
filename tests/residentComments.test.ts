@@ -178,7 +178,9 @@ describe('settling the comments a run was about', () => {
 
   it('tells a thread once when several of its comments were claimed together', async () => {
     const c = await ask()
-    actions.replyToComment(c.id, `@${DEFAULT_ROLE_ID} and bolder`, 'alice', 'alice')
+    /* an answer that waits by itself is from before DIA-144 */
+    const answer = actions.replyToComment(c.id, `@${DEFAULT_ROLE_ID} and bolder`, 'alice', 'alice')!
+    Object.assign(answer, { forAgent: true, targetAgent: AGENT })
     const claimed = [c, ...actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')]
     expect(claimed).toHaveLength(2)
     settleComments(CANVAS, claimed, actor(), { ok: false, reason: 'hit a snag' }, run())
@@ -196,10 +198,8 @@ describe('settling the comments a run was about', () => {
     expect(root.resolvedAt).toBeUndefined()
     expect(root.claimedBy).toBeUndefined()
     expect(root.forAgent).toBeUndefined()
-    /* the thread takes their answer, and an @mention in it is new work with the whole conversation */
-    const answer = actions.replyToComment(c.id, `@${DEFAULT_ROLE_ID} the heading`, 'alice', 'alice')!
-    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice').map((x) => x.id)).toEqual([answer.id])
-    expect(actions.commentThread(answer)).toHaveLength(3)
+    /* the thread takes their answer. A name in it asks again: tests/commentReplies.test.ts */
+    expect(actions.openThread(c.id)?.root.id).toBe(c.id)
   })
 
   it('still resolves a thread the agent closed itself during the run', async () => {

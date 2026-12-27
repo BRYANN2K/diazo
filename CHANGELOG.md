@@ -9,6 +9,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Call an agent by its name in a comment. Type @ in the window for two words, in a thread or in the list: one list has the
+  people, your agents, then Diazo and its roles. It says who is here now, which agent drew the page, and when each of the
+  others was last here. It scrolls, so every name can be reached; before, it stopped at six.
+- Your own agent, named in a comment, is asked for that comment once you are done writing, for no task. With several
+  names, the first one has it. The status of the frame does not move.
+- A name in an answer asks for the comment itself, with its whole thread, also for Diazo: once done, the comment is
+  solved. The task is the one of whoever wrote the name. Name another agent later and the comment goes to that one. The
+  first one is told, and leaves it alone.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.

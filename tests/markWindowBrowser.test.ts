@@ -307,9 +307,9 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await focused(page)).toBe('Your words TEXTAREA')
     /* Escape closes the list of names first */
     await page.keyboard.type(' @')
-    await page.waitForSelector(`${WINDOW} [role="listbox"]`)
+    await page.waitForSelector('[data-mention-list]')
     await page.keyboard.press('Escape')
-    await page.waitForSelector(`${WINDOW} [role="listbox"]`, { hidden: true })
+    await page.waitForSelector('[data-mention-list]', { hidden: true })
     expect(await page.$(WINDOW)).not.toBeNull()
     await page.keyboard.press('Escape')
     await isClosed(page)
@@ -321,7 +321,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const { page, frame } = await open(ann, on)
     await begin(page, frame, 'click')
     await page.keyboard.type('@Be')
-    await page.waitForSelector(`${WINDOW} [role="option"]`)
+    await page.waitForSelector('[data-mention-option]')
     await page.evaluate(() => {
       window.requestAnimationFrame = (paint) => window.setTimeout(() => paint(performance.now()), 300)
     })
@@ -531,7 +531,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const mentions = () => post.mails.filter((m) => /mentioned[ _]you/.test(m.subject) && m.text.includes(on.id))
     const pickBen = async () => {
       await page.keyboard.type('@Be')
-      await page.waitForSelector(`${WINDOW} [role="option"]`)
+      await page.waitForSelector('[data-mention-option]')
       await page.keyboard.press('Enter')
     }
     /* erased */
@@ -640,14 +640,14 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await begin(page, frame, 'click')
     expect(await page.$eval(FIELD, (el) => el.placeholder)).toBe('Two words, or @ to name somebody')
     await page.keyboard.type('@')
-    await page.waitForSelector(`${WINDOW} [role="option"]`)
-    expect(await text(page, `${WINDOW} [role="listbox"]`)).not.toMatch(/Diazo|UX/)
+    await page.waitForSelector('[data-mention-option]')
+    expect(await text(page, '[data-mention-list]')).not.toMatch(/Diazo|UX/)
     const { page: own, frame: at } = await open(ann, on)
     await begin(own, at, 'click')
     expect(await own.$eval(FIELD, (el) => el.placeholder)).toBe('Two words, or @ to ask an agent')
     await own.keyboard.type('@')
-    await own.waitForSelector(`${WINDOW} [role="option"]`)
-    expect(await text(own, `${WINDOW} [role="listbox"]`)).toMatch(/Diazo/)
+    await own.waitForSelector('[data-mention-option]')
+    expect(await text(own, '[data-mention-list]')).toMatch(/Diazo/)
   })
 
   it.each([900, 390])('opens in the same place of the page at %ipx, whole on the screen', async (width) => {

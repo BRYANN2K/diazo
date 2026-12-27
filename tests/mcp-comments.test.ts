@@ -166,7 +166,7 @@ describe('get_comments MCP tool', () => {
       expect(waiting).not.toHaveProperty('changes')
       expect(waiting).not.toHaveProperty('forAgent')
       const { change } = actions.lifeOf(root)
-      actions.tellWords(root.id, { change, mentions: { ids: [], roleText: '@ux bigger' }, paid: true })
+      actions.tellWords(root.id, { change, people: [], agent: 'UX Lead' })
       const asked = await read()
       expect(asked).toMatchObject({ id: root.id, forAgent: true, targetAgent: 'UX Lead' })
       expect(asked).not.toHaveProperty('unfinished')

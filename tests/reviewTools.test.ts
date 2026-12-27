@@ -55,6 +55,7 @@ vi.mock('../server/screenshot.ts', async (importOriginal) => ({
 }))
 
 const actions = await import('../server/actions.ts')
+const allowance = await import('../server/allowance.ts')
 const { retryAsk } = await import('../server/commentAsks.ts')
 const { store } = await import('../server/store.ts')
 const { describeCommentAnchor } = await import('../server/resident.ts')
@@ -522,16 +523,15 @@ describe('what comes late', () => {
 })
 
 describe('changing one’s mind', () => {
-  /** Finished words, as the route writes and tells them. Returns who gets a task back. */
+  /** Finished words, as the route writes and tells them. */
   function reword(
     comment: ElementComment,
     text: string,
-    { ids = [], before = [], held }: { ids?: string[]; before?: string[]; held?: string } = {},
+    { ids = [], ...read }: { ids?: string[]; before?: string[]; agent?: string; held?: string } = {},
   ) {
     actions.writeWords(comment, text)
     const { change } = actions.lifeOf(comment)
-    const read = { change, mentions: { ids, roleText: text }, before, paid: held !== undefined, held }
-    return actions.tellWords(comment.id, read)?.released
+    return actions.tellWords(comment.id, { change, people: ids, ...read })?.asked
   }
 
   it('lets its author change the words or delete it, until somebody answers or an agent has it', async () => {
@@ -576,8 +576,7 @@ describe('changing one’s mind', () => {
       if (event.type === 'comment.mentioned') told.push(event.mentions)
     })
     const mine = await draw(LOOP)
-    const say = (text: string, ids: string[], before: string[] = [], held?: string) =>
-      reword(mine, text, { ids, before, held })
+    const say = (text: string, ids: string[], before: string[] = []) => reword(mine, text, { ids, before })
     try {
       say('@Fan look', ['u-fan'])
       say('look', [], ['u-fan'])
@@ -588,23 +587,27 @@ describe('changing one’s mind', () => {
     }
     expect(told).toEqual([['u-fan'], ['u-zoe']])
     expect(mine.forAgent).toBeUndefined()
-    expect(say('@ux tighten', [], [], 'u-payer')).toBeUndefined()
+    const back = vi.spyOn(allowance, 'giveBackResidentTask').mockResolvedValue()
+    expect(reword(mine, '@ux tighten', { agent: 'UX Lead', held: 'u-payer' })).toBe(true)
     expect(mine).toMatchObject({ forAgent: true, targetAgent: 'UX Lead' })
-    expect(say('@brand tighten', [])).toBeUndefined()
+    expect(reword(mine, '@brand tighten', { agent: 'Brand Compliance' })).toBe(false)
     expect(mine.targetAgent).toBe('Brand Compliance')
-    expect(say('tighten', [])).toBe('u-payer')
+    expect(back).not.toHaveBeenCalled()
+    expect(say('tighten', [])).toBe(false)
+    expect(back.mock.calls).toEqual([['u-payer']])
     for (const key of ['forAgent', 'targetAgent']) expect(mine).not.toHaveProperty(key)
   })
 
   it('gives a task back only while no agent has started on it', async () => {
     const mine = await draw(LOOP)
-    const say = (text: string, held?: string) => reword(mine, text, { held })
-    say('@ux tighten', 'u-payer')
+    const back = vi.spyOn(allowance, 'giveBackResidentTask').mockResolvedValue()
+    reword(mine, '@ux tighten', { agent: 'UX Lead', held: 'u-payer' })
     actions.takeAgentCommentsFor(mine.canvasId, 'UX Lead')
     expect(mine.claimedBy).toBe('UX Lead')
     actions.failComment(mine.id, 'It stopped')
-    expect(say('tighten')).toBeUndefined()
+    reword(mine, 'tighten')
     expect(actions.deleteDrawing(mine)).toBeUndefined()
+    expect(back).not.toHaveBeenCalled()
   })
 })
 
@@ -623,12 +626,12 @@ describe('@mentions in mark notes', () => {
     }
     expect(actions.findComment(drawn.id)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
     expect(heard).not.toContain('comment.created')
-    /* the words change after it: the agent that was asked stays */
-    actions.writeWords(drawn, '@diazo tighten the spacing')
+    /* the words change after it, and name nobody: the agent that was asked stays */
+    actions.writeWords(drawn, 'tighten the spacing')
     expect(
       actions.tellWords(drawn.id, {
         change: actions.lifeOf(drawn).change,
-        mentions: { ids: [], roleText: '@diazo tighten the spacing' },
+        people: [],
       }),
     ).toMatchObject({ asked: false })
     expect(actions.findComment(drawn.id)?.targetAgent).toBe('Claude Code')

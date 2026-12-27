@@ -10,7 +10,13 @@ import type { ElementComment } from './types.ts'
 
 const ASK_ID = 'ask_'
 
-export const newAskId = (unique: string): string => `${ASK_ID}${unique}`
+/* made by a name in the words of a comment, or of an answer, and not by a button */
+const NAME_ASK_ID = `${ASK_ID}name.`
+
+export const newAskId = (unique: string, isByName = false): string => `${isByName ? NAME_ASK_ID : ASK_ID}${unique}`
+
+/** Whether somebody made this ask by writing the name of the agent. */
+export const isNameAsk = (id: string | undefined): boolean => id?.startsWith(NAME_ASK_ID) === true
 
 export const isAskId = (id: string | undefined): id is string => id?.startsWith(ASK_ID) === true
 

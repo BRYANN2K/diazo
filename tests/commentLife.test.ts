@@ -66,18 +66,28 @@ describe('the life of a comment whose words may change', () => {
   })
 })
 
-describe('the request to a role', () => {
-  const state = { role: true, asked: false, paid: true, closed: false }
+describe('the request in the words of a comment', () => {
+  const state = { agent: 'UX Lead', stands: false, closed: false }
 
-  it('is made once, for one task, and follows the name', () => {
+  it('is made once, and only another name after that makes one more', () => {
     expect(requestAfter(state)).toBe('ask')
-    expect(requestAfter({ ...state, asked: true, paid: false })).toBe('rename')
-    expect(requestAfter({ ...state, role: false, asked: true })).toBe('withdraw')
+    const asked = { ...state, before: 'UX Lead', stands: true }
+    expect(requestAfter(asked)).toBeUndefined()
+    expect(requestAfter({ ...asked, agent: 'Claude Code' })).toBe('ask')
+    /* somebody else asked an agent meanwhile: the same words do not take it back */
+    expect(requestAfter({ ...asked, stands: false })).toBeUndefined()
   })
 
-  it('is not made without a task, nor once the comment is solved or taken', () => {
-    expect(requestAfter({ ...state, paid: false })).toBeUndefined()
+  it('follows the name from one role of Diazo to another, and to nobody', () => {
+    const asked = { ...state, before: 'UX Lead', stands: true }
+    expect(requestAfter({ ...asked, agent: 'Diazo' })).toBe('rename')
+    expect(requestAfter({ ...asked, agent: undefined })).toBe('withdraw')
+    expect(requestAfter({ ...asked, agent: undefined, stands: false })).toBeUndefined()
+    expect(requestAfter({ ...asked, before: 'Codex' })).toBe('ask')
+  })
+
+  it('is not made once the comment is solved or taken', () => {
     expect(requestAfter({ ...state, closed: true })).toBeUndefined()
-    expect(requestAfter({ ...state, role: false, asked: true, closed: true })).toBeUndefined()
+    expect(requestAfter({ before: 'UX Lead', stands: true, closed: true })).toBeUndefined()
   })
 })

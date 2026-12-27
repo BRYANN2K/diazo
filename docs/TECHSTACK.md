@@ -1325,25 +1325,28 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   second reply from the summary. A question the agent needs answered first is
   `reply_to_comment` with `awaiting_answer`: when the run ends the request is handed back
   (`actions.handBackComment`: unclaimed, no longer an agent item in memory and in its row, the thread open), so the
-  person's `@mention` answer queues fresh work carrying the whole conversation. MCP agents have
+  person's `@mention` answer asks for the comment again, with the whole conversation. MCP agents have
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
-- People are @mentioned the same way (`shared/personMentions.ts`): `@` and the person's name as
-  their account spells it, matched without case, longest name first. Typing `@` in the window for two words, a
-  reply or the Comments panel opens a picker (`src/components/MentionPicker.tsx`,
-  ↑/↓, ↩ or Tab, Esc; six lines, of which people and agents keep three each) listing the people the canvas is shared with (`GET
-/api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members, banned
-  accounts left out, names only) and, for those who may edit, the agents. The text is the whole
-  record: nothing new is stored. A name several people share goes to the ones picked (the
-  `mentions` ids sent with a comment or reply), and to nobody otherwise. A person's name is
-  blanked before the agent matcher reads the text (`roleText`), so `@Doop Fan` never routes to
-  the Diazo Agent; agents' own replies keep people's mentions (`withoutAgentMentions`). The
+- People and agents are named the same way (`shared/personMentions.ts`): `@` and the whole name, matched without case,
+  longest name first. `namedPieces` is the one function that says who each name is, for the page and for the server:
+  a person, an outside agent, or Diazo and a role. A pick wins. Without one a person comes before an agent of that name, and an
+  outside agent before a role. A name several people share goes to the ones picked, and to nobody otherwise. The picks
+  go in `mentions`, beside the text: ids of people, and `agent:` with a name. The text is the whole record:
+  after a reload the pick is gone.
+- Typing `@` in the window for two words, a reply or the Comments panel opens the list (`src/components/MentionPicker.tsx`
+  has the keys, `MentionList.tsx` draws it, `src/lib/mentionList.ts` says which lines it has). The people are those
+  the canvas is shared with (`GET /api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members,
+  banned accounts left out, names only). For those who may edit, the outside agents follow (`src/lib/askAgent.ts`, as in
+  "Ask an agent"), then Diazo and its roles. An agent nobody saw for thirty days has no line until one types its name.
+  Agents' own replies keep people's mentions (`withoutAgentMentions`). The
   server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and
   the words of a drawing, emits them on `comment.created` / `comment.replied`, and
   `server/commentNotifications.ts` emails each mentioned person at once (`mentionEmail`) and
   leaves them out of the two-minute digest. A thread, its pin and its Comments panel row copy a link to it (`src/lib/commentLink.ts`, the same
   `?frame=…&comment=` / `?page=…&comment=` shape as the email's): the canvas opens on the thread,
   on the frame the root is pinned to now, or on the page the drawing is on now. Tests:
-  `personMentions.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
+  `personMentions.test.ts`, `mentionOptions.test.ts`, `mentionListBrowser.test.ts`, `nameAsks.test.ts`,
+  `commentReplies.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
   `residentComments.test.ts`, `reviewTools.test.ts`.
 - A drawing is a comment at once (`shared/reviewInk.ts`, `isMark`: a root comment with ink). In the browser
@@ -1395,7 +1398,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     `POST /api/canvases/:id/comments`, `POST /api/frames/:id/comments` and `POST /api/canvases/:id/marks` says
     that they are not finished. `PATCH /api/comments/:id/mark` takes `{ note, done: false }` for each change and
     `{ done: true }`, with `note` or alone, at the end. Without `done` the words are finished, as from an older
-    tab. `mentions` holds the people picked in the list of names. An answer always comes whole.
+    tab. `mentions` holds who was picked in the list of names. An answer always comes whole.
   - `server/commentLife.ts` is the state, pure: what each step (changed, finished, interrupted) sends.
     `server/commentWords.ts` does what takes time, the names and the meter, one telling at a time for a comment.
     `actions.writeWords` and `tellWords` write it down. Names read in older words are dropped (`change`).
@@ -1403,9 +1406,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     the comment, its page and its canvas. An answer, Solve and an agent that takes the comment end the wait, and
     `comment.created` leaves before their own event (`endWait`). Solve asks no role.
   - The row remembers, in the `intent` column of `comments` (`life:{…}`), which only a mark of an old review
-    used: whether the words wait, whether `comment.created` left, and who was told. A stop of the server tells
+    used: whether the words wait, whether `comment.created` left, who was told, and the agent they asked last (`asked`):
+    only another name asks again (`requestAfter`). A stop of the server tells
     nobody; the next start waits two minutes again. A comment without this note was told when it came.
-  - The name of a role is only a word when the author cannot edit, by the rights of the moment it leaves. With no
+  - The name of an agent is only a word when the author cannot edit, by the rights of the moment it leaves. What a name
+    asks for, and whom: [runs.md](runs.md). With no
     task left the comment is saved, and the answer is a 403 `resident_limit` with `used`, `limit` and `comment`.
     `get_comments` gives `unfinished: true` while the words wait, and `at` is the moment a role was asked when
     that came after the comment (in memory; an ask has `sent_at` of its own).

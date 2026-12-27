@@ -3,9 +3,10 @@ import { db } from './db/index.ts'
 import * as authSchema from './db/auth-schema.ts'
 import { workspaceMemberIds } from './workspaces.ts'
 import { avatarUrl } from '../shared/avatar.ts'
-import { resolvePersonMentions, type ResolvedMentions } from '../shared/personMentions.ts'
+import { MAX_PICK, resolveMentions, type ResolvedMentions } from '../shared/personMentions.ts'
 import type { Canvas, ElementComment } from '../shared/types.ts'
 import { commentThread } from './actions.ts'
+import { outsideAgentNames } from './outsideAgents.ts'
 
 /** The people a comment on this canvas may @mention: everyone who has it for
  *  good (the owner, invited members, the members of its workspace). Share-link
@@ -46,10 +47,12 @@ async function peopleByIds(ids: string[]): Promise<CanvasPerson[]> {
 }
 
 /** Who a comment's text @mentions: the canvas's people and whoever already
- *  wrote in the thread (`authorIds`), each read by name against all of them
+ *  wrote in the thread (`authorIds`), its outside agents, and Diazo with its
+ *  roles, each read by name against all of them
  *  before anything else is decided, so a name is never handed to a shorter
  *  one because its owner turned email off. `picked` is what the editor's
- *  picker chose, for a name several people share (an unknown id is ignored).
+ *  picker chose, for a name several of them share (an unknown id is ignored).
+ *  Whether an agent is then asked depends on who wrote (server/commentWords.ts).
  *  Who is then actually told (the author, opt-outs, access) is the
  *  notifier's business. */
 export async function resolveCommentMentions(
@@ -57,14 +60,17 @@ export async function resolveCommentMentions(
   text: string,
   { authorIds = [], picked }: { authorIds?: readonly string[]; picked?: unknown } = {},
 ): Promise<ResolvedMentions> {
-  if (!text.includes('@')) return { ids: [], roleText: text }
+  if (!text.includes('@')) return { ids: [], agents: [] }
   try {
-    const people = await peopleByIds([...new Set([...mentionableIds(canvas), ...authorIds])])
-    return resolvePersonMentions(text, people, pickedIds(picked))
+    const [people, agents] = await Promise.all([
+      peopleByIds([...new Set([...mentionableIds(canvas), ...authorIds])]),
+      outsideAgentNames(canvas.id),
+    ])
+    return resolveMentions(text, { people, agents, picked: pickedIds(picked) })
   } catch (err) {
-    /* the comment still posts; nobody is emailed about a mention */
+    /* the comment still posts; nobody is emailed about a mention, and a role is asked */
     console.error(`[comments] could not read the people on ${canvas.id}`, err)
-    return { ids: [], roleText: text }
+    return resolveMentions(text, {})
   }
 }
 
@@ -87,5 +93,5 @@ export function threadAuthorIds(comment: ElementComment): string[] {
 /** The ids a request sent as its picks, if they are a short list of strings. */
 export function pickedIds(value: unknown): string[] {
   if (!Array.isArray(value)) return []
-  return value.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64).slice(0, 20)
+  return value.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_PICK).slice(0, 20)
 }

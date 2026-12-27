@@ -37,7 +37,7 @@ import { normalizePageBackground } from '../shared/pageBackground.ts'
 import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
-import { askedName, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
+import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
 import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
@@ -115,7 +115,7 @@ import { parsePreviewWidth } from '../shared/framePreview.ts'
 import * as actions from './actions.ts'
 import { changeCardRoute, ROUTE_PROBLEM } from './cardRouting.ts'
 import { messageWithoutCost, pageWithoutCost, withoutCost } from './runCost.ts'
-import { outsideAgentRuns } from './outsideAgents.ts'
+import { outsideAgentRuns, wireAgentsHere } from './outsideAgents.ts'
 import { parseRunListQuery, runList, RunListError } from './runList.ts'
 import { parseCardRoute } from '../shared/cardRoute.ts'
 import { checkAndStore } from './frameChecks.ts'
@@ -126,9 +126,11 @@ import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
 import { answered, answerInTime } from './commentAnswers.ts'
 import { askAgent, retryAsk } from './commentAsks.ts'
+import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import * as commentWords from './commentWords.ts'
+import { inOrder } from './inOrder.ts'
 import * as commentWrites from './commentWrites.ts'
-import { mentionablePeople, threadAuthorIds } from './canvasPeople.ts'
+import { mentionablePeople, pickedIds } from './canvasPeople.ts'
 import { notificationsRouter } from './notifications.ts'
 import * as webhooks from './webhooks.ts'
 import { webhooksRouter } from './webhookRoutes.ts'
@@ -603,6 +605,7 @@ setInterval(() => {
 }, 5000)
 
 actions.wire(broadcast, agentTouch)
+wireAgentsHere((canvasId) => [...(agentPresences.get(canvasId)?.values() ?? [])])
 wireRuns(broadcast)
 wireRunFrames(broadcast)
 wireDevTasks(broadcast)
@@ -3908,7 +3911,7 @@ async function bringFrameBack(req: express.Request<{ id: string; versionId: stri
 
 type ClickWords = { text: string } & Pick<
   Parameters<typeof actions.addCanvasComment>[1],
-  'id' | 'unfinished' | 'mentions'
+  'id' | 'unfinished' | 'mentions' | 'asks'
 >
 
 const REFUSED: Record<commentWrites.Refused, { status: number; error: string }> = {
@@ -3923,7 +3926,7 @@ function refuseId(res: express.Response, refused: commentWrites.Refused) {
 
 /** Answer with a comment that is saved. When its words named a role and no task was
  *  left, in the words of a refused request: the page opens its wall on them. */
-function answerComment(res: express.Response, comment: ElementComment, limit: commentWords.TaskLimit | undefined) {
+function answerComment(res: express.Response, comment: ElementComment, limit: TaskLimit | undefined) {
   if (limit) return res.status(403).json({ error: 'resident_limit', ...limit, comment })
   return res.json(comment)
 }
@@ -3946,13 +3949,19 @@ async function answerClick(
   const made = await commentWrites.once(id, { canvasId: canvas.id, userId: user.id, drawn: false }, async () => {
     if (unfinished) return { comment: await add({ text, id, unfinished }) }
     const read = await commentWords.readNames(canvas, user.id, text, { picked: req.body?.mentions })
+    /* an outside agent is asked for a comment that is there: nobody hears of it before */
+    if (read.agent && !isResident(read.agent)) {
+      const comment = await add({ text, id, unfinished: { picked: pickedIds(req.body?.mentions), whole: true } })
+      if (comment) await commentWords.finishLater(comment.id)
+      return { comment: comment && (actions.findComment(comment.id) ?? comment) }
+    }
     let comment: ElementComment | undefined
     try {
-      comment = await add({ text, id, mentions: read.mentions })
+      comment = await add({ text, id, mentions: read.mentions, asks: read.agent })
       if (comment) actions.holdTask(comment, read.held)
     } finally {
       /* its place went away meanwhile, or the database refused it */
-      if (!comment) await commentWords.giveTaskBack(read.held)
+      if (!comment) await giveTaskBack(read.held)
     }
     return { comment, limit: read.limit }
   })
@@ -3963,7 +3972,7 @@ async function answerClick(
 }
 
 /** The same answer, once the database has the comment as it is now. */
-async function answerStored(res: express.Response, comment: ElementComment, limit?: commentWords.TaskLimit) {
+async function answerStored(res: express.Response, comment: ElementComment, limit?: TaskLimit) {
   await persist.commentStored(comment)
   answerComment(res, comment, limit)
 }
@@ -4152,19 +4161,10 @@ app.post('/api/comments/:id/replies', async (req, res) => {
   /* an answer says that the comment it answers is finished: that one is told first,
      and has the last task when both name a role */
   await commentWords.finishBeforeAnswer(found)
-  const read = await commentWords.readNames(canvas, user.id, text, {
-    authorIds: threadAuthorIds(found),
-    picked: req.body?.mentions,
-  })
-  const reply = actions.replyToComment(req.params.id, text, user.name, user.id, 'user', read.mentions)
-  if (!reply) {
-    /* the thread closed meanwhile */
-    await commentWords.giveTaskBack(read.held)
-    return res.status(409).json({ error: 'thread resolved meanwhile' })
-  }
-  actions.holdTask(reply, read.held)
-  if (read.limit) commentWords.wentUnasked(reply.id)
-  answerComment(res, reply, read.limit)
+  const by = { id: user.id, name: user.name }
+  const { reply, limit } = await commentWords.answer({ canvas, to: found, text, by, picked: req.body?.mentions })
+  if (!reply) return res.status(409).json({ error: 'thread resolved meanwhile' })
+  answerComment(res, reply, limit)
 })
 
 /* ------------------------------------------------------------------ */
@@ -4689,7 +4689,7 @@ app.post(
 
 /** A request about one comment, after those that came before it. */
 const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
-  answered<{ id: string }>((req, res) => commentWrites.inOrder(req.params.id, () => route(req, res)))
+  answered<{ id: string }>((req, res) => inOrder(req.params.id, () => route(req, res)))
 
 const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => string }> = {
   author: {
@@ -4874,7 +4874,7 @@ app.post(
     const isStopped = !!actions.findComment(found.id)?.failedAt
     const asked = actions.retryComment(found.id, req.user!.name)
     if (isStopped && asked) actions.holdTask(asked, held)
-    else await commentWords.giveTaskBack(held)
+    else await giveTaskBack(held)
     res.json(asked)
   }),
 )

@@ -14,7 +14,7 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { thingName } from '../lib/thingName'
 import { cn } from '../lib/utils'
 import { WINDOW_W } from '../lib/windowPlace'
-import { useMentionPeople } from '../hooks/use-mention-people'
+import { useNameable } from '../hooks/use-nameable'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { useAgentMention, useMentionPicker } from './MentionPicker'
 import { ThingLine } from './ThingLine'
@@ -53,7 +53,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
   const asked = useMarkWindow((s) => s.asked)
   const view = useKept((s) => s.list.find((one) => one.kept === kept)) ?? kept.queue.view()
   const lock = useLiveLock(view.id, view.exists)
-  const { side, above } = useWindowPlace({ stage, root, width: WINDOW_W, shape: kept.drawing ?? kept }, () => {
+  const side = useWindowPlace({ stage, root, width: WINDOW_W, shape: kept.drawing ?? kept }, () => {
     const place = placeOfKept(kept)
     return place && besideComment(place)
   })
@@ -66,7 +66,8 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
     fieldRef: field,
     initial: view.picked,
     onPicked: (next, picked) => kept.queue.write(next, picked),
-    above,
+    anchorRef: root,
+    frameId: frameOf(kept),
   })
 
   /* the field has the keyboard from the start, and again when one is sent back to it */
@@ -89,7 +90,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
     function onPress(e: PointerEvent) {
       const target = e.target as Element
       const s = useStore.getState()
-      if (root.current?.contains(target)) return
+      if (root.current?.contains(target) || target.closest('[data-mention-list]')) return
       const isPan = e.button === 1 || s.panMode || s.tool === 'hand'
       const isOnStage = !!stage.current?.contains(target)
       if (isPan && isOnStage) return
@@ -268,12 +269,16 @@ function WordsField({
   )
 }
 
+/** The frame it is about, if it is on one. */
+const frameOf = ({ drawing, comment, place }: Kept) =>
+  drawing?.about.frame?.id ?? comment?.ink?.frameId ?? comment?.frameId ?? place?.frameId
+
 /** What one drew or clicked: its name, then what the ink says of it. */
 function KeptThing({ kept }: { kept: Kept }) {
   const canvas = useStore((s) => s.canvas)
   const { drawing, comment, place } = kept
   const { locale } = useLocale()
-  const frameId = drawing?.about.frame?.id ?? comment?.ink?.frameId ?? comment?.frameId ?? place?.frameId
+  const frameId = frameOf(kept)
   const facts = factsIn(drawing?.about.targets ?? comment?.targets ?? place?.targets)
   if (facts) return <ThingLine {...aboutFacts(facts, canvas?.frames.find((f) => f.id === frameId)?.name, locale)} />
   const target = drawing?.about.targets[0] ?? comment?.targets?.[0]
@@ -305,10 +310,10 @@ function Foot({
 }) {
   const t = useT()
   const { text, saved, failure } = kept.queue.view()
-  const people = useMentionPeople({ ask: false })
-  const role = useAgentMention(text, picked)
+  const names = useNameable()
+  const agent = useAgentMention(text, picked)
   const left = MAX_WORDS - text.trim().length
-  const isSaid = inkOf(kept) ? true : hasWords(text, people)
+  const isSaid = inkOf(kept) ? true : hasWords(text, names)
   const trouble = failure || why || left < 0
   const isTry = failure && (failure.kind === 'silent' || mayTryAgain(failure.why))
   return (
@@ -335,9 +340,7 @@ function Foot({
         <span className="text-ink-2">{t('ink.lettersLeft', { count: left })}</span>
       ) : (
         !trouble &&
-        role && (
-          <span className="min-w-0 truncate font-medium text-ink">{t('stage.willPickUp', { name: role.name })}</span>
-        )
+        agent && <span className="min-w-0 truncate font-medium text-ink">{t('stage.willPickUp', { name: agent })}</span>
       )}
     </div>
   )

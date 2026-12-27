@@ -1,4 +1,5 @@
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { useMentionList } from '../../lib/mentionList'
 import { TOOLS, type ToolWithLine } from '../../lib/tools'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
@@ -35,6 +36,7 @@ export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand 
   const t = useT()
   const { label, key } = TOOLS.find(({ id }) => id === tool)!
   const wraps = tool === 'mark'
+  const isNaming = useMentionList((s) => s.isOpen) && wraps
   return (
     <div data-tool-line={tool} className={cn(LINE, wraps && 'h-auto min-h-8 py-1.5')}>
       {/* ToolLineSaid is what a screen reader hears */}
@@ -42,10 +44,10 @@ export function ToolLine({ tool, path }: { tool: ToolWithLine; path: PathInHand 
         {t(label)}
       </span>
       <Tag aria-hidden tone="you" className="flex-none">
-        {key}
+        {isNaming ? '@' : key}
       </Tag>
       <span aria-hidden data-tool-how="" className={cn('min-w-0 text-ink-2', wraps ? 'whitespace-normal' : 'truncate')}>
-        {t(path ? 'stage.howPathDrawn' : HOW[tool])}
+        {t(path ? 'stage.howPathDrawn' : isNaming ? 'stage.howNames' : HOW[tool])}
       </span>
       {path && (
         /* takes the pointer for a button that is off: the press would add a point under it */

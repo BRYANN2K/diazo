@@ -224,6 +224,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
 - `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence. Mark's
   sentence is never cut: in a small window it takes a second line, and the whole is 48px tall.
+  While the list of names is open with the pen on, Mark's says the keys of the list, with @ in place of its own key.
   Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none. While a path is being drawn it ends with Finish and Cancel, the only two things
   in it that take the pointer. When the room is short the sentence of the others ends in "…", and nothing else gives way.
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
@@ -576,6 +577,17 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   drawn or clicked: a press brings the keyboard back to the field.
 - Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
   Esc closes the list of names first. After it, the keyboard is the canvas's.
+- **@ opens one list of names** (`MentionList.tsx`), the same in this window, in a thread and in the Comments list:
+  "People", "Your agents", then "Diazo and its roles". A group with nobody in it is not there, and somebody who can only
+  comment has the people alone. It is 320px wide, 402px tall at most, then it scrolls. It stands under its field, or
+  under this whole window, else over it, whole on the screen, and clear of the bar and of the line over it.
+- A person has a round and "here now" or "away". An agent has a square, cyan when it is here and white when not, and
+  "drew this page", "connected" or when it was last here. Diazo has its square, and each role says what it does. A long name ends in "…",
+  and what is said of it stays whole.
+- The letters narrow the three groups at once. The first line is on fill 2. Up and Down move it, Enter and Tab pick it, and Esc
+  closes the list alone. A mouse at rest does not take the line from the keys, one that moves does. The
+  keyboard stays in the field. The agent that drew the page comes first, and one that nobody saw for thirty days has no line until
+  one types its name.
 - For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
 - While a comment is not saved yet, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
 

@@ -1,7 +1,9 @@
 import * as actions from './actions.ts'
 import * as allowance from './allowance.ts'
 import { changed } from './commentLife.ts'
-import { finishWords, giveTaskBack, type TaskLimit } from './commentWords.ts'
+import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
+import { finishWords } from './commentWords.ts'
+import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
 import type { DrawingLock } from '../shared/comments.ts'
 import type { ElementComment } from '../shared/types.ts'
@@ -13,21 +15,6 @@ import type { ElementComment } from '../shared/types.ts'
  * refused happened to nobody. The requests of one comment are served one after the
  * other: the last one is the last one in the database too.
  */
-
-/* ---- one after the other ---- */
-
-const serving = new Map<string, Promise<unknown>>()
-
-/** Serve a request once those before it, about the same comment, are over. */
-export function inOrder<T>(id: string, serve: () => Promise<T>): Promise<T> {
-  const mine = (serving.get(id) ?? Promise.resolve()).then(serve, serve)
-  serving.set(id, mine)
-  const over = () => {
-    if (serving.get(id) === mine) serving.delete(id)
-  }
-  mine.then(over, over)
-  return mine
-}
 
 /* ---- make it, once ---- */
 

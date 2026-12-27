@@ -124,6 +124,9 @@ Code: `dpk_…`.
 **Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. It is written in the tab **Agent** of the right column. Somebody who cannot edit has no tab, and reads the **Conversation** there.
 Code: `chat_messages`, kind `chat`; the panel is `src/components/ask/`. Avoid: prompt, query, chat (for the panel).
 
+**Name (in a comment).** `@` and the whole name of a person, of an outside agent, or of Diazo and its roles. A person who
+is named is told. An agent that is named by somebody who can edit is asked for the comment. Code: `shared/personMentions.ts`. Avoid: tag, ping.
+
 **Thread.** One conversation in Ask: a first line, the replies, the agent's answers and what its runs left to settle. The panel shows one at a time.
 Code: `chatThreadId`, `src/lib/askThreads.ts`. Avoid: chat, session.
 

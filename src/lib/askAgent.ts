@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { canBeAsked, MAX_ASKED, whoHas, type AskAnswer } from '../../shared/asks'
 import { outsideAgents, type AgentRun, type OutsideAgent } from '../../shared/outsideAgents'
@@ -47,27 +47,34 @@ export function frameOfMost(comments: readonly ElementComment[], frameOf: (c: El
 
 /* ---- the agents ---- */
 
-/** The outside agents of the canvas, kept current by the room. `refresh` reads again those
- *  that the room does not send: it has the latest runs alone. `isKnown` once they are read. */
+/** What the server said last of the agents that worked on a canvas. One answer for every
+ *  menu and every field: a list of comments has as many fields as it has threads. */
+export const useStoredAgentRuns = create<{ canvasId?: string; runs: readonly AgentRun[] }>(() => ({ runs: [] }))
+const reading = new Map<string, Promise<void>>()
+
+/** Read them again: the room sends the latest runs alone. Asked twice at once, it is one
+ *  request. */
+export function readOutsideAgents(canvasId: string): Promise<void> {
+  const mine =
+    reading.get(canvasId) ??
+    api
+      .outsideAgents(canvasId)
+      .then(
+        ({ runs = [] }) => useStoredAgentRuns.setState({ canvasId, runs }),
+        /* those of the room are there, and the next opening asks again */
+        () => {},
+      )
+      .finally(() => reading.delete(canvasId))
+  reading.set(canvasId, mine)
+  return mine
+}
+
+/** The outside agents of the canvas, kept current by the room and by what was read last.
+ *  `isKnown` once they are read. */
 export function useOutsideAgents(canvasId: string, frameId?: string) {
-  const [read, setRead] = useState<{ canvasId: string; runs: readonly AgentRun[] }>()
-  const [asked, setAsked] = useState(0)
+  const known = useStoredAgentRuns((s) => (s.canvasId === canvasId ? s.runs : undefined))
   const runs = useStore((s) => s.runs)
   const presences = useStore((s) => s.presences)
-  useEffect(() => {
-    let isOver = false
-    api.outsideAgents(canvasId).then(
-      ({ runs = [] }) => {
-        if (!isOver) setRead({ canvasId, runs })
-      },
-      /* those of the room are there, and the next opening asks again */
-      () => {},
-    )
-    return () => {
-      isOver = true
-    }
-  }, [canvasId, asked])
-  const known = read?.canvasId === canvasId ? read.runs : undefined
   const agents = useMemo<OutsideAgent[]>(
     () =>
       outsideAgents([...runs, ...(known ?? [])], {
@@ -76,8 +83,27 @@ export function useOutsideAgents(canvasId: string, frameId?: string) {
       }),
     [runs, known, presences, frameId],
   )
-  return { agents, isKnown: !!known, refresh: () => setAsked((times) => times + 1) }
+  return { agents, isKnown: !!known }
 }
+
+/* every message of every thread reads the names: they are listed once for all of them, and
+   the list is the same object until a name comes or goes */
+let listed: { from: readonly unknown[]; names: readonly string[] } = { from: [], names: [] }
+
+/** The names of the outside agents of a canvas, as far as this page knows. */
+export function knownAgentNames(canvasId: string): readonly string[] {
+  const { runs, presences, canvas } = useStore.getState()
+  if (canvas?.id !== canvasId) return NO_NAMES
+  const stored = useStoredAgentRuns.getState()
+  const known = stored.canvasId === canvasId ? stored.runs : NO_RUNS
+  const from = [canvasId, runs, presences, known]
+  if (from.every((part, i) => part === listed.from[i])) return listed.names
+  const names = outsideAgents([...runs, ...known], { presences: Object.values(presences) }).map(({ name }) => name)
+  listed = { from, names: names.join('\n') === listed.names.join('\n') ? listed.names : names }
+  return listed.names
+}
+const NO_NAMES: readonly string[] = []
+const NO_RUNS: readonly AgentRun[] = []
 
 /** When an agent was last here: "3h ago" today, then "yesterday", then its date. */
 export function lastHereWords(at: number, now: number, t: Translate): string {

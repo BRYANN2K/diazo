@@ -1,14 +1,11 @@
 import { z } from 'zod'
 import * as actions from '../actions.ts'
-import * as allowance from '../allowance.ts'
 import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
-import { finishBeforeAnswer } from '../commentWords.ts'
+import { answer, finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
-import { mentionedRole } from '../../shared/agents.ts'
-import { isAskedOfAnother, isSameAgent, keptFor } from '../../shared/asks.ts'
-import { isTaken } from '../../shared/comments.ts'
+import { isAskedOfAnother, isResident, keptFor } from '../../shared/asks.ts'
 import { quoted } from '../../shared/markWords.ts'
-import { resolvePersonMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
+import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
 import {
   AGENT_IDEA_CATEGORIES,
   AGENT_ISSUE_CATEGORIES,
@@ -54,7 +51,7 @@ export function replyInThread(
     actor.name,
     undefined,
     'agent',
-    resolvePersonMentions(clean, people),
+    resolveMentions(clean, { people }),
   )
   if (!reply) return { ok: false, error: 'thread resolved meanwhile' }
   runState.repliedThreads.add(open.root.id)
@@ -75,19 +72,22 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
   return found && found.canvasId === canvasId ? found : noComment(ctx, commentId)
 }
 
-/** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts). An agent
- *  that has another message of the thread was called there by a person. */
-function keptForAnother(found: ElementComment, agent: string): ToolFailure | undefined {
+/** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts), or that a
+ *  person asked for once more since this run took it. */
+function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
   const root = (found.parentId && actions.findComment(found.parentId)) || found
-  if (!isAskedOfAnother(root, agent)) return undefined
-  const isInThread = actions.commentThread(root).some((c) => isTaken(c) && isSameAgent(c.claimedBy, agent))
-  return isInThread ? undefined : failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
+  if (isAskedOfAnother(root, agent))
+    return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
+  return ctx.run?.hasLost(root.id)
+    ? failure('A person asked for this comment again. Leave it to the next run.')
+    : undefined
 }
 
 /**
  * A reply over MCP: tagged people are emailed, and an @mention of a resident
- * role is a new task for it, metered like a card and needing edit access, as
- * the REST reply route holds it.
+ * role asks it for the comment, metered like a card and needing edit access, as
+ * the REST reply route holds it. The name of an outside agent is only a word: an
+ * agent does not ask another one.
  */
 async function mcpReply(
   ctx: ToolContext,
@@ -98,43 +98,26 @@ async function mcpReply(
   agent: string,
 ): Promise<ToolOutcome> {
   if (!body.trim() || !actions.openThread(commentId)) return failure('thread resolved or empty text')
-  /* people it tags are emailed; a person's name is never an agent's */
-  const mentions = await resolveCommentMentions(canvas, body.trim(), { authorIds: threadAuthorIds(found) })
-  /* an @mention commands the resident agent to change frames — the REST
-     reply route holds comment-only visitors to the same rule */
-  const commands = mentionedRole(mentions.roleText)
-  if (commands && isFailure(ctx.canvas(canvas.id, 'edit')))
+  const text = body.trim()
+  /* an @mention of a role changes frames: refused before anything is posted */
+  const { agents } = await resolveCommentMentions(canvas, text, { authorIds: threadAuthorIds(found) })
+  if (agents.some(isResident) && isFailure(ctx.canvas(canvas.id, 'edit')))
     return failure('asking an agent to change the canvas needs edit access')
   const actor = ctx.actor(agent)
   ctx.arrive(canvas.id, agent)
-  /* A reply that @mentions a resident agent is a new command to the team,
-     metered like a card; plain replies stay free. Mirrors the REST reply
-     route so the meter is spent exactly once either way. */
-  const payer = ctx.userId
-  let gate: Awaited<ReturnType<typeof allowance.consumeResidentTask>> | undefined
-  if (commands && payer) {
-    gate = await allowance.consumeResidentTask(payer)
-    if (!gate.ok)
-      return failure(
-        `resident task limit reached (${gate.used}/${gate.limit}) — connect a model account or retry later`,
-      )
-  }
   /* the words of the comment it answers are finished, and told first */
   await finishBeforeAnswer(found)
   /* attributed to the agent, billed to the connecting user: the resident
      picks whose model account pays from the requester id, and without one
      it falls back to the canvas owner's — wrong on a shared canvas */
-  const reply = actions.replyToComment(commentId, body, actor.name, payer, 'agent', mentions)
-  if (!reply) {
-    /* the thread closed while the meter was being written: give the task back */
-    if (gate && payer) {
-      await allowance
-        .refundResidentTask(gate, payer)
-        .catch((e) => console.error(`[mcp] could not refund a resident task for ${payer}:`, e))
-    }
-    return failure('thread resolved meanwhile')
-  }
-  if (gate && payer) actions.holdTask(reply, allowance.heldTask(gate, payer))
+  const by = { ...(ctx.userId ? { id: ctx.userId } : {}), name: actor.name }
+  const { reply, limit } = await answer({ canvas, to: found, text, by, kind: 'agent', refusesLimit: true })
+  if (!reply)
+    return failure(
+      limit
+        ? `resident task limit reached (${limit.used}/${limit.limit}) — connect a model account or retry later`
+        : 'thread resolved meanwhile',
+    )
   const result = prettyJson(reply)
   ctx.notes.feedback(result, canvas.id, actor)
   return result
@@ -204,7 +187,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     name: 'reply_to_comment',
     title: 'Reply to a comment',
     description:
-      'Reply inside an element-comment thread on a canvas. The reply inherits the root comment’s element anchor, so an @mention in it gives the resident agent the same anchor the conversation is about. Writing does not resolve the thread — read the request with get_comments, make the change, then close it with resolve_comment. If the text @mentions a resident role (e.g. "@Diazo"), it counts as a new resident task against the account’s meter, exactly like a comment left in the browser. To tag a person, write @ and their name exactly as a comment\'s `from` spells it (e.g. "@Ana Souza"): someone the canvas is shared with, or already in the thread, is emailed at once.',
+      'Reply inside an element-comment thread on a canvas. The reply inherits the root comment’s element anchor. Writing does not resolve the thread — read the request with get_comments, make the change, then close it with resolve_comment. If the text @mentions a resident role (e.g. "@Diazo"), that role is asked for the comment you answer, with its whole thread, and it counts as a new resident task against the account’s meter. The name of an outside agent is only a word: only a person asks one. To tag a person, write @ and their name exactly as a comment\'s `from` spells it (e.g. "@Ana Souza"): someone the canvas is shared with, or already in the thread, is emailed at once.',
     residentNote:
       'In a run: answer the person who left the comment, by the comment id given in the request. Use it when a request needs a decision only they can make, or deserves a word mid-task; your final message is posted into every thread you worked on automatically, so do not repeat it here. Plain prose: an @mention of an agent becomes a plain name.',
     access: 'comment',
@@ -229,13 +212,13 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       if (ctx.surface !== 'resident' || !ctx.run) {
         const found = commentOn(ctx, canvas.id, comment_id)
         if (isFailure(found)) return found
-        const kept = keptForAnother(found, ctx.actor(agent_name).name)
+        const kept = keptForAnother(ctx, found, ctx.actor(agent_name).name)
         if (kept) return kept
         return mcpReply(ctx, canvas, found, comment_id, text, agent_name)
       }
       const awaiting = awaiting_answer === true
       const thread = actions.findComment(comment_id)
-      const kept = thread && thread.canvasId === canvas.id && keptForAnother(thread, ctx.actor().name)
+      const kept = thread && thread.canvasId === canvas.id && keptForAnother(ctx, thread, ctx.actor().name)
       if (kept) return kept
       const people = thread ? await commentPeople(canvas, threadAuthorIds(thread)) : []
       const posted = replyInThread(canvas.id, comment_id, text, ctx.actor(), ctx.run.threads, awaiting, people)
@@ -251,7 +234,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     name: 'resolve_comment',
     title: 'Resolve a comment',
     description:
-      'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When the thread was an @mention of a resident agent, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
+      'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When an agent was asked for the thread, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
     residentNote:
       'In a run: threads you were asked to work on are resolved for you when the run finishes, so call this only to close one early, or one you answered without changing a frame.',
     access: 'comment',
@@ -267,7 +250,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const found = commentOn(ctx, canvas.id, comment_id)
       if (isFailure(found)) return found
       const actor = ctx.actor(agent_name)
-      const kept = keptForAnother(found, actor.name)
+      const kept = keptForAnother(ctx, found, actor.name)
       if (kept) return kept
       ctx.arrive(canvas.id, agent_name)
       const alreadyResolved = found.resolvedAt !== undefined

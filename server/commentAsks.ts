@@ -1,8 +1,8 @@
 import { nanoid } from 'nanoid'
 import * as actions from './actions.ts'
 import * as allowance from './allowance.ts'
-import { inOrder } from './commentWrites.ts'
-import { giveTaskBack, type TaskLimit } from './commentWords.ts'
+import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
+import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
 import { loggable } from './db/failure.ts'
 import { agentOn } from '../shared/comments.ts'
@@ -14,7 +14,8 @@ import type { Review } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment } from '../shared/types.ts'
 
 /**
- * A person asks one agent to do some open comments. `askAgent` is the one way in: the asks
+ * A person asks one agent to do some open comments, with a button (`askAgent`) or by its name
+ * in the words of a comment (`askByName`). These are the two ways in: the asks
  * of a canvas are served one after the other, so two people who ask for the same comments
  * never both have one. The database has the whole ask before anybody hears of it, and what
  * it refused happened to nobody. The caller has checked the right to edit.
@@ -83,27 +84,61 @@ async function save(request: AskRequest, held: string | undefined): Promise<Made
   const { free } = choose(request)
   const [first] = free
   if (!first) return undefined
-  const at = actions.nextMoment(canvas.id)
-  const ask: Review = {
-    id: newAskId(nanoid(10)),
-    canvasId: canvas.id,
-    pageId: commentPageId(canvas, first) ?? canvasPages(canvas)[0]!.id,
-    status: 'sent',
-    authorName: by.name,
-    authorUserId: by.id,
-    createdAt: at,
-    sentAt: at,
-  }
+  const ask = newAsk(canvas, first, by, 'button')
   const ids = free.map((c) => c.id)
   const now = () => ids.flatMap((id) => actions.findComment(id) ?? [])
   const rewritten = await persist.saveAsk(ask, agent, now)
-  const asked = actions.placeAsk(ask, agent, ids, { held, again })
+  const asked = actions.placeAsk(ask, agent, ids, { held, how: again ? 'again' : 'button' })
   if (!asked.length) {
     persist.forgetAsk(ask.id, now)
     return undefined
   }
   await settleRows(now(), new Set(asked.map((c) => c.id)), rewritten)
   return { ask, asked }
+}
+
+function newAsk(canvas: Canvas, first: ElementComment, by: { id?: string; name: string }, how: 'button' | 'name') {
+  const at = actions.nextMoment(canvas.id)
+  const ask: Review = {
+    id: newAskId(nanoid(10), how === 'name'),
+    canvasId: canvas.id,
+    pageId: commentPageId(canvas, first) ?? canvasPages(canvas)[0]!.id,
+    status: 'sent',
+    authorName: by.name,
+    ...(by.id ? { authorUserId: by.id } : {}),
+    createdAt: at,
+    sentAt: at,
+  }
+  return ask
+}
+
+interface NameAsk {
+  canvas: Canvas
+  agent: string
+  /** the first comment of the thread */
+  root: ElementComment
+  by: { id?: string; name: string }
+}
+
+/**
+ * The name of an agent asks it for one comment, whoever has that comment now. The database
+ * has the ask first; then `place` does in one step what everybody hears of, and gives the
+ * ask to `actions.placeAsk`. When it did not, since the comment was solved or its words
+ * changed meanwhile, the ask never was. Throws when the database refused.
+ */
+export function askByName<Placed>(
+  { canvas, agent, root, by }: NameAsk,
+  place: (ask: Review) => Placed,
+): Promise<Placed> {
+  return inOrder(`asks of ${canvas.id}`, async () => {
+    const ask = newAsk(canvas, root, by, 'name')
+    const now = () => [actions.findComment(root.id) ?? []].flat()
+    const rewritten = await persist.saveAsk(ask, agent, now)
+    const placed = place(ask)
+    if (actions.findReview(ask.id)) await settleRows(now(), new Set([root.id]), rewritten)
+    else persist.forgetAsk(ask.id, now)
+    return placed
+  })
 }
 
 /** Somebody may have changed, taken or solved one of these comments while the database

@@ -172,6 +172,11 @@ export function wasAsked(comment: Pick<ElementComment, 'forAgent' | 'claimedBy'>
   return comment.forAgent === true || comment.claimedBy !== undefined
 }
 
+/** An answer whose words asked an agent for the comment they answer. The request itself is
+ *  on that comment (`forAgent`), so that its whole thread is what the agent does. */
+export const asksInAnswer = (comment: Pick<ElementComment, 'parentId' | 'targetAgent'>): boolean =>
+  comment.parentId !== undefined && comment.targetAgent !== undefined
+
 /** The agent on a comment: the one that took it, else the one it was meant for.
  *  Undefined for the default agent, and for a comment that asked nobody. */
 export function agentOn(comment: Pick<ElementComment, 'claimedBy' | 'targetAgent'>): string | undefined {

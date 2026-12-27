@@ -19,7 +19,7 @@ import { hasWords } from './commentWords'
 import { drawingBody, drawingInk, type Drawing } from './drawings'
 import { t, type PlainMessageKey } from './i18n'
 import { leavingComments } from './leavingComments'
-import { lastKnownPeople } from '../hooks/use-mention-people'
+import { lastKnownNames } from '../hooks/use-nameable'
 import { placeOf } from './pinPlaces'
 import { posthog } from './posthog'
 import { useStore } from './store'
@@ -190,7 +190,7 @@ function keep(start: Start, held: boolean): Kept {
       held,
       port: portOf(() => kept),
       failureOf,
-      hasWords: (text) => hasWords(text, lastKnownPeople(canvasId)),
+      hasWords: (text) => hasWords(text, lastKnownNames(canvasId)),
       newId: () => nanoid(12),
       changed: () => show(),
       events: {
@@ -269,7 +269,7 @@ export function placeOfKept(kept: Kept, byFrame?: Parameters<typeof placeOf>[2])
 export function forgetEmpty() {
   for (const kept of all) {
     const { exists, gone, saved, text } = kept.queue.view()
-    if (!kept.drawing && !kept.comment && !exists && !gone && !saved && !hasWords(text, lastKnownPeople(kept.canvasId)))
+    if (!kept.drawing && !kept.comment && !exists && !gone && !saved && !hasWords(text, lastKnownNames(kept.canvasId)))
       all.delete(kept)
   }
   show()
@@ -294,7 +294,7 @@ function showAgain(kept: Kept) {
 /** Delete a comment. What was there can come back for as long as the notice stays. */
 export function binComment(kept: Kept) {
   const { exists, text } = kept.queue.view()
-  const wasThere = exists || !!kept.drawing || hasWords(text, lastKnownPeople(kept.canvasId))
+  const wasThere = exists || !!kept.drawing || hasWords(text, lastKnownNames(kept.canvasId))
   hide(kept)
   kept.queue.remove()
   if (!wasThere) return forgetEmpty()

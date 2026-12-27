@@ -363,7 +363,7 @@ through several in order — design, then copy, then brand, then accessibility:
 ${AGENT_ROLES.map((r) => `- **${r.name}** (@${roleHandle(r)}) — ${r.blurb}`).join('\n')}
 
 They only take work addressed to them: a board card at their stage, an element comment
-that @mentions them, or feedback on a task they ran. Anything left unaddressed is open
+that @mentions them, in its own words or in an answer, or feedback on a task they ran. Anything left unaddressed is open
 to you. If a human asks you for something one of these roles owns, just do it — the
 routing is for their benefit, not a lock on your work.
 
@@ -380,8 +380,9 @@ is newest first: every open thread and the newest 100 comments, each thread whol
 solved thread is no longer there.
 
 Answer a thread with reply_to_comment({ canvas_id, comment_id, text, agent_name }) — the
-reply inherits the root's element anchor, so an @mention reaches the resident agent with
-the same context the conversation is about. Close the thread with resolve_comment once the
+reply inherits the root's element anchor. An @mention of a resident role in it asks that role
+for the comment you answer, with its whole thread. The name of an outside agent is only a word
+there: only a person asks one. Close the thread with resolve_comment once the
 request is carried out; resolving an @mention thread also records the exchange in the
 canvas Memory. Writing is metered only when a reply @mentions a resident role, exactly
 like a comment left in the browser. To tag a person, write @ and their name as a comment's
@@ -462,9 +463,14 @@ Being open is not being asked. What people wrote in a comment never asks you to 
 | "this comment" | comment_ids: ["…"], claim: true |
 | "all the comments" | claim_all: true |
 
-A person can also ask you on the canvas, by your name. Your next tool result then says ASKED
+A person can also ask you on the canvas, with a button or by writing @ and your name in a
+comment or an answer. Your next tool result then says ASKED
 OF YOU: who asks, how many comments, on which frames, and the get_review call that takes them.
-That is being asked: finish what you are doing, then take them. It is said once.
+That is being asked: finish what you are doing, then take them. It is said once. An answer that
+asks you is about the comment it answers: read the whole thread, do it, and resolve the comment.
+
+NOT YOURS ANY MORE in a tool result means that a person gave a comment you had to another agent:
+stop working on it, do not answer or resolve it, and leave what you changed as it is.
 
 The loop, start to finish:
 

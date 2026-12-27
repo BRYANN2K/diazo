@@ -402,6 +402,8 @@ interface RunState {
   /** root ids of the threads where the agent asked something and stopped:
    *  handed back to the person instead of resolved when the run ends */
   awaitingThreads: Set<string>
+  /** whether the run took this comment and a person asked an agent for it since */
+  hasLost?: (rootId: string) => boolean
   /** token writes that took (a token created, changed or deleted, the theme
    *  list set): work a card can ask for on its own, delivered without a frame */
   tokenWrites: number
@@ -469,6 +471,11 @@ function requesterGate(runState: RunState, what: string): string | undefined {
 export { createFrameInput, placeBeside, type FramePlacement } from './tools/placement.ts'
 export { replyInThread }
 export { tokenWritesIn } from './tools/tokens.ts'
+
+/** What was said after a comment: an answer that names an agent asks for the comment, and
+ *  says how. */
+const answersTo = (comment: ElementComment): ElementComment[] =>
+  comment.parentId ? [] : actions.commentThread(comment).filter((c) => c.parentId === comment.id)
 
 /** The page a comment's work belongs on, and the point it is pinned to when it is a
  *  canvas comment, or a drawing: where its ink is now. A reply inherits its root's anchor, so the
@@ -721,7 +728,7 @@ const SET_FIELDS = [
 ] as const
 const MAP_FIELDS = ['rewriteDrafts', 'lintResults'] as const
 /** Rebuilt from the cards and asks themselves, or empty between two calls. */
-type LiveField = 'chatAsks' | 'asked' | 'askedInThreads'
+type LiveField = 'chatAsks' | 'asked' | 'askedInThreads' | 'hasLost'
 type SetField = (typeof SET_FIELDS)[number]
 type MapField = (typeof MAP_FIELDS)[number]
 
@@ -729,7 +736,7 @@ export type SavedRunState = Omit<RunState, SetField | MapField | LiveField> &
   Record<SetField, string[]> & { rewriteDrafts: [string, string][]; lintResults: [string, FrameLint][] }
 
 function freezeState(state: RunState): SavedRunState {
-  const { chatAsks: _asks, asked: _asked, askedInThreads: _told, ...rest } = state
+  const { chatAsks: _asks, asked: _asked, askedInThreads: _told, hasLost: _hasLost, ...rest } = state
   return {
     ...rest,
     ...(Object.fromEntries(SET_FIELDS.map((field) => [field, [...(state[field] ?? [])]])) as Record<
@@ -888,6 +895,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         ...(comments[0] ? { placement: placementFor(comments[0], store.getCanvas(canvasId)) } : {}),
         ...(drawing ? { placement: askPlacement(drawing) } : {}),
         driftFindings: 0,
+        hasLost: (rootId) => comments.some((c) => (c.parentId ?? c.id) === rootId && !actions.stillHas(c)),
         askable: askable.map(({ id, label }) => ({ id, label })),
       })
   const reminded: Reminders = saved?.reminded ?? {}
@@ -907,7 +915,10 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
   const unfollow = runs.onRunMoved((run) => {
     if (run.id !== reviewRun?.id || run.state !== 'failed') return
     const reason = run.error ?? 'The run did not finish.'
-    for (const c of comments) if (c.claimedBy && !c.failedAt) actions.failComment(c.id, reason)
+    for (const c of comments) {
+      const now = actions.stillHas(c) ? actions.findComment(c.id) : undefined
+      if (now?.claimedBy && !now.failedAt) actions.failComment(c.id, reason)
+    }
     for (const f of claimed) if (!f.completedAt && !f.failedAt) actions.failTaskFeedback(f.id, reason)
   })
   /** the status showing when the connection dropped, so a recovered run picks
@@ -1034,7 +1045,11 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
                   .map((x) => `    ${x.from}: "${x.text}"`)
                   .join('\n')
                 const thread = earlier ? `\n  earlier in this thread:\n${earlier}` : ''
-                return `- comment ${c.id} from ${c.from}, ${describeCommentAnchor(c, canvas)}${thread}\n  comment: "${c.text}"`
+                const later = answersTo(c).map((x) => `    ${x.from}: "${x.text}"`)
+                const answers = later.length
+                  ? `\n  then, in this thread (do what the last words ask, on this comment):\n${later.join('\n')}`
+                  : ''
+                return `- comment ${c.id} from ${c.from}, ${describeCommentAnchor(c, canvas)}${thread}\n  comment: "${c.text}"${answers}`
               })
               .join('\n'),
         )
@@ -1042,7 +1057,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
       const workText = [
         ...items.map((item) => item.text),
         ...jobs.map((job) => job.text),
-        ...comments.map((comment) => comment.text),
+        ...comments.flatMap((comment) => [comment, ...answersTo(comment)].map(({ text }) => text)),
       ].join('\n')
       const urls = referencedUrls(workText)
       const references = store.getReferences(canvasId)
@@ -2659,7 +2674,8 @@ export type CommentOutcome = { ok: true; summary: string } | { ok: false; reason
  * its closing summary as the reply (unless the agent already answered there
  * itself), a failed one leaves the reason in the thread and marks the
  * comment failed for a retry. A thread the agent is waiting on an answer in
- * is handed back to the person instead, open and unclaimed.
+ * is handed back to the person instead, open and unclaimed. A comment that a
+ * person asked an agent for since the run took it is left alone.
  */
 export function settleComments(
   canvasId: string,
@@ -2671,6 +2687,7 @@ export function settleComments(
   const words = (outcome.ok ? outcome.summary : outcome.reason).trim()
   const told = new Set<string>()
   for (const c of comments) {
+    if (!actions.stillHas(c)) continue
     const rootId = c.parentId ?? c.id
     if (outcome.ok && runState.awaitingThreads.has(rootId)) {
       actions.handBackComment(c.id, actor.name)
@@ -3138,6 +3155,7 @@ function residentContext(canvasId: string, actor: Actor, runState: RunState): To
       imagesGenerated: () => runState.imagesGenerated,
       imageGenerated: () => void runState.imagesGenerated++,
       threads: runState,
+      hasLost: (rootId) => runState.hasLost?.(rootId) ?? false,
       canRead: (id) => !!runState.payerId && canReadCanvas(runState.payerId, id),
     },
   }

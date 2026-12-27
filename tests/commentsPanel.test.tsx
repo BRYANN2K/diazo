@@ -86,6 +86,10 @@ it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order',
   expect(container.querySelector('input')).toBeNull()
 })
 
+/** Whom the list behind @ offers: ids of people, `agent:` and a name. */
+const namesOffered = () =>
+  [...document.querySelectorAll('[data-mention-option]')].map((el) => el.getAttribute('data-mention-option'))
+
 it('picks a person to @mention from the reply field and highlights mentions', async () => {
   const { api } = await import('../src/lib/api')
   vi.spyOn(api, 'canvasPeople').mockResolvedValue([
@@ -113,14 +117,13 @@ it('picks a person to @mention from the reply field and highlights mentions', as
     input.setSelectionRange(10, 10)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  const options = [...container.querySelectorAll('[role="option"]')].map((el) => el.textContent)
-  expect(options[0]).toContain('Ada Lovelace')
-  expect(options.some((o) => o?.includes('Bob'))).toBe(false)
+  const options = namesOffered()
+  expect(options).toEqual(['u1'])
   act(() => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   })
   expect(input.value).toBe('thanks @Ada Lovelace ')
-  expect(container.querySelector('[role="listbox"]')).toBeNull()
+  expect(document.querySelector('[data-mention-list]')).toBeNull()
 })
 
 it('offers a comment-only visitor people, not agents, and closes the list on blur', async () => {
@@ -145,11 +148,11 @@ it('offers a comment-only visitor people, not agents, and closes the list on blu
     input.setSelectionRange(2, 2)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  const options = [...container.querySelectorAll('[role="option"]')].map((el) => el.textContent)
-  expect(options).toEqual(['DDora'])
+  const options = namesOffered()
+  expect(options).toEqual(['u1'])
   expect(input.getAttribute('aria-activedescendant')).toBeTruthy()
   act(() => input.blur())
-  expect(container.querySelector('[role="listbox"]')).toBeNull()
+  expect(document.querySelector('[data-mention-list]')).toBeNull()
 })
 
 it('sends only the latest pick of a shared name, and forgets picks once the reply is sent', async () => {

@@ -492,9 +492,24 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
     the canvas with its `agent_name`, whatever the tool (`server/askNotes.ts`), once, and once more after a restart while
     nobody has begun. `diazo wait` wakes too ([cli.md](cli.md)).
   - Nobody else takes it. `get_review` lists it apart, and `resolve_comment` and `reply_to_comment` refuse, with the name of
-    the one that was asked. Capitals in a name do not count. A person can still answer, solve or delete it. An answer
-    that names a role of Diazo gives it to Diazo while the outside agent has not begun.
-  - An agent that never comes keeps it. Solve it, or answer "@Diazo".
+    the one that was asked. Capitals in a name do not count. A person can still answer, solve or delete it.
+  - An agent that never comes keeps it. Solve it, or name another one in an answer.
+- **A comment that names it.** A person who can edit asks an agent by its name, `@Claude Code`, in a comment or in an
+  answer (`shared/personMentions.ts`, then `askByName` in `server/commentAsks.ts`). It is the same ask, for one comment, with
+  an id that starts with `ask_name.`.
+  - Only an agent that the canvas knows can be named: it is here, or it has worked here (`server/outsideAgents.ts`). With
+    several names the first one has the comment. In the words of an agent, the name of an outside agent is only a word.
+  - It asks when the words are finished. No frame changes status, and `review.sent` does not leave: `comment.created` or
+    `comment.replied` says it. An ask by name is in `reviews`, so `diazo wait` wakes for an old comment too.
+  - The words of a new comment that name a role of Diazo ask it with no row in `reviews`, as before.
+  - A name in an answer, Diazo's too, asks for the comment that it answers, with the whole thread: once done, the comment is
+    solved. The answer keeps the name (`target_agent`) and never waits by itself. The ask, and the task for Diazo, are those of
+    whoever wrote the answer. An answer from before that still waits by itself starts Diazo when the server starts.
+  - Another name later moves the comment, also from an agent at work on it. A run of Diazo that had it neither answers nor
+    solves it (`stillHas` in `server/actions.ts`), what it drew stays, and its task stays spent. An outside agent reads "NOT
+    YOURS ANY MORE" in the result of its next tool, once; after a restart it hears it only when it tries to answer or solve.
+    The author of a comment cannot move it by changing its own words while an agent has it: they are locked.
+  - Taking the name out of the words takes the request back while nobody has begun.
 - **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
   frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
   it" in its next tool result (the same channel as human feedback, `withFeedback` in

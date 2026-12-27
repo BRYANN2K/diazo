@@ -485,10 +485,10 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   it. Its words come after, in the window for two words.
 - **The window for two words** — it opens beside what one drew, or clicked with the Comment tool: one field and a
   bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
-  leaves for another page, Home or another site. A person or a role they name with @ is told once, when the
+  leaves for another page, Home or another site. A person or an agent they name with @ is told once, when the
   window closes or two minutes after the last key. What the server does not take stays in the window, which says why.
   A click without words leaves nothing. The bin has an Undo that brings the same comment back.
-  The name of a role is only a word from somebody who cannot edit, or when no task is left. Its author may change
+  The name of an agent is only a word from somebody who cannot edit, and so is a role's when no task is left. Its author may change
   the words or delete the comment until somebody answers or an agent has it.
 - **What a drawing tells an agent** — the hit-test records the elements the ink encloses, crosses or points
   at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
@@ -510,6 +510,12 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   "Ask an agent", at the head of the Comments list, makes one for the open comments of the list that nobody has. Its menu
   gives the agent that drew the page, Diazo, then the others that have worked on the canvas, each with when it was last
   here. It also copies a text for any other agent, and opens Connect AI.
+- **Call an agent by its name** — @ in a comment, in an answer or in the list opens one list: the people, the outside
+  agents of the canvas, then Diazo and its roles. An outside agent that is named has the comment once the words are finished, as
+  with "Ask an agent", but no frame moves and `review.sent` does not leave. A name in an answer asks for the
+  comment with its whole thread, on the task of whoever wrote the name. Naming another agent moves the comment. Only a
+  person asks: in the words of an agent, the name of an outside agent is a word. Somebody who can only comment sees the
+  people alone.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
