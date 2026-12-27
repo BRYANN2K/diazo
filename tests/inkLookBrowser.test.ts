@@ -76,13 +76,25 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       FRAMES[name].y + y,
     )
   }
+  /** How many times a frame has said what is under the pen. */
+  const answers = (page: Page) => page.evaluate(() => (window as unknown as { answers: number }).answers)
   type At = [Name, number, number]
   async function draw(page: Page, points: At[], { lift = true, arrow = false } = {}) {
     const [first, ...rest] = await Promise.all(points.map((p) => onScreen(page, ...p)))
     if (arrow) await page.keyboard.down('Shift')
-    await page.mouse.move(first!.x, first!.y)
-    /* a hand rests before it presses: the frame says what is there */
-    await new Promise((done) => setTimeout(done, 100))
+    /* a hand rests before it presses: by then the frame has said what is there, late
+       when it has just opened */
+    const before = await answers(page)
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.move(first!.x + 1, first!.y)
+          await page.mouse.move(first!.x, first!.y)
+          return answers(page)
+        },
+        { timeout: 8_000 },
+      )
+      .toBeGreaterThan(before)
     await page.mouse.down()
     for (const at of rest) await page.mouse.move(at.x, at.y, { steps: 6 })
     if (lift) await page.mouse.up()
@@ -103,6 +115,9 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   const READ = { word: true, ink: true, whole: false }
   const HIDDEN = { word: false, ink: true, whole: true }
+  /** The same, once it is on the screen: a slow machine paints a frame after the ink over it. */
+  const looks = (page: Page, name: Name, ink: number[], look: typeof READ, when?: string) =>
+    expect.poll(() => under(page, name, ink), { timeout: 8_000, message: when }).toEqual(look)
 
   const strokes = async () => {
     const room = await ann.client.room(canvas.id)
@@ -117,8 +132,17 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   const pen = async (page: Page) => {
     await page.waitForFunction(() => document.querySelectorAll('[data-frame-surface] iframe').length === 5)
+    await page.evaluate(() => {
+      const count = Object.assign(window, { answers: 0 })
+      window.addEventListener('message', (event) => {
+        if ((event.data as { type?: string } | null)?.type === 'doop:ink-ground-result') count.answers++
+      })
+    })
     await page.keyboard.press('m')
     await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
+    /* a frame answers before its words are on the screen */
+    for (const name of ['white', 'black', 'words'] as const)
+      while (!(await under(page, name, YELLOW)).word) await new Promise((done) => setTimeout(done, 50))
   }
 
   beforeAll(async () => {
@@ -158,10 +182,12 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       ],
       { lift: false },
     )
-    expect(await under(light, 'white', YELLOW), 'under the pen').toEqual(READ)
+    const kinds = () => light.evaluate(() => (window as unknown as { seen: string[] }).seen)
+    expect(await kinds()).toEqual(['see-through'])
+    await looks(light, 'white', YELLOW, READ, 'under the pen')
     await light.mouse.up()
     await expect.poll(async () => (await strokes()).map((s) => s.ground), { timeout: 8_000 }).toEqual(['light'])
-    expect(await light.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['see-through'])
+    expect(await kinds()).toEqual(['see-through'])
     await draw(light, [
       ['black', 10, 50],
       ['black', 380, 50],
@@ -173,22 +199,22 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     await expect
       .poll(async () => (await strokes()).map((s) => s.ground), { timeout: 8_000 })
       .toEqual(['light', 'dark', 'page'])
-    expect(await under(light, 'white', YELLOW)).toEqual(READ)
-    expect(await under(light, 'black', YELLOW)).toEqual(HIDDEN)
-    expect(await under(light, 'words', YELLOW)).toEqual(READ)
+    await looks(light, 'white', YELLOW, READ)
+    await looks(light, 'black', YELLOW, HIDDEN)
+    await looks(light, 'words', YELLOW, READ)
   })
 
   it('follows the page of who looks for ink on the page, and never for ink on a frame', async () => {
     await dark.waitForFunction(() => document.querySelectorAll('[data-ink] path').length === 3)
-    expect(await under(dark, 'white', PINK)).toEqual(READ)
-    expect(await under(dark, 'black', PINK)).toEqual(HIDDEN)
-    expect(await under(dark, 'words', PINK)).toEqual(HIDDEN)
+    await looks(dark, 'white', PINK, READ)
+    await looks(dark, 'black', PINK, HIDDEN)
+    await looks(dark, 'words', PINK, HIDDEN)
     /* a colour given to the page after the drawing is the same for everybody */
     await pageColour('#101014')
-    await expect.poll(() => under(light, 'words', YELLOW), { timeout: 8_000 }).toEqual(HIDDEN)
+    await looks(light, 'words', YELLOW, HIDDEN)
     await pageColour('#f0f0e0')
-    await expect.poll(() => under(dark, 'words', PINK), { timeout: 8_000 }).toEqual(READ)
-    expect(await under(light, 'white', YELLOW)).toEqual(READ)
+    await looks(dark, 'words', PINK, READ)
+    await looks(light, 'white', YELLOW, READ)
     await pageColour(null)
   })
 
