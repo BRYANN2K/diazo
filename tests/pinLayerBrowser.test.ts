@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
-import type { MarkColor } from '../shared/reviewInk.ts'
+import type { InkStroke, MarkColor } from '../shared/reviewInk.ts'
 import type { ElementComment, Frame } from '../shared/types.ts'
 import { nextFrames, pagePerTest } from './browser.ts'
 import { CARDS, boxesOf, groupOf, runs, still } from './barStackRig.ts'
@@ -11,13 +11,16 @@ import {
   centre,
   focusName,
   inkBoxes,
+  inkUnder,
   onScreen,
+  pinEdges,
   pinNames,
   pinOf,
   pointAt,
   stillBox,
   THREAD,
   TIP,
+  TIP_BOX,
   waitForInk,
 } from './pinRig.ts'
 
@@ -58,6 +61,30 @@ function oldMark(id: string, color: MarkColor, on: Frame, more: Partial<ElementC
   })
 }
 
+type Line = [number, number][]
+/** A loop as a hand draws one, round a box. */
+const loop = (x: number, y: number, width: number, height: number): Line =>
+  Array.from({ length: 41 }, (_, i) => {
+    const turn = (i / 40) * 2 * Math.PI
+    return [x + (width / 2) * (1 + Math.cos(turn)), y + (height / 2) * (1 + Math.sin(turn))]
+  })
+/** A drawing of now: on a frame in the px of the frame, or off every frame. */
+function drawing(id: string, lines: Line[], more: { on?: Frame; kind?: InkStroke['kind'] } = {}) {
+  const local = lines.map((line) => line.map(([x, y]) => ({ x, y })))
+  const all = local.flat()
+  const [x, y] = [Math.min(...all.map((p) => p.x)), Math.min(...all.map((p) => p.y))]
+  const box = { x, y, width: Math.max(...all.map((p) => p.x)) - x, height: Math.max(...all.map((p) => p.y)) - y }
+  return note(id, {
+    ...{ pageId: 'c:page1', x, y },
+    ink: {
+      color: 'red',
+      strokes: local.map((points) => ({ kind: more.kind ?? 'pen', points, ground: 'light' })),
+      bbox: box,
+      ...(more.on && { frameId: more.on.id, local, localBbox: box, turn: more.on.rotation ?? 0 }),
+    },
+  })
+}
+
 describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }, () => {
   const pages = pagePerTest()
   let page: Page
@@ -76,6 +103,10 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     await showCanvasPage(page, frames)
     await set({ comments, viewport: { x: 300, y: 200, zoom } })
     await page.waitForSelector('[data-comment-pin]')
+  }
+  const openColumns = async () => {
+    await set({ columnOpen: true, rightColumnOpen: true })
+    await page.waitForSelector('[data-right-column]')
   }
   const camera = () =>
     page.evaluate(() => {
@@ -122,6 +153,202 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     expect(await pinNames(page)).toEqual(['Tester: yours', 'Rui Costa: Keep: Too green', 'Diazo: by agent'])
     /* and the page has no number, no note and no count of them */
     expect(await page.$eval('.stage', (el) => (el as HTMLElement).innerText.match(/\b[1-9]\b/))).toBeNull()
+  })
+
+  const rest = () => page.evaluate(() => window.canvasPageHarness.settled())
+  /** Sharp, or the pixels that are not: a black one first, as many as a line of 1px has on this
+   *  screen, then almost the colour of the pin. A round side leaves a little of its neighbours. */
+  const sharpness = (edges: Record<string, string[]>, density = 1) =>
+    Object.fromEntries(
+      Object.entries(edges).map(([side, line]) => {
+        const light = line.map((one) => parseInt(one.slice(1, 3), 16))
+        const wide = Math.floor(density)
+        const isSharp =
+          light.length >= wide &&
+          light.every((red, i) => (i < wide ? red <= 0x38 : i === wide && (red >= 0xc0 || density % 1 > 0)))
+        return [side, isSharp ? 'sharp' : line.join(' ')]
+      }),
+    )
+  const SHARP = { left: 'sharp', right: 'sharp', top: 'sharp', bottom: 'sharp' }
+
+  it('has an edge of one black pixel, at any zoom and any place, once the canvas is still', async () => {
+    const on = frame('one', 0, { height: 600, width: 600 })
+    const clicked = note('clicked', { frameId: 'one', x: 101.37, y: 150.61 })
+    const drawn = drawing('drawn', [loop(60.3, 350.2, 200.4, 60.9)], { on })
+    await show([on], [clicked, drawn])
+    const sides = async (words: string) => sharpness(await pinEdges(page, pinOf(words), 1))
+    const edges = async () => {
+      await rest()
+      return [await sides('clicked'), await sides('drawn')]
+    }
+    for (const zoom of [0.71, 1, 1.37]) {
+      await set({ viewport: { x: 420.33, y: 100.71, zoom } })
+      expect(await edges(), `zoom ${zoom}`).toEqual([SHARP, SHARP])
+    }
+
+    /* its frame goes elsewhere, takes another size, is turned */
+    await set({ viewport: { x: 420.33, y: 100.71, zoom: 0.71 } })
+    for (const more of [{ x: 13.4, y: 7.7 }, { width: 640.5 }, { rotation: 7 }]) {
+      const frames = [{ ...on, ...more }]
+      await page.evaluate((frames) => {
+        const { canvas } = window.canvasPageHarness.get()
+        window.canvasPageHarness.set({ canvas: { ...canvas!, frames } })
+      }, frames)
+      expect((await edges())[1], JSON.stringify(more)).toEqual(SHARP)
+    }
+
+    /* the pin is under somebody's hand, and left there */
+    await set({ comments: [{ ...clicked, x: 133.33, y: 98.2 }, drawn] })
+    expect((await edges())[0], 'put elsewhere').toEqual(SHARP)
+    await page.setViewport({ width: 1307, height: 811 })
+    expect(await edges(), 'another window').toEqual([SHARP, SHARP])
+  })
+
+  it.each([1.25, 1.5, 2])('has it on a screen of %s pixels for one', async (density) => {
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: density })
+    await show([frame('one', 0)], [note('clicked', { frameId: 'one', x: 101.37, y: 150.61 })])
+    for (const zoom of [0.71, 1.37]) {
+      await set({ viewport: { x: 420.33, y: 100.71, zoom } })
+      await rest()
+      const edges = await pinEdges(page, pinOf('clicked'), density)
+      expect(sharpness(edges, density), `zoom ${zoom}`).toEqual(SHARP)
+    }
+  })
+
+  const LONG =
+    'mais discreto, só um link, e com menos peso que o botão verde ao lado, para que a pessoa veja primeiro o outro'
+  const turned = frame('one', 0, { rotation: 30 })
+  const TIPS: [string, ElementComment, { x?: number; y?: number; zoom?: number; frames?: Frame[] }][] = [
+    ['a loop', drawing('d', [loop(0, 0, 170, 60)]), {}],
+    [
+      'a line',
+      drawing('d', [
+        [
+          [0, 0],
+          [90, 2],
+          [200, 0],
+        ],
+      ]),
+      {},
+    ],
+    [
+      'an arrow',
+      drawing(
+        'd',
+        [
+          [
+            [0, 160],
+            [180, 0],
+          ],
+        ],
+        { kind: 'arrow' },
+      ),
+      {},
+    ],
+    [
+      'an arrow that points down',
+      drawing(
+        'd',
+        [
+          [
+            [180, 0],
+            [0, 160],
+          ],
+        ],
+        { kind: 'arrow' },
+      ),
+      {},
+    ],
+    [
+      'several strokes',
+      drawing('d', [
+        loop(0, 0, 90, 40),
+        [
+          [40, 90],
+          [150, 70],
+        ],
+      ]),
+      {},
+    ],
+    ['a loop, close', drawing('d', [loop(0, 0, 60, 20)]), { zoom: 4 }],
+    ['a loop, from far', drawing('d', [loop(0, 0, 500, 200)]), { zoom: 0.3 }],
+    [
+      'ink as big as a frame',
+      drawing('d', [loop(2, 2, 396, 296)], { on: frame('one', 0) }),
+      { frames: [frame('one', 0)] },
+    ],
+    ['a loop bigger than the window', drawing('d', [loop(-900, 0, 1200, 1100)]), { x: 780, y: 120 }],
+    ['a frame that is turned', drawing('d', [loop(100, 100, 170, 60)], { on: turned }), { frames: [turned] }],
+    ['the right column', drawing('d', [loop(0, 0, 170, 60)]), { x: 915 }],
+    ['the left column', drawing('d', [loop(0, 0, 60, 40)]), { x: 300 }],
+    ['the head', drawing('d', [loop(0, 0, 170, 60)]), { y: 85 }],
+    ['the bar', drawing('d', [loop(0, 0, 170, 60)]), { y: 755 }],
+    ['three lines', { ...drawing('d', [loop(0, 0, 170, 60)]), text: LONG, from: 'Inês', fromUserId: 'i' }, {}],
+    [
+      'three lines, in a corner',
+      { ...drawing('d', [loop(0, 0, 90, 60)]), text: LONG, from: 'Inês', fromUserId: 'i' },
+      { x: 990, y: 740 },
+    ],
+  ]
+  it('opens its tip off what was drawn, and between the columns, for each shape and each place', async () => {
+    await show([frame('one', 0)], [note('first', { frameId: 'one', x: 1, y: 1 })])
+    await openColumns()
+    for (const [name, comment, { x = 600, y = 300, zoom = 1, frames = [] }] of TIPS) {
+      /* in steps, as a hand: a tip waits to see where the pointer goes */
+      await page.mouse.move(330, 880, { steps: 4 })
+      await page.waitForSelector(TIP_BOX, { hidden: true })
+      await page.evaluate(
+        (comments, frames, viewport) => {
+          const { canvas } = window.canvasPageHarness.get()
+          window.canvasPageHarness.set({ comments, viewport, canvas: { ...canvas!, frames } })
+        },
+        [comment],
+        frames,
+        { x, y, zoom },
+      )
+      await pointAt(page, '[data-comment-pin]')
+      await page.waitForSelector(TIP)
+      await waitForInk(page, 1)
+      const tip = await stillBox(page, TIP_BOX)
+      expect(await inkUnder(page, tip), name).toBe(0)
+      expect(apart(tip, await stillBox(page, '[data-comment-pin]')), `${name}: its pin`).toBe(true)
+      for (const side of ['[data-left-column]', '[data-right-column]', '[data-editor-bar]'])
+        expect(apart(tip, await stillBox(page, side)), `${name}: ${side}`).toBe(true)
+      expect(tip.y, `${name}: the head`).toBeGreaterThanOrEqual(48)
+    }
+  }, 60_000)
+
+  it('keeps its tip off the ink with the keyboard, and while the camera moves', async () => {
+    await show([frame('one', 2000)], [drawing('d', [loop(0, 0, 170, 60)])])
+    await openColumns()
+    await page.mouse.move(330, 880)
+    for (let i = 0; i < 150 && !(await focusName(page))?.includes('Tester: d'); i++) await page.keyboard.press('Tab')
+    await page.waitForSelector(TIP)
+    const pin = await page.$('[data-comment-pin]')
+    const steps = [
+      { x: 500, y: 250, zoom: 1 },
+      { x: 930, y: 250, zoom: 1 },
+      { x: 930, y: 750, zoom: 1 },
+      { x: 500, y: 400, zoom: 1.8 },
+    ]
+    for (const viewport of steps) {
+      await set({ viewport })
+      const tip = await stillBox(page, TIP_BOX)
+      const said = JSON.stringify({ viewport, tip })
+      expect(await inkUnder(page, tip), said).toBe(0)
+      expect(apart(tip, await stillBox(page, '[data-comment-pin]')), said).toBe(true)
+      expect(apart(tip, await stillBox(page, '[data-right-column]')), said).toBe(true)
+    }
+    expect(await pin!.evaluate((el) => el === document.activeElement)).toBe(true)
+  })
+
+  it('keeps the tip of a click under its pin', async () => {
+    await show([frame('one', 0)], [note('here', { frameId: 'one', x: 200, y: 150 })])
+    await pointAt(page, pinOf('here'))
+    await page.waitForSelector(TIP)
+    const [tip, pin] = [await stillBox(page, TIP_BOX), await stillBox(page, pinOf('here'))]
+    expect(Math.abs(centre(tip).x - centre(pin).x)).toBeLessThanOrEqual(1)
+    expect(Math.round(tip.y - pin.y - pin.height)).toBe(7)
   })
 
   it('stands over a frame that covers its own, whole at the edge of it, the newest on top', async () => {
