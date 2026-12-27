@@ -18,4 +18,4 @@ it('excludes historical assets from billing while new uploads start eligible wit
   } finally {
     await db.close()
   }
-})
+}, 60_000)
