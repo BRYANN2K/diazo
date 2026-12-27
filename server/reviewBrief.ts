@@ -16,7 +16,8 @@ import {
 } from './reviewImages.ts'
 import { isAskId, isResident, keptFor } from '../shared/asks.ts'
 import { commentBox, commentPageId, inkOnFrame } from '../shared/commentPlace.ts'
-import { bareTarget, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
+import { aloneToAgent, bareTarget, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
+import { isTogether } from '../shared/commentThings.ts'
 import { elementCommentPosition, isWaiting } from '../shared/comments.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { quoted } from '../shared/markWords.ts'
@@ -140,6 +141,9 @@ const briefFrame = ({ name, updatedAt }: Frame): BriefFrame => ({ name, updatedA
 /** The things of a comment, as it kept them. A click has the id of its thing, or, when the
  *  thing had left before it came, what it was: no way to it, so it is never found. */
 function thingsOf(comment: ElementComment): ThingRef[] {
+  /* one for each target, so that the two lists go together: the whole frame is no element */
+  if (isTogether(comment))
+    return (comment.targets ?? []).map((t) => (isElement(t) ? { ...bareTarget(t), group: comment.id } : {}))
   if (!isMark(comment) && comment.elementId) return [{ elementId: comment.elementId }]
   return (comment.targets ?? []).filter(isElement)
 }
@@ -154,6 +158,20 @@ function clickedTarget(comment: ElementComment, found: FoundThing | undefined): 
   const { frameId, elementId } = comment
   const seen = found && { tag: found.tag, ...(found.text ? { text: found.text } : {}) }
   return [{ frameId, elementId, kind: 'element', relation: 'clicked', ...seen }]
+}
+
+/** The things that its author put together, each with what is said of it. */
+function togetherTargets(comment: ElementComment): BriefTarget[] {
+  return (comment.targets ?? []).map((target) => {
+    const shows = aloneToAgent(target)
+    const { relation, ...thing } = bareTarget(target)
+    return { ...thing, relation: target.click ? 'clicked' : relation, ...(shows ? { shows } : {}) } as BriefTarget
+  })
+}
+
+function targetsOf(comment: ElementComment, first: FoundThing | undefined): BriefTarget[] {
+  if (isTogether(comment)) return togetherTargets(comment)
+  return isMark(comment) ? (comment.targets ?? []).map(bareTarget) : clickedTarget(comment, first)
 }
 
 /** Read the chosen comments. Every frame they are on is read once. */
@@ -182,13 +200,14 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
     const pageName = frame ? undefined : pages.find((p) => p.id === commentPageId(canvas, comment))?.name
     /* a click whose thing left the frame has no pin, so it has no place either. One that
        came after its thing had left is on its frame, at its point */
-    const isGone = !isMark(comment) && comment.elementId !== undefined && !things[0]
+    const pinned = isTogether(comment) ? things.at(-1) : things[0]
+    const isGone = !isMark(comment) && comment.elementId !== undefined && !pinned
     return {
       comment,
       entry: briefEntry(comment, numbers?.get(comment.id) ?? i + 1, {
         box: isGone ? null : commentBox(comment, frame),
         ...(frame ? { frame: briefFrame(frame) } : {}),
-        targets: isMark(comment) ? (comment.targets ?? []).map(bareTarget) : clickedTarget(comment, things[0]),
+        targets: targetsOf(comment, things[0]),
         answers: actions.commentThread(comment).filter((c) => c.id !== comment.id),
       }),
       things,
@@ -278,6 +297,15 @@ function overlayPin(read: ReadComment, boxes: ReadonlyMap<string, FrameBox>): Ov
   return [{ ...own, box, ...(isOnPoint ? { at } : {}) }]
 }
 
+/** The things that a picture has a box for beside the pin: those its author added. */
+function besidePin(comment: ElementComment): string[] {
+  if (!isTogether(comment)) return []
+  const pinned = isMark(comment) ? undefined : comment.elementId
+  return (comment.targets ?? []).flatMap(({ elementId, click }) =>
+    elementId && elementId !== pinned && (click || !isMark(comment)) ? [elementIdSelector(elementId)] : [],
+  )
+}
+
 const pointBox = ({ x, y }: InkPoint): InkBox => ({ x, y, width: 0, height: 0 })
 
 /** The point of a pin: where one clicked, else the corner of its thing. */
@@ -326,21 +354,30 @@ export async function reviewImages(
     const refs: OverlayRef[] = reads.flatMap((r) =>
       r.entry.refs.filter((ref) => ref.frameId === frameId).map((ref) => ({ n: r.entry.n, color: colorOf(r), ref })),
     )
-    const selectors = here.flatMap(({ comment }) =>
-      !isMark(comment) && comment.elementId ? [elementIdSelector(comment.elementId)] : [],
-    )
+    const selectors = here.flatMap(({ comment }) => [
+      ...(!isMark(comment) && comment.elementId ? [elementIdSelector(comment.elementId)] : []),
+      ...besidePin(comment),
+    ])
     const scale = renderScale(frame)
     const pins = new Map<ReadComment, OverlayPin>()
+    const others = new Map<ReadComment, OverlayPin[]>()
     let overlaid: Buffer
     try {
       const { png, boxes } = await render(frame, scale, selectors)
       for (const read of here) {
         const [pin] = overlayPin(read, boxes)
         if (pin) pins.set(read, pin)
+        others.set(
+          read,
+          besidePin(read.comment).flatMap((selector) => {
+            const box = boxes.get(selector)
+            return box ? [{ n: read.entry.n, color: colorOf(read), box }] : []
+          }),
+        )
         if (!isMark(read.comment) && read.comment.elementId) places.set(read.comment.id, placeOfPin(pin))
       }
       const marks = here.flatMap((read) => overlayMark(read, frame))
-      overlaid = await drawOverlay(png, frame, scale, marks, refs, [...pins.values()])
+      overlaid = await drawOverlay(png, frame, scale, marks, refs, [...pins.values(), ...[...others.values()].flat()])
     } catch (e) {
       notes.push(`Frame ${quoted(frame.name)} could not be rendered: ${e instanceof Error ? e.message : String(e)}`)
       continue
@@ -352,7 +389,9 @@ export async function reviewImages(
       png: await fitImage(overlaid, OVERVIEW_EDGE),
     })
     for (const read of here) {
-      const box = closeUpBox(read, pins.get(read))
+      const own = closeUpBox(read, pins.get(read))
+      /* all its things are in its picture */
+      const box = own && unionBox([own, ...(others.get(read) ?? []).flatMap((other) => other.box ?? [])])
       if (!box || crops >= MAX_CROPS) continue
       const crop = await cropMark(overlaid, box, scale)
       if (!crop) continue

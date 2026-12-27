@@ -1123,6 +1123,9 @@ export const api = {
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
   resolveComment: (commentId: string) => req(`/api/comments/${commentId}/resolve`, { method: 'POST' }),
+  /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
+  openCommentAgain: (commentId: string) =>
+    req<ElementComment>(`/api/comments/${commentId}/open-again`, { method: 'POST' }),
   /** who a comment on this canvas may @mention: owner, members, workspace members */
   canvasPeople: (canvasId: string) => req<CanvasPerson[]>(`/api/canvases/${canvasId}/people`),
   /** re-pin a thread (its root or any reply names it) where its pin was dropped */
@@ -1134,10 +1137,11 @@ export const api = {
     req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
-  /** new words for one's own comment, drawn or clicked, and whether they are finished; that alone without `note` */
+  /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
+   *  finished; that alone without `note` and `targets` */
   rewordComment: (
     id: string,
-    words: { note?: string; done: boolean; mentions?: readonly string[] },
+    words: { note?: string; done: boolean; mentions?: readonly string[]; targets?: readonly MarkTarget[] },
     account: string | null,
     outlive = false,
   ) =>

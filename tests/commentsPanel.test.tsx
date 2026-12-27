@@ -14,6 +14,16 @@ vi.mock('../src/components/TeamAllowance', () => ({
   useAllowance: () => ({ allowance: undefined }),
 }))
 
+/* how often the words of a comment are cut into names */
+const cut = vi.hoisted(() => vi.fn())
+vi.mock('../src/lib/nameTags', async (original) => {
+  const real = await original<typeof import('../src/lib/nameTags')>()
+  return {
+    ...real,
+    taggedPieces: (...args: Parameters<typeof real.taggedPieces>) => (cut(args[0]), real.taggedPieces(...args)),
+  }
+})
+
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
 const { RightListPanel } = await import('../src/components/ask/AskPanel')
 const { useAsking } = await import('../src/lib/askAgent')
@@ -86,6 +96,68 @@ it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order',
   expect(container.querySelector('input')).toBeNull()
 })
 
+describe('"Open again", in the line of a solved comment', () => {
+  const solved: ElementComment = {
+    ...{ id: 'k', canvasId: 'c', frameId: 'f', from: 'Bob', text: 'Too small', at: 1, snippet: '' },
+    ...{ resolvedAt: 5, resolvedBy: 'Ada' },
+  }
+  const show = async (role: 'edit' | 'comment' | 'view') => {
+    const frames = [{ id: 'f', pageId: 'p', name: 'Hero' }]
+    useStore.setState({
+      canvas: { id: 'c', role, pages: [{ id: 'p', name: 'Page' }], frames } as Canvas,
+      activePageId: 'p',
+      comments: [solved, { ...solved, id: 'open', text: 'Too dark', resolvedAt: undefined }],
+      notice: null,
+    })
+    await act(async () => root.render(<Panel />))
+    const tab = [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith('Resolved'))!
+    await act(async () => tab.click())
+    return container.querySelector<HTMLButtonElement>('[data-open-again]')
+  }
+
+  it('is for who can comment, and not for who can only look', async () => {
+    expect((await show('edit'))?.textContent).toBe('Open again')
+    expect((await show('comment'))?.dataset.openAgain).toBe('k')
+    expect(await show('view')).toBeNull()
+    expect(container.textContent).toContain('Too small')
+  })
+
+  it('asks the server, and says why when the comment stays solved', async () => {
+    const { api } = await import('../src/lib/api')
+    const open = vi.spyOn(api, 'openCommentAgain').mockResolvedValue({ ...solved })
+    const button = (await show('comment'))!
+    await act(async () => button.click())
+    expect(open).toHaveBeenCalledExactlyOnceWith('k')
+    expect(useStore.getState().notice).toBeNull()
+    for (const [status, gone, words] of [
+      [409, 'frame', 'Its frame is deleted, so it stays solved.'],
+      [409, 'page', 'Its page is deleted, so it stays solved.'],
+      [404, 'comment', 'This comment is not here any more.'],
+      [403, undefined, 'You cannot open it again: you can only look at this canvas.'],
+      [500, undefined, 'Could not open it again. Try again.'],
+      /* a server from before, which has no such route */
+      [404, undefined, 'Could not open it again. Try again.'],
+    ] as const) {
+      open.mockRejectedValueOnce(new ApiError(status, JSON.stringify({ gone })))
+      await act(async () => button.click())
+      expect(useStore.getState().notice?.text).toBe(words)
+    }
+  })
+
+  it('is off without a network, says so, and asks nothing', async () => {
+    const { api } = await import('../src/lib/api')
+    const { setConnection } = await import('../src/lib/connection')
+    const open = vi.spyOn(api, 'openCommentAgain').mockClear()
+    const button = (await show('edit'))!
+    await act(async () => setConnection({ room: false }))
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('No connection')
+    await act(async () => button.click())
+    expect(open).not.toHaveBeenCalled()
+    await act(async () => setConnection({ room: true }))
+  })
+})
+
 /** Whom the list behind @ offers: ids of people, `agent:` and a name. */
 const namesOffered = () =>
   [...document.querySelectorAll('[data-mention-option]')].map((el) => el.getAttribute('data-mention-option'))
@@ -124,6 +196,40 @@ it('picks a person to @mention from the reply field and highlights mentions', as
   })
   expect(input.value).toBe('thanks @Ada Lovelace ')
   expect(document.querySelector('[data-mention-list]')).toBeNull()
+})
+
+it('cuts the names of two hundred comments once, and not at each letter one types in a field', async () => {
+  const { api } = await import('../src/lib/api')
+  vi.spyOn(api, 'canvasPeople').mockResolvedValue([{ id: 'u1', name: 'Ada Lovelace' }])
+  const many = Array.from({ length: 200 }, (_, i) => ({
+    ...{ id: `n${i}`, canvasId: 'c4', frameId: 'f', from: 'Bob', at: i + 1, snippet: '' },
+    text: `Ping @Ada Lovelace ${i}`,
+  }))
+  useStore.setState({
+    canvas: {
+      id: 'c4',
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
+    } as Canvas,
+    activePageId: 'p',
+    comments: many,
+  })
+  await act(async () => root.render(<Panel />))
+  expect(container.querySelectorAll('[data-mention="others"]')).toHaveLength(200)
+  const input = container.querySelector('input')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  cut.mockClear()
+  for (const value of ['h', 'hi', 'hi @Ada Lovelace'])
+    act(() => {
+      setValue.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  /* its own words alone, and those of the 200 comments never */
+  expect(cut.mock.calls.filter(([text]) => String(text).startsWith('Ping'))).toEqual([])
+  /* the letters are in the layer behind the field, for the eye alone */
+  const layer = container.querySelector('[data-names-behind]')!
+  expect([layer.getAttribute('aria-hidden'), layer.textContent]).toEqual(['true', 'hi @Ada Lovelace'])
+  expect(layer.querySelector('[data-mention]')?.textContent).toBe('@Ada Lovelace')
 })
 
 it('offers a comment-only visitor people, not agents, and closes the list on blur', async () => {
@@ -536,6 +642,8 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
     expect(asked).not.toHaveBeenCalled()
     copied.mockRejectedValue(new Error('refused'))
+    /* a menu that closes gives the keyboard back a moment later: that would close the next one */
+    await expect.poll(() => document.activeElement).toBe(button())
     await open()
     await choose('Copy for another agent')
     expect(told()).toEqual(['Copied. Paste it to your agent.', 'Couldn’t copy it. Please try again.'])

@@ -215,6 +215,14 @@ export function isAnotherElement(html: string, selector: string, like: string): 
   return !!el && !matchesSnippet(el, like)
 }
 
+/** Whether what stands at a path has the tag and the first words that a browser saw there,
+ *  whatever their case. */
+export function standsAt(html: string, selector: string, { tag, text = '' }: { tag?: string; text?: string }): boolean {
+  const el = resolve(parseDocument(html), selector)
+  const bare = (words: string) => words.replace(/\s+/g, '').toLowerCase()
+  return !!el && (!tag || el.tagName.toLowerCase() === tag) && bare(textOf(el)).startsWith(bare(text).slice(0, 40))
+}
+
 /** The tag and the words of an element, read in its excerpt, which may be cut short. */
 export function describeSnippet(snippet: string): { tag: string; text: string } | undefined {
   const tag = /^\s*<([a-z][^\s/>]*)/i.exec(snippet)?.[1]

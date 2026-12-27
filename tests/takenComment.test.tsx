@@ -82,3 +82,18 @@ it('names the agent that has it, or that stopped, never Diazo', () => {
   expect(stopped).toContain('Claude Code')
   expect(stopped).not.toContain('Diazo')
 })
+
+it('has "Open again" at the place of Solve once it is solved, for who can comment', () => {
+  const buttons = () =>
+    [...container.querySelectorAll('[data-comment-popover] button')].flatMap((el) =>
+      el.textContent ? [el.textContent] : [],
+    )
+  thread({})
+  expect(buttons()).toContain('Solve')
+  expect(buttons()).not.toContain('Open again')
+  thread({ resolvedAt: 5, resolvedBy: 'Rui' })
+  expect(buttons()).not.toContain('Solve')
+  expect(buttons()).toContain('Open again')
+  act(() => useStore.setState({ canvas: { ...canvas, role: 'view' } }))
+  expect(buttons()).not.toContain('Open again')
+})

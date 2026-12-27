@@ -11,6 +11,7 @@ import type { CardRoute } from './cardRoute.ts'
 import type { PendingFrames, Run, RunEvent, RunFrame } from './runs.ts'
 import type { PulledSlider } from './sliderPull.ts'
 import type { FrameLint } from './slopRules.ts'
+import type { CommentStanding } from './comments.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
 import type { MarkInk, MarkIntent, MarkRef, MarkTarget, Review } from './reviewInk.ts'
@@ -782,6 +783,8 @@ export type ClientMessage =
   /** Ask for the HTML of frames that arrived deferred: every frame on `pageId`,
    *  and/or the named frames (any page). Answered by `frames:html` messages. */
   | { type: 'frames:load'; pageId?: string; frameIds?: string[] }
+  /** A guest has no comments: where does the one of their link stand? */
+  | { type: 'comment:standing'; id: string }
   /** a client's playhead on a page's composition — presence, like cursor */
   | { type: 'composition:playhead'; pageId: string; t: number; playing?: boolean }
   /** every slider this client pulls now or is saving, in all their frames; none: it has let go */
@@ -831,6 +834,8 @@ export type ServerMessage =
   | { type: 'comment'; comment: ElementComment }
   /** a drawing was deleted by its author */
   | { type: 'comment:deleted'; id: string }
+  /** the answer to a guest: a word, and nothing else of the comment */
+  | { type: 'comment:standing'; id: string; is: CommentStanding }
   /** the comments of the canvas whose author is still writing: all of them, each time one begins or ends */
   | { type: 'comments:unfinished'; ids: string[] }
   /** a review was started, sent or finished */

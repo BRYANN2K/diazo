@@ -38,6 +38,9 @@ after the last change. It still comes before `comment.replied` and
 and a comment deleted before its words are finished sends none. A comment that its
 author deletes and brings back sends nothing more.
 
+No event says that a solved comment was opened again. Solved once more, it sends
+`comment.resolved` once more.
+
 `review.sent` leaves once for each ask made with the button, after it is saved, for Diazo and for an outside agent. An
 agent that is named in a comment or an answer has no `review.sent`: `comment.created` or `comment.replied` says it, with
 `forAgent` and `targetAgent`. `actor` is the person who

@@ -138,8 +138,9 @@ export type Deed =
   | { does: 'point'; thing: ThingFacts }
   /** a loop round a thing, or round a few words of it */
   | { does: 'circle'; thing: ThingFacts; words?: string }
-  /** a loop round several; no `kind` when they are not all the same */
-  | { does: 'many'; count: number; kind?: ThingKind }
+  /** a loop round several, or things put `together` one by one (shared/commentThings.ts);
+   *  no `kind` when they are not all the same */
+  | { does: 'many'; count: number; kind?: ThingKind; together?: true }
   /** a line through a thing, or a cross over it */
   | { does: 'strike'; thing: ThingFacts }
   | { does: 'move'; thing: ThingFacts; where: 'top' | 'bottom' }
@@ -1224,9 +1225,13 @@ function parseDeed(value: Record<string, unknown>): Deed | null {
     case 'page':
       return { does: 'page' }
     case 'many': {
-      const { count, kind } = value
+      const { count, kind, together } = value
       if (typeof count !== 'number' || !Number.isInteger(count) || count < 2 || count > 1500) return null
-      return { does: 'many', count, ...(isKind(kind) ? { kind } : {}) }
+      return {
+        ...{ does: 'many', count },
+        ...(isKind(kind) ? { kind } : {}),
+        ...(together === true ? { together } : {}),
+      }
     }
     case 'line':
       return {
@@ -1452,7 +1457,8 @@ export function agentWords(facts: StrokeFacts): Required<StrokeWords> {
     return { name: facts.frame ?? phrases.page, says: 'the whole page: the comment is about all of it' }
   if (facts.does === 'many') {
     const { name } = personWords(facts, 'en')
-    return { name: on(name), says: `circled together: one comment for ${facts.count === 2 ? 'both' : 'all of them'}` }
+    const how = facts.together ? 'shown' : 'circled'
+    return { name: on(name), says: `${how} together: one comment for ${facts.count === 2 ? 'both' : 'all of them'}` }
   }
   const name = on(facts.thing ? called(facts.thing) : phrases.drawing)
   switch (facts.does) {
