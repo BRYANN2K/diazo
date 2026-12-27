@@ -289,6 +289,17 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
 - The two tabs keep the same keys while the keyboard is on one. Pressed with the pointer, a tab gives the keyboard back to
   the canvas (`leaveTabAfterPress`), so that ⌫ or Enter is for what is picked.
+- **"+" at the foot of the field** (`AskPlus`, "Add something") has all that goes with the words, each with its key at the
+  right: Attach images, Point at a frame or a page (`@`), Use a skill (`/`), then under a line Compare models and Connect
+  an agent. The line beside a thing has the same one, and the list of `/` the same names (`startRows()` in
+  `askEntries.tsx`): a new thing to start goes there once.
+- A sign that "+" writes goes where the cursor is, with a space before it when it needs one (`withSign()`), and its list
+  opens. It is not written twice, and words that are selected stay before it. After any row the keyboard is in the
+  field; Esc gives it back to "+".
+- **The list of `/`** has a skill on two lines, `/name` then when to use it, which ends in "…" and is whole under the
+  pointer. "New skill" comes after the skills, also when there is none, and opens the dialog of Memory; once it closes,
+  the list is there again, whole. A letter narrows it like the other rows. Under the rows, "@ points at a frame or a
+  page." stays in view while they scroll. A phone's sheet keeps its clip, its list and its words until lot 9.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
   computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
   It writes after what is there. What one types meanwhile, before the words or after
@@ -380,7 +391,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `/` or Ask in the bar opens it for an editor on a computer (`AskBeside.tsx`), and Ask again closes it. ⌘/ opens the
   tab Agent. Nothing opens it by itself, and it moves nothing: not the canvas, not a column, not the open tab.
 - It is `glass-strong` with corners of 12, on two lines: a yellow `Tag`, the field and Send, the one black button; then
-  "+" for a picture at the left and the menu of the model at the right. The field grows to 5 lines, then scrolls.
+  "+" and the word "Skills" at the left, and the menu of the model at the right. "Skills" opens the list of `/` in one
+  press, and the keyboard stays in the field. The field grows to 5 lines, then scrolls.
 - What goes with the words stands between the two, a chip each with its cross (`ExtraChips`, as in Agent): the frames and
   pages named with `@`, then the pictures. Past three lines of chips, they scroll.
 - `@` and `/` open the two lists of Agent (`useAskMenu`, `askEntries.tsx`), with the same rows, search and keys. The list
@@ -389,7 +401,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   stands above the bar, never on the line, a column, a head or the bar. Esc closes it alone.
 - Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
   the tag says "11 of 12 frames".
-- A picture is pasted, let go over the line, or chosen with "+". What is wrong with one is one line, in the words of
+- A picture is pasted, let go over the line, or chosen from "+". What is wrong with one is one line, in the words of
   Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
   request carries, or the open page. A long name ends in "…" and is whole under the pointer. The label of the field says
@@ -406,7 +418,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
   opens on the side away from the thing.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
-  it does. A pan does not close it. A window that the line opened, Compare models or Connect an agent, leaves it open under it.
+  it does. A pan does not close it. A window that the line opened, Compare models, Connect an agent or New skill, leaves it open under it.
 - Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
   "Kept from 14:02", until one types. Another day has its date before the hour. Pictures do not outlive a reload, and
   the line says so. The words are one account's, and go when it signs out.

@@ -80,16 +80,23 @@ export const ask = {
   /* the field */
   label: 'Ask the agent',
   labelRoom: 'Message the room',
-  placeholderNew: 'Ask for a change, or type / for actions',
-  placeholderReply: 'Reply, or type / for actions',
-  placeholderAnswer: 'Answer, or type / for actions',
-  placeholderPlan: 'Change the plan, or type / for actions',
+  placeholderNew: 'Ask for a change, or type / for {list}',
+  placeholderReply: 'Reply, or type / for {list}',
+  placeholderAnswer: 'Answer, or type / for {list}',
+  placeholderPlan: 'Change the plan, or type / for {list}',
+  /* {list} of the four above: on a computer, then on a phone */
+  listOfSkills: 'skills',
+  listOfActions: 'actions',
   placeholderRoom: 'Write to the room',
   send: 'Send',
   sending: 'Sending…',
   sendHint: 'Send (Enter)',
   sendFailed: 'Could not send. Try again.',
   attach: 'Attach images',
+  /* its "+" */
+  add: 'Add something',
+  useSkill: 'Use a skill',
+  compare: 'Compare models',
   dictate: 'Dictate',
   drop: 'Drop images to attach them',
   imageTooBig: '“{name}” is over 5 MB',
@@ -130,5 +137,8 @@ export const ask = {
   listPages: 'Pages',
   listSkills: 'Skills',
   listActions: 'Actions',
+  /* under the list of `/` */
+  listFoot: '@ points at a frame or a page.',
+  /* on a phone */
   actDuel: 'Compare models on this brief',
 } as const

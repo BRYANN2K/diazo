@@ -1053,6 +1053,13 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         await page.waitForSelector(LAYER)
         await press(page, 'Escape')
         expect([await layers(), await guide()]).toEqual([0, 'g'])
+        /* the field has its keyboard back, and gives it to the canvas first */
+        await expect.poll(() => page.$eval(FIELD, (el) => el === document.activeElement)).toBe(true)
+        await press(page, 'Escape')
+        expect([await page.evaluate(() => document.activeElement === document.body), await guide()]).toEqual([
+          true,
+          'g',
+        ])
         await press(page, 'Escape')
         expect(await guide()).toBeNull()
       })

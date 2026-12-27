@@ -228,6 +228,7 @@ const EDITING: Record<string, State> = {
   },
   'the list of @': typed('@'),
   'the list of /': typed('Warmer /'),
+  'the menu of "+"': aMenu('[data-ask-plus]'),
   'the menu of the models': aMenu('[data-model-chip]'),
   'a new thread': {
     async open(page) {

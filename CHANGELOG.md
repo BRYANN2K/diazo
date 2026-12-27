@@ -31,6 +31,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - What you wrote there and did not send comes back after a reload too, on the same thing, with its hour: "Kept from
   14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
   not come back after a reload.
+- The "+" of the tab Agent and of that line opens one menu with all that goes with your words: attach images, point at a
+  frame or a page, use a skill, compare models, connect an agent. The paper clip of Agent is gone on a computer.
+- "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
+  one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
   line of a tool leave it its place.

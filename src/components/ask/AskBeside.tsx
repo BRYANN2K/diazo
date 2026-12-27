@@ -53,16 +53,16 @@ import { STANDS_ABOVE, boxAboveBar } from '@/hooks/use-notice-lift'
 import { cn } from '@/lib/utils'
 import { DuelDialog } from '../DuelDialog'
 import { ModelPicker } from '../ModelPicker'
+import { SkillModal } from '../SkillModal'
 import { useAllowance } from '../TeamAllowance'
 import { Button } from '../ui/button'
-import { IconButton } from '../ui/icon-button'
-import { PlusIcon } from '../ui/icons'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Tag } from '../ui/tag'
 import { Textarea, composerTextClass } from '../ui/textarea'
 import { useActEntries, usePointEntries } from './askEntries'
 import { DropHere, ExtraChips } from './AskParts'
+import { AskPlus } from './AskPlus'
 import { useAskMenu } from './useAskMenu'
 
 /** The field grows with the words up to this many lines, then scrolls. */
@@ -75,7 +75,7 @@ const LIST_SHARE = 0.4
 
 /**
  * The line that asks right beside what is picked: a tag that names it, the field and
- * Send, what goes with the words, then "+" and the model. `@` and `/` open the two lists
+ * Send, what goes with the words, then "+", the skills and the model. `@` and `/` open the two lists
  * of Agent. It stands under the thing, above it, or just above the bar (besidePlace.ts),
  * and follows it as one pans or zooms.
  */
@@ -113,7 +113,9 @@ function Line({
   const { side, placed } = usePlace(boxRef, thing, shell)
   const sending = !!line.sending
   const [duel, setDuel] = useState(false)
-  useClosing(boxRef, duel || connecting)
+  const [newSkill, setNewSkill] = useState(false)
+  const away = duel || newSkill || connecting
+  useClosing(boxRef, away)
   useWheelThrough(boxRef)
   const drop = useImageDrop({ on: true, isBusy: () => sending, onFiles: attach })
   const keptId = useId()
@@ -132,22 +134,22 @@ function Line({
     if (fieldRef.current) autosize(fieldRef.current, MAX_LINES)
   }, [text, width])
   /* a window it opened closed: the words are there, and so is the cursor */
-  const away = duel || connecting
   useEffect(() => {
     if (!away) focusBeside()
   }, [away])
 
+  const starts = {
+    onAttach: () => fileRef.current?.click(),
+    onDuel: () => setDuel(true),
+    onConnect,
+  }
   const menu = useAskMenu({
     value: text,
     onChange: writeBeside,
     fieldRef,
     points: usePointEntries(picks, pickBeside),
-    acts: useActEntries({
-      canEdit: true,
-      onAttach: () => fileRef.current?.click(),
-      onDuel: () => setDuel(true),
-      onConnect,
-    }),
+    acts: useActEntries({ ...starts, canEdit: true, onNewSkill: () => setNewSkill(true) }),
+    foot: t('ask.listFoot'),
     place: LIST,
   })
 
@@ -288,15 +290,26 @@ function Line({
               e.target.value = '' // the same file can be picked again once removed
             }}
           />
-          <IconButton
-            aria-label={t('ask.attach')}
-            title={t('ask.attach')}
-            data-ask-beside-attach=""
-            disabled={sending}
-            onClick={() => fileRef.current?.click()}
-          >
-            <PlusIcon className="size-4" />
-          </IconButton>
+          <span className="mr-auto flex flex-none items-center gap-1">
+            <AskPlus
+              starts={starts}
+              fieldRef={fieldRef}
+              onSign={menu.openList}
+              disabled={sending}
+              side={side === 'under' ? 'bottom' : 'top'}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              data-ask-beside-skills=""
+              disabled={sending}
+              /* the keyboard stays in the field */
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => menu.openList('/')}
+            >
+              {t('ask.listSkills')}
+            </Button>
+          </span>
           <ModelPicker
             disabled={sending}
             over={boxRef}
@@ -310,6 +323,7 @@ function Line({
         </span>
         <PicturesSaid attachments={attachments} />
       </div>
+      {newSkill && <SkillModal canvasId={line.canvasId} name={null} onClose={() => setNewSkill(false)} />}
       {duel && (
         <DuelDialog
           canvasId={line.canvasId}
@@ -531,8 +545,10 @@ function onScreen(thing: AskThing, corners: Point[] | null): Box | null {
 
 /* ---- what closes it ---- */
 
-/** The line, its menu and its button. */
-const OWN = '[data-ask-beside], [data-model-menu], [data-model-list], [data-ask]'
+/** The menus of the line. */
+const MENUS = '[data-model-menu], [data-ask-plus-menu]'
+/** The line, its menus and its button. */
+const OWN = `[data-ask-beside], ${MENUS}, [data-model-list], [data-ask]`
 
 /** A press anywhere else closes it and does what it does: there is nothing over the page
  *  to catch it. Only a pan leaves it open, and `away`, a window that it opened itself:
@@ -575,8 +591,8 @@ function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
       const { target } = e
       if (boxRef.current?.contains(target as Node) || isTypingTarget(target)) return
       if (target instanceof Element && target.closest('[role="menu"], [role="dialog"]')) return
-      /* the menu of the model closes first, also when the keyboard has not reached it */
-      if (document.querySelector('[data-model-menu]')) return
+      /* its menu closes first, also when the keyboard has not reached it */
+      if (document.querySelector(MENUS)) return
       e.preventDefault()
       e.stopImmediatePropagation()
       leaveBeside()

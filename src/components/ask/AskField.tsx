@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { DuelDialog } from '../DuelDialog'
 import { LayerKindIcon } from '../LayerKindIcon'
 import { ModelPicker } from '../ModelPicker'
+import { SkillModal } from '../SkillModal'
 import { meterText, type Allowance } from '../TeamAllowance'
 import { Button } from '../ui/button'
 import { AttachmentIcon, FrameIcon, MicIcon } from '../ui/icons'
@@ -34,6 +35,7 @@ import { Textarea, composerTextClass } from '../ui/textarea'
 import { Tooltip } from '../ui/tooltip'
 import { useAskDictation } from './AskDictation'
 import { useActEntries, usePointEntries } from './askEntries'
+import { AskPlus } from './AskPlus'
 import { AskChip, AskHostContext, ExtraChips, FIELD_CHIP } from './AskParts'
 import { useAskMenu } from './useAskMenu'
 
@@ -77,8 +79,10 @@ export function AskField({
   const selection = useFieldSelection()
   const dictation = useAskDictation()
   /* a phone has Talk, in its bar */
-  const hasMic = useContext(AskHostContext).in === 'column' && canEdit && dictation.supported
+  const inSheet = useContext(AskHostContext).in === 'sheet'
+  const hasMic = !inSheet && canEdit && dictation.supported
   const [duel, setDuel] = useState(false)
+  const [newSkill, setNewSkill] = useState(false)
   const boxRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -113,12 +117,17 @@ export function AskField({
   }, [focusAt])
 
   const points = usePointEntries(picks, pickAskTarget)
-  const acts = useActEntries({
-    canEdit,
-    onNewThread: threadId ? () => showAskThread(null) : undefined,
+  const starts = {
     onAttach: () => fileRef.current?.click(),
     onDuel: () => setDuel(true),
     onConnect,
+  }
+  const acts = useActEntries({
+    ...starts,
+    canEdit,
+    inSheet,
+    onNewSkill: () => setNewSkill(true),
+    onNewThread: threadId ? () => showAskThread(null) : undefined,
   })
   const menu = useAskMenu({
     value: text,
@@ -126,6 +135,7 @@ export function AskField({
     fieldRef: inputRef,
     points,
     acts,
+    foot: inSheet ? undefined : t('ask.listFoot'),
   })
 
   function submit() {
@@ -151,13 +161,14 @@ export function AskField({
     }
   }
 
+  const list = t(inSheet ? 'ask.listOfActions' : 'ask.listOfSkills')
   const placeholder = !canEdit
     ? t('ask.placeholderRoom')
     : hasMic && dictation.listening
       ? t('editor.talkListening')
       : waiting
-        ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer')
-        : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew')
+        ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer', { list })
+        : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew', { list })
   const error = attachError ?? (send?.status === 'error' ? send.message : null)
   const meter = canEdit ? meterText(allowance, t, model?.pick.provider, model?.runner.name) : null
 
@@ -177,8 +188,9 @@ export function AskField({
           submit()
         }}
         onMouseDown={(e) => {
-          /* the whole box is the field, not only its line of text */
-          if (e.target instanceof Element && e.target.closest('button, textarea, input, [role="listbox"]')) return
+          /* the whole box is the field, not only its line of text; a press in the menu of "+" comes up here too */
+          if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return
+          if (e.target.closest('button, textarea, input, [role="listbox"]')) return
           e.preventDefault()
           inputRef.current?.focus()
         }}
@@ -230,14 +242,18 @@ export function AskField({
                   e.target.value = '' // the same file can be picked again once removed
                 }}
               />
-              <IconButton
-                aria-label={t('ask.attach')}
-                disabled={busy}
-                className="mb-px"
-                onClick={() => fileRef.current?.click()}
-              >
-                <AttachmentIcon className="size-4" />
-              </IconButton>
+              {inSheet ? (
+                <IconButton
+                  aria-label={t('ask.attach')}
+                  disabled={busy}
+                  className="mb-px"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <AttachmentIcon className="size-4" />
+                </IconButton>
+              ) : (
+                <AskPlus starts={starts} fieldRef={inputRef} onSign={menu.openList} disabled={busy} />
+              )}
             </>
           )}
           <FieldChips selection={selection} busy={busy} />
@@ -276,11 +292,25 @@ export function AskField({
           </span>
         </div>
       </form>
+      {newSkill && (
+        <SkillModal
+          canvasId={canvasId}
+          name={null}
+          onClose={() => {
+            setNewSkill(false)
+            useStore.getState().requestComposerFocus()
+          }}
+        />
+      )}
       {duel && (
         <DuelDialog
           canvasId={canvasId}
           brief={text}
-          onClose={() => setDuel(false)}
+          onClose={() => {
+            setDuel(false)
+            /* once it started, its runs are in place of the field */
+            if (!inSheet && useStore.getState().askView === 'ask') useStore.getState().requestComposerFocus()
+          }}
           onStarted={() => {
             dictation.cut()
             setDraft(canvasId, '')
