@@ -1,25 +1,24 @@
 import { memo, useLayoutEffect, useMemo } from 'react'
-import { isSameValue, readSliders, shownValue, type NumberSlider } from '../../../shared/sliders'
+import { isSameValue, shownValue, type NumberSlider } from '../../../shared/sliders'
 import type { Frame } from '../../../shared/types'
 import { useMentionPeople } from '@/hooks/use-mention-people'
 import { moverOf, useAgentMoves } from '../../lib/agentMoves'
 import { useT } from '../../lib/i18n'
 import { useMyself, whoIs, type Who } from '../../lib/presence'
+import { handIsFree, holdInHand, useSliderHand } from '../../lib/sliderHand'
 import { giveSlidersBack, keepSliders, keepSlidersNow, keepSlidersSoon, showSliders } from '../../lib/sliderEdits'
 import { useShownSliders } from '../../lib/sliderSaves'
 import { useStore } from '../../lib/store'
 import { InspectorGroup } from '../InspectorGroup'
 import { NumberRow } from './NumberRow'
-
-const isNumber = (slider: { kind: string }): slider is NumberSlider => slider.kind === 'number'
+import { useTuneSliders } from './use-tune-sliders'
 
 /** "Tune": the sliders that the agent left in this frame, in the order of the frame. Nothing when it has
  *  none, or when its HTML is not here yet. While an agent draws the frame, the rows are those it had. */
 export function TuneGroup({ frame }: { frame: Frame }) {
   const t = useT()
-  const html = useAgentMoves((s) => s.drawings[frame.id]?.shown) ?? frame.html
   const drawnBy = useStore((s) => s.streams[frame.id]?.name)
-  const sliders = useMemo(() => readSliders(html).sliders.filter(isNumber), [html])
+  const sliders = useTuneSliders(frame)
   if (!sliders.length) return null
   const off = drawnBy ? t('tune.drawing', { name: drawnBy }) : frame.locked ? t('tune.locked') : null
   return (
@@ -51,23 +50,34 @@ const FrameNumber = memo(function FrameNumber({
     const target = { frameId, variable, name }
     const by = userId ?? ''
     return {
-      onShow: (text: string) => showSliders([{ ...target, text }]),
-      onKeep: (text: string) => void keepSliders([{ ...target, text }], by),
+      onShow: (text: string) => {
+        holdInHand(target)
+        showSliders([{ ...target, text }])
+      },
+      onKeep: (text: string) => {
+        handIsFree()
+        void keepSliders([{ ...target, text }], by)
+      },
       onKeepSoon: (text: string) => keepSlidersSoon([{ ...target, text }], by),
       onLeave: keepSlidersNow,
-      onGiveBack: () => giveSlidersBack([target]),
+      onGiveBack: () => {
+        handIsFree()
+        giveSlidersBack([target])
+      },
     }
   }, [frameId, variable, name, userId])
   /* a row that goes away loses the focus without a word */
   useLayoutEffect(() => keepSlidersNow, [])
   const setter = useSetter(frameId, slider, text)
   const tick = useTick(slider, text, setter.who)
+  const isHeld = useSliderHand(({ held }) => held?.frameId === frameId && held.variable === variable)
   return (
     <NumberRow
       slider={slider}
       text={text}
       {...setter}
       tick={tick}
+      isHeld={isHeld}
       /* a value is kept with the account of who set it: a moment, until the session is here */
       off={off ?? (userId ? null : '')}
       {...hand}
@@ -76,7 +86,7 @@ const FrameNumber = memo(function FrameNumber({
 })
 
 /** Whose value it is, and the words for it. */
-function useSetter(frameId: string, slider: NumberSlider, text: string): { who: Who | null; says: string } {
+export function useSetter(frameId: string, slider: NumberSlider, text: string): { who: Who | null; says: string } {
   const t = useT()
   const me = useMyself()
   const mover = useAgentMoves((s) => moverOf(s, frameId, slider))

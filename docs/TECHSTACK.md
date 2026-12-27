@@ -404,6 +404,22 @@ Status: current, updated 2026-12-27
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
   - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
+  - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
+    the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half
+    a pixel or more, until it is told to stop. `tryGrip` asks where one can go: up to 30 values shown and measured before
+    the browser paints, transitions off, then the value of now again. It saves nothing and sends nothing.
+  - `gripPath.ts` has the sums, with no DOM: `valuesToTry`, `pathOf`, `valueNear` (the value for a place, the one nearest
+    to now where a path meets itself), `placeFor` (the place for a value) and `staysWithin`.
+  - `gripPull.ts` is one pull, from the press on. It has the steps and the keys of the row and the same door
+    (`sliderEdits.ts`). `gripCatch.ts` says which square a pointer catches. The squares never take the pointer themselves:
+    the stage hears the press first, so a right click and a double click go to what is under.
+  - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
+    one was ever pulled in this browser (`doop:slider-pulled`). `playing.ts` says when a prototype or a film plays.
+  - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
+- The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
+  in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  `STANDS_ABOVE` of `use-notice-lift.ts`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks
@@ -743,7 +759,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `rightColumnBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
 - What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): a note, the line of
   a drawing tool (`ToolLine`, which the Stage draws in a slot of the dock, since it owns the path in hand) or of a
-  commenter (`CommentLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
+  commenter (`CommentLine`) or of a slider (`TuneLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
   outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
   (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
   something of the dock. In a window too low for that they stay in the corner. Tests: `noticeLift.test.ts`,

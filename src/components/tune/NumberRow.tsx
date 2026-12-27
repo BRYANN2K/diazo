@@ -19,6 +19,8 @@ export interface NumberRowProps {
   says: string
   /** where the agent had left it, once the value is somebody's */
   tick: { text: string; says: string } | null
+  /** its thing is pulled on the canvas */
+  isHeld?: boolean
   /** why it cannot be changed now, or null. Empty: it can in a moment */
   off: string | null
   onShow: (text: string) => void
@@ -47,7 +49,7 @@ const DIRECTION: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft
 /** One number of a frame: its name, its value and its line, 42px in all. The whole row is pulled sideways,
  *  a click on the number types it, and the row is one stop of Tab. */
 export function NumberRow(props: NumberRowProps) {
-  const { slider, text, who, says, tick, off, onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
+  const { slider, text, who, says, tick, isHeld = false, off, onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
   const t = useT()
   const id = useId()
   const square = useRef<HTMLSpanElement>(null)
@@ -144,7 +146,7 @@ export function NumberRow(props: NumberRowProps) {
             place={placeOf(slider, text)}
             who={who}
             says={says}
-            pulled={pull.pulled}
+            pulled={pull.pulled || isHeld}
             off={isOff}
             tabIndex={0}
             aria-labelledby={`${id}name`}

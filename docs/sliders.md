@@ -62,6 +62,48 @@ back. The name of a person is never written in a frame.
 <div class="sun" data-doop-grip="--time"></div>
 ```
 
+When the frame is picked, the editor draws a small square in the middle of this element, and one pulls the thing by
+it. Only a number has one. Put it where the hand would go:
+
+| What moves             | Where the grip goes                                                               | How it is pulled                                |
+| ---------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| A thing with a place   | On the thing itself: the sun                                                      | Along its way: an arc, a line, a circle         |
+| A level                | On an empty element at the level, not on the water, whose middle goes half as far | Up and down with the level                      |
+| The round of a corner  | On an empty element in the round of that corner                                   | Along the diagonal of the corner                |
+| A space between things | On an empty element in the middle of the space, which stays there                 | Right or up for more, 240px for the whole range |
+
+<!-- prettier-ignore -->
+```html
+<style>
+  /* the sun, along its arc */
+  .sun { --turn: calc((var(--time) - 5) / 16 * 180deg); position: absolute; width: 60px; height: 60px; margin: -30px;
+    left: calc(400px - cos(var(--turn)) * 300px); top: calc(340px - sin(var(--turn)) * 280px); transition: left .3s, top .3s; }
+  /* the level of the water: the grip is at the top of it */
+  .water { position: absolute; inset: auto 0 0; height: calc(var(--water) * 1%); }
+  .water i { position: absolute; top: 0; left: 50%; }
+  /* the corner of a card: 0.293 of the radius is the middle of the round */
+  .card { position: relative; border-radius: calc(var(--corner) * 1px); }
+  .card i { position: absolute; left: calc(var(--corner) * .293px); top: calc(var(--corner) * .293px); }
+  /* the space between two cards */
+  .two { position: relative; display: flex; justify-content: center; gap: calc(var(--space) * 1px); }
+  .two i { position: absolute; left: 50%; top: 50%; }
+</style>
+<div class="sun" data-doop-grip="--time"></div>
+<div class="water"><i data-doop-grip="--water"></i></div>
+<div class="card"><i data-doop-grip="--corner"></i></div>
+<div class="two"><b></b><b></b><i data-doop-grip="--space"></i></div>
+```
+
+- An element of no size has its square too. When several elements name one slider, the first one drawn has it.
+- There is no square on what one does not see: `display: none`, `visibility: hidden`, opacity 0, or a middle past the
+  edge of the frame or of a box that cuts it. Round corners and `clip-path` of that box do not count.
+- When one presses, the frame tries up to 30 values and measures the thing at each, all before the browser paints.
+  Transitions are off meanwhile. A thing that goes less than 24px on the screen is pulled as the space is.
+- **Keep what a script does for a value short.** It hears `doop:tune` for each value tried. The frame stops trying after
+  120ms, and the thing then goes straight between the values it has.
+- A thing that a script moves later than `doop:tune`, in a timer or in an animation frame, seems not to move, and is
+  pulled as the space is.
+
 ## When a slider is skipped
 
 A broken slider is skipped, with the reason in words. The others still work, and so does the frame. It is broken when:
@@ -95,7 +137,7 @@ see it. Once it is let go:
 - when the slider is gone, does not take the value any more, or the save fails, the frame shows what is saved and a
   notice says which.
 
-A number has its row in "Tune", at the top of the settings of its frame. A value set with the arrows is let go half a
+A number has its row in "Tune", at the top of the settings of its frame, and its square on the thing it moves. A value set with the arrows is let go half a
 second after the last key.
 
 ⌘Z gives back the value from before the pull with who had set it, also when somebody else has moved the slider since.

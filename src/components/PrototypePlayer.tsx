@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { Frame } from '../../shared/types'
 import type { Interaction, ProtoTransition } from '../../shared/prototype'
 import { useStore } from '../lib/store'
+import { usePlays } from '../lib/playing'
 import { requestFrameHtml } from '../lib/ws'
 import { differBySlidersAlone, sliderStyles } from '../../shared/sliders'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
@@ -87,6 +88,7 @@ export function PrototypePlayer({
   const canvasId = useStore((s) => s.canvas?.id)
   const frameById = useCallback((id: string) => frames?.find((f) => f.id === id), [frames])
   const t = useT()
+  usePlays(true)
 
   const seq = useRef(0)
   const nextKey = () => ++seq.current

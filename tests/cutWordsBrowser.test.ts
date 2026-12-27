@@ -251,6 +251,8 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
           ),
         )
       expect(values).toEqual(['98765432.5 millimetres', '18:45'])
+      /* and the line above the bar that counts them */
+      await page.waitForSelector('[data-tune-says]')
       return page
     },
     ...Object.fromEntries(
