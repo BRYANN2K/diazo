@@ -74,7 +74,12 @@ async function closeBehind(by: Client, requests: Array<[method: string, path: st
     ]
     return `${headers.join('\r\n')}\r\n\r\n${sent}`
   })
-  socket.write(written.join(''))
+  /* the server reads who asks before it takes a request, and that is not always done in the
+     order they came: each has a head start on the next, and no answer is waited for */
+  for (const [i, request] of written.entries()) {
+    if (i) await new Promise((done) => setTimeout(done, 50))
+    socket.write(request)
+  }
   await once(socket, 'close')
   return heard.split(/(?=HTTP\/1\.1 \d)/).map((answer) => ({
     status: Number(answer.split(' ')[1]),
