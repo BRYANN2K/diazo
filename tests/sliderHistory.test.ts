@@ -18,6 +18,8 @@ const server = vi.hoisted(() => {
     saves: [] as string[],
     /** what happens on the server just before each save, one after the other */
     before: [] as (() => void)[],
+    /** what happens while a frame is read, one after the other */
+    reading: [] as (() => void)[],
   }
 })
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -26,6 +28,7 @@ vi.mock('../src/lib/api', () => ({
   api: {
     frame: (id: string) => {
       const frame = server.frames.get(id)
+      server.reading.shift()?.()
       return frame ? Promise.resolve({ ...frame }) : Promise.reject(new server.ApiError(404))
     },
     updateFrame: (id: string, patch: Partial<Frame>, expected?: number) => {
@@ -54,11 +57,13 @@ import {
 } from '../src/lib/sliderEdits'
 import { useSliderHand } from '../src/lib/sliderHand'
 import { withKeptSliders } from '../src/lib/sliderSaves'
+import { beginFrameSave } from '../src/lib/frameSaves'
 import { useStore } from '../src/lib/store'
 
 const ME = 'account-maya'
 const NOE = 'account-noe'
 const TIME = '--time'
+const NEVER = Infinity
 
 const page = (time: string, more = '', body = '<p>Boats</p>') =>
   `<style data-doop-slider="Time" data-min="5" data-max="21" data-step="0.25"${more}>:root{--time:${time}}</style>` +
@@ -74,13 +79,14 @@ const shownNow = () => useShownSliders.getState().shown
 const pull = (text: string, ...ids: string[]) =>
   (ids.length ? ids : ['a']).map((frameId) => ({ frameId, variable: TIME, text }))
 
-/** Somebody's save reaches the server, and the room tells this page: at once, or `late`, after
- *  the server has answered whoever saved at the same moment. */
-function write(id: string, html: string, late = false) {
+/** Somebody's save reaches the server, and the room tells this page: at once, or `late` by so many
+ *  milliseconds, after the server has answered whoever saved at the same moment. */
+function write(id: string, html: string, late = 0) {
   const frame = { ...ofFrame(id), html, updatedAt: server.frames.get(id)!.updatedAt + 1 }
   server.frames.set(id, frame)
   const hear = () => useStore.getState().upsertFrame(frame)
-  if (late) setTimeout(hear, 5)
+  if (late === NEVER) return
+  if (late) setTimeout(hear, late)
   else hear()
 }
 const setBy = (who: string | null, text: string, id = 'a') =>
@@ -111,6 +117,7 @@ beforeEach(() => {
   vi.useRealTimers()
   server.saves = []
   server.before = []
+  server.reading = []
   clearHistory()
   open({ a: page('16'), b: page('12'), d: page('20') })
 })
@@ -151,7 +158,7 @@ describe('a value that is kept', () => {
   })
 
   it('goes in the newer frame, and is saved again three times at most', async () => {
-    const other = (words: string) => () => write('a', page('16', '', `<p>${words}</p>`), true)
+    const other = (words: string) => () => write('a', page('16', '', `<p>${words}</p>`), 5)
     server.before = [other('one'), other('two'), other('three')]
     await keepSliders(pull('18'), ME)
     expect(server.saves).toHaveLength(4)
@@ -169,7 +176,7 @@ describe('a value that is kept', () => {
   })
 
   it('stays with the value that another slider got at the same moment', async () => {
-    server.before = [() => write('a', writeSlider(saved(), '--water', '70', { setBy: NOE })!, true)]
+    server.before = [() => write('a', writeSlider(saved(), '--water', '70', { setBy: NOE })!, 5)]
     await keepSliders(pull('18'), ME)
     expect(readSliders(saved()).sliders.map(({ text, setBy }) => [text, setBy])).toEqual([
       ['18', ME],
@@ -194,6 +201,157 @@ describe('a value that is kept', () => {
     const saves = server.saves.length
     await undo()
     expect(server.saves).toHaveLength(saves)
+  })
+
+  describe('when it is refused and the room is silent', () => {
+    const GONE = '<p>New</p>'
+    const SWITCH = '<style data-doop-slider="Time" data-kind="switch">:root{--time:on}</style><p>New</p>'
+    beforeEach(() => void vi.useFakeTimers())
+
+    /** Keep 18, and give the room the time it takes to be waited for. */
+    async function keepRefused() {
+      const kept = keepSliders(pull('18'), ME)
+      await vi.advanceTimersByTimeAsync(9_000)
+      await kept
+    }
+
+    it.each([
+      ['gone', GONE, 10_000],
+      ['gone', GONE, NEVER],
+      ['of another kind', SWITCH, 10_000],
+      ['of another kind', SWITCH, NEVER],
+    ])('shows the frame of the server: slider %s, %#', async (_, html, late) => {
+      server.before = [() => write('a', html, late)]
+      await keepRefused()
+      expect(ofFrame('a').html).toBe(html)
+      expect(shownNow()).toEqual({})
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(ofFrame('a').html).toBe(html)
+      await undo()
+      await redo()
+      expect(ofFrame('a').html).toBe(html)
+      expect(server.saves).toEqual(['a'])
+    })
+
+    it('leaves out an older step too, and does not bring the value back', async () => {
+      vi.useRealTimers()
+      await keepSliders(pull('17'), ME)
+      vi.useFakeTimers()
+      vi.advanceTimersByTime(2_000)
+      server.before = [() => write('a', GONE, NEVER)]
+      await keepRefused()
+      for (const press of [undo, redo]) {
+        const done = press()
+        await vi.advanceTimersByTimeAsync(5_000)
+        await done
+      }
+      expect(ofFrame('a').html).toBe(GONE)
+      expect(saved()).toBe(GONE)
+      expect(server.saves).toEqual(['a', 'a'])
+    })
+
+    it('shows it as well when every try has failed and the slider is gone at last', async () => {
+      const other = (words: string) => () => write('a', page('16', '', `<p>${words}</p>`), NEVER)
+      server.before = [other('1'), other('2'), other('3'), () => write('a', GONE, NEVER)]
+      await keepRefused()
+      expect(server.saves).toHaveLength(4)
+      expect(notice()).toBe('“Time” could not be saved. The frame shows what is saved.')
+      expect(ofFrame('a').html).toBe(GONE)
+    })
+
+    it.each([
+      ['still on its way', 'before', 4_000],
+      ['saved before the room says so', 'before', 1_000],
+      ['started while the frame is read', 'reading', 1_000],
+    ] as const)('keeps a text of this page that is %s', async (_, when, ms) => {
+      const text = '<p>My text</p>'
+      /* no answer of the server has this text yet, only the page */
+      const type = () => {
+        useStore.getState().patchFrameLocal('a', { html: page('16', '', text) })
+        const end = beginFrameSave('a')
+        setTimeout(() => {
+          write('a', text, NEVER)
+          end()
+        }, ms)
+      }
+      server.before = [
+        () => {
+          write('a', GONE, NEVER)
+          if (when === 'before') setTimeout(type, 100)
+        },
+      ]
+      if (when === 'reading') server.reading = [type]
+      const seen: string[] = []
+      const stop = useStore.subscribe(() => seen.push(ofFrame('a').html))
+      await keepRefused()
+      stop()
+      expect(ofFrame('a').html).toBe(text)
+      expect(seen).not.toContain(GONE)
+    })
+
+    it('leaves a frame alone that the room has brought further, or that an agent draws', async () => {
+      const further = '<p>Further</p>'
+      server.before = [
+        () => {
+          write('a', GONE, NEVER)
+          setTimeout(() => useStore.getState().upsertFrame({ ...ofFrame('a'), html: further, updatedAt: 9 }), 500)
+        },
+      ]
+      await keepRefused()
+      expect(ofFrame('a').html).toBe(further)
+
+      open({ a: page('16') })
+      let part = ''
+      server.before = [
+        () => {
+          write('a', GONE, NEVER)
+          setTimeout(() => {
+            useStore.getState().setStream('a', { name: 'Claude Code' })
+            part = ofFrame('a').html
+          }, 500)
+        },
+      ]
+      const kept = keepSliders(pull('18'), ME)
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(ofFrame('a').html).toBe(part)
+      useStore.getState().setStream('a', null)
+      await vi.advanceTimersByTimeAsync(9_000)
+      await kept
+      expect(ofFrame('a').html).toBe(GONE)
+    })
+
+    it('does not take along another slider that somebody holds or that waits', async () => {
+      const water = (text: string) => [{ frameId: 'a', variable: '--water', text }]
+      const noTime = page('16').replace(/^.*?<\/style>/, '')
+      server.before = [() => write('a', noTime, NEVER)]
+      const kept = keepSliders(pull('18'), ME)
+      await vi.advanceTimersByTimeAsync(100)
+      showSliders(water('70'))
+      const other = keepSliders(water('80'), ME)
+      showSliders(water('90'))
+      await vi.advanceTimersByTimeAsync(20_000)
+      await Promise.all([kept, other])
+      expect(shownNow()).toEqual({ a: { '--water': '90' } })
+      expect(readSliders(saved()).sliders.map(({ text }) => text)).toEqual(['80'])
+      expect(readSliders(ofFrame('a').html).sliders.map(({ text }) => text)).toEqual(['80'])
+      giveSlidersBack(water(''))
+    })
+
+    it('says so and touches nothing when its canvas was left meanwhile', async () => {
+      server.before = [
+        () => {
+          write('a', GONE, NEVER)
+          useStore.getState().setCanvas(null)
+        },
+      ]
+      const kept = keepSliders(pull('18'), ME)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await kept
+      expect(useStore.getState().canvas).toBeNull()
+      expect(shownNow()).toEqual({})
+      expect(saved()).toBe(GONE)
+      expect(notice()).toBe('“Time” is not in this frame any more. Nothing was changed.')
+    })
   })
 
   it('has no step when the save fails, and the frame shows what is saved', async () => {
