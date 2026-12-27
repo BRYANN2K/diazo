@@ -100,8 +100,9 @@ describe.skipIf(!findBrowserPath())('pins and ink', { timeout: 60_000 }, () => {
 
   async function open(who: EditorPerson, id: string) {
     const page = await who.open(id)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-comment-pin]')
+    page.setDefaultTimeout(8_000)
     return page
   }
   const press = async (page: Page, ...keys: string[]) => {
