@@ -159,7 +159,7 @@
   --color-caution: var(--caution);
   --color-caution-ink: var(--caution-ink);
   /* life is the agent's cyan and nothing else; action the main button, in ink;
-     fix / keep / idea the Review Ink marks, on-review their figures; warn what
+     fix / keep / idea the Review Ink marks; warn what
      waits for an answer; glass what the chrome is painted with, opaque */
   --color-life: var(--life);
   --color-life-ink: var(--life-ink);
@@ -168,7 +168,6 @@
   --color-action: var(--action);
   --color-action-ink: var(--action-ink);
   --color-on-action: var(--on-action);
-  --color-on-review: var(--on-review);
   --color-fix: var(--fix);
   --color-fix-wash: var(--fix-wash);
   --color-keep: var(--keep);
@@ -372,8 +371,6 @@
   --danger: #b4232c;
   --danger-wash: rgba(180, 35, 44, 0.1);
   --scrim: rgba(11, 11, 12, 0.28);
-  /* the canvas steps back under the Ask sheet, still live */
-  --veil: rgba(11, 11, 12, 0.12);
   /* the still water behind the jellyfish, opaque on any fill */
   --life-tile: #ecfaff;
   /* The points of a path and the links of a prototype, in blue until lots 3 and
@@ -390,11 +387,10 @@
   --life: #10cbff;
   --others: #f3c4d4;
   --on-mark: #0b0b0c;
-  /* the three marks of a review, under white figures */
+  /* the three marks of a review */
   --fix: #e0084c;
   --keep: #00854a;
   --idea: #2b5bff;
-  --on-review: #ffffff;
   --fix-wash: rgba(224, 8, 76, 0.1);
   --keep-wash: rgba(0, 133, 74, 0.1);
   --idea-wash: rgba(43, 91, 255, 0.1);
@@ -592,6 +588,11 @@
     pointer-events: none;
   }
 }
+
+/* the pin of a comment, 24px: round, but for the corner that points at its thing */
+@utility pin-shape {
+  border-radius: 12px 12px 12px 3px;
+}
 /* The square at a corner of what is picked: 7 screen pixels, its edge included.
    Yellow, unless `--pick` says that somebody else holds the thing. */
 @utility pick-square {
@@ -738,7 +739,6 @@
   --danger: #ff8a8f;
   --danger-wash: rgba(255, 138, 143, 0.1);
   --scrim: rgba(0, 0, 0, 0.55);
-  --veil: rgba(0, 0, 0, 0.35);
   --life-tile: #19282e;
   --overlay: #4c82ff;
   --overlay-tag: #2e64f5;

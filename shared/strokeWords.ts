@@ -177,6 +177,10 @@ const MAX_QUOTE = 24
 
 /** How far a hand trembles, screen px. */
 const HAND = 3
+/** How far it goes before it trembles another way, screen px. */
+const SWING = 24
+/** Where a line under a text begins: at the feet of its letters. */
+const UNDER = 0.9
 /** Where the middle of a line of text is, from its top: over it is the head of the
  *  capitals, under it the line one writes on, where an underline is. */
 const TEXT_MIDDLE = [0.2, 0.75] as const
@@ -664,8 +668,9 @@ class Reader {
     this.frame = frame
   }
 
-  /** The one rule of the zoom: the smallest part a stroke has to hit is twice as large
-   *  as the tremble of a hand on the screen, or nobody can tell what was meant. */
+  /** The rule of the zoom: the smallest part a stroke has to hit is twice as large as the
+   *  tremble of a hand on the screen, or nobody can tell what was meant. Only a line along
+   *  a whole line of text may be sure below that: see `isSurelyThrough`. */
   private canHit(size: number): boolean {
     return size * this.zoom >= 2 * HAND
   }
@@ -902,6 +907,23 @@ class Reader {
     return true
   }
 
+  /**
+   * Whether a line through a small text is surely not one under it, nor one over it. Each
+   * point is off by a tremble, but the mean height of a long line is off by far less: three
+   * times its spread has to fit between that height and the feet of the letters. The
+   * shorter the text or the farther the page, the less room there is, until there is none.
+   */
+  private isSurelyThrough(trace: Trace, row: InkBox): boolean {
+    const over = trace.points.filter((p) => within(p.x, [row.x, right(row)]))
+    const run = boxOf(over).width * this.zoom
+    if (!run) return false
+    const spread = (HAND / Math.sqrt(3)) * Math.sqrt(SWING / run)
+    const mean = over.reduce((sum, p) => sum + p.y, 0) / over.length
+    const centre = (TEXT_MIDDLE[0] + TEXT_MIDDLE[1]) / 2
+    const off = Math.abs(mean - row.y - row.height * centre)
+    return off * this.zoom + 3 * spread <= row.height * (UNDER - centre) * this.zoom
+  }
+
   /** How much of each row is struck, or null when one of the strokes strikes none. */
   private strikes(lines: readonly Trace[], rows: readonly InkBox[]): number[] | null {
     const cells = rows.map(() => new Array<boolean>(40).fill(false))
@@ -951,7 +973,10 @@ class Reader {
       const rows = isBox && !things.isPressed(i) ? [] : things.rows(i)
       const isThrough = rows.length > 0 && this.strikes(lines, rows)?.every((covered) => covered >= THROUGH)
       if (isThrough && lines.every((t) => this.endsOn(t, i))) {
-        if (!rows.every((r) => this.canHit(r.height * (TEXT_MIDDLE[1] - TEXT_MIDDLE[0])))) return 'unsure'
+        const isNear = rows.every((r) => this.canHit(r.height * (TEXT_MIDDLE[1] - TEXT_MIDDLE[0])))
+        const [row, ...more] = rows
+        const isSure = isNear || (!isBox && !more.length && lines.every((t) => this.isSurelyThrough(t, row!)))
+        if (!isSure) return 'unsure'
         texts.push(i)
       } else if (isBox && lines.every((t) => this.throughBox(t, i) && this.endsOn(t, i))) boxes.push(i)
     }

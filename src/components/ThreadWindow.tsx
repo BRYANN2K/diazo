@@ -1,0 +1,430 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
+import {
+  FRAME_WAS_GONE_REASON,
+  UNTAKEN_REASON,
+  agentOn,
+  drawingLock,
+  elementCommentPosition,
+  wasAsked,
+} from '../../shared/comments'
+import type { ElementComment } from '../../shared/types'
+import { useCanvasOwner } from '../hooks/use-canvas-owner'
+import { useWindowPlace } from '../hooks/use-window-place'
+import { aboutComment, saidByColour } from '../lib/aboutComment'
+import { reportLimit } from '../lib/agentUi'
+import { api } from '../lib/api'
+import { authClient } from '../lib/auth'
+import { copyCommentLink } from '../lib/commentLink'
+import { useT, type Translate } from '../lib/i18n'
+import { keepComment } from '../lib/keptComments'
+import { isComposingEnter, isTypingTarget } from '../lib/keys'
+import { openWindow, useShownWindow } from '../lib/markWindow'
+import { closeThread, useOpenThread } from '../lib/openThread'
+import { besideComment } from '../lib/pinBox'
+import { placeOf, useThings } from '../lib/pinPlaces'
+import { posthog } from '../lib/posthog'
+import { useWhoWrote } from '../lib/presence'
+import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
+import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
+import { timeAgo } from '../lib/time'
+import { cn } from '../lib/utils'
+import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
+import { RoleMark } from './RoleMark'
+import { ThingLine } from './ThingLine'
+import { Avatar } from './ui/avatar'
+import { Button } from './ui/button'
+import { ControlScale } from './ui/control-scale'
+import { IconButton } from './ui/icon-button'
+import { CheckIcon, LinkIcon, ReloadIcon, SparkIcon, XIcon } from './ui/icons'
+import { Pressable } from './ui/pressable'
+import { Textarea } from './ui/textarea'
+
+/**
+ * The thread of a comment, clicked or drawn, beside its pin: the thing it is about,
+ * what was said, and one field to answer. Like the window for two words it is in the
+ * px of the screen, over everything the canvas draws.
+ */
+
+const THREAD_W = 340
+/* the field grows to six lines, then scrolls */
+const FIELD_MAX = 126
+
+export function ThreadWindow({ stage }: { stage: RefObject<HTMLElement | null> }) {
+  const id = useOpenThread((s) => s.id)
+  /* the window for two words comes first, also when a save failed after it closed */
+  const isWriting = !!useShownWindow()
+  const comments = useStore((s) => s.comments)
+  const thread = useMemo(() => {
+    const answers = comments.filter((c) => c.parentId === id)
+    return [...comments.filter((c) => c.id === id), ...answers.sort((a, b) => a.at - b.at)]
+  }, [comments, id])
+  const [root] = thread
+  if (!root || root.id !== id || isWriting) return null
+  return <Thread key={id} root={root} thread={thread} stage={stage} />
+}
+
+function Thread({
+  root,
+  thread,
+  stage,
+}: {
+  root: ElementComment
+  /** the first comment, then its answers, oldest first */
+  thread: ElementComment[]
+  stage: RefObject<HTMLElement | null>
+}) {
+  const t = useT()
+  const box = useRef<HTMLDivElement>(null)
+  const canvas = useStore((s) => s.canvas)
+  const canComment = useStore(canCommentOpenCanvas)
+  const { above } = useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
+    const s = useStore.getState()
+    const now = s.comments.find((c) => c.id === root.id)
+    const place = s.canvas && now && placeOf(s.canvas, now)
+    return place ? besideComment(place) : null
+  })
+
+  /* the keyboard goes in when it opened it */
+  useEffect(() => {
+    if (!useOpenThread.getState().byKeyboard) return
+    const el = box.current
+    ;(el?.querySelector<HTMLElement>('textarea') ?? el)?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    /* anything else one presses closes it, and does its own work */
+    function onPress(e: PointerEvent) {
+      const target = e.target as Element
+      if (box.current?.contains(target)) return
+      const s = useStore.getState()
+      const isPan = e.button === 1 || s.panMode || s.tool === 'hand'
+      if (isPan && stage.current?.contains(target)) return
+      /* a pin says itself what its press does, and so does its menu */
+      if (target.closest('[data-comment-pin], [role="menu"], [data-slot="toast"]')) return
+      closeThread()
+    }
+    /* the focus may be on the pin, or on the page */
+    function onKey(e: globalThis.KeyboardEvent) {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
+      const target = e.target as Element
+      if (box.current?.contains(target) || isTypingTarget(target)) return
+      if (useStore.getState().commentDrag || target.closest?.('[role="menu"], [role="dialog"]')) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      closeThread({ giveBack: true })
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [stage])
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    /* the list of names takes its own keys (AnswerField) */
+    if (e.nativeEvent.isComposing || isComposingEnter(e)) return e.stopPropagation()
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      return closeThread({ giveBack: true })
+    }
+    if (e.key === 'Tab') return tabInside(e)
+    /* the keys of the canvas are letters here, and ⌫ deletes nothing behind */
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation()
+  }
+
+  /** Tab stays in the thread, as in a dialog, and goes round. */
+  function tabInside(e: KeyboardEvent<HTMLDivElement>) {
+    const stops = [...(box.current?.querySelectorAll<HTMLElement>('button, textarea') ?? [])].filter(
+      (el) => !el.matches(':disabled, [tabindex="-1"]'),
+    )
+    const at = stops.indexOf(document.activeElement as HTMLElement)
+    const next = at < 0 && e.shiftKey ? stops.length - 1 : at + (e.shiftKey ? -1 : 1)
+    e.preventDefault()
+    e.stopPropagation()
+    stops[(next + stops.length) % stops.length]?.focus()
+  }
+
+  function solve() {
+    api
+      .resolveComment(root.id)
+      .then(() => posthog.capture('element_comment_resolved'))
+      .catch(reportLimit)
+    closeThread({ giveBack: true })
+  }
+
+  const isSolved = !!root.resolvedAt
+  return (
+    <div
+      ref={box}
+      data-comment-ui=""
+      data-comment-popover={root.id}
+      role="dialog"
+      aria-label={t('stage.thread', { name: root.from })}
+      tabIndex={-1}
+      className="glass-strong absolute left-0 top-0 z-30 flex cursor-default flex-col rounded-panel shadow-pop outline-none"
+      onKeyDown={onKeyDown}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      /* the browser's own menu, to copy and paste */
+      onContextMenu={(e) => e.stopPropagation()}
+    >
+      <div className="flex h-11 flex-none items-center gap-1 border-b border-line pr-2 pl-3">
+        <ThingLine {...(canvas ? aboutComment(canvas, root) : {})} />
+        {canComment && !isSolved && (
+          <Button size="sm" onClick={solve}>
+            {t('stage.solve')}
+          </Button>
+        )}
+        <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>
+          <LinkIcon size={16} />
+        </IconButton>
+        <IconButton aria-label={t('common.close')} onClick={() => closeThread({ giveBack: true })}>
+          <XIcon size={16} />
+        </IconButton>
+      </div>
+      <Messages root={root} thread={thread} />
+      <div className="flex-none border-t border-line p-3">
+        {canComment ? <AnswerField id={root.id} above={above} /> : <ReadOnlyLine />}
+      </div>
+    </div>
+  )
+}
+
+function Messages({ root, thread }: { root: ElementComment; thread: readonly ElementComment[] }) {
+  const t = useT()
+  const list = useRef<HTMLOListElement>(null)
+  /* a long conversation opens, and grows, at its newest message */
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight })
+    /* the wheel moves the messages when there are more than fit, else the canvas */
+    el.toggleAttribute('data-stage-scroll', el.scrollHeight > el.clientHeight + 1)
+  }, [thread.length])
+  return (
+    <ol
+      ref={list}
+      className="m-0 flex max-h-[min(320px,calc(100vh_-_300px))] min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3"
+    >
+      {thread.map((c) => (
+        <Message key={c.id} comment={c} isRoot={c === root} />
+      ))}
+      {root.resolvedAt && (
+        <li role="status" className="flex items-center gap-1.5 text-label text-ink-2">
+          <CheckIcon size={14} />
+          {t('stage.threadSolved', { name: root.resolvedBy ?? root.from })}
+        </li>
+      )}
+    </ol>
+  )
+}
+
+function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean }) {
+  const t = useT()
+  const who = useWhoWrote()(comment)
+  const canEdit = useStore(canEditOpenCanvas)
+  const status = agentStatus(comment, t)
+  const said = saidByColour(comment, t)
+  const words = comment.text ? <MentionText text={comment.text} /> : t('ink.noNote')
+  return (
+    <li className="flex gap-2.5">
+      <Avatar aria-hidden name={comment.from} who={who} size={24} className="shadow-none" />
+      <div className="min-w-0 flex-1">
+        <div className="flex h-6 items-center gap-2 text-body">
+          <span className="truncate font-medium text-ink">{comment.from}</span>
+          <span className="ml-auto flex-none text-label text-ink-2">{timeAgo(comment.at)}</span>
+        </div>
+        {said && <div className="text-body font-medium text-ink">{said}</div>}
+        <div className={cn('text-body break-words whitespace-pre-wrap text-ink', !comment.text && 'text-ink-2')}>
+          {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
+        </div>
+        {status && <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">{status}</div>}
+        {comment.failedAt ? (
+          <div className="mt-1 flex items-center gap-2 text-label text-danger">
+            <span className="min-w-0">{failureText(comment, t)}</span>
+            {canEdit && (
+              <Button
+                size="sm"
+                className="flex-none"
+                onClick={() => void api.retryComment(comment.id).catch(reportLimit)}
+              >
+                <ReloadIcon size={12} />
+                {t('stage.retry')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
+/** The first words. Their author opens the window on them with a click, while nobody
+ *  answered and no agent has them: the rule is the server's (`drawingLock`). */
+function RootWords({ root, children }: { root: ElementComment; children: ReactNode }) {
+  const t = useT()
+  const canComment = useStore(canCommentOpenCanvas)
+  const { data: session } = authClient.useSession()
+  const isLocked = useStore((s) => !!lockNow(s, root.id, session?.user.id))
+  if (!canComment || isLocked) return children
+
+  function changeWords() {
+    const s = useStore.getState()
+    const now = s.comments.find((c) => c.id === root.id)
+    /* somebody may have answered since it was drawn */
+    if (!now || !s.canvas || lockNow(s, root.id, session?.user.id)) return
+    const pageId = placeOf(s.canvas, now)?.pageId
+    if (pageId) openWindow(keepComment(now, pageId, pointOnFrame(now)))
+  }
+  return (
+    <Pressable
+      layout="inline"
+      data-own-words=""
+      title={t('ink.changeWords')}
+      onClick={changeWords}
+      className="-mx-1 block w-[calc(100%_+_8px)] rounded-tick px-1 text-left text-body break-words whitespace-pre-wrap text-ink hover:bg-fill"
+    >
+      {children}
+      <span className="sr-only">. {t('ink.changeWords')}</span>
+    </Pressable>
+  )
+}
+
+function lockNow({ comments, reviews }: ReturnType<typeof useStore.getState>, id: string, userId: string | undefined) {
+  const root = comments.find((c) => c.id === id)
+  if (!root) return 'author'
+  return drawingLock(root, comments, reviews.find((r) => r.id === root.reviewId)?.status, userId)
+}
+
+/** Where the pin of a click is on its frame now, when its thing said it. */
+function pointOnFrame(comment: ElementComment) {
+  const { frameId, elementId } = comment
+  const thing = frameId && elementId ? useThings.getState().byFrame[frameId]?.[elementId] : undefined
+  return elementCommentPosition(comment, thing) ?? undefined
+}
+
+/** Where a request to an agent stands, or null for what is said to people. */
+function agentStatus(c: ElementComment, t: Translate): ReactNode {
+  const target = agentOn(c) ?? roleName(DEFAULT_ROLE_ID)
+  if (c.failedAt) return t('stage.agentStopped', { name: target })
+  if (c.resolvedAt)
+    return wasAsked(c) ? (
+      <>
+        <CheckIcon size={12} />
+        {c.resolvedBy ?? target}
+      </>
+    ) : null
+  if (!wasAsked(c)) return null
+  return (
+    <>
+      <SparkIcon size={12} />
+      {c.claimedBy ? t('stage.isOnIt', { name: c.claimedBy }) : t('stage.waitingFor', { name: target })}
+    </>
+  )
+}
+
+/** Why an agent stopped, or never started. */
+function failureText({ failureReason }: ElementComment, t: Translate): string {
+  if (failureReason === UNTAKEN_REASON || failureReason === FRAME_WAS_GONE_REASON) return t('stage.nobodyTookIt')
+  return failureReason ?? t('stage.agentDidNotFinish')
+}
+
+/** Who can only look reads who to ask. */
+function ReadOnlyLine() {
+  const t = useT()
+  const owner = useCanvasOwner(useStore((s) => s.canvas?.id))
+  return (
+    <p data-thread-read-only="" className="m-0 text-body text-ink-2">
+      {owner ? t('stage.readHereAsk', { name: owner }) : t('stage.readHere')}
+    </p>
+  )
+}
+
+function AnswerField({ id, above }: { id: string; above: boolean }) {
+  const t = useT()
+  const { text, sending, failed } = useDraft(id)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const canAskAgents = useStore(canEditOpenCanvas)
+  const mentions = useMentionPicker({ value: text, onChange: (next) => writeDraft(id, next), fieldRef: field, above })
+  const role = useAgentMention(text, mentions.picked(text))
+  const send = () => void sendDraft(id, mentions.picked(text))
+
+  useLayoutEffect(() => {
+    const el = field.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, FIELD_MAX)}px`
+  }, [text])
+
+  return (
+    <ControlScale scale="page">
+      <div className="relative">
+        <Textarea
+          ref={field}
+          rows={1}
+          data-stage-scroll={text.length > 200 || text.includes('\n') ? '' : undefined}
+          /* 36px with one line; its words stop before the button */
+          className="block pr-18 md:py-2.25"
+          aria-label={t('stage.replyLabel')}
+          aria-invalid={failed || undefined}
+          aria-describedby={failed ? 'thread-foot' : undefined}
+          placeholder={t(canAskAgents ? 'stage.replyAskAgents' : 'stage.replyAskPeople')}
+          value={text}
+          onChange={(e) => {
+            writeDraft(id, e.target.value)
+            mentions.onCaret(e)
+          }}
+          {...mentions.fieldProps}
+          onKeyDown={(e) => {
+            if (mentions.onKeyDown(e)) return e.stopPropagation()
+            if (e.key !== 'Enter' || e.shiftKey || isComposingEnter(e)) return
+            e.preventDefault()
+            e.stopPropagation()
+            send()
+          }}
+        />
+        <Button
+          variant="action"
+          size="sm"
+          className="absolute right-1 bottom-1"
+          disabled={!text.trim() || sending}
+          onClick={() => {
+            send()
+            /* the button goes off with the words, and one goes on typing */
+            field.current?.focus()
+          }}
+        >
+          {t('stage.send')}
+        </Button>
+        {mentions.list}
+      </div>
+      {failed && (
+        <div
+          id="thread-foot"
+          role="alert"
+          className="mt-2 flex items-center justify-between gap-2 text-label text-danger"
+        >
+          <span className="min-w-0">{t('stage.notSent')}</span>
+          <Button
+            size="sm"
+            onClick={() => {
+              field.current?.focus()
+              send()
+            }}
+          >
+            {t('ink.tryAgain')}
+          </Button>
+        </div>
+      )}
+      {role && !failed && (
+        <div className="mt-2 flex min-w-0 items-center gap-1 text-label font-medium text-ink">
+          <RoleMark role={role} size={13} />
+          <span className="truncate">{t('stage.willPickUp', { name: role.name })}</span>
+        </div>
+      )}
+    </ControlScale>
+  )
+}

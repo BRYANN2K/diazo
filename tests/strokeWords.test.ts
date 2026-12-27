@@ -326,7 +326,54 @@ describe('several strokes, and what they are about', () => {
 
   it('is not sure of a line through small text when the page is far, however straight', () => {
     const at = (zoom: number) => readStrokes([through(a)], { frame: FRAME, frames: [FRAME], things: texts, zoom })!
-    expect([0.25, 0.5, 1, 4].map((zoom) => at(zoom).facts.does)).toEqual(['mark', 'mark', 'strike', 'strike'])
+    expect([0.25, 0.4, 0.5, 1, 4].map((zoom) => at(zoom).facts.does)).toEqual([
+      'mark',
+      'mark',
+      'strike',
+      'strike',
+      'strike',
+    ])
+  })
+
+  it('asks for a longer text the farther the page is, and says nothing of a few lines or of a button', () => {
+    const struck = (width: number, zoom: number, tag = 'p', rows = 1) => {
+      const lines = Array.from({ length: rows }, (_, i) => box(100, 100 + i * 26, width, 20))
+      const things = page(line(tag, box(100, 100, width, rows * 26), 'Text', { lines }))
+      const strokes = lines.map((l) => through(l, 0.475))
+      return readStrokes(strokes, { frame: FRAME, frames: [FRAME], things, zoom })!.facts.does === 'strike'
+    }
+    const shortest = [0.49, 0.4, 0.33].map((zoom) =>
+      [...Array(70).keys()].map((i) => i * 10).find((w) => struck(w, zoom)),
+    )
+    expect(shortest).toEqual([80, 150, 260])
+    expect(struck(400, 0.49)).toBe(true)
+    expect(struck(400, 0.49, 'p', 2)).toBe(false)
+    expect(struck(400, 0.49, 'button')).toBe(false)
+    expect(struck(650, 0.15)).toBe(false)
+  })
+
+  it('never takes a line under a small text for one through it, over many hands', () => {
+    let seed = 7
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const text = box(100, 100, 230, 20)
+    const things = page(line('p', text, 'New: AI tags for every interview'))
+    const strikes = (y: number, zoom: number) => {
+      let count = 0
+      for (let hand = 0; hand < 200; hand++) {
+        const slant = (next() - 0.5) * 6
+        /* every 24px of the screen the hand is off by up to 3px, another way each time */
+        const steps = Math.ceil((240 * zoom) / 24)
+        const points = Array.from({ length: steps + 1 }, (_, i): [number, number] => {
+          const t = i / steps
+          return [95 + 240 * t, 100 + y * 20 + slant * (t - 0.5) + ((next() * 2 - 1) * 3) / zoom]
+        })
+        if (readStrokes([pen(...points)], { frame: FRAME, frames: [FRAME], things, zoom })!.facts.does === 'strike')
+          count++
+      }
+      return count
+    }
+    expect(strikes(0.475, 0.49)).toBeGreaterThan(170)
+    for (const zoom of [0.49, 0.4, 0.33]) expect(strikes(1, zoom)).toBe(0)
   })
 
   it('takes a loop and a line about the same thing as one, and about two things as none', () => {

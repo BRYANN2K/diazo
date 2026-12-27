@@ -9,6 +9,12 @@ export const panels = {
   tabLayers: 'Layers',
   tabAssets: 'Assets',
   tabsLabel: 'Left column',
+  tabSettings: 'Settings',
+  tabAgent: 'Agent',
+  /* the name of the tab while its square is there */
+  tabAgentWaits: 'Agent, a run waits for an answer',
+  tabAgentWorks: 'Agent, one is at work',
+  rightTabsLabel: 'Right column',
   assetsTokens: 'Tokens',
   layersEmptyColumn: 'No frames yet. Add one with the button above, or ask the agent for a design.',
   layersEmptyReader: 'No frames yet.',

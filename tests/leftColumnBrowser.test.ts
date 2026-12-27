@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, nextFrames, pagePerTest } from './browser'
+import { entered, fixtureUrl, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { RunBoard } from './runRig'
@@ -486,13 +486,235 @@ describe.skipIf(!findBrowserPath())('the left column', { timeout: 30_000 }, () =
       await page.click('[data-frame-title]')
       await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length === 2)
       await nextFrames(page)
-      const more = await page.$('[data-editor-more]')
-      const reached = await more!.evaluate((el) => {
-        el.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-        const { left, right, top, bottom } = el.getBoundingClientRect()
-        return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+      /* its last tool, once one has scrolled to it, and Ask without that */
+      const reached = (selector: string, scroll: boolean) =>
+        page.$eval(
+          selector,
+          (el, scroll) => {
+            if (scroll) el.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+            const { left, right, top, bottom } = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+          },
+          scroll,
+        )
+      expect(await reached(`${BAR} [data-prototype-switch]`, false)).toBe(false)
+      expect(await reached(`${BAR} [data-ask]`, false)).toBe(true)
+      expect(await reached(`${BAR} [data-prototype-switch]`, true)).toBe(true)
+      expect(await reached(`${BAR} [data-ask]`, false)).toBe(true)
+    })
+  })
+
+  describe('its "…"', () => {
+    const MORE = '[data-column-menu]'
+    const MENU = '[data-column-menu-rows]'
+    const ROW = `${MENU} [role="menuitem"]`
+    const EDITOR = ['Memory', 'Usage', 'Everything that happened', '|', 'Connect an agent', '|']
+    const COPIES = ['Copy the canvas link', 'Copy the canvas IDc']
+    /** Each row as it reads, and "|" for a line between two groups. */
+    const rows = () =>
+      page.$eval(MENU, (menu) => [...menu.children].map((el) => (el.role === 'separator' ? '|' : el.textContent)))
+    const places = () => page.$$eval(ROW, (all) => all.map((el) => el.getBoundingClientRect().top))
+    /* a menu moves the focus a moment after the key */
+    const focused = (words: string) =>
+      expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe(words)
+    const openMenu = async () => {
+      await page.locator(MORE).click()
+      await entered(page, MENU)
+    }
+    const closed = async () => {
+      await page.waitForSelector(MENU, { hidden: true })
+      await nextFrames(page)
+    }
+    const pressRow = async (words: string) => {
+      await page.locator(`::-p-xpath(//*[@data-column-menu-rows]//*[@role="menuitem"][contains(.,"${words}")])`).click()
+      await closed()
+    }
+    const picked = () => page.evaluate(() => window.canvasPageHarness.get().selectedIds)
+    const inView = () =>
+      page.$$eval('[data-right-column] [data-ask-view]', (all) =>
+        all.filter((el) => el.checkVisibility()).map((el) => el.getAttribute('data-ask-view')),
+      )
+    /** The clipboard, and the server's answer about the folder when the test gives it. */
+    const prepare = () =>
+      page.evaluateOnNewDocument(() => {
+        const state = { refused: false, copied: [] as string[], repo: [] as ((body: unknown) => void)[] }
+        Object.assign(window, { stub: state })
+        Object.defineProperty(navigator, 'clipboard', {
+          value: {
+            writeText: (text: string) =>
+              state.refused ? Promise.reject(new Error('refused')) : Promise.resolve(void state.copied.push(text)),
+          },
+        })
+        const send = window.fetch
+        window.fetch = (input, init) =>
+          String(input).endsWith('/canvases/c/repo')
+            ? new Promise((resolve) =>
+                state.repo.push((body) => resolve(Response.json(body, { status: body ? 200 : 500 }))),
+              )
+            : String(input).endsWith('/canvases/c/usage')
+              ? Promise.resolve(Response.json({ canvasId: 'c', runs: [], total: {}, members: [], agents: [] }))
+              : send(input, init)
       })
-      expect(reached).toBe(true)
+    /** The server answers every question it has about the folder; with none, it fails. */
+    const folderIs = async (name: string | null | undefined) => {
+      await page.evaluate(
+        (answer) =>
+          (window as unknown as { stub: { repo: ((b: unknown) => void)[] } }).stub.repo
+            .splice(0)
+            .forEach((give) => give(answer)),
+        name === undefined ? null : { link: name && { linkId: 'l', name }, online: false, deviceMismatch: true },
+      )
+      await nextFrames(page)
+    }
+
+    it('ends the row of the tabs, and its rows go where they say, with the keys and the pointer', async () => {
+      await prepare()
+      await open()
+      const [more, tab] = await Promise.all([MORE, `${COLUMN} [role="tab"]`].map((at) => boxOf(page, at)))
+      expect([more!.right, more!.right - more!.left, more!.bottom - more!.top]).toEqual([281, 28, 28])
+      expect([more!.top, more!.bottom]).toEqual([tab!.top, tab!.bottom])
+      expect(await page.$eval(MORE, (el) => el.getAttribute('aria-label'))).toBe('About this canvas')
+      expect(await page.$(`${HEAD} ${MORE}`)).toBeNull()
+
+      await page.click('[data-frame-title]')
+      const one = await picked()
+      expect(one).toHaveLength(1)
+      await page.focus(MORE)
+      await page.keyboard.press('Enter')
+      await page.waitForSelector(MENU)
+      expect(await rows()).toEqual([...EDITOR, ...COPIES])
+      await focused('Memory')
+      await page.keyboard.press('ArrowDown')
+      await focused('Usage')
+      await page.keyboard.press('End')
+      await focused('Copy the canvas IDc')
+      await page.keyboard.press('Home')
+      await focused('Memory')
+      await page.keyboard.press('e')
+      await focused('Everything that happened')
+      /* and the canvas had none of them */
+      expect(await picked()).toEqual(one)
+      await page.keyboard.press('Escape')
+      await closed()
+      expect(await page.$eval(MORE, (el) => el === document.activeElement)).toBe(true)
+      expect(await picked()).toEqual(one)
+
+      /* a key gives the keyboard to what it opens */
+      for (const [letter, view] of [
+        ['m', 'memory'],
+        ['u', 'usage'],
+        ['e', 'activity'],
+      ] as const) {
+        await page.focus(MORE)
+        await page.keyboard.press('Enter')
+        await page.waitForSelector(MENU)
+        await page.keyboard.press(letter)
+        await focused({ memory: 'Memory', usage: 'Usage', activity: 'Everything that happened' }[view])
+        await page.keyboard.press('Enter')
+        await closed()
+        expect(await inView()).toEqual([view])
+        expect(await page.evaluate(() => !!document.activeElement?.closest('[data-right-column]')), view).toBe(true)
+        expect(await picked()).toEqual(one)
+      }
+      for (const [words, view] of [
+        ['Usage', 'usage'],
+        ['Memory', 'memory'],
+        ['Everything', 'activity'],
+      ] as const) {
+        await openMenu()
+        await pressRow(words)
+        expect(await inView()).toEqual([view])
+      }
+      await openMenu()
+      await pressRow('Connect an agent')
+      await page.waitForSelector('[role="dialog"]')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[role="dialog"]', { hidden: true })
+
+      const said = (words: string) =>
+        page.waitForSelector(`::-p-xpath(//*[@data-slot="toast"][contains(.,"${words}")])`)
+      await openMenu()
+      await pressRow('Copy the canvas link')
+      await said('Canvas link copied')
+      await openMenu()
+      await pressRow('Copy the canvas ID')
+      await said('Canvas id copied')
+      expect(await page.evaluate(() => (window as never as { stub: { copied: string[] } }).stub.copied)).toEqual([
+        `${await page.evaluate(() => location.origin)}/c/c`,
+        'c',
+      ])
+      await page.evaluate(() => Object.assign((window as never as { stub: object }).stub, { refused: true }))
+      await openMenu()
+      await pressRow('Copy the canvas ID')
+      await said('Could not copy')
+
+      /* folded, there is none, and it is back with the column */
+      await page.click(TOGGLE)
+      expect(await page.$(MORE)).toBeNull()
+      await page.click(TOGGLE)
+      expect(await page.$(MORE)).not.toBeNull()
+    })
+
+    it('has the folder that is linked, and a late answer moves no row of an open menu', async () => {
+      const LONG = 'the-marketing-site-of-the-northern-region-and-everything-around-it'
+      const withFolder = (name: string) => [...EDITOR.slice(0, -1), `Linked folder ${name}`, '|', ...COPIES]
+      await prepare()
+      await open()
+      await openMenu()
+      const before = await places()
+      await folderIs(LONG)
+      expect(await rows()).toEqual([...EDITOR, ...COPIES])
+      expect(await places()).toEqual(before)
+      await page.keyboard.press('Escape')
+      await closed()
+
+      await openMenu()
+      expect(await rows()).toEqual(withFolder(LONG))
+      const folder = await page.$eval(`${ROW} [title]`, (el) => ({
+        whole: el.getAttribute('title'),
+        cut: el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis',
+        lines: el.closest('[role="menuitem"]')!.getBoundingClientRect().height,
+      }))
+      expect(folder).toEqual({ whole: LONG, cut: true, lines: 28 })
+      await pressRow(LONG)
+      expect(await inView()).toEqual(['memory'])
+
+      /* a server that fails changes nothing; one that says "no folder" takes the row away */
+      await folderIs(undefined)
+      await openMenu()
+      expect(await rows()).toEqual(withFolder(LONG))
+      await folderIs(null)
+      expect(await rows()).toEqual(withFolder(LONG))
+      await page.keyboard.press('Escape')
+      await closed()
+      await openMenu()
+      expect(await rows()).toEqual([...EDITOR, ...COPIES])
+    })
+
+    it('has what one may do with each link, and is not in the sheet of a phone', async () => {
+      await open()
+      for (const role of ['comment', 'view'] as const) {
+        await page.evaluate((role) => window.canvasPageHarness.get().setRole(role), role)
+        await nextFrames(page)
+        await openMenu()
+        expect(await rows(), role).toEqual(['Conversation', '|', ...COPIES])
+        await pressRow('Conversation')
+        expect(await page.$eval('[data-right-column]', (el) => el.getAttribute('data-right-column')), role).toBe(
+          'agent',
+        )
+        expect(!!(await page.$('[data-ask-field]')), role).toBe(role === 'comment')
+      }
+      await page.evaluate(() => window.canvasPageHarness.get().setRole('edit'))
+      await page.setViewport({ width: 900, height: 900 })
+      await page.waitForSelector(COLUMN, { hidden: true })
+      await page.keyboard.press('l')
+      await page.waitForSelector(COLUMN)
+      expect(await page.$(MORE)).toBeNull()
+
+      await page.setViewport({ width: 1440, height: 900 })
+      await show(FRAMES, '?guest')
+      await openMenu()
+      expect(await rows()).toEqual(COPIES)
     })
   })
 
@@ -582,11 +804,43 @@ describe.skipIf(!findBrowserPath())('the left column and the others', { timeout:
 
   const frameAt = (page: Page) => boxOf(page, '[data-frame-surface]')
 
+  it('reads the ID whole in the "…" at 901px in Portuguese, and the folder that somebody linked', async () => {
+    await maya.client.post(`/api/canvases/${board.canvasId}/repo`, {
+      linkId: crypto.randomUUID(),
+      name: 'northern-site',
+      deviceId: crypto.randomUUID(),
+    })
+    const page = await maya.visit(`/c/${board.canvasId}`, { width: 901, height: 900 }, 'pt-BR')
+    const MORE = await page.waitForSelector('[data-column-menu][aria-label="Sobre este canvas"]')
+    await page.waitForFunction(
+      () => document.querySelector('[data-layers-panel]')?.getBoundingClientRect().width === 264,
+    )
+    /* the answer about the folder is there before the menu, or for the next time it opens */
+    await expect
+      .poll(async () => {
+        await page.keyboard.press('Escape')
+        await MORE!.click()
+        return page.$eval('[data-column-menu-rows]', (el) => el.textContent)
+      }, SOON)
+      .toContain('Pasta vinculada northern-site')
+    const id = await page.$eval('[data-column-menu-rows] [data-canvas-id]', (el) => {
+      const box = el.getBoundingClientRect()
+      const menu = el.closest('[role="menu"]')!.getBoundingClientRect()
+      return {
+        text: el.textContent,
+        cut: el.scrollWidth > el.clientWidth,
+        oneLine: el.getClientRects().length === 1 && box.height < 20,
+        inside: box.right <= menu.right && menu.right <= innerWidth && menu.left >= 0,
+      }
+    })
+    expect(id).toEqual({ text: board.canvasId, cut: false, oneLine: true, inside: true })
+  })
+
   it('brings a linked frame to the middle of the room beside it', async () => {
     const page = await maya.visit(`/c/${board.canvasId}?frame=${frameId}`, { width: 1440, height: 900 }, 'en')
     await page.waitForSelector('[data-frame-surface]')
     await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length === 2)
-    await expect.poll(async () => Math.round(middle(await frameAt(page))), SOON).toBe((292 + 1440 - 288) / 2)
+    await expect.poll(async () => Math.round(middle(await frameAt(page))), SOON).toBe((292 + 1440 - 320) / 2)
   })
 
   it('moves nothing for who follows you when yours closes; when theirs does, the follow goes on, fitted again', async () => {

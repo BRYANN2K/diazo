@@ -46,12 +46,18 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | `step_start`      | the tool, a short human summary, the frame it targets                                    |
 | `step_end`        | the same step, `ok` or the first line of its error                                       |
 | `frame_touched`   | a frame the step created or changed                                                      |
+| `sliders`         | a frame, the sliders the run `added` to it, by variable, and those nobody can pull       |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
 | `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
 | `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
 | `error`           | the reason, and whether a retry may help                                                 |
+
+`sliders` is told at the write, before the room has the frame, against the last finished version of it. So whoever
+asked for one knows whose it is, whatever its name, also after a reload. A value that moves is not one, nor a slider
+that a person adds, nor one that a person set and that the server [kept](sliders.md#an-agent-asks), whatever the agent
+made of it. `isFull` says that they were skipped because the frame has all it can.
 
 Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
 `server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes
@@ -116,7 +122,7 @@ whole answer once at the end of the turn.
 
 ### The thread
 
-Ask shows one conversation at a time (`src/components/ask/`), what people said on the right and the
+Ask shows one conversation at a time (`src/components/ask/`), in the tab Agent of the right column, what people said on the right and the
 agent on the left. `src/lib/askThreads.ts` cuts the canvas's chat log into threads, then a thread into
 what each ask led to: its lines, and its run told once. Asks that waited while the agent worked are
 taken on together and share one answer.
@@ -158,9 +164,10 @@ Beside the agent's name stands where the run is:
 
 ### Runs in Ask
 
-Runs (`src/components/ask/AskRuns.tsx`) is a view of the Ask sheet: every run of the canvas, whoever
-asked for it and whichever agent works it. The word Runs in the head of a conversation opens it, with
-a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
+Runs (`src/components/ask/AskRuns.tsx`) is a view of the tab Agent, in the right column: every run of the canvas, whoever
+asked for it and whichever agent works it. The word Runs over a conversation opens it, with
+a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at. Somebody who cannot edit
+has the same line over Conversation, in the "…" of the left column. On a phone the "…" of the bar opens it.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
   and the room's `run` messages move a row at once. A burst of changes reads the first page again
@@ -178,9 +185,12 @@ a yellow square when a run waits for an answer, or an ink dot when one only wait
 - Once its work is over, a run's time is the one between its start and its end, in the list and on its
   page: the list has no events to take the waits out of it.
 
+The tab itself has a square, whoever asked: yellow when a run waits for an answer, else cyan while one
+works (`agentsStand` in `src/lib/runs.ts`). Somebody who cannot edit has no tab, so no square either.
+
 ### The cards above the bar
 
-While Ask is closed a run has a card above the bar, whoever asked for it and whichever agent works it
+While the tab Agent is not in view, a run has a card above the bar, whoever asked for it and whichever agent works it
 (`src/components/editor/RunCardStack.tsx`). Which runs have one, in what order and for how long is in
 `src/lib/runCards.ts`.
 
@@ -202,8 +212,9 @@ While Ask is closed a run has a card above the bar, whoever asked for it and whi
 - **No card for the past.** What had ended before the page opened stays in Runs. A review that was put
   away has a card again once its run moves.
 - **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
-- **The words** name the agent, then where it stands, then the time. On a narrow card the time goes
-  first, and whole. An outside agent on work of its own puts what it is on (`set_status`) in the title.
+- **The words** name the agent, then where it stands, then the time. On a computer the
+  name gives way first, then the time, which goes whole, and never where it stands. On a phone the time
+  goes first. An outside agent on work of its own puts what it is on (`set_status`) in the title.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
 
@@ -264,7 +275,7 @@ under reduced motion.
   client uploads it and places it as a frame first, so it lands on the canvas as a reference.
 - Every id must be on this canvas now. One that is not answers 400 with `error` and `missing`, the
   ids to drop; nothing is posted and no task is spent.
-- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askContext.ts`). What is
+- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askExtras.ts`, `src/lib/askContext.ts`). What is
   selected on the canvas attaches itself and can be taken off before sending. `@` lists the frames of
   the page, then the pages. Images come from the paperclip, a paste or a drop. A send that fails
   leaves the words and the chips in the field.
@@ -275,6 +286,14 @@ under reduced motion.
   element with its HTML, and what was deleted since. The images go in its first message when the
   model sees images. A text-only model is told it cannot see them; a desktop CLI, which takes text
   only, looks at their frames with `screenshot_frame`.
+- The line beside what is picked (`src/lib/askBeside.ts`) sends the same `context`: one element, the frames, or the
+  open page when nothing is picked. It names an element by its id, `[data-doop-id="..."]`. An id that is no longer in
+  the saved HTML answers 400, with that selector in `missing`: the element was deleted. What one names there with `@` goes
+  first in `frames` and `pages`, within the same limits, and one place is always left for the thing itself. Its pictures
+  are `attachments`, uploaded when one sends. Each remembers its frame, so a second try never adds another.
+- `id`, 16 to 32 letters, figures, `-` or `_`, is optional: the id the line will have. Sent again with the same one,
+  because the answer was lost, a request is still one line, one run and one task, and the answer is the line made the
+  first time. An id that another person or another canvas used answers 409.
 - An answer (`POST /api/runs/:runId/answer`) and a reply in the thread take a `context` too.
 - The run opens on the frames pointed at, and on their page.
 
@@ -447,6 +466,13 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   with the summary as the reason. What the agent writes while it holds the card names the card's
   run, so its frames go through the same [review](#review). Another account's agent of the same name
   is not taken for the claimer.
+- **A comment.** `get_review` reads the open comments (view access) and, with `claim` or `claim_all`, takes those of its
+  answer (comment access). One function chooses them (`server/commentChoice.ts`), and choosing, taking and reading are one
+  synchronous step, so of two agents one gets a comment and the other is told who has it. The taking writes
+  `claimedBy` alone, never `forAgent`: Diazo does not start, `diazo wait` does not wake, and no webhook or email leaves for it. A request that waited for
+  Diazo gives its task back. A comment has no run of its own. `wasAsked` (`shared/comments.ts`) is what the pin, Memory and
+  the thread ask. An agent of the same name for another account is another agent, which the server knows until it restarts;
+  a restart stops every comment an agent had, and it can be taken again. A resident role's name cannot take one.
 - **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
   frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
   it" in its next tool result (the same channel as human feedback, `withFeedback` in

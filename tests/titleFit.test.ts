@@ -22,12 +22,10 @@ describe('the title line of a frame that gets smaller', () => {
     { full: 150, mark: 12, leaves: TITLE_LEVEL.noSource },
     { full: 130, mark: ROW_MARK },
     { full: 18, mark: 18 },
-    { full: 18, mark: 18, leaves: TITLE_LEVEL.noKeep },
-    { full: 18, mark: 18, leaves: TITLE_LEVEL.noIdea },
   ])
 
-  it('gives way in the order of the issue: words, source, lock, keep, ideas, then the name', () => {
-    expect(levelsOf(EVERYTHING)).toEqual([0, 1, 2, 3, 4, 5, 6])
+  it('gives way in the order of the issue: words, source, lock, then the name', () => {
+    expect(levelsOf(EVERYTHING)).toEqual([0, 1, 2, 3, 4])
   })
 
   it('cuts the name before it folds a word', () => {

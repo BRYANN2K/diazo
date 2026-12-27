@@ -1,30 +1,54 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
+import type { AskPick } from '../../lib/askContext'
+import type { AskAttachment } from '../../lib/askExtras'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Avatar } from '../ui/avatar'
+import { ColumnLine } from '../editor/ColumnLine'
 import { Button } from '../ui/button'
-import { ChevronDownIcon, XIcon } from '../ui/icons'
+import { ChevronDownIcon, FrameIcon, PageIcon, XIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Pressable } from '../ui/pressable'
 
-/** The head of every view of Ask: its name, what it is about (the canvas,
- *  unless the view says otherwise), then what the view offers and the chevron
- *  that puts the panel away. Without room for all of it, what the view is about
- *  goes first. */
+/** Where the views of Ask are: a phone's sheet, or the column at the right. */
+export interface AskHost {
+  in: 'sheet' | 'column'
+  /** puts it away. An editor's column has none: it folds with its button */
+  onClose?: () => void
+}
+
+export const AskHostContext = createContext<AskHost>({ in: 'sheet' })
+
+/** The head of every view of Ask. In a sheet: its name, what it is about (the
+ *  canvas, unless the view says otherwise), then what the view offers and the
+ *  chevron that puts the panel away. Without room for all of it, what the view is
+ *  about goes first. In the column it is one line, without the canvas. */
 export function AskHeader({
   title,
   about,
-  onClose,
   children,
 }: {
-  title: string
+  /** the conversation has none where a tab says it */
+  title?: string
   about?: ReactNode
-  onClose: () => void
   children?: ReactNode
 }) {
   const t = useT()
   const canvas = useStore((s) => s.canvas?.name)
+  const { in: place, onClose } = useContext(AskHostContext)
+  if (place === 'column')
+    return (
+      <ColumnLine
+        data-ask-line=""
+        className="mb-1"
+        {...(title ? { title } : {})}
+        {...(about ? { about } : {})}
+        {...(onClose ? { onClose } : {})}
+      >
+        {children}
+      </ColumnLine>
+    )
   return (
     <header className="@container/head flex flex-none items-center gap-2.5 border-b border-line-soft px-4.5 py-3.5">
       <h2
@@ -36,9 +60,11 @@ export function AskHeader({
       <span className="min-w-0 truncate text-body text-ink-3 @max-[300px]/head:hidden">{about ?? canvas}</span>
       <span className="ml-auto flex flex-none items-center gap-1">
         {children}
-        <IconButton aria-label={t('editor.askClose')} className="size-7" onClick={onClose}>
-          <ChevronDownIcon className="size-[15px]" />
-        </IconButton>
+        {onClose && (
+          <IconButton aria-label={t('editor.askClose')} className="size-7" onClick={onClose}>
+            <ChevronDownIcon className="size-[15px]" />
+          </IconButton>
+        )}
       </span>
     </header>
   )
@@ -166,5 +192,71 @@ export function AskChip({
         </IconButton>
       )}
     </span>
+  )
+}
+
+/** How tall a chip in a field is. */
+export const FIELD_CHIP = 'h-6.5'
+
+/** The frames and pages named with `@`, then the pictures: one chip each, with its way
+ *  off the field. */
+export function ExtraChips({
+  picks,
+  attachments,
+  disabled,
+  onDropPick,
+  onDropImage,
+  className,
+}: {
+  picks: readonly AskPick[]
+  attachments: readonly AskAttachment[]
+  disabled: boolean
+  onDropPick: (pick: AskPick) => void
+  onDropImage: (attachment: AskAttachment) => void
+  className?: string
+}) {
+  const t = useT()
+  const chip = (name: string) => ({
+    className: cn(FIELD_CHIP, className),
+    label: name,
+    title: name,
+    removeLabel: t('ask.remove', { name }),
+    disabled,
+  })
+  return (
+    <>
+      {picks.map((pick) => (
+        <AskChip
+          key={pick.id}
+          {...chip(pick.name)}
+          onRemove={() => onDropPick(pick)}
+          icon={pick.kind === 'frame' ? <FrameIcon className="size-[13px]" /> : <PageIcon className="size-[13px]" />}
+        />
+      ))}
+      {attachments.map((attachment) => (
+        <AskChip
+          key={attachment.preview}
+          {...chip(attachment.file.name)}
+          onRemove={() => onDropImage(attachment)}
+          icon={<img src={attachment.preview} alt="" className="size-4.5 rounded-tag object-cover" />}
+        />
+      ))}
+    </>
+  )
+}
+
+/** Over a field, while files are held over it. */
+export function DropHere({ className }: { className?: string }) {
+  const t = useT()
+  return (
+    <div
+      data-ask-drop=""
+      className={cn(
+        'glass-strong pointer-events-none absolute z-30 grid place-items-center text-body text-ink',
+        className,
+      )}
+    >
+      {t('ask.drop')}
+    </div>
   )
 }

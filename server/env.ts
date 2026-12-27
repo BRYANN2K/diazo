@@ -173,6 +173,9 @@ const schema = {
   AZURE_OPENAI_API_VERSION: str({ default: undefined }),
   AZURE_OPENAI_REASONING_EFFORT: str({ default: undefined }),
   RESIDENT_TASK_LIMIT: nonNegativeInt({ default: 0 }),
+  /* how long the words of a comment rest before they count as finished
+     (server/actions.ts); only a test makes it shorter */
+  DOOP_COMMENT_REST_MS: perMinute({ default: 2 * 60_000 }),
   /* the run queue (server/runner.ts, docs/runs.md): who executes the agent's
      runs (`inline` in this process, `separate` in `bun run worker`), how many
      at once, how long one may run, how long a shutdown waits for them, how

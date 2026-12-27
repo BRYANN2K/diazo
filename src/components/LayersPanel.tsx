@@ -13,9 +13,11 @@ import {
 } from 'react'
 import type { Frame } from '../../shared/types'
 import type { ComponentDef } from '../../shared/components'
+import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { stageMiddleOnScreen } from '../lib/stageRoom'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { PagesFoot, PagesPanel, sectionHeading } from './PagesPanel'
 import { useFrameHolders, type Holder } from '../lib/frameHolders'
 import { useMyself } from '../lib/presence'
@@ -275,6 +277,7 @@ export function LayersPanel({
   onClose,
   resize,
   style,
+  tabsEnd,
   foot,
 }: {
   /** somebody with a link and no account, who has no library */
@@ -287,6 +290,8 @@ export function LayersPanel({
   /** inline only: the sheet's close, in the collapse control's place */
   onClose?: () => void
   resize?: PanelResize
+  /** the column only: what closes the row of its tabs */
+  tabsEnd?: ReactNode
   /** in the column, what stands under the open tab, whichever it is */
   foot?: ReactNode
 }) {
@@ -420,8 +425,7 @@ export function LayersPanel({
     openSearch()
   }
 
-  /* a layer row opens the element properties panel; a frame row closes it
-     and leaves the frame's own inspector to the frame-name click */
+  /* a layer row picks its element, a frame row the frame itself */
   function activate(row: VisibleRow, toggle = false) {
     const s = useStore.getState()
     /* ⇧/⌘-click adds a layer to the frame's picked set, or drops it */
@@ -585,9 +589,13 @@ export function LayersPanel({
     if ((e.target as HTMLElement).tagName === 'INPUT') return
     const index = rows.findIndex((r) => r.key === currentKey)
     const row = index >= 0 ? rows[index] : undefined
+    const walkTo = (to: VisibleRow) => {
+      activate(to)
+      pickedByHand()
+    }
     const step = (dir: 1 | -1) => {
       const next = rows[index < 0 ? (dir === 1 ? 0 : rows.length - 1) : index + dir]
-      if (next) activate(next)
+      if (next) walkTo(next)
     }
     const shift = (dir: 1 | -1) => {
       if (!row || readOnly) return
@@ -612,7 +620,7 @@ export function LayersPanel({
         if (row?.open) setOpen(row.key, false)
         else if (row?.kind === 'node') {
           const parent = rows.find((r) => r.key === row.parentKey)
-          if (parent) activate(parent)
+          if (parent) walkTo(parent)
         }
         break
       case 'Enter':
@@ -726,6 +734,7 @@ export function LayersPanel({
       >
         <ColumnTabs
           guest={guest}
+          end={tabsEnd}
           layers={
             <>
               <PagesPanel shown={treeShown} />
@@ -1020,6 +1029,11 @@ function useItemRename(name: string, allowed: boolean, onCommit: (value: string)
   }
 }
 
+/** The menu of a row, opened or closed. A right click on it is over once it is closed. */
+function menuOver(open: boolean) {
+  if (!open) pickedByHand()
+}
+
 function FrameRow({
   row,
   inSheet,
@@ -1051,12 +1065,13 @@ function FrameRow({
     renameFrame(frame.id, value),
   )
   const holders = useFrameHolders(frame.id, selected)
+  const asked = useAsksMe(frame)
   /* Paste from this menu lands mid-stage rather than under the rail */
   const pasteAt = useRef({ x: 0, y: 0 })
   const t = useT()
   return (
     <>
-      <ContextMenu>
+      <ContextMenu onOpenChange={menuOver}>
         {/* every item in the frame menu is an edit */}
         <ContextMenuTrigger asChild disabled={readOnly}>
           <Row
@@ -1078,13 +1093,17 @@ function FrameRow({
             onToggleHidden={readOnly ? undefined : () => setFrameHidden(frame, !frame.hidden)}
             locked={!!frame.locked}
             onToggleLocked={readOnly ? undefined : () => setFramesLocked([frame], !frame.locked)}
-            onClick={onActivate}
+            onClick={() => {
+              onActivate()
+              pickedByHand()
+            }}
             onDoubleClick={startRename}
             onContextMenu={() => {
               pasteAt.current = stageMiddleOnScreen()
               if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
             }}
             onPointerDown={onPointerDown}
+            asksMe={inSheet ? undefined : asksWords(t, asked)}
             /* the agent that is on it goes by its name too (047) */
             detail={holders.find((holder) => holder.who === 'agent')?.name}
             status={<FrameStatusMark frame={frame} />}
@@ -1178,7 +1197,7 @@ function NodeRow({
   const frameHeldBy = useFrameHolders(frame.id, selected)
   const picked: Holder[] = selected ? [{ key: 'you', who: 'you', name: me.name, here: true }] : []
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={menuOver}>
       <ContextMenuTrigger asChild disabled={readOnly}>
         <Row
           data-row-key={row.key}
@@ -1238,7 +1257,10 @@ function NodeRow({
           }
           title={standalone ? frame.name : (componentName ?? node.label)}
           className={cn(quiet && 'text-ink-3', dragging && 'opacity-40')}
-          onClick={(e) => onActivate(e.shiftKey || e.metaKey || e.ctrlKey)}
+          onClick={(e) => {
+            onActivate(e.shiftKey || e.metaKey || e.ctrlKey)
+            pickedByHand()
+          }}
           onDoubleClick={() => {
             if (!isLayerLocked(frame, node.selector)) startRename()
           }}
@@ -1278,6 +1300,8 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   /** none in the column, but for a component (047) */
   icon?: ReactNode
   label: ReactNode
+  /** what an agent asks you about in it: a yellow square beside the name */
+  asksMe?: string
   /** soft words at the row's right end, which give way to the lock and the eye */
   detail?: string
   selected: boolean
@@ -1308,6 +1332,7 @@ function Row({
   onCaret,
   icon,
   label,
+  asksMe,
   detail,
   selected,
   drop,
@@ -1392,12 +1417,17 @@ function Row({
       {/* a hidden layer's name goes quiet, never faint: it still has to be read */}
       <span
         className={cn(
-          'min-w-0 flex-1 overflow-hidden text-ellipsis',
+          'min-w-0 overflow-hidden text-ellipsis',
+          /* a name that is being written keeps the whole row */
+          !(asksMe && typeof label === 'string') && 'flex-1',
           dimmed && (selected ? 'text-ink-2' : 'text-ink-3'),
         )}
       >
         {label}
       </span>
+      {asksMe && (
+        <RowMark who="you" role="img" aria-label={asksMe} title={asksMe} data-row-asks="" className="mr-auto" />
+      )}
       {/* the class or id that names the element, or the agent on a frame, in soft
           words at the right */}
       {detail && (

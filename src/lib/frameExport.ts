@@ -1,5 +1,6 @@
 import { pdfRenderBudgetMs } from '../../shared/pdfLimits'
 import { DEFAULT_EXPORT_SCALE, exportScaleSuffix, fitExportScale, formatExportScale } from '../../shared/exportScale'
+import { withoutSliderMarks } from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { isDesktopShell } from './shell'
 import { inspectElement } from './frameBridge'
@@ -239,10 +240,11 @@ async function exportOutcome(fetched: Promise<Fetched>): Promise<string | null> 
 }
 
 /** Save the frame's document as an .html file — the same text the raw editor
- *  shows, so a draft in progress exports as typed. Nothing to fetch, so it
- *  cannot fail the way the rendered exports can. */
+ *  shows, so a draft in progress exports as typed, but for what makes a slider:
+ *  its value stays. Nothing to fetch, so it cannot fail the way the rendered
+ *  exports can. */
 export function downloadFrameHtml(frame: Frame, html = frame.html): void {
-  saveBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `${frame.name || 'frame'}.html`)
+  saveBlob(new Blob([withoutSliderMarks(html)], { type: 'text/html;charset=utf-8' }), `${frame.name || 'frame'}.html`)
 }
 
 /** Render and download a frame export, reporting through the canvas toast:

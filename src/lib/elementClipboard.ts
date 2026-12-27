@@ -5,7 +5,7 @@ import { copyFrames } from './frameClipboard'
 import { canEditOpenCanvas, pickedSelectors, useStore } from './store'
 import { cutWith, writeCanvasClipboard } from './canvasClipboard'
 import { ELEMENT_CLIP_KEY, ELEMENT_CLIP_STYLE_KEY, FRAME_CLIP_KEY } from './clipboardKeys'
-import { carriedCss, newScope, renameInCss, SCOPE_ATTR, withCarriedCss } from './styleCarry'
+import { carriedCss, newScope, renameInCss, SCOPE_ATTR, withCarriedCss, withoutSliders } from './styleCarry'
 
 export function copyLayer(frame: Frame, selector: string): boolean {
   return copyLayers(frame, [selector])
@@ -61,6 +61,7 @@ export function copyLayers(frame: Frame, selectors: string[]): boolean {
   tpl.innerHTML = raw
   const children = [...tpl.content.children]
   if (children.length !== roots.length) return false
+  withoutSliders(tpl.content)
   const scopes: string[] = []
   const sheets: string[] = []
   children.forEach((child, i) => {

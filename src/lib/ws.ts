@@ -7,7 +7,11 @@ import { getIdentity } from './identity'
 import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { withShownBackgrounds } from './pageEdits'
+import { agentBegan, agentEnded, agentWrote, agentsDrawing } from './agentMoves'
+import { forgetHands, receiveHand } from './otherHands'
 import { receiveRunEvent, receiveRuns } from './runSync'
+import { sliderAsksMet } from './sliderAsks'
 
 let socket: WebSocket | null = null
 let currentCanvasId: string | null = null
@@ -40,6 +44,7 @@ export function disconnect() {
   stopLoading?.()
   stopLoading = null
   requested.clear()
+  forgetHands()
   socket?.close()
   socket = null
 }
@@ -133,6 +138,7 @@ function open() {
     /* a superseded socket must not trigger reconnects */
     if (socket !== s) return
     useStore.getState().setConnected(false)
+    forgetHands()
     if (joinedAsGuest && (ev.code === 4401 || ev.code === 4403)) {
       /* a guest may not look (any more): App swaps in the sign-in form at
          this same URL, rather than reloading into the same refusal */
@@ -201,7 +207,9 @@ function handle(msg: ServerMessage) {
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
+      sliderAsksMet(msg.canvas.id, msg.runs ?? [])
       s.setFrameWork({ pendingFrames: msg.pendingFrames ?? {}, streams: msg.streams ?? {} })
+      agentsDrawing(msg.streams ?? {})
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -270,12 +278,16 @@ function handle(msg: ServerMessage) {
       if (msg.actor.clientId !== me) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:updated':
+      if (msg.actor.kind === 'agent') agentWrote(msg.frame, msg.actor.name)
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
+      if (!msg.annotation && msg.actor.clientId !== me && !s.streams[msg.frame.id])
+        s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
+      if (msg.active) agentBegan(msg.frameId, msg.actor.name)
       s.setStream(msg.frameId, msg.active ? { name: msg.actor.name } : null)
+      if (!msg.active) agentEnded(msg.frameId)
       break
     case 'frame:lint':
       s.patchFrameLocal(msg.frameId, { lint: msg.lint })
@@ -287,7 +299,7 @@ function handle(msg: ServerMessage) {
       s.removeFrame(msg.frameId)
       break
     case 'canvas:pages':
-      s.setPages(msg.pages)
+      if (s.canvas) s.setPages(withShownBackgrounds(s.canvas.id, msg.pages))
       break
     case 'guide':
       s.setGuideLocal(msg.id, msg.guide)
@@ -299,6 +311,9 @@ function handle(msg: ServerMessage) {
       break
     case 'composition:playhead':
       if (msg.clientId !== me) useMotionStore.getState().setPlayhead(msg)
+      break
+    case 'slider:pull':
+      receiveHand(msg)
       break
     case 'canvas:renamed':
       s.renameCanvasLocal(msg.name)

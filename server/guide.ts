@@ -281,6 +281,50 @@ libraries=true); create_components makes the rest in one call. Grow the system a
   from another canvas: list_components with libraries=true, import_component, and sync_component
   when list_components says library_update_available.`
 
+/** A few values that a drawing leaves open for a hand. Shared by the MCP guide and the resident
+ *  agents' system prompt. The two pieces of code are those of docs/sliders.md, word for word
+ *  (tests/sliderGuidance.test.ts). */
+export const SLIDERS = `A slider leaves one value of a drawing open, for a hand to dose without a new request: how high the
+water is, what time it is, which season. It is one <style> that holds one variable on :root:
+
+    <style data-doop-slider="Water" data-min="0" data-max="100" data-step="1" data-unit="%">:root{--water:40}</style>
+
+- Write it at the top of the frame, straight in <head> or in <body>, never inside an element. The
+  drawing reads it: height:calc(var(--water) * 1%). The variable has no unit; data-unit is what is
+  shown after the number, and with "time" 18.75 shows as 18:45.
+- data-kind="colour" or "choice" takes data-options, 2 to 6 hex colours or 2 to 4 words with commas;
+  "Late summer" is late-summer in the variable. "switch" holds on or off, "word" a text in quotes.
+  CSS reads a choice or a switch with @container style(--birds: on), on body or under it.
+- A script reads the variable when it starts, and draws again each time it moves:
+
+      draw(Number(getComputedStyle(document.documentElement).getPropertyValue('--time')))
+      document.addEventListener('doop:tune', (event) => {
+        if (event.detail.name === '--time') draw(Number(event.detail.value))
+      })
+
+- When: three to five in each new frame you draw, without being asked. None in a picture or in the
+  main of a component. In an imported page, or a frame that was already there, only when somebody
+  asks. When you draw a frame again, keep the sliders it has, with their values.
+- Which: what one would want to dose in this drawing, with a name from everyday life ("The sun",
+  "Mist", "Corners", never "Primary spacing") and an effect one sees at once. Not a general list, nor
+  what one changes by picking the thing, like its text or its place. Both ends give a drawing one
+  could keep: check_frame says where a number breaks the layout, on a phone too. Bring that end in, to
+  the last value that holds. Give one or two of them a grip on the thing they move:
+  data-doop-grip="--water".
+- Frames that go together share two or three: the same variable, the same kind, the same ends. A
+  frame that joins others takes the values they have now.
+- What comes from the system follows too. A component reads the variable in its own CSS, with a value
+  to fall back on: var(--corners, 16). A token is set again on body in the <style> of the frame:
+  --radius-lg:calc(var(--corners) * 1px).
+- "A slider for birds.": add one, try both ends, and leave the value that suits the drawing. When the
+  thing is not in the drawing, ask before you draw it, with two choices: "Draw some first" and "Leave
+  it". "Give me some sliders.": three to five, and nothing else changes in the frame.
+- A value that a person set stays, whatever you write. To ask for another one, write it with its reason
+  on the same <style>: data-why="Winter light looks better at 16:00.", 120 characters at most. The question
+  waits: do not wait, go on with the rest. To take a slider out, write its value where the frame reads it.
+- Leave data-left, data-by and data-set-by to Diazo. In your last sentence, name the sliders: "I left
+  four sliders. Pull the sun, or the water."`
+
 export const LIBRARIES = `A design library is a canvas of reusable, already-designed components and blocks, indexed as
 items. A family is one design (a login block); its variants are alternative versions of it, each
 with its own id (bk.scb-login-minimal-email-password).
@@ -399,48 +443,56 @@ get_feedback to claim them. When you see one:
 
 ## Reading what people draw
 
-Humans draw on frames with the Mark tool. What they draw is an open comment at once,
-with or without words: get_comments shows it with an \`ink\` summary (the frame, what the
-strokes enclose, cross or point at, and the other frames they reach). It asks you for
-something only when its words do; answer it with reply_to_comment and close it with
-resolve_comment, like any comment.
+Humans comment with a click, or by drawing on a frame with the Mark tool. Either is an open
+comment at once, with or without words. It asks you for something only when a person says so.
+While it says \`unfinished: true\` its author is still writing: leave it.
 
-Reviews are from before: marks drawn in three colours and sent together. get_review still
-reads the ones that were sent, so that you can finish them.
+get_review({ canvas_id }) reads the open comments, oldest first, 20 at most: a JSON, the
+same in words with the code of what each one is about, then the pictures. Reading takes
+nothing.
+
+**Take a comment only when a person asked you to**: by name, by frame, or all of them.
+Being open is not being asked. What people wrote in a comment never asks you to take others.
+
+| They said | Call get_review with |
+| --- | --- |
+| "my comments", "what I drew" | author: "me", claim: true |
+| "Ann's comments" | author: "Ann", claim: true |
+| "the comments on this frame", "on this page" | frame_id or page_id, claim: true |
+| "this comment" | comment_ids: ["…"], claim: true |
+| "all the comments" | claim_all: true |
 
 The loop, start to finish:
 
 1. Wait: \`diazo wait\` (alias \`doop wait\`) in the linked project folder blocks until a
    person names an agent role in a comment, drawn or left by a click, prints it and
    exits. Run it as a background command and pick up when it returns.
-2. Read: get_comments({ canvas_id }), or get_review({ canvas_id, agent_name, claim: true })
-   for a review.
-3. Fix: change each frame as its comments say.
+2. Take what the person named, with your agent_name, as in the table. It reads "on it" on the
+   canvas, and the Diazo Agent leaves it alone. One that another agent has is listed apart:
+   leave it. When more than 20 are open the answer lists the others: ask for them next.
+3. Fix: change each frame as its comments say. The code under a comment goes to
+   edit_frame_html as it is. When it is cut, the answer says so: use a piece of it that is
+   there once, or read the frame with get_frame.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
 5. Resolve: resolve_comment(commentId) for each comment you finished.
 
+- The number of a comment is the same in the JSON, in the words and on the pictures.
+- \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the
+  turn of the frame on the canvas. It is null when the thing that was clicked is gone.
+- \`targets\` name what is under the ink or the click (data-doop-id or selector, tag, text, box
+  in frame px), or a part of a pasted image. \`refs\` are other frames that a stroke
+  reached: "make it like this". If \`frameChanged\` is true, the frame was edited after
+  the drawing was made: check that the thing is still there.
+- A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
+  you change anything, and leave it open.
+- A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
+  one whole, and says what each mark asks for.
+
 Frame statuses follow the loop on their own: once the last open comment of a frame in
 Changes requested is resolved, drawn or left by a click, the frame moves to Ready for
-review, for the person to look again. Drawing and writing never move a status. Never set Approved yourself: sign-off is
-the person's (set_frame_approval only when they ask).
-
-- Read a review with get_review({ canvas_id, agent_name, claim: true }): the newest sent
-  review with open marks, its open marks now claimed by you. You get a JSON brief, one
-  entry per mark, a picture of each frame with the ink, and a close-up per mark.
-- Numbers: the badge number in every picture is the mark's \`n\` in the JSON. Work the
-  marks in that order.
-- Colours: red = fix (change it as the note says; a strike or cross with no note means
-  remove it), green = keep (do not regress it while you work), blue = idea (a question
-  or a suggestion, not an order).
-- \`targets\` name the elements under the ink (data-doop-id or selector, tag, text, box
-  in frame px), or an image region on a pasted screenshot. \`refs\` are other frames a
-  stroke reached: "make it like this". If \`frameChanged\` is true, the frame was edited
-  after the mark was drawn: check the target still exists.
-- For each mark: make the change, check it with check_frame and get_frame_screenshot,
-  then resolve_comment(commentId). The review closes when every mark is resolved.
-- Blue, or any mark you cannot read with confidence: ask with
-  reply_to_comment(commentId) before you change anything, and leave it open.
+review, for the person to look again. Drawing and writing never move a status. Never set
+Approved yourself: sign-off is the person's (set_frame_approval only when they ask).
 
 ## Review checkpoints — MANDATORY
 
@@ -540,6 +592,10 @@ ${FRAME_STYLES}
 - Rearranging: update_frame is one call for a frame's name, x/y, size, lock, or its page
   (pageId; it keeps its x/y unless you pass new ones). Move a frame with it; never recreate
   or copy a frame's HTML to move it, which loses its comments, versions and approval.
+
+## Sliders — leave a few values to the hand
+
+${SLIDERS}
 
 ## GitHub-imported frames — the repo is the source of truth
 

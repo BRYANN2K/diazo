@@ -18,7 +18,7 @@ describe('⌘. hide UI', () => {
   })
 
   it('toggles the flag without touching what the panels had open', () => {
-    useStore.setState({ uiHidden: false, columnOpen: true, inspectorOpen: true, elementPanelOpen: false })
+    useStore.setState({ uiHidden: false, columnOpen: true, inspectorOpen: true })
     useStore.getState().toggleUiHidden()
     expect(useStore.getState().uiHidden).toBe(true)
     expect(useStore.getState().columnOpen).toBe(true)

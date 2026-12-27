@@ -30,6 +30,15 @@ Code: `<doop-use>`.
 **Token.** A typed design value (colour, spacing, radius, type scale…) stored per canvas and written into every frame as a CSS custom property. A **theme** gives a token a value per mode (light, dark…).
 Code: `<style data-doop-tokens>`. Avoid: variable (in UI copy).
 
+**Slider.** One value that an agent left open in a frame: a number, a colour, a small choice, on or off, or a word. It lives in the frame's HTML, and the rest of the frame reads it. See [sliders.md](sliders.md).
+Code: `<style data-doop-slider>`, `shared/sliders.ts`. Avoid: knob, control, parameter.
+
+**Tick.** The mark on the line of a slider where the agent had left the value. A click on it goes back there.
+Code: `data-left`.
+
+**Grip.** What one takes hold of in the drawing to move a slider: the element that says which slider moves it, with the square that the editor draws on it.
+Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square of what is picked).
+
 **Guideline.** A named style guide on a canvas (brand rules, style recipes) that every agent run reads in full.
 
 **Skill.** Named know-how on a canvas with a "when to use it" line; agents load the matching skill on their own, or a person types `/name`.
@@ -46,10 +55,22 @@ Code: `frame_versions`.
 **Drawing.** Ink a person draws over the page with the Mark tool. It is an open comment as soon as it is saved, with its words written after, and it is never part of the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
 Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scribble.
 
+**Finished words.** The words of a comment that its author has stopped writing: the browser says so, they rested for two minutes, or somebody answered, solved or took the comment. Until then the people of the canvas read them, and nobody is told or asked.
+Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get_comments`. Avoid: draft, unsaved.
+
+**Taken.** A comment that an agent has, because a person asked it to work on it. Its pin says so, its author can no longer change its words, and no other agent gets it.
+Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTaken`. Avoid: claimed, assigned (in the interface).
+
+**Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
+Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.
+
+**Thread.** A comment and its answers, until somebody solves it.
+Code: `ThreadWindow.tsx`, `parent_id` on `comments`. Avoid: conversation, note.
+
 **Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
 Code: `intent`, `review_id` on `comments`, `isReviewMark`.
 
-**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review`; it is done once every mark is resolved. Nothing makes a new one today, and the marks of one never sent are ordinary comments.
+**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one today, and the marks of one never sent are ordinary comments.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
 **Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Solving the last open comment of a frame in Changes requested moves it to Ready for review.
@@ -61,7 +82,7 @@ Code: `approval.category`, `statusCategory`.
 **Approval.** A person's sign-off that a frame is ready for development: a status in the approved or done category. Any HTML or size edit reopens it to Ready for review.
 Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`), kept for older clients.
 
-**Review loop.** How an agent works through what people ask on the page: `diazo wait`, `get_comments` (`get_review` for a review from before), fix, `check_frame`, then `resolve_comment` on each.
+**Review loop.** How an agent works through what people ask on the page: `diazo wait`, `get_review` for what a person asked it to take, fix, `check_frame`, then `resolve_comment` on each.
 
 ## Libraries
 
@@ -97,7 +118,7 @@ Code: `shared/cardRoute.ts`. Avoid: assignee.
 **Agent key.** A token from Settings → Agent keys that lets a headless agent or the CLI act as its owner.
 Code: `dpk_…`.
 
-**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. The panel above the bar where it is written has the same name.
+**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. It is written in the tab **Agent** of the right column. Somebody who cannot edit has no tab, and reads the **Conversation** there.
 Code: `chat_messages`, kind `chat`; the panel is `src/components/ask/`. Avoid: prompt, query, chat (for the panel).
 
 **Thread.** One conversation in Ask: a first line, the replies, the agent's answers and what its runs left to settle. The panel shows one at a time.

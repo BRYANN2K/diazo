@@ -1,27 +1,24 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
+import { shownComments } from '../lib/comments'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
 import type { Frame } from '../../shared/types'
 import { usePageCanvas, currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { type FrameLod } from '../lib/frameLod'
 import { FrameView, HiddenFrameView } from './FrameView'
-import { CanvasComments, type CanvasComposeAt } from './CanvasComments'
-import { placeComposer } from '../lib/composerPlacement'
-import { isCanvasComment, type CanvasComment } from '../../shared/comments'
+import { CommentPins } from './CommentPins'
+import { MarkWindow } from './MarkWindow'
+import { ThreadWindow } from './ThreadWindow'
+import { placeOf } from '../lib/pinPlaces'
+import { keepClick } from '../lib/keptComments'
+import { mayWrite, openWindow } from '../lib/markWindow'
+import type { CommentPlace } from '../../shared/commentPlace'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { FlowOverlay } from './FlowOverlay'
@@ -51,14 +48,16 @@ import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
 import { ToolLine, ToolLineSaid } from './editor/ToolLine'
+import { penPage } from '../lib/drawings'
 import { hasToolLine, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
 import { FrameLabelLayer } from './FrameLabelLayer'
+import { PinLayer } from './PinLayer'
 import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
 import { useT } from '../lib/i18n'
-import { NO_INSETS, fitBeside, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { NO_INSETS, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
 import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
 import { spaceWouldScroll } from '../lib/spaceScroll'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
@@ -107,13 +106,6 @@ const PIXEL_GRID_FULL = 5
 
 function pixelGridOpacity(zoom: number): number {
   return Math.min(1, Math.max(0, (zoom - PIXEL_GRID_FROM) / (PIXEL_GRID_FULL - PIXEL_GRID_FROM)))
-}
-
-/** The canvas-pinned root comment a ?comment= link names, if it is loaded. */
-function linkedCanvasComment(id: string | null): CanvasComment | null {
-  if (!id) return null
-  const c = useStore.getState().comments.find((x) => x.id === id)
-  return c && isCanvasComment(c) && !c.parentId ? c : null
 }
 
 /* controls that space presses natively */
@@ -180,7 +172,6 @@ export function Stage({
   onAddFrame,
   insets = NO_INSETS,
   edges = NO_EDGES,
-  cover,
   zoomSlot = null,
   toolSlot = null,
 }: {
@@ -193,9 +184,6 @@ export function Stage({
   /** where the canvas starts at the left and at the right: docked, beside the
    *  columns. The rulers and the border of a follow lie on these edges */
   edges?: { left: number; right: number }
-  /** what lies over the middle of the stage while it is open (the Ask
-   *  sheet): a frame the camera flies to lands beside it */
-  cover?: RefObject<HTMLElement | null>
   /** where the zoom is on a computer: in the head at the right */
   zoomSlot?: HTMLElement | null
   /** where the line of a drawing tool is on a computer: above the bar */
@@ -204,21 +192,10 @@ export function Stage({
   const ref = useRef<HTMLDivElement>(null)
   /* a follow under way, fitted again in the room a column leaves or gives back */
   const refollow = useRef<() => void>(() => {})
-  /* a fit that opens a panel (a frame link opens the Inspector) runs once
-     more when that panel arrives, so the panel can't cover it */
-  const refitRef = useRef<(() => void) | null>(null)
-  const stageSizeRef = useRef({ width: 0, height: 0 })
   useLayoutEffect(() => {
-    const el = ref.current
-    const size = { width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0 }
     const before = getStageInsets()
     const covered = (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== before[k])
-    const resized = size.width !== stageSizeRef.current.width || size.height !== stageSizeRef.current.height
     setStageInsets(insets)
-    stageSizeRef.current = size
-    const refit = refitRef.current
-    refitRef.current = null
-    if (refit && (covered || resized)) refit()
     if (covered) refollow.current()
   })
   /* the next page's stage starts with nothing over it */
@@ -237,6 +214,7 @@ export function Stage({
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
+  const [pinLayer, setPinLayer] = useState<HTMLDivElement | null>(null)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const attachLabelLayer = useCallback((el: HTMLDivElement | null) => {
     labelLayerRef.current = el
@@ -274,9 +252,6 @@ export function Stage({
   useEffect(() => () => endZoomGesture.current?.(), [])
   const [altHeld, setAltHeld] = useState(false)
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  /* where the Comment tool was clicked on empty canvas: the composer opens there */
-  const [composeAt, setComposeAt] = useState<CanvasComposeAt | null>(null)
-  const dismissCompose = useCallback(() => setComposeAt(null), [])
   /* where the background menu opened, so Paste drops the frame there */
   const bgAt = useRef({ x: 0, y: 0 })
   /* the world's layout zoom (see worldTransform) — caught up with the camera
@@ -474,23 +449,6 @@ export function Stage({
   }, [fitView])
 
   const flyTo = useStore((s) => s.flyTo)
-  /* the last flight that landed beside the cover, and where */
-  const besideRef = useRef<{ request: NonNullable<typeof flyTo>; camera: Camera } | null>(null)
-
-  /** the camera on a frame beside what covers the stage, when something does
-   *  and leaves the room */
-  function fitBesideCover(el: HTMLDivElement, frame: Frame): Camera | undefined {
-    const over = cover?.current?.getBoundingClientRect()
-    if (!over) return undefined
-    const { left, top } = el.getBoundingClientRect()
-    return fitBeside(
-      frame,
-      { width: el.clientWidth, height: el.clientHeight },
-      getStageInsets(),
-      { min: MIN_ZOOM, max: 1 },
-      { left: over.left - left, top: over.top - top, right: over.right - left },
-    )
-  }
 
   /** where a fly-to lands: a frame fitted with padding, or a bare world
    *  point centred at the zoom we already have (a peer's cursor) */
@@ -500,10 +458,7 @@ export function Stage({
       return { x: middle.x - req.point.x * from.zoom, y: middle.y - req.point.y * from.zoom, zoom: from.zoom }
     }
     const f = currentPageCanvas()?.frames.find((x) => x.id === req.frameId)
-    if (!f) return undefined
-    const beside = fitBesideCover(el, f)
-    besideRef.current = beside ? { request: req, camera: beside } : null
-    return beside ?? fitView(el, f, 1)
+    return f && fitView(el, f, 1)
   }
 
   function fly(request: NonNullable<typeof flyTo>) {
@@ -535,17 +490,6 @@ export function Stage({
     if (flyTo) return fly(flyTo)
   }, [flyTo]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* the cover is gone: a frame still where its flight left it takes the room */
-  useEffect(() => {
-    const landed = besideRef.current
-    if (cover || !landed) return
-    besideRef.current = null
-    const { x, y, zoom } = useStore.getState().viewport
-    const { camera, request } = landed
-    if (Math.abs(x - camera.x) < 1 && Math.abs(y - camera.y) < 1 && Math.abs(zoom - camera.zoom) < 0.001)
-      return fly(request)
-  }, [cover]) // eslint-disable-line react-hooks/exhaustive-deps
-
   /* center one frame in the viewport and select it (shared frame links) */
   const focusFrame = useCallback(
     (f: Frame, selector: string | null) => {
@@ -553,9 +497,7 @@ export function Stage({
       if (!el) return
       select(f.id)
       focusedPage.current = useStore.getState().activePageId
-      const fit = () => setViewport(fitView(el, f, 1))
-      fit()
-      refitRef.current = fit
+      setViewport(fitView(el, f, 1))
       const s = useStore.getState()
       s.pickElement(null)
       if (selector) {
@@ -571,18 +513,18 @@ export function Stage({
     [setViewport, select, fitView],
   )
 
-  /* centre a canvas comment's pin at 100% on its page and open its thread
+  /* centre the pin of a comment at 100% on its page and open its thread
      (the link in a comment email) */
-  const focusPoint = useCallback(
-    (c: CanvasComment) => {
+  const focusPin = useCallback(
+    (id: string, { pageId, point }: CommentPlace) => {
       const el = ref.current
       if (!el) return
       const s = useStore.getState()
-      focusedPage.current = c.pageId
-      s.setActivePage(c.pageId)
+      focusedPage.current = pageId
+      s.setActivePage(pageId)
       const middle = stageMiddle(el)
-      setViewport({ x: middle.x - c.x, y: middle.y - c.y, zoom: 1 })
-      s.requestOpenThread(c.id)
+      setViewport({ x: middle.x - point.x, y: middle.y - point.y, zoom: 1 })
+      s.requestOpenThread(id)
     },
     [setViewport],
   )
@@ -635,7 +577,9 @@ export function Stage({
     /* a thread moved since its link was made is where it is now: the
        linked root's own frame wins over the one the link names */
     const linkedId = params?.get('comment')
-    const linked = linkedId ? useStore.getState().comments.find((c) => c.id === linkedId && !c.parentId) : undefined
+    const linked = linkedId
+      ? shownComments(useStore.getState()).find((c) => c.id === linkedId && !c.parentId)
+      : undefined
     const focusId = linked ? linked.frameId : params?.get('frame')
     const target = focusId ? useStore.getState().canvas?.frames.find((f) => f.id === focusId) : null
     if (target) {
@@ -647,10 +591,12 @@ export function Stage({
       if (linked) useStore.getState().requestOpenThread(linked.id)
       return
     }
-    const pinned = params ? linkedCanvasComment(params.get('comment')) : null
-    if (pinned) {
+    /* off every frame, or a drawing: where it is now, on whatever page */
+    const { canvas: all } = useStore.getState()
+    const place = linked && all && placeOf(all, linked)
+    if (place) {
       deepLinkHandled.current = true
-      focusPoint(pinned)
+      focusPin(linked.id, place)
       return
     }
     const page = params?.get('page')
@@ -662,7 +608,7 @@ export function Stage({
       return
     }
     fit()
-  }, [canvas, activePageId, fit, focusFrame, focusPoint, linkSearch])
+  }, [canvas, activePageId, fit, focusFrame, focusPin, linkSearch])
 
   /* wheel: pan / pinch-zoom — needs a non-passive listener. Trackpads fire
      wheel events faster than the display refreshes, so deltas accumulate and
@@ -847,7 +793,9 @@ export function Stage({
        keyboard, space is the keyboard's press and no pan. `:focus-visible`
        cannot tell the two apart: Chromium turns it on at the keydown itself,
        so the last input is tracked instead. Only controls are caught this
-       early: Radix menus skip their own space once it is default-prevented. */
+       early: Radix menus skip their own space once it is default-prevented.
+       The rows of a frame's sliders (`data-keeps-space`) keep it: a switch
+       that was just clicked is turned again. */
     let byPointer = false
     let lastPressed: Element | null = null
     function onPointerDownCapture(e: PointerEvent) {
@@ -861,7 +809,7 @@ export function Stage({
       }
       if (isTyping(e) || !byPointer) return
       const control = (e.target as HTMLElement).closest<HTMLElement>(PRESSABLE)
-      if (!control) return
+      if (!control || control.closest('[data-keeps-space]')) return
       control.blur()
       /* this keydown still reaches the control (a Radix trigger would reopen
          its menu), so it is always cancelled; the repeats land on the body */
@@ -893,8 +841,9 @@ export function Stage({
   }, [])
 
   /* Bare shortcut keys pick a tool, Esc returns to Select — bare keys
-     only (no modifiers), and never while typing in a field. Esc is the one
-     exception for canvas composers: it drops their draft and returns to Select.
+     only (no modifiers), and never while typing in a field. The text one draws is
+     the one exception: Esc drops it and returns to Select. The window for two
+     words closes on it, and the tool stays (MarkWindow.tsx).
      Other fields keep Escape for their own editing behavior. Z is the Zoom
      tool only while it is held: letting go returns to the tool
      before it. The key-up is read by `code` too, since ⌥ held for a zoom-out
@@ -913,7 +862,7 @@ export function Stage({
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
       if (e.key === 'Escape') {
-        if (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui], [data-drawing-input]')) return
+        if (isTypingTarget(e.target) && !e.target.closest('[data-drawing-input]')) return
         if (useStore.getState().tool !== 'select') useStore.getState().setTool('select')
         return
       }
@@ -980,21 +929,19 @@ export function Stage({
     }
   }
 
-  /* the Comment tool on empty canvas: a click (not a drag) opens the composer
-     at that point; the pin lands there when the comment is posted. Any
-     composer already open was closed by the press (CanvasComments). */
+  /* the Comment tool on empty canvas: a click (not a drag) opens the window for
+     two words beside that point; the pin is there from its first word. A window
+     already open was closed by the press (MarkWindow.tsx). */
   function startCanvasComment(e: React.PointerEvent) {
     const origin = { x: e.clientX, y: e.clientY }
     const point = toWorld(e.clientX, e.clientY)
-    /* the composer hangs beside the pin on whichever side keeps it on the
-       open part of the stage (the columns lie over its edges) */
-    const rect = e.currentTarget.getBoundingClientRect()
-    const placement = placeComposer(e.clientX, rect.left + insets.left, rect.right - insets.right)
     function onUp(ev: PointerEvent) {
       window.removeEventListener('pointerup', onUp)
       if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) > 3) return
+      const page = penPage()
+      if (!page || !mayWrite()) return
       select(null)
-      setComposeAt({ x: point.x, y: point.y, placement, at: Date.now() })
+      openWindow(keepClick(page.canvasId, { pageId: page.pageId, x: point.x, y: point.y }))
     }
     window.addEventListener('pointerup', onUp)
   }
@@ -1161,14 +1108,17 @@ export function Stage({
       end()
       /* a plain click on empty canvas clears the selection */
       if (!moved && !e.shiftKey) select(null)
+      /* the box picks frames on its way: only what it holds in the end counts */
+      if (moved) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
   }
 
-  function onPointerMove(e: React.PointerEvent) {
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     drawing.onPointerMove(e)
+    marking.onPointerMove(e)
     const { x, y } = toWorld(e.clientX, e.clientY)
     sendCursor(Math.round(x), Math.round(y))
   }
@@ -1193,7 +1143,7 @@ export function Stage({
                     : tool === 'comment'
                       ? COMMENT_CURSOR
                       : tool === 'mark'
-                        ? 'cursor-crosshair! [&_:not([data-ink-ui]_*):not([data-comment-ui]_*)]:cursor-crosshair!'
+                        ? 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
                         : isDrawingTool(tool)
                           ? tool === 'text'
                             ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
@@ -1245,8 +1195,11 @@ export function Stage({
               className="world absolute left-0 top-0 origin-top-left will-change-transform data-rezoom:**:transition-none!"
               ref={worldRef}
             >
+              <CommentPins layer={setPinLayer} />
               <FrameLabelLayer.Provider value={labelLayer}>
-                <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
+                <PinLayer.Provider value={pinLayer}>
+                  <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
+                </PinLayer.Provider>
               </FrameLabelLayer.Provider>
               <GhostFrames />
               <FlowOverlay />
@@ -1254,7 +1207,6 @@ export function Stage({
               <PrototypeOverlay />
               <SnapGuides />
               <MeasureOverlay />
-              <CanvasComments composeAt={composeAt} onComposeDone={dismissCompose} />
               {marking.layer}
               {showCursors && <Cursors />}
               {drawing.preview}
@@ -1272,6 +1224,8 @@ export function Stage({
             <div className="contents" ref={guidesLayerRef}>
               {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
+            <MarkWindow stage={ref} />
+            <ThreadWindow stage={ref} />
           </div>
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />

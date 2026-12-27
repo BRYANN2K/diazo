@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
+import type { Canvas, ElementComment, Frame, ServerMessage } from '../shared/types.ts'
 import type { CanvasEvent } from '../server/events.ts'
 import { isCanvasComment } from '../shared/comments.ts'
 
@@ -17,6 +17,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveTask: () => {},
   saveFeedback: () => {},
   saveComment: () => {},
+  saveCommentNow: async () => {},
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
@@ -94,33 +95,35 @@ const place = (text = 'Move the pricing closer', from = 'alice') =>
   actions.addCanvasComment(CANVAS.id, { pageId: 'p1', x: 820, y: 240, text }, from, from)
 
 describe('addCanvasComment', () => {
-  it('pins the comment to the page point with no frame or element', () => {
-    const c = place()!
+  it('pins the comment to the page point with no frame or element', async () => {
+    const c = (await place())!
     expect(c).toMatchObject({ canvasId: 'c1', pageId: 'p1', x: 820, y: 240, snippet: '', from: 'alice' })
     expect(c.frameId).toBeUndefined()
     expect(isCanvasComment(c)).toBe(true)
     expect(actions.getComments(CANVAS.id)).toEqual([c])
   })
 
-  it('reaches the room and the activity feed, and the event bus without a frame', () => {
-    const c = place()!
+  it('reaches the room and the activity feed, and the event bus without a frame', async () => {
+    const c = (await place())!
     expect(broadcast).toHaveBeenCalledWith('c1', { type: 'comment', comment: c })
     expect(actions.getActivity(CANVAS.id)[0]?.message).toBe('commented on the canvas: “Move the pricing closer”')
     expect(seen).toEqual([{ type: 'comment.created', comment: c, frame: undefined, actorKind: 'user' }])
   })
 
-  it('refuses an unknown canvas, a page the canvas does not have, a bad point or blank text', () => {
-    expect(actions.addCanvasComment('nope', { pageId: 'p1', x: 0, y: 0, text: 'hi' }, 'alice')).toBeUndefined()
-    expect(actions.addCanvasComment('c1', { pageId: 'p9', x: 0, y: 0, text: 'hi' }, 'alice')).toBeUndefined()
-    expect(actions.addCanvasComment('c1', { pageId: 'p1', x: NaN, y: 0, text: 'hi' }, 'alice')).toBeUndefined()
-    expect(actions.addCanvasComment('c1', { pageId: 'p1', x: 0, y: Infinity, text: 'hi' }, 'alice')).toBeUndefined()
-    expect(actions.addCanvasComment('c1', { pageId: 'p1', x: 0, y: 0, text: '   ' }, 'alice')).toBeUndefined()
+  it('refuses an unknown canvas, a page the canvas does not have, a bad point or blank text', async () => {
+    expect(await actions.addCanvasComment('nope', { pageId: 'p1', x: 0, y: 0, text: 'hi' }, 'alice')).toBeUndefined()
+    expect(await actions.addCanvasComment('c1', { pageId: 'p9', x: 0, y: 0, text: 'hi' }, 'alice')).toBeUndefined()
+    expect(await actions.addCanvasComment('c1', { pageId: 'p1', x: NaN, y: 0, text: 'hi' }, 'alice')).toBeUndefined()
+    expect(
+      await actions.addCanvasComment('c1', { pageId: 'p1', x: 0, y: Infinity, text: 'hi' }, 'alice'),
+    ).toBeUndefined()
+    expect(await actions.addCanvasComment('c1', { pageId: 'p1', x: 0, y: 0, text: '   ' }, 'alice')).toBeUndefined()
     expect(actions.getComments(CANVAS.id)).toEqual([])
     expect(broadcast).not.toHaveBeenCalled()
   })
 
-  it('routes an @mention to the resident agent like an element comment', () => {
-    const c = place(`@${DEFAULT_ROLE_ID} add a testimonial strip here`)!
+  it('routes an @mention to the resident agent like an element comment', async () => {
+    const c = (await place(`@${DEFAULT_ROLE_ID} add a testimonial strip here`))!
     expect(c.forAgent).toBe(true)
     expect(c.targetAgent).toBe(AGENT)
     expect(actions.pendingWorkAgents(CANVAS.id)).toEqual([AGENT])
@@ -129,8 +132,8 @@ describe('addCanvasComment', () => {
 })
 
 describe('threads on a canvas comment', () => {
-  it('opens for replies without a frame, and replies inherit the point', () => {
-    const root = place()!
+  it('opens for replies without a frame, and replies inherit the point', async () => {
+    const root = (await place())!
     expect(actions.openThread(root.id)).toEqual({ root })
     const reply = actions.replyToComment(root.id, 'Agreed', 'bob', 'bob')!
     expect(reply).toMatchObject({ parentId: root.id, pageId: 'p1', x: 820, y: 240, snippet: '' })
@@ -139,8 +142,8 @@ describe('threads on a canvas comment', () => {
     expect(actions.getActivity(CANVAS.id)[0]?.message).toBe('replied to a comment on the canvas: “Agreed”')
   })
 
-  it('resolves like any thread and reports the resolution without a frame', () => {
-    const root = place(`@${DEFAULT_ROLE_ID} tighten the gap`)!
+  it('resolves like any thread and reports the resolution without a frame', async () => {
+    const root = (await place(`@${DEFAULT_ROLE_ID} tighten the gap`))!
     actions.replyToComment(root.id, 'On it', AGENT, 'alice', 'agent')
     seen.length = 0
     actions.resolveComment(root.id, AGENT)
@@ -165,34 +168,52 @@ describe('threads on a canvas comment', () => {
 })
 
 describe('where a canvas comment leads', () => {
-  it('links to the canvas page with the thread, not to a frame', () => {
-    const root = place()!
+  it('links to the canvas page with the thread, not to a frame', async () => {
+    const root = (await place())!
     const reply = actions.replyToComment(root.id, 'Agreed', 'bob')!
     expect(commentLink(root)).toBe(`http://localhost:4300/c/c1?page=p1&comment=${root.id}`)
     expect(commentLink(reply)).toBe(`http://localhost:4300/c/c1?page=p1&comment=${root.id}`)
   })
 
-  it('tells the resident agent the point, the page and the frames around it', () => {
-    const between = place()!
+  it('tells the resident agent the point, the page and the frames around it', async () => {
+    const between = (await place())!
     expect(describeCommentAnchor(between, CANVAS)).toBe(
       'on the canvas at (820, 240) on page "Home" — not pinned to any element; nearest frames: f1 ("Hero"), f2 ("Pricing")',
     )
-    const inside = actions.addCanvasComment(CANVAS.id, { pageId: 'p1', x: 100, y: 100, text: 'here' }, 'alice')!
+    const inside = (await actions.addCanvasComment(CANVAS.id, { pageId: 'p1', x: 100, y: 100, text: 'here' }, 'alice'))!
     expect(describeCommentAnchor(inside, CANVAS)).toContain('nearest frames: f1 ("Hero")')
     expect(describeCommentAnchor(inside, CANVAS)).not.toContain('Pricing')
-    const elsewhere = actions.addCanvasComment(CANVAS.id, { pageId: 'p2', x: 5, y: 5, text: 'here' }, 'alice')!
+    const elsewhere = (await actions.addCanvasComment(CANVAS.id, { pageId: 'p2', x: 5, y: 5, text: 'here' }, 'alice'))!
     expect(describeCommentAnchor(elsewhere, CANVAS)).toBe(
       'on the canvas at (5, 5) on page "Checkout" — not pinned to any element',
     )
   })
 
-  it('puts a frame the resident agent creates for a canvas comment on its page, beside the pin', () => {
-    const c = actions.addCanvasComment(
+  it('names the box of an old drawing where it is seen on a turned frame', () => {
+    /* what was kept left the turn of the frame out */
+    const frame = CANVAS.frames[0]!
+    const { x, y, width, height } = frame
+    const [cx, cy] = [width / 2, height / 2]
+    const ends = [
+      { x: cx + 10, y: cy + 20 },
+      { x: cx + 40, y: cy + 60 },
+    ]
+    const strokes = [{ kind: 'arrow' as const, points: ends.map((p) => ({ x: x + p.x, y: y + p.y })) }]
+    const box = { x: cx + 10, y: cy + 20, width: 30, height: 40 }
+    const ink = { strokes, bbox: box, frameId: frame.id, local: [ends], localBbox: box }
+    const drawn: ElementComment = { id: 'd', canvasId: 'c1', snippet: '', from: 'ann', text: '', at: 1, ink }
+    vi.spyOn(store, 'getFrame').mockReturnValue({ ...frame, rotation: 90 })
+    /* a quarter turn undone round the middle: (dx, dy) is (dy, -dx) */
+    expect(describeCommentAnchor(drawn, CANVAS)).toContain(`the ink spans (${cx + 20}, ${cy - 40}) 40×30 in the frame`)
+  })
+
+  it('puts a frame the resident agent creates for a canvas comment on its page, beside the pin', async () => {
+    const c = (await actions.addCanvasComment(
       CANVAS.id,
       { pageId: 'p2', x: 300, y: 200, text: `@${DEFAULT_ROLE_ID} add a FAQ here` },
       'alice',
       'alice',
-    )!
+    ))!
     const placement = placementFor(c, CANVAS)
     expect(placement).toEqual({ pageId: 'p2', near: { x: 300, y: 200 } })
     const input = createFrameInput({ name: 'FAQ', width: 800, height: 500, html: '<html></html>' }, placement, CANVAS)

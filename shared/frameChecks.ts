@@ -20,6 +20,7 @@
  * measured on what clipping ancestors leave visible.
  */
 import { contrastRatio, cssColorToRgba } from './slopRules.ts'
+import type { SliderTrial } from './sliderTrial.ts'
 
 export type FrameCheckSeverity = 'error' | 'warning'
 
@@ -121,6 +122,9 @@ export interface FrameChecks {
   /** the frame's own size, where the layout pass ran (FC-OFF-FRAME,
    *  FC-OVERLAP); unset when it did not run */
   layout?: { width: number; height: number; problems: number }
+  /** how far each number of the frame's sliders may go. It comes after the rest, and an
+   *  older server or a frame without such a slider has none; read it through `speaksOf` */
+  sliders?: SliderTrial
 }
 
 /* ---- what the collector measures at one width ---- */
@@ -147,6 +151,8 @@ export interface CheckElement {
   clip?: { axis: 'x' | 'y'; hiddenPx: number; intentional: boolean }
   /** an interactive element, with its effective hit area */
   tap?: { w: number; h: number }
+  /** in the trial of the sliders: it is the first `h1`, or a box that holds it */
+  title?: boolean
   /** text on an opaque, solid backdrop */
   contrast?: { color: string; bg: string; fontSizePx: number; fontWeight: number }
 }
@@ -167,6 +173,8 @@ export interface LayoutElement {
   elementId?: string
   tag: string
   label?: string
+  /** in the trial of the sliders: it is the first `h1`, or a box that holds it */
+  title?: boolean
 }
 
 export interface LayoutProblem extends LayoutElement {
@@ -182,6 +190,8 @@ export interface LayoutProblem extends LayoutElement {
   below?: number
   /** clipped: the box ends its text with an ellipsis */
   ellipsis?: boolean
+  /** clipped, in the trial of the sliders: the text that the box cuts */
+  cut?: LayoutElement
   /** overlap: the element on top of it, and the size of the overlap */
   other?: LayoutElement
   overlap?: { w: number; h: number }
@@ -281,7 +291,7 @@ function named(el: { tag: string; label?: string }): string {
   return el.label ? `${el.tag} "${el.label}"` : el.tag
 }
 
-interface Draft {
+export interface Draft {
   ruleId: FrameCheckRuleId
   message: string
   width?: number
@@ -292,6 +302,9 @@ interface Draft {
   key?: string
 }
 
+/** Two findings with the same key are one issue. */
+export const issueKey = (d: Draft) => `${d.ruleId}|${d.key ?? d.selector ?? d.message}`
+
 /** Merge per-width findings: the same rule on the same element is one issue
  *  listing every width it shows at (the first width's wording wins). */
 function merge(drafts: Draft[]): FrameCheckIssue[] {
@@ -299,7 +312,7 @@ function merge(drafts: Draft[]): FrameCheckIssue[] {
   const perRule = new Map<string, number>()
   const out: FrameCheckIssue[] = []
   for (const d of drafts) {
-    const key = `${d.ruleId}|${d.key ?? d.selector ?? d.message}`
+    const key = issueKey(d)
     const existing = byKey.get(key)
     if (existing) {
       if (d.width !== undefined && !existing.widths.includes(d.width)) existing.widths.push(d.width)

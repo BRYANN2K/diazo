@@ -1,6 +1,7 @@
 import { isApproved, reopenedRecord } from '../shared/frameStatuses.ts'
 import type { LibraryInfo } from '../shared/library.ts'
 import type { CanvasSkill } from '../shared/skills.ts'
+import { withQuestionsOf } from '../shared/sliders.ts'
 import { nanoid } from 'nanoid'
 import { canvasPages, copyPageName, pageFrames, samePages } from '../shared/pages.ts'
 import * as persist from './db/persist.ts'
@@ -10,6 +11,7 @@ import { remapCompositionRefs, type Composition } from '../shared/motion.ts'
 import { remapFrameTargets } from '../shared/prototype.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import { byStack, frontOf, stackOf } from '../shared/frameStack.ts'
+import { withKnownTrial, withLiveTrial } from '../shared/sliderTrial.ts'
 import { htmlLoaded, setHtml, setHtmlMissHandler, unloadHtml, withHtml } from './frameHtml.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
 import type {
@@ -391,7 +393,7 @@ class Store {
     const frames = sourceFrames.map((frame) => ({
       ...frame,
       id: frameIds.get(frame.id)!,
-      html: remapFrameTargets(frame.html, frameIds),
+      html: withQuestionsOf(remapFrameTargets(frame.html, frameIds), ''),
       approval: null,
       z: stackOf(frame),
       canvasId,
@@ -405,7 +407,8 @@ class Store {
     const references = source.references?.map((ref) => ({
       ...ref,
       id: nanoid(10),
-      frameId: frameIds.get(ref.frameId) ?? ref.frameId,
+      /* a frame that is gone keeps its id for its own canvas (recreateFrame) */
+      frameId: frameIds.get(ref.frameId) ?? nanoid(10),
       pinnedBy: by,
       pinnedAt: now,
     }))
@@ -506,7 +509,7 @@ class Store {
     const frames: Frame[] = sourceFrames.map((frame) => ({
       ...frame,
       id: frameIds.get(frame.id)!,
-      html: remapFrameTargets(frame.html, frameIds),
+      html: withQuestionsOf(remapFrameTargets(frame.html, frameIds), ''),
       pageId: page.id,
       approval: null,
       z: stackOf(frame),
@@ -1177,14 +1180,17 @@ class Store {
     },
     by: string,
     /** the id a frame brought back had */
-    id: string = nanoid(10),
+    hadId?: string,
   ): Frame | undefined {
+    const id = hadId ?? nanoid(10)
     const c = this.canvases.get(canvasId)
     if (!c || this.frameIndex.has(id)) return undefined
     const pageId = input.pageId ?? canvasPages(c)[0]!.id
     if (!canvasPages(c).some((page) => page.id === pageId)) return undefined
     const frames = pageFrames(c, pageId)
-    const now = Date.now()
+    /* under an id it had, its version is a new one: an edit made on the frame that
+       was deleted is refused (`expectedUpdatedAt`) */
+    const now = hadId === undefined ? Date.now() : Math.max(Date.now(), c.updatedAt + 1)
     // auto-place: to the right of the right-most frame
     let x = input.x
     let y = input.y
@@ -1202,7 +1208,8 @@ class Store {
       y,
       width: input.width ?? 640,
       height: input.height ?? 480,
-      html: input.html ?? '',
+      /* a question was asked in the frame it is about: a copy has none, and one that is back has its own */
+      html: hadId === undefined ? withQuestionsOf(input.html ?? '', '') : (input.html ?? ''),
       createdAt: now,
       updatedAt: now,
       updatedBy: by,
@@ -1246,6 +1253,8 @@ class Store {
       /** the html change only marks elements up (a `data-doop-id` stamp):
        *  nothing a reviewer signed off on moved, so sign-off stands */
       annotation?: boolean
+      /** nobody changed the design: who changed it last, and when, stay */
+      quiet?: boolean
     } = {},
   ): Frame | undefined {
     const frame = this.getFrame(frameId)
@@ -1271,12 +1280,12 @@ class Store {
     // All writers (including streams, sync and restores) invalidate sign-off.
     if (designChanged && frame.approval && isApproved(frame.approval)) frame.approval = reopenedRecord(frame.approval)
     // Also serves as the optimistic-save version, including writes in the same millisecond.
-    frame.updatedAt = Math.max(Date.now(), frame.updatedAt + 1)
-    frame.updatedBy = by
-    c.updatedAt = frame.updatedAt
+    frame.updatedAt = Math.max(opts.quiet ? 0 : Date.now(), frame.updatedAt + 1)
+    if (!opts.quiet) frame.updatedBy = by
+    c.updatedAt = Math.max(c.updatedAt, frame.updatedAt)
     persist.saveFrame(frame) // debounced: streaming appends land as one write per burst
     persist.saveCanvas(c)
-    if (written || moved) this.emitFrameWrite(c.id, frame.id, written ? 'write' : 'move')
+    if (!opts.quiet && (written || moved)) this.emitFrameWrite(c.id, frame.id, written ? 'write' : 'move')
     return frame
   }
 
@@ -1291,11 +1300,12 @@ class Store {
     return frame
   }
 
-  /** Record the latest frame checks — derived metadata, like the lint. */
+  /** Record the latest frame checks — derived metadata, like the lint. They keep the trial of the
+   *  sliders that was there, until a newer one comes or the frame is another one. */
   setFrameChecks(frameId: string, checks: Frame['checks']): Frame | undefined {
     const frame = this.getFrame(frameId)
     if (!frame) return undefined
-    frame.checks = checks
+    frame.checks = checks && withLiveTrial(withKnownTrial(checks, frame.checks), frame)
     persist.saveFrame(frame)
     return frame
   }
@@ -1355,7 +1365,7 @@ class Store {
     const idx = c.frames.findIndex((f) => f.id === frameId)
     if (idx === -1) return undefined
     const [frame] = c.frames.splice(idx, 1)
-    c.updatedAt = Date.now()
+    c.updatedAt = Math.max(Date.now(), frame!.updatedAt)
     this.frameIndex.delete(frameId)
     persist.deleteFrame(frameId, { keepHistory })
     persist.saveCanvas(c)
