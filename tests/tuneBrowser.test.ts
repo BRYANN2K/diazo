@@ -450,6 +450,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       'doop:right-column': 'open',
     })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector(breakOf(TITLE))
     const number = `${row(TITLE)} [data-tune-number]`
     const danger = await inkOf(page, `${breakOf(TITLE)} span`, 'backgroundColor')
@@ -534,6 +535,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       'doop:right-column': 'open',
     })
     page.setDefaultTimeout(15_000)
+    await openSettings(page)
     await page.waitForSelector(breakOf(TITLE))
     const onCanvas = `[data-grip="${TITLE}"]`
     await page.waitForSelector(onCanvas)
@@ -572,6 +574,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     page.on('request', (request) => {
       if (request.url().endsWith(`/${frame.id}/checks`)) asked.push(request.postData() ?? '')
     })
+    await openSettings(page)
     await page.waitForSelector('[data-frame-title]')
     await (await page.$$('[data-frame-title]'))[0]!.click()
     await page.waitForSelector(breakOf(TITLE), SOON)
@@ -611,6 +614,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
           /* the narrowest column there is */
           ...(column === 268 && { 'doop:panel-layout': 'floating', 'doop:rulers': '1' }),
         })
+        await openSettings(page)
         await page.waitForSelector('[data-tune-break]')
         const read = await page.$$eval('[data-tune-row] [role="status"] p', (all) =>
           all.map((el) => {
