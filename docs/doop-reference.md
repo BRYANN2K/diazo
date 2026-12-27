@@ -42,7 +42,7 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   HTML, then click through the flow with Play or share `/c/<id>/proto`. Agents use the same
   `data-doop-*` attributes plus `get_prototype` / `set_prototype_start`.
 - **A real canvas editor** — draw frames, shapes, pen paths and text, edit any element's fill,
-  type and flex layout, snap to rulers and guides, zoom from 8% to 1600%
+  type and flex layout, snap to rulers and guides, zoom from 2% to 1600%
   ([the editor](#the-canvas-editor)).
 - **True multiplayer** — live cursors, presence, follow mode, per-frame editing indicators,
   undo/redo, threaded comments on elements or the canvas, and an activity feed, all over one
@@ -161,7 +161,7 @@ layers of that frame, so agents read and edit them like any other markup.
   and Copy link to element.
 - **Rulers and guides** — ⇧R shows rulers; drag out of one to add a guide. Guides belong to the page,
   undo like any edit, and everything snaps to them within 8 screen pixels.
-- **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
+- **Zoom** — 2% to 1600%, from 8% on a phone. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
   300%. The zoom menu has 50/100/200% presets, the Zoom tool (Z) and the rulers toggle.
 - **Panels** — **Ask** is the tab Agent of the column at the right; the runs are behind Runs
   under its tabs, and the comments open in the same column from their button at the top right. On a phone all of these are
