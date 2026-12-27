@@ -55,6 +55,8 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     kept = { 'doop:slider-pulled': '1' } as Record<string, string>,
     width = 1440,
     grips = true,
+    /* who can only look has no settings */
+    canEdit = true,
   } = {}) {
     const page = await person.visit(`/c/${board.canvasId}?frame=${frame.id}`, { width, height: 900 }, 'en', {
       'doop:right-column': 'open',
@@ -62,7 +64,7 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     })
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('iframe[title="Things"]')
-    if (width > 900) await openSettings(page)
+    if (canEdit && width > 900) await openSettings(page)
     if (grips) await page.waitForSelector('[data-grip="--time"]')
     things = new PickedFrame(page, frame)
     return page
@@ -427,7 +429,7 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
       ['edit', ['--corner', '--space', '--time', '--water']],
     ] as const) {
       expect((await maya.client.patch(`/api/canvases/${board.canvasId}`, { linkAccess: link })).ok).toBe(true)
-      const theirs = await open({ person: rui, kept: {}, grips: false })
+      const theirs = await open({ person: rui, kept: {}, grips: false, canEdit: link === 'edit' })
       await theirs.waitForSelector('[data-frame-selection]')
       await theirs.waitForFunction(() => document.querySelector('iframe[title="Things"]')!.clientWidth > 0)
       await new Promise((done) => setTimeout(done, 800))
@@ -659,6 +661,7 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     const count = async () => (await words(page, LINE))?.[0]
     const again = async () => {
       await page.reload()
+      await openSettings(page)
       await page.waitForSelector('[data-grip="--time"]')
       await things.look(1)
     }
