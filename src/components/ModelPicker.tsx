@@ -27,11 +27,13 @@ import { StepSlider } from './ui/step-slider'
 export function ModelPicker({
   disabled = false,
   over,
+  side,
   onCompare,
 }: {
   disabled?: boolean
-  /** the field it sits in: its menu opens above all of it */
+  /** the field it sits in: its menu opens above all of it, or under it (`side`) */
   over?: RefObject<HTMLElement | null>
+  side?: 'top' | 'bottom'
   /** opens a duel, where there is a canvas to draw it on */
   onCompare?: () => void
 }) {
@@ -62,6 +64,7 @@ export function ModelPicker({
   return (
     <ModelMenu
       over={over}
+      {...(side ? { side } : {})}
       runners={answer?.runners ?? null}
       failed={failed}
       onRetry={() => void loadRunners()}

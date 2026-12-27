@@ -133,3 +133,10 @@ export class EditorPerson {
     return page
   }
 }
+
+/** Opens the tab Agent with its key, the cursor in its field. */
+export async function openAgent(page: Page): Promise<void> {
+  await page.keyboard.down('Meta')
+  await page.keyboard.press('/')
+  await page.keyboard.up('Meta')
+}

@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 /**
  * What of the interface is cut or sticks out, as a list of sentences: empty
  * when all is well. Shared by every screen that tests/cutWordsBrowser.test.ts
- * opens; a new screen is one more call.
+ * and tests/cutWordsRightBrowser.test.ts open; a new screen is one more call.
  *
  * - A word is cut when a box that hides its overflow is smaller than it. The
  *   words of a placeholder and of a closed select count too.

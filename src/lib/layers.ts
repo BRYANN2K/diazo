@@ -362,6 +362,63 @@ export function elementFate(before: string, after: string, selector: string): 'k
   return count(doc) < count(el.ownerDocument) ? 'gone' : 'unsure'
 }
 
+/** How to know an element again in a later save of its frame when it carries no id,
+ *  or when the save lost it (an undo brings back the markup from before it). */
+export interface ElementMark {
+  selector: string
+  tag: string
+  /** its markup, without any id we gave */
+  markup: string
+  text: string
+  /** which one it is among the elements with the same markup, and how many there are */
+  twin: { index: number; count: number }
+  /** how many have its words */
+  sameText: number
+}
+
+function withoutIds(el: Element): string {
+  if (!el.hasAttribute(ELEMENT_ID_ATTR) && !el.querySelector(`[${ELEMENT_ID_ATTR}]`)) return el.outerHTML
+  const copy = el.cloneNode(true) as Element
+  for (const one of [copy, ...copy.querySelectorAll(`[${ELEMENT_ID_ATTR}]`)]) one.removeAttribute(ELEMENT_ID_ATTR)
+  return copy.outerHTML
+}
+
+const textOf = (el: Element) => (el.textContent ?? '').trim()
+
+const withText = (doc: Document, tag: string, text: string) =>
+  [...doc.getElementsByTagName(tag)].filter((el) => textOf(el) === text)
+
+/** Null for an element the saved markup does not hold: a script made it. */
+export function markElement(html: string, selector: string): ElementMark | null {
+  const doc = parse(html)
+  const el = find(doc, selector)
+  if (!el) return null
+  const [tag, markup, text] = [el.tagName, withoutIds(el), textOf(el)]
+  const alike = withText(doc, tag, text)
+  const twins = alike.filter((one) => withoutIds(one) === markup)
+  const twin = { index: twins.indexOf(el), count: twins.length }
+  return { selector: elementPath(el), tag, markup, text, twin, sameText: alike.length }
+}
+
+/** Where the element is in `html`, a later save: by its id, else by its markup, else in
+ *  the same place with the same words. Null when it is gone, or when another one could
+ *  be taken for it. */
+export function findMarked(html: string, id: string | null, mark: ElementMark | null): string | null {
+  const doc = parse(html)
+  const own =
+    id && [...doc.querySelectorAll(`[${ELEMENT_ID_ATTR}]`)].find((el) => el.getAttribute(ELEMENT_ID_ATTR) === id)
+  if (own) return elementPath(own)
+  if (!mark) return null
+  const alike = withText(doc, mark.tag, mark.text)
+  const twins = alike.filter((el) => withoutIds(el) === mark.markup)
+  /* one of several alike went or came: which one is this cannot be told */
+  if (twins.length || mark.twin.count > 1)
+    return twins.length === mark.twin.count ? elementPath(twins[mark.twin.index]!) : null
+  const there = find(doc, mark.selector)
+  const same = !!mark.text && !!there && alike.includes(there) && alike.length === mark.sameText
+  return same ? mark.selector : null
+}
+
 function shapeOf(el: Element): string {
   return `${el.tagName}(${[...el.children].map(shapeOf).join(',')})`
 }

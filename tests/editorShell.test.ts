@@ -50,6 +50,13 @@ describe('the head at the right', () => {
   })
 })
 
+describe('the column at the right', () => {
+  /* so tests/cutWordsRightBrowser.test.ts reads what is in it once for the two windows */
+  it('is as wide at 1024 as at 1440, docked', () => {
+    for (const viewport of [1024, 1440]) expect(shell({ viewport, rightOpen: true }).sides.right).toBe(RIGHT_W)
+  })
+})
+
 describe('the room left', () => {
   it('starts beside the column, and past the ruler that lies there', () => {
     expect(shell().insets.left).toBe(292)

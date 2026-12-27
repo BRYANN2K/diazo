@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { MAX_CONTEXT_FRAMES } from '../../../shared/askContext'
 import { MAX_CHAT_TEXT_CHARS } from '../../../shared/chat'
 import { canvasPages, pageFrames } from '../../../shared/pages'
 import type { Run } from '../../../shared/runs'
 import { autosize } from '../../lib/agentUi'
-import { askSelection, selectionKey, type AskSelection } from '../../lib/askContext'
+import { askSelection, selectionKey, selectionName, type AskSelection } from '../../lib/askContext'
 import {
   attachImages,
   dropAskSelection,
@@ -294,11 +293,12 @@ function useFieldSelection(): AskSelection | undefined {
   const frames = useStore((s) => s.canvas?.frames)
   const selectedIds = useStore((s) => s.selectedIds)
   const selectedElement = useStore((s) => s.selectedElement)
+  const components = useStore((s) => s.canvas?.components)
   const dismissed = useAskField((s) => s.dismissed)
   const picks = useAskField((s) => s.picks)
   const selection = useMemo(
-    () => askSelection({ frames: frames ?? [], selectedIds, selectedElement }),
-    [frames, selectedIds, selectedElement],
+    () => askSelection({ frames: frames ?? [], selectedIds, selectedElement, components }),
+    [frames, selectedIds, selectedElement, components],
   )
   if (!selection || selectionKey(selection) === dismissed) return undefined
   if (selection.kind === 'frames' && selection.frames.every(({ id }) => picks.some((pick) => pick.id === id)))
@@ -351,16 +351,6 @@ function FieldChips({ selection, busy }: { selection: AskSelection | undefined; 
       ))}
     </span>
   )
-}
-
-function selectionName(selection: AskSelection, t: ReturnType<typeof useT>): string {
-  if (selection.kind === 'element') return selection.label || t('ask.element')
-  const { frames } = selection
-  if (frames.length === 1) return frames[0]!.name
-  /* one ask carries so many: the chip says how many of them it takes */
-  return frames.length > MAX_CONTEXT_FRAMES
-    ? t('ask.framesOf', { count: MAX_CONTEXT_FRAMES, total: frames.length })
-    : t('ask.frames', { count: frames.length })
 }
 
 /** What `@` offers: the frames of the page in view, then the pages. */

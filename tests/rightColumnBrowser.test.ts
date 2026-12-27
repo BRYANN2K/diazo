@@ -330,7 +330,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
   describe('with Agent open', () => {
     const agent = () => page.$eval(`${COLUMN} [role="tab"][id$="-trigger-agent"]`, (el) => el.ariaSelected)
     const openAsk = async () => {
-      await page.click('[data-ask]')
+      await chord('/')
       await page.waitForSelector(`${COLUMN} [data-ask-field]`, { visible: true })
     }
 

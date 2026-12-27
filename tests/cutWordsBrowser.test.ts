@@ -1,175 +1,28 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import type { Page } from 'puppeteer-core'
+import { describe, expect, it } from 'vitest'
 import { findBrowserPath } from '../server/screenshot.ts'
-import type { Locale } from '../src/lib/i18n/locale.ts'
-import { nextFrames, pagePerTest } from './browser.ts'
+import { pagePerTest } from './browser.ts'
 import { cutWords } from './cutWords.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
-import { createFrame, editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
+import { CANVAS, MIDDLE, NARROW, PHONE, WIDE, describeWords } from './cutWordsRig.ts'
 
-/* No word of the interface is cut, and nothing sticks out of its row or of the
-   window, on the screens people open every day, in both languages and at three
-   widths. tests/cutWords.ts says what counts as cut. To cover a new screen, add
-   it to SCREENS; what the test types into the app goes in TYPED. */
+/* No word of the interface is cut, and nothing sticks out of its row or of the window,
+   on the screens people open every day. Those with the column at the right are in
+   tests/cutWordsRightBrowser.test.ts; tests/cutWordsRig.ts opens both. */
 
-const LOCALES: Locale[] = ['en', 'pt-BR']
-const WIDTHS = [1440, 1024, 375]
-const HEIGHTS: Record<number, number> = { 375: 812 }
+const EVERY = [WIDE, MIDDLE, PHONE]
 
-/** A window, and what this browser keeps about the layout. */
-interface View {
-  width: number
-  kept?: Record<string, string>
-}
-const VIEWS: View[] = WIDTHS.map((width) => ({ width }))
-/* the column at the right and its head give way in a small window: 317px, 294px,
-   then the least there is, 268px */
-const FLOATING = { 'doop:panel-layout': 'floating' }
-const NARROW: View[] = [
-  { width: 901 },
-  { width: 926, kept: FLOATING },
-  { width: 901, kept: { ...FLOATING, 'doop:rulers': '1' } },
-]
-/** The screens that show that column, or its head at its fullest. */
-const AT_THE_RIGHT = /settings of|prototype of|frame picked|frames picked|hint of|1600%|^Agent/
-
-/* a folder to leave a picture of every screen in */
-const SHOTS = process.env.CUT_SHOTS
-
-/* what a person or an agent wrote here: a name, a message. It may end in "…" */
-const PERSON = 'Wilhelmina Featherstonehaugh'
-const EMAIL = 'wilhelmina.featherstonehaugh@test.dev'
-const CANVAS = 'Quarterly marketing site for the northern region'
-const FRAME = 'Landing page with the long hero and two calls to action'
-const PHONE_FRAME = `${FRAME}, on a phone`
-const QUESTION = 'Make the landing page warmer and keep one call to action'
-const ANSWER = 'The landing page is warmer.'
-const REMARK = 'The button is too close to the title'
-/* the page's own name, which gives way first at the head of the column */
-const PAGE = 'Page 1'
-/* a second canvas, with 99 comments */
-const BUSY = 'Ninety-nine notes'
-/* a third canvas: what the settings of an element have to say at their longest */
-const SETTINGS = 'Settings at their longest'
-const WRAPPER = 'a-class-name-that-goes-on-and-on'
-const TOKEN = 'color-primary-call-to-action-warm'
-const FACES: Record<string, string> = {
-  'a text with borders': `<h1 data-doop-id="eltext" data-doop-name="${FRAME}" style="font:800 128px/1.05 Geist;border:100px dashed #aa3311;border-bottom-width:1px;padding:10px 200px 30px 1000px;color:var(--${TOKEN})">Hello</h1>`,
-  'an image': `<div class="${WRAPPER}"><img data-doop-id="elpict" data-doop-name="${FRAME}" style="width:1440.55px;height:120px;object-fit:cover;background:rgb(1,2,3)" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>`,
-  'a column of boxes': `<div data-doop-id="elflex" style="display:flex;flex-direction:column-reverse;flex-wrap:wrap;gap:1000px 1200px;overflow:hidden"><p>One</p><p>Two</p></div>`,
-  'a grid': `<div data-doop-id="elgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:1000px 1200px"><p>One</p><p>Two</p></div>`,
-}
-const WIRES = [
-  { on: 'key:ArrowRight', action: 'scroll-to:#one' },
-  { on: 'delay:600000', action: 'overlay:gone', transition: 'push-right', duration: 5000 },
-  { on: 'press', action: 'url:https://test.dev' },
-  { on: 'hover', action: 'close-overlay' },
-]
-const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display:flex;flex-direction:column;gap:1000px 20px">${Object.values(FACES).join('')}<a data-doop-id="elwire" data-doop-interactions='${JSON.stringify(WIRES)}'>Wired</a></body></html>`
-const TYPED = [
-  SETTINGS,
-  WRAPPER,
-  TOKEN,
-  PAGE,
-  BUSY,
-  PERSON,
-  'Wilhelmina',
-  EMAIL,
-  CANVAS,
-  PHONE_FRAME,
-  /* the same, as Layers shortens it for the name of an element */
-  `${FRAME}, …`,
-  FRAME,
-  QUESTION,
-  ANSWER,
-  REMARK,
-]
-
-describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
-  let rig: EditorRig
-  let person: EditorPerson
-  let board: RunBoard
-  let frameId: string
-  let runId: string
-  let busy: RunBoard
-  let longest: RunBoard
-  let longestId: string
-
-  beforeAll(async () => {
-    rig = await EditorRig.start()
-    person = await rig.signUp(EMAIL, PERSON)
-    await rig.stub.connect(person.client)
-    board = await RunBoard.open(person.client, CANVAS)
-    frameId = (await board.addFrame(FRAME)).id
-    busy = await RunBoard.open(person.client, BUSY)
-    await Promise.all(Array.from({ length: 99 }, (_, at) => busy.comment(`${QUESTION} ${at}`)))
-    longest = await RunBoard.open(person.client, SETTINGS)
-    const frames = `/api/canvases/${longest.canvasId}/frames`
-    const made = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: LONGEST })
-    longestId = ((await made.json()) as { id: string }).id
-    await person.client.post(`/api/canvases/${longest.canvasId}/tokens`, {
-      tokens: [{ name: TOKEN, type: 'color', value: '#aa3311' }],
-    })
-    rig.stub.says((turn) => {
-      if (isChatTurn(turn)) return { calls: [startDesign(QUESTION, [frameId])] }
-      return turn.since.length === 0
-        ? { calls: [editFrame(frameId, `<h1>${FRAME}</h1>`, `<h1>Warmer</h1>`), createFrame(PHONE_FRAME)] }
-        : { text: ANSWER }
-    })
-    runId = (await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')).id
-    await board.comment(REMARK)
-  }, 120_000)
-
-  afterEach(() => rig?.closePages())
-  afterAll(() => rig?.stop())
-
-  type Visit = (path: string) => Promise<Page>
-
-  async function openCanvas(visit: Visit, query = '', on = board, name = CANVAS): Promise<Page> {
-    const page = await visit(`/c/${on.canvasId}${query}`)
-    await page.waitForSelector('[data-editor-bar]')
-    await page.waitForFunction(
-      (name) => document.querySelector('[data-canvas-title]')?.textContent?.includes(name),
-      {},
-      name,
-    )
-    return page
-  }
-
-  /** The settings of one thing on the canvas of the longest ones, once they have read it. */
-  async function openSettings(visit: Visit, query: string, ready: string): Promise<Page> {
-    const page = await openCanvas(visit, `?frame=${longestId}${query}`, longest, SETTINGS)
-    /* a phone has those of a frame alone, in a sheet */
-    if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
-    return page
-  }
-
-  /** The conversation on one of its views, by the last rows of "…", which are in this order in every language. */
-  async function openAgentView(visit: Visit, view: string): Promise<Page> {
-    const page = await openCanvas(visit)
-    await page.locator('[data-editor-more]').click()
-    const rows = '[role="menu"] > [role="menuitem"]'
-    await page.waitForSelector(rows)
-    const last = ['runs', 'activity', 'memory', 'usage', 'comments']
-    await (await page.$$(rows)).at(last.indexOf(view) - last.length)!.click()
-    await page.waitForSelector('[role="menu"]', { hidden: true })
-    await page.waitForSelector(`[data-ask-view="${view}"]`)
-    return page
-  }
-
-  const SCREENS: Record<string, (visit: Visit) => Promise<Page>> = {
-    async Home(visit) {
+describeWords('the words of the interface', {
+  Home: {
+    views: EVERY,
+    async open(visit) {
       const page = await visit('/')
       await page.waitForSelector(`::-p-text(${CANVAS})`)
       return page
     },
-    async 'a canvas with a frame picked'(visit) {
-      const page = await openCanvas(visit, `?frame=${frameId}`)
-      await page.waitForSelector('[data-frame-touched]')
-      return page
-    },
-    async 'the assets of a canvas'(visit) {
-      const page = await openCanvas(visit)
+  },
+  'the assets of a canvas': {
+    views: EVERY,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
       /* a tab of the column on a computer, a view of the sheet on a phone */
       const assets = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(2)')
       if (assets) {
@@ -183,125 +36,66 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[role="menu"]', { hidden: true })
       return page
     },
-    /* with nothing picked: on a phone, the sheet of what is picked lies over the menu */
-    async 'the main menu open'(visit) {
-      const page = await openCanvas(visit)
+  },
+  /* with nothing picked: on a phone, the sheet of what is picked lies over the menu */
+  'the main menu open': {
+    views: EVERY,
+    focus: true,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
       await page.locator('[data-canvas-title] [aria-haspopup="menu"]').click()
       await page.waitForSelector('[role="menu"]')
       return page
     },
-    /* the head at the top right with all it may have to say */
-    async '1600% with 99 comments'(visit) {
-      const page = await openCanvas(visit, '', busy, BUSY)
-      await page.waitForFunction(() => {
-        const comments = document.querySelector('[data-head-comments]')
-        return !comments || comments.textContent === '99'
-      })
-      await page.locator('[data-zoom-controls] [aria-haspopup="menu"]').click()
-      const level = await page.waitForSelector('[role="menu"] input')
-      await level!.click({ count: 3 })
-      await page.keyboard.type('1600')
-      await page.keyboard.press('Enter')
-      await page.waitForSelector('[role="menu"]', { hidden: true })
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('[data-zoom-controls] span')].some(
-          (el) => el.textContent === '1600%' && el.checkVisibility({ visibilityProperty: true }),
-        ),
-      )
-      return page
-    },
-    async 'Agent on a thread'(visit) {
-      const page = await openCanvas(visit)
-      await page.locator('[data-ask]').click()
-      /* it opens on the thread this browser had, or on the list of the recent ones */
-      const at = await page.waitForSelector('[data-ask-thread], [data-ask-recent]')
-      if (await at!.evaluate((el) => el.hasAttribute('data-ask-recent'))) await at!.click()
-      await page.waitForSelector('[data-ask-thread] [data-ask-state]')
-      return page
-    },
-    async 'Agent on its runs'(visit) {
-      const page = await openAgentView(visit, 'runs')
-      await page.waitForSelector('[data-run-row]')
-      return page
-    },
-    async 'Agent on one run'(visit) {
-      const page = await openAgentView(visit, 'runs')
-      await page.locator('[data-run-row]').click()
-      await page.waitForSelector('[data-run-detail]')
-      return page
-    },
-    async 'Agent on the activity'(visit) {
-      return openAgentView(visit, 'activity')
-    },
-    async 'Agent on Memory'(visit) {
-      return openAgentView(visit, 'memory')
-    },
-    async 'Agent on the usage'(visit) {
-      return openAgentView(visit, 'usage')
-    },
-    async 'Agent on the comments'(visit) {
-      const page = await openAgentView(visit, 'comments')
-      await page.waitForSelector('[data-ask-view="comments"] input')
-      return page
-    },
-    async 'the settings of a frame'(visit) {
-      const page = await openSettings(visit, '', '[data-frame-touched]')
-      await page.locator('[data-quality-summary]').click()
-      return page
-    },
-    ...Object.fromEntries(
-      Object.entries(FACES).map(([face, html]) => [
-        `the settings of ${face}`,
-        (visit: Visit) => openSettings(visit, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
-      ]),
-    ),
-    async 'the prototype of an element'(visit) {
-      const page = await openSettings(visit, '&element=elwire', '[role="tab"]:nth-of-type(3)')
-      const tab = await page.$('[data-right-column] [role="tab"]:nth-of-type(3)')
-      await tab?.click()
-      if (tab) await page.waitForSelector('[data-interactions]')
-      return page
-    },
-    async 'the settings of the page'(visit) {
-      const page = await openCanvas(visit, '', longest, SETTINGS)
-      const tab = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(1)')
-      if (!tab) return page
-      await tab.click()
-      await page.locator('[data-page-id] > [aria-current="page"]').click()
-      await page.waitForSelector('[data-right-column="page"]')
-      return page
-    },
-    async 'several frames picked'(visit) {
-      const page = await openCanvas(visit)
-      if (page.viewport()!.width <= 900) return page
-      await page.waitForSelector('[data-right-column="page"]')
-      const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
-      await page.keyboard.down(mod)
-      await page.keyboard.press('a')
-      await page.keyboard.up(mod)
-      await page.waitForSelector('[data-right-column="frames"]')
-      return page
-    },
-    async 'the hint of a review, columns open'(visit) {
-      const page = await openCanvas(visit)
-      if (page.viewport()!.width <= 900) return page
-      await page.keyboard.press('m')
-      await page.waitForSelector('[data-review-hint]')
-      return page
-    },
-    async 'Settings on General'(visit) {
+  },
+  'Settings on General': {
+    views: EVERY,
+    async open(visit) {
       const page = await visit('/settings?pane=general')
       await page.waitForSelector('[data-slot="settings-card"]')
       return page
     },
-    async Share(visit) {
-      const page = await openCanvas(visit)
+  },
+  /* at its widest, then at its narrowest, with all it may have to say */
+  'the line beside a frame, not sent': {
+    views: [WIDE, ...NARROW.slice(-1)],
+    focus: true,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, `?frame=${words.frameId}`)
+      await page.keyboard.press('/')
+      await page.waitForSelector('[data-ask-beside][data-side]')
+      await page.keyboard.type('Warm')
+      await page.evaluate(() => {
+        window.fetch = () => Promise.reject(new TypeError('no server'))
+      })
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[data-ask-beside-problem]')
+      return page
+    },
+  },
+  'the line beside a frame, empty': {
+    views: NARROW.slice(-1),
+    focus: true,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, `?frame=${words.frameId}`)
+      await page.keyboard.press('/')
+      await page.waitForSelector('[data-ask-beside][data-side]')
+      return page
+    },
+  },
+  Share: {
+    views: EVERY,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
       await page.locator('[data-share]').click()
       await page.waitForSelector('[data-slot="modal"]')
       return page
     },
-    async Export(visit) {
-      const page = await openCanvas(visit)
+  },
+  Export: {
+    views: EVERY,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
       const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
       await page.keyboard.down(mod)
       await page.keyboard.down('Shift')
@@ -311,63 +105,7 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[data-slot="modal"]')
       return page
     },
-  }
-
-  /** A menu closes when its page loses the focus, and a page that opens takes it: these are read one at a time. */
-  const NEEDS_FOCUS = ['the main menu open', '1600% with 99 comments']
-
-  /** A phone's sheet cuts a line of these two, and lot 9 draws it again. */
-  const COLUMN_ONLY = ['Agent on one run', 'Agent on the comments']
-
-  /** The faces are in, what enters has entered, and the page holds still. */
-  async function settled(page: Page): Promise<void> {
-    await page.waitForNetworkIdle({ idleTime: 300, concurrency: 2 })
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      const entrances = document
-        .getAnimations()
-        .filter((one) => Number.isFinite(one.effect?.getComputedTiming().endTime ?? Infinity))
-      await Promise.allSettled(entrances.map((one) => one.finished))
-    })
-    await nextFrames(page)
-  }
-
-  /** The figures of the settings that their field hides: a name or an address may be longer than its field. */
-  const cutFigures = (page: Page) =>
-    page.$$eval('[data-right-column] input:not([type="color"])', (all) =>
-      (all as HTMLInputElement[])
-        .filter((el) => /^[-#\d.]/.test(el.value) && el.scrollWidth > el.clientWidth + 1)
-        .map((el) => `"${el.value}" is cut in ${el.getAttribute('aria-label')}`),
-    )
-
-  /** What is wrong with a screen in one window, each line with its width before it. */
-  async function problemsAt({ width, kept }: View, screen: string, locale: Locale): Promise<string[]> {
-    const viewport = { width, height: HEIGHTS[width] ?? 900 }
-    /* the pages share one browser, which keeps the tab that another one opened */
-    const tab = { 'doop:right-tab': screen.startsWith('Agent') ? 'agent' : 'settings' }
-    const page = await SCREENS[screen]!(async (path) => {
-      const opened = await person.visit(path, viewport, locale, { ...tab, ...kept })
-      opened.setDefaultTimeout(15_000)
-      return opened
-    })
-    await settled(page)
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}${kept ? ' floating' : ''}.png` })
-    return [
-      ...(await cutWords(page, [...TYPED, runId, `${FRAME}, ${PHONE_FRAME}`, `${PHONE_FRAME}, ${FRAME}`])),
-      ...(await cutFigures(page)),
-    ].map((problem) => `${width}px: ${problem}`)
-  }
-
-  const cases = LOCALES.flatMap((locale) => Object.keys(SCREENS).map((screen) => ({ screen, locale })))
-  it.each(cases)('are whole on $screen, in $locale', async ({ screen, locale }) => {
-    const problems: string[] = []
-    const all = AT_THE_RIGHT.test(screen) ? [...VIEWS, ...NARROW] : VIEWS
-    const views = COLUMN_ONLY.includes(screen) ? all.filter(({ width }) => width > 900) : all
-    if (NEEDS_FOCUS.includes(screen))
-      for (const view of views) problems.push(...(await problemsAt(view, screen, locale)))
-    else problems.push(...(await Promise.all(views.map((view) => problemsAt(view, screen, locale)))).flat())
-    expect(problems, problems.join('\n')).toEqual([])
-  })
+  },
 })
 
 /* the measure itself: what it catches, and what it lets be */

@@ -8,12 +8,12 @@ import { create } from 'zustand'
 import { MAX_ATTACHMENTS, MAX_CONTEXT_FRAMES, MAX_CONTEXT_PAGES, type AskContextInput } from '../../shared/askContext'
 import { chatThreadId } from '../../shared/chat'
 import { isResidentLimit } from '../components/TeamAllowance'
-import { ApiError, api, errorMessage, type Allowance } from './api'
+import { errorMessage, type Allowance } from './api'
 import { askContextInput, type AskPick, type AskSelection } from './askContext'
+import { missingIds, putRequest, usedUp } from './askRequest'
 import { uploadImageFrames } from './frameClipboard'
 import { t } from './i18n'
 import { posthog } from './posthog'
-import { currentRunnerPick } from './runnerPick'
 import { canEditOpenCanvas, useStore } from './store'
 
 /** mirrors the server's asset cap */
@@ -121,6 +121,15 @@ export function dropAttachment(attachment: AskAttachment) {
 const FLY_WINDOW_MS = 3 * 60_000
 
 let cancelFlight: (() => void) | null = null
+/** counts the times the camera was told to stay */
+let watches = 0
+
+/** The camera stays where it is: no request sent until now moves it any more, not even
+ *  one that is still on its way. */
+export function stayHere() {
+  watches++
+  cancelFlight?.()
+}
 
 /**
  * After a send, the first frame that was not on the canvas before gets the
@@ -151,15 +160,6 @@ function flyToNextFrame(canvasId: string, own: readonly string[]) {
   cancelFlight = stop
 }
 
-/** Nothing is left to ask with: no free task and no model of their own. The
- *  cached allowance may be stale (an account connected in another tab), so
- *  the server says it; one that cannot be reached falls through, since it
- *  refuses the ask itself. */
-async function usedUp(allowance: Allowance | null): Promise<boolean> {
-  const none = (left: Allowance | null) => !!left && !left.byoModel && left.used >= left.limit
-  return none(allowance) && none(await api.agentAllowance().catch(() => null))
-}
-
 /** Upload the images that have no frame yet; the field remembers each one's,
  *  so a send that fails after this does not put them on the canvas twice. */
 async function uploadAttachments(canvasId: string): Promise<string[]> {
@@ -173,12 +173,6 @@ async function uploadAttachments(canvasId: string): Promise<string[]> {
   }))
   if (field().canvasId === canvasId) useAskField.setState({ attachments: uploaded })
   return uploaded.flatMap(({ frameId }) => (frameId ? [frameId] : []))
-}
-
-/** The ids the server says are no longer on the canvas. */
-function missingIds(err: unknown): string[] {
-  const missing = err instanceof ApiError && err.status === 400 ? err.body.missing : undefined
-  return Array.isArray(missing) ? missing.map(String) : []
 }
 
 export interface AskSend {
@@ -220,6 +214,7 @@ export async function sendAsk({
   const { threadId } = field()
   const picks = suggested ? [] : field().picks
   store.setComposerSend({ canvasId, status: 'busy' })
+  const watch = watches
   try {
     /* only an editor's line runs the agent: the others write to the room */
     if (canEditOpenCanvas(store) && !answers && (await usedUp(allowance))) {
@@ -229,12 +224,10 @@ export async function sendAsk({
     }
     const attached = suggested ? [] : await uploadAttachments(canvasId)
     const context: AskContextInput | undefined = askContextInput(selection, picks, attached)
-    const runner = currentRunnerPick()
-    const line = await api.sendChat(canvasId, {
+    const { line, runner } = await putRequest(canvasId, {
       text,
       ...(threadId ? { threadId: lastLineOf(threadId) } : {}),
-      ...(context ? { context } : {}),
-      ...(runner ? { runner } : {}),
+      context,
     })
     posthog.capture('chat_message_sent', {
       attachments: attached.length,
@@ -243,11 +236,7 @@ export async function sendAsk({
       thread: threadId ? 'reply' : 'new',
       suggested,
     })
-    /* the room tells it too: here at once when it has not yet, and never
-       over what it already said since */
-    const here = useStore.getState()
-    if (here.canvas?.id === canvasId && !here.chat.some(({ id }) => id === line.id)) here.upsertChat(line)
-    if (line.forAgent || answers) flyToNextFrame(canvasId, attached)
+    if ((line.forAgent || answers) && watch === watches) flyToNextFrame(canvasId, attached)
     store.setComposerDraft(canvasId, typedSince(canvasId, text))
     store.setComposerSend(null)
     if (field().canvasId !== canvasId) return

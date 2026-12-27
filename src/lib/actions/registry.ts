@@ -9,6 +9,7 @@ import { layersOpen, toggleLayers } from '../layersOpen'
 import { canCommentOpenCanvas, useStore } from '../store'
 import { currentPageCanvas } from '../pages'
 import { readingOrder } from '../../../shared/frameOrder'
+import { openBeside } from '../askBeside'
 import { redo, undo } from '../history'
 import { runViewCommand } from '../viewMenu'
 import { downloadFramesPdf } from '../frameExport'
@@ -185,6 +186,7 @@ function duplicate(): boolean {
 }
 
 const mod = (key: string, extra: Partial<Chord> = {}): Chord => ({ key, mod: true, ...extra })
+const SLASH: Chord = { key: '/', typed: true }
 const code = (c: string, extra: Partial<Chord> = {}): Chord => ({ code: c, ...extra })
 
 /** The name of a command in the menus of the page. */
@@ -209,11 +211,22 @@ export const ACTIONS: readonly CanvasAction[] = [
     run: () => h()?.openPalette(),
   },
   {
+    id: 'ask-beside',
+    label: 'actions.askBeside',
+    menu: 'general',
+    section: 0,
+    keys: [SLASH],
+    edit: true,
+    enabled: () => !h()?.guest && !phoneLayout(),
+    run: openBeside,
+  },
+  /* its `/` is for whoever has no line: somebody who cannot edit, and a phone */
+  {
     id: 'ask-agent',
     label: 'actions.askAgent',
     menu: 'general',
     section: 0,
-    keys: [mod('/', { global: true }), { key: '/' }],
+    keys: [mod('/', { global: true, typed: true }), SLASH],
     enabled: () => !h()?.guest && writes(),
     run: () => h()?.openAgent(),
   },
@@ -924,7 +937,8 @@ export const ACTIONS: readonly CanvasAction[] = [
     label: 'actions.fontSizeUp',
     menu: 'text',
     section: 3,
-    keys: [mod('>', { shift: true, code: 'Period' })],
+    /* `>` where it is not on the key of the full stop: ⌘⇧: is ⌘/ in French */
+    keys: [mod('>', { shift: true, code: 'Period' }), mod('>', { shift: true })],
     edit: true,
     enabled: picked,
     run: () => fontSizeBy(1),

@@ -273,7 +273,8 @@ function handle(msg: ServerMessage) {
     case 'frame:updated':
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
+      if (!msg.annotation && msg.actor.clientId !== me && !s.streams[msg.frame.id])
+        s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
       s.setStream(msg.frameId, msg.active ? { name: msg.actor.name } : null)
