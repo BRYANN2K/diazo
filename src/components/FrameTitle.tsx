@@ -10,7 +10,7 @@ import { getLocale, useT } from '../lib/i18n'
 import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isSyncedFrame } from '../lib/sync'
-import { ROW_MARK, TITLE_LEVEL } from '../lib/titleFit'
+import { hasTitleLine, ROW_MARK, TITLE_LEVEL } from '../lib/titleFit'
 import { cn } from '@/lib/utils'
 import { FrameStatusMark } from './FrameApproval'
 import { checksWords, FrameChecksBadge } from './FrameChecksBadge'
@@ -68,6 +68,8 @@ export function FrameTitle({
   ])
   const { measure, measuring, level, checks: checksFit } = useTitleFit(content, frame.width)
   const folded = level >= TITLE_LEVEL.marks
+  const drawn = useStore((s) => hasTitleLine(frame, s.viewport.zoom))
+  if (!drawn) return null
 
   return (
     <div
@@ -76,7 +78,7 @@ export function FrameTitle({
       data-title-level={level}
       className={cn(
         'pointer-events-auto absolute flex cursor-default select-none items-center justify-end overflow-hidden whitespace-nowrap text-body text-ink-3',
-        // a frame of 29px, the smallest of the lowest zoom, has room for a square and the shape
+        // a frame of 29px, 1440px at 2%, has room for a square and the shape
         level >= TITLE_LEVEL.noName ? 'gap-1' : 'gap-2',
         className,
       )}

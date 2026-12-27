@@ -136,6 +136,10 @@ describe.skipIf(!findBrowserPath())('what counts as a cut word', () => {
 
   it.each([
     ['a word that ends in an ellipsis', `<p style="width:40px;${ELLIPSIS}">Appearance settings</p>`],
+    [
+      'a word that an ellipsis cuts for a part of a pixel',
+      `<div style="width:max-content"><p style="width:calc(100% - 0.4px);${ELLIPSIS}">Appearance settings</p></div>`,
+    ],
     ['a word a box hides', '<p style="width:40px;overflow:hidden;white-space:nowrap">Appearance settings</p>'],
     ['a typed name with no ellipsis', '<p style="width:30px;overflow:hidden">Wilhelmina</p>'],
     [
@@ -160,6 +164,7 @@ describe.skipIf(!findBrowserPath())('what counts as a cut word', () => {
 
   it.each([
     ['a word with room', '<p style="width:200px">Appearance settings</p>'],
+    ['a word in a box made for it', `<p style="width:max-content;padding:0 3.3px;${ELLIPSIS}">Appearance settings</p>`],
     ['a typed name that ends in an ellipsis', `<p style="width:40px;${ELLIPSIS}">Wilhelmina</p>`],
     ['a typed name cut after a word of ours', `<p style="width:110px;${ELLIPSIS}">Everyone in Wilhelmina</p>`],
     [

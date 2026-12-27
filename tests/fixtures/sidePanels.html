@@ -17,6 +17,8 @@
       import { useStore } from '/src/lib/store.ts'
       import '/src/styles.css'
 
+      /* a canvas opens on Agent, and this page shows the other tab */
+      useStore.getState().setRightTab('settings')
       window.sidePanels = {
         seed: (frames, pages) => {
           useStore.getState().setCanvas({ id: 'c', name: 'Panels', frames, pages, createdAt: 0, updatedAt: 0 })
