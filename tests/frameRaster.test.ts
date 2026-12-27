@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "happyDOM": { "settings": { "disableCSSFileLoading": true } } }
 import { afterEach, expect, it, vi } from 'vitest'
-import { clipToFrame, inlineDocument, pinViewportUnits } from '../src/lib/frameRaster'
+import type { Frame } from '../shared/types'
+import { snapshotFrame } from '../src/lib/frameBridge'
+import { clipToFrame, frameSvg, inlineDocument, pinViewportUnits } from '../src/lib/frameRaster'
+
+vi.mock('../src/lib/frameBridge', () => ({ snapshotFrame: vi.fn(async () => null) }))
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47])
 const PNG_DATA = 'data:image/png;base64,iVBORw=='
@@ -207,4 +211,24 @@ it('drops what would run once the file is opened as a page', async () => {
   )
   expect(svg).not.toMatch(/javascript:|onload|onclick|onmouseover/i)
   expect(svg).toContain('href="https://doop.design"')
+})
+
+it('saves the SVG of a frame and of an element without what is only for Diazo, live or saved', async () => {
+  serve({})
+  const page = (rain: number) =>
+    `<html><head><style data-doop-slider="Rain" data-min="0" data-max="9" data-left="2" data-by="Diazo" data-set-by="u1">:root{--rain:${rain}}</style></head>` +
+    '<body><p data-doop-grip="--rain">Rain</p></body></html>'
+  const frame = { id: 'f', width: 300, height: 200, html: page(4) } as Frame
+  for (const [live, rain] of [
+    [null, 4],
+    [{ html: page(5) }, 5],
+  ] as const) {
+    vi.mocked(snapshotFrame).mockResolvedValue(live)
+    for (const clip of [undefined, { x: 0, y: 0, width: 40, height: 30 }]) {
+      const svg = await (await frameSvg(frame, { clip })).text()
+      expect(svg).toContain(`<style>:root{--rain:${rain}}</style>`)
+      expect(svg).toContain('<p>Rain</p>')
+      expect(svg).not.toMatch(/data-(?:doop-slider|doop-grip|set-by|left|by|min|max)/)
+    }
+  }
 })

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { entered } from './browser.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { roundEnds } from './roundEnds.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -90,7 +90,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
 
   it('draws the focus line of every tool of the bar whole', async () => {
     const page = await openEditor()
-    await page.focus('[data-ask]')
+    await page.focus('[data-tool="hand"]')
     await page.keyboard.down('Shift')
     await page.keyboard.press('Tab')
     await page.keyboard.up('Shift')
@@ -119,7 +119,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
       }
       await page.keyboard.press('Tab')
     }
-    expect(seen.size).toBeGreaterThan(5)
+    expect(seen.size).toBe(held)
   })
 
   it('keeps the face of the rail round, with its menu open too', async () => {
@@ -136,7 +136,7 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     const page = await openEditor()
     expect(await shapes(page, '[data-share]')).toEqual(['28/6'])
     expect(await page.$eval('[data-share]', (el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
-    expect(await blackButtons(page)).toEqual([])
+    expect(await blackButtons(page)).toEqual(['Ask'])
     await page.click('[data-share]')
     await entered(page, '[data-slot="modal"]')
     await still(page)
@@ -206,17 +206,35 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         await page.waitForSelector('[role="menu"]')
         return page
       },
-      black: [],
+      black: ['Ask'],
     },
-    'Ask over the canvas': {
+    'the line beside what is picked': {
       async open(viewport) {
         const page = await openEditor(viewport)
         await page.locator('[data-ask]').click()
+        /* a phone has the sheet of Ask in its place */
+        if (viewport !== WIDE) await page.waitForSelector('[data-ask-field]')
+        else {
+          await page.waitForFunction(() => document.activeElement?.closest('[data-ask-beside]'))
+          /* its button is grey while there is nothing to send */
+          await page.keyboard.type('bigger')
+        }
+        return page
+      },
+      /* a line of its own over the canvas, and its Send */
+      black: ['Send', 'Ask'],
+    },
+    /* the last one in the editor: the column opens on Agent after it */
+    'Agent beside the canvas': {
+      async open(viewport) {
+        const page = await openEditor(viewport)
+        if (viewport === WIDE) await openAgent(page)
+        else await page.locator('[data-ask]').click()
         await page.waitForSelector('[data-ask-field]')
         return page
       },
-      /* it sends the field beside it */
-      black: ['Send'],
+      /* what sends the field beside it does not count */
+      black: ['Send', 'Ask'],
     },
     'Settings on Appearance': {
       async open(viewport) {

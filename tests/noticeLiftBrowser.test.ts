@@ -3,14 +3,16 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames, pagePerTest } from './browser'
-import { CARDS, COMMENT_LINE, LINE, NEW_VERSION, NOTICE, VERSION, boxesOf, runs } from './barStackRig'
+import { ASKS, CARDS, COMMENT_LINE, LINE, NOTICE, VERSION, boxesOf, newVersion, runs } from './barStackRig'
 import { headOf, type Box } from './rightHeadRig'
 
 /* The notices and the card of a new version keep the bottom right corner, and
    cover nothing of what stands above the bar: where one would, they go up. */
 
 const NOTE = '[data-access-note="bar"]'
-const STANDS = [LINE, COMMENT_LINE, NOTE, CARDS].join(', ')
+/** the key of the line that asks, until somebody has opened it */
+const KEY = '[data-ask-hint]'
+const STANDS = [ASKS, KEY, LINE, COMMENT_LINE, NOTE, CARDS].join(', ')
 const SHORT = 'Saved'
 /* what a refused drawing says, and an answer of the server as long as a notice gets */
 const LONGEST = 'Couldn’t add the drawing: its frame was deleted, locked, or hidden. '.repeat(2).trim()
@@ -26,6 +28,10 @@ type State = (head: Head) => Promise<void>
 const view = { viewport: { x: 400, y: 700, zoom: 0.36 } }
 const ABOVE: Record<string, { guest?: boolean; selector: string; state: State }> = {
   'the line of a tool': { selector: LINE, state: (head) => head.set({ tool: 'rectangle' }) },
+  'the key of the line that asks': {
+    selector: KEY,
+    state: (head) => head.set({ selectedId: 'one', selectedIds: ['one'] }),
+  },
   'the line of a commenter': { selector: COMMENT_LINE, state: (head) => head.canvas({ role: 'comment' }) },
   'the note of a guest': { guest: true, selector: NOTE, state: (head) => head.canvas({ role: 'view' }) },
   'the line of Mark': { selector: LINE, state: (head) => head.set({ tool: 'mark' }) },
@@ -91,7 +97,7 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
       const seen: string[] = []
       for (const version of [false, true]) {
         page = await pages.open()
-        const head = headOf(page, version ? NEW_VERSION : undefined)
+        const head = headOf(page, version ? newVersion : undefined)
         await head.open({ width, guest })
         await state(head)
         for (const column of ['open', 'closed']) {
@@ -125,9 +131,29 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
     expect(await expectClear('alone again')).toBe(0)
   })
 
+  it('goes over the line that asks while it stands on the bar, and back down with it', async () => {
+    const head = headOf(page)
+    for (const width of [1024, 1440]) {
+      await head.open({ width })
+      await head.set(notice(LONGEST))
+      expect(await expectClear('alone')).toBe(0)
+      await page.keyboard.press('/')
+      await page.waitForSelector(`${ASKS}[data-side="bar"]:not(.opacity-0)`)
+      /* at 1440 it is clear of a short one, which stays */
+      expect(await expectClear('with the line')).toBeGreaterThan(0)
+      if (width === 1440) {
+        await head.set(notice(SHORT))
+        expect(await expectClear('a short one')).toBe(0)
+      }
+      await page.keyboard.press('Escape')
+      await page.waitForSelector(ASKS, { hidden: true })
+      expect(await expectClear('without the line')).toBe(0)
+    }
+  })
+
   /* the card of a new version may then lie on the head, and its cross puts it away */
   it('covers nothing above the bar in a low window either', async () => {
-    const head = headOf(page, NEW_VERSION)
+    const head = headOf(page, newVersion)
     for (const height of [760, 680, 600]) {
       await head.open({ width: 1024, height })
       await head.set({ ...runs(5), ...view, tool: 'rectangle', ...notice(SHORT) })
@@ -137,7 +163,7 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
   })
 
   it('stays in the corner of a window too low to go up', async () => {
-    const head = headOf(page, NEW_VERSION)
+    const head = headOf(page, newVersion)
     await head.open({ width: 1024, height: 400 })
     await head.set({ ...runs(5), ...view, tool: 'rectangle', ...notice(LONGEST) })
     await page.waitForSelector(VERSION)

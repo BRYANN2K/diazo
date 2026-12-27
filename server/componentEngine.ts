@@ -34,6 +34,7 @@ import {
   type PartOverride,
 } from '../shared/components.ts'
 import { ELEMENT_ID_ATTR, isElementId, newElementId } from '../shared/elementId.ts'
+import { cssInFrame } from './componentSliders.ts'
 
 /**
  * The component engine: pure string-and-tree work with no store behind it.
@@ -1074,7 +1075,7 @@ export function withDetachedCss(html: string, def: Pick<ComponentDef, 'id' | 're
   if (own.length) html = insertIntoHead(html, own.join('\n'))
   const key = detachedKey(def)
   if (!def.css.trim() || html.includes(`${DETACHED_CSS_ATTR}="${key}"`)) return html
-  const css = def.css
+  const css = cssInFrame(def, html)
     .replaceAll(`[${INSTANCE_ATTR}="${def.id}"]`, `[${DETACHED_ATTR}="${key}"]`)
     .replaceAll(`__${def.id}`, `__${def.id}-${def.rev}`)
   return insertIntoHead(html, `<style ${DETACHED_CSS_ATTR}="${key}">\n${css}\n</style>`)
@@ -1133,7 +1134,7 @@ export function syncComponentHead(html: string, defs: ComponentDef[]): string {
       const marked = markedHeadTag(tag)
       if (!stripped.includes(tag) && !blocks.includes(marked)) blocks.push(marked)
     }
-    if (def.css.trim()) blocks.push(`<style ${CSS_ATTR}="${def.id}">\n${def.css}\n</style>`)
+    if (def.css.trim()) blocks.push(`<style ${CSS_ATTR}="${def.id}">\n${cssInFrame(def, stripped)}\n</style>`)
   }
   if (!blocks.length) return stripped === html ? html : stripped
   const next = insertIntoHead(stripped, blocks.join('\n'))

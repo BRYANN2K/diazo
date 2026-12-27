@@ -121,7 +121,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
 
     /* yellow for who drew it, pink for the others */
     const ink = (of: Page) => of.$eval('[data-ink] g', (el) => getComputedStyle(el).stroke)
-    await other.click('[aria-label="Close Ask"]')
+    await other.click('[data-column-close]')
     await other.click(`${BAR} [data-tool="mark"]`)
     await other.waitForSelector('[data-ink] g')
     expect([await ink(page), await ink(other)]).toEqual(['rgb(255, 255, 45)', 'rgb(243, 196, 212)'])
@@ -143,7 +143,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     [
       'Home',
       async (page) => {
-        await page.click('[data-column-head] [aria-haspopup="menu"], [aria-haspopup="menu"]')
+        await page.click('[data-canvas-title] [aria-haspopup="menu"]')
         await (await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][contains(., "Go to files")])'))!.click()
         await page.waitForSelector(BAR, { hidden: true })
       },
@@ -333,6 +333,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
         'frame',
         'rectangle',
         'circle',
+        ...(width > 900 ? ['path'] : []),
         'text',
         'comment',
       ])

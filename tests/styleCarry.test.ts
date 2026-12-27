@@ -556,3 +556,16 @@ describe('withCarriedCss', () => {
     expect(withCarriedCss(dest, '')).toBe(dest)
   })
 })
+
+describe('sliders and what a layer carries', () => {
+  const word = '<style data-doop-slider="Sign" data-kind="word">:root{--sign:"a, b"}</style>'
+  const source = `<html><head>${word}<style>.sign::after{content:var(--sign)}</style></head><body><p class="sign"></p></body></html>`
+
+  it('leaves the word behind for a frame with the same slider', () => {
+    const css = carriedCss(source, '.sign', 's')
+    const dest = `<html><head>${word.replace('a, b', 'Open')}</head><body><p class="sign" data-doop-carried-scope="s"></p></body></html>`
+    const html = withCarriedCss(dest, css, 's')
+    expect(html.match(/--sign:/g)).toHaveLength(1)
+    expect(html).toContain('content: var(--sign)')
+  })
+})

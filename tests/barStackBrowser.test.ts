@@ -2,19 +2,19 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames, pagePerTest } from './browser'
-import { BAR, CARDS, COMMENT_LINE, FOLDED, LINE, MORE, groupOf, runs, still } from './barStackRig'
+import { ASKS, BAR, CARDS, COMMENT_LINE, LINE, MORE, groupOf, runs, still } from './barStackRig'
 import { COMMENTS, FLOATING, HEAD, PLAY, SHARE, ZOOM, boxOf, headOf, type Box } from './rightHeadRig'
 
 /* What stands above the bar of the editor (docs/design/interface.md, "The
-   editor"): from the bar up, the line of a tool, then the cards of the agents. All
-   of it at once, as high as it gets. Where the notices go is in
+   editor"): from the bar up, the line that asks, the line of a tool, the cards of
+   the agents. All of it at once, as high as it gets. Where the notices go is in
    noticeLiftBrowser.test.ts. */
 
 const PARTS = {
+  asks: ASKS,
   line: LINE,
   comment: COMMENT_LINE,
   cards: CARDS,
-  folded: FOLDED,
 }
 type Part = keyof typeof PARTS
 
@@ -90,12 +90,13 @@ describe.skipIf(!findBrowserPath())('what stands above the bar', { timeout: 30_0
       await still(page)
       const bar = await boxOf(page, BAR)
       const seen = await stack()
-      /* the properties are open: the cards are their one line */
-      expect(seen.map(([part]) => part)).toEqual(['line', 'folded'])
-      const [left, right] = [await boxOf(page, '[data-layers-panel]'), bar]
+      /* the settings are open, and the cards stay whole */
+      expect(seen.map(([part]) => part)).toEqual(['line', 'cards'])
+      const [left, right] = [await boxOf(page, '[data-layers-panel]'), await boxOf(page, '[data-right-column]')]
       for (const [part, box] of seen) {
         expect(box.left, part).toBeGreaterThan(left.right)
-        expect(Math.abs((box.left + box.right - right.left - right.right) / 2), part).toBeLessThan(1)
+        expect(box.right, part).toBeLessThan(right.left)
+        expect(Math.abs((box.left + box.right - bar.left - bar.right) / 2), part).toBeLessThan(1)
       }
     }
   })
@@ -115,8 +116,10 @@ describe.skipIf(!findBrowserPath())('what stands above the bar', { timeout: 30_0
     await head.open()
     await head.set({ ...runs(5), viewport: { x: 400, y: 700, zoom: 0.36 } })
     const before = (await boxOf(page, BAR)).bottom
-    await page.click(`${BAR} [aria-label="More"]`)
-    await page.locator('[role="menuitemcheckbox"]::-p-text(Motion)').click()
+    /* the main menu, then View */
+    await page.click('[data-canvas-title] [aria-haspopup="menu"]')
+    for (const name of ['View', 'Motion'])
+      await page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(.,"${name}")])`).click()
     await page.waitForFunction(
       (bar, before) => document.querySelector(bar)!.getBoundingClientRect().bottom < before,
       {},
@@ -144,24 +147,34 @@ describe.skipIf(!findBrowserPath())('what stands above the bar', { timeout: 30_0
     expect(under).not.toContain(false)
   })
 
-  it('gives way to Ask: the line stays under the sheet, in the window', async () => {
+  it('makes room for the line that asks just above the bar, in a low window too', async () => {
     for (const height of [900, 600]) {
       await everything({ height })
-      /* its key: the pointer would leave the path */
-      await page.click('[data-ask]')
-      await page.waitForSelector('[data-ask-sheet]')
+      await page.keyboard.press('/')
+      await page.waitForSelector(`${ASKS}[data-side="bar"]:not(.opacity-0)`)
       await still(page)
-      const [bar, line, sheet] = [
-        await boxOf(page, BAR),
-        await boxOf(page, LINE),
-        await boxOf(page, '[data-ask-sheet]'),
-      ]
-      expect(bar.top - line.bottom).toBeCloseTo(12, 0)
-      expect(line.top - sheet.bottom).toBeCloseTo(12, 0)
-      expect(sheet.top).toBeGreaterThanOrEqual(0)
-      expect(await stack()).not.toContainEqual(['chip', expect.anything()])
-      for (const [part, box] of await stack()) expect(box.top, part).toBeGreaterThanOrEqual(0)
+      /* the path begun is still there, with its two buttons */
+      expect(await page.$$(`${LINE} button`)).toHaveLength(2)
+      await expectStack(['asks', 'line', 'cards'])
+      await page.keyboard.press('Escape')
+      await page.waitForSelector(ASKS, { hidden: true })
+      await still(page)
+      await expectStack(['line', 'cards'])
     }
+  })
+
+  it('has the line of Mark over the line that asks, on two rows between two columns', async () => {
+    await head.open({ width: 901 })
+    await head.set({ tool: 'mark' })
+    await page.waitForSelector(LINE)
+    await page.keyboard.press('/')
+    await page.waitForSelector(`${ASKS}[data-side="bar"]:not(.opacity-0)`)
+    await still(page)
+    await expectStack(['asks', 'line'])
+    /* its sentence is whole: no letter of it is out of its box */
+    const how = await page.$eval(`${LINE} [data-tool-how]`, (el) => [el.scrollWidth - el.clientWidth, el.clientHeight])
+    expect(how[0]).toBe(0)
+    expect(how[1]).toBeGreaterThan(30)
   })
 
   it('leaves the heads in reach of the pointer', async () => {

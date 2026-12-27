@@ -404,6 +404,16 @@ describe('start_design', () => {
     expect(asks[0]?.design?.frameIds).toEqual([frame.id])
   })
 
+  it.each([1, 12])('takes sliders for %i frames as they are named, with no plan', async (count) => {
+    const frames = Array.from({ length: count }, () => addFrame().id)
+    const { asks, runState } = claimed('Give me some sliders on these frames')
+    const result = await start(runState, { brief: 'Three to five sliders in each.', frame_ids: frames })
+    expect(result.is_error).toBeUndefined()
+    expect(asks[0]?.design?.frameIds).toEqual(frames)
+    expect(runState.chatDone).toBe(true)
+    expect(actions.getChat(canvasId).some((message) => message.plan)).toBe(false)
+  })
+
   it('names which ask it is for when several are open, and the turn goes on for the others', async () => {
     const { asks, runState } = claimed('make it darker', 'what is this?')
     const vague = await start(runState, { brief: 'Darker.' })

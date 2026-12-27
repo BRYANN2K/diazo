@@ -73,4 +73,50 @@ describe.skipIf(!findBrowserPath())('the Zoom tool', () => {
     await page.keyboard.up('KeyZ')
     expect(await zoom()).toBe(100)
   })
+
+  it('is a row of the menu of the zoom, which gives the canvas its next click and its next key', async () => {
+    const MENU = '[role="menu"]'
+    const ROW = '::-p-xpath(//*[@role="menuitemcheckbox"][starts-with(.,"Zoom tool")])'
+    const openMenu = async () => {
+      await page.locator('[aria-label="Zoom level"][aria-haspopup="menu"]').click()
+      return (await page.waitForSelector(ROW))!
+    }
+    const ticked = async () => (await openMenu()).evaluate((el) => el.getAttribute('aria-checked'))
+    const closed = () => page.waitForSelector(MENU, { hidden: true })
+    await reset()
+    const at = await centre()
+
+    const row = await openMenu()
+    expect(await row.evaluate((el) => [el.getAttribute('aria-checked'), el.textContent])).toEqual([
+      'false',
+      'Zoom toolZ',
+    ])
+    await row.click()
+    await closed()
+    expect(await zoomCursor()).toBe(true)
+    await page.mouse.click(at.x, at.y)
+    expect(await zoom()).toBe(200)
+    expect(await ticked()).toBe('true')
+    /* chosen again, with the keyboard: Select, and the keys are the canvas's at once */
+    await page.focus(ROW)
+    await page.keyboard.press('Enter')
+    await closed()
+    expect(await zoomCursor()).toBe(false)
+    await page.keyboard.down('KeyZ')
+    expect(await zoomCursor()).toBe(true)
+    await page.keyboard.up('KeyZ')
+
+    await (await openMenu()).click()
+    await closed()
+    expect(await zoomCursor()).toBe(true)
+    await page.keyboard.press('Escape')
+    expect(await zoomCursor()).toBe(false)
+
+    /* a phone has the menu without this row */
+    await page.setViewport({ width: 900, height: 900 })
+    await page.waitForSelector('[data-top-island="left"]')
+    await page.locator('[aria-label="Zoom level"][aria-haspopup="menu"]').click()
+    await page.waitForSelector(MENU)
+    expect(await page.$(ROW)).toBeNull()
+  })
 })

@@ -1,21 +1,23 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
 import { useT } from '../../lib/i18n'
 import { closeRun, openRun, useRunsPlace } from '../../lib/runsView'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { RunDetail } from '../runs/RunDetail'
 import { RunsList } from '../runs/RunsList'
-import { AskHeader, HeaderAction } from './AskParts'
+import { cn } from '@/lib/utils'
+import { AskHeader, AskHostContext, HeaderAction } from './AskParts'
 
 /**
  * Every run of the canvas, and the one opened in the list's place. The list
  * stays behind it, so going back (the word in the head, or Esc) finds the
  * filter, the scroll and the keyboard where they were.
  */
-export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClose: () => void; onAsk: () => void }) {
+export function AskRuns({ canvasId, onAsk }: { canvasId: string; onAsk: () => void }) {
   const t = useT()
   const { runId } = useRunsPlace(canvasId)
   const canEdit = useStore(canEditOpenCanvas)
+  const inSheet = useContext(AskHostContext).in === 'sheet'
   const [cameFrom, setCameFrom] = useState<string>()
   const boxRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLElement>(null)
@@ -53,7 +55,7 @@ export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClos
     >
       <AskHeader
         title={t(runId ? 'runs.one' : 'runs.title')}
-        {...(runId
+        {...(runId && inSheet
           ? {
               about: (
                 <span title={t('runs.id')} data-run-id="" className="text-caption select-all">
@@ -62,7 +64,6 @@ export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClos
               ),
             }
           : {})}
-        onClose={onClose}
       >
         {runId ? (
           <HeaderAction key="list" ref={backRef} data-run-back="" onClick={back}>
@@ -70,13 +71,13 @@ export function AskRuns({ canvasId, onClose, onAsk }: { canvasId: string; onClos
           </HeaderAction>
         ) : (
           <HeaderAction key="ask" ref={backRef} data-ask-back="" onClick={onAsk}>
-            {t(canEdit ? 'ask.back' : 'ask.log')}
+            {t(canEdit && inSheet ? 'ask.back' : 'ask.log')}
           </HeaderAction>
         )}
       </AskHeader>
       <div
         data-ask-view="runs"
-        className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-sheet"
+        className={cn('@container relative flex min-h-0 flex-1 flex-col overflow-hidden', inSheet && 'rounded-b-sheet')}
       >
         <RunsList ref={listRef} canvasId={canvasId} away={!!runId} onOpen={open} />
         {runId && <RunDetail key={runId} canvasId={canvasId} runId={runId} />}

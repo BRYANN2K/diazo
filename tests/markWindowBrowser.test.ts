@@ -384,12 +384,12 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await page.$$eval('[data-ink] path', (all) => all.length)).toBe(1)
     expect(await focused(page)).toBe('Your words TEXTAREA')
     /* Home asks first */
-    await page.click('[data-column-head] [aria-haspopup="menu"], [aria-haspopup="menu"]')
+    await page.click('[data-canvas-title] [aria-haspopup="menu"]')
     await (await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][contains(., "Go to files")])'))!.click()
     await (await page.waitForSelector('::-p-xpath(//*[@role="alertdialog"]//button[.="Stay"])'))!.click()
     await page.waitForSelector('[role="alertdialog"]', { hidden: true })
     net.answer = 'real'
-    await (await page.waitForSelector(`${WINDOW} [data-window-stop="2"]`))!.click()
+    await page.locator(`${WINDOW} [data-window-stop="2"]`).click()
     await isSaved(page)
     /* and one goes on typing */
     await page.keyboard.type('!')
@@ -605,7 +605,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     [
       'Home',
       async (page) => {
-        await page.click('[data-column-head] [aria-haspopup="menu"], [aria-haspopup="menu"]')
+        await page.click('[data-canvas-title] [aria-haspopup="menu"]')
         await (await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][contains(., "Go to files")])'))!.click()
       },
     ],

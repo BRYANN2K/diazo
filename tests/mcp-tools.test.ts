@@ -11,6 +11,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveFrame: () => {},
   saveActivity: () => {},
   saveTask: () => {},
+  saveFrameVersion: () => {},
 }))
 
 interface ToolInputSchema {
@@ -573,4 +574,86 @@ it('create_live_frame stores a live frame for loopback URLs and refuses the rest
   } finally {
     await close()
   }
+})
+
+describe('MCP sliders contract', () => {
+  const slider = (name: string) =>
+    `<style data-doop-slider="${name}" data-min="0" data-max="100" data-step="1">:root{--${name.toLowerCase()}:40}</style>`
+  const drawing = (names: string[]) =>
+    `<!doctype html><html><head>${names.map(slider).join('')}</head><body style="opacity:calc(${names
+      .map((name) => `var(--${name.toLowerCase()})`)
+      .join(' + ')} + 1)"><h1>Lake</h1></body></html>`
+  const lake = (canvasId: string) =>
+    pagesClient({
+      id: canvasId,
+      ownerId: 'test-owner-id',
+      name: 'Lake',
+      pages: [{ id: 'first', name: 'Main' }],
+      frames: [],
+    })
+
+  it('says at the end of a new drawing that it has no sliders, never at the empty frame, and saves it', async () => {
+    const canvasId = 'mcp-sliders-note'
+    const { client, close, body } = await lake(canvasId)
+    const { store } = await import('../server/store.ts')
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const answer = await client.callTool({ name, arguments: { agent_name: 'Agent', ...args } })
+      expect(answer.isError, JSON.stringify(answer.content)).toBeFalsy()
+      return { said: JSON.stringify(answer.content), answer }
+    }
+    try {
+      const empty = await call('create_frame', { canvas_id: canvasId, name: 'Lake', html: '' })
+      expect(empty.said).not.toContain('SLIDERS:')
+      const frame = (body(empty.answer) as { frame: { id: string } }).frame
+      const first = await call('append_frame_html', {
+        frame_id: frame.id,
+        html_chunk: '<!doctype html><html><body>',
+        start: true,
+      })
+      expect(first.said).not.toContain('SLIDERS:')
+      const last = await call('append_frame_html', {
+        frame_id: frame.id,
+        html_chunk: '<h1>Lake</h1></body></html>',
+        done: true,
+      })
+      expect(last.said).toContain('SLIDERS: this new frame has none')
+      expect(store.getFrame(frame.id)!.html).toContain('<h1>Lake</h1>')
+      const again = await call('set_frame_html', { frame_id: frame.id, html: drawing([]) })
+      expect(again.said).not.toContain('SLIDERS:')
+
+      const three = await call('create_frame', {
+        canvas_id: canvasId,
+        name: 'B',
+        html: drawing(['Water', 'Mist', 'Sun']),
+      })
+      expect(three.said).not.toContain('SLIDERS:')
+      const six = await call('create_frame', {
+        canvas_id: canvasId,
+        name: 'C',
+        html: drawing(['Water', 'Mist', 'Sun', 'Wind', 'Birds', 'Boats']),
+      })
+      expect(six.said).toContain('SLIDERS: this frame has 6')
+      const counts = async () => {
+        const layout = await client.callTool({ name: 'get_canvas', arguments: { canvas_id: canvasId } })
+        return (body(layout) as { frames: { sliderCount: number }[] }).frames.map((f) => f.sliderCount)
+      }
+      expect(await counts()).toEqual([0, 3, 6])
+      await call('set_frame_html', { frame_id: frame.id, html: drawing(['Water']) })
+      expect(await counts()).toEqual([1, 3, 6])
+    } finally {
+      await close()
+    }
+  })
+
+  it('tells an agent that has only the descriptions where the sliders are', async () => {
+    const { client, close } = await lake('mcp-sliders-words')
+    try {
+      const { tools } = await client.listTools()
+      const describes = (name: string) => tools.find((tool) => tool.name === name)!.description
+      expect(describes('get_canvas')).toContain('sliderCount')
+      expect(describes('get_frame')).toContain('sliders')
+    } finally {
+      await close()
+    }
+  })
 })
