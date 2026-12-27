@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { dismissGettingStarted, useGettingStarted } from '../lib/gettingStarted'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from './ui/sheet'
 import { cn } from '@/lib/utils'
@@ -20,38 +20,27 @@ interface GettingStartedProps {
   onConnect: () => void
 }
 
-/** On a computer: the first section of the page's settings. */
+/** On a computer: at the top of Agent, over its start. Put away with a key, it leaves the
+ *  keyboard to the field (`useKeepFocus` in AskPanel). */
 export function GettingStartedSection(props: GettingStartedProps) {
   const t = useT()
   const dismissed = useGettingStarted((s) => s.dismissed)
-  const box = useRef<HTMLElement>(null)
   if (dismissed) return null
-
-  /* the keyboard goes on to the next thing in the settings, not to nowhere */
-  function dismiss() {
-    const all = box.current?.closest('[data-right-panel]')?.querySelectorAll<HTMLElement>('button, input') ?? []
-    const after = (el: HTMLElement) =>
-      !box.current!.contains(el) && box.current!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
-    ;[...all].find(after)?.focus()
-    dismissGettingStarted()
-  }
-
   return (
     <section
-      ref={box}
       data-getting-started=""
       aria-labelledby="getting-started"
-      className="flex flex-col gap-2 border-b border-line-soft px-3 pt-2 pb-3"
+      className="-mx-5 -mt-2.5 flex flex-none flex-col gap-2 border-b border-line-soft px-5 pb-4"
     >
       <header className="flex h-5 items-center justify-between">
         <h3 id="getting-started" className="m-0 text-label font-normal text-ink-soft">
           {t('canvas.gettingStarted')}
         </h3>
-        <IconButton size="sm" className="-mr-1" aria-label={t('canvas.dismiss')} onClick={dismiss}>
+        <IconButton size="sm" className="-mr-1" aria-label={t('canvas.dismiss')} onClick={dismissGettingStarted}>
           <XIcon size="rail" />
         </IconButton>
       </header>
-      <Checklist {...props} doneWords={t('canvas.loopDoneColumn')} onDismiss={dismiss} />
+      <Checklist {...props} doneWords={t('canvas.loopDoneColumn')} onDismiss={dismissGettingStarted} />
     </section>
   )
 }

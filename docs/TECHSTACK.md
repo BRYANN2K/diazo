@@ -679,7 +679,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The line over a frame (`FrameTitle`): its name, then what is said of it, then the shape of its status
   (`FrameStatusMark`, `StatusShape`) or the tag of the agent that draws it. `src/lib/titleFit.ts` holds the
   order in which things leave when the frame is small on the screen, and `useTitleFit` measures the line once per
-  content, so a zoom is arithmetic and reads no layout. Tests: `titleFit.test.ts`, `statusShape.test.tsx`,
+  content, so a zoom is arithmetic and reads no layout. Its `hasTitleLine()` says which frames have no line, under
+  8%. Tests: `titleFit.test.ts`, `statusShape.test.tsx`,
   `frameTitleBrowser.test.ts`.
 - A frame's run label (`src/lib/frameRuns.ts`, `RunLabel`): the notes of every frame are worked
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
@@ -700,7 +701,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   HTTP, as a person's own provider or as the server's tier.
 - Ask on the client (`src/components/ask/`, in the tab Agent of the right column, `RightColumn.tsx`, or in a
   phone's sheet). `src/lib/askOpen.ts` is the one truth for "the agent is in view" and the one way to open it;
-  `rightTab.ts` keeps the tab used last, and `keepAskKeys.ts` says what the keys do there.
+  `rightTab.ts` names the tabs and the one a canvas opens on, which no browser keeps, and `keepAskKeys.ts` says what the keys do there.
   `src/lib/askThreads.ts` cuts the chat log into threads, `askRun.ts` a run's events into steps, words
   and time, `askMenu.ts` finds the `@` or the `/` being typed and `askText.ts` reads the agent's words
   (never as HTML); all four are pure. `askField.ts` holds what the next ask carries and sends it.
@@ -719,7 +720,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `askThing.ts` says what it is about and finds it again in a later save, by its `data-doop-id`, else by its markup;
   `besidePlace.ts` says where it and its list stand. Both are pure. The id of an element is asked for at the first letter; that
   save goes to the room with `annotation: true`, so no screen shows it as an edit. Tests: one file for each,
-  `slashKeys.test.ts` (`/` on eight kinds of keyboard) and `askBesideBrowser.test.ts`.
+  `slashKeys.test.ts` (`/` on eight kinds of keyboard) and `askBesideBrowser.test.ts`. Once the server has a request,
+  `showAskedBeside()` in `askField.ts` puts its conversation in Agent, unless its field holds something.
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
@@ -788,7 +790,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 
 ## 4. Canvas Drawing
 
-- Canvas zoom: the camera runs from 8% to 1600% (`MAX_ZOOM`, mirrored by `FOLLOW_MAX_ZOOM`).
+- Canvas zoom: the camera runs from 2% to 1600%, and from 8% at 900px and under. `zoomLimits()` in
+  `src/lib/zoomLimits.ts` says so to the wheel, a pinch, the keys, the menu, a fit, a link and following: a phone that
+  follows somebody at 3% stops at 8%. A window that crosses 900px moves nothing: the next zoom takes the floor it has then.
   `Stage.tsx` lays the `.world` out at CSS zoom k, the settled camera zoom clamped
   to 1-16, and its transform carries only the camera's movement since (`scale(zoom / k)`).
   Chromium passes k into each frame iframe (and the drag preview) as pixel density, so frame
@@ -1042,7 +1046,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   press asks the frame under it (`textEditUnder`, 300 ms budget) and, on a hit, enters inline
   editing with the caret at the click (`doop:edit` with `caret`). A click on empty space, or one
   the frame does not answer in time, still drafts a new text layer; a click while a text edit is
-  open only ends that edit. Tests: the text-tool cases in `drawingShapesBrowser.test.ts`.
+  open only ends that edit. "Edit text" in the small bar has no point to look under, so it names the element
+  (`doop:edit` with `selector`), and all of its text is selected (`editTextButtonBrowser.test.ts`). Tests: the text-tool cases in `drawingShapesBrowser.test.ts`.
 - Holding ⌥ with something selected (Select tool) shows distances, as in Figma
   (`src/components/MeasureOverlay.tsx`, geometry in `src/lib/measure.ts`, key state in
   `src/lib/measureKey.ts`): from the selected frame or element to the frame, element or drawing
