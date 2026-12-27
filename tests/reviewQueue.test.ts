@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { playsOneThing, playsSilence, playsStop, type AskRunRig } from './askRunScenario.ts'
 import { Client, until } from './harness.ts'
 import { RunBoard } from './runRig.ts'
 import { StubModel, solvesComments } from './stubModel.ts'
@@ -102,4 +103,30 @@ describe('comments waiting for a worker', { timeout: 30_000 }, () => {
       await worker.kill()
     }
   })
+})
+
+describe('an ask on comments that an outside agent does, with workers apart', () => {
+  const askRig = (): AskRunRig => ({
+    owner: ann,
+    name: 'Ann',
+    base: () => rig.web.base,
+    async restart(between) {
+      await rig.web.crash()
+      if (between) await rig.pg.query(between)
+      await rig.startWeb()
+    },
+  })
+
+  it('is one run, that no worker takes and a person stops', async () => {
+    const worker = await rig.startWorker()
+    try {
+      await playsStop(askRig())
+    } finally {
+      await worker.kill()
+    }
+  }, 60_000)
+
+  it('waits while the agent has a card in hand', () => playsOneThing(askRig()), 60_000)
+
+  it('outlives a restart, and waits again after ten minutes of silence', () => playsSilence(askRig()), 120_000)
 })

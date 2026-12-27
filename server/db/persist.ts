@@ -1916,6 +1916,8 @@ export async function hydrate(): Promise<Hydrated> {
         state: t.runs.state,
         taskId: t.runs.taskId,
         chatMessageId: t.runs.chatMessageId,
+        route: t.runs.route,
+        progress: t.runs.progress,
       })
       .from(t.runs)
       .where(inArray(t.runs.state, ['queued', 'running', 'needs_input'])),
@@ -1928,6 +1930,11 @@ export async function hydrate(): Promise<Hydrated> {
     [...resuming, ...openRunRows.filter((row) => row.state === 'needs_input')].flatMap((row) => row.taskId ?? []),
   )
   const resumingAsks = new Set(resuming.flatMap((row) => (row.chatMessageId ? [row.chatMessageId] : [])))
+
+  /* the asks an outside agent is on: it still has their comments (server/externalRuns.ts) */
+  const heldAsks = new Set(
+    openRunRows.flatMap((row) => (row.state === 'running' && row.route && row.progress?.asked?.id) || []),
+  )
 
   const canvases: Canvas[] = canvasRows.map((c) => ({
     id: c.id,
@@ -2175,7 +2182,8 @@ export async function hydrate(): Promise<Hydrated> {
       legacyCommentSelectors.set(row.id, row.selector)
     }
     const unfinished = row.resolvedAt == null && row.failedAt == null
-    const interrupted = unfinished && row.claimedBy != null
+    const isHeld = row.reviewId != null && heldAsks.has(row.reviewId)
+    const interrupted = unfinished && row.claimedBy != null && !isHeld
     const untaken = unfinished && row.forAgent && row.claimedBy == null && pastWindow.has(row.id)
     const failedAt = row.failedAt ?? (interrupted || untaken ? now : undefined)
     const failureReason = row.failureReason ?? (interrupted ? interruptedReason : untaken ? UNTAKEN_REASON : undefined)

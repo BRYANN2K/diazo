@@ -1,7 +1,8 @@
-import type { AgentTask, ChatMessage, Frame } from '../shared/types.ts'
+import type { AgentTask, ChatMessage, ElementComment, Frame } from '../shared/types.ts'
 import type { RunnerPick } from '../shared/agentRunner.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { contextFrameIds } from '../shared/askContext.ts'
+import { isResident, isSameAgent } from '../shared/asks.ts'
 import { chatThreadId } from '../shared/chat.ts'
 import {
   isOpen,
@@ -12,11 +13,16 @@ import {
   isDecidable,
   reviewOutcome,
   toRunEffort,
+  type AskedComment,
   type Run,
   type RunAsk,
   type RunKind,
   type TransitionOptions,
 } from '../shared/runs.ts'
+import { factsIn } from '../shared/commentFacts.ts'
+import { oneLine } from '../shared/markWords.ts'
+import { commentFrameId, type Review } from '../shared/reviewInk.ts'
+import { personWords } from '../shared/strokeWords.ts'
 import { contextPage } from './askContext.ts'
 import * as runs from './runs.ts'
 import * as runFrames from './runFrames.ts'
@@ -243,6 +249,82 @@ export function askHandedOff(message: ChatMessage) {
 
 export function chatRetried(message: ChatMessage) {
   runs.moveRun(chatRun(message).id, 'queued', { reason: 'Retried' })
+}
+
+/* ---- asks on comments (shared/asks.ts) ---- */
+
+/** A comment of an ask, with what its run says of it. */
+export interface AskedWork {
+  comment: ElementComment
+  is: AskedComment['is']
+}
+
+/* longer is cut: the comment itself has the rest */
+const LABEL_CHARS = 60
+
+/** A comment in a few words, for who has not the comment itself. */
+function commentLabel({ text, targets }: ElementComment): string {
+  const facts = factsIn(targets)
+  const drawn = facts ? Object.values(personWords(facts, 'en')).join(', ') : 'A drawing'
+  return oneLine(text.trim() || drawn, LABEL_CHARS)
+}
+
+const askedComments = (work: readonly AskedWork[]): AskedComment[] =>
+  work.map(({ comment, is }) => ({ id: comment.id, label: commentLabel(comment), is }))
+
+/** What a page from before a run had its comments reads: true, and the same for everybody. */
+const askTitle = ({ length }: readonly AskedWork[]) => `${length} comment${length === 1 ? '' : 's'}`
+
+/** The run of an ask, opened the moment it is made. One for an outside agent is left for it. */
+export function askRun(ask: Review, agent: string, work: readonly AskedWork[]): Run {
+  const existing = runs.runOfAsk(ask.id)
+  if (existing && !isWorkOver(existing.state)) return existing
+  const { canvasId, pageId, authorName, authorUserId } = ask
+  return runs.openRun({
+    canvasId,
+    kind: 'review',
+    agent,
+    owner: { ...(authorUserId ? { userId: authorUserId } : {}), name: authorName },
+    title: askTitle(work),
+    pageId,
+    frameIds: work.flatMap(({ comment }) => commentFrameId(comment) ?? []),
+    ...(isResident(agent) ? {} : { route: { to: 'outside', agent } }),
+    asked: { id: ask.id, comments: askedComments(work) },
+  })
+}
+
+/** The agent takes the ask, for the account it works for. */
+export function askTaken(run: Run, { name, account }: { name: string; account?: string }) {
+  const { account: _before, ...asked } = run.asked!
+  runs.setAsked(run.id, { ...asked, ...(account ? { account } : {}) })
+  runs.moveRun(run.id, 'running', { by: name, reason: `Taken by ${name}` })
+}
+
+const NOTHING_LEFT = 'Nothing was left to do.'
+
+/** The comments of the ask changed. Its run follows, and ends once none is left to do. One of
+ *  Diazo's ends with the session that works it, which still has words to say. */
+export function askFollowed(run: Run, work: readonly AskedWork[]) {
+  if (!run.asked || isWorkOver(run.state)) return
+  runs.setAsked(run.id, { ...run.asked, comments: askedComments(work) }, askTitle(work))
+  if (work.some(({ is }) => is === 'on' || is === 'next')) return
+  if (isResident(run.agent) && run.state === 'running') return
+  const solved = work.filter(({ is }) => is === 'done')
+  const isItsWork = run.state === 'running' || solved.some(({ comment }) => isSameAgent(comment.resolvedBy, run.agent))
+  if (!solved.length || !isItsWork) return void runs.moveRun(run.id, 'stopped', { reason: NOTHING_LEFT })
+  if (run.state === 'queued') runs.moveRun(run.id, 'running')
+  runs.moveRun(run.id, 'done')
+}
+
+/** The agent was silent for too long: the ask waits for it again. */
+export function askReleased(run: Run, reason: string) {
+  runs.moveRun(run.id, 'queued', { reason, newAttempt: true })
+}
+
+/** A person stopped it. `changed`: the agent had written something. */
+export function askStopped(run: Run, by: string, changed: boolean) {
+  if (run.asked) runs.setAsked(run.id, { ...run.asked, stopped: { by, changed } })
+  runs.moveRun(run.id, 'stopped', { by, reason: `Stopped by ${by}.` })
 }
 
 /* ---- a run waiting on the person ---- */

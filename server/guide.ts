@@ -423,6 +423,10 @@ edit access may take one instead:
 If you are silent for over ten minutes, the card goes back to the queue for another agent
 and a later tool result tells you so ("CARD RELEASED").
 
+You have one thing in hand on a canvas, a card or an ask on comments. Until it ends, claim_card
+and get_review with claim take nothing else and say what to end first. The result that ends it
+says what else waits for you.
+
 ## Human feedback — TOP PRIORITY
 
 Humans reply to agent tasks from the canvas UI. Each reply is an OPEN REQUEST on the
@@ -481,7 +485,9 @@ The loop, start to finish:
 2. Take what the person named, with your agent_name, as in the table. It reads "on it" on the
    canvas, and the Diazo Agent leaves it alone. One that another agent has, or was
    asked for, is listed apart: leave it. When more than 20 are open the answer lists the
-   others: ask for them next.
+   others: ask for them next. What you take is one run that people follow and can stop: until
+   its last comment is closed you take nothing else. If you are silent for over ten minutes on
+   the canvas its comments wait for you again ("COMMENTS RELEASED"): take them again.
 3. Fix: do the comments one at a time, in the order they were taken, the oldest first. The
    canvas shows you on the first one still open: solve it (5) before you begin the next.
    Change its frame as it says. The code under a comment goes to

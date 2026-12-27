@@ -2,6 +2,7 @@ import { z } from 'zod'
 import * as actions from '../actions.ts'
 import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
 import { answer, finishBeforeAnswer } from '../commentWords.ts'
+import { dropNotes } from '../externalRuns.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
 import { isTaken } from '../../shared/comments.ts'
@@ -84,6 +85,19 @@ function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string):
     ctx.run.threads.awaitingThreads.has(root.id)
       ? 'You asked a question in this thread. Leave it to the person, and go on with the next comment.'
       : 'A person asked for this comment again. Leave it to the next run.',
+  )
+}
+
+/** The refusal for a comment of a work that a person stopped: it stays open. That is how the
+ *  agent hears of the Stop, when this is the first tool it calls after it. */
+function stoppedBefore(ctx: ToolContext, found: ElementComment, name: string): ToolFailure | undefined {
+  if (ctx.surface === 'resident') return undefined
+  const root = (found.parentId && actions.findComment(found.parentId)) || found
+  const run = actions.stoppedOn(root, { name, ...(ctx.userId ? { account: ctx.userId } : {}) })
+  if (!run?.asked?.stopped) return undefined
+  dropNotes(run.id)
+  return failure(
+    `RUN STOPPED: ${quoted(run.asked.stopped.by)} stopped this work, so the comment stays open. Stop working on run ${run.id}, and leave what you changed as it is.`,
   )
 }
 
@@ -270,6 +284,8 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const actor = ctx.actor(agent_name)
       const kept = keptForAnother(ctx, found, actor.name)
       if (kept) return kept
+      const stopped = stoppedBefore(ctx, found, actor.name)
+      if (stopped) return stopped
       if (ctx.run && hasTaken(ctx, found) && !ctx.run.threads.repliedThreads.has(found.parentId ?? found.id))
         return failure('Say what you changed in this thread with reply_to_comment first, then close it.')
       ctx.arrive(canvas.id, agent_name)

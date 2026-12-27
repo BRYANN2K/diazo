@@ -601,8 +601,8 @@ setInterval(() => {
       }
     }
   }
-  /* a claimed card outlives its agent's presence, up to CLAIM_IDLE_MS */
-  for (const { canvasId, agent } of externalRuns.idleClaims(now)) actions.endAgentTasks(canvasId, agent)
+  /* what an agent claimed outlives its presence, up to CLAIM_IDLE_MS */
+  actions.releaseIdleClaims(now)
 }, 5000)
 
 actions.wire(broadcast, agentTouch)
@@ -4511,7 +4511,7 @@ app.get('/api/runs/:runId', async (req, res) => {
   res.json(readsCost(req, canvas) ? page : pageWithoutCost(page))
 })
 
-app.post('/api/runs/:runId/stop', (req, res) => {
+app.post('/api/runs/:runId/stop', async (req, res) => {
   const run = getRun(String(req.params.runId))
   if (!run) return res.status(404).json({ error: 'run not found' })
   if (!requireCanvas(req, res, run.canvasId, 'edit')) return
@@ -4521,6 +4521,8 @@ app.post('/api/runs/:runId/stop', (req, res) => {
   } else if (run.taskId) {
     const card = actions.stopCard(run.canvasId, run.taskId, req.user!.name)
     if (!card) return res.status(404).json({ error: 'card not found' })
+  } else if (run.asked) {
+    if (!(await actions.stopAsk(run.id, req.user!.name))) return res.status(409).json({ error: 'run is over' })
   } else if (run.kind === 'external') {
     /* an outside agent's own work: it ends stopped, and the agent reads why
        in its next tool result (server/externalRuns.ts) */

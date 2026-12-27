@@ -1,6 +1,8 @@
 import { store } from './store.ts'
 import type { FoundThing } from './frameCode.ts'
+import type { TakenInHand } from './actions.ts'
 import type { Choice } from './commentChoice.ts'
+import { howToEnd } from './externalRuns.ts'
 import { MAX_CODE } from './frameCode.ts'
 import { factsIn, isWholeFrame } from '../shared/commentFacts.ts'
 import { keptFor } from '../shared/asks.ts'
@@ -159,11 +161,24 @@ function listed(comment: ElementComment): string {
   return `- ${comment.id}, ${frameId ? `on ${quoted(frameNameOf(frameId) ?? '')} (frame ${frameId})` : 'on the canvas'}`
 }
 
-/** What `claim` did: the comments the agent has now. `unnamed` is a claim that said neither which comments nor all of them. */
-export type Taking = { held: readonly ElementComment[] } | 'unnamed' | undefined
+/** What `claim` did: the comments of this answer that the agent has now, what it had in hand
+ *  before, and what it leaves for later. `unnamed` is a claim that said neither which comments nor all of them. */
+export type Taking = ({ held: readonly ElementComment[] } & TakenInHand) | 'unnamed' | undefined
 
 const UNNAMED =
   'Nothing was taken. claim takes what a person asked you for, so name it: frame_id, page_id, author ("me" is the person you work for) or comment_ids. For every open comment of the canvas, when they said all of them, pass claim_all: true.'
+
+function whatWasTaken({ held, busy, left }: Exclude<Taking, 'unnamed' | undefined>): string[] {
+  const has = held.length
+    ? [`You have ${count(held.length)} now. Close each one with resolve_comment when it is done.`]
+    : []
+  if (!left.length) return has.length ? has : ['Nothing was taken: none of these was free.']
+  if (!busy) return [...has, `${count(left.length)} more here, of another ask. Take them when this one is done.`]
+  return [
+    ...has,
+    `${has.length ? 'Nothing else' : 'Nothing'} was taken: you have run ${busy.id} (${quoted(busy.title)}) in hand, and do one thing at a time. ${howToEnd(busy)}`,
+  ]
+}
 
 function firstLines(reads: readonly ReadComment[], taking: Taking): string[] {
   const legend = reads.length
@@ -173,13 +188,7 @@ function firstLines(reads: readonly ReadComment[], taking: Taking): string[] {
     : []
   if (taking === 'unnamed') return [UNNAMED, ...legend]
   if (taking) {
-    const { length } = taking.held
-    return [
-      length
-        ? `You have ${count(length)} now. Close each one with resolve_comment when it is done.`
-        : 'Nothing was taken: none of these was free.',
-      ...legend,
-    ]
+    return [...whatWasTaken(taking), ...legend]
   }
   return [reads.length ? `${count(reads.length)}, the oldest first.` : 'No open comment here.', ...legend]
 }

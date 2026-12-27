@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { PGlite } from '@electric-sql/pglite'
+import path from 'node:path'
+import { playsOneThing, playsSilence, playsStop, type AskRunRig } from './askRunScenario.ts'
 import { Client, startServer, type Server } from './harness.ts'
 import type { Run } from '../shared/runs.ts'
 
@@ -49,6 +52,26 @@ beforeAll(async () => {
 }, 70_000)
 
 afterAll(() => server?.stop())
+
+/** The process dies and starts again on the same database, which `between` may change meanwhile. */
+async function restart(between?: string) {
+  const { port, dataDir } = server
+  await server.crash()
+  if (between) {
+    const pg = new PGlite(path.join(dataDir, 'data', 'pg'))
+    await pg.query(between)
+    await pg.close()
+  }
+  server = await startServer({ ...ENV, PORT: String(port) }, dataDir)
+}
+
+const rig = (): AskRunRig => ({ owner, name: 'Owner', base: () => server.base, restart })
+
+it('an ask on comments is one run, and a person stops it after the first comment', () => playsStop(rig()), 60_000)
+
+it('an agent has one thing in hand, and the end of its card says that an ask waits', () => playsOneThing(rig()), 60_000)
+
+it('an ask outlives a restart, and waits again after ten minutes of silence', () => playsSilence(rig()), 120_000)
 
 it('keeps a claimed card with its agent across a restart', async () => {
   const health = (await (await fetch(`${server.base}/healthz`)).json()) as { ok: boolean; runner: { mode: string } }
