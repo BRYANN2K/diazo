@@ -522,7 +522,7 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column and who looks',
     await page.reload()
     await page.waitForSelector('[role="treeitem"]')
     expect(await tabs(page)).toEqual(['Layers (open)', 'Assets'])
-    expect(await offers(page)).toEqual(['Collapse all'])
+    expect(await offers(page)).toEqual(['About this canvas', 'Collapse all'])
     /* no menu on a page or a frame, and no name to type */
     await page.click('[aria-current="page"]', { button: 'right' })
     await page.click('[aria-current="page"]', { count: 2 })

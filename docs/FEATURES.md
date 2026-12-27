@@ -33,12 +33,12 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Editor shell** — one column at the left has two tabs, Layers (the pages, then the layers) and Assets
   (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
   that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top
-  right has presence, Play and Share, and one 44px bar at the bottom centre: Talk and Ask, Select, Hand,
-  Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
-  tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
-  info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
-  is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
-  into the tab Agent of the right column, whose field has the same microphone. A "…" beside the tabs of the left
+  right has presence, Play and Share, and one 44px bar at the bottom centre holds the tools and nothing else: Select, Hand,
+  Mark, then Frame, Rectangle, Circle, Vector path, Text, then Comment and Prototype mode, then Ask, the
+  one black button. Where the room is too small the tools scroll sideways and Ask stays. What acts on the canvas as a
+  whole is in the main menu, and the Zoom tool in the menu of the zoom. On a phone the bar also has Talk and "…".
+  The chrome is 13px, its meta 12px. The field of the tab Agent has a microphone: dictation through the browser's
+  speech recognition (`useDictation`, hidden where there is none), and Talk on a phone is the same. A "…" beside the tabs of the left
   column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of
   the canvas. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
@@ -152,11 +152,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
   few asks tied to the canvas to start from and the recent conversations to go back to. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
-  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks and their
-  activity are views of the same tab, in the bar's "…" menu, and the activity, Memory and the usage in the "…" of the
-  left column too. The comments, Memory and the usage open in
+  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks are a view of
+  the same tab, behind Runs under the tabs. The activity, called "Everything that happened", Memory and the usage are in
+  the "…" of the left column, and the comments behind their button at the top right. These four open in
   the place of the two tabs of the right column, and give it back when you pick something or press their cross. On a
-  phone all of them are views of one sheet.
+  phone all of them are views of one sheet, from the "…" of its bar.
   See [runs.md, The thread](runs.md#the-thread).
 - **Ask beside what is picked** — `/`, or Ask in the bar, opens one line beside the frame, the frames or the element you
   picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of
@@ -384,7 +384,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   one island, Import / Export / Motion / Play / Share in another, Connect AI in the agent panel),
   the orange beam round a frame an agent is writing, the new composer and the dotted home hero
   ([DESIGN.md](DESIGN.md)).
-- **Motion Studio (timeline UI)** — the bar's Motion button opens a timeline under the stage for
+- **Motion Studio (timeline UI)** — Motion, in the View menu, opens a timeline under the stage for
   the page: transport and timecode, a ruler, the camera lane with its keys, the shots between them
   and any element lanes, one playhead to scrub. Playing or scrubbing moves the editor's own view
   through the camera's shots (cuts instead of glides under reduced motion). "Key the camera here"

@@ -128,9 +128,10 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     for (const one of keys) await page.keyboard.up(one)
   }
   const pageSettings = async () => {
-    await page.click('[data-editor-more]')
-    await page.locator('::-p-xpath(//*[@role="menuitem"][contains(.,"Page settings")])').click()
-    await page.waitForSelector('[role="menu"]', { hidden: true })
+    /* let go of what is picked, then the tab Settings: they have no door of their own */
+    await head.set({ selectedId: null, selectedIds: [], selectedElement: null })
+    if (!(await page.$(COLUMN))) await page.click(FOLD)
+    await page.click(`${COLUMN} [role="tab"]`)
   }
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
 
@@ -248,7 +249,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       expect(await kept()).toBe('open')
     })
 
-    it('opens with "Page settings" too, which lets go of what is picked', async () => {
+    it('opens on the settings of the page once nothing is picked', async () => {
       await open(1440, FOLDED)
       await PICKS.frame()
       await pageSettings()
@@ -361,7 +362,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     })
 
     it.each(LAYOUTS)(
-      '%s, "Page settings" brings the settings of the page, also when it was folded',
+      '%s, its other tab brings the settings of the page, also when it was folded',
       async (_, layout) => {
         for (const folded of [false, true]) {
           await open(1440, layout)
@@ -882,7 +883,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await page.waitForSelector('[role="menu"]')
       await pressEsc('[role="menu"]')
       expect(await shown()).toBe('frame')
-      for (const menu of ['[data-editor-more]', `${HEAD} [data-zoom-controls] button`]) {
+      for (const menu of ['[data-column-menu]', `${HEAD} [data-zoom-controls] button`]) {
         await page.click(menu)
         await page.waitForSelector('[role="menu"]')
         await pressEsc('[role="menu"]')
@@ -963,8 +964,9 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
           { id: 'd', canvasId: 'c', text: 'Every button of the app is green '.repeat(4), at: Date.now() + 5_000 },
         ],
       })
-      await page.click('[data-editor-more]')
-      await page.locator('::-p-xpath(//*[starts-with(@role,"menuitem")][contains(.,"Motion")])').click()
+      await page.click('[data-canvas-title] [aria-haspopup="menu"]')
+      for (const name of ['View', 'Motion'])
+        await page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(.,"${name}")])`).click()
       await page.waitForSelector('[data-slot="motion-timeline"]')
       expect(await shown()).toBe('frame')
       /* what holds them moves to its place in a moment */

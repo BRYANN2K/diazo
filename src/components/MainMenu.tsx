@@ -163,7 +163,7 @@ export function MainMenu({ trigger, guest = false }: { trigger: ReactNode; guest
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" width="md" data-mark-menu="">
+      <DropdownMenuContent align="start" width="md" data-mark-menu="" onEscapeKeyDown={keepsPick}>
         {isEnabled(general('go-to-files')) && (
           <ActionRow
             action={general('go-to-files')}
@@ -201,7 +201,7 @@ export function MainMenu({ trigger, guest = false }: { trigger: ReactNode; guest
                 <MenuGlyph>{MENU_GLYPH[menu.id]}</MenuGlyph>
                 <span className="min-w-0 flex-1">{t(menu.label)}</span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-[min(300px,calc(100vw-24px))]">
+              <DropdownMenuSubContent className="w-[min(300px,calc(100vw-24px))]" onEscapeKeyDown={keepsPick}>
                 <MenuRows menu={menu.id} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -220,6 +220,9 @@ export function MainMenu({ trigger, guest = false }: { trigger: ReactNode; guest
     </DropdownMenu>
   )
 }
+
+/** Esc closes the menu alone: what is picked stays picked. */
+const keepsPick = (event: KeyboardEvent) => event.stopPropagation()
 
 /* each submenu's glyph in the mark menu */
 const MENU_GLYPH: Record<(typeof MENUS)[number]['id'], ReactNode> = {
