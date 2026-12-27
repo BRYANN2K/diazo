@@ -88,6 +88,11 @@ describe('the box', () => {
     }
   })
 
+  it('holds nothing when the limit is no number', () => {
+    for (const limit of [NaN, Infinity, -Infinity]) expect(sketchParts([BOX, round(60, 100)], limit)).toEqual([])
+    expect(sketchParts([BOX, round(60, 100)], LIMIT)).toEqual(['photo'])
+  })
+
   it('is no part of itself when it is drawn twice', () => {
     expect(inBox(rect(5, 5, 490, 190))).toEqual([])
   })
@@ -105,6 +110,9 @@ describe('the shapes', () => {
     ['a round made five times', round(100, 100, 30, 5), undefined],
     ['a closed shape 1.4 times wider', rect(100, 50, 84, 60), 'photo'],
     ['a closed shape 1.6 times wider', rect(100, 50, 96, 60), 'button'],
+    ['a closed shape 100 times wider', rect(50, 100, 400, 4), undefined],
+    ['a closed shape 10 times wider', rect(50, 80, 400, 40), 'button'],
+    ['a closed shape as tall as a tremble', rect(50, 80, 100, 8), undefined],
     ['a tall closed shape', rect(100, 20, 40, 120), undefined],
     ['a line from right to left', pen([300, 100], [200, 102], [100, 98]), 'line'],
     ['a line that goes back a little', pen([100, 100], [300, 100], [275, 104]), 'line'],
@@ -125,6 +133,23 @@ describe('the shapes', () => {
     expect(inBox(pen([50, 60], [450, 140]), pen([450, 60], [50, 140]))).toEqual([])
     /* one that only starts on the other is a line */
     expect(inBox(pen([50, 60], [450, 140]), line(250, 100, 200))).toEqual(['line', 'line'])
+  })
+
+  it('gives no parts for two arcs that cross, though their ends are side by side', () => {
+    const arc = (y: number, bow: number) =>
+      pen(
+        ...Array.from({ length: 21 }, (_, i): [number, number] => [
+          100 + i * 15,
+          y + bow * Math.sin((i / 20) * Math.PI),
+        ]),
+      )
+    expect(inBox(arc(80, 40), arc(120, -40))).toEqual([])
+    /* the same two, that do not meet */
+    expect(inBox(arc(80, -40), arc(120, 40))).toEqual(['line', 'line'])
+  })
+
+  it('keeps a line that goes past both sides of its button', () => {
+    expect(inBox(rect(200, 80, 100, 40), line(180, 100, 140))).toEqual(['button', 'line'])
   })
 })
 
@@ -205,15 +230,24 @@ describe('what is saved', () => {
     expect(readSketch([BOX], LIMIT)).toEqual({ parts: [] })
   })
 
+  it('is read back whenever it was saved, up to the most strokes of a comment', () => {
+    const lines = (count: number) => Array.from({ length: count }, (_, i) => line(100, 5 + i * 3, 200))
+    const said = readSketch([BOX, ...lines(39)], LIMIT)
+    expect(said).toEqual(facts(['line', 39]))
+    expect(parseSketch(said)).toEqual(said)
+    expect(readSketch([BOX, ...lines(40)], LIMIT)).toEqual({ parts: [] })
+    expect(parseSketch(facts(['photo', 13], ['line', 13], ['button', 13]))).not.toBeNull()
+  })
+
   it('leaves aside a kind it does not know, and what was added', () => {
     const sent = {
       parts: [
         { kind: 'map', count: 1 },
-        { kind: 'line', count: 40, x: 3 },
+        { kind: 'line', count: 38, x: 3 },
       ],
       note: 'x',
     }
-    expect(parseSketch(sent)).toEqual(facts(['line', 40]))
+    expect(parseSketch(sent)).toEqual(facts(['line', 38]))
     expect(parseSketch({ parts: [] })).toEqual({ parts: [] })
   })
 
@@ -225,8 +259,16 @@ describe('what is saved', () => {
     { parts: 'line' },
     { parts: ['line'] },
     { parts: [{ kind: 'line' }] },
-    ...[0, 41, 1.5, '2', -1].map((count) => ({ parts: [{ kind: 'line', count }] })),
+    ...[0, 40, 1.5, '2', -1].map((count) => ({ parts: [{ kind: 'line', count }] })),
     facts(['line', 1], ['line', 2]),
+    facts(['photo', 40], ['line', 40], ['button', 40]),
+    facts(['photo', 20], ['line', 20]),
+    {
+      parts: [
+        { kind: 'map', count: 20 },
+        { kind: 'line', count: 20 },
+      ],
+    },
   ])('refuses %j', (bad) => {
     expect(parseSketch(bad)).toBeNull()
   })

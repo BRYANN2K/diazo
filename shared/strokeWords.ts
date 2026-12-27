@@ -235,7 +235,7 @@ export function lengthOf(points: readonly InkPoint[]): number {
 
 /** The same stroke with `count` points at equal steps, so that each one counts for as
  *  much ink, and no stroke costs more than another. */
-function evenly(points: readonly InkPoint[], count: number): InkPoint[] {
+export function evenly(points: readonly InkPoint[], count: number): InkPoint[] {
   const first = points[0]!
   const last = points[points.length - 1]!
   const step = lengthOf(points) / (count - 1)
@@ -280,7 +280,7 @@ export function twiceInside(points: readonly InkPoint[]): number {
 export type Leg = readonly [InkPoint, InkPoint]
 
 /** Whether two straight legs cross, each well away from its own ends. */
-export function crossing([a, b]: Leg, [c, d]: Leg): boolean {
+function crossing([a, b]: Leg, [c, d]: Leg): boolean {
   const across = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x)
   if (Math.abs(across) < 1e-6) return false
   const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / across

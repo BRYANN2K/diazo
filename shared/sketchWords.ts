@@ -10,12 +10,12 @@
  * answer is worse than none.
  */
 import type { Locale } from './locales.ts'
-import { MAX_STROKES, boxGap, boxOf, isLoop, type InkBox, type InkStroke } from './reviewInk.ts'
+import { MAX_STROKES, boxGap, boxOf, isLoop, type InkBox, type InkPoint, type InkStroke } from './reviewInk.ts'
 import {
   PHRASES,
   area,
   bottom,
-  crossing,
+  evenly,
   holds,
   isRecord,
   lengthOf,
@@ -45,11 +45,20 @@ const LINE_FLAT = 4
 const LINE_INK = 1.4
 /** A button is at least this many times wider than it is tall. Under it, a photo. */
 const BUTTON_WIDE = 1.5
+/** Wider than this for its height, a closed stroke is a line that comes back. */
+const FLAT = 20
+/** Two lines cross when they meet this far from the ends of both, for their length. Nearer,
+ *  one only starts on the other. */
+const CROSSES = [0.1, 0.9] as const
+/** How many points of a line are looked at to know whether it crosses another. */
+const DETAIL = 61
 /** The ground inside a closed stroke, for the ground of its box: 0.79 in a round, 0.5 in
  *  a triangle, about none in a cross. A loop made twice round counts twice. */
 const FILLED = [0.65, 2.3] as const
 /** A closed stroke this large for the box, in it or beside it, is another box. */
 const OTHER_BOX = 0.7
+/** The box is a stroke too: this many can be its parts. */
+const MAX_PARTS = MAX_STROKES - 1
 /** A line this much wider than the box goes through it. */
 const THROUGH_BOX = 1.1
 /** Two parts may go over each other by this share of their size and still be side by side. */
@@ -59,14 +68,16 @@ const LOOSE = 0.1
 
 interface Shape {
   box: InkBox
-  /** its first and last point */
-  leg: Leg
+  /** the part of a line that can cross another, straight piece by straight piece */
+  heart: Leg[]
   isClosed: boolean
   kind?: SketchKind
 }
 
-function isClosed(stroke: InkStroke, box: InkBox): boolean {
+function isClosed(stroke: InkStroke, box: InkBox, shortest: number): boolean {
   if (stroke.kind !== 'pen' || !isLoop(stroke.points)) return false
+  const thin = Math.min(box.width, box.height)
+  if (thin <= shortest || Math.max(box.width, box.height) > thin * FLAT) return false
   const filled = twiceInside(stroke.points) / 2 / area(box)
   return filled >= FILLED[0] && filled <= FILLED[1]
 }
@@ -81,12 +92,19 @@ function kindOf(stroke: InkStroke, box: InkBox, closed: boolean, shortest: numbe
   return isFlat && lengthOf(stroke.points) <= box.width * LINE_INK ? 'line' : undefined
 }
 
+function heartOf(points: readonly InkPoint[]): Leg[] {
+  const all = evenly(points, DETAIL)
+  const [from, to] = CROSSES.map((share) => Math.round(share * (all.length - 1)))
+  const heart = all.slice(from, to! + 1)
+  return heart.slice(1).map((p, i): Leg => [heart[i]!, p])
+}
+
 function shapeOf(stroke: InkStroke, shortest: number): Shape {
   const { points } = stroke
   const box = boxOf(points)
-  const closed = isClosed(stroke, box)
+  const closed = isClosed(stroke, box, shortest)
   const kind = kindOf(stroke, box, closed, shortest)
-  return { box, leg: [points[0]!, points[points.length - 1]!], isClosed: closed, ...(kind ? { kind } : {}) }
+  return { box, heart: closed ? [] : heartOf(points), isClosed: closed, ...(kind ? { kind } : {}) }
 }
 
 const largest = (shapes: readonly Shape[]) =>
@@ -99,8 +117,14 @@ function belongs(part: Shape, box: InkBox, limit: number): boolean {
   return area(part.box) < area(box) * OTHER_BOX
 }
 
-/** Two lines that cross are a cross, and no part of anything. */
-const isCross = (a: Shape, b: Shape) => !a.isClosed && !b.isClosed && crossing(a.leg, b.leg)
+/** Which side of a piece a point is on. */
+const side = ([a, b]: Leg, p: InkPoint) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x))
+const meets = (a: Leg, b: Leg) => side(a, b[0]) !== side(a, b[1]) && side(b, a[0]) !== side(b, a[1])
+
+/** Two lines that cross are a cross, and no part of anything. It is their ink that has to
+ *  cross, and not the way from end to end: two arcs may cross and end side by side. */
+const isCross = (a: Shape, b: Shape) =>
+  boxGap(a.box, b.box) === 0 && a.heart.some((piece) => b.heart.some((other) => meets(piece, other)))
 
 /** The groups that an empty band parts from one another, in order. */
 function bands(shapes: readonly Shape[], span: (box: InkBox) => [number, number]): Shape[][] {
@@ -151,10 +175,12 @@ function inOrder(shapes: readonly Shape[]): Shape[] {
 /**
  * The parts of a sketch, one for each stroke but the box, in the order one reads them.
  * None when it is not sure. `limit` is how far from the box a stroke may be and still
- * belong to it, in the px of the page: 24px of the screen, divided by the zoom.
+ * belong to it, in the px of the page: 24px of the screen, divided by the zoom. When it
+ * is no number, or there are more strokes than a comment holds, it is not sure either.
  */
 export function sketchParts(strokes: readonly InkStroke[], limit: number): SketchKind[] {
   const drawn = strokes.filter((s) => s.points.length > 0)
+  if (!Number.isFinite(limit) || drawn.length > MAX_STROKES) return []
   /* half the limit is 12px of the screen: shorter than that, a dot */
   const shapes = drawn.map((s) => shapeOf(s, limit / 2))
   const box = largest(shapes.filter((s) => s.isClosed))
@@ -179,16 +205,20 @@ export function readSketch(strokes: readonly InkStroke[], limit: number): Sketch
 const isSketchKind = (value: unknown): value is SketchKind => SKETCH_KINDS.some((kind) => kind === value)
 
 const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_STROKES
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_PARTS
 
 /** Facts from the database or from a browser. A kind from a later version is left aside.
- *  Null for what no version writes: no parts, a wrong number, a kind given twice. */
+ *  Null for what no version writes: no parts, a wrong number, a kind given twice,
+ *  more parts in all than one comment has strokes for. */
 export function parseSketch(value: unknown): SketchFacts | null {
   if (!isRecord(value) || !Array.isArray(value.parts)) return null
   const parts: SketchFacts['parts'] = []
+  let total = 0
   for (const part of value.parts as unknown[]) {
     if (!isRecord(part) || typeof part.kind !== 'string' || !isCount(part.count)) return null
     const { kind, count } = part
+    total += count
+    if (total > MAX_PARTS) return null
     if (!isSketchKind(kind)) continue
     if (parts.some((p) => p.kind === kind)) return null
     parts.push({ kind, count })
