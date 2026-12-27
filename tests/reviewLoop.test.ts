@@ -667,6 +667,37 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
     expect(await spent(owner)).toBe(2)
   })
 
+  it('a person stops Diazo between two comments: what is solved stays, and nobody is asked for the other', async () => {
+    const { owner, commenter, board } = await open()
+    const [first, second] = [await board.comment('Bigger'), await board.comment('Darker')]
+    let goOn: (reply: StubReply) => void = () => {}
+    stub.says((turn) =>
+      turn.since.length
+        ? new Promise<StubReply>((done) => (goOn = done))
+        : {
+            calls: [
+              { name: 'reply_to_comment', args: { comment_id: first.id, text: 'The title is bigger.' } },
+              { name: 'resolve_comment', args: { comment_id: first.id } },
+            ],
+          },
+    )
+    await asks(owner, board, 'Diazo', [first, second])
+    await expect.poll(async () => (await board.commentNow(first.id))?.resolvedBy, { timeout: 15_000 }).toBe('Diazo')
+    const [run] = await reviewRuns(board)
+    expect((await commenter.post(`/api/runs/${run!.id}/stop`)).status).toBe(403)
+    expect((await owner.post(`/api/runs/${run!.id}/stop`)).status).toBe(200)
+    /* the answer it was writing comes too late, and closes nothing */
+    goOn({ calls: [{ name: 'resolve_comment', args: { comment_id: second.id } }] })
+    expect(await reviewRuns(board)).toMatchObject([
+      { state: 'stopped', asked: { stopped: { by: 'Olive', changed: false } } },
+    ])
+    const left = await board.commentNow(second.id)
+    for (const key of ['resolvedAt', 'failedAt', 'claimedBy', 'forAgent', 'targetAgent'])
+      expect(left).not.toHaveProperty(key)
+    expect((await board.commentNow(first.id))?.resolvedBy).toBe('Diazo')
+    expect(await spent(owner)).toBe(1)
+  })
+
   it('an outside agent costs nothing, and only who may edit can ask', async () => {
     const { owner, commenter, board } = await open()
     const mine = await board.comment('Bigger')
@@ -675,7 +706,9 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
     expect(await board.commentNow(mine.id)).not.toHaveProperty('forAgent')
     expect((await asks(owner, board, 'Claude Code', [mine])).status).toBe(200)
     expect(await board.commentNow(mine.id)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
-    expect([await spent(owner), await reviewRuns(board)]).toEqual([0, []])
+    expect(await spent(owner)).toBe(0)
+    /* one run, which waits for that agent: Diazo starts nothing */
+    expect(await reviewRuns(board)).toMatchObject([{ state: 'queued', agent: 'Claude Code' }])
   })
 
   it('waits for a server that starts again, runs once, and with no task left nothing is asked', async () => {

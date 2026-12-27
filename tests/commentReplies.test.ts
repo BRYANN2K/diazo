@@ -292,7 +292,7 @@ describe('a name in an answer, over the real server', () => {
     )
     goOn({ calls: [{ name: 'reply_to_comment', args: { comment_id: root.id, text: 'On it.' } }] })
     await until(
-      async () => (await board.runs()).every((run) => run.kind === 'external' || !!run.endedAt),
+      async () => (await board.runs()).every((run) => run.agent !== 'Diazo' || !!run.endedAt),
       'the run to end',
     )
     expect(await thread(root)).toEqual([

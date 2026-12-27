@@ -80,11 +80,12 @@ export function readableReview(canvasId: string, reviewId: string): Review | und
 const MAX_REVIEWS = 10
 
 /** Whether `reviews` has it: an old review that was sent, or an ask of an outside agent. An
- *  ask of Diazo is not there, nor one with no comment left on the canvas: `diazo wait` wakes
+ *  ask of Diazo is not there, nor one that an agent wrote for the comments it took by itself,
+ *  which nobody sent, nor one with no comment left on the canvas: `diazo wait` wakes
  *  on the newest, in every version installed, and nobody outside has anything to do. */
 function isForOutside(review: Review): boolean {
   if (!isAskId(review.id)) return review.status !== 'draft'
-  return !isResident(actions.askedAgent(review)) && actions.reviewMarks(review).length > 0
+  return !!review.sentAt && !isResident(actions.askedAgent(review)) && actions.reviewMarks(review).length > 0
 }
 
 /** The reviews an agent could ask for, newest first: the last ones, and every one that waits. */

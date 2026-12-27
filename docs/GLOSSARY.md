@@ -64,7 +64,7 @@ Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get
 **Taken.** A comment that an agent has, because a person asked it to work on it. Its pin says so, its author can no longer change its words, and no other agent gets it.
 Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTaken`. Avoid: claimed, assigned (in the interface).
 
-**Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them.
+**Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them. They are one run of the person who asked.
 Code: a row of `reviews` whose id starts with `ask_`, `askAgent`, `whoHas`, `keptFor`. Avoid: assigned, sent, review (in the interface).
 
 **Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.

@@ -15,7 +15,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { open, seal } from '../secretBox.ts'
 import type { AskContext, AskDesign } from '../../shared/askContext.ts'
-import type { RunProgress } from '../../shared/runs.ts'
+import type { RunAsked, RunProgress } from '../../shared/runs.ts'
 import type { CanvasGuide, CanvasPageInfo, ChatPlan, FrameApproval } from '../../shared/types.ts'
 import type { FrameLint } from '../../shared/slopRules.ts'
 import type { FrameChecks } from '../../shared/frameChecks.ts'
@@ -1317,8 +1317,8 @@ export const runs = pgTable(
     chatMessageId: text('chat_message_id'),
     /** the chat thread it belongs to (chat_messages.id of its first line) */
     threadId: text('thread_id'),
-    /** the step it is on, for a run that said its steps */
-    progress: jsonb('progress').$type<RunProgress>(),
+    /** the step it is on, for a run that said its steps; with the comments of an ask */
+    progress: jsonb('progress').$type<RunProgress & { asked?: RunAsked }>(),
     /** the usage ledger row of its latest execution (agent_runs.id) */
     agentRunId: text('agent_run_id'),
     /** the queue (server/runQueue.ts): until when the holder's lease runs; 0 when free */

@@ -5,9 +5,11 @@ import { chooseComments, isNarrowed, MAX_COMMENTS, type Asked, type Choice } fro
 import * as externalRuns from './externalRuns.ts'
 import { answerJson, readableReview, readComments, reviewImages } from './reviewBrief.ts'
 import { answerWords, type ReadComment, type Taking } from './reviewWords.ts'
+import { runOfAsk } from './runs.ts'
 import { store } from './store.ts'
 import { agentName } from './tools/reply.ts'
 import { isTaken } from '../shared/comments.ts'
+import { quoted } from '../shared/markWords.ts'
 import { canvasPages } from '../shared/pages.ts'
 import type { CanvasRole } from '../shared/canvasRole.ts'
 import type { Review } from '../shared/reviewInk.ts'
@@ -20,6 +22,8 @@ type ToolResult = { content: Block[]; isError?: boolean }
  *  shapes every other tool answers with. */
 export interface ReviewToolContext {
   ownerId: string | undefined
+  /** the person that account is */
+  ownerName: string
   actorFrom: (agentName?: string) => Actor
   canvasFor: (canvasId: string, need: CanvasRole) => Canvas | undefined
   noCanvas: (canvasId: string) => ToolResult
@@ -79,25 +83,30 @@ function askedFrom(canvas: Canvas, input: Input, ownerId: string | undefined): A
 function readAndTake(
   canvas: Canvas,
   asked: Asked,
-  { agent, review, wants }: { agent?: actions.OutsideAgent; review?: Review; wants: 'read' | 'take' | 'unnamed' },
+  {
+    agent,
+    review,
+    wants,
+    person,
+  }: { agent?: actions.OutsideAgent; review?: Review; wants: 'read' | 'take' | 'unnamed'; person: string },
 ): { choice: Choice; reads: ReadComment[]; taking: Taking } {
   const choice = chooseComments(canvas, asked, { agent, review })
   let taking: Taking = wants === 'unnamed' ? 'unnamed' : undefined
   if (wants === 'take' && agent) {
-    actions.takeComments(choice.comments, agent)
-    taking = { held: choice.comments.filter((c) => isTaken(c) && !actions.isWithAnother(c, agent)) }
+    const inHand = actions.takeInHand(canvas.id, choice.comments, agent, person)
+    taking = { ...inHand, held: choice.comments.filter((c) => isTaken(c) && !actions.isWithAnother(c, agent)) }
   }
   return { choice, reads: readComments(canvas, choice.comments, review), taking }
 }
 
 /** MCP `get_review`: the comments of a canvas, for an agent that works on them. */
 export function registerReviewTool(server: McpServer, ctx: ReviewToolContext): void {
-  const { ownerId, actorFrom, canvasFor, noCanvas, arrive, withFeedbackNotice, err } = ctx
+  const { ownerId, ownerName, actorFrom, canvasFor, noCanvas, arrive, withFeedbackNotice, err } = ctx
   server.registerTool(
     'get_review',
     {
       title: 'Read the open comments',
-      description: `Read the open comments of a canvas, drawn or left by a click, oldest first, ${MAX_COMMENTS} at most. First a JSON with one entry per comment, then the same in words with the code each one touches, ready for edit_frame_html, then the pictures: each frame with its comments drawn on it, and a close-up of each comment. The numbers are the same in the three. Narrow it with frame_id, page_id, author or comment_ids. Reading takes nothing. Take comments, with claim, only when a person asked you to: by name, by frame, or all of them. withAnotherAgent lists what others have or were asked for: leave those. A comment you took reads "on it" on the canvas; close it with resolve_comment when it is done, and ask with reply_to_comment when it is not clear.`,
+      description: `Read the open comments of a canvas, drawn or left by a click, oldest first, ${MAX_COMMENTS} at most. First a JSON with one entry per comment, then the same in words with the code each one touches, ready for edit_frame_html, then the pictures: each frame with its comments drawn on it, and a close-up of each comment. The numbers are the same in the three. Narrow it with frame_id, page_id, author or comment_ids. Reading takes nothing. Take comments, with claim, only when a person asked you to: by name, by frame, or all of them. withAnotherAgent lists what others have or were asked for: leave those. You do one ask at a time: until its last comment is closed, claim takes nothing else, and says what you have in hand. A comment you took reads "on it" on the canvas; close it with resolve_comment when it is done, and ask with reply_to_comment when it is not clear.`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema,
     },
@@ -108,9 +117,12 @@ export function registerReviewTool(server: McpServer, ctx: ReviewToolContext): v
       const asked = askedFrom(canvas, input, ownerId)
       if (typeof asked === 'string') return err(asked)
       const review = review_id === undefined ? undefined : readableReview(canvas_id, review_id)
-      if (review_id !== undefined && !review) return err(`no sent review ${review_id} on this canvas`)
       const isNamed = claim_all || review !== undefined || isNarrowed(asked)
       const wants = !(claim || claim_all) ? 'read' : isNamed ? 'take' : 'unnamed'
+      const stoppedBy = review && wants === 'take' ? runOfAsk(review.id)?.asked?.stopped?.by : undefined
+      if (stoppedBy !== undefined)
+        return err(`${quoted(stoppedBy)} stopped this work. Its comments that are open are not asked of you any more.`)
+      if (review_id !== undefined && !review) return err(`no sent review ${review_id} on this canvas`)
       const name = agent_name ? actorFrom(agent_name).name : undefined
       if (wants === 'take') {
         if (!name) return err('taking comments needs your agent_name')
@@ -120,7 +132,7 @@ export function registerReviewTool(server: McpServer, ctx: ReviewToolContext): v
       }
       arrive(canvas_id, agent_name)
       const agent = name ? { name, ...(ownerId ? { account: ownerId } : {}) } : undefined
-      const { choice, reads, taking } = readAndTake(canvas, asked, { agent, review, wants })
+      const { choice, reads, taking } = readAndTake(canvas, asked, { agent, review, wants, person: ownerName })
       /* written before the pictures, which take a while: what is told is what was taken */
       const answer = answerJson(canvas, reads, choice, review)
       const content: Block[] = [{ type: 'text', text: answerWords(reads, choice, taking) }]

@@ -127,7 +127,10 @@ describe.skipIf(!findBrowserPath())('asking an agent for the open comments', () 
       ['Claude Code', false],
       [undefined, true],
     ])
-    expect((await board.runs()).filter((run) => run.kind !== 'external')).toEqual([])
+    /* the ask is one run from now on, hers, and it waits for the agent */
+    expect((await board.runs()).filter((run) => run.kind !== 'external')).toMatchObject([
+      { state: 'queued', agent: 'Claude Code', owner: { name: 'Maya' }, title: '2 comments' },
+    ])
 
     /* nothing is left: the button is off, keeps the keyboard, and says why */
     await page.waitForSelector(`${BUTTON}[aria-disabled="true"]`)
