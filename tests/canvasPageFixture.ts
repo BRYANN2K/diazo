@@ -104,5 +104,6 @@ export async function showCanvasPage(
   if (columns === 'closed')
     await page.evaluate(() => window.canvasPageHarness.set({ columnOpen: false, rightColumnOpen: false }))
   await page.evaluate((frames) => window.canvasPageHarness.seed(frames), frames)
-  await page.waitForSelector('[data-frame-title]')
+  /* a frame may be too small for its title line */
+  await page.waitForSelector('[data-frame-surface]')
 }

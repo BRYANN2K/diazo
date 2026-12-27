@@ -133,8 +133,7 @@ export const canvas: Catalog['canvas'] = {
   stepTaskHint: 'Cole no chat do seu agente e veja o frame surgir em tempo real.',
   loopDone:
     'Esse é o ciclo. Para ler o que seus agentes fizeram aqui, passo a passo, abra Perguntar e depois Execuções.',
-  loopDoneColumn:
-    'Esse é o ciclo. Para ler o que seus agentes fizeram aqui, passo a passo, abra Agente e depois Execuções.',
+  loopDoneColumn: 'Esse é o ciclo. Para ler o que seus agentes fizeram aqui, passo a passo, abra Execuções, acima.',
   gotIt: 'Entendi',
   dismiss: 'Dispensar',
   dismissChecklist: 'Dispensar checklist',
