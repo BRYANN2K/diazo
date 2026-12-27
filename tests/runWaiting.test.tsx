@@ -49,6 +49,7 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 })
 
 const { ApiError } = await import('../src/lib/api')
+const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
@@ -324,7 +325,10 @@ describe('a review', () => {
     })
     await showRun(left)
     expect(button('Revert all')).toBeDefined()
+    /* the bar is told that this run waits for a yes */
+    expect(useYeses.getState().shown).toBe(1)
     await press(button('Keep all'))
+    expect(useYeses.getState().shown).toBe(0)
     expect(calls.decideRunFrames).toHaveBeenCalledWith('run_1', { decision: 'keep', force: false })
     expect(container.querySelector('[data-run-standing]')!.textContent).toBe('Done · kept')
     expect(container.querySelector('[data-run-decides]')).toBeNull()
@@ -417,7 +421,7 @@ describe('where they are found', () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: [frame('Hero')] })
     await show(
       <TooltipProvider>
-        <AskPanel canvasId="c" onClose={() => {}} />
+        <AskPanel canvasId="c" host={{ in: 'sheet' }} />
       </TooltipProvider>,
     )
     /* and Ask opens on it, however long ago it was asked */

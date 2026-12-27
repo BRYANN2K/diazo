@@ -64,6 +64,8 @@ export function ElementContextMenu({ frame, selector, hit, onRename }: ElementMe
   return (
     <>
       <ContextMenuContent
+        /* Esc closes the menu, and lets go of nothing on the canvas */
+        onEscapeKeyDown={(event) => event.stopPropagation()}
         onCloseAutoFocus={(event) => {
           // The export dialog owns focus once the menu closes.
           if (exporting) return event.preventDefault()

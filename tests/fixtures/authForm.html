@@ -45,6 +45,8 @@
       }
       var loginOverride = new URLSearchParams(location.search).get('login')
       if (loginOverride) Object.assign(loginConfig, JSON.parse(loginOverride))
+      /* the body of every sign-up POST the page made */
+      window.signUps = []
       /* every SSO start the page made; the "provider" is this page's #idp */
       window.oauthStarts = []
       var realFetch = window.fetch.bind(window)
@@ -55,8 +57,10 @@
         /* better-auth hands fetch a URL object; the app's own calls pass strings */
         var url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input)
         if (url.includes('/api/oidc-config')) return Promise.resolve(jsonResponse(loginConfig, 200))
-        if (url.includes('/api/auth/sign-up/email'))
+        if (url.includes('/api/auth/sign-up/email')) {
+          window.signUps.push(JSON.parse(init.body))
           return Promise.resolve(jsonResponse(signUpResponse.body, signUpResponse.status))
+        }
         if (url.includes('/api/auth/sign-in/oauth2')) {
           window.oauthStarts.push(JSON.parse(init.body))
           return Promise.resolve(

@@ -22,20 +22,22 @@ const SUBMENU = '[data-slot="dropdown-menu-sub-content"]'
 const MENUS = [
   {
     name: 'main menu',
-    trigger: '[data-top-island="left"] [aria-haspopup="menu"]',
+    trigger: '[data-canvas-title] [aria-haspopup="menu"]',
     width: 220,
     grows: ['Linux x86_64'],
     submenus: 300,
   },
-  { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: [], submenus: 260 },
+  { name: '"…" of the left column', trigger: '[data-column-menu]', width: 260, grows: [] },
   {
     name: 'zoom',
     trigger: '[data-zoom-controls] [aria-haspopup="menu"]',
     width: 220,
     grows: ['MacIntel', 'Linux x86_64'],
   },
-  { name: 'head of Layers', trigger: '[data-layers-view]', width: 220, grows: [] },
 ]
+/* and in a window of 900px the "…" of the bar, then the one at the head of the Layers sheet */
+const BAR_MENU = { name: '"…" of the bar', trigger: '[data-editor-more]', width: 260, grows: [], submenus: 260 }
+const SHEET_MENU = { name: 'head of Layers', trigger: '[data-layers-view]', width: 220 }
 
 /* the one label that needs more than 280px, in the menu of the zoom */
 const LONG: Record<string, object[]> = {
@@ -59,7 +61,9 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
     )
     await openCanvasPage(page, [FRAME])
     /* a toggle that is on also gives its check some of the room */
-    await page.evaluate(() => window.canvasPageHarness.set({ layersOpen: true, rulers: true, outlines: true }))
+    await page.evaluate(() =>
+      window.canvasPageHarness.set({ connected: true, columnOpen: true, rulers: true, outlines: true }),
+    )
     return page
   }
 
@@ -97,7 +101,12 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
       )
     }
 
-    for (const { name, trigger, width, grows, submenus } of MENUS) {
+    /* the narrowest window of a computer: the left column is 264px wide */
+    await page.setViewport({ width: 901, height: 1000 })
+    await page.waitForFunction(
+      () => document.querySelector('[data-layers-panel]')?.getBoundingClientRect().width === 264,
+    )
+    const readAll = async ({ name, trigger, width, grows, submenus }: (typeof MENUS)[number]) => {
       await page.locator(trigger).click()
       const tall = await read(name, MENU, width, grows.includes(platform) ? GROWS_TO : width)
       expect(tall, `${name}, the rows on two lines`).toEqual(name === 'zoom' ? (LONG[locale] ?? []) : [])
@@ -113,6 +122,15 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
       await page.keyboard.press('Escape')
       await page.waitForSelector(MENU, { hidden: true })
     }
+    for (const menu of MENUS) await readAll(menu)
+
+    await page.setViewport({ width: 900, height: 1000 })
+    await page.waitForSelector('[data-top-island="left"]')
+    await page.waitForSelector('[data-layers-panel]', { hidden: true })
+    await readAll(BAR_MENU)
+    await page.keyboard.press('l')
+    await page.locator(SHEET_MENU.trigger).click()
+    expect(await read(SHEET_MENU.name, MENU, SHEET_MENU.width), 'its rows on two lines').toEqual([])
     expect(problems, problems.join('\n')).toEqual([])
   })
 })

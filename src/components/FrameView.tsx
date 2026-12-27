@@ -5,6 +5,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { usePaper } from '../lib/paper'
@@ -15,6 +16,7 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
 import { api } from '../lib/api'
 import { copyElementLink } from '../lib/elementLink'
@@ -46,7 +48,7 @@ import {
   resizedImage,
   type ImageBox,
 } from '../lib/imageCrop'
-import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { isTypingTarget, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
 import { snapFrame } from '../lib/snap'
 import { visibleGuides } from '../lib/guides'
 import { gesture } from '../lib/gesture'
@@ -551,7 +553,11 @@ export const FrameView = memo(function FrameView({
       /* the frame stays selected: a drag moves it, a click picks */
     } else if (mode === 'move' && e.shiftKey && !e.altKey) {
       useStore.getState().toggleSelect(frame.id)
-      if (!useStore.getState().selectedIds.includes(frame.id)) return
+      if (!useStore.getState().selectedIds.includes(frame.id)) {
+        /* it may leave one frame picked */
+        window.addEventListener('pointerup', pickedByHand, { once: true })
+        return
+      }
     } else if (!useStore.getState().selectedIds.includes(frame.id)) {
       /* clicking a frame already in a group keeps the group — the drag
          moves all of them */
@@ -562,6 +568,7 @@ export const FrameView = memo(function FrameView({
       useStore.getState().pickElement(null)
       closePopovers() // and its outline, so a stale target never lingers
     }
+    const wasPicked = s.selectedIds.includes(frame.id)
     setDragging(true)
     clearHover()
     const start = { x: e.clientX, y: e.clientY }
@@ -998,6 +1005,7 @@ export const FrameView = memo(function FrameView({
       else if (moved) closePopovers()
       /* a click (no drag) on the frame name opens the details panel */
       if (!moved && panelOnClick) useStore.getState().setInspectorOpen(true)
+      if (mode === 'move' && (!moved || !wasPicked)) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1539,8 +1547,8 @@ export const FrameView = memo(function FrameView({
   }, [requestedThread])
 
   /* the outlined element is shared with the Layers panel through the store:
-     what is probed here is picked (which also opens its properties panel,
-     the same as a click on its Layers row), and a row picked there is
+     what is probed here is picked (which also shows its settings, the same as a click
+     on its Layers row), and a row picked there is
      resolved into a probe by asking the runtime for the element behind the
      selector */
   const previousProbe = useRef<string | null>(null)
@@ -1563,10 +1571,7 @@ export const FrameView = memo(function FrameView({
          frame's entire document */
       if (cur?.frameId === frame.id) useStore.getState().setSelectedElement(null)
     } else if (probeSel) {
-      const el = { frameId: frame.id, selector: probeSel }
-      /* the Comment tool outlines the element without sliding its properties panel in */
-      if (useStore.getState().tool === 'comment') useStore.getState().setSelectedElement(el)
-      else useStore.getState().pickElement(el)
+      useStore.getState().pickElement({ frameId: frame.id, selector: probeSel })
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can
          select an element before this frame has mounted its runtime. */
@@ -1656,6 +1661,8 @@ export const FrameView = memo(function FrameView({
     hoverSel && hoverSel === shellSel
       ? frame.name
       : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* the line that asks about what is picked is open: it stands where the size does */
+  const asking = useAskBeside((s) => !!s.line)
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
   const waiting = isGithubPlaceholder(frame.html)
@@ -1823,11 +1830,15 @@ export const FrameView = memo(function FrameView({
     return () => window.removeEventListener('message', onMsg)
   }, [frame.id])
 
-  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe) */
+  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe). In a
+     field Esc is the field's own, but for the comment one writes, which it drops */
   useEffect(() => {
     if (!probe && !openThread) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closePopovers()
+      if (e.key !== 'Escape' || (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui]'))) return
+      /* the menu of the line that asks about it has taken it */
+      if (e.defaultPrevented && useAskBeside.getState().line) return
+      closePopovers()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -1893,28 +1904,26 @@ export const FrameView = memo(function FrameView({
       closePopovers()
       clearHover()
       setPathEdit(path)
-    } else if (canEdit) enterEdit('x' in where ? where : undefined)
+    } else if (canEdit) enterEdit(where)
   }
 
-  /** `caret`: the caret goes to the point (the Text tool's click), else the whole text is selected */
-  function enterEdit(at?: { x: number; y: number }, caret = false) {
+  /** Edits the text at a point, or the one of an element. `caret`: the caret goes to the
+   *  point (the Text tool's click), else the whole text is selected */
+  function enterEdit(where: { x: number; y: number } | { selector: string }, caret = false) {
     select(frame.id)
     closeElementPopovers()
     clearHover()
     /* A fast double-click can precede the delayed single-click probe.
-       Resolve its element now so the properties panel opens in that case too. */
-    if (at) {
+       Resolve its element now so its settings show in that case too. */
+    if ('x' in where) {
       probeIntent.current = 'toolbar'
       probeReq.current += 1
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'doop:probe', reqId: probeReq.current, x: at.x, y: at.y },
-        '*',
-      )
+      iframeRef.current?.contentWindow?.postMessage({ type: 'doop:probe', reqId: probeReq.current, ...where }, '*')
     }
     setEditing(true)
-    /* the point goes along so the runtime edits the text under it straight
-       away, all of it selected, as a double-click does in Figma */
-    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, x: at?.x, y: at?.y, caret }, '*')
+    /* it goes along so the runtime edits that text straight away, all of it
+       selected, as a double-click does in Figma */
+    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, ...where, caret }, '*')
   }
   /* focus held by the frame's document (a text edit) comes back to the page,
      so the canvas's keyboard shortcuts hear the next key */
@@ -2051,10 +2060,12 @@ export const FrameView = memo(function FrameView({
         if (!open) {
           menuRequest.current++
           setMenuProbe(null)
-          return store.closeCtxMenu()
+          store.closeCtxMenu()
+          /* what the menu was opened on, unless the menu took it away */
+          return pickedByHand()
         }
         /* deferPanel: when this right-click is what selects the frame, the
-           Inspector waits until the menu closes — it must not slide in
+           settings wait until the menu closes — the column must not open
            underneath the menu the user just opened */
         const alreadySelected = store.selectedIds.includes(frame.id)
         /* a right-click inside a group keeps the group, so Delete takes all */
@@ -2123,6 +2134,7 @@ export const FrameView = memo(function FrameView({
             !shapeMoving &&
             !editing &&
             !pathEdit &&
+            !asking &&
             (!wantedSel || shellPicked) &&
             createPortal(
               <SizeTag
@@ -2529,6 +2541,9 @@ export const FrameView = memo(function FrameView({
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
+              /* the line of a request takes the place of the small bar, not of a comment being written */
+              const barShown =
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (!asking || composing)
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
                   {comments.map((c) => {
@@ -2582,7 +2597,7 @@ export const FrameView = memo(function FrameView({
                     )
                   })}
 
-                  {anchor && (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (
+                  {barShown && anchor && (
                     <div
                       className={cn(
                         'pointer-events-auto absolute z-[7] origin-top-left',
@@ -2653,13 +2668,11 @@ export const FrameView = memo(function FrameView({
                             >
                               {t('stage.copyLink')}
                             </Button>
-                            {!editing && canEdit && anchor.text !== '' && (
+                            {!editing && canEdit && !anchor.locked && anchor.text !== '' && (
                               <Button
                                 variant="ghost"
                                 className={EL_TOOLBAR_BTN}
-                                onClick={() => {
-                                  enterEdit()
-                                }}
+                                onClick={() => enterEdit({ selector: anchor.selector })}
                               >
                                 <EditIcon size="rail" /> {t('stage.editText')}
                               </Button>

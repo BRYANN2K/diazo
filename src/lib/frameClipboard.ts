@@ -5,7 +5,7 @@ import { useStore } from './store'
 import { posthog } from './posthog'
 import { historyEpoch, recordCreates, replaceFramesTracked } from './history'
 import { ELEMENT_CLIP_KEY, FRAME_CLIP_KEY as CLIP_KEY } from './clipboardKeys'
-import { stageViewportSize } from './framePlacement'
+import { stageMiddle } from './stageRoom'
 import { importSvgInBrowser, looksLikeSvg } from './svgImport'
 import { importPdf, isPdfFile } from './pdfImport'
 
@@ -126,13 +126,9 @@ export function pasteFrameCentered(canvasId: string) {
   if (!frames.length) return
   const { width, height } = clipBounds(frames)
   const vp = useStore.getState().viewport
-  /* the stage, not the window: docked panels leave it only part of it */
-  const stage = stageViewportSize()
-  createFromClip(
-    canvasId,
-    (stage.width / 2 - vp.x) / vp.zoom - width / 2,
-    (stage.height / 2 - vp.y) / vp.zoom - height / 2,
-  )
+  /* the middle of the room the columns leave, not of the window */
+  const middle = stageMiddle()
+  createFromClip(canvasId, (middle.x - vp.x) / vp.zoom - width / 2, (middle.y - vp.y) / vp.zoom - height / 2)
 }
 
 /* ---- image paste: clipboard bitmap -> uploaded asset -> image frame ---- */
@@ -176,10 +172,9 @@ function rowSlots(sizes: Slot[], at?: { x: number; y: number }) {
   })
   const vp = useStore.getState().viewport
   /* a drop point is in window coordinates, the viewport in the stage's (the
-     desktop shell's title bar sits above it); a paste centers in the stage */
+     desktop shell's title bar sits above it); a paste centers in the open part of it */
   const stage = document.querySelector('.stage')?.getBoundingClientRect()
-  const { width, height } = stageViewportSize()
-  const point = at ? { x: at.x - (stage?.left ?? 0), y: at.y - (stage?.top ?? 0) } : { x: width / 2, y: height / 2 }
+  const point = at ? { x: at.x - (stage?.left ?? 0), y: at.y - (stage?.top ?? 0) } : stageMiddle()
   const cx = (point.x - vp.x) / vp.zoom
   const cy = (point.y - vp.y) / vp.zoom
   const totalW = scaled.reduce((sum, s) => sum + s.width, 0) + IMAGE_ROW_GAP * (scaled.length - 1)
@@ -193,20 +188,29 @@ function rowSlots(sizes: Slot[], at?: { x: number; y: number }) {
 
 /** Upload images and place them as canvas elements laid out in a row,
  *  centered as a group on `at`. Sizes are read first so differently-sized
- *  images sit side by side, never stacked. */
+ *  images sit side by side, never stacked. `onFrame` hears of each one that
+ *  lands, also when another fails, which is told once all are settled. */
 export async function uploadImageFrames(
   canvasId: string,
   files: File[],
-  { fallbackName = 'Pasted image', at }: { fallbackName?: string; at?: { x: number; y: number } } = {},
+  {
+    fallbackName = 'Pasted image',
+    at,
+    onFrame,
+  }: {
+    fallbackName?: string
+    at?: { x: number; y: number }
+    onFrame?: (frame: Frame, index: number) => void
+  } = {},
 ): Promise<Frame[]> {
   const placed = rowSlots(await Promise.all(files.map((f) => imageSize(f))), at)
-  return Promise.all(
+  const settled = await Promise.allSettled(
     files.map(async (file, i) => {
       const slot = placed[i]
       if (!slot) throw new Error('image slot missing')
       const { url } = await api.uploadAsset(canvasId, file)
       const name = fileStem(file.name) || fallbackName
-      return api.createFrame(canvasId, {
+      const frame = await api.createFrame(canvasId, {
         name,
         html: canvasImageHtml(url, name),
         width: slot.width,
@@ -214,8 +218,14 @@ export async function uploadImageFrames(
         x: slot.x,
         y: slot.y,
       })
+      onFrame?.(frame, i)
+      return frame
     }),
   )
+  return settled.map((one) => {
+    if (one.status === 'rejected') throw one.reason
+    return one.value
+  })
 }
 
 function fileStem(name: string): string {

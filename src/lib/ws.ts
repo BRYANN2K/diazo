@@ -7,6 +7,7 @@ import { getIdentity } from './identity'
 import type { Somebody } from './presence'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { withShownBackgrounds } from './pageEdits'
 import { receiveRunEvent, receiveRuns } from './runSync'
 
 let socket: WebSocket | null = null
@@ -272,7 +273,8 @@ function handle(msg: ServerMessage) {
     case 'frame:updated':
       s.upsertFrame(msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, inRoom(msg.actor))
+      if (!msg.annotation && msg.actor.clientId !== me && !s.streams[msg.frame.id])
+        s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
       s.setStream(msg.frameId, msg.active ? { name: msg.actor.name } : null)
@@ -287,7 +289,7 @@ function handle(msg: ServerMessage) {
       s.removeFrame(msg.frameId)
       break
     case 'canvas:pages':
-      s.setPages(msg.pages)
+      if (s.canvas) s.setPages(withShownBackgrounds(s.canvas.id, msg.pages))
       break
     case 'guide':
       s.setGuideLocal(msg.id, msg.guide)

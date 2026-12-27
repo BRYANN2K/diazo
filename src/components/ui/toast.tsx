@@ -11,7 +11,7 @@ import { Button } from './button'
    It enters on the soft spring from 14px below; under reduced motion it
    fades. It sits above the safe area and clear of the canvas toolbar on
    phones; on a wider screen a page may move it with --float-right and
-   --float-bottom (the canvas keeps it clear of its panels and zoom pill). */
+   --float-bottom (the canvas keeps it above its bar). */
 const TONE_DOT = {
   ok: 'bg-ink',
   agent: 'border border-on-mark bg-life',

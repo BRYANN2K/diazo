@@ -40,6 +40,9 @@ export function PeerAvatars({ others }: { others: Presence[] }) {
   )
 }
 
+/** The ring round the face of whoever we follow; the border of the canvas has their colour. */
+export const FOLLOW_RING: CSSProperties = { boxShadow: '0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink)' }
+
 /* Every face sits on a fixed stacking level (later faces overlap earlier
    ones, working agents above the rest). The hover lift is a transform, and a
    transform makes its own stacking layer: without the fixed level the face
@@ -49,7 +52,7 @@ const stacked = 'relative z-[1] -ml-[3px] rounded-full first:ml-0'
 const clickable =
   'transition-transform hover:z-10 hover:-translate-y-px focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-faint'
 
-function presenceLabel(p: Presence, t: Translate) {
+export function presenceLabel(p: Presence, t: Translate) {
   const agent = p.owner ? t('canvas.agentOf', { owner: p.owner }) : t('canvas.agent')
   return `${p.name}${p.kind === 'agent' ? ` (${agent})` : ''}${p.status ? ` — ${p.status}` : ''}`
 }
@@ -86,8 +89,7 @@ function FollowAvatar({ presence: p }: { presence: Presence }) {
         image={p.image}
         who={who}
         working={active}
-        /* a ring in ink marks who we are following: the border of the canvas has their colour */
-        style={followed ? { boxShadow: '0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink)' } : undefined}
+        style={followed ? FOLLOW_RING : undefined}
       />
     </button>
   )
