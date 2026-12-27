@@ -13,7 +13,7 @@
  */
 
 import { nanoid } from 'nanoid'
-import { effectSpec } from './motionFx.ts'
+import { effectSpec, normalizeParams } from './motionFx.ts'
 
 export const MOTION_SCHEMA_VERSION = 1
 
@@ -1004,14 +1004,9 @@ export function parseEffectInstance(input: unknown): ParseResult<EffectInstance>
   const out: EffectInstance = { id: id.value, fx: input.fx, params: {} }
   if (input.params !== undefined) {
     if (!isRecord(input.params)) return bad('effect.params must be an object')
-    for (const [k, v] of Object.entries(input.params)) {
-      if (typeof v !== 'number' && typeof v !== 'string' && typeof v !== 'boolean') {
-        return bad(`effect.params.${k} must be a number, string or boolean`)
-      }
-    }
     const specError = spec.validate(input.params)
     if (specError) return bad(specError)
-    out.params = input.params as Record<string, number | string | boolean>
+    out.params = normalizeParams(spec, input.params)
   }
   if (input.enabled !== undefined) {
     if (typeof input.enabled !== 'boolean') return bad('effect.enabled must be a boolean')
@@ -1507,11 +1502,7 @@ function parseOp(input: unknown, duration: number): ParseResult<CompositionOp> {
       }
       if (input.params !== undefined) {
         if (!isRecord(input.params)) return bad('params must be an object')
-        for (const [k, v] of Object.entries(input.params)) {
-          if (typeof v !== 'number' && typeof v !== 'string' && typeof v !== 'boolean') {
-            return bad(`params.${k} must be a number, string or boolean`)
-          }
-        }
+        /* checked by the effect they are for, which only the film knows */
         op.params = input.params as Record<string, number | string | boolean>
       }
       if (input.seed !== undefined) {
@@ -1751,8 +1742,10 @@ function applyOp(comp: Composition, op: CompositionOp): string | null {
       const effects = (track.effects ??= [])
       if (effects.length >= 20) return 'too many effects on the track'
       if (effects.some((e) => e.id === op.effect.id)) return `effect ${op.effect.id} already exists`
+      const effect = parseEffectInstance(op.effect)
+      if (!effect.ok) return effect.error
       const index = op.index === undefined ? effects.length : Math.min(op.index, effects.length)
-      effects.splice(index, 0, op.effect)
+      effects.splice(index, 0, effect.value)
       return null
     }
     case 'update_effect': {
@@ -1761,9 +1754,11 @@ function applyOp(comp: Composition, op: CompositionOp): string | null {
       if (!track || !effect) return `no effect ${op.effectId}`
       if (op.enabled !== undefined) effect.enabled = op.enabled
       if (op.params !== undefined) {
-        const specError = effectSpec(effect.fx)?.validate(op.params)
+        const spec = effectSpec(effect.fx)
+        if (!spec) return `effect.fx ${effect.fx} is not in the registry`
+        const specError = spec.validate(op.params)
         if (specError) return specError
-        effect.params = { ...effect.params, ...op.params }
+        effect.params = { ...effect.params, ...normalizeParams(spec, op.params) }
       }
       if (op.seed !== undefined) effect.seed = op.seed
       if (op.mix !== undefined) effect.mix = op.mix

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* The motion-pro tool surface against the in-memory store, same contract
    the resident agent and the MCP tools share: persist stubbed, every call
-   through the exported functions execMotionPro dispatches on. */
+   through the exported functions that server/tools/motion.ts calls. */
 
 const mocks = vi.hoisted(() => ({ saveFrameVersion: vi.fn(() => {}) }))
 
@@ -524,6 +524,12 @@ describe('scene text checks — visibility, rotation and contrast', () => {
     expect(snapshot.contrastRatio('#ffffff', '#ffffff')).toBeCloseTo(1, 0)
     expect(snapshot.contrastRatio('rgba(0,0,0,0.5)', 'rgb(255,255,255)')).toBeGreaterThan(3)
     expect(snapshot.contrastRatio('nonsense', '#fff')).toBeUndefined()
+  })
+})
+
+describe('the module', () => {
+  it('has no second dispatch: the registry in server/tools/motion.ts is the one', () => {
+    expect(Object.keys(pro)).not.toContain('execMotionPro')
   })
 })
 

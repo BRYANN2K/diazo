@@ -17,11 +17,14 @@ import {
   START_ATTR,
   TEXT_SPLITS,
   TEXT_SPLIT_ATTR,
+  fxPropertyParts,
+  isCameraProperty,
   parseMotionBlock,
   type Composition,
   type MotionLintIssue,
+  type MotionTrack,
 } from './motion.ts'
-import { GL_EFFECT_IDS } from './motionFx.ts'
+import { GL_EFFECT_IDS, effectSpec } from './motionFx.ts'
 
 /** the MO-* rule ids, in firing order */
 export const MO_RULES = {
@@ -286,6 +289,13 @@ export function lintMotionHtml(html: string, frameId?: string): MotionLintIssue[
   return issues
 }
 
+/** Whether `property` is a setting of an effect on the track's own stack. */
+function isStackSetting(track: MotionTrack, property: string): boolean {
+  const lane = fxPropertyParts(property)
+  const effect = track.effects?.find((e) => e.id === lane?.effectId)
+  return !!effect && !!effectSpec(effect.fx)?.params.some((param) => param.id === lane?.param)
+}
+
 /**
  * Composition-level checks: consistency inside the timeline and against the
  * page's frames (`frameIds`, when given — element tracks and frame clips
@@ -309,7 +319,7 @@ export function lintComposition(comp: Composition, opts?: { frameIds?: ReadonlyS
     }
     for (const kf of track.keyframes ?? []) {
       if (kf.t > comp.duration) push('error', `keyframe ${kf.id} sits past the composition duration`)
-      if (track.kind === 'camera' && !['x', 'y', 'zoom', 'rotation'].includes(kf.property)) {
+      if (track.kind === 'camera' && !isCameraProperty(kf.property) && !isStackSetting(track, kf.property)) {
         push('error', `camera keyframe ${kf.id} uses a non-camera property "${kf.property}"`)
       }
     }

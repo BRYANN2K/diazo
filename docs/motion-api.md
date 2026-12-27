@@ -419,7 +419,7 @@ canvas and take `page_id` only. All writes need the `edit` role.
 | --------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_motion_effects` | —                                                                      | `{ effects: FxSpec[], blend_modes }` — ~30 registered effects with params, ranges, GPU cost and families                                                   |
 | `add_effect`          | `page_id, track_id, fx, id?, params?, index?`                          | `{ composition, effect }` — pushes a registry effect onto the track's ordered stack (`id` minted when absent)                                              |
-| `update_effect`       | `page_id, track_id, effect_id, enabled?, params?, seed?, mix?, blend?` | `{ composition, effect }` — params merge; `blend: null` clears                                                                                             |
+| `update_effect`       | `page_id, track_id, effect_id, enabled?, params?, seed?, mix?, blend?` | `{ composition, effect }` — params merge; `blend: null` clears; a call with `fx` is refused, `set_effects` changes it                                      |
 | `remove_effect`       | `page_id, track_id, effect_id`                                         | `{ composition }` — `fx:` lanes pointing at it dangle; MO-13 reports them                                                                                  |
 | `set_effects`         | `page_id, track_id, effects`                                           | `{ composition }` — replaces the whole stack atomically; an id that exists, given with another `fx`, becomes that effect                                   |
 | `apply_look`          | `page_id, look, at?, seconds?`                                         | `{ composition, track, clip }` — a named look as an `adjustment` track; `at`/`seconds` gate the window through an adjustment clip, absent = the whole film |
@@ -457,6 +457,9 @@ shots before finishing, and after the last pass to finish and name what is
 left. Rebuilding the film, rewriting the timeline or making progress
 resets the count.
 
+A point (`center`, `position`, `source`) is `[u, v]` or `"u,v"`, each in [0, 1], in every tool, in `set_composition` and
+over REST. It is saved as `"u,v"`.
+
 ### Try a list of effects
 
 `check_scene` with `candidate_stack: { track_id, effects }` answers what `set_effects` would answer to the same
@@ -493,6 +496,9 @@ setting that the new type does not have does nothing.
 | MO-12 | warning       | a text animator's target element missing `data-doop-split`, or a split value outside `TEXT_SPLITS`                                                                                      |
 | MO-13 | warning       | an `fx:<id>.<param>` keyframe lane whose effect instance id is not on the track's stack                                                                                                 |
 | MO-14 | warning       | an effect stack the active renderer cannot draw (no GLSL body / no GL context) — reported, never silently skipped                                                                       |
+
+MO-11 also reports a camera keyframe that is neither `x`, `y`, `zoom` or `rotation`, nor a setting of an effect on the
+camera's own stack.
 
 ## Runtime — `shared/motionRuntime.ts`
 

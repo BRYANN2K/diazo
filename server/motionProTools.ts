@@ -427,6 +427,7 @@ export function updateEffect(
   input: {
     track_id?: string
     effect_id?: string
+    fx?: string
     enabled?: boolean
     params?: Record<string, unknown>
     seed?: number
@@ -441,6 +442,11 @@ export function updateEffect(
   if (!track) return fail(`no track ${input.track_id}`)
   const effect = track.effects?.find((e) => e.id === input.effect_id)
   if (!effect) return fail(`no effect ${input.effect_id} on track ${input.track_id}`)
+  if (input.fx !== undefined) {
+    return fail(
+      'update_effect does not change fx, and nothing of this call was saved. To change the type, give set_effects the whole list with the new fx under the same id. To change the rest, call again without fx.',
+    )
+  }
   /* per-effect blend is parsed but never drawn — refuse storing one */
   if (input.blend != null) return fail('effect blend is not drawn yet — only clearing it is allowed')
   const spec = effectSpec(effect.fx)
@@ -702,62 +708,4 @@ export function setMotionBlur(
   const applied = actions.patchComposition(canvas.id, pageId, [{ op: 'set_motion_blur', motionBlur }], actor)
   if (!applied.ok) return fail(applied.error ?? 'motion blur rejected')
   return ok({ composition: applied.composition, motionBlur: applied.composition.motionBlur ?? null })
-}
-
-/* ---- one dispatch for every surface ---- */
-
-/** The resident agent's flat name→call table; the MCP tools register the same
- * functions by hand because their schemas are richer. Kept here so every
- * surface answers through one code path. */
-export async function execMotionPro(
-  name: string,
-  canvas: Canvas,
-  raw: Record<string, unknown>,
-  actor: Actor,
-): Promise<Outcome> {
-  const pageId = String(raw.page_id ?? '')
-  switch (name) {
-    case 'get_direction':
-      return getDirection(canvas, pageId)
-    case 'set_direction':
-      return setDirection(canvas, pageId, raw.direction, actor)
-    case 'list_motion_presets':
-      return listMotionPresets()
-    case 'apply_camera_preset':
-      return applyCameraPreset(canvas, pageId, raw, actor)
-    case 'apply_transition':
-      return applyTransition(canvas, pageId, raw, actor)
-    case 'apply_text_animation':
-      return applyTextAnimation(canvas, pageId, raw, actor)
-    case 'list_motion_effects':
-      return listMotionEffects()
-    case 'add_effect':
-      return addEffect(canvas, pageId, raw, actor)
-    case 'update_effect':
-      return updateEffect(canvas, pageId, raw, actor)
-    case 'remove_effect':
-      return removeEffect(canvas, pageId, raw, actor)
-    case 'set_effects':
-      return setEffects(canvas, pageId, raw, actor)
-    case 'apply_look':
-      return applyLook(canvas, pageId, raw, actor)
-    case 'list_looks':
-      return listLooks()
-    case 'set_motion_blur':
-      return setMotionBlur(canvas, pageId, raw as { shutter?: number; samples?: number } | null, actor)
-    case 'get_scene_snapshot': {
-      const { sceneSnapshot } = await import('./motionSnapshot.ts')
-      return sceneSnapshot(canvas, pageId, raw as Parameters<typeof sceneSnapshot>[2])
-    }
-    case 'check_scene': {
-      const { checkScene } = await import('./motionSnapshot.ts')
-      return checkScene(canvas, pageId, raw as { pixels?: boolean })
-    }
-    case 'critique_scene': {
-      const { critiqueScene } = await import('./motionSnapshot.ts')
-      return critiqueScene(canvas, pageId, raw as { pixels?: boolean })
-    }
-    default:
-      return fail(`unknown motion tool ${name}`)
-  }
 }

@@ -363,13 +363,14 @@ export const MOTION_TOOLS: ToolDefinition[] = [
     name: 'update_effect',
     title: 'Tune or toggle a stacked effect',
     description:
-      'Patch one effect on a track’s stack: `{track_id, effect_id, enabled?, params?, seed?, mix?, blend?}` — params merge over the resting values, blend null clears the override.',
+      'Patch one effect on a track’s stack: `{track_id, effect_id, enabled?, params?, seed?, mix?, blend?}` — params merge over the resting values (points take [u,v] or "u,v"), blend null clears the override. A call with fx is refused: set_effects changes the type.',
     access: 'edit',
     input: {
       canvas_id: z.string(),
       page_id: z.string(),
       track_id: z.string(),
       effect_id: z.string(),
+      fx: z.string().optional().describe('Leave it out: refused here, set_effects changes it'),
       enabled: z.boolean().optional(),
       params: z.record(z.unknown()).optional(),
       seed: z.number().int().optional(),
@@ -399,7 +400,7 @@ export const MOTION_TOOLS: ToolDefinition[] = [
     name: 'set_effects',
     title: 'Rewrite a track’s whole stack',
     description:
-      'Make a track’s effect stack exactly `effects` (complete instances, in order) — adds, updates, removes and the reorder land as one atomic ops batch. An id that exists, given with another fx, becomes that effect.',
+      'Make a track’s effect stack exactly `effects` (complete instances, in order; points take [u,v] or "u,v") — adds, updates, removes and the reorder land as one atomic ops batch. An id that exists, given with another fx, becomes that effect.',
     access: 'edit',
     input: {
       canvas_id: z.string(),

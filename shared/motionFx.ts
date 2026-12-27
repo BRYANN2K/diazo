@@ -74,7 +74,7 @@ const px = (id: string, min: number, max: number, def: number, step?: number, no
 const c = (id: string, def: string): FxParam => ({ id, kind: 'color', def })
 const b = (id: string, def: boolean): FxParam => ({ id, kind: 'bool', def })
 const sel = (id: string, options: readonly string[], def: string): FxParam => ({ id, kind: 'select', options, def })
-const pt = (id: string): FxParam => ({ id, kind: 'point', def: '0.5,0.5', note: 'u,v in [0,1]' })
+const pt = (id: string): FxParam => ({ id, kind: 'point', def: '0.5,0.5', note: '[u, v] or "u,v", each in [0, 1]' })
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/
 
@@ -116,7 +116,7 @@ const F = (spec: Omit<FxSpec, 'defaults' | 'validate'>): FxSpec => ({
                 ? (value as number[])
                 : null
           if (!pair || pair.length !== 2 || pair.some((v) => !Number.isFinite(v) || v < 0 || v > 1)) {
-            return `${this.id}.${key} must be a "u,v" point in [0,1]`
+            return `${this.id}.${key} must be a point, [u, v] or "u,v", each in [0, 1]`
           }
           break
         }

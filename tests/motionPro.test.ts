@@ -19,6 +19,7 @@ import {
   type CompositionBody,
   type CompositionOp,
   type Direction,
+  type MotionClip,
   type StoryboardFrame,
 } from '../shared/motion.ts'
 import {
@@ -297,6 +298,51 @@ describe('gl shader coverage', () => {
     })
     const issues = lintComposition(comp({ tracks: [track()] })).filter((i) => i.rule === 'MO-14')
     expect(issues).toEqual([])
+  })
+
+  describe('MO-11 on a camera', () => {
+    /** What the rule says of a camera with a glow on its stack and one step on this property. */
+    const said = (
+      property: string,
+      over: { t?: number; tracks?: Composition['tracks']; clips?: MotionClip[] } = {},
+    ) => {
+      const camera = {
+        id: 'cam',
+        kind: 'camera' as const,
+        keyframes: [{ id: 'k', property, t: over.t ?? 1, value: 1, easing: { type: 'linear' as const } }],
+        effects: [{ id: 'soft', fx: 'glow', params: {} }],
+        ...(over.clips ? { clips: over.clips } : {}),
+      }
+      return lintComposition(comp({ tracks: [camera, ...(over.tracks ?? [])] }))
+        .filter((issue) => issue.rule === 'MO-11')
+        .map((issue) => `${issue.severity}: ${issue.message}`)
+    }
+
+    it('leaves the steps of a camera alone, and those of an effect on its stack', () => {
+      for (const property of ['x', 'y', 'zoom', 'rotation', 'fx:soft.intensity', 'fx:soft.radius', 'fx:soft.tint']) {
+        expect(said(property), property).toEqual([])
+      }
+    })
+
+    it.each([
+      ['a property of an element', 'opacity'],
+      ['an effect that is not on its stack', 'fx:gone.intensity'],
+      ['a setting that the effect does not have', 'fx:soft.size'],
+    ])('reports %s', (_what, property) => {
+      expect(said(property)).toEqual([`error: camera keyframe k uses a non-camera property "${property}"`])
+    })
+
+    it('reports a step past the end, a second camera and a clip on a camera', () => {
+      expect(said('zoom', { t: 11 })).toEqual(['error: keyframe k sits past the composition duration'])
+      expect(said('zoom', { tracks: [{ id: 'two', kind: 'camera', keyframes: [] }] })).toEqual([
+        'error: more than one camera track',
+      ])
+      const clip: MotionClip = { id: 'c', start: 0, duration: 1, source: { type: 'frame', frameId: 'f' } }
+      expect(said('zoom', { clips: [clip] })).toEqual([
+        'error: a frame clip does not belong on a camera track',
+        'error: camera track cam carries clips',
+      ])
+    })
   })
 })
 

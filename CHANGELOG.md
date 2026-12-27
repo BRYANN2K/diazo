@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- An agent can give a point of a motion effect as `[0.5, 0.5]`, is told when it asks for a change of type in the wrong
+  place, and no longer reads an error about a camera whose effects move.
 - An agent can check a list of motion effects before it saves it: what is unknown, what is set wrong and what it
   costs to render. An effect saved again with another type now becomes that type.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,

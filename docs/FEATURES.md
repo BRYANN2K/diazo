@@ -394,7 +394,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   blend modes, adjustment layers gating stacks over clip windows, named looks as adjustment tracks,
   a deterministic filmic shutter (`motionBlur`), and a WebGL2 pass in the compositor with a GLSL
   body for every registered effect (lint rule MO-14 still guards anything unregistered). Same
-  tools on MCP and the resident agent through `execMotionPro`.
+  tools on MCP and the resident agent.
 - **Motion Studio ("Rostrum") — a page can be a film (backend, MVP)** — an ordinary page gains a
   seekable, deterministic timeline: duration/fps/size, camera tracks over the page's world,
   per-element property tracks, clips, audio and captions (contract in `shared/motion.ts`, API in

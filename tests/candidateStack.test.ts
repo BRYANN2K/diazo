@@ -128,12 +128,12 @@ describe('what the check says is what the save says', () => {
     [
       'a point off the picture',
       [{ id: 'a', fx: 'radial-blur', params: { center: '2,0' } }],
-      'radial-blur.center must be a "u,v" point in [0,1]',
+      'radial-blur.center must be a point, [u, v] or "u,v", each in [0, 1]',
     ],
     [
-      'a point as a pair',
-      [{ id: 'a', fx: 'radial-blur', params: { center: [0.5, 0.5] } }],
-      'effect.params.center must be a number, string or boolean',
+      'a point of three numbers',
+      [{ id: 'a', fx: 'radial-blur', params: { center: [0.5, 0.5, 0.5] } }],
+      'radial-blur.center must be a point, [u, v] or "u,v", each in [0, 1]',
     ],
     ['an effect without fx', [{ id: 'a' }], 'each effect needs id and fx'],
     ['an effect without id', [{ fx: 'invert' }], 'each effect needs id and fx'],
