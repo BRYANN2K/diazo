@@ -101,7 +101,7 @@ describe.skipIf(!findBrowserPath())('the rows of the menus', { timeout: 40_000 }
     expect(await ticks('Prototype mode', 'Motion')).toEqual([false, null])
   })
 
-  it('say why Version history is off, to the pointer and to the keys, in the two menus', async () => {
+  it('say why Version history is off, to the pointer and to the keys, in the two menus that have it', async () => {
     const WHY = 'Select one frame to see its versions'
     const HISTORY = row('Show version history')
     const tip = () => page.waitForSelector(`::-p-xpath(//*[@role="tooltip"][contains(.,"${WHY}")])`)
@@ -128,11 +128,14 @@ describe.skipIf(!findBrowserPath())('the rows of the menus', { timeout: 40_000 }
     expect(await page.$('[role="dialog"]')).toBeNull()
     await closeMenus()
 
+    /* and in the "…" of a phone */
+    await page.setViewport({ width: 900, height: 900 })
     await page.locator('[data-editor-more]').click()
     await page.waitForSelector(HISTORY)
     await page.hover(HISTORY)
     await tip()
     await closeMenus()
+    await page.setViewport({ width: 1440, height: 900 })
 
     await page.evaluate(() => window.canvasPageHarness.set({ selectedId: 'one', selectedIds: ['one'] }))
     await openMain('File')
@@ -177,13 +180,15 @@ describe.skipIf(!findBrowserPath())('the rows of the menus', { timeout: 40_000 }
   })
 
   it('keep Home, End and the letters of the tools from the canvas', async () => {
-    await page.evaluate(() => window.canvasPageHarness.set({ selectedId: 'two', selectedIds: ['two'] }))
+    await page.evaluate(() =>
+      window.canvasPageHarness.set({ selectedId: 'two', selectedIds: ['two'], columnOpen: true }),
+    )
     const canvas = () =>
       page.evaluate(() => {
         const { selectedIds, tool } = window.canvasPageHarness.get()
         return [...selectedIds, tool]
       })
-    for (const menu of [MAIN, '[data-editor-more]', '[data-zoom-controls] [aria-haspopup="menu"]']) {
+    for (const menu of [MAIN, '[data-column-menu]', '[data-zoom-controls] [aria-haspopup="menu"]']) {
       await page.locator(menu).click()
       await page.waitForSelector(MENU)
       if (menu.includes('zoom')) await press('ArrowDown')

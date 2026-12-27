@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 /* Dictation through the browser's own speech recognition (the Web Speech
    API): Chrome, Edge and Safari ship it, Firefox does not. Nothing is
    installed and no audio reaches our server; the browser streams it to its
-   own recognizer. The editor's Talk button and Home's composer both use it. */
+   own recognizer. Ask in the editor and Home's composer both use it. */
 
 /** The slice of a recognition result the hook reads. */
 interface SpeechAlternativeLike {

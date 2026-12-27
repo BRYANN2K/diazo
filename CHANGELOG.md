@@ -16,6 +16,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
+- The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
+  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  if you can only read, Select and Hand.
+- Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
+  yes in the tab Agent, so that one button at a time asks for a click.
+- In a small window the tools scroll sideways, with a tool cut in half at the edge, and Ask stays in view. The tool you
+  use comes into view when it changes.
+- Talk and the "…" of the bar are gone on a computer. Dictation is the microphone in the field of Agent. The rest is in
+  the main menu, in the "…" of the left column, in the menu of the zoom, and at the top right. On a phone nothing changes.
 - A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
   Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
   comment or read, it has the conversation and the two copies, and with a link and no account the two copies.

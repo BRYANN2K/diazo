@@ -213,8 +213,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   bar's middle, the rulers' edges, the place of the notices. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
-  it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
-  on it is at most `--bar-room` wide, so nothing goes over a column.
+  it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
+  on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for a guest, who has no column. The comments button opens the comments and closes
@@ -251,7 +251,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   or the menu of a right click is closed, and also for what was picked already. A new gesture that picks calls it. What
   the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
   frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
-- Agent, "Page settings" and a card above the bar take the place of a list. The tabs stay built behind it, so each
+- Agent and a card above the bar take the place of a list. The tabs stay built behind it, so each
   keeps its scroll.
 - What one typed in a list and did not send, a rule or a skill being written and the filter of the comments are kept
   as long as the canvas is open (`useKept`, `src/hooks/use-kept.ts`).
@@ -266,8 +266,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
   (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
-  computer whose browser can listen; anywhere else it is not there. It is the same session as Talk (`AskDictation`), so
-  the two light and stop together. It writes after what is there. What one types meanwhile, before the words or after
+  computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
+  It writes after what is there. What one types meanwhile, before the words or after
   them, stays there once; words that one corrects are left as they are, and the next ones go at the end.
 - It listens while the field is in view, and no longer: `useAskFieldInView()` (`src/lib/askOpen.ts`) is the one place that
   says so. Send ends it, and a word that comes late goes nowhere. It says "Listening" in the empty field, with fill 2 and
@@ -301,7 +301,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   put it away (`GettingStartedSection`). Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
   away, it gives the keyboard to the next field. A phone keeps its button at the top left and its sheet.
-- A click on the open page in Layers lets go too, and leaves the tab. "Page settings" in "…" lets go and opens the column on Settings.
+- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`,
   `doop:right-tab`).
@@ -323,6 +323,32 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
   Layers.
+
+## The bar
+
+- On a computer it holds the tools and Ask, and nothing else (`EditorBar.tsx`): Select, Hand, Mark; Frame, Rectangle,
+  Circle, Vector path, Text; Comment, Prototype mode; Ask. A 1px line stands between two groups of tools, none before
+  Ask, and none for somebody who cannot draw: Select, Hand, Mark and Comment for who can comment, Select and Hand for
+  who can only look. It is 44px tall, 4px round tools of 36px with glyphs of 18px, 2px from one tool to the next.
+- Everything else has its place elsewhere: the main menu, the "…" of the left column, the head at the right, the tabs.
+  A new command goes there, never in the bar.
+- One fill 2 slides behind the tool in use. **Prototype mode is a switch**: it has a fill 2 of its own, beside the tool
+  in use, and no key, so its tip is its name alone.
+- The Zoom tool is not in the bar, so no tool is lit while it is on. The pointer over the canvas is a magnifier, and
+  its row has a tick in the menu of the zoom.
+- **Ask is the black button**, with its key on a yellow `Tag`, written as the system writes it. It opens and closes the
+  line beside what is picked. While Agent is in view with a black button that asks for a yes, Ask is outlined, at the
+  same size and the same place. That button is a `YesButton` (`src/components/ask/YesButton.tsx`), which says by itself
+  that it is there, also when it is scrolled away or busy. A new black button in Agent is one too; Send is the only one that is not.
+- **Where the room is too small, the tools scroll and Ask stays** (`ToolStrip.tsx`). `src/lib/barTools.ts` says how wide
+  the part that scrolls is: its right edge falls in the middle of a tool, at the start and wherever it stops, and at the
+  end its left edge does. A finger and a trackpad push it sideways and it settles on a stop. A wheel over the bar goes
+  from one stop to the next, and the canvas does not move. Tab goes through every tool.
+- The tool in use is whole in view each time it changes, whatever changed it, and each time the room does. So is the one
+  that has the keyboard, with its ring. Between two changes, one can scroll it away.
+- Mark has a bar of its own (`ReviewBar`). The tools come back where they were.
+- At 900px and under the bar is the one from before, until lot 9: Talk, Ask, the tools without Vector path, then "…"
+  with the rest. It takes the same list of tools and the same button.
 
 ## The line beside what is picked
 
@@ -629,7 +655,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   fade where they go on (`MenuScroll`). A popover that must not cover its own field takes a
   `PopoverAnchor` over that field.
   **The bare keys pressed in an open menu are the menu's** (`keepMenuKeys`, in the two pieces that draw a menu): the
-  arrows, Home, End and the letters never reach the canvas.
+  arrows, Home, End and the letters never reach the canvas. Esc in the main menu closes it and keeps what is picked.
   A row that is off and has a `reason` (`ActionRow`) can be reached with the pointer and with the arrows. It is in soft
   ink with `aria-disabled`, its tip says why, and choosing it does nothing. A command that is not for this person, or for
   this window, has no row at all (`there`, in `src/lib/actions/registry.ts`).

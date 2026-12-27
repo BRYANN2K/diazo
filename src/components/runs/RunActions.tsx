@@ -15,6 +15,7 @@ import { useWorkspaceName } from '../../lib/workspaceName'
 import { useRunReview } from '@/hooks/use-run-review'
 import { isPending, ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
+import { YesButton } from '../ask/YesButton'
 import { Button } from '../ui/button'
 import { StopIcon } from '../ui/icons'
 import { RunRoute } from './RunRoute'
@@ -111,14 +112,14 @@ export function RunActions({
           )}
           <div className="flex min-w-0 items-center gap-1.5 in-data-right-column:flex-wrap">
             {planThread && (
-              <Button variant="action" data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
+              <YesButton data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
                 {t('runs.openPlan')}
-              </Button>
+              </YesButton>
             )}
             {keeps && (
-              <Button variant="action" data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
+              <YesButton data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
                 {t(several ? 'panels.runKeepAll' : 'panels.runKeep')}
-              </Button>
+              </YesButton>
             )}
             {stops && (
               <Button
