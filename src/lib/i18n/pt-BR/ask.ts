@@ -107,10 +107,10 @@ export const ask: Catalog['ask'] = {
   besideDrawing: 'Um agente está desenhando este frame. Tente de novo em instantes.',
   besideLeftFailed: 'Não foi possível enviar seu pedido sobre “{name}”. Suas palavras continuam lá.',
   besideLeftLost: 'Não foi possível enviar seu pedido sobre “{name}”.',
-  keptFrom: 'Guardado de {time}',
+  keptFrom: 'Rascunho de {time}',
   keptWithout: {
-    one: 'Guardado de {time}, sem a imagem',
-    other: 'Guardado de {time}, sem as {count} imagens',
+    one: 'Rascunho de {time}, sem a imagem',
+    other: 'Rascunho de {time}, sem as {count} imagens',
   },
   hint: 'para pedir uma mudança, bem ao lado.',
   hintSaid: 'Pressione / para pedir uma mudança, bem ao lado do que está selecionado.',
