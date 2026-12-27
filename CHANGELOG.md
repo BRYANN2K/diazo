@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- In Ask, a Stop, a Go design, a Retry or a change to a plan that does not go through says so beside its button,
+  and why: without a network, it tells you to check your connection. Pressing again sends it.
+- Save plan, in the edit of a plan, keeps what you wrote. The server refused it each time, and nothing said so.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What

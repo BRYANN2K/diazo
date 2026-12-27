@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AskContext } from '../../../shared/askContext'
 import { isDecidable, isWorkOver, openAsk, type Run, type RunEvent, type RunState } from '../../../shared/runs'
 import type { ChatMessage } from '../../../shared/types'
-import { isFirstClick, reportLimit } from '../../lib/agentUi'
+import { isFirstClick } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { currentWords, stepRows, stoppedBy } from '../../lib/askRun'
 import { askBlocks, leadRun, type AskSection } from '../../lib/askThreads'
@@ -13,8 +13,10 @@ import { answerRun } from '../../lib/runAnswer'
 import { syncRun } from '../../lib/runSync'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { timeShort } from '../../lib/time'
+import { sendAll, useAskAction } from '@/hooks/use-ask-action'
 import { useRunReview } from '@/hooks/use-run-review'
 import { cn } from '@/lib/utils'
+import { FailureLine } from '../FailureLine'
 import { ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { Button } from '../ui/button'
@@ -273,7 +275,13 @@ function AgentAnswer({
   const planned = waits && (open?.type === 'plan' || !!said?.plan)
 
   const stops = canEdit && !over && !planned
-  const failures = canEdit && (state === 'failed' || state === 'stopped') ? asks.filter((one) => one.failedAt) : []
+  const unmet = canEdit ? asks.filter((one) => one.failedAt) : []
+  const retries = (state === 'failed' || state === 'stopped') && unmet.length > 0
+  const stop = useAskAction(stops)
+  const retry = useAskAction(unmet.length > 0)
+  const problem = stop.problem ?? retry.problem
+  const stopAll = () => sendAll(asks.filter((one) => !one.failedAt).map(({ id }) => api.stopChatAsk(id)))
+  const retryAll = () => sendAll(unmet.map(({ id }) => api.retryChatAsk(id)))
   return (
     <Turn
       name={ask.claimedBy ?? said?.from ?? (run?.agent || undefined) ?? ask.targetAgent ?? 'Diazo'}
@@ -310,19 +318,17 @@ function AgentAnswer({
             data-ask-stop=""
             title={t('panels.runStopTitle')}
             onClick={(e) => {
-              if (!isFirstClick(e)) return
-              for (const { id, failedAt } of asks) if (!failedAt) void api.stopChatAsk(id).catch(console.error)
+              if (isFirstClick(e)) stop.act(stopAll)
             }}
           >
             <StopIcon size={12} />
             {t('panels.runStop')}
           </TurnAction>
-        ) : failures.length > 0 ? (
+        ) : retries ? (
           <TurnAction
             data-ask-retry=""
             onClick={(e) => {
-              if (!isFirstClick(e)) return
-              for (const { id } of failures) void api.retryChatAsk(id).catch(reportLimit)
+              if (isFirstClick(e)) retry.act(retryAll)
             }}
           >
             {t('panels.activityRetry')}
@@ -330,6 +336,13 @@ function AgentAnswer({
         ) : null
       }
     >
+      {problem && (
+        /* one of several went back to work and Stop took the place of Retry:
+           the line asks for the others */
+        <FailureLine {...(retry.problem && !retries ? { onRetry: () => retry.act(retryAll) } : {})}>
+          {problem}
+        </FailureLine>
+      )}
       {before.map((line) => (
         <AgentLine key={line.id} line={line} />
       ))}

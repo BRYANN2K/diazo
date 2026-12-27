@@ -372,6 +372,9 @@ describe('a card', () => {
     calls.stopRun.mockRejectedValueOnce(new ApiError(409, JSON.stringify({ error: 'This run already ended' })))
     await press(action('running'))
     expect(notice()?.text).toBe('This run already ended')
+    calls.stopRun.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await press(action('running'))
+    expect(notice()?.text).toBe('That did not go through. Check your connection and try again.')
     /* the free tier has its own wall */
     act(() => useStore.setState({ notice: null }))
     await hear(run('w', 'failed'))

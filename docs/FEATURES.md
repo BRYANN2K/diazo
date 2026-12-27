@@ -146,7 +146,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
   as they come, then what it leaves you to settle. That is a question with answers to pick from, a
   plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
-  revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
+  revert. An ask that failed says why, with a Retry. A press that does not go through says so beside
+  its button. New thread starts another conversation, with a
   few asks tied to the canvas to start from and the recent conversations to go back to. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
   scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks, their

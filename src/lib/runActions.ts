@@ -8,8 +8,9 @@ import type { Translate } from './i18n'
    run of: its board card, or its line in the conversation. */
 
 /** Why one of these failed, in words. Nothing for the free tier's limit, which
- *  puts its own wall up. */
+ *  puts its own wall up. `fetch` throws a TypeError when no answer came. */
 export function actionProblem(err: unknown, t: Translate): string | undefined {
+  if (err instanceof TypeError) return t('runs.actionUnsent')
   if (!isResidentLimit(err)) return errorMessage(err, t('runs.actionFailed'))
   reportLimit(err)
   return undefined
