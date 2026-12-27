@@ -48,6 +48,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
   layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
   and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
+- **The thing of a comment left** — the list and the thread say it, and "Point at it again" puts the comment on another
+  thing (`GoneLine.tsx`, `src/lib/pointAgain.ts`). A page an agent writes whole keeps the ids of the things that have an
+  open comment (`server/keptThings.ts`).
 - **Comments without a network** — what one draws or writes is kept in the browser, per account and canvas, until the
   server has it (`src/lib/commentEntries.ts`, `src/lib/commentLine.ts`). It leaves once, in order, when the network is back.
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
@@ -499,6 +502,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   A click without words leaves nothing. The bin has an Undo that brings the same comment back.
   The name of an agent is only a word from somebody who cannot edit, and so is a role's when no task is left. Its author may change
   the words or delete the comment until somebody answers or an agent has it.
+- **A sketch** — draw a box where the page has nothing, then what goes in it. It is one comment, however long you wait
+  between two strokes while its window is open, and each stroke is saved as it comes. The window says "Looks like a photo, two
+  lines and a button.", and an agent reads that, with the size of the box and what is just above and just below it.
 - **One comment on several things** — while its window is open, Shift and a click adds a thing of the same frame, and a
   second one takes it out, twelve at most. It is still one comment, with a line round each thing, and an agent reads
   them all.

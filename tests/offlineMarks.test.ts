@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InkStroke } from '../shared/reviewInk'
 import type { Canvas, ElementComment } from '../shared/types'
+import type { Drawing } from '../src/lib/drawings'
 import type { Kept } from '../src/lib/keptComments'
 
 /* What this browser keeps of comments that the server does not have: whose they are, how
@@ -429,5 +431,178 @@ describe('Log out', () => {
     ann.setKeptOwner(null)
     expect(keys()).toEqual([])
     expect(ann.shown()).toEqual([])
+  })
+})
+
+describe('a sketch', () => {
+  const FRAME = { id: 'f1', name: 'Pricing', x: 0, y: 0, width: 800, height: 600, updatedAt: 1 }
+  const line = (y: number): InkStroke => ({
+    kind: 'pen',
+    points: [
+      { x: 120, y },
+      { x: 300, y },
+    ],
+  })
+  const BOX: InkStroke = {
+    kind: 'pen',
+    points: [
+      { x: 100, y: 100 },
+      { x: 400, y: 100 },
+      { x: 400, y: 300 },
+      { x: 100, y: 300 },
+      { x: 100, y: 102 },
+    ],
+  }
+  const drawing = (...strokes: InkStroke[]): Drawing => ({
+    id: 'sketch-0001',
+    page: { canvasId: 'c1', pageId: 'p1', frames: [FRAME] },
+    strokes,
+    bbox: { x: 100, y: 100, width: 300, height: 200 },
+    zoom: 1,
+    endedAt: Date.now(),
+    about: { frame: FRAME, targets: [], sketch: { parts: [] } },
+    read: Promise.resolve(),
+  })
+
+  /** A server that keeps the strokes, and refuses more of them once `lock` says why. */
+  function drawingServer() {
+    const has = new Map<string, ElementComment>()
+    const says: { lock?: string } = {}
+    server = ({ method, path, body }) => {
+      const id = (body.id as string | undefined) ?? path.split('/')[3]!
+      const { strokes, sketch, frameId = 'f1' } = (method === 'PATCH' ? body.ink : body) as Record<string, unknown>
+      if (method === 'PATCH' && says.lock) return json(409, { error: 'no', lock: says.lock })
+      const local = (strokes as InkStroke[]).map((s) => s.points)
+      const ink = { strokes, bbox: BOX, frameId, local, turn: 0, ...(sketch ? { sketch } : {}) }
+      const before = has.get(id)
+      const comment = { id, canvasId: 'c1', pageId: 'p1', from: 'Ann', fromUserId: ANN, at: 1, text: '', snippet: '' }
+      const next = { ...comment, ...before, ink } as unknown as ElementComment
+      if (method === 'PATCH' || !before) has.set(id, next)
+      return json(200, has.get(id))
+    }
+    return { has, says, count: () => [...has.values()].map((c) => c.ink!.strokes.length) }
+  }
+
+  async function opened() {
+    const page = await openPage(ANN)
+    page.useStore.setState({
+      canvas: { ...canvasOf('c1'), frames: [{ ...FRAME, canvasId: 'c1', html: '' }] } as unknown as Canvas,
+    })
+    const { openWindow, useMarkWindow } = await import('../src/lib/markWindow')
+    return { ...page, openWindow, open: () => useMarkWindow.getState().open }
+  }
+
+  it('saves each stroke as it comes, and shows it over what the room says until then', async () => {
+    const { has, count } = drawingServer()
+    const page = await opened()
+    const kept = page.keepDrawing(drawing(BOX))
+    await settle()
+    expect(count()).toEqual([1])
+    server = offline
+    page.drawOn(kept, drawing(BOX, line(150)))
+    await settle()
+    page.useStore.getState().setComments([...has.values()])
+    expect(page.useStore.getState().comments[0]!.ink!.strokes).toHaveLength(2)
+    expect(entries()).toMatchObject([{ v: 3, state: { want: { strokes: 2 }, has: { strokes: 1 } } }])
+  })
+
+  it('sends a stroke that no answer came for after a reload, once, and in its order', async () => {
+    const first = drawingServer()
+    const page = await opened()
+    const kept = page.keepDrawing(drawing(BOX))
+    await settle()
+    const working = server
+    server = offline
+    page.drawOn(kept, drawing(BOX, line(150)))
+    page.drawOn(kept, drawing(BOX, line(150), line(200)))
+    await settle()
+    await opened()
+    server = working
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(first.count()).toEqual([3])
+    expect([...first.has.values()][0]!.ink!.local!.map(([p]) => p!.y)).toEqual([100, 150, 200])
+    expect(keys()).toEqual([])
+  })
+
+  it('begins another comment with the stroke that is refused, and nothing else', async () => {
+    const { says, count, has } = drawingServer()
+    const page = await opened()
+    const kept = page.keepDrawing(drawing(BOX))
+    page.openWindow(kept)
+    await settle()
+    says.lock = 'answered'
+    page.drawOn(kept, drawing(BOX, line(150)))
+    await settle()
+    expect(count()).toEqual([1, 1])
+    const [, other] = [...has.values()]
+    expect(other!.ink!.strokes[0]!.points[0]).toEqual({ x: 120, y: 150 })
+    /* its window goes with the stroke, and the first comment is as it was saved */
+    expect(page.open()!.queue.view().id).toBe(other!.id)
+    expect(page.inkOf(kept)!.strokes).toHaveLength(1)
+    expect(keys()).toEqual([])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(count()).toEqual([1, 1])
+  })
+
+  it('takes more strokes when its window is opened again, where its frame is now', async () => {
+    const { has } = drawingServer()
+    const page = await opened()
+    page.keepDrawing(drawing(BOX))
+    await settle()
+    const again = await opened()
+    again.useStore.getState().setComments([...has.values()])
+    const kept = again.keepComment([...has.values()][0]!, 'p1')
+    const moved = { canvasId: 'c1', pageId: 'p1', frames: [{ ...FRAME, x: 1_000 }] }
+    const open = again.openSketch(kept, moved)!
+    expect(open.strokes[0]!.points[0]).toEqual({ x: 1_100, y: 100 })
+    expect(again.boxOfSketch(open)).toEqual({ x: 100, y: 100, width: 300, height: 200 })
+    expect(again.openSketch(kept, { ...moved, frames: [] })).toBeNull()
+
+    /* put on a thing since, it is a comment there, and no stroke joins it */
+    const elsewhere = { ...[...has.values()][0]!, id: 'elsewhere-01', frameId: 'f1', x: 1, y: 1 }
+    again.useStore.getState().setComments([...has.values(), elsewhere])
+    const put = again.keepComment(elsewhere, 'p1')
+    expect([kept, put].map(again.isKeptSketch)).toEqual([true, false])
+    expect(again.openSketch(put, moved)).toBeNull()
+
+    /* forty strokes are what one comment takes: the next one is for another */
+    const many = (count: number) => drawing(BOX, ...Array.from({ length: count - 1 }, (_, i) => line(110 + i)))
+    const full = page.keepDrawing(many(39))
+    expect(page.openSketch(full, many(39).page)!.strokes).toHaveLength(39)
+    page.drawOn(full, many(40))
+    expect(page.openSketch(full, many(40).page)).toBeNull()
+    /* nothing is on its way when the test ends */
+    await vi.advanceTimersByTimeAsync(5_000)
+  })
+})
+
+describe('a comment that somebody put on a thing of another frame', () => {
+  it('is about that frame, at the point of the click, in its window too', async () => {
+    const page = await openPage(ANN)
+    const frame = (id: string, x: number) => ({ id, name: id, x, y: 0, width: 100, height: 100, html: '<p>Hi</p>' })
+    const canvas = { ...canvasOf('c1'), frames: [frame('f1', 0), frame('f2', 500)] } as unknown as Canvas
+    const bbox = { x: 1, y: 1, width: 9, height: 9 }
+    const ink = { strokes: [], bbox, frameId: 'f1' }
+    const drawn = {
+      id: 'd1',
+      canvasId: 'c1',
+      pageId: 'p1',
+      from: 'Ann',
+      at: 1,
+      text: 'Hi',
+      snippet: '',
+      x: 1,
+      y: 1,
+      ink,
+    }
+    page.useStore.setState({ canvas, comments: [drawn as ElementComment] })
+    const kept = page.keepComment(drawn as ElementComment, 'p1')
+    expect(page.frameOf(kept)).toBe('f1')
+    /* somebody else points at a thing of the other frame while the window is open */
+    const moved = { ...drawn, pageId: undefined, frameId: 'f2', x: 20, y: 30 } as ElementComment
+    page.useStore.setState({ comments: [moved] })
+    expect(page.frameOf(kept)).toBe('f2')
+    expect(page.placeOfKept(kept)).toMatchObject({ point: { x: 520, y: 30 } })
+    expect(page.frameOf(page.keepComment(moved, 'p1'))).toBe('f2')
   })
 })

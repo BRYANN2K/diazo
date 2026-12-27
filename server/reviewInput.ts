@@ -21,6 +21,7 @@ import { isElementId } from '../shared/elementId.ts'
 import { gathered, isSameThing, isTogether, uncounted } from '../shared/commentThings.ts'
 import { MAX_TARGETS, parseFacts, type StrokeFacts } from '../shared/strokeWords.ts'
 import { inkBox, inkNow } from '../shared/commentPlace.ts'
+import { parseSketchInk } from '../shared/sketch.ts'
 import { MAX_ELEMENT_SELECTOR_CHARS, type DrawingInput } from './actions.ts'
 import { pickedIds } from './canvasPeople.ts'
 import { MAX_WORDS } from '../shared/comments.ts'
@@ -278,6 +279,10 @@ const inFrame = (local: InkPoint[][], frame: MarkFrame) => ({
   turn: frame.rotation ?? 0,
 })
 
+/** The strokes in the px of their frame. */
+const localStrokes = ({ strokes, local }: MarkInk): InkStroke[] =>
+  strokes.map((stroke, i) => ({ ...stroke, points: local?.[i] ?? stroke.points }))
+
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
@@ -328,13 +333,15 @@ export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: strin
     ...withFacts(known(sent), sent, frameOf, reached),
     ...others.flatMap(known),
   ]
+  /* a sketch is about no thing: what a browser says of both is about the things */
+  const sketch = held && !targets.length ? parseSketchInk(body.sketch, localStrokes(ink)) : undefined
   const like = shortText(body.snippet, MAX_SNIPPET)
   /* a page that closes sends the drawing and its words at once */
   const text = arrival.unfinished && typeof body.note === 'string' ? body.note.trim() : ''
   return {
     ...arrival,
     ...(typeof body.pageId === 'string' && !strokesIn ? { pageId: body.pageId } : {}),
-    ink,
+    ink: { ...ink, ...(sketch ? { sketch } : {}) },
     targets,
     refs,
     ...(text ? { text } : {}),
@@ -342,15 +349,16 @@ export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: strin
   }
 }
 
-/** New words for a comment, `note`, new things for it, `targets` (`parseThings`), or both,
- *  and whether its words are finished: `done` false says that they may still change. Without it they are, as from an older tab. With
- *  `done: true` alone, the words that are saved are finished. */
+/** New words for a comment, `note`, new things for it, `targets` (`parseThings`), more strokes
+ *  of a sketch, `ink` (`parseMoreInk`), or several of them, and whether its words are finished:
+ *  `done` false says that they may still change. Without it they are, as from an older tab.
+ *  With `done: true` alone, the words that are saved are finished. */
 export function parseWords(
   body: unknown,
 ): { text?: string; done: boolean; picked?: readonly string[] } | { error: string; limit?: number } {
-  const { note, done, mentions, targets } = isRecord(body) ? body : {}
+  const { note, done, mentions, targets, ink } = isRecord(body) ? body : {}
   if (done !== undefined && typeof done !== 'boolean') return { error: 'done must be true or false' }
-  const isAlone = note === undefined && (done === true || targets !== undefined)
+  const isAlone = note === undefined && (done === true || targets !== undefined || ink !== undefined)
   if (typeof note !== 'string' && !isAlone) return { error: 'note must be text' }
   if (typeof note === 'string' && note.trim().length > MAX_WORDS) return TOO_LONG
   return {

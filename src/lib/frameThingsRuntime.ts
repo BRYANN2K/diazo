@@ -174,6 +174,7 @@ export const FRAME_THINGS_RUNTIME = `
         words: words ? allWordsOf(el) : undefined,
         drawn: isDrawn(cs) || undefined,
         picture: hasPicture || undefined,
+        fixed: cs.position === 'fixed' || undefined,
         holds: heldBy(el)
       }
     }
@@ -202,8 +203,9 @@ export const FRAME_THINGS_RUNTIME = `
   /* What ink may be about: the page first, then every shown element whose box meets the
      ink's area, in document order. With them the shown children of each thing that holds
      an end of a stroke, ink on them or not: a move is told by the brothers of what moves.
-     When there are too many, the ones without ink are left out first. */
-  function inkElements(box, ends) {
+     When there are too many, the ones without ink are left out first. bare: without the
+     words one by one, for a whole column of the page. */
+  function inkElements(box, ends, bare) {
     if (!document.body) return []
     var reader = thingReader()
     var area = box && typeof box.x === 'number' ? box : null
@@ -234,7 +236,7 @@ export const FRAME_THINGS_RUNTIME = `
     }
     var room = THINGS_MOST - inked.size
     var list = Array.from(listed).filter(function (el) { return inked.has(el) || room-- > 0 })
-    var things = reader.readAll(list, function (el) { return el !== body && inked.has(el) })
+    var things = reader.readAll(list, function (el) { return !bare && el !== body && inked.has(el) })
     /* the excerpt is for the server, to find what carries no id */
     things.forEach(function (thing, n) { if (!thing.elementId && n) thing.snippet = inkSnippet(list[n]) })
     return things

@@ -558,6 +558,19 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   was drawn off every frame stays in its place. When the frame is deleted, the ink and the pin leave the page, the
   list and the count, and they come back with it after ⌘Z.
 
+### A sketch
+
+- A closed stroke where the page has nothing is a sketch: no text, picture, button or field with its middle in it. The section
+  or the card that holds all of it does not count. Off every frame, on an image, or on a page that did not answer, it is a drawing.
+- Its window says "Sketch", then "in" and its frame. Under the field, in 13px soft ink, what it looks like, which changes as one
+  draws: "Looks like a photo, two lines and a button." When nobody can tell, there is no such line. It is about no thing, so
+  no line stands round what holds it.
+- **While its window is open, a stroke that starts in its box or less than 24px from it, on the screen, joins it**, however long
+  one waits. A stroke that starts anywhere else closes the window and begins another comment. So does one that the server does
+  not take, since somebody answered or an agent has it: it goes to a comment of its own, and nothing is lost.
+- A press that stays still in the box is a dot for 1.4 s after a stroke, then nothing. A dot is no part of the sentence. Beside the box it is a click. Shift and a
+  click adds no thing to a sketch.
+
 ## Pins and threads
 
 - **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner
@@ -608,6 +621,16 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **Who is on it has Stop at its right** (`AskRunLine.tsx`), in a thread and in the Comments list, for who can edit. Stop ends the
   whole ask, and its tip says how many comments that is. Then a square in soft ink, "Claude Code stopped" in 500, and under it at
   12px "By Noé, after 2 min. Nothing changed." with "Ask again", outlined, 28px. It goes once somebody is asked again, or solves it.
+- **A thing that left the page** (`GoneLine.tsx`): "Button, not here any more" in soft ink, then "Point at it again", outlined,
+  28px, under the words of the comment in the list and in the thread. The name alone ends in "…". Who can only look has the
+  sentence without the button. It says nothing while an agent writes the page or has the comment, and goes with nothing to
+  press when the thing is back. A thing that is hidden has not left.
+- Its pin stays where one had clicked, at its ink for a drawing, or at the top left corner of the frame without a point.
+  There, the pins stand side by side. While an agent writes the page, no pin moves.
+- "Point at it again" closes the thread, goes to the frame and takes the pencil. The line above the bar says "Click the thing
+  this comment is about. Esc leaves it as it is." The next click on a thing moves the comment to it, and the tool one had
+  comes back. A click on nothing and a press that moves do nothing. A drawing put on another thing has the pin of a
+  click, and its ink shows no more.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for

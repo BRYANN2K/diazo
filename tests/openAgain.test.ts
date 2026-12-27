@@ -271,7 +271,8 @@ describe('the ask of before', () => {
     actions.resolveComment(root.id, ANN.name)
     actions.openAgain(root.id, ANN.name)
     /* what the tool reads of its run (server/resident.ts) */
-    const run = { hasLost: () => !actions.stillHas(taken!) }
+    const threads = { repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() }
+    const run = { hasLost: () => !actions.stillHas(taken!), threads }
     const ctx = { surface: 'resident', run, canvas: () => canvas, actor: () => diazo } as unknown as ToolContext
     const input = { canvas_id: canvas.id, comment_id: root.id }
     const said = await requireSharedTool('resolve_comment').handler(ctx, input)

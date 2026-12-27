@@ -268,10 +268,16 @@ describe('where a canvas comment leads', () => {
     expect(describeCommentAnchor(c, CANVAS)).toBe(
       `on frame f1 "Hero", the element with data-doop-id="${c.elementId}"\n  element HTML at comment time: <h1>Hi</h1>`,
     )
-    /* the element lost its id (an agent rewrote the frame): the snippet is what is left */
-    expect(describeCommentAnchor({ ...c, elementId: undefined }, CANVAS)).toBe(
-      'on frame f1 "Hero", an element that is no longer in the frame\n  element HTML at comment time: <h1>Hi</h1>',
+    /* one that never had an id may be the one that is there: nobody says that it left */
+    const { elementId: _id, ...unnamed } = c
+    expect(describeCommentAnchor(unnamed, CANVAS)).toBe(
+      'on frame f1 "Hero", an element that has no id\n  element HTML at comment time: <h1>Hi</h1>',
     )
+    expect(describeCommentAnchor({ ...c, elementId: 'gone01' }, CANVAS)).toBe(
+      'on frame f1 "Hero", an element that is not on the page any more\n  its HTML when it was commented on:\n```html\n<h1>Hi</h1>\n```',
+    )
+    const gone = { ...unnamed, snippet: '<h1>Bye</h1>', targets: undefined }
+    expect(describeCommentAnchor(gone, CANVAS)).toContain('not on the page any more')
   })
 })
 
