@@ -434,6 +434,8 @@ The loop, start to finish:
 5. Resolve: resolve_comment(commentId) for each comment you finished.
 
 - The number of a comment is the same in the JSON, in the words and on the pictures.
+- \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the
+  turn of the frame on the canvas. It is null when the thing that was clicked is gone.
 - \`targets\` name what is under the ink or the click (data-doop-id or selector, tag, text, box
   in frame px), or a part of a pasted image. \`refs\` are other frames that a stroke
   reached: "make it like this". If \`frameChanged\` is true, the frame was edited after

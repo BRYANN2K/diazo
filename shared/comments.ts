@@ -140,7 +140,7 @@ export function sameCommentAnchor(c: ElementComment, anchor: CommentAnchorInput)
 /** Keep the clicked point while the element stays put. Missing elements hide
  * their pins; older comments and moved elements use the current top-left. */
 export function elementCommentPosition(
-  comment: ElementComment,
+  comment: Pick<ElementComment, 'x' | 'y' | 'elementOrigin'>,
   origin: { x: number; y: number } | null | undefined,
 ): { x: number; y: number } | null {
   if (!origin) return null

@@ -70,6 +70,7 @@ import {
   type Review,
   type ReviewMark,
 } from '../shared/reviewInk.ts'
+import { settledInk } from '../shared/commentPlace.ts'
 import { isElementId } from '../shared/elementId.ts'
 import {
   changesRequestedStatus,
@@ -230,7 +231,10 @@ export function hydrateLogs(data: {
   for (const [canvasId, list] of data.reviews ?? []) reviewLog.set(canvasId, list)
   for (const [canvasId, list] of data.tasks) taskLog.set(canvasId, list)
   for (const [canvasId, list] of data.feedback) feedbackLog.set(canvasId, list)
-  for (const [canvasId, list] of data.comments) commentLog.set(canvasId, list)
+  for (const [canvasId, list] of data.comments) {
+    commentLog.set(canvasId, list)
+    list.forEach(settleDrawing)
+  }
   for (const [commentId, life] of data.commentLives ?? []) {
     lives.set(commentId, life)
     /* the server stopped before its words were told: two minutes again, from now */
@@ -837,9 +841,10 @@ function drawnVersion(frameId: string, seen: number): number {
   return stamped?.from.has(seen) ? stamped.to : seen
 }
 
-/** An element was given its id: the frame has a new version and the same design.
- *  The open drawings made on the one before go along, so that none of them says
- *  the frame changed. Returns them: their rows are written after the frame's. */
+/** The frame has a new version and the same design: an element was given its id, or the
+ *  frame was moved, turned, renamed or given a status. The open drawings made on the one
+ *  before go along, so that none of them says the frame changed. Returns them: their rows
+ *  are written after the frame's. */
 function carryDrawings(frame: Frame, before: number): string[] {
   const known = stampedVersions.get(frame.id)
   stampedVersions.set(frame.id, {
@@ -853,6 +858,11 @@ function carryDrawings(frame: Frame, before: number): string[] {
     carried.push(c.id)
   }
   return carried
+}
+
+/** The same, with the rows written. A design is its HTML and its size. */
+function keepDrawings(frame: Frame, before: number) {
+  for (const id of carryDrawings(frame, before)) persist.saveComment(findComment(id)!)
 }
 
 /** Resolves true once `id` is in a stored copy of the frame: at once for an
@@ -1580,6 +1590,30 @@ export interface DrawingInput {
 /** Where a drawing's thread is pinned: its badge, at the top-left of its ink. */
 function markPin(ink: MarkInk): { x: number; y: number } {
   return { x: Math.round(ink.bbox.x), y: Math.round(ink.bbox.y) }
+}
+
+/* the drawings from before December 2026 that were given the turn of their frame
+   (shared/commentPlace.ts) and whose rows do not have it yet */
+const unsavedTurns = new Set<string>()
+
+/** Let an old drawing follow its frame. Its row is written the day the frame is
+ *  turned or resized: until then a start of the server finds the same turn again. */
+function settleDrawing(comment: ElementComment) {
+  const frame = comment.ink?.frameId ? store.getFrame(comment.ink.frameId) : undefined
+  const ink = frame && comment.ink && settledInk(comment.ink, frame)
+  if (!ink) return
+  comment.ink = ink
+  unsavedTurns.add(comment.id)
+}
+
+/** The frame is about to be turned or resized: what was drawn on it is written with
+ *  the turn it had, which nothing could find again. */
+function saveTurns(frame: Frame, patch: Partial<Pick<Frame, 'width' | 'height' | 'rotation'>>) {
+  if (!unsavedTurns.size) return
+  if (patch.width === undefined && patch.height === undefined && !('rotation' in patch)) return
+  for (const comment of commentsOfFrame(frame)) {
+    if (unsavedTurns.delete(comment.id)) persist.saveComment(comment)
+  }
 }
 
 /** Save what a person drew as one open comment on its page. Its words come later
@@ -3407,6 +3441,7 @@ export function applyFrameVersion(version: FrameVersion, by: Actor): RestoredFra
   const prior = priorState(before)
   const prepared = prepareWrite(before.canvasId, frameId, version.html, before.html, actor.name)
   const patch = { html: prepared.html, width: version.width, height: version.height }
+  saveTurns(before, patch)
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
   const replacedVersionId = noteHtmlChange(prior, actor, { tweak: false })
@@ -3540,6 +3575,7 @@ function bringCommentsBack(frame: Frame) {
     .reverse()
     .sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId))
   for (const comment of inOrder) {
+    settleDrawing(comment)
     const stopped = stopRequest(comment)
     if (stopped || carried.has(comment.id)) persist.saveComment(comment)
     broadcast(frame.canvasId, { type: 'comment', comment })
@@ -4140,6 +4176,7 @@ export function updateFrame(
   const prevHidden = !!before.hidden
   const prevLocked = !!before.locked
   const prior = priorState(before)
+  saveTurns(before, patch)
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
 
@@ -4150,6 +4187,7 @@ export function updateFrame(
      files one version per burst of tweaks, not one per keystroke */
   const smallTweak = htmlChanged && shared >= frame.html.length * 0.5 && shared >= prevHtml.length * 0.5
   const resized = prior.width !== frame.width || prior.height !== frame.height
+  if (!htmlChanged && !resized) keepDrawings(frame, prior.updatedAt)
   if (htmlChanged) noteHtmlChange(prior, actor, { tweak: smallTweak && !opts.replace })
   else if (resized && resizeTakesOver(frameId, actor)) noteHtmlChange(prior, actor, { tweak: false })
   if (htmlChanged && actor.kind === 'agent') {
@@ -4204,7 +4242,12 @@ export function updateFrame(
  *  gone or on another canvas. Not a design edit: no activity line. */
 export function restackFrames(canvasId: string, writes: StackWrite[], actor: Actor): Frame[] | undefined {
   if (writes.some((w) => store.getFrame(w.id)?.canvasId !== canvasId)) return undefined
-  const frames = writes.map((w) => store.updateFrame(w.id, { z: w.z }, actor.name)!)
+  const frames = writes.map((w) => {
+    const before = store.getFrame(w.id)!.updatedAt
+    const frame = store.updateFrame(w.id, { z: w.z }, actor.name)!
+    keepDrawings(frame, before)
+    return frame
+  })
   for (const frame of frames) broadcast(canvasId, { type: 'frame:updated', frame, actor })
   touch(canvasId, actor, frames[0]?.id)
   return frames
@@ -4256,7 +4299,9 @@ export function setFrameStatus(frameId: string, status: FrameStatus, { user, age
     at: Math.max(Date.now(), current.updatedAt + 1),
     frameUpdatedAt: current.updatedAt,
   })
+  const drawnOn = current.updatedAt
   const frame = store.updateFrame(frameId, { approval }, actor.name)!
+  keepDrawings(frame, drawnOn)
   broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
   logActivity(
     frame.canvasId,

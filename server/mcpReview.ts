@@ -118,18 +118,22 @@ export function registerReviewTool(server: McpServer, ctx: ReviewToolContext): v
       arrive(canvas_id, agent_name)
       const agent = name ? { name, ...(ownerId ? { account: ownerId } : {}) } : undefined
       const { choice, reads, taking } = readAndTake(canvas, asked, { agent, review, wants })
-      const content: Block[] = [
-        { type: 'text', text: JSON.stringify(answerJson(canvas, reads, choice, review)) },
-        { type: 'text', text: answerWords(reads, choice, taking) },
-      ]
+      /* written before the pictures, which take a while: what is told is what was taken */
+      const answer = answerJson(canvas, reads, choice, review)
+      const content: Block[] = [{ type: 'text', text: answerWords(reads, choice, taking) }]
       if (include_images && reads.length) {
-        const { images, notes } = await reviewImages(canvas, reads, { isReview: review !== undefined })
+        const { images, notes, places } = await reviewImages(canvas, reads, { isReview: review !== undefined })
+        for (const mark of answer.marks) {
+          const place = places.get(mark.commentId)
+          if (place !== undefined) mark.bbox = place
+        }
         for (const { caption, png } of images) {
           content.push({ type: 'text', text: caption })
           content.push({ type: 'image', data: png.toString('base64'), mimeType: 'image/png' })
         }
         if (notes.length) content.push({ type: 'text', text: notes.join('\n') })
       }
+      content.unshift({ type: 'text', text: JSON.stringify(answer) })
       return withFeedbackNotice({ content }, canvas_id, agent_name ? actorFrom(agent_name) : undefined)
     },
   )

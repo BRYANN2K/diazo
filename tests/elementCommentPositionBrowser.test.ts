@@ -25,6 +25,7 @@ const frame: Frame = {
   updatedAt: 0,
   updatedBy: 'Tester',
 }
+const PIN = '[data-comment-pin][aria-label="Tester: Here"]'
 const comment: ElementComment = {
   id: 'comment',
   canvasId: 'c',
@@ -57,18 +58,22 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
       },
       { frame, comment },
     )
-    await page.waitForSelector('[title="Tester: Here"]')
+    await page.waitForSelector(PIN)
   }, 60_000)
 
   afterAll(() => {
     expect(errors).toEqual([])
   })
 
+  /** The middle of the pin on the screen, from the corner of its frame. */
   const position = () =>
-    page.$eval('[title="Tester: Here"]', (el) => {
-      const style = (el as HTMLElement).style
-      return { x: parseFloat(style.left), y: parseFloat(style.top) }
-    })
+    page.evaluate((selector) => {
+      const pin = document.querySelector<HTMLElement>(selector)!
+      /* it lands with a spring */
+      pin.getAnimations().forEach((landing) => landing.finish())
+      const [at, frame] = [pin, document.querySelector('[data-frame-surface]')!].map((el) => el.getBoundingClientRect())
+      return { x: Math.round(at!.x + at!.width / 2 - frame!.x), y: Math.round(at!.y + at!.height / 2 - frame!.y) }
+    }, PIN)
 
   it('renders the saved point, follows frame movement, and falls back when the element moves', async () => {
     expect(await position()).toEqual({ x: 145, y: 87 })

@@ -102,6 +102,7 @@ import {
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
+import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
 import { isMark, type MarkComment } from '../shared/reviewInk.ts'
@@ -460,10 +461,12 @@ export { createFrameInput, placeBeside, type FramePlacement } from './tools/plac
 export { replyInThread }
 export { tokenWritesIn } from './tools/tokens.ts'
 
-/** The page a comment's work belongs on, and the point it was pinned to
- *  when it is a canvas comment. A reply inherits its root's anchor, so the
+/** The page a comment's work belongs on, and the point it is pinned to when it is a
+ *  canvas comment, or a drawing: where its ink is now. A reply inherits its root's anchor, so the
  *  first claimed comment decides for the run. */
 export function placementFor(comment: ElementComment, canvas: Canvas | undefined): FramePlacement | undefined {
+  const drawn = comment.ink && canvas ? commentPlace(canvas, comment) : null
+  if (drawn) return { pageId: drawn.pageId, near: drawn.point }
   if (isCanvasComment(comment)) return { pageId: comment.pageId, near: { x: comment.x, y: comment.y } }
   const frame = comment.frameId ? store.getFrame(comment.frameId) : undefined
   return frame && canvas ? { pageId: framePageId(canvas, frame) } : undefined
@@ -583,7 +586,7 @@ function describeMark(m: MarkComment): string {
       : `  - ${t.relation} ${t.elementId ? `the element with data-doop-id="${t.elementId}"` : `the element at ${t.selector}`} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
   )
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
-  const b = m.ink.localBbox ?? m.ink.bbox
+  const b = commentBox(m, frame)!
   const what = whatWasDrawn(m, (id) => store.getFrame(id)?.name)
   const asks = m.intent
     ? `, it asks: ${WHAT_IT_ASKS[m.intent]}${m.intent === 'idea' ? ', reply before changing' : ''}`
@@ -592,7 +595,7 @@ function describeMark(m: MarkComment): string {
     `${m.intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
     ...targets,
     ...refs,
-    `  the ink spans (${Math.round(b.x)}, ${Math.round(b.y)}) ${Math.round(b.width)}×${Math.round(b.height)} ${frame ? 'in the frame' : 'on the canvas'}`,
+    `  the ink spans (${b.x}, ${b.y}) ${b.width}×${b.height} ${frame ? 'in the frame' : 'on the canvas'}`,
   ].join('\n')
 }
 

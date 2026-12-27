@@ -592,6 +592,11 @@
     pointer-events: none;
   }
 }
+
+/* the pin of a comment, 24px: round, but for the corner that points at its thing */
+@utility pin-shape {
+  border-radius: 12px 12px 12px 3px;
+}
 /* The square at a corner of what is picked: 7 screen pixels, its edge included.
    Yellow, unless `--pick` says that somebody else holds the thing. */
 @utility pick-square {

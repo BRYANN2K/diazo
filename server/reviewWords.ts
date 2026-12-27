@@ -20,6 +20,8 @@ export interface ReadComment {
   /** what it is about, first thing first; undefined for one that left the frame */
   things: Array<FoundThing | undefined>
   pageName?: string
+  /** its frame is hidden, and it with it */
+  isHidden: boolean
   isUnfinished: boolean
 }
 
@@ -109,6 +111,7 @@ function commentWords(read: ReadComment, hasAnother: boolean): string {
     ...wrote(comment, 'wrote'),
     ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text)]),
     ...statusOf(read, hasAnother),
+    ...(read.isHidden ? ['  The frame is hidden on the canvas now.'] : []),
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),
     ...codeOf(read),
     ...alsoOn(read),

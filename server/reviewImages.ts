@@ -1,4 +1,6 @@
 import sharp from 'sharp'
+import { inkBox } from '../shared/commentPlace.ts'
+import type { TurnedRect } from '../shared/frameRotation.ts'
 import {
   INK_HEX,
   arrowHeadPathData,
@@ -7,8 +9,8 @@ import {
   padBox,
   type InkBox,
   type InkPoint,
+  type InkStroke,
   type MarkColor,
-  type MarkInk,
   type MarkRef,
 } from '../shared/reviewInk.ts'
 
@@ -20,11 +22,11 @@ import {
  * badges read the same on a server without fonts.
  */
 
-/** A mark as the overlay draws it, in the frame's px. */
+/** A mark as the overlay draws it, its strokes in the px of the picture's frame. */
 export interface OverlayMark {
   n: number
   color: MarkColor
-  ink: MarkInk
+  strokes: readonly InkStroke[]
 }
 
 /** A comment left by a click: the box of its thing when it is still there, and the point. */
@@ -159,12 +161,8 @@ export function overlaySvg(
   const ink: string[] = []
   const badges: string[] = []
   for (const mark of marks) {
-    const local = mark.ink.local
-    if (!local) continue
     const hex = INK_HEX[mark.color]
-    mark.ink.strokes.forEach((stroke, i) => {
-      const points = local[i] ?? []
-      const shape = { kind: stroke.kind, points }
+    for (const shape of mark.strokes) {
       ink.push(
         `<path d="${inkPathData(shape)}" stroke="${hex}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92"/>`,
       )
@@ -173,8 +171,8 @@ export function overlaySvg(
         ink.push(
           `<path d="${head}" stroke="${hex}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
         )
-    })
-    if (mark.ink.localBbox) badges.push(badge(mark.n, mark.color, badgeCenter(mark.ink.localBbox, size)))
+    }
+    badges.push(badge(mark.n, mark.color, badgeCenter(inkBox(mark.strokes), size)))
   }
   for (const pin of pins) {
     const box = pinBox(pin)
@@ -260,31 +258,21 @@ export async function cropMark(png: Buffer, box: InkBox, scale: number, maxEdge 
 const PLACE_EDGE = 1200
 
 /** A comment on the canvas, off every frame, on plain ground with the edges of the frames
- *  around it: there is nothing under it to render. `mark` has its strokes in `local`. */
+ *  around it, turned as they are: there is nothing under it to render. */
 export async function placePicture(
   area: InkBox,
-  frames: readonly InkBox[],
+  frames: readonly TurnedRect[],
   { mark, pin }: { mark?: OverlayMark; pin?: OverlayPin },
 ): Promise<{ png: Buffer; scale: number }> {
   const scale = Math.min(2, PLACE_EDGE / Math.max(area.width, area.height, 1))
   const shift = (p: InkPoint) => ({ x: p.x - area.x, y: p.y - area.y })
   const size = { width: area.width, height: area.height }
-  const edges = frames.map(
-    (f) =>
-      `<rect x="${r1(f.x - area.x)}" y="${r1(f.y - area.y)}" width="${r1(f.width)}" height="${r1(f.height)}" fill="#ffffff" stroke="#8a8a90" stroke-width="2"/>`,
-  )
-  const marks = mark
-    ? [
-        {
-          ...mark,
-          ink: {
-            ...mark.ink,
-            local: mark.ink.strokes.map((s) => s.points.map(shift)),
-            localBbox: { ...mark.ink.bbox, ...shift(mark.ink.bbox) },
-          },
-        },
-      ]
-    : []
+  const edges = frames.map((f) => {
+    const { x, y } = shift(f)
+    const turn = f.rotation ? ` transform="rotate(${f.rotation} ${r1(x + f.width / 2)} ${r1(y + f.height / 2)})"` : ''
+    return `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(f.width)}" height="${r1(f.height)}" fill="#ffffff" stroke="#8a8a90" stroke-width="2"${turn}/>`
+  })
+  const marks = mark ? [{ ...mark, strokes: mark.strokes.map((s) => ({ ...s, points: s.points.map(shift) })) }] : []
   const pins = pin?.at ? [{ ...pin, at: shift(pin.at) }] : []
   const overlay = overlaySvg(size, marks, [], scale, pins)
   const ground = `<rect width="${size.width}" height="${size.height}" fill="#f5f5f5"/>${edges.join('')}`

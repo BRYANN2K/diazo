@@ -15,6 +15,20 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   A comment that an agent took has its ring, goes to Memory once solved, and Retry gives it to Diazo.
 - For who wrote prompts or scripts around `get_review`: without a `review_id` it reads the open comments now, `review` is
   null, and `claim` without anything that says which comments takes nothing. A review sent before is read by its id.
+- Every comment is one round pin with the letter of its author, whether it was drawn or left by a click: yellow for
+  you, pink for somebody else, cyan for an agent. The pins stay on the page when you put Mark away, and Shift+C hides
+  them. No frame covers one and no edge cuts one.
+- What you drew shows when you look at it: point at its pin or at its line in the list, or open it. At any other time
+  the page shows the designs alone, with the pen on too.
+- Point at a pin to read its words, who wrote them and how many answers there are. Click it to open its thread, which
+  has Solve, a link and one field to answer. Enter sends. What does not go stays in the field, with Try again.
+- A drawing follows its frame when the frame is moved, turned, hidden or sent to another page. Before, the ink stayed
+  behind. Drawings made before this change follow it too.
+- Tab goes from pin to pin when nothing is picked, Enter opens one and Esc closes it. The view goes to a pin that is
+  out of sight. Esc puts one thing away at a time: the thread, then the tool, then what is picked.
+- If you can only look, a thread says whom to ask when you want to answer.
+- The numbers and the colours of old reviews are gone from the page and the list, with the notes beside the frames and
+  the counts beside their names. A mark that was green or blue says "Keep" or "Idea" before its words.
 - Undo the deletion of a frame and its comments come back with it: every thread, open or solved, what was drawn over
   it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
   agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given

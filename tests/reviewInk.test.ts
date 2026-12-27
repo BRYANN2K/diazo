@@ -25,6 +25,7 @@ import {
   reviewHead,
   type Review,
 } from '../shared/reviewInk.ts'
+import { commentBox } from '../shared/commentPlace.ts'
 import { canvasImageHtml } from '../shared/canvasImage.ts'
 import type { ElementComment } from '../shared/types.ts'
 
@@ -332,7 +333,7 @@ describe('what is drawn, with a review or without', () => {
 
   it('gives a drawing no number, no colour and no intent', () => {
     expect([...markNumbers([drawn, mark('a', 10)])]).toEqual([['a', 1]])
-    const summary = inkSummary(drawn as MarkComment, undefined)
+    const summary = inkSummary(drawn as MarkComment, undefined, null)
     expect(summary).toMatchObject({ frame: 'f1', strokes: ['pen'] })
     for (const key of ['n', 'color', 'intent']) expect(summary).not.toHaveProperty(key)
   })
@@ -377,11 +378,15 @@ describe('numbering and the brief', () => {
     })
     const frame = { name: 'Quests', updatedAt: 7 }
     const answer = { ...mark('r', 30), parentId: 'm1', text: 'which one?', from: 'Ann' }
-    const entry = briefEntry(mark('m1', 10, { text: '0/1', intent: 'idea' }), 1, { frame, answers: [answer] })
+    const entry = briefEntry(mark('m1', 10, { text: '0/1', intent: 'idea' }), 1, {
+      box: null,
+      frame,
+      answers: [answer],
+    })
     expect(entry).toMatchObject({ n: 1, commentId: 'm1', intent: 'idea', note: '0/1', status: 'open', replies: 1 })
     expect(entry).toMatchObject({ frame: 'f1', frameName: 'Quests', frameVersion: 5, frameChanged: true })
     expect(entry.answers).toMatchObject([{ commentId: 'r', author: 'Ann', text: 'which one?' }])
-    const taken = briefEntry(mark('m2', 20, { text: 'remove', claimedBy: 'Claude Code' }), 2, { frame })
+    const taken = briefEntry(mark('m2', 20, { text: 'remove', claimedBy: 'Claude Code' }), 2, { box: null, frame })
     expect(taken).toMatchObject({
       intent: 'fix',
       color: 'red',
@@ -393,17 +398,25 @@ describe('numbering and the brief', () => {
 
   it('gives a comment left by a click its point, and neither a colour nor an intent', () => {
     const click = { ...mark('m1', 10), ink: undefined, intent: undefined, frameId: 'f1', x: 10.4, y: 20 }
-    const entry = briefEntry(click, 1)
+    const entry = briefEntry(click, 1, { box: commentBox(click, undefined) })
     expect(entry).toMatchObject({ frame: 'f1', bbox: { x: 10, y: 20, width: 0, height: 0 }, strokes: [] })
     for (const key of ['color', 'intent', 'frameVersion']) expect(entry).not.toHaveProperty(key)
-    expect(briefEntry({ ...click, x: undefined, y: undefined }, 1).bbox).toBeNull()
+    expect(commentBox({ ...click, x: undefined, y: undefined }, undefined)).toBeNull()
   })
 
   it('keeps a mark box inside its frame when the ink runs on to another frame', () => {
     const arrow = mark('m1', 10)
-    arrow.ink = { ...arrow.ink!, localBbox: { x: 80, y: 200, width: 760, height: 18 } }
-    const frame = { name: 'Quests', updatedAt: 5, width: 480, height: 440 }
-    expect(briefEntry(arrow, 1, { frame }).bbox).toEqual({ x: 80, y: 200, width: 400, height: 18 })
+    const ends = [
+      { x: 80, y: 200 },
+      { x: 840, y: 218 },
+    ]
+    arrow.ink = { ...arrow.ink!, local: [ends], turn: 0 }
+    expect(commentBox(arrow, { x: 0, y: 0, width: 480, height: 440 })).toEqual({
+      x: 80,
+      y: 200,
+      width: 400,
+      height: 18,
+    })
   })
 
   it('summarises a mark for get_comments without its points', () => {
@@ -421,7 +434,7 @@ describe('numbering and the brief', () => {
       ],
     })
     expect(isMark(m)).toBe(true)
-    expect(inkSummary(m as MarkComment, 3)).toEqual({
+    expect(inkSummary(m as MarkComment, 3, commentBox(m, undefined))).toEqual({
       n: 3,
       color: 'red',
       intent: 'fix',

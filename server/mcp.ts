@@ -82,8 +82,9 @@ import { COMPONENT_TOOLS, runComponentTool } from './componentTools.ts'
 import { existingStyle, existingStyleBrief } from './existingStyle.ts'
 import { registerWebhookTools } from './mcpWebhooks.ts'
 import { registerReviewTool } from './mcpReview.ts'
+import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { whatWasDrawn } from '../shared/markWords.ts'
-import { inkSummary, isMark, markNumbers, type MarkComment } from '../shared/reviewInk.ts'
+import { inkSummary, isMark, markNumbers } from '../shared/reviewInk.ts'
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
 import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
@@ -132,18 +133,21 @@ function text(data: unknown) {
  *  instead of its stroke points, and a comment of a review that was sent its
  *  `review_id` (get_review has the rest). One that never was sent is a comment
  *  like any other. That its author may still change it (`changes`) is for the browser. */
-/** The frame a drawing was made over, sized, so its box stays inside it. */
-function markFrame(mark: MarkComment) {
-  const frame = mark.ink.frameId ? store.getFrame(mark.ink.frameId) : undefined
-  return frame && { name: frame.name, updatedAt: frame.updatedAt, width: frame.width, height: frame.height }
+/** The page and the point of the pin of a drawing now, for it and its answers: what was
+ *  saved is where it was drawn. A click keeps its point in its frame. */
+function drawnPlace(comment: ElementComment, canvas: Canvas) {
+  const root = (comment.parentId && actions.findComment(comment.parentId)) || comment
+  const place = root.ink && commentPlace(canvas, root)
+  return place && { pageId: place.pageId, x: Math.round(place.point.x), y: Math.round(place.point.y) }
 }
 
-function commentForAgent(comment: ElementComment, numbers: ReadonlyMap<string, number>) {
+function commentForAgent(comment: ElementComment, canvas: Canvas, numbers: ReadonlyMap<string, number>) {
   const { ink: _ink, targets: _targets, refs: _refs, changes: _changes, reviewId, ...rest } = comment
   const sent = reviewId !== undefined && actions.findReview(reviewId)?.status !== 'draft'
   const n = sent ? numbers.get(comment.id) : undefined
   return {
     ...rest,
+    ...drawnPlace(comment, canvas),
     at: actions.agentMoment(comment),
     ...(actions.isUnfinished(comment.id) ? { unfinished: true } : {}),
     ...(sent ? { review_id: reviewId } : {}),
@@ -151,7 +155,11 @@ function commentForAgent(comment: ElementComment, numbers: ReadonlyMap<string, n
       ? {
           ink: {
             drawn: whatWasDrawn(comment, (id) => store.getFrame(id)?.name),
-            ...inkSummary(comment, n, markFrame(comment)),
+            ...inkSummary(
+              comment,
+              n,
+              commentBox(comment, comment.ink.frameId ? store.getFrame(comment.ink.frameId) : undefined),
+            ),
           },
         }
       : {}),
@@ -923,7 +931,8 @@ export function buildMcpServer(
       },
     },
     async ({ canvas_id, frame_id, include_resolved, agent_name }) => {
-      if (!canvasFor(canvas_id, 'view')) return noCanvas(canvas_id)
+      const canvas = canvasFor(canvas_id, 'view')
+      if (!canvas) return noCanvas(canvas_id)
       if (frame_id !== undefined) {
         const frame = frameFor(frame_id, 'view')
         if (!frame || frame.canvasId !== canvas_id) return noFrame(frame_id)
@@ -934,7 +943,7 @@ export function buildMcpServer(
       const comments = all
         .filter((comment) => frame_id === undefined || (comment.frameId ?? comment.ink?.frameId) === frame_id)
         .filter((comment) => include_resolved || comment.resolvedAt === undefined)
-        .map((comment) => commentForAgent(comment, numbers))
+        .map((comment) => commentForAgent(comment, canvas, numbers))
       // Deliberately omit withFeedback: inspecting comments must not claim work.
       return text(comments)
     },

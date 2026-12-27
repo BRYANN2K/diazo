@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import sharp from 'sharp'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { inkOnFrame } from '../shared/commentPlace.ts'
 import { INTENT_OF_COLOR, type InkGround, type MarkColor, type Review } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
@@ -1004,8 +1005,8 @@ describe('the overlay', () => {
   it('draws each mark with its number in the badge, the same number as the brief', () => {
     const { circle, strike } = oldReview()
     const svg = overlaySvg(DESIGN, [
-      { n: 1, color: 'red', ink: circle.ink! },
-      { n: 2, color: 'red', ink: strike.ink! },
+      { n: 1, color: 'red', strokes: inkOnFrame(circle.ink!, DESIGN) },
+      { n: 2, color: 'red', strokes: inkOnFrame(strike.ink!, DESIGN) },
     ])
     const at = badgeCenter(circle.ink!.localBbox!, DESIGN)
     expect(svg).toContain(numberPath(1, at.x, at.y, 12).slice(0, 12))
@@ -1021,18 +1022,12 @@ describe('the overlay', () => {
         { x: 90, y: 80 },
         { x: 160, y: 60 },
       ]
-      const local = kind === 'arrow' ? [points[0]!, points[2]!] : points
-      const box = { x: 40, y: 60, width: 120, height: 20 }
-      return {
-        strokes: [{ kind, points: local, ...(ground ? { ground } : {}) }],
-        bbox: box,
-        local: [local],
-        localBbox: box,
-      }
+      const ends = kind === 'arrow' ? [points[0]!, points[2]!] : points
+      return [{ kind, points: ends, ...(ground ? { ground } : {}) }]
     }
     const marks = (ground?: InkGround) => [
-      { n: 1, color: 'red' as const, ink: at('pen', ground) },
-      { n: 2, color: 'blue' as const, ink: at('arrow', ground) },
+      { n: 1, color: 'red' as const, strokes: at('pen', ground) },
+      { n: 2, color: 'blue' as const, strokes: at('arrow', ground) },
     ]
     const size = { width: 240, height: 120 }
     const before = overlaySvg(size, marks())

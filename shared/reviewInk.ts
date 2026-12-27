@@ -10,6 +10,7 @@
  * Everything here is pure: the browser (drawing, grouping, hit-test) and the
  * server (brief, images, summaries) share it, and the tests run it as is.
  */
+import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
 import type { ElementComment } from './types.ts'
 
 /* ---- colours and intents ---- */
@@ -90,10 +91,15 @@ export interface MarkInk {
   /** the `updatedAt` of the frame as it was drawn on; the id given to the
    *  element under the ink is not a change, and moves it along */
   frameVersion?: number
-  /** the strokes in that frame's px, from its top-left (an arrow may run past its edge) */
+  /** the strokes in that frame's px, from its top-left and in its own axes when it
+   *  is turned (an arrow may run past its edge). The ink follows its frame through
+   *  them (shared/commentPlace.ts) */
   local?: InkPoint[][]
   /** `local`'s bounds */
   localBbox?: InkBox
+  /** how far the frame was turned when `local` was worked out, 0 included. Absent on
+   *  a drawing from before December 2026, whose `local` left the turn out */
+  turn?: number
 }
 
 export type TargetRelation = 'encloses' | 'crosses' | 'points'
@@ -161,7 +167,7 @@ export function isReviewMark(comment: ElementComment): comment is ReviewMark {
 }
 
 /** The frame a thread is about: the one it was clicked on, or drawn over. */
-export function commentFrameId(comment: ElementComment): string | undefined {
+export function commentFrameId(comment: Pick<ElementComment, 'frameId' | 'ink'>): string | undefined {
   return comment.frameId ?? comment.ink?.frameId
 }
 
@@ -551,28 +557,33 @@ export function refRegion(end: InkPoint, size: { width: number; height: number }
 
 /* ---- frames under the ink ---- */
 
-export interface InkFrame {
+export interface InkFrame extends TurnedRect {
   id: string
-  x: number
-  y: number
-  width: number
-  height: number
   hidden?: boolean
   /** a pasted image (a standalone image element) rather than an HTML design */
   image?: boolean
+}
+
+/** Whether a world point is on a frame, as it is drawn: a turned one is hit in its own axes. */
+function isOnFrame(p: InkPoint, frame: TurnedRect): boolean {
+  return inBox(frameDesignPoint(p, frame), { x: 0, y: 0, width: frame.width, height: frame.height })
 }
 
 /** The top-most visible frame under a world point; `frames` are back to front. */
 export function frameAt<F extends InkFrame>(p: InkPoint, frames: readonly F[]): F | undefined {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i]!
-    if (!f.hidden && inBox(p, f)) return f
+    if (!f.hidden && isOnFrame(p, f)) return f
   }
   return undefined
 }
 
-export function toLocal(points: readonly InkPoint[], frame: { x: number; y: number }): InkPoint[] {
-  return points.map((p) => ({ x: round2(p.x - frame.x), y: round2(p.y - frame.y) }))
+/** World points in a frame's own px, its turn taken out. */
+export function toLocal(points: readonly InkPoint[], frame: TurnedRect): InkPoint[] {
+  return points.map((p) => {
+    const { x, y } = frameDesignPoint(p, frame)
+    return { x: round2(x), y: round2(y) }
+  })
 }
 
 /** The refs of a mark: each stroke that starts on one frame and ends on another names the second. */
@@ -587,7 +598,7 @@ export function strokeRefs(strokes: readonly InkStroke[], frames: readonly InkFr
     if (!from || !to || from.id === to.id || refs.some((r) => r.frameId === to.id)) continue
     refs.push({
       frameId: to.id,
-      region: refRegion({ x: end.x - to.x, y: end.y - to.y }, to),
+      region: refRegion(frameDesignPoint(end, to), to),
       ...(to.image ? { image: true } : {}),
     })
   }
@@ -678,8 +689,8 @@ export interface BriefEntry {
   /** the agent that has it, or had it when it stopped */
   claimedBy?: string
   commentId: string
-  /** the ink's bounds, or the point of a click, in the px of the frame (world px off
-   *  every frame); null when an old click kept no point */
+  /** the ink's bounds, or the point of a click, where they are now: in the px of the
+   *  frame, its turn undone (world px off every frame); null when it has no place */
   bbox: InkBox | null
   strokes: Array<{ kind: InkStrokeKind; points: number }>
   replies: number
@@ -706,37 +717,24 @@ export function reviewHead(review: Review): ReviewHead {
   }
 }
 
-/** What the brief needs of a frame: its name, its revision and, to keep a
- *  mark's box inside it, its size. */
+/** What the brief needs of a frame: its name and its revision. */
 export interface BriefFrame {
   name: string
   updatedAt: number
-  width?: number
-  height?: number
-}
-
-/** A mark's box in frame px, cut to the frame when its ink runs past it
- *  (an arrow to another frame). */
-function briefBox(mark: MarkComment, frame: BriefFrame | undefined): InkBox {
-  const box = mark.ink.localBbox ?? mark.ink.bbox
-  if (!mark.ink.localBbox || !frame?.width || !frame.height) return roundBox(box)
-  return roundBox(clipBox(box, { x: 0, y: 0, width: frame.width, height: frame.height }) ?? box)
-}
-
-function clickBox({ x, y }: ElementComment): InkBox | null {
-  return x === undefined || y === undefined ? null : roundBox({ x, y, width: 0, height: 0 })
 }
 
 /** A comment as an agent reads it, drawn or left by a click. `n` is its number in the
- *  answer, in the words and on the pictures; `answers` is its thread, oldest first. */
+ *  answer, in the words and on the pictures; `box` is where it is now (`commentBox`,
+ *  shared/commentPlace.ts); `answers` is its thread, oldest first. */
 export function briefEntry(
   comment: ElementComment,
   n: number,
   {
+    box,
     frame,
     targets = comment.targets ?? [],
     answers = [],
-  }: { frame?: BriefFrame; targets?: BriefTarget[]; answers?: readonly ElementComment[] } = {},
+  }: { box: InkBox | null; frame?: BriefFrame; targets?: BriefTarget[]; answers?: readonly ElementComment[] },
 ): BriefEntry {
   const mark = isMark(comment) ? comment : undefined
   const version = mark?.ink.frameVersion
@@ -756,7 +754,7 @@ export function briefEntry(
     status: markStatus(comment),
     ...(comment.claimedBy ? { claimedBy: comment.claimedBy } : {}),
     commentId: comment.id,
-    bbox: mark ? briefBox(mark, frame) : clickBox(comment),
+    bbox: box,
     strokes: mark?.ink.strokes.map((s) => ({ kind: s.kind, points: s.points.length })) ?? [],
     replies: answers.length,
     answers: answers.map((a) => ({
@@ -778,8 +776,8 @@ export function targetLabel(target: MarkTarget, region = 'image region'): string
 
 /** The `ink` field `get_comments` adds to a drawn comment: enough to know what
  *  it is without the stroke points. The mark of a review has its number, its
- *  colour and its intent too (`get_review` has the rest). */
-export function inkSummary(mark: MarkComment, n: number | undefined, frame?: BriefFrame) {
+ *  colour and its intent too (`get_review` has the rest). `bbox` is where it is now. */
+export function inkSummary(mark: MarkComment, n: number | undefined, bbox: InkBox | null) {
   return {
     ...(n !== undefined ? { n } : {}),
     ...(mark.ink.color ? { color: mark.ink.color } : {}),
@@ -787,7 +785,7 @@ export function inkSummary(mark: MarkComment, n: number | undefined, frame?: Bri
     frame: mark.ink.frameId ?? null,
     ...(mark.ink.frameVersion !== undefined ? { frameVersion: mark.ink.frameVersion } : {}),
     strokes: mark.ink.strokes.map((s) => s.kind),
-    bbox: briefBox(mark, frame),
+    bbox,
     targets: (mark.targets ?? []).map((t) => ({
       kind: t.kind,
       relation: t.relation,

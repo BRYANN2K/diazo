@@ -1,5 +1,5 @@
 import * as actions from './actions.ts'
-import { pageOf, type Choice } from './commentChoice.ts'
+import type { Choice } from './commentChoice.ts'
 import { findThings, type FoundThing, type ThingRef } from './frameCode.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
 import { store } from './store.ts'
@@ -14,6 +14,8 @@ import {
   type OverlayPin,
   type OverlayRef,
 } from './reviewImages.ts'
+import { commentBox, commentPageId, inkOnFrame } from '../shared/commentPlace.ts'
+import { elementCommentPosition } from '../shared/comments.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { quoted } from '../shared/markWords.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
@@ -24,11 +26,13 @@ import {
   markNumbers,
   padBox,
   reviewHead,
+  roundBox,
   unionBox,
   type BriefEntry,
   type BriefFrame,
   type BriefTarget,
   type InkBox,
+  type InkPoint,
   type MarkColor,
   type Review,
 } from '../shared/reviewInk.ts'
@@ -112,7 +116,7 @@ function frameStatuses(canvasId: string, reads: readonly ReadComment[]) {
   })
 }
 
-const briefFrame = ({ name, updatedAt, width, height }: Frame): BriefFrame => ({ name, updatedAt, width, height })
+const briefFrame = ({ name, updatedAt }: Frame): BriefFrame => ({ name, updatedAt })
 
 /** The things of a comment, as it kept them. */
 function thingsOf(comment: ElementComment): ThingRef[] {
@@ -150,16 +154,20 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
     const frameId = commentFrameId(comment)
     const frame = frameId ? store.getFrame(frameId) : undefined
     const things = thingsOf(comment).map((_, k) => found.get(key(comment, k)))
-    const pageName = frame ? undefined : pages.find((p) => p.id === pageOf(canvas, comment))?.name
+    const pageName = frame ? undefined : pages.find((p) => p.id === commentPageId(canvas, comment))?.name
+    /* a click whose thing left the frame has no pin, so it has no place either */
+    const isGone = !isMark(comment) && comment.elementId !== undefined && !things[0]
     return {
       comment,
       entry: briefEntry(comment, numbers?.get(comment.id) ?? i + 1, {
+        box: isGone ? null : commentBox(comment, frame),
         ...(frame ? { frame: briefFrame(frame) } : {}),
         ...(isMark(comment) ? {} : { targets: clickedTarget(comment, things[0]) }),
         answers: actions.commentThread(comment).filter((c) => c.id !== comment.id),
       }),
       things,
       ...(pageName ? { pageName } : {}),
+      isHidden: !!frame?.hidden,
       isUnfinished: actions.isUnfinished(comment.id),
     }
   })
@@ -203,43 +211,62 @@ function framesOf(reads: readonly ReadComment[]): string[] {
 /** Ink without a colour is red here: the yellow of the page is not seen on a light one. */
 const colorOf = ({ entry }: ReadComment): MarkColor => entry.color ?? 'red'
 
-function overlayMark(read: ReadComment): OverlayMark[] {
+/** A drawing where it is now: in the px of its frame, or of the canvas off every frame. */
+function overlayMark(read: ReadComment, frame?: Frame): OverlayMark[] {
   const { comment, entry } = read
-  return isMark(comment) ? [{ n: entry.n, color: colorOf(read), ink: comment.ink }] : []
+  if (!isMark(comment)) return []
+  const strokes = frame ? inkOnFrame(comment.ink, frame) : comment.ink.strokes
+  return [{ n: entry.n, color: colorOf(read), strokes }]
 }
 
-/** A click as its picture shows it. The point is where one clicked while the thing has not
- *  moved since; it goes when it is no longer on the thing. */
+/** A click as its picture shows it. The page that was rendered says where its thing is, and
+ *  so where its pin is on the canvas: on the point while the thing has not moved, else at
+ *  its corner, where the number of the box is. One whose thing shows nowhere has no pin. */
 function overlayPin(read: ReadComment, boxes: ReadonlyMap<string, FrameBox>): OverlayPin[] {
   const { comment, entry } = read
   if (isMark(comment)) return []
-  const box = comment.elementId ? boxes.get(elementIdSelector(comment.elementId)) : undefined
-  const point = comment.x !== undefined && comment.y !== undefined ? { x: comment.x, y: comment.y } : undefined
-  const isOnIt =
-    point &&
-    (!box || (point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height))
-  return box || point
-    ? [{ n: entry.n, color: colorOf(read), ...(box ? { box } : {}), ...(isOnIt ? { at: point } : {}) }]
-    : []
+  const own = { n: entry.n, color: colorOf(read) }
+  const { x, y, elementId } = comment
+  if (!elementId) return x === undefined || y === undefined ? [] : [{ ...own, at: { x, y } }]
+  const box = boxes.get(elementIdSelector(elementId))
+  if (!box) return []
+  const at = elementCommentPosition(comment, box)
+  const isOnPoint = at && at.x === x && at.y === y
+  return [{ ...own, box, ...(isOnPoint ? { at } : {}) }]
 }
 
-const pointBox = (at: { x: number; y: number }): InkBox => ({ ...at, width: 0, height: 0 })
+const pointBox = ({ x, y }: InkPoint): InkBox => ({ x, y, width: 0, height: 0 })
+
+/** The point of a pin: where one clicked, else the corner of its thing. */
+function placeOfPin(pin: OverlayPin | undefined): InkBox | null {
+  const at = pin?.at ?? pin?.box
+  return at ? roundBox(pointBox(at)) : null
+}
 
 /** How far around the point of a click its picture goes, when it is on no element. */
 const AROUND_A_POINT = 120
 
-function closeUpBox({ entry }: ReadComment, pin: OverlayPin | undefined): InkBox | undefined {
-  if (!pin) return entry.bbox ?? undefined
+function closeUpBox({ comment, entry }: ReadComment, pin: OverlayPin | undefined): InkBox | undefined {
+  if (!pin) return isMark(comment) ? (entry.bbox ?? undefined) : undefined
   if (pin.box) return pin.box
   return pin.at && padBox(pointBox(pin.at), AROUND_A_POINT)
+}
+
+export interface ReviewPictures {
+  images: ReviewImage[]
+  notes: string[]
+  /** where the page that was rendered has the clicks on a thing, by comment: it knows
+   *  better than the point that was saved. Null is a thing that shows nowhere */
+  places: ReadonlyMap<string, InkBox | null>
 }
 
 export async function reviewImages(
   canvas: Canvas,
   reads: readonly ReadComment[],
   { isReview = false, render = renderWithBoxes }: { isReview?: boolean; render?: RenderFn } = {},
-): Promise<{ images: ReviewImage[]; notes: string[] }> {
+): Promise<ReviewPictures> {
   const images: ReviewImage[] = []
+  const places = new Map<string, InkBox | null>()
   const notes: string[] = []
   const noun = isReview ? 'Mark' : 'Comment'
   const frameIds = framesOf(reads)
@@ -264,8 +291,13 @@ export async function reviewImages(
     let overlaid: Buffer
     try {
       const { png, boxes } = await render(frame, scale, selectors)
-      for (const read of here) for (const pin of overlayPin(read, boxes)) pins.set(read, pin)
-      overlaid = await drawOverlay(png, frame, scale, here.flatMap(overlayMark), refs, [...pins.values()])
+      for (const read of here) {
+        const [pin] = overlayPin(read, boxes)
+        if (pin) pins.set(read, pin)
+        if (!isMark(read.comment) && read.comment.elementId) places.set(read.comment.id, placeOfPin(pin))
+      }
+      const marks = here.flatMap((read) => overlayMark(read, frame))
+      overlaid = await drawOverlay(png, frame, scale, marks, refs, [...pins.values()])
     } catch (e) {
       notes.push(`Frame ${quoted(frame.name)} could not be rendered: ${e instanceof Error ? e.message : String(e)}`)
       continue
@@ -295,13 +327,13 @@ export async function reviewImages(
     crops++
     images.push({ caption: `${noun} ${read.entry.n} close-up on the canvas, off every frame`, png: picture })
   }
-  return { images, notes }
+  return { images, notes, places }
 }
 
 /** The picture of a comment on the empty canvas: the frames around it are only edges. */
 async function offFrames(canvas: Canvas, read: ReadComment): Promise<Buffer | undefined> {
   const { comment, entry } = read
-  const pageId = pageOf(canvas, comment)
+  const pageId = commentPageId(canvas, comment)
   if (!entry.bbox || !pageId) return undefined
   const [mark] = overlayMark(read)
   const [pin] = overlayPin(read, new Map())

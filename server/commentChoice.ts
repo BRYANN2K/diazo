@@ -1,6 +1,5 @@
 import * as actions from './actions.ts'
-import { store } from './store.ts'
-import { canvasPages, framePageId } from '../shared/pages.ts'
+import { commentPageId } from '../shared/commentPlace.ts'
 import { commentFrameId, isReviewMark, markNumbers, type Review } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment } from '../shared/types.ts'
 
@@ -39,20 +38,13 @@ export const isNarrowed = (asked: Asked): boolean =>
   asked.author !== undefined ||
   asked.commentIds !== undefined
 
-/** The page a comment is on now: the one its frame is on, else the one it was left on. */
-export function pageOf(canvas: Canvas, comment: ElementComment): string | undefined {
-  const frameId = commentFrameId(comment)
-  const frame = frameId ? store.getFrame(frameId) : undefined
-  return frame ? framePageId(canvas, frame) : (comment.pageId ?? canvasPages(canvas)[0]?.id)
-}
-
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** A comment is on the frame of its first thing. One whose stroke only ends on a frame
  *  is about the frame it leaves, so it is not among those of the other. */
 function matches(canvas: Canvas, { frameId, pageId, author }: Asked, comment: ElementComment): boolean {
   if (frameId !== undefined && commentFrameId(comment) !== frameId) return false
-  if (pageId !== undefined && pageOf(canvas, comment) !== pageId) return false
+  if (pageId !== undefined && commentPageId(canvas, comment) !== pageId) return false
   if (!author) return true
   return 'account' in author ? comment.fromUserId === author.account : sameName(comment.from, author.name)
 }
