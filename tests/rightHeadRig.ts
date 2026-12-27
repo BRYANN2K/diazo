@@ -19,6 +19,13 @@ export const PLAY = `${HEAD} [data-head-play]`
 export const SHARE = `${HEAD} [data-share]`
 export const FLOATING = { 'doop:panel-layout': 'floating' }
 
+/** A film with a key of the camera at its start: the head of the timeline has all its buttons. */
+export const COMPOSITION = {
+  ...{ id: 'm', canvasId: 'c', pageId: 'c:page1', duration: 12, fps: 30, width: 1920, height: 1080 },
+  ...{ revision: 1, createdAt: 1, updatedAt: 1, updatedBy: 'Ann' },
+  tracks: [{ id: 'cam', kind: 'camera', name: 'Camera', keyframes: [{ id: 'k', property: 'x', t: 0, value: 0 }] }],
+}
+
 export interface Box {
   left: number
   top: number

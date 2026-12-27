@@ -103,6 +103,25 @@ describe.skipIf(!findBrowserPath())('"Edit text" over what is picked', { timeout
     await expect.poll(editing).toEqual({ text: 'Inside a card', selected: 'Inside a card' })
   })
 
+  it.each([
+    ['of its own', '<p class="seen">Seen</p>'],
+    ['in a line', '<span class="seen">Seen</span>'],
+  ])('passes a <style> and what else nobody sees, before a text %s', async (_, text) => {
+    /* a frame with a <script> has no "Edit text" */
+    const unseen =
+      '<style>.seen { color: red }</style><noscript>No script</noscript><svg width="9" height="9"><title>Dot</title></svg>'
+    await open({ html: HTML.replace('<body>', `<body><div data-doop-id="mixed">${unseen}${text}</div>`) })
+    await pick('mixed')
+    await page.click(EDIT)
+    await expect.poll(async () => (await editing()).text).toBe('Seen')
+    await page.keyboard.type('Bonjour')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => saved.join()).toContain('Bonjour')
+    const html = (JSON.parse(saved.at(-1)!) as { html: string }).html
+    expect(html).toContain(unseen)
+    expect(html).not.toContain('Seen')
+  })
+
   it('is not there for a text that is locked, in a locked frame or while an agent draws it', async () => {
     const bar = '::-p-xpath(//*[@data-comment-ui]//button[normalize-space(.)="Copy link"])'
     await open()

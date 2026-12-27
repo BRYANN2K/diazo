@@ -1,6 +1,8 @@
 /* Where the line beside what is picked stands (docs/design/interface.md). Pure:
    boxes in, one place out, in px from the top left of the stage. */
 
+import { HEAD_H, type EditorShell } from './editorShell'
+
 export interface Box {
   left: number
   top: number
@@ -35,6 +37,22 @@ export interface BesideRoom {
   /** what stands above the bar, where it is with no line under it: the cards of the
    *  agents, the chip of a review, the line of a tool */
   stack?: readonly Box[]
+}
+
+/** What the columns, the bar and the heads leave of a stage of this size. */
+export function besideRoom(
+  { shows, column, head, bar }: EditorShell,
+  { width, height }: { width: number; height: number },
+): BesideRoom {
+  const view = { left: shows.left, top: shows.top, right: width - shows.right, bottom: height - shows.bottom }
+  return {
+    view,
+    middle: bar.middle,
+    heads: [
+      { left: column.left, top: column.top, right: column.left + column.width, bottom: column.top + HEAD_H },
+      { left: width - head.right - head.width, top: head.top, right: width - head.right, bottom: head.top + HEAD_H },
+    ],
+  }
 }
 
 /** 440px, or what the room between the columns leaves. */
