@@ -11,6 +11,7 @@ import { DEFAULT_RUN_EFFORT, resolveEffort } from '../../shared/effort'
 import { favoriteKey } from '../../shared/modelPreferences'
 import { RUN_EFFORTS, toRunEffort, type RunEffort } from '../../shared/runs'
 import { api, errorMessage } from '../lib/api'
+import { keepEscape } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { effortLabel, effortSteps } from '../lib/effortLabels'
 import { useAgentRunners, useRunnerPick } from '../lib/runnerPick'
@@ -249,6 +250,7 @@ export function DuelDialog({
       size="lg"
       onClose={onClose}
       onEscapeKeyDown={(event) => {
+        keepEscape(event)
         /* one level at a time: a connection's models, the list, the dialog */
         if (picking === undefined) return
         event.preventDefault()

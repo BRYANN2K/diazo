@@ -2,6 +2,7 @@ import { createContext, useContext, useRef, useState, type MouseEvent, type Reac
 
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
+import { givesValueBack } from '@/lib/keys'
 import { useValueScrub } from '@/hooks/use-value-scrub'
 import { slidePosition, useValueSlide } from '@/hooks/use-value-slide'
 import { ChevronDownIcon, UnlinkIcon } from './icons'
@@ -9,7 +10,7 @@ import { ChevronDownIcon, UnlinkIcon } from './icons'
 /* The dense property controls of an inspector rail: a 26px row with a label
    column and one or more 26px fields, each carrying a faint unit at its
    right edge. Every field keeps a draft while it is being typed into and
-   commits on blur or Enter; a new value from outside replaces the draft. */
+   commits on blur or Enter, Esc puts the old value back; a new value from outside replaces the draft. */
 
 const fieldCls =
   'group relative flex h-[26px] min-h-[26px] min-w-0 flex-1 shrink-0 items-center gap-1 rounded-[7px] bg-fill px-2 text-body text-ink focus-within:shadow-field-focus'
@@ -251,6 +252,7 @@ export function NumberField({
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              if (givesValueBack(e)) setDraft(shown)
               if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                 e.preventDefault()
                 const n = Number(draft) || 0
@@ -323,7 +325,10 @@ export function TextField({
         placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => !scrub.scrubbing && draft !== value && onCommit(draft)}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (givesValueBack(e)) setDraft(value)
+        }}
       />
       {u && (
         <span
@@ -401,7 +406,9 @@ export function SelectField<T extends string>({
     <span className={cn(fieldCls, 'relative', className)}>
       <select
         aria-label={label}
-        className="w-full min-w-0 appearance-none bg-transparent pr-3 text-base text-ink md:text-body outline-none"
+        /* a typed name (a frame, a font) may end in "…": it is whole under the pointer */
+        title={options.find((o) => o.value === value)?.label}
+        className="w-full min-w-0 appearance-none truncate bg-transparent pr-3 text-base text-ink md:text-body outline-none"
         value={value ?? ''}
         /* a native select only ever reports one of the options it was given */
         onChange={(e) => e.target.value !== '' && onChange(e.target.value as T)}
@@ -496,7 +503,10 @@ export function ColorField({
           placeholder={placeholder ?? t('inspector.colorNone')}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+            if (givesValueBack(e)) setDraft(shown)
+          }}
         />
       )}
       {trailing && (

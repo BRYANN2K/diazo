@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
-import { EditorRig, type EditorPerson } from './editorRig'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig'
 import {
   CLAUDE,
   COMMENTS,
@@ -10,12 +10,12 @@ import {
   FLOATING,
   HEAD,
   INES,
-  NUMBER,
   PLAY,
   RUI,
   SHARE,
   ZOOM,
   boxOf,
+  crowd,
   headOf,
   room,
   thread,
@@ -24,9 +24,13 @@ import {
 } from './rightHeadRig'
 import { RunBoard } from './runRig'
 
+const FOLD = `${HEAD} [data-right-toggle]`
+const FOLDED = { 'doop:right-column': 'closed' }
+
 /* The head at the top right of the editor (docs/design/interface.md, "The
-   editor"): who is here, the zoom, the comments, Play and Share. It never moves,
-   nothing in it is cut, and only the faces fold (headFacesBrowser.test.ts). */
+   editor"): the button of the column, who is here, the zoom, the comments, Play and
+   Share. It never moves, nothing in it is cut, and only the faces fold
+   (headFacesBrowser.test.ts). */
 
 describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }, () => {
   const pages = pagePerTest()
@@ -40,9 +44,14 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
   })
 
   describe('its place', () => {
-    it.each([1440, 1024, 901])('is 268 by 48 at the top right corner at %ipx, whatever opens', async (width) => {
+    it.each([
+      [1440, 320, 320],
+      [1024, 320, 320],
+      /* the rulers take 20px of the smallest window */
+      [901, 317, 297],
+    ])('at %ipx is %i by 48 at the top right corner, whatever opens', async (width, wide, ruled) => {
       await head.open({ width })
-      const place = { left: width - 268, top: 0, right: width, bottom: 48 }
+      const place = { left: width - wide, top: 0, right: width, bottom: 48 }
       const parts = () =>
         page.$$eval(`${HEAD} button`, (all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
       const before = await parts()
@@ -55,27 +64,31 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
       await page.keyboard.press('l')
       await still()
       await page.click('[data-frame-title]')
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('[data-slot=panel]')].some((el) => el.getBoundingClientRect().left > 400),
-      )
+      await page.waitForSelector('[data-right-column="frame"]')
+      await still()
+      await page.click(FOLD)
+      await page.waitForSelector('[data-right-column]', { hidden: true })
       await still()
       await page.keyboard.press('l')
       await still()
       await page.click('[data-ask]')
       await still()
-      await head.set({ rulers: true })
+      await openAgent(page)
+      await page.waitForSelector('[data-ask-field]')
       await still()
+      await head.set({ rulers: true })
+      expect(await boxOf(page, HEAD)).toEqual({ ...place, left: width - ruled })
       expect(before.at(-1)!.right).toBe(width - 12)
     })
 
     it('has 12px of air when it floats, and steps in past the rulers', async () => {
       await head.open({ storage: FLOATING })
-      expect(await boxOf(page, HEAD)).toEqual({ left: 1160, top: 12, right: 1428, bottom: 60 })
+      expect(await boxOf(page, HEAD)).toEqual({ left: 1108, top: 12, right: 1428, bottom: 60 })
       await page.click('[data-frame-title]')
       await nextFrames(page)
-      expect(await boxOf(page, HEAD)).toEqual({ left: 1160, top: 12, right: 1428, bottom: 60 })
+      expect(await boxOf(page, HEAD)).toEqual({ left: 1108, top: 12, right: 1428, bottom: 60 })
       await head.set({ rulers: true })
-      expect(await boxOf(page, HEAD)).toEqual({ left: 1160, top: 32, right: 1428, bottom: 80 })
+      expect(await boxOf(page, HEAD)).toEqual({ left: 1108, top: 32, right: 1428, bottom: 80 })
     })
 
     it('starts under the strip that pushes the app down', async () => {
@@ -85,8 +98,8 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
     })
 
     it.each([
-      ['docked', {}, { left: 1152, top: 0, right: 1440, bottom: 900 }],
-      ['floating', FLOATING, { left: 1140, top: 12, right: 1428 }],
+      ['docked', {}, { left: 1120, top: 0, right: 1440, bottom: 900 }],
+      ['floating', FLOATING, { left: 1108, top: 12, right: 1428, bottom: 888 }],
     ] as [string, Record<string, string>, Partial<Box>][])(
       'has the paper of the settings behind it, and their first row under it, %s',
       async (_, storage, paper) => {
@@ -112,7 +125,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
 
   describe('with nothing under it', () => {
     it('has no background, and lets the pointer press and drag the canvas in its empty part', async () => {
-      await head.open()
+      await head.open({ storage: FOLDED })
       expect(await page.$eval(HEAD, (el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
       const face = await boxOf(page, `${FACES} button`)
       const zoom = await boxOf(page, ZOOM)
@@ -133,10 +146,10 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
       ['a light page', '#ffd400', 'rgb(255, 212, 0)', 'rgb(11, 11, 12)'],
       ['a dark page', '#101820', 'rgb(16, 24, 32)', 'rgb(255, 255, 255)'],
     ])('lies on the colour of %s, in ink that shows there', async (_, background, ground, ink) => {
-      await head.open()
+      await head.open({ storage: FOLDED })
       await head.canvas({ pages: [{ id: 'c:page1', name: 'Home', background }] })
       await head.set({ ...room(RUI, INES), comments: threads(6) })
-      for (const one of [NUMBER, ZOOM, COMMENTS, PLAY, SHARE]) await entered(page, one)
+      for (const one of [FOLD, FACES, ZOOM, COMMENTS, PLAY, SHARE]) await entered(page, one)
       const looks = await page.evaluate(
         (selectors) =>
           selectors.map((selector) => {
@@ -145,7 +158,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
             while (el && getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)') el = el.parentElement
             return [getComputedStyle(el!).backgroundColor, colour, !!el!.closest('[data-people-head]')]
           }),
-        [NUMBER, ZOOM, COMMENTS, PLAY, SHARE],
+        [FOLD, ZOOM, COMMENTS, PLAY, SHARE],
       )
       for (const look of looks) expect(look).toEqual([ground, ink, true])
     })
@@ -187,9 +200,65 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
       ])
       for (const [index, part] of all.entries()) {
         expect(part.fits, part.words!).toBe(true)
-        expect(part.left).toBeGreaterThanOrEqual(index ? all[index - 1]!.right : box.left + 16)
+        expect(part.left).toBeGreaterThanOrEqual(index ? all[index - 1]!.right : box.left + 10)
       }
       expect(all.at(-1)!.right).toBe(box.right - 12)
+    })
+
+    /* the smallest head there is: 268px, in a floating window of 901px with the rulers */
+    it.each(['en', 'pt-BR'].flatMap((locale) => ['edit', 'comment', 'view', 'guest'].map((role) => [locale, role])))(
+      'is whole at its smallest, in %s for "%s", at 1600%% with 100 comments and five people',
+      async (locale, role) => {
+        const guest = role === 'guest'
+        await head.open({ width: 901, guest, storage: { ...FLOATING, 'doop-locale': locale! } })
+        await head.set({ rulers: true })
+        await head.canvas({ role: guest ? 'view' : role })
+        /* where each thing ends: the comments grow to their left */
+        const places = async () => (await parts()).map((part) => part.right)
+        const box = await boxOf(page, HEAD)
+        expect(box.right - box.left).toBe(268)
+        const one = await places()
+        await head.set({ ...room(RUI, INES, CLAUDE, ...crowd(1)), comments: threads(100) })
+        await head.at(16)
+        const all = await parts()
+        for (const [index, part] of all.entries()) {
+          expect(part.fits, part.words!).toBe(true)
+          expect(part.left).toBeGreaterThanOrEqual(index ? all[index - 1]!.right : box.left + 10)
+          expect(part.right).toBeLessThanOrEqual(box.right - 12)
+        }
+        expect(!!(await page.$(FOLD))).toBe(!guest)
+        /* nothing after the faces slides when the zoom, the comments and the people change */
+        const after = guest ? 1 : 3
+        expect((await places()).slice(-after)).toEqual(one.slice(-after))
+        if (guest) return
+        const word = locale === 'en' ? 'Share' : 'Compartilhar'
+        expect(await page.$eval(SHARE, (el) => el.textContent || el.getAttribute('aria-label'))).toBe(word)
+        if (locale !== 'en') {
+          expect(all.at(-1)!.words).toBe('')
+          expect(await head.tip(SHARE)).toBe(word)
+        }
+      },
+    )
+
+    it.each(['en', 'pt-BR'])('is never cut at any width between its two, in %s', async (locale) => {
+      await head.open({ width: 901, storage: { ...FLOATING, 'doop:rulers': '1', 'doop-locale': locale } })
+      await head.set({ ...room(RUI, INES), comments: threads(100) })
+      await head.at(16)
+      const widths = new Set<number>()
+      for (let width = 901; width <= 976; width += 3) {
+        await page.setViewport({ width, height: 900 })
+        await nextFrames(page)
+        const box = await boxOf(page, HEAD)
+        widths.add(box.right - box.left)
+        for (const [index, part] of (await parts()).entries()) {
+          expect(part.fits, `${part.words} at ${width}`).toBe(true)
+          if (index) continue
+          expect(part.left).toBe(box.left + 10)
+        }
+        expect((await parts()).at(-1)!.right, `${width}`).toBeCloseTo(box.right - 12, 1)
+      }
+      expect(Math.min(...widths)).toBe(268)
+      expect(Math.max(...widths)).toBe(320)
     })
 
     it.each(['en', 'pt-BR'])('holds still while somebody zooms with the wheel, in %s', async (locale) => {
@@ -268,7 +337,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
     })
 
     it.each(['edit', 'comment', 'view'])(
-      'opens the comments in Ask, with how many are open, for "%s"',
+      'opens the comments in the right column and closes them, with how many are open, for "%s"',
       async (role) => {
         await head.open()
         await head.canvas({ role })
@@ -276,12 +345,22 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
         await head.set({ comments: [...threads(3), thread(3, { resolvedAt: 5 })] })
         expect(await page.$eval(COMMENTS, (el) => el.textContent)).toBe('3')
         expect(await head.tip(COMMENTS)).toBe('Comments · 3 open')
+        /* it keeps a fill while they are in view */
+        const lit = async () => {
+          await page.mouse.move(700, 450)
+          await entered(page, COMMENTS)
+          return page.$eval(COMMENTS, (el) => [
+            el.ariaPressed,
+            getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)',
+          ])
+        }
+        expect(await lit()).toEqual(['false', false])
         await page.click(COMMENTS)
         await page.waitForSelector('::-p-text(Note 2)')
-        /* it only opens */
+        expect(await lit()).toEqual(['true', true])
         await page.click(COMMENTS)
-        await nextFrames(page)
-        expect(await page.$('::-p-text(Note 2)')).not.toBeNull()
+        await page.waitForSelector('::-p-text(Note 2)', { hidden: true })
+        expect(await lit()).toEqual(['false', false])
         expect(await page.$(SHARE)).not.toBeNull()
       },
     )
@@ -327,9 +406,9 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
     it('is reached by Tab in the order of the screen, and everything in it has a name', async () => {
       await head.open()
       await head.set({ ...room(RUI), comments: threads(2) })
-      await page.focus(`${FACES} button`)
+      await page.focus(FOLD)
       const names: string[] = []
-      for (let step = 0; step < 6; step++) {
+      for (let step = 0; step < 7; step++) {
         const name = await page.evaluate((head) => {
           const el = document.activeElement!
           return el.closest(head) ? (el.getAttribute('aria-label') ?? el.textContent!) : '(out)'
@@ -338,14 +417,15 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
         await page.keyboard.press('Tab')
       }
       expect(names).toEqual([
-        ...['Change your display name', 'Follow Rui Costa', 'Zoom level'],
+        ...['Fold the right column', 'Change your display name', 'Follow Rui Costa', 'Zoom level'],
         ...['Comments · 2 open', 'Present prototype', 'Share'],
       ])
     })
   })
 
   it.each([1440, 1200, 1024, 901])('leaves the notices at their corner, above the bar, at %ipx', async (width) => {
-    await head.open({ width })
+    /* the line that asks was opened once: nothing stands above the bar for what is picked */
+    await head.open({ width, storage: { ...FOLDED, 'doop:beside-opened': '1' } })
     await page.click('[data-frame-title]')
     await head.set({ notice: { text: 'Saved to the library of the team', at: Date.now(), busy: false } })
     const notice = await page.waitForSelector('::-p-text(Saved to the library of the team)')

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useT } from '../lib/i18n'
 import { giveUp, unsavedComments } from '../lib/keptComments'
+import { keepEscape } from '../lib/keys'
 import { setLeaveGuard } from '../lib/navigate'
 import { ConfirmDialog } from './ui/alert-dialog'
 
@@ -25,6 +26,8 @@ export function LeaveUnsaved() {
       confirmLabel={t('ink.leaveGo')}
       cancelLabel={t('ink.leaveStay')}
       destructive
+      /* it closes the question alone: the tool and what is picked stay */
+      onEscapeKeyDown={keepEscape}
       onConfirm={() => {
         for (const kept of unsavedComments()) giveUp(kept)
         held?.go()

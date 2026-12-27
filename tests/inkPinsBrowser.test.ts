@@ -171,7 +171,7 @@ describe.skipIf(!findBrowserPath())('pins and ink', { timeout: 60_000 }, () => {
     for (let i = 0; i < 40 && !(await focusName(page))?.includes(SAID.drawn); i++) await press(page, 'Tab')
     expect(await focusName(page)).toContain(SAID.drawn)
     await looks('the keyboard on its row')
-    await page.click('[aria-label="Close Ask"]')
+    await page.click('[data-column-close]')
     await waitForInk(page, 0)
 
     /* its thread is open */

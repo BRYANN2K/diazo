@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 /**
  * What of the interface is cut or sticks out, as a list of sentences: empty
  * when all is well. Shared by every screen that tests/cutWordsBrowser.test.ts
- * opens; a new screen is one more call.
+ * and tests/cutWordsRightBrowser.test.ts open; a new screen is one more call.
  *
  * - A word is cut when a box that hides its overflow is smaller than it. The
  *   words of a placeholder and of a closed select count too.
@@ -16,6 +16,8 @@ import type { Page } from 'puppeteer-core'
  *   scrolls in no other direction (the tabs of a page on a phone, the editor's
  *   bar). A list that also moves sideways by accident is not one, so what
  *   leaves it is reported.
+ *   A box that scrolls sideways alone, takes the keyboard and has a name (a table,
+ *   a block of code) says that it is meant as well.
  * - Something sticks out when a word or a control passes the edge of a box it
  *   is laid out in, or of the window. A box taken out of the flow (a menu, a
  *   badge on a corner) answers to the window alone, and a negative margin
@@ -98,7 +100,9 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
     const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll'
     const isSidewaysRow = (box: Element) => {
       const style = styleOf(box)
-      return scrolls(style.overflowX) && style.scrollbarWidth === 'none' && box.scrollHeight <= box.clientHeight + 3
+      if (!scrolls(style.overflowX)) return false
+      const named = box.matches('[role="region"][aria-label][tabindex="0"]') && !scrolls(style.overflowY)
+      return (named || style.scrollbarWidth === 'none') && box.scrollHeight <= box.clientHeight + 3
     }
     const endsInEllipsis = (box: Element) => {
       const style = styleOf(box)
@@ -120,6 +124,8 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       /* a line box is a little taller than its letters: this much of it can be
          hidden before a descender is, and more of it in a big size */
       const slackY = Math.max(3, Number.parseFloat(styleOf(el).fontSize) / 8)
+      /* where the spaces are kept, the one a line ends on hangs out of it */
+      const slackX = styleOf(el).whiteSpace === 'pre-wrap' ? Number.parseFloat(styleOf(el).fontSize) / 3 : SLACK_X
       let inFlow = true
       let sideways = false
       let down = false
@@ -131,13 +137,13 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
         const outY = Math.max(edge.top - rect.top, rect.bottom - edge.bottom) / (scale || 1)
         const drawn = style.display !== 'inline' && style.display !== 'contents'
         if (drawn && !sideways && isSidewaysRow(box)) sideways = true
-        if (drawn && !sideways && outX > SLACK_X) {
+        if (drawn && !sideways && outX > slackX) {
           if (style.overflowX !== 'visible') {
             if (mayEllipse && endsInEllipsis(box)) return
             problems.add(`${what} is cut by ${Math.round(outX)}px in ${where(box)}`)
             return
           }
-          if (inFlow && outX > SLACK_X + pulled) {
+          if (inFlow && outX > slackX + pulled) {
             problems.add(`${what} sticks out of ${where(box)} by ${Math.round(outX)}px`)
             return
           }
