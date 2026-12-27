@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useContext, useMemo, useRef, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
 import { markNumbers } from '../../shared/reviewInk'
 import { MARK_FILL } from '../lib/inkColors'
@@ -21,6 +21,7 @@ import { ContextMenuRow } from './ContextMenuRow'
 import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
 import { Disclosure } from './ui/collapsible'
+import { AskHostContext } from './ask/AskParts'
 import { reportLimit } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 
@@ -110,6 +111,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   /* a view link reads threads; it neither replies nor resolves */
   const canComment = useStore(canCommentOpenCanvas)
   const t = useT()
+  const inColumn = useContext(AskHostContext).in === 'column'
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -237,13 +239,13 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         </Disclosure>
       )}
       {!resolved && canComment && (
-        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px]">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-right-column:flex-wrap in-data-right-column:pl-1.5 in-data-right-column:justify-end">
+          <div className="relative min-w-0 flex-1 in-data-right-column:basis-full">
             <Input
               ref={fieldRef}
               inputSize="sm"
               className="h-7"
-              placeholder={t('stage.replyPanelPlaceholder')}
+              placeholder={t(inColumn ? 'stage.replyColumnPlaceholder' : 'stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
               value={draft}
               disabled={sending}

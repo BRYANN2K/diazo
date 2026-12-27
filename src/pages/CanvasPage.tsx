@@ -24,11 +24,10 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { RightColumn } from '../components/editor/RightColumn'
-import { viewOfPicked } from '../lib/rightView'
+import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
-import { AskSheet } from '../components/editor/AskSheet'
 import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
@@ -73,6 +72,7 @@ import {
 } from '../lib/frameClipboard'
 import { clearHistory } from '../lib/history'
 import { openAskThread } from '../lib/askField'
+import { openAsk, openAskField, openSettings, toggleAsk, useAskInView } from '../lib/askOpen'
 import { openRun, showRuns } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
 import { copySelection, cutSelection, hasElementClip, pasteLayer } from '../lib/elementClipboard'
@@ -191,15 +191,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     window.addEventListener('resize', updateWidth)
     return () => window.removeEventListener('resize', updateWidth)
   }, [])
-  /* Ask: the composer sheet over the bar (the old right-hand panel, now
-     summoned). Closed on arrival: the canvas comes first. A guest has none —
-     the team's conversation is not sent to them. */
-  const [askOpen, setAskOpen] = useState(false)
+  /* the conversation with the agent: in the column at the right, or in a phone's
+     sheet (lib/askOpen.ts). A guest has none: it is not sent to them */
+  const askShown = useAskInView() && !guest
   /* Talk: the draft as it was when dictation began, so the transcript
      replaces only what was heard */
   const dictationBase = useRef('')
-  /* the Ask sheet, which the camera's flights keep clear of */
-  const askSheet = useRef<HTMLDivElement>(null)
   /* ?connect=1 (the "connect your agent" email) lands on the Connect AI
      modal; the flag comes off the URL once the page is up so a reload or a
      copied link does not reopen it */
@@ -338,9 +335,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
+      /* the next canvas opens on its conversation, not on this one's Memory */
+      useStore.getState().setAskView('ask')
       clearHistory()
     }
   }, [canvasId, guest, select])
+  /* what somebody who cannot edit has open is of this visit and of this role. A
+     phone's sheet closes when the window grows out of it, and stays closed */
+  useEffect(() => () => useStore.getState().setReaderColumnOpen(false), [canvasId, readOnly])
+  useEffect(() => () => useStore.getState().setAskSheetOpen(false), [canvasId, isMobile])
 
   /* the font library, again when the canvas moves between workspaces (its
      library is the workspace's) and on return to the tab, so a font
@@ -557,27 +560,17 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     setExporting({ frames, selected: s.selectedIds.filter((id) => frames.some((f) => f.id === id)) })
   }
 
-  /* the agent's composer: ⌘/ (and / outside a field) opens Ask on its
-     conversation and puts the keyboard in the field. Asking for it ends
-     ⌘. hide-UI — a field under `hidden` cannot take focus. */
+  /* ⌘/ (and / outside a field), Ask in the bar and in the palette */
   function openAgent() {
-    const state = useStore.getState()
-    /* the composer is an editor's: readers (and guests) have none */
-    if (guest || !state.canvas || !canEditOpenCanvas(state)) return
-    setAskOpen(true)
-    if (state.uiHidden) state.toggleUiHidden()
-    state.setAskView('ask')
-    state.requestComposerFocus()
+    if (!guest) openAskField()
   }
 
   /* Ask on one of its views: the runs, the activity, memory, comments */
   function openAskView(view: AskView) {
     if (guest) return
-    const state = useStore.getState()
-    if (state.uiHidden) state.toggleUiHidden()
     if (view === 'runs') showRuns(canvasId)
-    else state.setAskView(view)
-    setAskOpen(true)
+    else useStore.getState().setAskView(view)
+    openAsk()
   }
 
   /* Ask on one conversation, or on one run: what a run's card opens */
@@ -590,13 +583,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     openRun(canvasId, runId)
   }
 
-  /* Talk heard something: the first words of a session open Ask on the
-     composer, and each update rewrites what this session added to the draft */
+  /* Talk heard something: each update rewrites what this session added to the
+     draft. On a phone the first words open Ask; on a computer the press did, and
+     words that come after it was put away bring nothing back */
   function dictate(text: string, start: boolean) {
     const state = useStore.getState()
     if (start) {
       dictationBase.current = (state.composerDrafts[canvasId] ?? '').trim()
-      openAgent()
+      if (isMobile) openAgent()
     }
     const base = dictationBase.current
     state.setComposerDraft(canvasId, base ? `${base} ${text}` : text)
@@ -616,7 +610,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       guest,
       presenting: !!presenting,
       hideUiActive,
-      agentsOpen: askOpen,
+      agentsOpen: askShown,
       openPalette: () => setPaletteOpen(true),
       openAgent,
       openShortcuts: () => setShortcutsOpen(true),
@@ -658,7 +652,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         if (from) setPresenting(from)
       },
       toggleHideUi,
-      toggleAgents: () => setAskOpen((open) => !open),
+      toggleAgents: toggleAsk,
     }
     setActionHost(host)
   })
@@ -718,18 +712,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const uiHidden = useStore((s) => s.uiHidden) && hideUiActive
   /* docked: the columns lie on the window's edges, and the canvas is between them */
   const docked = usePanelLayout() === 'docked' && !isMobile
-  /* the Ask sheet and the run cards share the room above the bar; review
-     mode keeps it for its own line */
-  const askShown = askOpen && !guest && !isMobile
-  /* the column at the right is there for whoever can edit, as its button left it.
-     Floating, Ask has the floor while it is open, and the column is back when it
-     closes. Docked, it is a column of the window and stays. */
-  const rightColumnOpen = useStore((s) => s.rightColumnOpen)
-  const askHidesRight = askShown && !docked
-  const rightOpen = !readOnly && !isMobile && rightColumnOpen && !askHidesRight
-  function setRightOpen(open: boolean) {
-    if (open && askHidesRight) setAskOpen(false)
-    useStore.getState().setRightColumnOpen(open)
+  /* what the column at the right holds, or nothing while it is folded */
+  const rightShows = useStore((s) => (guest || isMobile ? null : rightShown(s)))
+  /* the cross. After a key, the keyboard goes to a door that stays, in the head
+     over it; after a pointer, to the canvas, as after Esc */
+  function closeReaderColumn() {
+    const byKey = document.activeElement?.matches(':focus-visible')
+    useStore.getState().setReaderColumnOpen(false)
+    if (byKey) document.querySelector<HTMLElement>('[data-head-comments]')?.focus()
   }
   /* ⇧R puts the rulers on the canvas's top and left edges; the floating
      chrome steps in past them (the same test Stage draws them by) */
@@ -748,9 +738,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         if (command === 'rulers') s.toggleRulers()
         else if (command === 'ui' && hideUiActive) toggleHideUi()
         else if (command === 'layers') toggleLayers()
-        else if (command === 'agents') setAskOpen((open) => !open)
+        else if (command === 'agents' && !guest) toggleAsk()
       }),
-    [hideUiActive], // eslint-disable-line react-hooks/exhaustive-deps
+    [hideUiActive, guest], // eslint-disable-line react-hooks/exhaustive-deps
   )
   useEffect(() => {
     syncViewMenu({
@@ -759,10 +749,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       ui: !uiHidden,
       uiToggle: hideUiActive,
       layers: layersOpen,
-      agents: askOpen,
+      agents: askShown,
       selection: hasSelection,
     })
-  }, [rulers, uiHidden, hideUiActive, layersOpen, askOpen, hasSelection])
+  }, [rulers, uiHidden, hideUiActive, layersOpen, askShown, hasSelection])
   useEffect(() => () => syncViewMenu(NO_CANVAS), [])
   const timelineShown = motionOpen && !!activePageId && !readOnly && !isMobile
   /* what the Motion timeline takes off the bottom of the canvas area: the
@@ -778,7 +768,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     docked,
     leftOpen: columnOpen,
     leftWidth: columnWidth,
-    rightOpen,
+    rightOpen: !!rightShows,
     rulers: rulersShown,
     bottom: chromeBottom,
     barWidth,
@@ -908,8 +898,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           me={meFace}
           others={others}
           place={shell.head}
-          onColumn={rightOpen}
-          {...(readOnly ? {} : { onFold: () => setRightOpen(!rightOpen) })}
+          onColumn={!!rightShows}
+          {...(readOnly ? {} : { onFold: () => useStore.getState().setRightColumnOpen(!rightShows) })}
           hidden={uiHidden}
           zoomSlot={setZoomSlot}
           play={{ frame: playFrom, selected: !!selectedId }}
@@ -919,7 +909,21 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           onShare={() => setShowShare(true)}
         />
       )}
-      {rightOpen && <RightColumn place={shell.rightColumn} docked={docked} hidden={uiHidden} />}
+      {rightShows && (
+        <RightColumn
+          place={shell.rightColumn}
+          docked={docked}
+          hidden={uiHidden}
+          shown={rightShows}
+          agent={
+            <AskPanel
+              canvasId={canvasId}
+              host={readOnly ? { in: 'column', onClose: closeReaderColumn } : { in: 'column' }}
+              {...(readOnly ? {} : { onConnect: openConnect })}
+            />
+          }
+        />
+      )}
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
@@ -931,16 +935,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           insets={isMobile || uiHidden ? NO_INSETS : shell.insets}
           {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
           zoomSlot={zoomSlot}
-          {...(askShown && !uiHidden ? { cover: askSheet } : {})}
         />
-        {/* the canvas steps back under Ask, still live */}
-        {askShown && !uiHidden && (
-          <div
-            aria-hidden
-            data-ask-veil=""
-            className="pointer-events-none absolute inset-0 animate-[fade-in_var(--dur-base)_var(--ease-out)_both] bg-(--veil)"
-          />
-        )}
         <div
           data-chrome-layer=""
           className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
@@ -960,7 +955,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                   }
             }
           >
-            {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
+            {pendingProposal && mutedProposal !== pendingProposal.id && !(askShown && askView === 'memory') && (
               <div className="glass flex items-center rounded-row">
                 <Button
                   variant="bare"
@@ -1010,46 +1005,35 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           )}
           {!readOnly && <Onboarding canvasId={canvasId} />}
           {/* the bar, and what rises from it: the agents' run cards, a review
-              draft's chip, the note of a canvas one can only look at, or the
-              Ask sheet */}
+              draft's chip, the note of a canvas one can only look at */}
           <div
             data-bar-dock=""
             ref={dock}
             className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
-            {askShown && (
-              <AskSheet
-                ref={askSheet}
-                canvasId={canvasId}
-                onClose={() => setAskOpen(false)}
-                {...(readOnly ? {} : { onConnect: openConnect })}
-              />
-            )}
-            {!askShown && <ReviewDraftChip />}
+            <ReviewDraftChip />
             {!guest && (
               <RunCardStack
                 key={canvasId}
                 canvasId={canvasId}
-                hidden={askOpen || tool === 'mark'}
+                /* what an agent does is read in the conversation; review mode keeps the
+                   room for its own line */
+                hidden={askShown || tool === 'mark'}
                 onShowAll={() => openAskView('runs')}
                 onOpenThread={openThread}
                 onOpenRun={openOneRun}
               />
             )}
-            {/* put away for the sheet, not unmounted: once dismissed it stays so */}
-            <AccessBanner
-              guest={guest}
-              onSignUp={onSignUp}
-              onSignIn={onSignIn}
-              className={askShown ? 'hidden' : undefined}
-            />
+            <AccessBanner guest={guest} onSignUp={onSignUp} onSignIn={onSignIn} />
             <EditorBar
               canvasId={canvasId}
               guest={guest}
-              askOpen={askOpen}
-              onToggleAsk={() => {
-                if (askOpen) return setAskOpen(false)
+              composerOpen={askShown}
+              /* a phone's button opens and closes the sheet; on a computer it only opens */
+              {...(isMobile ? { askPressed: askShown } : { onTalk: openAgent })}
+              onAsk={() => {
+                if (isMobile && askShown) return toggleAsk()
                 if (canEditOpenCanvas(useStore.getState())) openAgent()
                 else openAskView('comments')
               }}
@@ -1064,7 +1048,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                     ? undefined
                     : () => {
                         select(null)
-                        setRightOpen(true)
+                        openSettings()
                       },
                 onOpenView: openAskView,
                 onCopy: copyText,
@@ -1113,12 +1097,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               )}
             </SheetContent>
           </Sheet>
-          <Sheet open={askOpen && !guest && !uiHidden} onOpenChange={setAskOpen}>
+          <Sheet open={askShown && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
             <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
               <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
               <AskPanel
                 canvasId={canvasId}
-                onClose={() => setAskOpen(false)}
+                host={{ in: 'sheet', onClose: () => useStore.getState().setAskSheetOpen(false) }}
                 {...(readOnly ? {} : { onConnect: openConnect })}
               />
             </SheetContent>

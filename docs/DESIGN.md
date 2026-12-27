@@ -16,8 +16,8 @@ Until a screen is rebuilt, its places follow **Abyss** (December 2026): the rule
 and the jellyfish are in [docs/design/abyss.md](design/abyss.md). Abyss replaced the "Cyanotype bench" of
 November 2026.
 
-Seven changes of the new interface are in everywhere, and the editor has its left column (DIA-92,
-[The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
+Seven changes of the new interface are in everywhere, and the editor has its two columns, with the agent in the right
+one (DIA-92, DIA-94, DIA-98, [The shell of the editor](#the-shell-of-the-editor)): **every surface is opaque** (DIA-85), with no glass,
 no blur, no gradient, no glow and no dots behind a canvas; **the colours are the new ones, light first**
 (DIA-86); **the type is the new one** (DIA-87), with two new faces and four sizes; **what is picked has a
 thin line and four squares** (DIA-89); **you are yellow, an agent is cyan, another person is pink**
@@ -204,14 +204,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`src/lib/stageRoom.ts`), never the middle of the window.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
-  on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
+  on it is at most `--bar-room` wide, so nothing goes over a column.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for somebody who has no column. Docked it is in the corner, floating it has
   12px of air. A guest has the faces of the others, the zoom, and Play with its word.
 - The button (`FoldButton`) has the glyph of the left column, turned round. It stays at the left end of the head,
   and its name is what it will do: "Fold the right column", or "Open the right column". So it has no `aria-expanded`.
-  Somebody who cannot edit has neither the button nor the column.
+  Somebody who cannot edit has no button: their column opens on what they ask for, and has a cross.
 - With no column under it, it has no background: each thing lies on the colour of the ground, and what is
   empty between them is the canvas's. `HeadGround.tsx` says it for both heads.
 - The faces (`HeadFaces`) give way first: you, then the others, four places at most, then "+5" for the rest. One
@@ -221,16 +221,42 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   instead of 6, or a glyph with its name under the pointer. The width of the head and the language decide, never the
   zoom, the comments or who is here, so nothing slides when those change.
 - `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
-  that head, with a 1px line at its left. Its first row starts right under the head. Floating, it has 12px of air
+  that head, with a 1px line at its left. Its two tabs start right under the head. Floating, it has 12px of air
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
-- It shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
+- **Settings and Agent** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. Settings is
+  open the first time, then the one used last in this browser, on every canvas (`src/lib/rightTab.ts`). Nothing that
+  is picked or let go changes the tab: what is picked is named in the field of Agent, and its settings wait.
+- **The agent never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
+  thread. Runs, one run, the activity, the comments, Memory and Usage open in the same tab, and that line then has
+  their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
+- A `RowMark` on the tab says where the agents stand, whoever asked, also while the tab is open (`agentsStand()` in
+  `src/lib/runs.ts`): yellow when a run waits for an answer, else cyan while one works. The name of the tab says it to a
+  screen reader. Finished work that waits for a look has its black dot on Runs, and nothing on the tab.
+- `src/lib/askOpen.ts` is the only way in. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
+  `openAskField()` puts the cursor in its field too, and used twice they close nothing. `openSettings()` is the same for
+  the other tab. Ask in the View menu goes back to Settings the second time (`toggleAsk()`). While the agent is not in
+  view, the cards above the bar tell what it does.
+- In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
+  canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
+  else, and what is picked stays picked.
+- Behind the other tab, each keeps its scroll and what was half typed. Settings also stops following the canvas
+  (`<Activity>`), so that it costs nothing while an agent draws, and catches up when it is back. A figure typed and not
+  confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model
+  of the field are kept, and a thread opens at its end.
+- **Somebody who cannot edit has no tabs.** The comments, the runs and the conversation, which is called "Conversation",
+  open in this column from the doors they have, under a line with a name and a cross. It is closed when they arrive,
+  and neither read from nor written to what this browser keeps for an editor (`readerColumnOpen`). A guest has none of
+  it.
+- What the conversation holds was drawn for 680px. What has to change to fit the column is behind
+  `in-data-right-column:`, so the sheet of a phone stays as it is until lot 9.
+- The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
   background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
-- A click on the open page in Layers lets go too. "Page settings" in "…" lets go and opens the column.
+- A click on the open page in Layers lets go too, and leaves the tab. "Page settings" in "…" lets go and opens the column on Settings.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
-- Only the button and "Page settings" write the choice of this browser (`doop:right-column`). Floating, Ask takes the
-  place of the column while it is open: the button then closes Ask and shows the column.
+- The button, and every door that opens the column, write the choice of this browser (`doop:right-column`,
+  `doop:right-tab`).
 - The shades of one drag in the picker of the page's background are one undo step, and ⌘Z works with the focus still
   on the swatch (`data-canvas-undo`).
 - Esc in one of its fields gives the old value back and lets go of nothing (`givesValueBack`, `src/lib/keys.ts`). Esc
@@ -244,7 +270,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`memory` and `notices` in `editorShell()`), and the timeline under the canvas. The cards of the agents at work stay
   whole above the bar. With the column folded, the notices are 24px from the edge of the window.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
-  views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
+  views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
+  button in the bar closes it too. It shares the open tab with the column, and starts on
   Layers.
 
 ## Marks over the frames

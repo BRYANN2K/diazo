@@ -32,6 +32,7 @@ import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './com
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
+import { readRightTab, saveRightTab, type RightTab } from './rightTab'
 import { readAssetsPart, readLeftTab, saveAssetsPart, saveLeftTab, type AssetsPart, type LeftTab } from './leftTabs'
 import { phoneLayout } from '../hooks/use-mobile'
 import { readViewOptions, writeViewOptions, type ViewOption, type ViewOptions } from './viewOptions'
@@ -129,11 +130,18 @@ interface State {
   commentDrag: { id: string; x: number; y: number } | null
   /** the left column is open (a computer); the choice sticks across visits */
   columnOpen: boolean
-  /** the column at the right, on a computer: what its button last chose. Ask, a
-   *  role or a phone can keep it away without changing this */
+  /** the column at the right, on a computer, for somebody who can edit: what its
+   *  button last chose, and the tab used last. Both are kept by the browser. A role
+   *  or a phone can keep the column away without changing this */
   rightColumnOpen: boolean
+  rightTab: RightTab
+  /** the same column, for somebody who cannot edit: closed when they arrive, and
+   *  never kept */
+  readerColumnOpen: boolean
   /** the Layers sheet is open (a phone); it starts closed */
   layersSheetOpen: boolean
+  /** the Ask sheet is open (a phone); it starts closed */
+  askSheetOpen: boolean
   /** the tab of the left column, and the part of Assets that was used last; the
    *  menu of a phone's Layers sheet picks among the same */
   leftTab: LeftTab
@@ -332,7 +340,10 @@ interface State {
   pickElements(frameId: string, selectors: string[]): void
   setColumnOpen(v: boolean): void
   setRightColumnOpen(v: boolean): void
+  setRightTab(tab: RightTab): void
+  setReaderColumnOpen(v: boolean): void
   setLayersSheetOpen(v: boolean): void
+  setAskSheetOpen(v: boolean): void
   setLeftTab(tab: LeftTab): void
   setAssetsPart(part: AssetsPart): void
   toggleUiHidden(): void
@@ -430,7 +441,10 @@ export const useStore = create<State>((set, get) => ({
   commentDrag: null,
   columnOpen: readColumnOpen(LEFT_COLUMN_KEY),
   rightColumnOpen: readColumnOpen(RIGHT_COLUMN_KEY),
+  rightTab: readRightTab(),
+  readerColumnOpen: false,
   layersSheetOpen: false,
+  askSheetOpen: false,
   /* a phone's sheet opens on Layers, whatever the column of a computer had */
   leftTab: phoneLayout() ? 'layers' : readLeftTab(),
   assetsPart: readAssetsPart(),
@@ -902,7 +916,13 @@ export const useStore = create<State>((set, get) => ({
     saveColumnOpen(RIGHT_COLUMN_KEY, rightColumnOpen)
     set({ rightColumnOpen })
   },
+  setRightTab: (rightTab) => {
+    saveRightTab(rightTab)
+    set({ rightTab })
+  },
+  setReaderColumnOpen: (readerColumnOpen) => set({ readerColumnOpen }),
   setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
+  setAskSheetOpen: (askSheetOpen) => set({ askSheetOpen }),
   setLeftTab: (leftTab) => {
     saveLeftTab(leftTab)
     set({ leftTab })
