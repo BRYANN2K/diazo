@@ -10,6 +10,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 ## [Unreleased]
 
 - Signing up asks for the name that people will see.
+- When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
+  connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had
+  already decided on. What somebody else writes in a frame while you revert it, roll back a run, restore a
+  version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
+  for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
+- In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What
