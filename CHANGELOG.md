@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A tip no longer takes a click meant for the button under it. On a phone, a long press on the empty canvas opens
+  nothing for somebody who cannot edit. Inserting a template that is a whole frame says that it is on the page.
 - On a phone, "Getting started" can be read and opened: it is under the name of the canvas, no longer behind it. A
   menu row that is off says why in the row, and a long menu scrolls. On Windows and Linux, every shortcut is written
   with Ctrl, Alt and Shift, also in a sentence.

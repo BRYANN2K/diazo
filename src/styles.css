@@ -885,6 +885,14 @@ body[data-panel-resizing] * {
   transition-duration: 0s !important;
 }
 
+/* A tip never takes the pointer: what is under it does. Radix puts the tip in a
+   box of its own, which would take it too, and gives the pointer back inline to
+   a tip opened over a dialog, hence the !important. */
+[data-radix-popper-content-wrapper]:has(> [data-slot='tooltip']),
+[data-slot='tooltip'] {
+  pointer-events: none !important;
+}
+
 /* Keyframes: the one thing utilities cannot express. Components reference
    these by name (`animate-[chip-in_0.18s_ease]`), so the names are API —
    renaming one means updating its callers. */

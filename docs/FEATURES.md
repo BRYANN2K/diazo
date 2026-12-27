@@ -71,7 +71,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   `data-doop-id`s, the SVG symbols and gradients it points at (ids prefixed per insert), nothing
   that runs (no scripts, handlers or `javascript:` URLs), and `data-doop-ref` /
   `data-doop-ref-lib` / `data-doop-ref-rev` keeping the item, its library and its revision. You can also drag the
-  row onto any frame; a line shows the drop slot between elements. ⇧ click goes to the item,
+  row onto any frame; a line shows the drop slot between elements. A notice says that the copy is on the page, in
+  which frame and how to undo it; for an item lost in its sheet, that the whole sheet was copied. ⇧ click goes to the item,
   ↩ / ⇧↩ / ⌘C do the same from the keyboard. A box beside the copy sends an instruction to the
   chat (**Adapt**, through the plan → Go flow) or removes the copy (**Undo**).
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are

@@ -14,11 +14,17 @@
       import { CardRow, SettingsCard } from '/src/components/ui/card.tsx'
       import { Checkbox } from '/src/components/ui/checkbox.tsx'
       import { CodeBlock } from '/src/components/ui/code-block.tsx'
+      import {
+        DropdownMenu,
+        DropdownMenuContent,
+        DropdownMenuItem,
+        DropdownMenuTrigger,
+      } from '/src/components/ui/dropdown-menu.tsx'
       import { Modal, ModalActions, ModalSpacer, ModalTitle } from '/src/components/ui/modal.tsx'
       import { PageTab, PageTabs } from '/src/components/ui/page.tsx'
       import { Sheet, SheetContent, SheetTitle } from '/src/components/ui/sheet.tsx'
       import { Toast, ToastAction, ToastStack } from '/src/components/ui/toast.tsx'
-      import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
+      import { Tooltip, TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import '/src/styles.css'
 
       const h = React.createElement
@@ -55,7 +61,29 @@
         )
       }
 
+      /* a menu whose button has a tip, and the button that the tip covers */
+      function TipOverButton() {
+        const [pressed, setPressed] = React.useState(0)
+        return h(
+          'div',
+          { className: 'flex w-40 flex-col p-10' },
+          h(
+            DropdownMenu,
+            null,
+            h(
+              Tooltip,
+              { label: 'More actions', side: 'bottom' },
+              h(DropdownMenuTrigger, { asChild: true }, h(Button, null, 'More')),
+            ),
+            h(DropdownMenuContent, null, h(DropdownMenuItem, null, 'Export')),
+          ),
+          h(Button, { onClick: () => setPressed((n) => n + 1) }, `Pressed ${pressed}`),
+        )
+      }
+
       const PIECES = {
+        tip: () => h(TipOverButton),
+        tipInDialog: () => h(Modal, { onClose: () => {} }, h(ModalTitle, null, 'Skill'), h(TipOverButton)),
         checkbox: () => h(SquareAlone),
         code: () => h('div', { style: { width: 300 } }, h(CodeBlock, { text: 'npx diazo '.repeat(20) })),
         cardRow: () =>

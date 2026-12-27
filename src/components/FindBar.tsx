@@ -419,8 +419,10 @@ export function FindBar({
           : {}),
       })
       if (!done) return notice(t('actions.findInsertFailed', { ref }))
+      /* a whole frame has no element of its own to find: its sheet, copied whole, is the item */
+      const whole = !!source.item && 'whole' in source.item.locator
       const parts = [
-        done.found
+        done.found || whole
           ? t('actions.findInserted', { ref: done.ref, frame: target.frame.name, mod: MOD_KEY })
           : t('actions.findInsertedWhole', { ref: done.ref }),
         done.scripted ? t('actions.findInsertedStatic') : '',

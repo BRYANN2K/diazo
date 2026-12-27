@@ -437,7 +437,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   when it deletes (`destructive`), with an outlined one whose words are in danger. `Sheet` is the same surface on
   its side's two corners; a plain width or height from its caller wins over its own. On a phone the actions share
   the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
-  both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
+  both themes, 24px tall, with its key in grey and no cap. It never takes the pointer: a click goes to what is
+  under it, so nothing in a tip can be pressed. A `Toast` is white on black too, 36px tall, with a dot
   (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
   underlined in white (`ToastAction`). Both take their colours from the `on-black` utility, which turns the ink
   tokens over for what is inside. A `Toast` shows over an open sheet or dialog, and pressing it does not close

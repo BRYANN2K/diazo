@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils'
    would do the same job in a browser's own styling, on its own ~1s delay, and
    not at all on touch; this one matches the app, opens promptly, and follows
    the control when the canvas is scrolled or zoomed. White on black in both
-   themes, 24px for one line, its key in grey and without its cap. */
+   themes, 24px for one line, its key in grey and without its cap. It never takes
+   the pointer (`[data-slot='tooltip']` in styles.css): nothing to press in one. */
 
 /* whether a TooltipProvider sits above: the app mounts one at its root, a
    component rendered alone (a test, a story) gets one of its own */
