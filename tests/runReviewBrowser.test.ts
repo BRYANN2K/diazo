@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, RunBoard } from './runRig.ts'
 
@@ -51,6 +52,8 @@ describe.skipIf(!findBrowserPath())('a run that waits, in the editor', { timeout
         : { text: 'The pricing page is ready.' }
     })
     page = await ann.open(board.canvasId)
+    /* a card is there while Agent is not in view */
+    await openSettings(page)
     const card = await board.queueCard('Design the pricing')
     const asked = await board.runOf(card, 'needs_input')
 

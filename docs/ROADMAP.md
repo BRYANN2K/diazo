@@ -41,6 +41,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-135] | A deleted frame comes back with its comments.                          | now   |
 | [DIA-136] | Every comment is a pin, and its ink shows when one looks at it.        | now   |
 | [DIA-137] | The code has one way to show a comment.                                | now   |
+| [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
 The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-137] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
@@ -200,3 +201,4 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-163]: https://linear.app/bryann2k/issue/DIA-163
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165
+[DIA-180]: https://linear.app/bryann2k/issue/DIA-180

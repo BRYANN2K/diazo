@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { entered } from './browser.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { roundEnds } from './roundEnds.ts'
 import { RunBoard } from './runRig.ts'
@@ -39,6 +40,8 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     const picked = viewport === WIDE
     const page = await visit(`/c/${board.canvasId}${picked ? `?frame=${frameId}` : ''}`, viewport)
     await page.waitForSelector('[data-editor-bar]')
+    /* a computer opens on Agent, which has a screen of its own below */
+    if (picked) await openSettings(page)
     await page.waitForSelector(picked ? '[data-frame-touched]' : '[data-frame-surface]')
     await still(page)
     return page
@@ -224,7 +227,6 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
       /* a line of its own over the canvas, and its Send */
       black: ['Send', 'Ask'],
     },
-    /* the last one in the editor: the column opens on Agent after it */
     'Agent beside the canvas': {
       async open(viewport) {
         const page = await openEditor(viewport)
@@ -233,7 +235,8 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
         await page.waitForSelector('[data-ask-field]')
         return page
       },
-      /* what sends the field beside it does not count */
+      /* one black button per view, plus the one that sends the field beside it
+         (docs/design/interface.md, Shape, space and depth) */
       black: ['Send', 'Ask'],
     },
     'Settings on Appearance': {
