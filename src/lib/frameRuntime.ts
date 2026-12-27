@@ -213,7 +213,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   /* the text an element holds: its own, else the first one inside it */
-  function textOf(selector) {
+  function textToEdit(selector) {
     var el = null
     try { el = document.querySelector(selector) } catch (e) { /* bad selector */ }
     if (!el) return null
@@ -1717,7 +1717,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       setEdit(!!d.on)
       var atPoint = typeof d.x === 'number' && typeof d.y === 'number'
       if (d.on && (atPoint || typeof d.selector === 'string')) {
-        var dblEl = atPoint ? candidate(document.elementFromPoint(d.x, d.y)) : textOf(d.selector)
+        var dblEl = atPoint ? candidate(document.elementFromPoint(d.x, d.y)) : textToEdit(d.selector)
         if (dblEl) {
           activate(dblEl, d.x, d.y, true)
           /* the Text tool's click puts the caret where it landed; a double-click selects the whole text */
