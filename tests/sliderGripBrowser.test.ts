@@ -280,10 +280,12 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     expect(saves).toEqual([])
     await page.mouse.up()
     await expect.poll(() => saved('--water'), SOON).toBe('45')
-    expect(saves).toHaveLength(1)
+    await expect.poll(() => saves.length, SOON).toBe(1)
     expect(await page.$eval('[data-grip="--water"]', (el) => (el as HTMLElement).dataset.gripWho)).toBe('you')
     await chord(page, 'z')
     await expect.poll(() => saved('--water'), SOON).toBe('40')
+    /* the one of the pull, and the one of ⌘Z */
+    await expect.poll(() => saves.length, SOON).toBe(2)
     expect(await page.$eval('[data-grip="--water"]', (el) => (el as HTMLElement).dataset.gripWho)).toBe('left')
   })
 
