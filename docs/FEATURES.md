@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-22
+Status: current, updated 2026-12-26
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -30,17 +30,17 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
-- **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two
-  islands at the top, so no chrome sits on a frame (left: the Diazo mark's menu with Home,
-  Settings, help and shortcuts, the canvas name, the page switcher, a Layers toggle; right:
-  presence, Play, Share) and one 44px bar at the bottom centre: Talk and Ask, Select, Hand,
+- **Editor shell** — one column at the left holds the layers, and its head the Diazo
+  mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
+  that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top
+  right has presence, Play and Share, and one 44px bar at the bottom centre: Talk and Ask, Select, Hand,
   Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
   tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
   info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
   is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
   into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
-  "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as
-  islands. The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
+  "n more"); L closes and opens the column, and the Inspector follows the selection. Both lie on the
+  window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge

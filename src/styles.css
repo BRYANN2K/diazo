@@ -769,6 +769,22 @@
   --status-color: var(--trace);
 }
 
+/* The head of a closed left column, over a page with a colour of its own: it is
+   painted with that colour, and everything in it is black or white. */
+[data-canvas-head][data-page-colour] {
+  --paper: var(--head-ground);
+  --ink: var(--trace);
+  --ink-2: var(--trace);
+  --ink-3: var(--trace);
+  --danger: var(--trace);
+  --diazo-signal: var(--trace);
+  --fill-2: color-mix(in srgb, var(--trace) 12%, transparent);
+  --edge: color-mix(in srgb, var(--trace) 40%, transparent);
+  --line: var(--edge);
+  --shadow-ring: 0 0 0 1px var(--edge);
+  --shadow-field-focus: inset 0 0 0 2px var(--trace);
+}
+
 /* What resolves to the roles above. It is set on `.dark` too, so that a `.dark`
    island inside a light page reads its own values and not the page's. */
 :root,

@@ -5,7 +5,7 @@ import { findBrowserPath } from '../server/screenshot'
 import { entered, fixtureUrl, pagePerTest } from './browser'
 
 /* The Layers panel and the Inspector as the editor shows them: glass islands as
-   tall as their content, down to the bar, then scrolling inside. */
+   tall as the room they have, their lists scrolling inside. */
 
 interface Harness {
   sidePanels: {
@@ -79,7 +79,7 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     expect(await order()).toEqual(listed)
   })
 
-  it('goes down to the bar with the pages at its foot, however many frames it lists', async () => {
+  it('goes down to the foot of the window with the pages there, however many frames it lists', async () => {
     const edges = async (selector: string) => {
       await entered(page, selector)
       return page.$eval(selector, (el) => {
@@ -90,8 +90,8 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     for (const count of [2, 60]) {
       await seed(Array.from({ length: count }, (_, i) => frame(`f${i}`)))
       await page.waitForFunction((n) => document.querySelectorAll('[data-row-key]').length === n, {}, count)
-      expect(await edges('[data-layers-panel]')).toEqual({ top: 60, bottom: 900 - 96 })
-      expect((await edges('[data-testid="pages-foot"]')).bottom).toBeGreaterThan(900 - 96 - 12)
+      expect(await edges('[data-layers-panel]')).toEqual({ top: 12, bottom: 900 - 12 })
+      expect((await edges('[data-testid="pages-foot"]')).bottom).toBeGreaterThan(900 - 12 - 12)
     }
   })
 

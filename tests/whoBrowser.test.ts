@@ -275,7 +275,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
         const box = (el: Element) => el.getBoundingClientRect().toJSON() as DOMRect
         return {
           tab: box(document.querySelector('[data-follow-tab]')!),
-          islands: [...document.querySelectorAll('[data-top-island]')].map(box),
+          islands: [...document.querySelectorAll('[data-top-island], [data-canvas-head]')].map(box),
         }
       })
       expect(boxes.tab.left).toBeGreaterThanOrEqual(0)
@@ -298,7 +298,7 @@ describe.skipIf(!findBrowserPath())('who is there, on the canvas', { timeout: 60
       ...room(holding(RUI), holding(CLAUDE), YOU_ELSEWHERE),
       cursors: { rui: { x: 100, y: 100 }, 'other-tab': { x: 200, y: 100 } },
       following: 'rui',
-      layersOpen: true,
+      columnOpen: true,
     })
     expect(await page.$$eval('[data-cursor]', (all) => all.length)).toBe(2)
     const painted = await page.evaluate((colour) => {

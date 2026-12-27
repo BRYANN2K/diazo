@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useStore } from '../lib/store'
 import { agentFollowFrame, followedAgent, followedLeader } from '../lib/follow'
 import { WHO_COLOR, useWhoIs } from '../lib/presence'
+import type { StageInsets } from '../lib/viewFit'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { useT } from '../lib/i18n'
@@ -9,26 +10,25 @@ import { useT } from '../lib/i18n'
 /* the air left between the tab and an island of the top line */
 const ISLAND_GAP = 8
 
-/** Whether the tab, hung from the top of the stage, would run into an island
- *  of the top line: a narrow window, a long name. Then it hangs below them. */
+/** Whether the tab, hung from the top of the canvas, would run into the head of
+ *  the left column or the island at the right: a narrow window, a long name. Then it hangs below them. */
 function useMeetsTopIsland(tab: RefObject<HTMLDivElement | null>, shown: boolean): boolean {
   const [meets, setMeets] = useState(false)
   useLayoutEffect(() => {
     const el = tab.current
-    const stage = el?.parentElement
-    if (!shown || !el || !stage) return
-    const islands = [...document.querySelectorAll('[data-top-island]')]
+    const border = el?.parentElement
+    if (!shown || !el || !border) return
+    const islands = [...document.querySelectorAll('[data-top-island], [data-canvas-head]')]
     const measure = () => {
-      const { left, width, top } = stage.getBoundingClientRect()
-      const middle = left + width / 2
-      const reach = el.offsetWidth / 2 + ISLAND_GAP
+      const { top } = border.getBoundingClientRect()
+      const { left, right } = el.getBoundingClientRect()
       setMeets(
         islands.some((island) => {
           const box = island.getBoundingClientRect()
           return (
             box.width > 0 &&
-            box.left < middle + reach &&
-            box.right > middle - reach &&
+            box.left < right + ISLAND_GAP &&
+            box.right > left - ISLAND_GAP &&
             box.top < top + el.offsetHeight &&
             box.bottom > top
           )
@@ -37,17 +37,25 @@ function useMeetsTopIsland(tab: RefObject<HTMLDivElement | null>, shown: boolean
     }
     measure()
     const observer = new ResizeObserver(measure)
-    for (const watched of [stage, el, ...islands]) observer.observe(watched)
+    for (const watched of [border, el, ...islands]) observer.observe(watched)
     return () => observer.disconnect()
   }, [tab, shown])
   return meets
 }
 
-/** While you follow somebody: a border in their colour round the stage, with a
+/** While you follow somebody: a border in their colour round the canvas, with a
  *  thin black line inside it, and a tab of the same colour that hangs from the
  *  middle of its top. The tab names them (a followed agent while it is idle
  *  too) and stops. Any pan or zoom of our own lets go as well, and so does Esc. */
-export function FollowFrame() {
+export function FollowFrame({
+  edges,
+  insets,
+}: {
+  /** where the canvas starts at each side */
+  edges: { left: number; right: number }
+  /** what the chrome covers of the window: the tab hangs in the middle of the rest */
+  insets: Pick<StageInsets, 'left' | 'right'>
+}) {
   const t = useT()
   const whoOf = useWhoIs()
   const leader = useStore(followedLeader)
@@ -62,21 +70,26 @@ export function FollowFrame() {
   if (!leader) return null
   const who = whoOf(leader)
   const color = WHO_COLOR[who]
+  const over = { left: insets.left - edges.left, right: insets.right - edges.right }
   return (
     <div
       data-follow-frame={who}
       className="pointer-events-none absolute inset-0 z-[34] animate-[chip-in_0.2s_ease] border-4 forced-color-adjust-none"
-      style={{ borderColor: color }}
+      style={{ borderColor: color, left: edges.left, right: edges.right }}
     >
       <div aria-hidden data-follow-line="" className="absolute inset-0 border border-on-mark" />
       <div
         ref={tab}
         data-follow-tab=""
         className={cn(
-          'pointer-events-auto absolute left-1/2 flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-3 border border-on-mark pr-1.25 pb-1 pl-3.5 text-body text-on-mark',
+          'pointer-events-auto absolute flex w-max -translate-x-1/2 items-center gap-3 border border-on-mark pr-1.25 pb-1 pl-3.5 text-body text-on-mark',
           low ? 'top-[calc(var(--chrome-top,0px)+3px)] rounded-row pt-1' : '-top-1 rounded-b-row border-t-0 pt-1.25',
         )}
-        style={{ background: color }}
+        style={{
+          background: color,
+          left: `calc(50% + ${(over.left - over.right) / 2}px)`,
+          maxWidth: `calc(100% - ${over.left + over.right + 16}px)`,
+        }}
       >
         <span className="flex min-w-0">
           <span className="flex-none whitespace-pre">{t('canvas.following')} </span>

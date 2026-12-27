@@ -4,6 +4,15 @@ import { useEffect, useState } from 'react'
    rails for sheets and the dashboard hides its sidebar. Change both together. */
 export const MOBILE_QUERY = '(max-width: 900px)'
 
+/** The same question outside a component, asked once. */
+export function phoneLayout(): boolean {
+  try {
+    return window.matchMedia(MOBILE_QUERY).matches
+  } catch {
+    return false
+  }
+}
+
 /** One shared breakpoint for the dashboard rail and canvas workspace. */
 export function useIsMobile(): boolean {
   const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)

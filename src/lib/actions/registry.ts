@@ -4,6 +4,7 @@
    the registry what only it holds (its modals and panels) as the host. */
 
 import type { PlainMessageKey } from '../i18n'
+import { layersOpen, toggleLayers } from '../layersOpen'
 import { useStore } from '../store'
 import { currentPageCanvas } from '../pages'
 import { readingOrder } from '../../../shared/frameOrder'
@@ -487,8 +488,8 @@ export const ACTIONS: readonly CanvasAction[] = [
     menu: 'view',
     section: 1,
     keys: [{ key: 'l' }],
-    checked: () => store().layersOpen,
-    run: () => store().setLayersOpen(!store().layersOpen),
+    checked: layersOpen,
+    run: toggleLayers,
   },
   {
     id: 'agents-panel',
