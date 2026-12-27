@@ -6,6 +6,8 @@ import { finishWords } from './commentWords.ts'
 import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
 import type { DrawingLock } from '../shared/comments.ts'
+import { isSameThing, onThings, thingFields, thingsOf } from '../shared/commentThings.ts'
+import type { MarkTarget } from '../shared/reviewInk.ts'
 import type { ElementComment } from '../shared/types.ts'
 
 /**
@@ -108,6 +110,38 @@ export async function saveWords(
   const lock = actions.lockOf(now, userId)
   if (lock) await persist.saveCommentNow(now)
   else actions.writeWords(now, text, picked)
+  return lock
+}
+
+/**
+ * What a comment is on, by its author, under the same lock: `sent` is all its things, in
+ * the order they were picked, and the last request wins. What it was on already stays as
+ * it was saved. Each new one takes its id in the frame first: that is on disk before the
+ * comment that names it, and stays there when the thing is taken out.
+ */
+export async function saveThings(
+  comment: ElementComment,
+  sent: readonly MarkTarget[],
+  by: string,
+  userId: string,
+): Promise<DrawingLock | undefined> {
+  const { id } = comment
+  const [{ frameId } = { frameId: '' }] = sent
+  const before = thingsOf(comment)
+  const things = sent.map((thing) => before.find((one) => isSameThing(one, thing)) ?? thing)
+  const named = await actions.nameThings(frameId, things, by)
+  /* the frame has another version since, and the ink on it goes along */
+  const seen = actions.findComment(id) ?? comment
+  const first = actions.lockOf(seen, userId)
+  if (first) return first
+  const on = thingFields(seen, named)
+  if (JSON.stringify(on.targets) === JSON.stringify(seen.targets)) return undefined
+  if (actions.isUnfinished(id)) actions.startRest(id)
+  await persist.saveCommentNow(onThings(seen, on))
+  const now = actions.findComment(id) ?? seen
+  const lock = actions.lockOf(now, userId)
+  if (lock) await persist.saveCommentNow(now)
+  else actions.writeThings(now, on)
   return lock
 }
 

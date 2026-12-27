@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_WORDS } from '../shared/comments'
+import type { MarkTarget } from '../shared/reviewInk'
 import { RETRY_MS, commentLine } from '../src/lib/commentLine'
 import { REST_MS, commentQueue, type Failure, type QueueState, type Saved } from '../src/lib/commentQueue'
 
@@ -10,6 +11,11 @@ type Call = {
   answer: (saved?: Partial<Saved>) => Promise<void>
   refuse: (failure: Failure) => Promise<void>
 }
+
+/** Things, by one letter each. */
+const things = (letters: string): MarkTarget[] =>
+  [...letters].map((elementId) => ({ elementId }) as Partial<MarkTarget> as MarkTarget)
+const on = (list?: readonly MarkTarget[]) => (list ? ` on ${list.map((t) => t.elementId).join('')}` : '')
 
 const SILENT: Failure = { kind: 'silent' }
 const refusal = (why: Extract<Failure, { kind: 'refused' }>['why']): Failure => ({ kind: 'refused', why })
@@ -37,9 +43,12 @@ function setUp(
     id: 'id-0',
     drawn: false,
     port: {
-      create: (id, words, last) => ask(`create ${id} "${words.text}"${last ? ' last' : ''}`, words.text),
-      change: (_id, words, done, last) =>
-        ask(`change ${words ? `"${words.text}"` : '-'} ${done ? 'done' : 'open'}${last ? ' last' : ''}`, words?.text),
+      create: (id, words, last) =>
+        ask(`create ${id} "${words.text}"${on(words.things)}${last ? ' last' : ''}`, words.text),
+      change: (_id, words, done, last) => {
+        const said = words?.text === undefined ? '-' : `"${words.text}"`
+        return ask(`change ${said}${on(words?.things)} ${done ? 'done' : 'open'}${last ? ' last' : ''}`, words?.text)
+      },
       remove: (_id, last) => ask(`remove${last ? ' last' : ''}`),
       restore: () => ask('restore', 'back'),
     },
@@ -408,5 +417,92 @@ describe('kept, and gone on with', () => {
     queue.dispose()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(sent()).toEqual([])
+  })
+})
+
+describe('its things', () => {
+  it('leave at once for a comment that is there, and never with words one is typing', async () => {
+    const { queue, sent, last } = setUp({ existing: 'Bigger' })
+    queue.reopen('Bigger')
+    queue.write('Bigger pl')
+    queue.put(things('ab'), things('a'))
+    expect(queue.view().saved).toBe(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent()).toEqual(['change - on ab open'])
+    queue.write('Bigger please')
+    await vi.advanceTimersByTimeAsync(REST_MS)
+    expect(sent()).toHaveLength(1)
+    await last().answer()
+    expect(sent()[1]).toBe('change "Bigger please" open')
+    await last().answer()
+    expect([queue.view().saved, queue.things()]).toEqual([true, undefined])
+    /* the words were finished once: other things do not make them wait again */
+    queue.finish()
+    await vi.advanceTimersByTimeAsync(0)
+    await last().answer()
+    queue.put(things('b'), things('ab'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent().at(-1)).toBe('change - on b done')
+    await last().answer()
+    expect(queue.isUnsent()).toBe(false)
+    expect(sent()).toHaveLength(4)
+  })
+
+  it('wait for the first word of a click, and nothing is left without one', async () => {
+    const { queue, sent, type, last } = setUp()
+    queue.put(things('ab'), things('a'))
+    queue.put(things('abc'), things('ab'))
+    await vi.advanceTimersByTimeAsync(REST_MS)
+    expect([sent(), queue.isUnsent()]).toEqual([[], false])
+    await type('Same size')
+    queue.put(things('ac'), things('abc'))
+    expect(sent()).toEqual(['create id-0 "Same size" on abc'])
+    await last().answer()
+    expect(sent()[1]).toBe('change - on ac open')
+    const silent = setUp()
+    silent.queue.put(things('ab'), things('a'))
+    silent.queue.finish()
+    await vi.advanceTimersByTimeAsync(REST_MS)
+    expect(silent.sent()).toEqual([])
+  })
+
+  it('go back to the last ones saved when they are refused and given up', async () => {
+    const { queue, last, now } = setUp({ existing: 'Bigger' })
+    queue.put(things('ab'), things('a'))
+    await vi.advanceTimersByTimeAsync(0)
+    await last().refuse(refusal('answered'))
+    expect(queue.view().failure).toEqual(refusal('answered'))
+    expect(on(queue.things())).toBe(' on ab')
+    now(() => queue.giveUp())
+    expect([queue.things(), queue.view().text, queue.view().gone]).toEqual([undefined, 'Bigger', false])
+  })
+
+  it('are said again when a request that makes the comment was sent twice', async () => {
+    const { queue, sent, type, last } = setUp()
+    queue.put(things('ab'), things('a'))
+    await type('Same')
+    await last().refuse(SILENT)
+    queue.put(things('b'), things('ab'))
+    await vi.advanceTimersByTimeAsync(RETRY_MS[0]!)
+    /* the first may have landed: the answer is then the comment as that one made it */
+    expect(sent().slice(1)).toEqual(['create id-0 "Same" on b'])
+    await last().answer()
+    expect(sent().at(-1)).toBe('change - on b open')
+  })
+
+  it('leave with a page that closes, and are there after a reload', async () => {
+    const { queue, sent } = setUp({ existing: 'Bigger' })
+    queue.put(things('ab'), things('a'))
+    const { state } = { state: JSON.parse(JSON.stringify(queue.state())) as QueueState }
+    queue.farewell()
+    expect(sent().at(-1)).toBe('change - on ab done last')
+    const next = setUp({ state })
+    expect(next.queue.isUnsent()).toBe(true)
+    next.now(() => next.queue.retry())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next.sent()[0]).toBe('change - on ab done')
+    /* one that says nothing of its things, from before the update */
+    const { things: _things, ...want } = state.want
+    expect(setUp({ state: { ...state, want } }).queue.isUnsent()).toBe(false)
   })
 })
