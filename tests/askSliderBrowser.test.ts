@@ -140,7 +140,7 @@ describe.skipIf(!findBrowserPath())('a slider one asks for', { timeout: 60_000 }
     await expect.poll(() => rows(other), SOON).toEqual(['--water', '--flock'])
     expect(await other.$(ASK)).toBeNull()
 
-    await page.locator('[data-run-option="Evening"]').click()
+    await page.locator(`${ASK} [data-run-option="Evening"]`).click()
     await expect.poll(() => rows(page), SOON).toEqual(['--water', '--flock', '--clouds'])
     await expect.poll(() => text(page, ASK), SOON).toEqual([])
     const runs = await board.runs()
