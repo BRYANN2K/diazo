@@ -62,7 +62,7 @@ export function AskState({
     <span
       data-ask-state={state}
       className={cn(
-        'min-w-0 truncate text-caption tabular-nums',
+        'min-w-0 truncate text-caption tabular-nums in-data-right-column:break-words in-data-right-column:whitespace-normal',
         state === 'running' ? 'text-ink' : 'text-ink-3',
         runTone(state),
         className,

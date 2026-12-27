@@ -61,6 +61,7 @@ export function RightHead({
   zoomSlot,
   play,
   onRenameSelf,
+  commentsOpen,
   onComments,
   onPlay,
   onShare,
@@ -71,7 +72,7 @@ export function RightHead({
   place: EditorShell['head']
   /** its column is open under it */
   onColumn: boolean
-  /** folds the column or opens it again; somebody who has none has no button */
+  /** folds the column or opens it again; a guest has none, and no button */
   onFold?: () => void
   /** ⌘. has hidden the chrome: display:none, so the Stage still has its figure to write */
   hidden: boolean
@@ -79,6 +80,9 @@ export function RightHead({
   zoomSlot: Ref<HTMLSpanElement>
   play: PlayFrom
   onRenameSelf: () => void
+  /** the comments are in the column, in view */
+  commentsOpen: boolean
+  /** opens them, and closes them again */
   onComments: () => void
   onPlay: () => void
   onShare: () => void
@@ -110,7 +114,7 @@ export function RightHead({
       <HeadFaces me={guest ? null : me} others={others} room={faces} onRenameSelf={onRenameSelf} />
       <span ref={rest} className="ml-auto flex flex-none items-center">
         <span ref={zoomSlot} className="contents" />
-        {!guest && <CommentsButton onOpen={onComments} />}
+        {!guest && <CommentsButton on={commentsOpen} onToggle={onComments} />}
         <PlayButton guest={guest} from={play} onPlay={onPlay} />
         {!guest && (
           <Ground className="ml-2 group-data-tight/head:ml-0.5">
@@ -152,8 +156,9 @@ function FoldButton({ open, onFold }: { open: boolean; onFold: () => void }) {
   )
 }
 
-/** The comments of the page, and how many are still open. */
-function CommentsButton({ onOpen }: { onOpen: () => void }) {
+/** The comments of the page, and how many are still open. It keeps a fill while they
+ *  are in view. */
+function CommentsButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const t = useT()
   const open = useOpenThreadCount()
   const label = open ? t('canvas.commentsOpen', { open }) : t('canvas.comments')
@@ -164,8 +169,9 @@ function CommentsButton({ onOpen }: { onOpen: () => void }) {
           variant="bare"
           data-head-comments=""
           aria-label={label}
-          className="press gap-1 px-(--head-air) font-normal text-ink tabular-nums group-data-tight/head:gap-[3px] md:px-(--head-air)"
-          onClick={onOpen}
+          aria-pressed={on}
+          className="press gap-1 aria-pressed:bg-fill-2 px-(--head-air) font-normal text-ink tabular-nums group-data-tight/head:gap-[3px] md:px-(--head-air)"
+          onClick={onToggle}
         >
           <CommentIcon />
           {open > 0 && upTo99(open)}

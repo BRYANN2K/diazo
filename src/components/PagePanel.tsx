@@ -5,13 +5,15 @@ import { dispatchActionKey } from '../lib/actions/registry'
 import { isUndoOrRedo, leavesUndoToCanvas } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { setPageBackground } from '../lib/pageEdits'
+import { GettingStartedSection } from './GettingStarted'
 import { SharedTune } from './tune/SharedTune'
 import { PanelBody, PanelHeader } from './ui/panel'
 import { ColorField } from './ui/property-field'
 import { useT } from '@/lib/i18n'
 
-/** The open page: its name, how many frames it has, the colour behind them, and the sliders they share. */
-export function PagePanel() {
+/** The open page: its name, how many frames it has, the first steps of somebody new, the
+ *  colour behind the frames, and the sliders they share. */
+export function PagePanel({ onConnect }: { onConnect: () => void }) {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
@@ -54,6 +56,7 @@ export function PagePanel() {
         </span>
       </PanelHeader>
       <PanelBody>
+        <GettingStartedSection canvasId={canvas.id} onConnect={onConnect} />
         {/* the group after it has a line of its own */}
         <section className="border-b border-line-soft px-4 py-2 [&+section]:border-t-0">
           <h3 className="mb-1.5 flex h-5 items-center text-label font-normal text-ink-soft">

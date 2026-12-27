@@ -1,0 +1,378 @@
+import { expect } from 'vitest'
+import type { Page } from 'puppeteer-core'
+import {
+  ASKING,
+  BUSY,
+  FACES,
+  FRAME,
+  MIDDLE,
+  NARROW,
+  PERSON,
+  PHONE,
+  QUESTION,
+  REMARK,
+  SETTINGS,
+  SLIDERS,
+  WEATHERS,
+  WIDE,
+  describeWords,
+  type Screen,
+  type Visit,
+  type Words,
+} from './cutWordsRig.ts'
+import { toRuns } from './doors.ts'
+import { openAgent } from './editorRig.ts'
+import { RunBoard } from './runRig.ts'
+
+/* No word of the interface is cut on the screens that show the column at the right, or
+   its head at its fullest. The others are in tests/cutWordsBrowser.test.ts. */
+
+/** The widths of that column: 320px, which it also has at 1024, then the three it has in
+ *  a small window. */
+const COLUMN = [WIDE, ...NARROW]
+
+/* four options of a frame that is really made, and the longest values with their units */
+const SEASONS = ['Late summer', 'Early spring', 'First snow', 'Golden autumn']
+const TUNED = `<!doctype html><html><head>
+<style data-doop-slider="${SLIDERS[0]}" data-min="0" data-max="100000000" data-step="0.5" data-unit=" millimetres" data-left="16" data-set-by="nobody" data-by="${PERSON}">:root{--water:98765432.5}</style>
+<style data-doop-slider="${SLIDERS[1]}" data-min="0" data-max="24" data-step="0.25" data-unit="time">:root{--time:18.75}</style>
+<style data-doop-slider="${SLIDERS[2]}" data-kind="colour" data-options="#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324" data-set-by="nobody" data-left="#000000">:root{--paint:#1F5C43}</style>
+<style data-doop-slider="Colour" data-kind="colour" data-options="#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324">:root{--ink:#1F5C43}</style>
+<style data-doop-slider="Season" data-kind="choice" data-options="${SEASONS}">:root{--season:late-summer}</style>
+<style data-doop-slider="Weather" data-kind="choice" data-options="${WEATHERS}">:root{--weather:clear-sky}</style>
+<style data-doop-slider="${PERSON}" data-kind="switch" data-set-by="nobody" data-left="off">:root{--birds:on}</style>
+<style data-doop-slider="${SLIDERS[3]}" data-kind="word">:root{--sign:"${PERSON} and daughters"}</style>
+</head><body><p>Boats</p></body></html>`
+/* the longest reason, and an agent with a long name that would like something else for two of them */
+const REASON =
+  'The mountain and its reflection show best at this height, and boats at the far end of the pier stay above the waterline.'
+const asks = (html: string, slider: string, from: string, to: string) =>
+  html.replace(`="${slider}"`, `$& data-why="${REASON}"`).replace(from, to)
+const ASKED = asks(
+  asks(TUNED, SLIDERS[0]!, '98765432.5', '87654321.5'),
+  SLIDERS[2]!,
+  '--paint:#1F5C43',
+  '--paint:#8A3324',
+)
+/* two frames that share all of them, and no value. Two numbers with a unit as long as the one above end in "…", and are
+   whole under the pointer */
+const TUNED_ONE = TUNED.replace(' millimetres', ' mm')
+const TUNED_TOO = TUNED_ONE.replace('--water:98765432.5', '--water:12.5')
+  .replace('--time:18.75', '--time:6.25')
+  .replaceAll('--paint:#1F5C43', '--paint:#8A3324')
+  .replace('--ink:#1F5C43', '--ink:#8A3324')
+  .replace('--season:late-summer', '--season:first-snow')
+  .replace('--weather:clear-sky', '--weather:snow-on-the-mountain-top')
+  .replace('--birds:on', '--birds:off')
+  .replace(`${PERSON} and daughters`, 'Boats')
+
+/** The frame with the sliders, and the canvas of the two that share them: made before the first screen. */
+let tunedId: string
+let shared: RunBoard
+
+async function makeTuned({ person, longest }: Words): Promise<void> {
+  const add = async (canvasId: string, html: string) => {
+    const made = await person.client.post(`/api/canvases/${canvasId}/frames`, {
+      ...{ name: FRAME, width: 1440, height: 900 },
+      html,
+    })
+    return ((await made.json()) as { id: string }).id
+  }
+  const { user } = (await (await person.client.get('/api/auth/get-session')).json()) as { user: { id: string } }
+  /* the first slider was set by this person, the third by somebody who has left */
+  tunedId = await add(longest.canvasId, TUNED.replace('data-set-by="nobody"', `data-set-by="${user.id}"`))
+  await askAbout(person, tunedId)
+  shared = await RunBoard.open(person.client, SETTINGS)
+  for (const html of [TUNED_ONE, TUNED_TOO]) await add(shared.canvasId, html)
+}
+
+/** An agent of this person writes the frame with other values and its reasons: two questions wait. */
+async function askAbout(person: Words['person'], frame: string): Promise<void> {
+  const key = (await (await person.client.post('/api/agent-keys', { name: 'drawer' })).json()) as { secret: string }
+  const args = { frame_id: frame, html: ASKED, agent_name: PERSON }
+  const res = await person.client.req('/mcp', {
+    method: 'POST',
+    headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key.secret}` },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'set_frame_html', arguments: args },
+    }),
+  })
+  expect(await res.text()).toContain('waits for an answer')
+}
+
+/** The numbers of the group, and which of them are cut. */
+const numbersOf = (page: Page) =>
+  page.$$eval('[data-tune-number]', (all) =>
+    all.map((el) => (el.scrollWidth > el.clientWidth ? `${el.textContent} is cut` : el.textContent)),
+  )
+
+/** The rows for several frames, whose two numbers are whole. */
+async function readShared(page: Page): Promise<Page> {
+  await page.waitForSelector('[data-tune="shared"]')
+  expect(await numbersOf(page)).toEqual([
+    expect.stringMatching(/^12\.5 (to|a) 98765432\.5 mm$/),
+    expect.stringMatching(/^6:15 (to|a) 18:45$/),
+  ])
+  return page
+}
+
+async function pickAll(page: Page): Promise<void> {
+  const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+  await page.keyboard.down(mod)
+  await page.keyboard.press('a')
+  await page.keyboard.up(mod)
+  await page.waitForSelector('[data-right-column="frames"]')
+}
+
+/** The settings of one thing on the canvas of the longest ones, once they have read it. */
+async function openSettings(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
+  const page = await words.openCanvas(visit, `?frame=${words.longestId}${query}`, words.longest, SETTINGS)
+  /* a phone has those of a frame alone, in a sheet */
+  if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
+  return page
+}
+
+/** A view of the conversation, or a list in the place of the tabs. On a phone by the last rows of "…", which are
+ *  in this order in every language, and on a computer by the first ones of the other "…". */
+async function openAgentView(visit: Visit, words: Words, view: string): Promise<Page> {
+  const page = await words.openCanvas(visit)
+  if (page.viewport()!.width > 900) return openInColumn(page, view)
+  await page.locator('[data-editor-more]').click()
+  const rows = '[role="menu"] > [role="menuitem"]'
+  await page.waitForSelector(rows)
+  const last = ['runs', 'activity', 'memory', 'usage', 'comments']
+  await (await page.$$(rows)).at(last.indexOf(view) - last.length)!.click()
+  await page.waitForSelector('[role="menu"]', { hidden: true })
+  await page.waitForSelector(`[data-ask-view="${view}"]`)
+  return page
+}
+
+async function openInColumn(page: Page, view: string): Promise<Page> {
+  const first = ['memory', 'usage', 'activity']
+  if (view === 'runs') await toRuns(page)
+  else if (view === 'comments') await page.locator('[data-head-comments]').click()
+  else {
+    await page.locator('[data-column-menu]').click()
+    const rows = '[role="menu"] > [role="menuitem"]'
+    await page.waitForSelector(rows)
+    await (await page.$$(rows))[first.indexOf(view)]!.click()
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+  }
+  await page.waitForSelector(`[data-ask-view="${view}"]`)
+  return page
+}
+
+const SCREENS: Record<string, Screen> = {
+  'a canvas with a frame picked': {
+    views: [WIDE, MIDDLE, PHONE, ...NARROW],
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, `?frame=${words.frameId}`)
+      await page.waitForSelector('[data-frame-touched]')
+      return page
+    },
+  },
+  /* on a canvas of its own each time: "just now" is longer than a minute later */
+  'the card of a run that asks': {
+    views: COLUMN,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      words.rig.stub.says(() => ({ text: REMARK }))
+      await board.runOf(await board.queueCard(QUESTION), 'needs_input')
+      const page = await words.openCanvas(visit, '', board, ASKING)
+      await page.waitForSelector('[data-run-card="needs_input"]')
+      return page
+    },
+  },
+  /* the head at the top right with all it may have to say */
+  '1600% with 99 comments': {
+    views: [...COLUMN, PHONE],
+    focus: true,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', words.busy, BUSY)
+      await page.waitForFunction(() => {
+        const comments = document.querySelector('[data-head-comments]')
+        return !comments || comments.textContent === '99'
+      })
+      await page.locator('[data-zoom-controls] [aria-haspopup="menu"]').click()
+      const level = await page.waitForSelector('[role="menu"] input')
+      await level!.click({ count: 3 })
+      await page.keyboard.type('1600')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[role="menu"]', { hidden: true })
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('[data-zoom-controls] span')].some(
+          (el) => el.textContent === '1600%' && el.checkVisibility({ visibilityProperty: true }),
+        ),
+      )
+      return page
+    },
+  },
+  'Agent on a thread': {
+    views: [...COLUMN, PHONE],
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
+      if (page.viewport()!.width > 900) await openAgent(page)
+      else await page.locator('[data-ask]').click()
+      /* it opens on the thread this browser had, or on the list of the recent ones */
+      const at = await page.waitForSelector('[data-ask-thread], [data-ask-recent]')
+      if (await at!.evaluate((el) => el.hasAttribute('data-ask-recent'))) await at!.click()
+      await page.waitForSelector('[data-ask-thread] [data-ask-state]')
+      return page
+    },
+  },
+  'Agent on its runs': {
+    views: [...COLUMN, PHONE],
+    async open(visit, words) {
+      const page = await openAgentView(visit, words, 'runs')
+      await page.waitForSelector('[data-run-row]')
+      return page
+    },
+  },
+  'Agent on one run': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await openAgentView(visit, words, 'runs')
+      await page.locator('[data-run-row]').click()
+      await page.waitForSelector('[data-run-detail]')
+      return page
+    },
+  },
+  'Agent on the activity': {
+    views: [...COLUMN, PHONE],
+    async open(visit, words) {
+      return openAgentView(visit, words, 'activity')
+    },
+  },
+  'the list of Memory': {
+    views: [...COLUMN, PHONE],
+    async open(visit, words) {
+      return openAgentView(visit, words, 'memory')
+    },
+  },
+  'the usage': {
+    views: [...COLUMN, PHONE],
+    async open(visit, words) {
+      return openAgentView(visit, words, 'usage')
+    },
+  },
+  'the comments': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await openAgentView(visit, words, 'comments')
+      await page.waitForSelector('[data-ask-view="comments"] input')
+      return page
+    },
+  },
+  'the settings of a frame': {
+    views: [...COLUMN, PHONE],
+    async open(visit, words) {
+      const page = await openSettings(visit, words, '', '[data-frame-touched]')
+      await page.locator('[data-quality-summary]').click()
+      return page
+    },
+  },
+  ...Object.fromEntries(
+    Object.entries(FACES).map(([face, html]) => [
+      `the settings of ${face}`,
+      {
+        views: COLUMN,
+        open: (visit: Visit, words: Words) =>
+          openSettings(visit, words, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
+      },
+    ]),
+  ),
+  'the prototype of an element': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await openSettings(visit, words, '&element=elwire', '[role="tab"]:nth-of-type(3)')
+      await page.locator('[data-right-column] [role="tab"]:nth-of-type(3)').click()
+      await page.waitForSelector('[data-interactions]')
+      return page
+    },
+  },
+  'the settings of the page': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', words.longest, SETTINGS)
+      await page.locator('[data-layers-panel] [role="tab"]:nth-of-type(1)').click()
+      await page.locator('[data-page-id] > [aria-current="page"]').click()
+      await page.waitForSelector('[data-right-column="page"]')
+      return page
+    },
+  },
+  'several frames picked': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
+      await page.waitForSelector('[data-right-column="page"]')
+      await pickAll(page)
+      return page
+    },
+  },
+  'the settings of a frame with sliders': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, `?frame=${tunedId}`, words.longest, SETTINGS)
+      await page.waitForSelector('[data-tune]')
+      expect(await numbersOf(page)).toEqual(['98765432.5 millimetres', '18:45'])
+      expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
+      /* of the options, the one that is longer than half the group gives way, and no other */
+      const cut = await page.$$eval('[data-tune] [role="radio"]', (all) =>
+        all.flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent] : [])),
+      )
+      expect(cut).toEqual([WEATHERS[0]])
+      /* and the line above the bar that counts them */
+      await page.waitForSelector('[data-tune-says]')
+      return page
+    },
+  },
+  'the settings of the page with sliders': {
+    views: COLUMN,
+    open: async (visit, words) => readShared(await words.openCanvas(visit, '', shared, SETTINGS)),
+  },
+  'several frames picked, with sliders': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await page.waitForSelector('[data-tune="shared"]')
+      await pickAll(page)
+      return readShared(page)
+    },
+  },
+  /* on a computer a frame is picked: its settings are beside it */
+  'a path being drawn': {
+    views: [WIDE, MIDDLE, PHONE],
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
+      if (page.viewport()!.width > 900) {
+        await page.locator('[data-frame-title]').click()
+        await page.waitForSelector('[data-frame-touched]')
+      }
+      await page.keyboard.press('p')
+      const middle = await page.$eval('[data-editor-bar]', (el) => {
+        const { left, right } = el.getBoundingClientRect()
+        return (left + right) / 2
+      })
+      await page.mouse.click(middle - 30, 200)
+      await page.mouse.click(middle + 30, 240)
+      await page.waitForSelector('[data-tool-line] button:enabled, [data-drawing-hint] button:enabled')
+      return page
+    },
+  },
+  'the hint of a review, columns open': {
+    views: [MIDDLE, ...COLUMN],
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
+      await page.keyboard.press('m')
+      await page.waitForSelector('[data-review-hint]')
+      return page
+    },
+  },
+}
+
+describeWords('the words beside the column at the right', SCREENS, (words) =>
+  Promise.all([makeTuned(words), ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`))]),
+)
