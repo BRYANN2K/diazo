@@ -794,13 +794,18 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await press(page, 'Escape')
       expect(await chips()).toEqual([])
       expect(await tabs(page)).toEqual(AGENT)
-      /* the same from the tab itself, just clicked */
+      /* the same from the tab itself, reached with the keys */
       await pickTitle('two')
-      await choose('settings')
-      await choose('agent')
+      await page.focus(tab('agent'))
       await press(page, 'Escape')
       expect(await onCanvas(page)).toBe(true)
       expect(await chips()).toEqual(['Title'])
+      /* pressed with the pointer, it left the keyboard to the canvas: Esc is the canvas's */
+      await choose('settings')
+      await choose('agent')
+      expect(await chips()).toEqual(['Title'])
+      await press(page, 'Escape')
+      expect(await chips()).toEqual([])
     })
 
     it('Esc closes the models of a connection, then the menu of the model, then gives the canvas the keyboard', async () => {
