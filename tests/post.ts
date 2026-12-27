@@ -9,6 +9,7 @@ interface Mail {
 }
 interface Delivery {
   type: string
+  canvas: { id: string }
   comment?: { id: string; text: string }
 }
 

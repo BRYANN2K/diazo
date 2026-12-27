@@ -78,8 +78,16 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   /** How many times a frame has said what is under the pen. */
   const answers = (page: Page) => page.evaluate(() => (window as unknown as { answers: number }).answers)
+  /** The window of the stroke before takes the pen and the wheel once its 1.4 s are
+   *  over: a stroke that starts where it stands draws nothing. */
+  async function closeWindow(page: Page) {
+    if (!(await page.$('[data-mark-window]'))) return
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[data-mark-window]', { hidden: true })
+  }
   type At = [Name, number, number]
   async function draw(page: Page, points: At[], { lift = true, arrow = false } = {}) {
+    await closeWindow(page)
     const [first, ...rest] = await Promise.all(points.map((p) => onScreen(page, ...p)))
     if (arrow) await page.keyboard.down('Shift')
     /* a hand rests before it presses: by then the frame has said what is there, late
@@ -297,10 +305,7 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       ['white', 310, 130],
     ])
     await expect.poll(async () => (await strokes()).length, { timeout: 8_000 }).toBe(before + 2)
-    /* its window would take the wheel */
-    await light.waitForSelector('[data-mark-window] textarea')
-    await light.keyboard.press('Escape')
-    await light.waitForSelector('[data-mark-window]', { hidden: true })
+    await closeWindow(light)
     for (const wheel of [0, 300, -900]) {
       const at = await onScreen(light, 'white', 310, 100)
       await light.mouse.move(at.x, at.y)

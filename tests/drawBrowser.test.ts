@@ -299,6 +299,12 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(await on.comments()).toHaveLength(0)
     down = false
     await drawn(on)
+    /* the server has it before the page knows, and until then the window stays */
+    await page.waitForFunction(
+      (el) => document.querySelector<HTMLElement>(`${el} [role="status"]`)?.innerText.trim() === 'Saved',
+      {},
+      WINDOW,
+    )
     await page.keyboard.press('Escape')
     await page.waitForSelector(WINDOW, { hidden: true })
     await stroke(page, frame, 0.8)

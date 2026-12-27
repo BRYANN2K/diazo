@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
+import { GROUP_WINDOW_MS } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { BAR } from './barStackRig.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
@@ -17,8 +18,9 @@ const SAID = `${WINDOW} [role="status"]`
 const WRONG = `${WINDOW} [role="alert"]`
 const TOAST = '[data-slot="toast"]'
 const PAGES = ['First', 'Second']
-/* how long the server lets finished-looking words rest before it tells them by itself */
-const SERVER_REST = 1_500
+/* how long the server lets finished-looking words rest before it tells them by itself: well
+   over the second a page waits to save, or a slow one has not said yet that a name is erased */
+const SERVER_REST = 4_000
 
 type Kind = 'stroke' | 'click'
 interface Box {
@@ -28,6 +30,8 @@ interface Box {
   height: number
 }
 
+/** What the server or the page comes to: a busy machine can take over a second for one answer. */
+const soon = <T>(read: () => T, message?: string) => expect.poll(read, { timeout: 8_000, message })
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const boxOf = async (page: Page, selector: string): Promise<Box> => (await (await page.$(selector))!.boundingBox())!
 const apart = (a: Box, b: Box) =>
@@ -50,6 +54,32 @@ async function stroke(page: Page, from: { x: number; y: number }, { width = 60, 
   await page.mouse.down()
   for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + (width * i) / 6, from.y + 8 * Math.sin(i))
   if (lift) await page.mouse.up()
+}
+
+/** Hold the time in which one more stroke joins, and give back what lets it go on:
+ *  a slow machine takes longer than that between two strokes. */
+async function holdJoining(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate((joining) => {
+    const { setTimeout: later, clearTimeout: forget } = window
+    const now = Date.now
+    const at = now()
+    const held = new Map<number, () => void>()
+    let last = 0
+    Date.now = () => at
+    window.setTimeout = ((run: () => void, ms?: number, ...more: unknown[]) => {
+      if (ms !== joining) return later(run, ms, ...more)
+      held.set(--last, run)
+      return last
+    }) as typeof window.setTimeout
+    window.clearTimeout = (id) => (held.delete(id as number) ? undefined : forget(id))
+    const release = () => {
+      Object.assign(window, { setTimeout: later, clearTimeout: forget })
+      Date.now = now
+      held.forEach((run) => run())
+    }
+    Object.assign(window, { release })
+  }, GROUP_WINDOW_MS)
+  return () => page.evaluate(() => (window as unknown as { release: () => void }).release())
 }
 
 /** Fail or refuse the saves of a page for as long as `state.answer` says so. */
@@ -145,6 +175,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     return spot
   }
   const texts = async (on: Board) => (await on.comments()).map((c) => c.text)
+  /** What the webhook heard of this canvas: the test before may still have news of its own. */
+  const eventsOf = ({ id }: Board) => post.events.filter((event) => event.canvas.id === id)
   const kinds: Kind[] = ['stroke', 'click']
 
   it.each(kinds)('closes in each way after a %s, with words or without, and the tool stays', async (kind) => {
@@ -180,8 +212,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
         if (way === 'a click elsewhere' && kind === 'click') await page.keyboard.press('Escape')
         await isClosed(page)
         if (kind === 'stroke' || words) kept++
-        await expect.poll(async () => (await on.comments()).length, { message: `${way} "${words}"` }).toBe(kept)
-        if (words) await expect.poll(() => texts(on)).toContain(words)
+        await soon(async () => (await on.comments()).length, `${way} "${words}"`).toBe(kept)
+        if (words) await soon(() => texts(on)).toContain(words)
         expect(await toolOn(page), way).toBe(kind === 'stroke' ? 'mark' : 'comment')
         expect(await focused(page), way).toMatch(/ BODY$/)
       }
@@ -214,7 +246,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.keyboard.press('Tab')
     expect(await focused(page)).toBe('Undo BUTTON')
     await page.keyboard.press('Enter')
-    await expect.poll(on.comments).toHaveLength(1)
+    await soon(on.comments).toHaveLength(1)
     expect((await on.comments())[0]).toEqual(before)
     await seen(true)
     expect(await page.$(WINDOW)).toBeNull()
@@ -229,16 +261,15 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.keyboard.press('Escape')
     expect(await on.comments()).toHaveLength(0)
 
-    const before = post.events.length
     await begin(page, frame, 'click', 0.7)
     await page.keyboard.type('Oops')
     await isSaved(page)
     expect(await texts(on)).toEqual(['Oops'])
     for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace')
     await page.keyboard.press('Enter')
-    await expect.poll(on.comments).toHaveLength(0)
+    await soon(on.comments).toHaveLength(0)
     await pause(SERVER_REST + 300)
-    expect(post.events).toHaveLength(before)
+    expect(eventsOf(on)).toHaveLength(0)
   })
 
   it('works by the keyboard alone, and says "Saved" once for each stop', async () => {
@@ -285,9 +316,27 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await focused(page)).toMatch(/ BODY$/)
   })
 
+  it('keeps the letters in order when one types right after a name is picked, however late the page paints', async () => {
+    const on = await board()
+    const { page, frame } = await open(ann, on)
+    await begin(page, frame, 'click')
+    await page.keyboard.type('@Be')
+    await page.waitForSelector(`${WINDOW} [role="option"]`)
+    await page.evaluate(() => {
+      window.requestAnimationFrame = (paint) => window.setTimeout(() => paint(performance.now()), 300)
+    })
+    await page.keyboard.press('Enter')
+    for (const letter of 'look') {
+      await page.keyboard.press(letter as 'l')
+      await pause(100)
+    }
+    expect(await page.$eval(FIELD, (el) => [el.value, el.selectionStart])).toEqual(['@Ben look', 9])
+  })
+
   it('a stroke that joins keeps the window and its words, and the next one opens its own', async () => {
     const on = await board()
     const { page, frame } = await open(ann, on)
+    const letGo = await holdJoining(page)
     const spot = await begin(page, frame, 'stroke')
     const id = await page.$eval(WINDOW, (el) => el.getAttribute('data-mark-window'))
     await page.keyboard.type('Bo')
@@ -298,8 +347,10 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.keyboard.type('th')
     expect(await page.$eval(FIELD, (el) => el.value)).toBe('Both')
     expect(await page.$eval(WINDOW, (el) => el.getAttribute('data-mark-window'))).toBe(id)
-    await pause(1_600)
-    expect((await on.comments()).map((c) => [c.id, c.ink!.strokes.length])).toEqual([[id, 2]])
+    await letGo()
+    await soon(async () => (await on.comments()).map((c) => [c.id, c.ink!.strokes.length, c.text])).toEqual([
+      [id, 2, 'Both'],
+    ])
 
     await stroke(page, { x: spot.x, y: frame.y + frame.height * 0.85 })
     await page.waitForFunction(
@@ -310,7 +361,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     )
     expect(await page.$eval(FIELD, (el) => el.value)).toBe('')
     await page.keyboard.press('Enter')
-    await expect.poll(async () => (await texts(on)).sort()).toEqual(['', 'Both'])
+    await soon(async () => (await texts(on)).sort()).toEqual(['', 'Both'])
   })
 
   it('says that it is not saved, draws nothing meanwhile, and saves once it can', async () => {
@@ -344,7 +395,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.keyboard.type('!')
     await page.keyboard.press('Escape')
     await isClosed(page)
-    await expect.poll(() => texts(on)).toEqual(['Too small!'])
+    await soon(() => texts(on)).toEqual(['Too small!'])
     expect((await on.comments())[0]!.ink!.strokes).toHaveLength(1)
   })
 
@@ -396,12 +447,12 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
       void dialog.dismiss()
     })
     await page.close({ runBeforeUnload: true })
-    await expect.poll(() => asks).toEqual(['beforeunload'])
+    await soon(() => asks).toEqual(['beforeunload'])
     /* never once it is given up */
     await page.click(BIN)
     await isClosed(page)
     await page.close({ runBeforeUnload: true })
-    await expect.poll(() => page.isClosed()).toBe(true)
+    await soon(() => page.isClosed()).toBe(true)
     expect(asks).toHaveLength(1)
   })
 
@@ -477,9 +528,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
   it('tells a person once, or never: a name erased, a window opened twice, a name picked after a stroke', async () => {
     const on = await board()
     const { page, frame } = await open(ann, on)
-    const mails = post.mails.length
-    const events = post.events.length
-    const mentions = () => post.mails.slice(mails).filter((m) => /mentioned[ _]you/.test(m.subject))
+    const mentions = () => post.mails.filter((m) => /mentioned[ _]you/.test(m.subject) && m.text.includes(on.id))
     const pickBen = async () => {
       await page.keyboard.type('@Be')
       await page.waitForSelector(`${WINDOW} [role="option"]`)
@@ -493,7 +542,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.keyboard.type('Bare')
     await isSaved(page)
     await page.keyboard.press('Enter')
-    await expect.poll(() => post.events.length).toBe(events + 1)
+    await soon(() => eventsOf(on).length).toBe(1)
     await pause(300)
     expect(mentions()).toHaveLength(0)
 
@@ -502,26 +551,27 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await pickBen()
     await page.keyboard.type('look')
     await page.keyboard.press('Escape')
-    await expect.poll(mentions).toHaveLength(1)
+    await soon(mentions).toHaveLength(1)
     await page.keyboard.press('v')
-    await page.click('[title^="Ann: @Ben look"]')
-    await page.click('[data-own-words]')
+    /* Ben has his email before this page has the answer, and its pin */
+    await (await page.waitForSelector('[title^="Ann: @Ben look"]'))!.click()
+    await (await page.waitForSelector('[data-own-words]'))!.click()
     await page.waitForSelector(FIELD)
     expect(await page.$eval(FIELD, (el) => el.value)).toBe('@Ben look')
     await page.keyboard.type(' again')
     await isSaved(page)
     await page.keyboard.press('Escape')
-    await expect.poll(() => texts(on)).toContain('@Ben look again')
+    await soon(() => texts(on)).toContain('@Ben look again')
 
     /* picked after a stroke */
     await begin(page, frame, 'stroke', 0.9)
     await pickBen()
     await page.keyboard.press('Escape')
-    await expect.poll(mentions).toHaveLength(2)
+    await soon(mentions).toHaveLength(2)
     await pause(SERVER_REST + 300)
     expect(mentions()).toHaveLength(2)
     expect(mentions().every((m) => m.to === 'window-ben@test.dev')).toBe(true)
-    expect(post.events).toHaveLength(events + 3)
+    expect(eventsOf(on)).toHaveLength(3)
   })
 
   it.each(kinds)('opens again on one’s own words from a %s, until somebody answers', async (kind) => {
@@ -530,7 +580,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await begin(page, frame, kind)
     await page.keyboard.type('First')
     await page.keyboard.press('Enter')
-    await expect.poll(() => texts(on)).toEqual(['First'])
+    await soon(() => texts(on)).toEqual(['First'])
     /* a page that did not write it */
     await page.reload()
     await page.waitForSelector('[data-frame-surface] iframe')
@@ -542,7 +592,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await page.waitForSelector(FIELD)
     await page.keyboard.type(' then')
     await page.keyboard.press('Enter')
-    await expect.poll(() => texts(on)).toEqual(['First then'])
+    await soon(() => texts(on)).toEqual(['First then'])
     await ben.client.post(`/api/comments/${comment!.id}/replies`, { text: 'Agreed' })
     await (await page.waitForSelector(kind === 'stroke' ? pin : '[title^="Ann: First then"]'))!.click()
     const said = kind === 'stroke' ? 'Somebody has answered' : 'Agreed'
@@ -568,17 +618,18 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const away = await board()
     const on = await board()
     for (const kind of kinds)
-      for (const [name, leave] of ways) {
+      for (const [i, [name, leave]] of ways.entries()) {
         const { page: first } = await open(ann, away)
         await first.goto(new URL(`/c/${on.id}`, first.url()).href)
         await first.waitForSelector('[data-frame-surface] iframe')
         const frame = await boxOf(first, '[data-frame-surface]')
-        await begin(first, frame, kind)
+        /* each on a spot of its own: a click on the pin of the one before opens that one */
+        await begin(first, frame, kind, 0.1 + 0.14 * i)
         const words = `${kind}, ${name}`
         await first.keyboard.type(words)
         await pause(200)
         await leave(first, away.id)
-        await expect.poll(() => texts(on), { message: words, timeout: 6_000 }).toContain(words)
+        await soon(() => texts(on), words).toContain(words)
         await rig.closePages()
       }
     expect((await texts(on)).length).toBe(kinds.length * ways.length)
@@ -612,6 +663,6 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
       await page.keyboard.press('Enter')
       await isClosed(page)
     }
-    await expect.poll(async () => (await texts(on)).sort()).toEqual(['click', 'stroke'])
+    await soon(async () => (await texts(on)).sort()).toEqual(['click', 'stroke'])
   })
 })

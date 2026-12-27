@@ -5,7 +5,9 @@ export type Clip = { x: number; y: number; width: number; height: number }
 
 /** What is on the screen, pixel by pixel, as `#rrggbb`: rows from the top, each from the left. */
 export async function screenPixels(page: Page, clip: Clip): Promise<string[][]> {
-  const png = await page.screenshot({ clip, type: 'png' })
+  /* past the window, each picture gives the page another size: on a slow machine a frame
+     is still blank in it, every time one asks */
+  const png = await page.screenshot({ clip, type: 'png', captureBeyondViewport: false })
   const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
   return Array.from({ length: info.height }, (_, y) =>
     Array.from({ length: info.width }, (_, x) => {
