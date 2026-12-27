@@ -69,6 +69,15 @@ describe('the names that a script shares with its page', () => {
     expect(words(read.calls)).toEqual(['App.add', 'Chart', 'draw', 'late'])
   })
 
+  it('tells where a const that holds a function of its own level is written', () => {
+    const consts = (text: string) => Object.values(readScript(text).consts ?? {})
+    expect(consts('const a = 1; const b = () => 1; const c = async (d) => 2, e = 3')).toEqual([13, 32])
+    expect(consts('const a = b => 1;const C = class {}')).toEqual([0, 17])
+    expect(consts('{ const a = () => 1 } function f() { const g = function () {} } let h = () => 1')).toEqual([])
+    expect(consts('const a = (1 + 2) * 3, { b } = c')).toEqual([])
+    expect(consts('const a = () => 1; function f() { a = 2 }; const b = () => a === b')).toEqual([43])
+  })
+
   it('tells what goes on in a function, a box and a typeof', () => {
     const read = readScript("'use strict'; var c; App.a = App.b; typeof d; function f() { c }")
     expect(words(read.later)).toEqual(['c'])

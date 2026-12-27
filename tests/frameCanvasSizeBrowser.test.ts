@@ -933,6 +933,149 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
     }
   })
 
+  /* ---- a script that only holds the call for later has not called ---- */
+  const press = (one: Rig) =>
+    one.frame.evaluate(() => document.querySelectorAll('button').forEach((button) => button.click()))
+
+  /* AC8-dormant, AC5-replace-onclick and AC5-replace-delayed: a promise of 1.5 seconds, one page for each */
+  async function playsTheThreeCases() {
+    const start = inScript('window.started=0;function later(){return new Promise(function(ok){setTimeout(ok,1500)})}')
+    const late = `window.started++;await later();var c=document.getElementById(id);c.width=c.width*2;c.style.width='300px';var g=c.getContext('2d');g.fillStyle=k;g.fillRect(0,0,9999,9999)`
+    const byName = start + inScript(`async function draw(id,k){${late}}`)
+    const toA =
+      start +
+      inScript(`async function draw(k){var id='a';${late}}`) +
+      inScript(`function fill(k){var g=${byId('a')}.getContext('2d');g.fillStyle=k;g.fillRect(0,0,9999,9999)}`)
+    const button = (does: string) => `document.getElementById('btn').onclick=function(){${does}}`
+    const page = (scripts: string) =>
+      `<canvas id="a" width="300" height="150"></canvas><button id="btn">Draw</button>${scripts}`
+    const holds = byName + inScript(button(`draw('a','#11aa22')`))
+    const calls = page(toA + inScript(`fill('#dd1111');draw('#1111dd')`))
+    const CASES: Record<string, string[]> = {
+      'AC8-dormant': [page(holds + inScript('/* slot */')), page(holds + inScript(`draw('a','#1111dd')`)), page(holds)],
+      'AC5-replace-onclick': [calls, page(toA + inScript(`fill('#11aa22');${button(`draw('#d11d11')`)}`))],
+      'AC5-replace-delayed': [
+        calls,
+        page(toA + inScript(`fill('#11aa22');setTimeout(function(){draw('#11aa22')},5000)`)),
+      ],
+    }
+    await Promise.all(
+      Object.entries(CASES).map(async ([name, versions]) => {
+        const [edited, fresh] = await Promise.all([openRig(pages, density), openRig(pages, density)])
+        const last = versions.pop()!
+        for (const version of versions) await edited.render(version)
+        await edited.frame.waitForFunction(() => (window as unknown as { started: number }).started >= 1)
+        await Promise.all([edited.render(last), fresh.render(last)])
+        for (const when of ['before the click', 'after the click']) {
+          await pause(1550)
+          expect(await look(edited.frame), `${name}, ${when}`).toEqual(await look(fresh.frame))
+          if (when === 'before the click') await Promise.all([press(edited), press(fresh)])
+        }
+      }),
+    )
+  }
+
+  /* nine kinds of function: a drawing for each caller, then one for all */
+  async function playsEachKind() {
+    const list = (start: string) =>
+      `(function () { var all = [], on = false, ready = false, t; return function (id, k) { all.push({ id: id, k: k }); if (ready) paint(all[all.length - 1]); ${start} } })()`
+    const once = (start: string) => list(`if (!on) { on = true; ${start} }`)
+    const own: Record<string, (name: string) => string> = {
+      await: (name) => `async function ${name}(id, k) { await later(120); ${DOUBLE} }`,
+      then: (name) => `function ${name}(id, k) { later(120).then(function () { ${DOUBLE} }) }`,
+      const: (name) => `const ${name} = async (id, k) => { await later(120); ${DOUBLE} }`,
+      class: (name) =>
+        `class C${name} { constructor(id, k) { this.run(id, k) } async run(id, k) { await later(120); ${DOUBLE} } } var ${name} = function (id, k) { new C${name}(id, k) }`,
+    }
+    const shared: Record<string, (name: string) => string> = {
+      frame: (name) =>
+        `var ${name} = ${once('requestAnimationFrame(function again() { all.forEach(paint); requestAnimationFrame(again) })')}`,
+      interval: (name) => `var ${name} = ${once('setInterval(function () { all.forEach(paint) }, 20)')}`,
+      'await loop': (name) =>
+        `var ${name} = ${once('(async function () { for (;;) { await later(20); all.forEach(paint) } })()')}`,
+      'one load': (name) =>
+        `var ${name} = ${once('later(120).then(function () { ready = true; all.forEach(paint) })')}`,
+      debounce: (name) =>
+        `var ${name} = ${list('clearTimeout(t); t = setTimeout(function () { all.forEach(paint) }, 120)')}`,
+    }
+    const ways = [...Object.values(own), ...Object.values(shared)]
+    const helpers = inScript(`${LATER} function paint(one) { var id = one.id, k = one.k; ${FILL} }`)
+    const buttons = ways.map((_, n) => `<button id="press${n}">Draw</button>`).join('')
+    const all = (each: (n: number) => string) => ways.map((_, n) => each(n)).join('')
+    const head = (names: string[]) =>
+      canvases(ways.flatMap((_, n) => names.map((name) => name + n))) +
+      buttons +
+      helpers +
+      all((n) => inScript(ways[n]!(`draw${n}`)))
+    const call = (id: string, n: number, k: Colour) => `draw${n}('${id}${n}', '${COLOUR[k]}')`
+    async function plays(what: string, versions: string[], pauses: number[]) {
+      const [edited, fresh] = await Promise.all([openRig(pages, density), openRig(pages, density)])
+      for (const [at, version] of versions.entries()) {
+        if (at) await pause(pauses[at - 1]!)
+        await edited.render(version)
+      }
+      await fresh.render(versions.at(-1)!)
+      for (const when of ['before the click', 'after the click']) {
+        await pause(220)
+        const [seen, wanted] = [await look(edited.frame), await look(fresh.frame)]
+        const differ = seen.flatMap((one, i) => (JSON.stringify(one) === JSON.stringify(wanted[i]) ? [] : [i]))
+        expect(differ, `${what}, ${when}: the canvases that differ`).toEqual([])
+        await Promise.all([press(edited), press(fresh)])
+      }
+    }
+    /* one that only holds the call, for the same canvas; the first caller comes, and goes while its drawing is on its way */
+    const held = (first: boolean) =>
+      head(['a']) +
+      all((n) => inScript(`document.getElementById('press${n}').onclick = function () { ${call('a', n, 'black')} }`)) +
+      (first ? all((n) => inScript(call('a', n, 'blue'))) : '')
+    await plays('a button', [held(false), held(true), held(false)], [40, 40])
+    /* one that called long ago, for the same canvas, and its drawing is over: then the first caller comes and goes */
+    const longAgo = (first: boolean) =>
+      head(['a']) +
+      all((n) => (n < Object.keys(own).length ? inScript(call('a', n, 'black')) : '')) +
+      (first ? all((n) => (n < Object.keys(own).length ? inScript(call('a', n, 'blue')) : '')) : '')
+    await plays('long ago', [longAgo(false), longAgo(true), longAgo(false)], [200, 40])
+    /* n really called: after the one that starts the loop and goes, and before the one that cancels its debounce */
+    const called = (last: boolean) =>
+      head(['a', 'n']) +
+      all((n) => {
+        const first = last ? inScript(call('a', n, 'blue')) : ''
+        const other = inScript(call('n', n, 'black'))
+        return n === ways.length - 1 ? other + first : first + other
+      })
+    await plays('it called', [called(true), called(false)], [40])
+  }
+
+  it('draws late for the scripts that really called, not for one that only holds the call', async () => {
+    await Promise.all([playsTheThreeCases(), playsEachKind()])
+  })
+
+  it('gives a function that others call a stand-in that the page cannot tell from it', async () => {
+    const helper = inScript(`function draw(id, k) { return [arguments.length, new.target === undefined] } draw.kept = 7
+      var alias = draw
+      function Old(a) { this.a = a; this.isNew = new.target === Old }
+      class Shape { constructor() { if (new.target === Shape) this.direct = true; this.same = this.constructor === Shape } static make() { return new this() } }
+      class Closed { static #n = 5; static n() { return this.#n } }
+      const arrow = (a, b = 1) => a + b
+      var App = { v: 3, get() { return this.v } }`)
+    const caller = inScript(`window.seen = (function () {
+      class Square extends Shape {}
+      var old = new Old(2), shape = new Shape()
+      return JSON.stringify([draw(1, 2), draw.name, draw.length, draw.kept, draw === draw, window.draw === draw, alias === draw, draw.toString(), String(arrow),
+        old, old instanceof Old, old.constructor === Old, shape, shape instanceof Shape, Shape.make() instanceof Shape, new Square(), Object.getPrototypeOf(Square) === Shape,
+        String(Shape), new Closed() instanceof Closed, Closed.n(), arrow(1), arrow.name, App.get(), draw.call(3), draw.bind(1)(2), Reflect.ownKeys(draw)])
+    })()`)
+    const seen = async (html: string) => {
+      await rig.render(html)
+      return rig.frame.evaluate(() => (window as unknown as { seen: string }).seen)
+    }
+    /* a page without a canvas has the functions as they are */
+    const real = await seen(`<p>1</p>${helper}${caller}`)
+    const second = await openRig(pages, density)
+    await second.render(`<canvas id="a"></canvas>${helper}${caller}`)
+    expect(await second.frame.evaluate(() => (window as unknown as { seen: string }).seen)).toBe(real)
+  })
+
   it('leaves a page its promises: a subclass, a rejection nobody handles, a constructor written over', async () => {
     const odd = inScript(`'use strict'; window.seen = (async function () {
       var said = [], unhandled = 0

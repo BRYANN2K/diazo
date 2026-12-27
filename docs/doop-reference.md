@@ -1131,6 +1131,9 @@ browser keeps about sixteen for all the frames), and any other script that draws
 to one: its timers, frames and listeners do not run, and a promise of it gets a canvas that nobody sees.
 What a function of another script draws later, after an `await`, a timer or an image, belongs to the script
 that called it, and ends with it; one loop that draws for several scripts goes on for those that are there.
+Only a script that really called counts, not one that holds the call for a button or a timer: a function that a
+script calls and does not declare has a stand-in that notes its callers (a `Proxy`, with the same name, length and
+text; a `const` that holds such a function runs as a `let`).
 A changed script may declare its `const`, `let` or `class` again (it then runs inside a block), and a script
 that reads a name it declares runs again after it (`src/lib/frameScriptNames.ts` reads the names of a script).
 A script that declares the same name (`var c` in each card) does not: it keeps its canvas, and the name has the

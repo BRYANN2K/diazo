@@ -350,7 +350,8 @@ export const FRAME_CANVAS_RUNTIME = `
      again each time that the browser calls back, through every wait that follows.
      { by: the life that asked, place: the lines of the function between that
      life and the wait, through: the lives of these lines, mine: there is none,
-     by waits itself, waits: how many are not over } */
+     by waits itself, waits: how many are not over, calls: the functions of
+     others that by had called when it started (see "who really called") } */
   var openAt = Object.create(null) // place -> how many errands wait that started there
   var apart = Object.create(null) // the places where two waited at once: each caller has its own
   /* An await of what is no promise ("await null", a value that was there already)
@@ -380,10 +381,14 @@ export const FRAME_CANVAS_RUNTIME = `
   }
   function errandNow() {
     if (askedFor && isAlone(askedFor.by)) return askedFor
-    return errandOf(linesInStack(10))
+    return errandOf(linesInStack(20))
   }
   function errandOf(lines) {
-    if (!lines.length) return askedFor
+    var errand = lines.length ? errandIn(lines) : askedFor
+    if (errand && !errand.mine) for (var call = calling; call; call = call.up) call.places[errand.place] = true
+    return errand
+  }
+  function errandIn(lines) {
     var lives = livesIn(lines)
     var running = document.currentScript && lifeOf(document.currentScript)
     var now = errandFor(lives)
@@ -394,17 +399,19 @@ export const FRAME_CANVAS_RUNTIME = `
     var between = []
     for (var i = 0; i < lines.length && lines[i].life !== by; i++) between.push(lines[i].at)
     if (now && now.mine && now.by === by && !between.length) return now
-    var errand = { by: by, place: between.join(), mine: !between.length, through: [], waits: 0 }
+    var errand = { by: by, place: between.join(), mine: !between.length, through: [], waits: 0, calls: [] }
     for (; i > 0; i--) errand.through.push(lines[i - 1].life)
-    if (!errand.mine) {
-      openAt[errand.place] = (openAt[errand.place] || 0) + 1
-      if (openAt[errand.place] > 1) apart[errand.place] = true
-    }
+    for (var call = calling; call; call = call.up) errand.calls.push(call.of)
     return errand
   }
   /* the errand's word stays true when the only script that called it is gone */
   function worksForOthers(life, errand) {
     return (!!errand && errand.through.indexOf(life) !== -1) || helps(life)
+  }
+  function startWait(errand) {
+    if (errand.waits++ || errand.mine) return
+    openAt[errand.place] = (openAt[errand.place] || 0) + 1
+    if (openAt[errand.place] > 1) apart[errand.place] = true
   }
   function endWait(errand) {
     if (!--errand.waits && !errand.mine) openAt[errand.place]--
@@ -428,13 +435,204 @@ export const FRAME_CANVAS_RUNTIME = `
     })
   }
   function asLongAsNoScriptChanges(where, key, find) {
-    var now = ranScripts.length + ' ' + scriptCount
+    var now = ranScripts.length + ' ' + scriptCount + ' ' + notes
     if (where.foundAt !== now) {
       where.foundAt = now
       where.found = Object.create(null)
     }
     if (!(key in where.found)) where.found[key] = find()
     return where.found[key]
+  }
+
+  /* ---- who really called ----
+     One loop may draw for all the scripts that called a function, and goes on
+     for them when the first one is gone. The text of a script tells who could
+     call, not who did: a button that nobody pressed called nothing. So a
+     function that a script calls and does not give itself has a stand-in, which
+     notes each call. No call stack there, it may be called very often. For each
+     such function: { real, standIn, callers: life -> { calls: for each kind of
+     call, the places where it started a wait, sure: it called by itself } }.
+     What we cannot follow stays as the text says it. */
+  var calling = null // the call that runs: { of, by, places, up }
+  var standsFor = new WeakMap() // the function and its stand-in -> that
+  var followed = Object.create(null) // path -> that
+  var bindings = Object.create(null) // name of a let, a const or a class -> [read, write]
+  var notes = 0 // how often what we know of the callers changed
+  var isNative = /\\{\\s*\\[native code\\]\\s*\\}\\s*$/
+  var textOf = Function.prototype.toString
+  var lastRan = { el: null, life: null }
+  function whoRuns() {
+    if (askedFor) return askedFor.by
+    var script = document.currentScript
+    if (!script) return null
+    if (lastRan.el !== script || !lastRan.life) lastRan = { el: script, life: lifeOf(script) }
+    return lastRan.life || null
+  }
+  function note(one, life, places, sure) {
+    var known = one.callers.get(life)
+    if (!known) one.callers.set(life, known = { calls: Object.create(null), sure: false })
+    var kind = Object.keys(places)
+    var key = kind.join('|')
+    if (known.calls[key] && (known.sure || !sure)) return
+    known.calls[key] = kind
+    known.sure = known.sure || sure
+    notes++
+  }
+  function endCall(call, args) {
+    calling = call.up
+    var by = call.by
+    if (by && !by.gone) {
+      note(call.of, by, call.places, true)
+      /* what it hands over may be called for another one */
+      if (!by.handed) for (var i = 0; i < args.length; i++) {
+        if (typeof args[i] !== 'function' && (typeof args[i] !== 'object' || !args[i])) continue
+        by.handed = true
+        notes++
+        break
+      }
+    }
+    /* another script that has the call may be the one, called by this one */
+    var others = asLongAsNoScriptChanges(call.of, by ? by.name : '', function () {
+      return ranScripts.filter(function (life) { return life !== by && has(life, call.of) && (!by || mayRunForOthers(life)) })
+    })
+    for (var o = 0; o < others.length; o++) note(call.of, others[o], call.places, false)
+  }
+  function has(life, one) {
+    return !life.file && Object.keys(readScript(life.text).calls).some(function (path) { return followed[path] === one })
+  }
+  function mayRunForOthers(life) {
+    var read = readScript(life.text)
+    return life.handed || helps(life) || Object.keys(read.writes).length > 0 || Object.keys(read.puts).some(function (path) {
+      var box = path.split('.')[0]
+      return !read.names[box] && !isOfBrowser(box)
+    })
+  }
+  /* a wait that another caller ends was no wait of its own: that one draws for both */
+  function noteCancel(errand) {
+    if (errand.mine || errand.by === whoRuns()) return
+    errand.calls.forEach(function (one) { note(one, errand.by, {}, false) })
+  }
+  function called(errand, life) {
+    return errand.calls.some(function (one) { return one.callers.has(life) })
+  }
+  /* is this errand of another script for that one too? */
+  function sharesErrand(errand, life) {
+    var could = callsTheSame(errand.by, life)
+    if (!errand.calls.length) return could
+    if (could && commonPaths(errand.by, life).some(function (path) {
+      var at = whereIs(path)
+      return !at || standsFor.get(at.value) !== followed[path] || !followed[path]
+    })) return true
+    return errand.calls.some(function (one) {
+      var known = one.callers.get(life)
+      if (!known || !(known.sure || could)) return false
+      /* one of its calls started no wait there: it counts on this one */
+      return Object.keys(known.calls).some(function (key) {
+        return !known.calls[key].some(function (place) {
+          return errand.place.indexOf(place) === 0 || place.indexOf(errand.place) === 0
+        })
+      })
+    })
+  }
+  /* what a path like App.draw holds, and how to put something else there.
+     Nothing when the page made it, or a part of it, with a getter. */
+  function whereIs(path) {
+    var parts = path.split('.')
+    var name = parts.shift()
+    var own = Object.getOwnPropertyDescriptor(window, name)
+    var at = null
+    try {
+      if (name in names) at = { value: names[name], put: function (value) {
+        names[name] = value
+        if (own && own.writable) window[name] = value
+      } }
+      else if (own) {
+        if (!('value' in own) || isOfBrowser(name)) return null
+        at = { value: own.value, put: function (value) { window[name] = value } }
+      } else {
+        if (name in window) return null
+        if (!bindings[name]) bindings[name] = runHere('document.doopScript.held=[function(){return ' + name + '},function(value){' + name + '=value}]')
+        at = { value: bindings[name][0](), put: bindings[name][1] }
+      }
+      parts.forEach(function (part) {
+        var owner = at && at.value !== null && /^(object|function)$/.test(typeof at.value) ? at.value : null
+        var found = null
+        while (owner && !(found = Object.getOwnPropertyDescriptor(owner, part))) owner = Object.getPrototypeOf(owner)
+        at = found && found.writable && !isBrowsers(owner) ? { value: found.value, put: function (value) { owner[part] = value } } : null
+      })
+    } catch (e) { return null }
+    return at
+  }
+  /* Array.prototype and its like: what is there is the browser's, or ours */
+  function isBrowsers(owner) {
+    var made = Object.getOwnPropertyDescriptor(owner, 'constructor')
+    return owner === Promise.prototype || (!!made && typeof made.value === 'function' && made.value.prototype === owner && isNative.test(textOf.call(made.value)))
+  }
+  /* Before a script runs, the functions that it calls get their stand-ins, and
+     after it those that it gave. The scripts that are there and could have
+     called one before count as if they had. */
+  function followCalls(life, ran) {
+    if (!watching) return
+    var read = readScript(life.text)
+    ;(ran ? ranScripts : [life]).forEach(function (one) {
+      if (!one.file && !one.refused) Object.keys(readScript(one.text).calls).forEach(function (path) {
+        var at = whereIs(path)
+        if (!at || typeof at.value !== 'function') return
+        var known = standsFor.get(at.value)
+        if (known && known.standIn === at.value && followed[path] === known) return
+        if (!known) known = standInFor(at.value, path)
+        if (!known) return
+        try { at.put(known.standIn) } catch (e) { return }
+        followed[path] = known
+        notes++
+        var word = path.split('.').pop()
+        if (ran && (life.file || read.names[word] || read.gives[word])) return
+        ranScripts.forEach(function (other) {
+          if (other !== life && has(other, known)) note(known, other, {}, false)
+        })
+      })
+    })
+  }
+  function standInFor(real, path) {
+    var text = textOf.call(real)
+    var isClass = /^class\\b/.test(text)
+    /* inside a class, its name is the class itself, not the stand-in */
+    var target = /^class\\s+(?!extends\\b)[^\\s{]/.test(text) ? real : null
+    /* a stand-in cannot have the private parts of a class, nor be the class of an element */
+    if (isNative.test(text) || (isClass && /\\bstatic\\s[^;{(]*#/.test(text)) || (real.prototype && real.prototype instanceof Node)) return null
+    var one = { real: real, standIn: null, callers: new Map() }
+    function start() {
+      return calling = { of: one, by: whoRuns(), places: Object.create(null), up: calling }
+    }
+    one.standIn = new Proxy(real, {
+      apply: function (_, self, args) {
+        var call = start()
+        try { return Reflect.apply(real, self, args) } finally { endCall(call, args) }
+      },
+      construct: function (_, args, made) {
+        var call = start()
+        try { return Reflect.construct(real, args, (made === one.standIn && target) || made) } finally { endCall(call, args) }
+      },
+    })
+    standsFor.set(real, one)
+    standsFor.set(one.standIn, one)
+    /* the same function under other names of the page stays the same */
+    Object.keys(window).forEach(function (name) {
+      var own = Object.getOwnPropertyDescriptor(window, name)
+      if (own && own.writable && own.value === real) window[name] = one.standIn
+    })
+    var made = !isClass && Object.getOwnPropertyDescriptor(real, 'prototype')
+    if (made && made.value && made.value.constructor === real && ranScripts.some(function (life) { return readScript(life.text).names[path] === 'function' })) {
+      Object.defineProperty(made.value, 'constructor', { configurable: true, writable: true, enumerable: false, value: one.standIn })
+    }
+    return one
+  }
+  /* the text of a stand-in is the one of its function */
+  function watchText() {
+    Object.defineProperty(Function.prototype, 'toString', { configurable: true, writable: true, enumerable: false, value: { toString() {
+      var one = typeof this === 'function' && standsFor.get(this)
+      return textOf.call(one ? one.real : this === Function.prototype.toString ? textOf : this)
+    } }.toString })
   }
 
   /* answers with the canvas the caller may work on: the one of the page, or
@@ -467,28 +665,39 @@ export const FRAME_CANVAS_RUNTIME = `
     /* it may be one loop, or one load, for all: then it goes on for the others that call the same function */
     var callers = asLongAsNoScriptChanges(errand || lives[0], 'callers', function () {
       return ranScripts.filter(function (life) {
-        return life === by || (by ? callsTheSame(by, life) || calls(life, by) : lives.some(function (one) { return calls(life, one) }))
+        return life === by || (by ? sharesErrand(errand, life) || calls(life, by) : lives.some(function (one) { return calls(life, one) }))
       })
     })
     function named(list) {
       return list.filter(function (life) { return saysCanvas(life, el) })
     }
     if (named(callers).length) return named(callers)
+    /* one that called too, and that alone says this canvas: the loop of another one draws for it */
+    var says = by && !saysCanvas(by, el) ? named(ranScripts.filter(function (life) { return called(errand, life) })) : []
+    if (says.length) return says
     if (by && !by.gone) return [by]
     var drew = callers.filter(function (life) { return known.drawnBy.indexOf(life.el) !== -1 })
     if (drew.length) return drew
     /* nobody says its name: it may be of any of them that says no canvas at all */
     var free = !(el.id || el.getAttribute('class')) || named(lives).length ? callers
       : named(ranScripts).length ? []
-      : callers.filter(function (life) { return !pageCanvases().some(function (one) { return saysCanvas(life, one) }) })
+      : callers.filter(function (life) {
+        /* the one that is gone did not say it either: it is of one that called */
+        return (by && !saysCanvas(by, el) && called(errand, life)) || !pageCanvases().some(function (one) { return saysCanvas(life, one) })
+      })
     if (free.length) return free
     return by ? null : known.drawnBy.length ? [] : lives.slice(-1)
   }
   /* its text has the id or a class of the canvas, at the end of a string */
   function saysCanvas(life, el) {
-    return [el.id].concat((el.getAttribute('class') || '').split(/\\s+/)).some(function (name) {
-      return name && ["'", '"', String.fromCharCode(96)].some(function (quote) { return life.text.indexOf(name + quote) !== -1 })
+    return namesOf(el).some(function (name) {
+      if (life.gone) return life.says.indexOf(name) !== -1
+      return ["'", '"', String.fromCharCode(96)].some(function (quote) { return life.text.indexOf(name + quote) !== -1 })
     })
+  }
+
+  function namesOf(el) {
+    return [el.id].concat((el.getAttribute('class') || '').split(/\\s+/)).filter(Boolean)
   }
 
   /* From the first canvas on: a gone script's timers, frames and listeners do
@@ -536,7 +745,7 @@ export const FRAME_CANVAS_RUNTIME = `
       var waiting = pair[0] === 'requestAnimationFrame' ? frames : pair[0] === 'setInterval' ? timers : pair[0] === 'setTimeout' ? timers : new Map()
       if (!asked) return
       window[pair[0]] = function (callback) {
-        var lines = typeof callback === 'function' ? linesInStack(10) : []
+        var lines = typeof callback === 'function' ? linesInStack(20) : []
         var errand = lines.length ? errandOf(lines) : typeof callback === 'function' ? askedFor : null
         if (!errand) return asked.apply(window, arguments)
         var life = lines.length ? lines[0].life : errand.by
@@ -546,25 +755,29 @@ export const FRAME_CANVAS_RUNTIME = `
         }
         var args = Array.prototype.slice.call(arguments)
         var run = carry(callback, errand, again ? null : over)
-        errand.waits++
+        startWait(errand)
         args[0] = function () {
           if (!lines.length || !life.gone) return run.apply(this, arguments)
           if (again) cancel.call(window, id)
           over()
         }
         id = asked.apply(window, args)
-        if (cancel) waiting.set(id, { asker: errand.by, at: id, over: over, ask: function () { this.at = asked.call(window, args[0]) } })
+        if (cancel) waiting.set(id, { asker: errand.by, errand: errand, at: id, over: over, ask: function () { this.at = asked.call(window, args[0]) } })
         return id
       }
       if (cancel) window[pair[1]] = function (id) {
         var entry = waiting.get(Number(id))
-        if (entry) entry.over()
+        if (entry) {
+          entry.over()
+          noteCancel(entry.errand)
+        }
         return cancel.call(window, entry ? entry.at : id)
       }
       if (pair[0] === 'requestAnimationFrame') cancelFrame = cancel
     })
     watchPromises()
     watchCallbacks()
+    watchText()
     /* one stand-in for a callback, wherever it listens: it runs while a script that added it is there */
     var standIns = new WeakMap()
     var add = EventTarget.prototype.addEventListener
@@ -576,7 +789,7 @@ export const FRAME_CANVAS_RUNTIME = `
     }
     EventTarget.prototype.addEventListener = function (type, callback, options) {
       var target = this || window
-      var lines = callback && /^(function|object)$/.test(typeof callback) ? linesInStack(10) : []
+      var lines = callback && /^(function|object)$/.test(typeof callback) ? linesInStack(20) : []
       if (!lines.length) return add.apply(this, arguments)
       var life = lines[0].life
       var one = standIns.get(callback)
@@ -598,7 +811,7 @@ export const FRAME_CANVAS_RUNTIME = `
       if (!one.errand || one.errand.by.gone) {
         if (one.errand) endWait(one.errand)
         one.errand = errandOf(lines)
-        one.errand.waits++
+        startWait(one.errand)
       }
       /* one that listens once, or until a signal, may be over without a word: it keeps its place */
       if ((target === window || target === document) && !(options && (options.once || options.signal))) {
@@ -654,10 +867,15 @@ export const FRAME_CANVAS_RUNTIME = `
       var errand = typeof ok === 'function' || typeof no === 'function' ? errandNow() : null
       if (!errand) return register.apply(this, arguments)
       function over() { endWait(errand) }
-      errand.waits++
-      return register.apply(this, [ok, no].map(function (callback) {
-        return typeof callback === 'function' ? carry(callback, errand, over) : callback
-      }))
+      startWait(errand)
+      /* a side without a callback does what the language does by itself */
+      return register.call(this, typeof ok === 'function' ? carry(ok, errand, over) : function (value) {
+        over()
+        return value
+      }, typeof no === 'function' ? carry(no, errand, over) : function (reason) {
+        over()
+        throw reason
+      })
     })
     put(proto, 'finally', quietly(proto.finally))
     ;['resolve', 'all', 'allSettled', 'any', 'race'].forEach(function (name) {
@@ -680,7 +898,7 @@ export const FRAME_CANVAS_RUNTIME = `
         }
         try {
           register.call(this, starts, starts)
-          errand.waits++
+          startWait(errand)
         } catch (e) { /* it only looks like a promise */ }
         return given
       },
@@ -712,7 +930,7 @@ export const FRAME_CANVAS_RUNTIME = `
             if (all[name]) endWait(all[name].errand)
             delete all[name]
             if (errand) {
-              errand.waits++
+              startWait(errand)
               all[name] = { callback: callback, errand: errand, run: carry(callback, errand) }
               held.set(this, all)
             }
@@ -722,11 +940,31 @@ export const FRAME_CANVAS_RUNTIME = `
       })
     })
     ;['ResizeObserver', 'IntersectionObserver', 'MutationObserver'].forEach(function (name) {
-      if (window[name]) window[name] = new Proxy(window[name], {
+      if (!window[name]) return
+      var watched = new WeakMap()
+      ;['observe', 'disconnect'].forEach(function (asked) {
+        var own = window[name].prototype[asked]
+        window[name].prototype[asked] = function () {
+          var one = watched.get(this)
+          var on = asked === 'observe'
+          var result = own.apply(this, arguments)
+          if (one && one.on !== on) {
+            one.on = on
+            if (on) startWait(one.errand)
+            else endWait(one.errand)
+          }
+          return result
+        }
+      })
+      window[name] = new Proxy(window[name], {
         construct: function (made, args, target) {
           var errand = typeof args[0] === 'function' ? errandNow() : null
-          if (errand) errand.waits++
-          return Reflect.construct(made, errand ? [carry(args[0], errand)].concat(args.slice(1)) : args, target)
+          var observer = Reflect.construct(made, errand ? [carry(args[0], errand)].concat(args.slice(1)) : args, target)
+          if (errand) {
+            startWait(errand)
+            watched.set(observer, { errand: errand, on: true })
+          }
+          return observer
         },
       })
     })
@@ -735,7 +973,7 @@ export const FRAME_CANVAS_RUNTIME = `
       var errand = typeof callback === 'function' ? errandNow() : null
       var args = Array.prototype.slice.call(arguments)
       if (errand) {
-        errand.waits++
+        startWait(errand)
         args[0] = carry(callback, errand, function () { endWait(errand) })
       }
       return toBlob.apply(this, args)
@@ -794,6 +1032,18 @@ export const FRAME_CANVAS_RUNTIME = `
       ended = ended.concat(more)
       more.forEach(function (life) {
         heldCanvases(life).forEach(function (known) { noteDrawer(known, life.el) })
+        /* one that called the same function and counts on its wait has a part in the canvas that it says,
+           even if nothing was drawn for it yet: an observer says nothing twice */
+        Object.keys(followed).forEach(function (path) {
+          var callers = followed[path].callers
+          if (callers.has(life)) callers.forEach(function (one, other) {
+            if (other.gone || isGone(other.el) || !one.calls['']) return
+            pageCanvases().forEach(function (el) {
+              var known = canvasSizes.get(el)
+              if (known.drawnBy.indexOf(life.el) !== -1 && saysCanvas(other, el)) noteDrawer(known, other.el)
+            })
+          })
+        })
       })
       pageCanvases().forEach(function (el) {
         var known = canvasSizes.get(el)
@@ -821,8 +1071,15 @@ export const FRAME_CANVAS_RUNTIME = `
     if (!ended.length) return
     anyGone = true
     ranScripts = ranScripts.filter(function (life) { return ended.indexOf(life) === -1 })
+    Object.keys(followed).forEach(function (path) {
+      ended.forEach(function (life) { followed[path].callers.delete(life) })
+    })
     ended.forEach(function (life) {
       life.read = readScript(life.text)
+      life.says = []
+      pageCanvases().forEach(function (el) {
+        if (saysCanvas(life, el)) life.says = life.says.concat(namesOf(el))
+      })
       life.gone = true
       life.el = null
       if (!life.refused) forgetNames(life)
@@ -1024,9 +1281,12 @@ export const FRAME_CANVAS_RUNTIME = `
     })
   }
   function callsTheSame(one, other) {
+    return commonPaths(one, other).length > 0
+  }
+  function commonPaths(one, other) {
     var mine = one.read || readScript(one.text)
     var its = readScript(other.text)
-    return Object.keys(mine.calls).some(function (path) {
+    return Object.keys(mine.calls).filter(function (path) {
       var name = path.split('.')[0]
       if (!its.calls[path]) return false
       var givers = ranScripts.filter(function (life) { return !life.file && (readScript(life.text).names[name] || readScript(life.text).gives[name]) })
@@ -1040,7 +1300,7 @@ export const FRAME_CANVAS_RUNTIME = `
     var value = own && own.value
     if (!own) return false
     if (own.get || /^(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback|queueMicrotask|clearTimeout|clearInterval|cancelAnimationFrame|cancelIdleCallback)$/.test(name)) return true
-    if (typeof value === 'function') return /\\[native code\\]/.test(Function.prototype.toString.call(value))
+    if (typeof value === 'function') return isNative.test(textOf.call((standsFor.get(value) || { real: value }).real))
     return !!value && typeof value === 'object' && Object.prototype.toString.call(value) !== '[object Object]'
   }
   function calls(life, helper) {
@@ -1085,18 +1345,20 @@ export const FRAME_CANVAS_RUNTIME = `
      if that is refused too (what was const is now var) inside a function. */
   function runScript(old) {
     var text = old.textContent
+    var ours = text // with let for a const that holds a function
     var type = (old.getAttribute('type') || '').trim()
     var isScript = SCRIPT_TYPE.test(type)
     var life = { el: old, name: old.src || 'doop-script-' + ++scriptCount, file: !!old.src, text: text, gone: false, refused: false }
-    var forms = [text]
+    if (watching && isScript && !old.src) ours = openConsts(text)
+    var forms = [ours]
     var read = null
     if (watching && isScript && !old.src) {
       livesByName[life.name] = life
       if (Object.keys(names).length) read = readScript(text)
       var shared = read ? Object.keys(names).filter(function (name) { return read.reads[name] || read.names[name] === 'set' }) : []
       if (/^module$/i.test(type)) {
-        if (shared.length) forms = ['const {' + shared.join(',') + '}=document.doopScript.names;' + text]
-      } else forms = [text, 'block', 'function'].slice(shared.length ? (read.strict ? 2 : 1) : 0)
+        if (shared.length) forms = ['const {' + shared.join(',') + '}=document.doopScript.names;' + ours]
+      } else forms = [ours, 'block', 'function'].slice(shared.length ? (read.strict ? 2 : 1) : 0)
     }
     putBackValues(old)
     if (isScript) {
@@ -1105,6 +1367,7 @@ export const FRAME_CANVAS_RUNTIME = `
       while (at && old.compareDocumentPosition(ranScripts[at - 1].el) & 4) at--
       ranScripts.splice(at, 0, life)
     }
+    if (isScript) followCalls(life, false)
     var refused
     function onError(ev) {
       if (ev.filename !== life.name || !/already been declared|duplicate variable|redeclaration/i.test(ev.message)) return
@@ -1121,7 +1384,7 @@ export const FRAME_CANVAS_RUNTIME = `
       var script = document.createElement('script')
       for (var j = 0; j < old.attributes.length; j++) script.setAttribute(old.attributes[j].name, old.attributes[j].value)
       script.setAttribute('data-v-ran', '1')
-      script.textContent = (form === 'block' || form === 'function' ? wrapScript(text, read, form, shared.length) : form) +
+      script.textContent = (form === 'block' || form === 'function' ? wrapScript(ours, read, form, shared.length) : form) +
         (livesByName[life.name] ? '\\n//# sourceURL=' + life.name : '')
       life.el = script
       if (read) {
@@ -1137,7 +1400,16 @@ export const FRAME_CANVAS_RUNTIME = `
     }
     if (script.textContent !== text) script.textContent = text
     life.refused = refused
-    if (read && form === text && !refused) for (var name in read.names) if (read.names[name] !== 'set') delete names[name]
+    if (read && form === ours && !refused) for (var name in read.names) if (read.names[name] !== 'set') delete names[name]
+    if (isScript) followCalls(life, true)
+    if (old.src && watching) script.addEventListener('load', function () { if (!life.gone) followCalls(life, true) })
+  }
+  /* A stand-in can take the place of a let, not of a const. The letters stay where they are. */
+  function openConsts(text) {
+    readScript(text).consts.slice().reverse().forEach(function (at) {
+      text = text.slice(0, at) + 'let  ' + text.slice(at + 5)
+    })
+    return text
   }
   /* by a script that is still there, or by the browser: then a fresh load refuses it too */
   function isTaken(life, read) {

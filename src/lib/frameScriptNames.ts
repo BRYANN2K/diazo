@@ -12,6 +12,8 @@
  * - writes: what it reads and changes, by x.y = 1, x.push(1) or x++;
  * - puts and gets: x.y = 1 and x.y, with the y;
  * - calls: the functions of others that it calls, x() or x.y(), and new x();
+ * - consts: where a const of its own level that holds a function is written,
+ *   when nothing here tries to change it;
  * - gives: the y of any x.y = 1;
  * - guards: what it asks the typeof of;
  * - strict: it starts with 'use strict'.
@@ -28,7 +30,7 @@ export const FRAME_SCRIPT_NAMES = `
     if (read) return read
     if (readTexts.size > 100) readTexts.clear()
     try { read = readTokens(tokensOf(text)) } catch (e) { read = null }
-    read = read || { names: {}, reads: {}, later: {}, writes: {}, puts: {}, gets: {}, gives: {}, guards: {}, fills: {}, early: {}, calls: {}, strict: false }
+    read = read || { names: {}, reads: {}, later: {}, writes: {}, puts: {}, gets: {}, gives: {}, guards: {}, fills: {}, early: {}, calls: {}, consts: [], strict: false }
     readTexts.set(text, read)
     return read
   }
@@ -78,7 +80,10 @@ export const FRAME_SCRIPT_NAMES = `
         continue
       }
       var last = all[all.length - 1]
-      if (take(WORD)) push('word', found[0])
+      if (take(WORD)) {
+        push('word', found[0])
+        all[all.length - 1].from = at - found[0].length
+      }
       else if (take(TEXT)) push('text', found[0])
       else if (text.charCodeAt(at) === 96) {
         at++
@@ -105,9 +110,10 @@ export const FRAME_SCRIPT_NAMES = `
     return all
   }
   function readTokens(all) {
-    var out = { names: Object.create(null), reads: Object.create(null), later: Object.create(null), writes: Object.create(null), puts: Object.create(null), gets: Object.create(null), gives: Object.create(null), guards: Object.create(null), fills: Object.create(null), early: Object.create(null), calls: Object.create(null), strict: false }
+    var out = { names: Object.create(null), reads: Object.create(null), later: Object.create(null), writes: Object.create(null), puts: Object.create(null), gets: Object.create(null), gives: Object.create(null), guards: Object.create(null), fills: Object.create(null), early: Object.create(null), calls: Object.create(null), consts: [], strict: false }
     var filledAt = Object.create(null) // name -> the token from which it has a value
     var filledInside = Object.create(null)
+    var constants = Object.create(null) // name -> where its const is written
     var none = { kind: '', v: '', up: -1, pair: -1 }
     var starts = new Map() // token -> the scopes that start there
     function tok(i) { return all[i] || none }
@@ -192,12 +198,21 @@ export const FRAME_SCRIPT_NAMES = `
       if (/^(var|const|let)$/.test(t.v) && (after.kind === 'word' ? t.v !== 'let' || !/^(in|of|instanceof)$/.test(after.v) : /^[[{]$/.test(after.v))) {
         var where = t.v === 'var' ? aroundFunction(i) : aroundBlock(i)
         var k = i
+        var isOpen = false
         do {
           var first = k + 1
+          if (t.v === 'const') constants[tok(first).v] = t.from
           k = pattern(first, function (name) { declare(where, name, t.v === 'var' ? 'var' : 'let') })
           /* "var { a, b } = it" and "for (var x of all)" give a value too */
           if (tok(first).kind === 'sign' || /^(in|of)$/.test(tok(k).v)) for (var g = first; g < k; g++) all[g].filled = true
-          if (tok(k).v === '=') k = valueEnd(k + 1) + 1
+          if (tok(k).v === '=') {
+            var holds = tok(k + 1)
+            if (t.v === 'const' && !where && !isOpen && (/^(function|class|async)$/.test(holds.v) || tok(k + 2).v === '=>' || (holds.v === '(' && tok(holds.pair + 1).v === '=>'))) {
+              isOpen = true
+              out.consts.push(t.from)
+            }
+            k = valueEnd(k + 1) + 1
+          }
         } while (tok(k).v === ',')
       } else if (t.v === 'function' && t.kind === 'word') {
         var at = after.v === '*' ? i + 2 : i + 1
@@ -253,6 +268,7 @@ export const FRAME_SCRIPT_NAMES = `
         if (name === 'async' && (after.kind === 'word' || tok(after.pair + 1).v === '=>')) return
         if (before.v === 'typeof') out.guards[name] = true
       }
+      if (!t.made && name in constants && /^([+][+]|--|[^=!<>]*=)$/.test(after.v)) out.consts = out.consts.filter(function (at) { return at !== constants[name] })
       if (around.some(function (one) { return one.inside })) {
         out.later[name] = true
         if (after.v === '=') filledInside[name] = true
