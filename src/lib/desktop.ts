@@ -7,6 +7,7 @@
 
 import { create } from 'zustand'
 import { navigate } from '../App'
+import { leavePage } from './navigate'
 import { authClient } from './auth'
 import {
   type DesktopSignInProvider,
@@ -135,13 +136,17 @@ export function closeTab(id: string, currentPath: string) {
 export function closeOtherTabs(id: string, currentPath: string) {
   const keep = useTabs.getState().tabs.find((t) => t.id === id)
   if (!keep) return
-  setTabs([keep])
-  if (currentPath !== `/c/${id}`) navigate(`/c/${id}`)
+  leavePage(() => {
+    setTabs([keep])
+    if (currentPath !== `/c/${id}`) navigate(`/c/${id}`)
+  })
 }
 
 export function closeAllTabs() {
-  setTabs([])
-  navigate('/')
+  leavePage(() => {
+    setTabs([])
+    navigate('/')
+  })
 }
 
 /** Cmd/Ctrl+W. On a canvas it closes that tab. Anywhere else (Home,
@@ -155,7 +160,7 @@ export function closeActiveTab() {
     closeTab(id, path)
     return
   }
-  shellWindow.__TAURI__?.window?.getCurrentWindow?.().close().catch(console.error)
+  leavePage(() => shellWindow.__TAURI__?.window?.getCurrentWindow?.().close().catch(console.error))
 }
 
 /* ---------- sign-in handoff from the system browser ---------- */

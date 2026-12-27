@@ -612,6 +612,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   The worker queues independent workflows with concurrency four and keeps discovering work
   while integrations await I/O. Receipt lookup is batched. Later agent briefs include earlier
   draft-result links and completion summaries, so localization can build on generated sizes.
+  The editor page holds its unsaved work with `holdPage` (`src/lib/navigate.ts`): `navigate`, the
+  back and forward buttons and the desktop tabs then ask before they leave. Tests:
+  `automationLeave.test.tsx`, `automationLeaveBrowser.test.ts`.
 
 ## 4. Canvas Drawing
 
