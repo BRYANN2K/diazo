@@ -558,6 +558,13 @@ describe('a sketch', () => {
     expect(again.boxOfSketch(open)).toEqual({ x: 100, y: 100, width: 300, height: 200 })
     expect(again.openSketch(kept, { ...moved, frames: [] })).toBeNull()
 
+    /* put on a thing since, it is a comment there, and no stroke joins it */
+    const elsewhere = { ...[...has.values()][0]!, id: 'elsewhere-01', frameId: 'f1', x: 1, y: 1 }
+    again.useStore.getState().setComments([...has.values(), elsewhere])
+    const put = again.keepComment(elsewhere, 'p1')
+    expect([kept, put].map(again.isKeptSketch)).toEqual([true, false])
+    expect(again.openSketch(put, moved)).toBeNull()
+
     /* forty strokes are what one comment takes: the next one is for another */
     const many = (count: number) => drawing(BOX, ...Array.from({ length: count - 1 }, (_, i) => line(110 + i)))
     const full = page.keepDrawing(many(39))

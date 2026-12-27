@@ -1,7 +1,7 @@
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { sketchOf } from '../shared/sketch.ts'
+import { isSketch, sketchOf } from '../shared/sketch.ts'
 import type { ElementComment } from '../shared/types.ts'
 import { Client, startServer, type Server } from './harness.ts'
 import { openPost, type Post } from './post.ts'
@@ -139,6 +139,19 @@ describe('strokes that are refused', () => {
     expect(await drawOn(other.id, [BOX, line(200)])).toMatchObject({ status: 409, body: { lock: 'strokes' } })
     expect(await tops(other.id)).toEqual([100, 150])
   })
+})
+
+it('stays where it was drawn, whatever the page becomes: it is about no thing that could leave', async () => {
+  const { id } = await sketch()
+  const before = await saved(id)
+  const onText = { frameId, elementId: 'new001', selector: 'p', snippet: '<p>New</p>', x: 7, y: 8 }
+  const point = (anchor: object) => json(ada.patch(`/api/comments/${id}/anchor`, anchor))
+  expect((await point(onText)).status).toBe(400)
+  await ada.patch(`/api/frames/${frameId}`, { html: '<p data-doop-id="new001">New</p>' })
+  expect((await point(onText)).status).toBe(400)
+  expect((await point({ pageId, x: 1, y: 2 })).status).toBe(400)
+  expect(await saved(id)).toEqual(before)
+  expect(isSketch(before)).toBe(true)
 })
 
 it('keeps what a browser says of it short, and never loses a stroke for it', async () => {

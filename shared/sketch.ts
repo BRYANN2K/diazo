@@ -7,7 +7,7 @@
  * A sketch is known once, when it begins, by the browser: only it has the page. What it
  * found is kept with the ink, and the facts are data, checked again by the server.
  */
-import { boxGap, boxOf, toLocal, type InkBox, type InkPoint, type InkStroke } from './reviewInk.ts'
+import { boxGap, boxOf, isPointedAgain, toLocal, type InkBox, type InkPoint, type InkStroke } from './reviewInk.ts'
 import { boxStroke, parseSketch, type SketchFacts } from './sketchWords.ts'
 import {
   HAND,
@@ -44,12 +44,15 @@ export interface SketchPlace {
 /** What is kept with the ink of a sketch. Its box is in its strokes (`sketchBox`). */
 export interface Sketch extends SketchFacts, SketchPlace {}
 
-/** Whether a comment is a sketch. This is the one place that says it. */
+/** Whether a comment is a sketch. This is the one place that says it. A sketch is about no
+ *  thing, so one that was put on a thing since is none any more: it is a comment there. The
+ *  server refuses to put one elsewhere, and nobody is offered to. */
 export const isSketch = (comment: Inked): boolean => sketchOf(comment) !== undefined
 
-export const sketchOf = ({ ink, parentId }: Inked): Sketch | undefined => (parentId ? undefined : ink?.sketch)
+export const sketchOf = (comment: Inked): Sketch | undefined =>
+  comment.parentId || isPointedAgain(comment) ? undefined : comment.ink?.sketch
 
-type Inked = Pick<ElementComment, 'ink' | 'parentId'>
+type Inked = Pick<ElementComment, 'ink' | 'parentId' | 'frameId'>
 
 /** The box of a sketch, in the px of its strokes. */
 export function sketchBox(strokes: readonly InkStroke[]): InkBox | undefined {
