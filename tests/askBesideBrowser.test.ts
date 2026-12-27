@@ -355,6 +355,15 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     }
   })
 
+  it('while it is closed, lets one press of Esc let go of what is picked, a tooltip open or not', async () => {
+    await open([frame('a', 40, 40, 300, 200)])
+    await pick('a')
+    await page.hover('[data-editor-bar] [data-ask]')
+    await page.waitForSelector('[role="tooltip"]')
+    await press(page, 'Escape')
+    expect(await page.evaluate(() => window.canvasPageHarness.get().selectedIds)).toEqual([])
+  })
+
   it('closes on a press anywhere else, which does what it does, and stays while one pans', async () => {
     await open([frame('a', 40, 40, 300, 200), frame('b', 500, 400, 200, 100)])
     const picked = () => page.evaluate(() => window.canvasPageHarness.get().selectedIds.join())
