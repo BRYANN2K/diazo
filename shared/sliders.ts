@@ -187,9 +187,40 @@ function nearestStep({ min, max, step }: NumberSlider, value: number): number {
   return onStep > max || max - value < Math.abs(onStep - value) ? max : onStep
 }
 
+const inEnds = ({ min, max }: NumberSlider, value: number) => Math.min(max, Math.max(min, value))
+
+/** The number where a value stands: one out of its ends is at the end it passed. */
+export const standingAt = (slider: NumberSlider, text = slider.text): number => inEnds(slider, Number(text))
+
+/** What a hand gets that takes a number from `from` to about `to`, `stride` steps at a time. It keeps the
+ *  text it started from until it has gone half a step, so one between two steps is not lost on the way.
+ *  Both ends can be reached, and nothing goes past them. */
+export function movedTo(slider: NumberSlider, from: string, to: number, stride = 1): string {
+  const start = standingAt(slider, from)
+  const goal = inEnds(slider, to)
+  if (goal === start) return from
+  const isAtEnd = goal === slider.min || goal === slider.max
+  const stretch = slider.step * stride
+  if (!isAtEnd && Math.abs(goal - start) < stretch / 2) return from
+  const wanted = isAtEnd || stride === 1 ? goal : start + Math.round((goal - start) / stretch) * stretch
+  return textFor(slider, wanted) ?? from
+}
+
+/** What one types in place of a number, as the text to write: with or without its unit, with a comma or a
+ *  point, and "18:45" for an hour. Null when it is not a number. */
+export function typedText(slider: NumberSlider, typed: string): string | null {
+  const isTime = slider.unit === 'time'
+  const unit = isTime ? '' : slider.unit.trim()
+  let words = typed.trim()
+  if (unit && words.toLowerCase().endsWith(unit.toLowerCase())) words = words.slice(0, -unit.length).trim()
+  const [, sign, hours, minutes] = (isTime && /^([+-]?)(\d+):([0-5]\d)$/.exec(words)) || []
+  if (hours) return textFor(slider, (sign === '-' ? -1 : 1) * (Number(hours) + Number(minutes) / 60))
+  return textFor(slider, words.replace(',', '.'))
+}
+
 /** Where a number stands on its line, from 0 to 1: one out of its ends is at the end it passed. */
 export function placeOf(slider: NumberSlider, text = slider.text): number {
-  return Math.min(1, Math.max(0, (Number(text) - slider.min) / (slider.max - slider.min)))
+  return (standingAt(slider, text) - slider.min) / (slider.max - slider.min)
 }
 
 /** 16 and 16.0 are the same value, and so are two ways to write a word or a colour. */
