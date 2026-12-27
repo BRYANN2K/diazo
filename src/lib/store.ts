@@ -71,6 +71,8 @@ export interface State {
   feedback: TaskFeedback[]
   /** element-anchored comments (newest first) */
   comments: ElementComment[]
+  /** the ids of those whose author is still writing: no agent can be asked for them */
+  unfinishedComments: readonly string[]
   /** the canvas's reviews, from before a drawing was a comment */
   reviews: Review[]
   /** the canvas chat — humans and the resident agent (newest first) */
@@ -260,6 +262,7 @@ export interface State {
   setFeedback(feedback: TaskFeedback[]): void
   upsertFeedback(fb: TaskFeedback): void
   setComments(comments: ElementComment[]): void
+  setUnfinishedComments(ids: readonly string[]): void
   upsertComment(c: ElementComment): void
   /** a draft mark was deleted */
   removeComment(id: string): void
@@ -460,6 +463,7 @@ export const useStore = create<State>((set, get) => ({
   tasks: [],
   feedback: [],
   comments: [],
+  unfinishedComments: [],
   reviews: [],
   chat: [],
   runs: [],
@@ -663,6 +667,7 @@ export const useStore = create<State>((set, get) => ({
       return { tasks }
     }),
   setFeedback: (feedback) => set({ feedback }),
+  setUnfinishedComments: (unfinishedComments) => set({ unfinishedComments }),
   setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)) }),
   upsertComment: (c) => {
     if (leavingComments.has(c.id)) return

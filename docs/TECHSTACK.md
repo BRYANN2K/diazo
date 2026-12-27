@@ -1483,6 +1483,13 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   comments in one transaction, in the turn of each comment. The work and its payer are those of `requesterOf`: the person
   who asked, else the author. What agents are told of it: [runs.md, Outside agents](runs.md#outside-agents). Tests:
   `commentAsks.test.ts`, `reviewLoop.test.ts`, `externalRunsHttp.test.ts`, `cli/test/wait.test.ts`.
+- "Ask an agent" (`src/components/AskAnAgent.tsx`, `src/lib/askAgent.ts`) makes one from the Comments list. `askableComments`
+  says which comments, for the number, the request and the copy, and is read again at the press. `outsideAgents`
+  (`shared/outsideAgents.ts`) lists the outside agents of a canvas from their runs and from who is here: name, here or
+  not, when it was last at work, who connected it, whether it drew a frame. The list a card waits for uses it too. The room holds the
+  latest runs alone, so `GET /api/canvases/:id/outside-agents` (editors) reads the older ones. `comments:unfinished`, and
+  `unfinishedComments` in `init`, tell the room which comments are still being written, and never a guest. Tests:
+  `commentsPanel.test.tsx`, `askAnAgentBrowser.test.ts`, `externalRunsHttp.test.ts`.
 - Reviews are from before. `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent; nothing sends one. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
   of a draft are read as open comments, and nothing is written for them when the server starts. Tests:

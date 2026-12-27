@@ -108,6 +108,8 @@ whole answer once at the end of the turn.
 - `GET /api/canvases/:id/runs` lists a canvas's recent runs; `GET /api/runs/:runId?after=<seq>`
   reads a run and a page of its events after `seq` (`nextAfter` when there is more). Both need
   view access to the canvas, like the chat and the task list.
+- `GET /api/canvases/:id/outside-agents` gives the few runs that say which outside agents have worked on a canvas, when,
+  for whom and on which frames: the newest of each agent and person, and the newest on each frame. For editors only.
 - What a run cost (`costUsd`, on the row and in `usage` events) is for editors, like
   `GET /api/canvases/:id/usage`. `server/runCost.ts` takes it out of every REST answer and room
   message for anyone else.

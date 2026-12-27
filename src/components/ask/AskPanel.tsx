@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from '../../lib/askField'
 import { askViewShown } from '../../lib/askOpen'
@@ -8,12 +8,15 @@ import { useT, type PlainMessageKey } from '../../lib/i18n'
 import type { Run } from '../../../shared/runs'
 import { waitsOnPerson } from '../../lib/runs'
 import { cn } from '@/lib/utils'
+import type { ThreadState } from '../../lib/comments'
 import type { RightList } from '../../lib/rightTab'
 import { keepAskKeys } from '../../lib/keepAskKeys'
 import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
 import { useImageDrop } from '@/hooks/use-image-drop'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
+import { useKept } from '@/hooks/use-kept'
+import { AskAnAgent } from '../AskAnAgent'
 import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
 import { useAllowance } from '../TeamAllowance'
@@ -185,10 +188,13 @@ export function RightListPanel({
   list,
   canvasId,
   onClose,
+  onConnect,
 }: {
   list: RightList
   canvasId: string
   onClose: () => void
+  /** opens Connect AI (an editor's only) */
+  onConnect: () => void
 }) {
   const t = useT()
   const host = useMemo<AskHost>(() => ({ in: 'column', onClose }), [onClose])
@@ -203,13 +209,57 @@ export function RightListPanel({
         className="flex min-h-0 flex-1 flex-col outline-none"
         onKeyDown={keepAskKeys}
       >
-        <OtherView view={list} canvasId={canvasId} back={false} />
+        <OtherView view={list} canvasId={canvasId} back={false} onConnect={onConnect} />
       </section>
     </AskHostContext>
   )
 }
 
-function OtherView({ view, canvasId, back = true }: { view: Other; canvasId: string; back?: boolean }) {
+interface OtherViewProps {
+  view: Other
+  canvasId: string
+  /** the way back to the conversation */
+  back?: boolean
+  onConnect?: () => void
+}
+
+function OtherView(props: OtherViewProps) {
+  const { view, canvasId } = props
+  if (view === 'comments') return <Comments {...props} />
+  return (
+    <ViewFrame {...props}>
+      {view === 'activity' && <AskActivity />}
+      {view === 'memory' && <MemoryPanel />}
+      {view === 'usage' && <UsagePanel canvasId={canvasId} />}
+    </ViewFrame>
+  )
+}
+
+/** The list and, at the head of an editor's column, who does what it shows. */
+function Comments(props: OtherViewProps) {
+  const { canvasId, onConnect } = props
+  const [filter, setFilter] = useKept<ThreadState>('comments', 'open')
+  const canEdit = useStore(canEditOpenCanvas)
+  const inColumn = useContext(AskHostContext).in === 'column'
+  return (
+    <ViewFrame
+      {...props}
+      action={
+        canEdit && inColumn && onConnect && <AskAnAgent canvasId={canvasId} filter={filter} onConnect={onConnect} />
+      }
+    >
+      <CommentsPanel filter={filter} onFilter={setFilter} />
+    </ViewFrame>
+  )
+}
+
+/** The head of a view, what one can do there, and the view. */
+function ViewFrame({
+  view,
+  back = true,
+  action,
+  children,
+}: OtherViewProps & { action?: ReactNode; children: ReactNode }) {
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   const inSheet = useContext(AskHostContext).in === 'sheet'
@@ -221,15 +271,13 @@ function OtherView({ view, canvasId, back = true }: { view: Other; canvasId: str
             {t(canEdit && inSheet ? 'ask.back' : 'ask.log')}
           </HeaderAction>
         )}
+        {action}
       </AskHeader>
       <div
         data-ask-view={view}
         className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', inSheet && 'rounded-b-sheet')}
       >
-        {view === 'comments' && <CommentsPanel />}
-        {view === 'activity' && <AskActivity />}
-        {view === 'memory' && <MemoryPanel />}
-        {view === 'usage' && <UsagePanel canvasId={canvasId} />}
+        {children}
       </div>
     </>
   )

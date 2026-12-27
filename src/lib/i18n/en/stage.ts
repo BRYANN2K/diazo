@@ -225,4 +225,30 @@ export const stage = {
   readHereAsk: 'You can read here. To reply, ask {name}.',
   threadSolved: 'Solved by {name}',
   markResolved: 'Mark this thread as resolved',
+  /* asking one agent for the open comments of the list */
+  askAnAgent: 'Ask an agent',
+  askAllTaken: 'Every open comment already has an agent',
+  askShowOpen: 'Show the open comments to ask an agent',
+  askSending: 'Asking {name}…',
+  askWhoDoes: { one: 'Who does this one', other: 'Who does these {count}' },
+  askDrewPage: 'Drew this page',
+  askStartsNow: 'Starts right away',
+  /** `names`: one or several, "you" among them */
+  askConnectedBy: 'Connected by {names}',
+  askYou: 'you',
+  askHereNow: 'here now',
+  askCopyRow: 'Copy for another agent',
+  askDone: { one: '{count} comment asked.', other: '{count} comments asked.' },
+  askNotFree: { one: '{count} was no longer free.', other: '{count} were no longer free.' },
+  askNoneFree: {
+    one: 'Nobody was asked. It was no longer free.',
+    other: 'Nobody was asked. None was free any more.',
+  },
+  askFailed: 'The agent could not be asked. Try again.',
+  askCopied: 'Copied. Paste it to your agent.',
+  askCopyFailed: 'Couldn’t copy it. Please try again.',
+  /** pasted to an agent under the link of the canvas and the ids; `call` is the call to make */
+  askPaste: 'Call {call} with your name and these ids, do what each comment says, then close it with resolve_comment.',
+  askPasteMany:
+    'Call {call} with your name and {count} of these ids at a time, do what each comment says, then close it with resolve_comment.',
 } as const

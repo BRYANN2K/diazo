@@ -32,11 +32,16 @@ const emptyNote = 'px-4 py-6 text-center text-label text-ink-faint'
  *  canvas itself — open ones first. Clicking a thread flies to its pin and
  *  opens it; replying and resolving work from here too, so a review pass
  *  never has to hunt pins across the canvas. */
-export function CommentsPanel() {
+export function CommentsPanel({
+  filter,
+  onFilter: setFilter,
+}: {
+  filter: ThreadState
+  onFilter: (next: ThreadState) => void
+}) {
   const comments = useStore((s) => s.comments)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
-  const [filter, setFilter] = useKept<ThreadState>('comments', 'open')
   const t = useT()
 
   const threads = useMemo(() => pageThreads(comments, canvas, activePageId), [comments, canvas, activePageId])

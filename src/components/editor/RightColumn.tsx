@@ -43,7 +43,7 @@ export function RightColumn({
   shown: RightTab | RightList
   /** the conversation and its other views */
   agent: ReactNode
-  /** opens Connect AI, from the settings of the page */
+  /** opens Connect AI, from the settings of the page and the comments */
   onConnect: () => void
 }) {
   const t = useT()
@@ -61,7 +61,7 @@ export function RightColumn({
       style={{ ...place, paddingTop: HEAD_H }}
     >
       {tab && <RightTabs tab={tab} inView={!list} agent={agent} onConnect={onConnect} />}
-      {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} />}
+      {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} onConnect={onConnect} />}
       {!canEdit && !list && (
         /* it takes the focus itself when a key opens it */
         <section

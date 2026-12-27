@@ -45,9 +45,10 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-139] | The program knows in a few words what a stroke means.                  | now   |
 | [DIA-140] | A click or a stroke says in a few words what it shows.                 | now   |
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
+| [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-140], with [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-140], with [DIA-168], [DIA-74] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -197,6 +198,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-139]: https://linear.app/bryann2k/issue/DIA-139
 [DIA-140]: https://linear.app/bryann2k/issue/DIA-140
 [DIA-168]: https://linear.app/bryann2k/issue/DIA-168
+[DIA-74]: https://linear.app/bryann2k/issue/DIA-74
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156
