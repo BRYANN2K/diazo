@@ -56,6 +56,12 @@ const PAGE = 'Page 1'
 export const BUSY = 'Ninety-nine notes'
 /* a third canvas: what the settings of an element have to say at their longest */
 export const SETTINGS = 'Settings at their longest'
+/* a fourth canvas: a rule that a person wrote and a note that an agent kept */
+export const REMEMBERED = 'What this canvas remembers'
+export const RULE = 'Buttons and calls to action on every page of the northern region'
+export const RULE_TEXT = 'One call to action a page, in the warm red, never two of them side by side'
+export const AGENT = 'Studio agent on the laptop of the northern region'
+export const NOTE = 'Prefer warm tones and rounder corners, because the last round felt cold beside the pictures'
 const WRAPPER = 'a-class-name-that-goes-on-and-on'
 const TOKEN = 'color-primary-call-to-action-warm'
 export const FACES: Record<string, string> = {
@@ -85,6 +91,11 @@ const TYPED = [
   PAGE,
   BUSY,
   ASKING,
+  REMEMBERED,
+  RULE,
+  RULE_TEXT,
+  AGENT,
+  NOTE,
   PERSON,
   'Wilhelmina',
   EMAIL,
@@ -121,6 +132,7 @@ export class Words {
     readonly busy: RunBoard,
     readonly longest: RunBoard,
     readonly longestId: string,
+    readonly remembered: RunBoard,
   ) {}
 
   static async start(): Promise<Words> {
@@ -131,6 +143,7 @@ export class Words {
     const frameId = (await board.addFrame(FRAME)).id
     const busy = await RunBoard.open(person.client, BUSY)
     const longest = await RunBoard.open(person.client, SETTINGS)
+    const remembered = await RunBoard.open(person.client, REMEMBERED)
     const frames = `/api/canvases/${longest.canvasId}/frames`
     const made = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: LONGEST })
     const longestId = ((await made.json()) as { id: string }).id
@@ -145,7 +158,7 @@ export class Words {
     })
     const runId = (await board.runOf(await board.ask(QUESTION), 'needs_review', 'done')).id
     await board.comment(REMARK)
-    return new Words(rig, person, board, frameId, runId, busy, longest, longestId)
+    return new Words(rig, person, board, frameId, runId, busy, longest, longestId, remembered)
   }
 
   async openCanvas(visit: Visit, query = '', on = this.board, name = CANVAS): Promise<Page> {
@@ -162,10 +175,8 @@ export class Words {
   /** What is wrong with a screen in one window, each line with its width before it. */
   async problemsAt({ width, kept }: View, name: string, screen: Screen, locale: Locale): Promise<string[]> {
     const viewport = { width, height: width === PHONE.width ? 812 : 900 }
-    /* the pages share one browser, which keeps the tab that another one opened */
-    const tab = { 'doop:right-tab': name.startsWith('Agent') ? 'agent' : 'settings' }
     const page = await screen.open(async (path) => {
-      const opened = await this.person.visit(path, viewport, locale, { ...tab, ...kept })
+      const opened = await this.person.visit(path, viewport, locale, kept)
       opened.setDefaultTimeout(15_000)
       return opened
     }, this)
