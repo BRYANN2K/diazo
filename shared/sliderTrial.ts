@@ -76,7 +76,10 @@ export function withLiveTrial({ sliders, ...checks }: FrameChecks, frame: TriedF
 }
 
 /** The break a value is in, or undefined while it holds. The last value that holds is not in it. */
-export function breakAt(limits: SliderLimits | undefined, value: number): SliderBreak | undefined {
+export function breakAt<T extends { holds: number }, U extends { holds: number }>(
+  limits: { under?: T; past?: U } | undefined,
+  value: number,
+): T | U | undefined {
   if (limits?.past && value > limits.past.holds) return limits.past
   if (limits?.under && value < limits.under.holds) return limits.under
   return undefined

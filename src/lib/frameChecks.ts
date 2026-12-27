@@ -43,10 +43,11 @@ function wantsTrial(frame: Frame): boolean {
 
 /** The rows of a frame show: its sliders are tried from now on, at once when nothing else has to be
  *  checked. Gives what to call when they go. */
-export function watchSliderTrial(frame: Frame): () => void {
-  const watch = { frameId: frame.id, asked: null }
+export function watchSliderTrial(frameId: string): () => void {
+  const watch = { frameId, asked: null }
   tuned = watch
-  if (!rendererMissing && !frame.demo && !timers.has(frame.id) && wantsTrial(frame)) {
+  const frame = useStore.getState().canvas?.frames.find((f) => f.id === frameId)
+  if (frame && !rendererMissing && !frame.demo && !timers.has(frame.id) && wantsTrial(frame)) {
     if (checksAreCurrent(frame)) void runFrameChecks(frame.id, frame.html, false)
     else scheduleFrameChecks(frame)
   }

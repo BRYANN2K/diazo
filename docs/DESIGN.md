@@ -469,6 +469,11 @@ Each has a story.
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
   in words, never by its colour alone. A name gives way before a value.
+  Where the layout breaks, `SliderBreaks.tsx` adds two things. `BreakLine` is the part of the line past the last value
+  that holds, in `--danger`, over the ink and the grey and under the tick and the square. `BreakSentence` is one sentence
+  in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
+  is in danger then too. The name, the number, the line, the tick and the square never move for it: only the rows below
+  do, and while the hand is down its room stays. Nothing holds the hand back.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by

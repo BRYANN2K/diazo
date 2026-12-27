@@ -86,6 +86,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   number ("18:45", "31 %"), or use the arrows, Home and End. The square has the colour of who set the value and says it
   in words; a tick stays where the agent had left it, and goes back there. Off while an agent draws, and in a locked
   frame. On a computer only; the other kinds of slider have no row yet.
+- **Where a slider breaks the layout** — Diazo tries both ends of each number, at 375px and at the size of the frame, once
+  its rows show or when an agent calls `check_frame`. Past the last value that holds, the line is red; there, the number is
+  red too and one sentence says what happens ("Past 72, the title is cut on a phone."). A value in the red is kept like
+  any other ([sliders.md](sliders.md#how-far-a-number-may-go)).
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

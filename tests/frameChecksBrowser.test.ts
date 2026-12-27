@@ -118,6 +118,30 @@ describe.skipIf(!findBrowserPath())('frame checks in Chromium', { timeout: 30_00
       })
     })
 
+    it.each([
+      ['the paragraph', '<h1>Brightside</h1><p>Boatsleaveatten</p>', { label: 'Boatsleaveatten' }],
+      ['the words around the title', 'Boatsleaveatten<h1>Brightside</h1>', { label: expect.stringMatching(/^Boats/) }],
+      ['the title', '<h1 class="big">Brightside</h1><p class="small">Boats</p>', { title: true }],
+    ])('names the text that is cut, not the box around the title: %s', async (_, inside, name) => {
+      const { limits } = await trial(
+        `${slider('Text', 20, 10, 96)}<style>
+          .box{overflow:hidden;width:300px;font-size:calc(var(--text)*1px)}
+          h1,.small{margin:0;font-size:20px} p{margin:0} .big{font-size:calc(var(--text)*1px)}</style>`,
+        `<div class="box">${inside}</div>`,
+      )
+      expect(limits['--text']).toEqual({
+        past: { holds: expect.any(Number), ruleId: 'FC-CLIP', onPhone: true, ...name },
+      })
+    })
+
+    it('says the title for a box that holds it, when the box is wider than a phone', async () => {
+      const { limits } = await trial(
+        `${slider('Card', 20)}<style>.card{width:calc(200px + var(--card)*3px)} h1{margin:0;width:180px;font-size:20px}</style>`,
+        '<div class="card"><h1>Brightside</h1></div>',
+      )
+      expect(limits['--card']).toEqual({ past: { holds: 58, ruleId: 'FC-OVERFLOW', onPhone: true, title: true } })
+    })
+
     it('finds a card that leaves the frame under a value, and two texts that meet past another', async () => {
       const { limits } = await trial(
         `${slider('Card', 40)}${slider('Water', 20)}<style>

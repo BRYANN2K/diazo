@@ -374,11 +374,12 @@ export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth
         if (l.right > bounds.right + 1 || l.bottom > bounds.bottom + 1 || l.left < bounds.left - 1 || l.top < bounds.top - 1)
           cut = true
       }
-      /* the title before any other text that this box cuts */
-      var isTitle = !!title && (te.contains(title) || title.contains(te))
+      /* the title before any other text that this box cuts. A box that holds it is not the title here: it is
+         named by the text that is cut */
+      var isTitle = !!title && title.contains(te)
       if (cut && trial && (!cutText || (isTitle && !cutText.title))) {
         cutText = named(te)
-        if (isTitle) cutText.title = true
+        cutText.title = isTitle
       }
       cut = cut || known
     }

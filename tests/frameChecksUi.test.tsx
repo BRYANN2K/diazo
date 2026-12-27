@@ -292,7 +292,7 @@ describe('where a slider breaks the layout', () => {
     const run = vi
       .spyOn(api, 'runFrameChecks')
       .mockImplementation(async () => ({ ok: true, checks: checksOf(held().html), reused: true }))
-    const stop = watchSliderTrial(held())
+    const stop = watchSliderTrial('f')
     await settled()
     expect(run.mock.calls).toEqual([['f', { force: false, sliders: true }]])
     /* the answer has no red, and is a new frame: nobody asks again for it */
@@ -313,9 +313,9 @@ describe('where a slider breaks the layout', () => {
     scheduleFrameChecks(held())
     await settled()
     put({ ...tuned, checks: checksOf(html, trialOf(html)) })
-    watchSliderTrial(held())()
+    watchSliderTrial('f')()
     put({ ...tuned, html: '<h1>A</h1>', checks: checksOf('<h1>A</h1>') })
-    watchSliderTrial(held())()
+    watchSliderTrial('f')()
     await settled()
     expect(run).not.toHaveBeenCalled()
   })

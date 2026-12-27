@@ -54,4 +54,10 @@ export const SetBySomebodyElse: Story = { args: { start: '12', who: 'others', sa
 export const JustMovedByAnAgent: Story = {
   args: { who: 'agent', says: 'Claude Code has just moved it', tick: null },
 }
+const BREAKS = {
+  under: { holds: 7, says: 'Under 7:00, “Boats leave” goes past the edge of the frame.' },
+  past: { holds: 18, says: 'Past 18:00, the title is cut on a phone.' },
+}
+export const RedPastTheLastValueThatHolds: Story = { args: { breaks: BREAKS } }
+export const InTheRed: Story = { args: { start: '19.5', breaks: BREAKS } }
 export const Off: Story = { args: { off: 'This frame is locked' } }

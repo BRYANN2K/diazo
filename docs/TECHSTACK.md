@@ -418,6 +418,9 @@ Status: current, updated 2026-12-27
   - `TuneGroup` reads the numbers of the frame. A row is keyed by its variable and subscribes to its own shown value, so
     one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
     square and the tick are apart in `SliderLine.tsx`.
+  - `SliderBreaks.tsx` is the red of a line and the sentence under it. `TuneGroup` asks for the trial, reads it when it
+    speaks of the frame (`speaksOf`), and gives each row the values that hold and the sentences. A result that comes while
+    a value is in a hand waits until it is let go.
   - `use-number-pull.ts` is beside `useValueSlide`: the steps are the slider's, the row is the whole range, and a pull may
     start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
   - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on

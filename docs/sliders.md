@@ -116,6 +116,8 @@ at 375px wide, and at the size of the frame. It counts what breaks there and hol
 
 - When an end breaks, a search by halves finds the last value that holds, to one step. When several things break at that
   step, the first of the table is the one that is said, the title before the rest.
+- The thing is named by its words, or "the title" for the first `h1`. For a text that is cut, it is the text itself, never the
+  box around it. For the three others, a box that holds the first `h1` is the title too.
 - **The middle of a line is not tried**: a value that breaks there while both ends hold is not found.
 - What was broken already at the value the agent left is not counted.
 - It takes five seconds at most. A slider that was not tried to its end has no limit, and nothing is said of it.

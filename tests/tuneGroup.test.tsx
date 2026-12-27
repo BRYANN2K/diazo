@@ -2,7 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FRAME_CHECKS_VERSION, htmlFingerprint, type FrameChecks } from '../shared/frameChecks'
 import { readSliders, writeSlider } from '../shared/sliders'
+import { sliderlessFingerprint } from '../shared/sliderTrial'
 import type { Canvas, Frame, Presence } from '../shared/types'
 import type { NumberRowProps } from '../src/components/tune/NumberRow'
 
@@ -21,6 +23,8 @@ vi.mock('../src/lib/api', () => ({
   ApiError: class extends Error {},
   api: {
     canvasPeople: () => Promise.resolve(server.people),
+    /* the checks of a frame that waits: their answer is not of these tests */
+    runFrameChecks: () => new Promise(() => {}),
     updateFrame: (_id: string, patch: Partial<Frame>) => {
       server.saves.push(patch.html!)
       const frame = { ...now(), html: patch.html!, updatedAt: now().updatedAt + 1 }
@@ -186,6 +190,74 @@ describe('the rows', () => {
     press('Enter')
     await settled()
     expect(saved('--mist').text).toBe('55')
+  })
+})
+
+describe('where a number breaks the layout', () => {
+  const PAST_18 = 'Past 18:00, the title is cut on a phone.'
+  const found = (html: string, holds: number, triedAt = 1): Partial<Frame> => ({
+    width: 800,
+    height: 600,
+    checks: {
+      version: FRAME_CHECKS_VERSION,
+      htmlHash: htmlFingerprint(html),
+      sliders: {
+        htmlHash: htmlFingerprint(html),
+        sliderlessHash: sliderlessFingerprint(html),
+        width: 800,
+        height: 600,
+        triedAt,
+        limits: { '--time': { past: { holds, ruleId: 'FC-CLIP', onPhone: true, title: true } } },
+      },
+    } as unknown as FrameChecks,
+  })
+  const red = () => row().querySelector('[data-tune-break]')
+  const sentence = () => row().querySelector('[role="status"]')!.textContent
+  const show = (text: string) => act(() => showSliders([{ frameId: 'f', variable: '--time', text }]))
+  const answer = (holds: number, triedAt: number) =>
+    act(() => useStore.getState().patchFrameLocal('f', found(now().html, holds, triedAt)))
+
+  it('is said for the value that shows, and not for the last one that holds', () => {
+    open(lake(), found(lake(), 18))
+    expect([red() !== null, sentence()]).toEqual([true, ''])
+    show('18')
+    expect(sentence()).toBe('')
+    show('18.25')
+    expect(sentence()).toBe(PAST_18)
+    expect(row().querySelector('[data-tune-number]')!.className).toContain('text-danger')
+    expect(row('--mist').querySelector('[data-tune-break]')).toBeNull()
+    act(() => giveSlidersBack([{ frameId: 'f', variable: '--time' }]))
+    expect(sentence()).toBe('')
+  })
+
+  it('waits for the hand to let go when a new result comes under it', () => {
+    open(lake(), found(lake(), 18))
+    show('17')
+    answer(12, 2)
+    expect(sentence()).toBe('')
+    act(() => giveSlidersBack([{ frameId: 'f', variable: '--time' }]))
+    expect(sentence()).toBe('Past 12:00, the title is cut on a phone.')
+  })
+
+  it('stays when a slider moves, and goes with any other change or a new size', () => {
+    open(lake(), found(lake(), 18))
+    write(writeSlider(lake(), '--time', '20', { setBy: 'maya' })!)
+    expect(sentence()).toBe(PAST_18)
+    write(now().html.replace('Boats', 'Ships'))
+    expect([red(), sentence()]).toEqual([null, ''])
+    open(lake(), found(lake(), 18))
+    expect(red()).not.toBeNull()
+    act(() => useStore.getState().patchFrameLocal('f', { width: 700 }))
+    expect(red()).toBeNull()
+  })
+
+  it('is not shown while an agent draws the frame', () => {
+    open(lake(), found(lake(), 12))
+    expect(sentence()).not.toBe('')
+    act(() => useStore.setState({ streams: { f: { name: 'Claude Code' } } as never }))
+    expect([red(), sentence()]).toEqual([null, ''])
+    act(() => useStore.setState({ streams: {} }))
+    expect(red()).not.toBeNull()
   })
 })
 
