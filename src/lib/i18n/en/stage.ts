@@ -212,6 +212,8 @@ export const stage = {
   mentionPeople: 'People',
   mentionAgents: 'Agents',
   replyPanelPlaceholder: 'Reply… @diazo to ask the agent',
+  /** the same, in the column at the right, which is narrow */
+  replyColumnPlaceholder: 'Reply… @diazo to ask the agent',
   replyTo: 'Reply to {name}',
   markResolved: 'Mark this thread as resolved',
 } as const

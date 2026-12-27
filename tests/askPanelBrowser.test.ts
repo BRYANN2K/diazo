@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { CHAT_LOG_CAP } from '../shared/chat.ts'
 import type { ChatMessage } from '../shared/types.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
 import { StubRefusal } from './stubModel.ts'
 
@@ -81,7 +81,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     const page = await ann.open(board.canvasId)
     const { keyboard } = page
 
-    await keyboard.press('/')
+    await openAgent(page)
     await onField(page)
     await keyboard.type('Make @che')
     await page.waitForSelector('[data-ask-menu="point"] [role="option"][aria-selected="true"]')
@@ -111,8 +111,10 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     await onField(page)
     await shot(page, 'keyboard-4-kept')
 
+    /* and Esc gives the canvas the keyboard, the conversation still in view */
     await keyboard.press('Escape')
-    await page.waitForSelector('[data-ask-sheet]', { hidden: true })
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    expect(await page.$eval('[data-ask-thread]', (el) => el.checkVisibility())).toBe(true)
     expect((await board.frame(checkout.id))?.html).toContain('Warm checkout')
   })
 
@@ -127,7 +129,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       return { text: 'The hero is fine.' }
     })
     const page = await ann.open(board.canvasId)
-    await page.keyboard.press('/')
+    await openAgent(page)
     await onField(page)
     await page.keyboard.type('Is the hero fine?')
     await page.keyboard.press('Enter')
@@ -182,7 +184,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       return { calls: [createFrame('Pricing'), editFrame(hero.id, '<h1>Hero</h1>', '<h1>Pay yearly</h1>')] }
     })
     const [annPage, benPage] = await Promise.all([ann.open(board.canvasId), ben.open(board.canvasId)])
-    await Promise.all([annPage.locator('[data-ask]').click(), benPage.locator('[data-ask]').click()])
+    await Promise.all([openAgent(annPage), openAgent(benPage)])
     await Promise.all([onField(annPage), onField(benPage)])
     await annPage.keyboard.type('Design the pricing')
     await annPage.keyboard.press('Enter')
@@ -260,7 +262,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       throw new StubRefusal(400)
     })
     const [annPage, benPage] = await Promise.all([ann.open(board.canvasId), ben.open(board.canvasId)])
-    await Promise.all([annPage.locator('[data-ask]').click(), benPage.locator('[data-ask]').click()])
+    await Promise.all([openAgent(annPage), openAgent(benPage)])
     await onField(annPage)
     await annPage.keyboard.type('Is the hero fine?')
     await annPage.keyboard.press('Enter')
@@ -313,7 +315,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     while (said < CHAT_LOG_CAP + 2) await say()
 
     const page = await ann.open(board.canvasId)
-    await page.locator('[data-ask]').click()
+    await openAgent(page)
     /** Once the newest line is in and the scroll at rest: how far the end is
      *  under the reader, and where a line they read stands. */
     const rest = (read = '') =>
@@ -345,7 +347,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     expect(await page.$('[data-ask-latest]')).toBeNull()
 
     /* a small step up is enough to be left where they are */
-    await page.mouse.move(700, 500)
+    await page.mouse.move(1250, 500)
     await page.mouse.wheel({ deltaY: -20 })
     expect((await rest()).under).toBe(20)
     await say()

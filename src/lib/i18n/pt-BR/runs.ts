@@ -139,6 +139,10 @@ export const runs = {
   cardWorking: 'trabalhando',
   cardStep: 'etapa {index} de {total}',
   cardAsked: 'perguntou {time}',
+  /* on a computer: the same in two, and the wait of a card left for any outside agent */
+  cardAskedWord: 'perguntou',
+  cardAskedNow: 'agora',
+  cardWaitsOutside: 'aguarda agente externo',
   cardPlanned: 'propôs um plano',
   cardReady: 'pronto para revisão',
   cardDone: 'concluído',

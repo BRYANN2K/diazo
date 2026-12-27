@@ -1,7 +1,7 @@
 import { isResidentLimit } from '../components/TeamAllowance'
 import { useStore } from './store'
 
-/* What the Ask sheet, the composers and the run cards share:
+/* What Ask, the composers and the run cards share:
    the limit wall on a metered call, the click that Stop and Retry listen to,
    a composer field that grows with its draft, and the two ways a run's time
    is written. */

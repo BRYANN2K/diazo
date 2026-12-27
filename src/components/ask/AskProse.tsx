@@ -1,10 +1,15 @@
-import { useMemo, type ReactNode } from 'react'
-import { proseBlocks, type ProseSpan } from '../../lib/askText'
+import { useContext, useMemo, type ReactNode } from 'react'
+import { proseBlocks, type CellAlign, type ProseBlock, type ProseSpan } from '../../lib/askText'
+import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { cn } from '@/lib/utils'
+import { AskHostContext } from './AskParts'
 
 /** The agent's words, set as mockup 06 sets them: the softer ink, what matters
  *  in it (bold, a quoted phrase, code) in full ink at the same weight. */
 export function AskProse({ text, streaming = false }: { text: string; streaming?: boolean }) {
-  const blocks = useMemo(() => proseBlocks(text, { streaming }), [text, streaming])
+  /* a phone shows a table and a block of code as they were typed, until its own pass */
+  const boxes = useContext(AskHostContext).in === 'column'
+  const blocks = useMemo(() => proseBlocks(text, { streaming, boxes }), [text, streaming, boxes])
   return (
     <div className="flex min-w-0 flex-col gap-2 text-body break-words text-ink-2">
       {blocks.map((block, i) => {
@@ -26,6 +31,16 @@ export function AskProse({ text, streaming = false }: { text: string; streaming?
             </List>
           )
         }
+        if (block.kind === 'table') return <Table key={i} table={block} caret={caret} />
+        if (block.kind === 'code')
+          return (
+            <SidewaysBox key={i} label="ask.codeBox">
+              <pre className="m-0 w-max px-2.5 py-2 font-label text-meta text-ink">
+                {block.text}
+                {caret}
+              </pre>
+            </SidewaysBox>
+          )
         return (
           <p key={i} className={`m-0 whitespace-pre-wrap ${block.kind === 'heading' ? 'font-medium text-ink' : ''}`}>
             <Spans spans={block.spans} />
@@ -34,6 +49,65 @@ export function AskProse({ text, streaming = false }: { text: string; streaming?
         )
       })}
     </div>
+  )
+}
+
+/** What is wider than the column by nature: it moves sideways in its own box, also by
+ *  the arrows once the box has the keyboard, and the column never does. */
+function SidewaysBox({ label, children }: { label: PlainMessageKey; children: ReactNode }) {
+  const t = useT()
+  return (
+    <div
+      role="region"
+      aria-label={t(label)}
+      tabIndex={0}
+      data-ask-box=""
+      className="overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-field bg-fill [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+    >
+      {children}
+    </div>
+  )
+}
+
+const ALIGN: Record<CellAlign, string> = { left: 'text-left', center: 'text-center', right: 'text-right' }
+/* a long cell goes on under itself, rather than push the others out of reach */
+const CELL = 'px-2.5 py-1.5 align-top font-normal'
+const CELL_WORDS = 'w-max max-w-60 whitespace-pre-wrap'
+const WORDS_ALIGN: Record<CellAlign, string> = { left: '', center: 'mx-auto', right: 'ml-auto' }
+
+function Table({ table, caret }: { table: Extract<ProseBlock, { kind: 'table' }>; caret: ReactNode }) {
+  const { head, rows, aligns } = table
+  const cell = (spans: readonly ProseSpan[], at: number, end: ReactNode) => (
+    <div className={cn(CELL_WORDS, WORDS_ALIGN[aligns[at] ?? 'left'])}>
+      <Spans spans={spans} />
+      {end}
+    </div>
+  )
+  return (
+    <SidewaysBox label="ask.tableBox">
+      <table className="w-max border-collapse text-body">
+        <thead>
+          <tr className="text-ink">
+            {head.map((spans, at) => (
+              <th key={at} scope="col" className={cn(CELL, 'font-medium', ALIGN[aligns[at] ?? 'left'])}>
+                {cell(spans, at, !rows.length && at === head.length - 1 && caret)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, n) => (
+            <tr key={n} className="border-t border-line-soft">
+              {row.map((spans, at) => (
+                <td key={at} className={cn(CELL, ALIGN[aligns[at] ?? 'left'])}>
+                  {cell(spans, at, n === rows.length - 1 && at === row.length - 1 && caret)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </SidewaysBox>
   )
 }
 
