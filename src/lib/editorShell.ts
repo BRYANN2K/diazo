@@ -22,11 +22,16 @@ export const RULER_PX = 20
 export const BAR_BOTTOM = 16
 const BAR_H = 44
 export const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
+/** the line of a tool, with the air under it */
+export const TOOL_LINE = 32 + 12
 /** what the bar and what stands on it keep from a column or the window's edge */
 const BAR_AIR = 8
 /* the notices: their air, and the card of a new version (UpdateCard) */
 const NOTICE_AIR = 24
 const NOTICE_W = 320
+/* with less room than this for the bar, the line of a path tightens, so that its sentence
+   keeps a letter and its "…" */
+const SHORT_ROOM = 312
 /* the narrowest canvas the two columns squeeze, while their minimums allow */
 const CANVAS_MIN = 320
 
@@ -68,6 +73,8 @@ export interface EditorShell {
    *  above the bar */
   memory: { right: number; room: number }
   notices: { right: number; room: number }
+  /** the widest line that can stand on the bar, and whether that is short */
+  line: { room: number; short: boolean }
 }
 
 export function editorShell(state: ShellState): EditorShell {
@@ -93,6 +100,7 @@ export function editorShell(state: ShellState): EditorShell {
   /* a floating column already has its air */
   const memoryAir = docked ? EDGE : 0
   const canvasLeft = sides.left + (docked ? ruler : 0)
+  const short = bar.room < SHORT_ROOM
 
   return {
     column: {
@@ -115,6 +123,8 @@ export function editorShell(state: ShellState): EditorShell {
     bar,
     memory: { right: sides.right + memoryAir, room: viewport - canvasLeft - sides.right - 2 * memoryAir },
     notices: placeNotices(viewport, leftOpen ? sides.left - air : 0, rightOpen ? air + rightWidth : 0),
+    /* where it is short, the air a floating column has round it is enough */
+    line: { room: bar.room + (short && !docked ? 2 * BAR_AIR : 0), short },
   }
 }
 

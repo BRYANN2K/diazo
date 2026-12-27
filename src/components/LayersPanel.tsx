@@ -275,6 +275,7 @@ export function LayersPanel({
   onClose,
   resize,
   style,
+  foot,
 }: {
   /** somebody with a link and no account, who has no library */
   guest?: boolean
@@ -286,6 +287,8 @@ export function LayersPanel({
   /** inline only: the sheet's close, in the collapse control's place */
   onClose?: () => void
   resize?: PanelResize
+  /** in the column, what stands under the open tab, whichever it is */
+  foot?: ReactNode
 }) {
   /* a row's pointerleave never fires if the panel goes away under it */
   useEffect(() => () => useStore.getState().setHoveredLayer(null), [])
@@ -769,6 +772,7 @@ export function LayersPanel({
             </>
           }
         />
+        {foot}
       </Panel>
     )
 

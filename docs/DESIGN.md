@@ -205,6 +205,25 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and scrolls sideways if it must. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column but Ask, until DIA-94.
+- What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: a
+  guest's note, the line of a tool or of a commenter, the chip of a review, the cards of the agents. The film's
+  timeline lifts all of it. The air between two things is the canvas's.
+- The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
+  something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
+  gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
+- `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
+  Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
+  Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
+  in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
+  It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
+  buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
+  `ToolLineSaid` says it to a screen reader once, when the tool changes.
+- `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
+  has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
+  it above the bar, and a viewer has "View only" in the head.
+- `CommentLine` is for somebody who can only comment: the place and the look of a tool's line, "You can comment
+  here" in 500, one sentence, and a cross that puts it away until the next visit. The sentence alone gives way.
+  It leaves its place to the line of a tool, to the hint of Mark and to Ask. `AccessBanner` is the note of a phone.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for somebody who has no column. Docked it is in the corner, floating it has
@@ -245,7 +264,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   whole above the bar. With the column folded, the notices are 24px from the edge of the window.
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). It shares the open tab with the column, and starts on
-  Layers.
+  Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
 
 ## Marks over the frames
 

@@ -9,6 +9,7 @@ import { Button } from '../ui/button'
 import { PanelLeftIcon } from '../ui/icons'
 import { Tooltip } from '../ui/tooltip'
 import { CanvasName, MarkMenu, PagePicker, Reconnecting, RoleBadge } from './CanvasTitle'
+import { AccessNote, type AccessNoteProps } from './AccessNote'
 import { ShortcutLabel } from './EditorBar'
 import { Ground, useHeadGround } from './HeadGround'
 
@@ -21,8 +22,9 @@ interface HeadProps {
 
 /**
  * The one column at the left of the editor, on a computer: which canvas this is
- * at its head, then its tabs. Its head never goes: with the column closed it
- * stays where it is, over the canvas, and its button opens the column again.
+ * at its head, its tabs, then what one may do here when that is not everything.
+ * Its head never goes: with the column closed it stays where it is, over the
+ * canvas, and its button opens the column again.
  */
 export function LeftColumn({
   place,
@@ -30,15 +32,18 @@ export function LeftColumn({
   hidden,
   onAddFrame,
   onResize,
+  onSignUp,
+  onSignIn,
   ...head
-}: HeadProps & {
-  place: EditorShell['column']
-  docked: boolean
-  /** ⌘. has hidden the chrome: display:none, so what the column holds is kept */
-  hidden: boolean
-  onAddFrame: () => void
-  onResize: (width: number) => void
-}) {
+}: HeadProps &
+  Omit<AccessNoteProps, 'guest'> & {
+    place: EditorShell['column']
+    docked: boolean
+    /** ⌘. has hidden the chrome: display:none, so what the column holds is kept */
+    hidden: boolean
+    onAddFrame: () => void
+    onResize: (width: number) => void
+  }) {
   const t = useT()
   const open = useStore((s) => s.columnOpen)
   const { left, top, bottom, width, max } = place
@@ -52,6 +57,7 @@ export function LeftColumn({
           surface={docked ? 'docked' : 'floating'}
           style={{ left, top, bottom, paddingTop: HEAD_H }}
           resize={{ label: t('canvas.resizeLayers'), edge: 'right', width, min: COLUMN_MIN, max, onResize }}
+          foot={<AccessNote place="column" guest={head.guest} onSignUp={onSignUp} onSignIn={onSignIn} />}
         />
       )}
     </div>
