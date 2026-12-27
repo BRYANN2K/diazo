@@ -469,6 +469,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       expect(await seen(page, variable)).toBeNull()
       await page.click(selector)
       await expect.poll(async () => (await saved(variable)).text, SOON).toBe(text)
+      await nextFrames(page)
       expect([await saved(variable), saves.length]).toMatchObject([{ setBy: mayaId }, at + 1])
       /* the one of now, once more */
       if (variable !== '--birds') await page.click(selector)
@@ -477,6 +478,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await page.keyboard.type('Lakeside')
     await page.click(`${row('--sign')} [title="Sign"]`)
     await expect.poll(async () => (await saved('--sign')).text, SOON).toBe('"Lakeside"')
+    await nextFrames(page)
     expect(saves).toHaveLength(5)
     expect(await nameAt()).toEqual(before)
 
@@ -503,6 +505,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       await expect.poll(() => saved(variable), SOON).toEqual({ text: left, left, setBy: null })
       expect(await seen(page, variable)).toBeNull()
     }
+    await nextFrames(page)
     expect(saves).toHaveLength(10)
   })
 
@@ -542,6 +545,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect(await chosen(page, '--paint')).toBe('#8A3324')
     expect(await hasFocus(page, option('--paint', 6))).toBe(true)
     await expect.poll(async () => (await saved('--paint')).text, SOON).toBe('#8A3324')
+    await nextFrames(page)
     expect(saves).toHaveLength(1)
     await chord(page, 'z')
     await expect.poll(() => chosen(page, '--paint'), SOON).toBe('#1F5C43')
