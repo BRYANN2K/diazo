@@ -59,12 +59,14 @@ async function wire(page: Page, who: EditorPerson, net: Net = 'real') {
   return state
 }
 
-/** The process of the page dies: nothing it had to say on its way out is said. */
+/** The process of the page dies: nothing it had to say on its way out is said. Not with
+ *  `Page.crash`: on Linux the browser never tells that such a page is dead. */
 async function kill(page: Page) {
-  const session = await page.createCDPSession()
-  const dead = new Promise((done) => page.once('error', done))
-  session.send('Page.crash').catch(() => {})
-  await dead
+  let isDead = false
+  page.once('error', () => (isDead = true))
+  /* it goes nowhere, so the browser says that the visit was refused */
+  await page.goto('chrome://kill').catch(() => {})
+  await soon(() => isDead, 'the page is dead').toBe(true)
   await page.close()
 }
 
@@ -129,16 +131,16 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     return Object.assign(page, { wire: state })
   }
 
-  /** Draw or click on a frame, at a part of its height, and type. The window stays open. */
-  async function make(page: Page, kind: 'mark' | 'comment', words: string, at: number, on = 0) {
-    const isOn = `${BAR} [data-tool="${kind}"][aria-pressed="true"]`
-    if (!(await page.$(isOn))) await page.keyboard.press(kind === 'mark' ? 'm' : 'c')
+  /** Draw or click on a frame with Mark, at a part of its height, and type. The window stays open. */
+  async function make(page: Page, kind: 'stroke' | 'click', words: string, at: number, on = 0) {
+    const isOn = `${BAR} [data-tool="mark"][aria-pressed="true"]`
+    if (!(await page.$(isOn))) await page.keyboard.press('m')
     await page.waitForSelector(isOn)
     const frame = (await (await page.$$('[data-frame-surface]'))[on]!.boundingBox())!
     const [x, y] = [frame.x + frame.width * 0.25, frame.y + frame.height * at]
     await page.mouse.move(x, y)
     await page.mouse.down()
-    if (kind === 'mark') await page.mouse.move(x + 50, y + 3, { steps: 5 })
+    if (kind === 'stroke') await page.mouse.move(x + 50, y + 3, { steps: 5 })
     await page.mouse.up()
     await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, FIELD)
     await page.keyboard.type(words)
@@ -165,7 +167,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     const page = await open(ann, on)
     await setNetwork(page, false)
     for (const [i, words] of ['One', '@Ben two', 'Three'].entries()) {
-      await make(page, i === 1 ? 'comment' : 'mark', words, 0.3 + i * 0.25)
+      await make(page, i === 1 ? 'click' : 'stroke', words, 0.3 + i * 0.25)
       await says(page, FOOT, HERE)
       await close(page)
     }
@@ -203,9 +205,9 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     const on = await board()
     const page = await open(ann, on)
     await setNetwork(page, false)
-    await make(page, 'mark', 'One', 0.3)
+    await make(page, 'stroke', 'One', 0.3)
     await close(page)
-    await make(page, 'mark', 'Two', 0.6)
+    await make(page, 'stroke', 'Two', 0.6)
     await close(page)
     /* the most pins that this tab ever shows */
     const other = await open(ann, on)
@@ -229,7 +231,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     expect(other.wire.sent).toEqual([])
 
     await setNetwork(page, false)
-    await make(page, 'mark', 'Three', 0.9)
+    await make(page, 'stroke', 'Three', 0.9)
     await says(page, FOOT, HERE)
     await shows(other, LATE, 1)
     await kill(page)
@@ -244,7 +246,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     const on = await board()
     const page = await open(ann, on, 'cut')
     for (const [i, words] of ['One', 'Two', 'Three'].entries()) {
-      await make(page, 'mark', words, 0.3 + i * 0.25)
+      await make(page, 'stroke', words, 0.3 + i * 0.25)
       await close(page)
     }
     /* the server has the second one, and this page never hears so */
@@ -263,11 +265,11 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     const on = await board()
     const page = await open(ann, on)
     await setNetwork(page, false)
-    await make(page, 'mark', 'On the hero', 0.4)
+    await make(page, 'stroke', 'On the hero', 0.4)
     await close(page)
-    await make(page, 'comment', 'On the price', 0.4, 1)
+    await make(page, 'click', 'On the price', 0.4, 1)
     await close(page)
-    await make(page, 'mark', 'Drawn on the price', 0.75, 1)
+    await make(page, 'stroke', 'Drawn on the price', 0.75, 1)
     await close(page)
     await kill(page)
     const [hero, price] = on.frames
@@ -294,7 +296,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     expect(await back.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('On the price')
     /* a refusal holds nobody back: one draws on */
     await close(back)
-    await make(back, 'mark', 'After it', 0.7)
+    await make(back, 'stroke', 'After it', 0.7)
     await close(back)
     await soon(on.texts).toEqual(['On the hero', 'After it'])
 
@@ -321,7 +323,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
   it('tells the server of the bin when the answer to the comment never came', async () => {
     const on = await board()
     const page = await open(ann, on, 'deaf')
-    await make(page, 'mark', 'Never mind', 0.4)
+    await make(page, 'stroke', 'Never mind', 0.4)
     await soon(async () => (await on.comments()).length).toBe(1)
     await says(page, FOOT, HERE)
     page.wire.net = 'cut'
@@ -339,7 +341,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
   it('leaves from Home, where "Log out" asks first and "Stay" keeps all', async () => {
     const on = await board()
     const page = await open(ann, on, 'cut')
-    await make(page, 'mark', 'From Home', 0.4)
+    await make(page, 'stroke', 'From Home', 0.4)
     await says(page, FOOT, HERE)
     await toHome(page)
     expect(await count(page, '[role="alertdialog"]')).toBe(0)
@@ -359,7 +361,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     const cat = await rig.signUp('offline-cat@test.dev', 'Cat')
     await ann.client.post(`${on.url}/members`, { email: 'offline-cat@test.dev' })
     const page = await open(cat, on, 'cut')
-    await make(page, 'mark', 'A private word', 0.4)
+    await make(page, 'stroke', 'A private word', 0.4)
     await says(page, FOOT, HERE)
     await toHome(page)
     await askToLogOut(page)
@@ -378,7 +380,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
   it('says once on Home what was written on a canvas that is closed since, with the words', async () => {
     const on = await board()
     const page = await open(ben, on, 'cut')
-    await make(page, 'mark', 'Too late', 0.4)
+    await make(page, 'stroke', 'Too late', 0.4)
     await close(page)
     await toHome(page)
     const { id } = (await (await ben.client.get('/api/auth/get-session')).json()).user as { id: string }
@@ -441,7 +443,7 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
   it('changes what the server has, and its words are kept and sent the same way', async () => {
     const on = await board()
     const page = await open(ann, on)
-    await make(page, 'mark', 'First words', 0.4)
+    await make(page, 'stroke', 'First words', 0.4)
     await close(page)
     await soon(on.texts).toEqual(['First words'])
     page.wire.net = 'cut'

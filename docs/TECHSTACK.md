@@ -1336,7 +1336,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Typing `@` in the window for two words, a reply or the Comments panel opens the list (`src/components/MentionPicker.tsx`
   has the keys, `MentionList.tsx` draws it, `src/lib/mentionList.ts` says which lines it has). The people are those
   the canvas is shared with (`GET /api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members,
-  banned accounts left out, names only). For those who may edit, the outside agents follow (`src/lib/askAgent.ts`, as in
+  banned accounts left out, names only). For those who may edit, the outside agents follow (`src/lib/knownNames.ts`, as in
   "Ask an agent"), then Diazo and its roles. An agent nobody saw for thirty days has no line until one types its name.
   Agents' own replies keep people's mentions (`withoutAgentMentions`). The
   server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and

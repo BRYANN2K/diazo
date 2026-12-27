@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type Ref } from 'react'
 import type { Presence } from '../../../shared/types'
-import { useOpenThreadCount } from '../../lib/comments'
+import { useOpenThreadCount } from '../../hooks/use-open-threads'
 import type { EditorShell } from '../../lib/editorShell'
 import { shareFit, upTo99 } from '../../lib/headFaces'
 import { useT } from '../../lib/i18n'
