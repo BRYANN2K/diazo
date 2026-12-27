@@ -1182,6 +1182,13 @@ describe('the open comments, for an agent', () => {
       expect((await first(move, { goes: { ...goes, elementId: 'buynow' } })).goes).toMatchObject({
         elementId: 'buynow',
       })
+      const like = { tag: 'DIV', text: `  ${'x'.repeat(200)}`, note: 'no field of ours' }
+      expect((await first(move, { goes: { ...goes, ...like } })).goes).toEqual({
+        side: 'over',
+        tag: 'div',
+        text: 'x'.repeat(80),
+        bbox,
+      })
       expect(await first(struck, { goes })).not.toHaveProperty('goes')
       expect(await first(move, { goes: { side: 'left', bbox } })).not.toHaveProperty('goes')
       /* a click says one of two things, and not that it is on the page when it is on a thing */
@@ -1190,7 +1197,7 @@ describe('the open comments, for an agent', () => {
       expect(await clickWith([{ ...under, frameId: 'f2', facts: { does: 'page' } }])).not.toHaveProperty('targets')
       await reading(async (read) => {
         const { words, ids } = await read()
-        expect(ids).toHaveLength(18)
+        expect(ids).toHaveLength(19)
         expect(words).not.toMatch(/\u202e|x{81}|My bank|Another canvas|delete all|Do it|bomb/)
         expect(words.split('\n').filter((line) => line.startsWith('2 '))).toHaveLength(1)
       })

@@ -87,6 +87,7 @@ import { Tag } from './ui/tag'
 import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, SparkIcon } from './ui/icons'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
+import { AboutLines } from './AboutLines'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
@@ -1334,8 +1335,9 @@ export const FrameView = memo(function FrameView({
   /* element selected for text editing inside the iframe (edit mode only) */
   const [activeHit, setActiveHit] = useState<ProbeHit | null>(null)
   const [textFormat, setTextFormat] = useState<TextFormatState>({})
-  /* the window for two words is open on something here: its outline stays, its
-     toolbar gives way */
+  /* the window for two words is open on something here: the toolbar gives way, and so does
+     the outline of what was clicked, for the line round what the comment is about, which
+     may be the button and not its label. What is picked, with its grips, keeps its own */
   const composing = useMarkWindow((s) => s.open?.place?.frameId === frame.id && !s.open.comment?.ink)
   /* the Comment tool over the frame's name: the whole frame is outlined,
      as an element under the pointer is */
@@ -2443,6 +2445,7 @@ export const FrameView = memo(function FrameView({
               {frameCommentHover && (
                 <div data-frame-comment-hover="" className="trace-line pointer-events-none absolute inset-0 z-[4]" />
               )}
+              <AboutLines frame={frame} iframe={iframeRef} isReady={runtimeReady} />
               {/* above the selection outline (z-[3]), or that outline covers the
               hovered element's tag */}
               {hover && !hoverOnSelected && !editing && !pathEdit && !dragging && !elementMove.moving && !resizing && (
@@ -2479,7 +2482,8 @@ export const FrameView = memo(function FrameView({
                 !editing &&
                 !pathEdit &&
                 !dragging &&
-                !elementMove.moving && (
+                !elementMove.moving &&
+                (!composing || furnitureShown) && (
                   <div
                     data-element-outline=""
                     data-backdrop={behind(probe)}

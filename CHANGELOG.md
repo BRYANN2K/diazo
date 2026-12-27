@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Open a comment and a thin line is round what it is about: the button, the card, each of several things, or the frame
+  for the whole page. When it says that something moves, a dashed line shows where it goes. The lines follow the page
+  while it is edited, moved or turned, and go when you close the comment.
 - What you draw or click says what it shows, in a few words: "Small line, goes away", "Card, moves to the top", "Start
   free, opens Pricing". The window for two words says it over the field. The list, the thread and the pin say it when
   nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
