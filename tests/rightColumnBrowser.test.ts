@@ -59,9 +59,11 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     head = headOf(page)
     saved = []
     page.on('requestfinished', (request) => {
-      if (request.method() === 'GET' || !request.url().includes('/api/')) return
+      const path = new URL(request.url()).pathname
+      /* the page sends the checks of a frame by itself, when it has the time */
+      if (request.method() === 'GET' || !path.startsWith('/api/') || path.endsWith('/lint')) return
       const text = request.postData()
-      saved.push({ path: new URL(request.url()).pathname, body: text?.startsWith('{') ? JSON.parse(text) : {} })
+      saved.push({ path, body: text?.startsWith('{') ? JSON.parse(text) : {} })
     })
   })
 
@@ -1185,10 +1187,10 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       },
     )
 
-    it('keeps what is typed when the Comment tool takes the click', async () => {
+    it('keeps what is typed when Mark takes the click', async () => {
       await open()
       await PICKS.element()
-      await page.keyboard.press('c')
+      await page.keyboard.press('m')
       const width = `${COLUMN} input[aria-label="Width"]`
       await page.click(width, { count: 3 })
       await page.keyboard.type('123')

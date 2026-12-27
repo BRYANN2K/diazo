@@ -74,7 +74,7 @@ describe('the action list', () => {
 
   it.each([true, false])('binds no chord twice, nor a tool’s key (Mac: %s)', (mac) => {
     const seen = new Map<string, string>()
-    for (const tool of TOOLS) seen.set(tool.key.toLowerCase(), `tool ${tool.id}`)
+    for (const { id, keys } of TOOLS) for (const key of keys) seen.set(key.toLowerCase(), `tool ${id}`)
     for (const action of ACTIONS) {
       for (const chord of (action.keys ?? []).filter((c) => boundOn(c, mac))) {
         const id = chordId(chord, mac)

@@ -83,8 +83,9 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
   /** The canvas with the pen on, and where the frame is on the screen. */
   async function pen(who: EditorPerson, { id }: Board, viewport?: { width: number; height: number }) {
     const page = await who.open(id, viewport)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-frame-surface] iframe')
+    page.setDefaultTimeout(8_000)
     await page.keyboard.press('m')
     await page.waitForFunction(() => document.querySelector('[data-tool="mark"][aria-pressed="true"]'))
     const frame = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
@@ -228,10 +229,9 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(await strokesShown(page)).toBe(1)
   })
 
-  it('a tap is not ink, the keys of the colours are gone, and an arrow opens its window at once', async () => {
+  it('Shift makes no arrow, the keys of the colours are gone, and a stroke opens its window at once', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
-    await page.mouse.click(frame.x + 40, frame.y + 40)
     for (const key of ['1', '2', '3'] as const) await page.keyboard.press(key)
     expect(await toolOn(page)).toBe('mark')
     await page.keyboard.down('Shift')
@@ -242,7 +242,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(Date.now() - asked).toBeLessThan(1_300)
     await drawn(on)
     const comments = await on.comments()
-    expect(comments[0]!.ink!.strokes.map(({ kind }) => kind)).toEqual(['arrow'])
+    expect(comments[0]!.ink!.strokes.map(({ kind }) => kind)).toEqual(['pen'])
     /* deleting it takes the ink away */
     await page.click(`${WINDOW} [aria-label="Delete this drawing"]`)
     await page.waitForFunction(() => !document.querySelector('[data-ink]'))
@@ -338,10 +338,9 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
         'circle',
         ...(width > 900 ? ['path'] : []),
         'text',
-        'comment',
       ])
       const how = await page.$eval(`${LINE} [data-tool-how]`, (el) => el.textContent).catch(() => null)
-      expect(how).toBe(width > 900 ? 'Draw on the page. It is saved as a comment.' : null)
+      expect(how).toBe(width > 900 ? 'Click a thing, or draw on it.' : null)
     }
   })
 })

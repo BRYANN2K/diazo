@@ -17,6 +17,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Log out" says how many comments are only on this computer before it deletes them. If your session ends by itself they
   wait for you, and nobody else sees them.
 - Solve, an answer and a request to an agent need the network. Without it their buttons are off and say "No connection".
+- One tool to comment, Mark, with two keys, M and C. Click a thing, the ground or the name of a frame, or the canvas, and
+  a window opens for two words. Drag, and you draw. The Comment tool is gone from the bar, also on a phone, where a tap
+  clicks and a finger that moves draws. Two fingers move the canvas.
+- A click with Mark picks nothing: what you had picked, its settings and the list at the right stay as they were. It
+  also works on a frame that is shown as a picture or has nothing in it yet.
+- The pointer of Mark is a yellow pencil. The line above the bar says when what you left is saved.
+- Shift no longer draws an arrow. The arrows already there stay, and agents still read them. Draw a line from one
+  frame to another to link the two.
+- With Mark, a press on a pin opens it, and dragging from one draws. To move a pin, take Select.
+- Ask AI over a thing you picked opens the line that asks beside it. It no longer leaves a comment, so
+  `diazo wait` does not wake for it. A comment that names @Diazo still does.
 - Open a comment and a thin line is round what it is about: the button, the card, each of several things, or the frame
   for the whole page. When it says that something moves, a dashed line shows where it goes. The lines follow the page
   while it is edited, moved or turned, and go when you close the comment.
@@ -49,7 +60,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
   agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given
   back when the frame is deleted, and the comment comes back stopped, with Retry. The older versions of the frame do not come back.
-- After a stroke, or a click with the Comment tool, one small window opens beside the thing, with one field for two
+- After a stroke, or a click, one small window opens beside the thing, with one field for two
   words. There is nothing to press: what you type is saved one second after your last key, and "Saved" says so once the
   server has it. Enter, Esc or a click elsewhere closes it, and Shift+Enter starts a new line. Type @ to name a person
   or an agent.
@@ -62,7 +73,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   database refuses. A comment whose thing left the frame meanwhile stays on the frame, and keeps what the thing said.
 - Your own words, on a drawing or a click, open in the same window again when you click them, until somebody answers or
   an agent has them. A comment left by a click before this change stays as it is.
-- Esc closes the window and keeps the Comment tool, where it put the tool away before. Esc once more puts it away.
+- Esc closes the window and keeps Mark, where it put the tool away before. Esc once more puts it away.
 - The words of a comment can have 10,000 letters. The window counts the last ones, and never cuts them.
 - A comment that names an agent is always saved. If you cannot edit the canvas, the name is only a word and no
   agent is asked. If you have no task left, the comment stays, no agent is asked, and the page tells you.
@@ -153,7 +164,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.
 - The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
-  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  Rectangle, Circle, Vector path, Text, then Prototype mode. If you can only comment it has the first three, and
   if you can only read, Select and Hand.
 - Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
   yes in the tab Agent, so that one button at a time asks for a click.

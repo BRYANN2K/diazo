@@ -16,8 +16,6 @@ import { CommentPins } from './CommentPins'
 import { MarkWindow } from './MarkWindow'
 import { ThreadWindow } from './ThreadWindow'
 import { placeOf } from '../lib/pinPlaces'
-import { keepClick } from '../lib/keptComments'
-import { mayWrite, openWindow } from '../lib/markWindow'
 import type { CommentPlace } from '../../shared/commentPlace'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import { canvasPages, framePageId } from '../../shared/pages'
@@ -48,7 +46,6 @@ import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
 import { ToolLine, ToolLineSaid } from './editor/ToolLine'
-import { penPage } from '../lib/drawings'
 import { hasToolLine, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
@@ -67,10 +64,10 @@ import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zo
 const NO_EDGES = { left: 0, right: 0 }
 const NO_FRAMES: Frame[] = []
 
-/* The Comment tool's cursor wins over everything under the stage — frames
-   included, like the Hand tool's grab — except inside the comment UI itself
-   (pins, composer, threads: `data-comment-ui`), which keeps its own cursors. */
-const COMMENT_CURSOR = 'cursor-comment! [&_:not([data-comment-ui]_*)]:cursor-comment!'
+/* The pencil of Mark wins over everything under the stage — frames included, like
+   the Hand tool's grab — except inside the comment UI (pins, windows, the small bar:
+   `data-comment-ui`) and over a ruler, which keep their own cursors. */
+const MARK_CURSOR = 'cursor-mark! [&_:not([data-comment-ui]_*,[data-ruler],[data-ruler]_*)]:cursor-mark!'
 /* the Zoom tool's magnifier, forced over the frames the same way */
 const ZOOM_CURSOR = {
   in: 'cursor-zoom-in! [&_:not([data-comment-ui]_*)]:cursor-zoom-in!',
@@ -235,7 +232,7 @@ export function Stage({
   const isMobile = useIsMobile()
   const showRulers = useStore((s) => s.rulers) && !uiHidden && !isMobile
   const tool = useStore((s) => s.tool)
-  /* view links get Select and Hand, comment links add the Comment tool */
+  /* view links get Select and Hand, comment links add Mark */
   const role = useStore(roleOf)
   const readOnly = !roleAllows(role, 'edit')
   const t = useT()
@@ -919,30 +916,6 @@ export function Stage({
     if (action === 'pan') return startPan(e, isBackground)
     if (action === 'marquee') startMarquee(e)
     if (action === 'zoom') startZoom(e)
-    if (action === 'comment-canvas') {
-      /* a finger that moves is a pan, a finger that lifts in place is a
-         comment: the pan follows the movement, the comment checks the
-         distance on release and only opens when there was none */
-      if (e.pointerType === 'touch') startPan(e, isBackground)
-      startCanvasComment(e)
-    }
-  }
-
-  /* the Comment tool on empty canvas: a click (not a drag) opens the window for
-     two words beside that point; the pin is there from its first word. A window
-     already open was closed by the press (MarkWindow.tsx). */
-  function startCanvasComment(e: React.PointerEvent) {
-    const origin = { x: e.clientX, y: e.clientY }
-    const point = toWorld(e.clientX, e.clientY)
-    function onUp(ev: PointerEvent) {
-      window.removeEventListener('pointerup', onUp)
-      if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) > 3) return
-      const page = penPage()
-      if (!page || !mayWrite()) return
-      select(null)
-      openWindow(keepClick(page.canvasId, { pageId: page.pageId, x: point.x, y: point.y }))
-    }
-    window.addEventListener('pointerup', onUp)
   }
 
   function startPan(e: React.PointerEvent, isBackground: boolean) {
@@ -1139,17 +1112,15 @@ export function Stage({
                   ? 'cursor-grab! [&_*]:cursor-grab!'
                   : tool === 'zoom'
                     ? ZOOM_CURSOR[altHeld ? 'out' : 'in']
-                    : tool === 'comment'
-                      ? COMMENT_CURSOR
-                      : tool === 'mark'
-                        ? 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
-                        : isDrawingTool(tool)
-                          ? tool === 'text'
-                            ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
-                            : tool === 'path'
-                              ? PEN_CURSOR[drawing.penCursor]
-                              : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
-                          : 'cursor-default',
+                    : tool === 'mark'
+                      ? MARK_CURSOR
+                      : isDrawingTool(tool)
+                        ? tool === 'text'
+                          ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
+                          : tool === 'path'
+                            ? PEN_CURSOR[drawing.penCursor]
+                            : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
+                        : 'cursor-default',
             )}
             /* what is drawn over the frames is black or white by the page's colour */
             data-backdrop={paper.tone}
@@ -1237,6 +1208,7 @@ export function Stage({
           createPortal(
             <ToolLine
               tool={tool}
+              isSaved={marking.isSaved}
               path={
                 drawing.pathActive
                   ? { canFinish: drawing.canFinishPath, onFinish: drawing.finish, onCancel: drawing.cancel }

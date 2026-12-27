@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
 import { finish, forgetEmpty, keptView, unsavedComments, useKept, type Kept } from './keptComments'
 import { useStore } from './store'
 
@@ -44,9 +43,6 @@ export function openWindow(kept: Kept, { joining = false }: { joining?: boolean 
 
 /** No other stroke joins what was drawn. */
 export const stopJoining = () => useMarkWindow.setState({ joining: false })
-
-/** What Ask AI starts with. */
-export const askAgentWords = () => `@${roleName(DEFAULT_ROLE_ID)} `
 
 /** Close it: its words are finished. It stays when neither the server nor the browser has them. */
 export function closeWindow(): boolean {

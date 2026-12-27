@@ -2,11 +2,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { frameWorldPoint, type TurnedRect } from '../shared/frameRotation.ts'
-import { GROUP_WINDOW_MS, boxOf as boundsOf, type InkPoint } from '../shared/reviewInk.ts'
+import { boxOf as boundsOf, type InkPoint } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { BAR } from './barStackRig.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
-import { centre, onScreen, pinOf, THREAD } from './pinRig.ts'
+import { centre, holdJoining, onScreen, pinOf, THREAD } from './pinRig.ts'
 import { openPost, type Post } from './post.ts'
 import { screenPixels } from './screenPixels.ts'
 
@@ -67,32 +67,6 @@ async function stroke(page: Page, from: { x: number; y: number }, { width = 60, 
   await page.mouse.down()
   for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + (width * i) / 6, from.y + 8 * Math.sin(i))
   if (lift) await page.mouse.up()
-}
-
-/** Hold the time in which one more stroke joins, and give back what lets it go on:
- *  a slow machine takes longer than that between two strokes. */
-async function holdJoining(page: Page): Promise<() => Promise<void>> {
-  await page.evaluate((joining) => {
-    const { setTimeout: later, clearTimeout: forget } = window
-    const now = Date.now
-    const at = now()
-    const held = new Map<number, () => void>()
-    let last = 0
-    Date.now = () => at
-    window.setTimeout = ((run: () => void, ms?: number, ...more: unknown[]) => {
-      if (ms !== joining) return later(run, ms, ...more)
-      held.set(--last, run)
-      return last
-    }) as typeof window.setTimeout
-    window.clearTimeout = (id) => (held.delete(id as number) ? undefined : forget(id))
-    const release = () => {
-      Object.assign(window, { setTimeout: later, clearTimeout: forget })
-      Date.now = now
-      held.forEach((run) => run())
-    }
-    Object.assign(window, { release })
-  }, GROUP_WINDOW_MS)
-  return () => page.evaluate(() => (window as unknown as { release: () => void }).release())
 }
 
 /** Fail or refuse the saves of a page for as long as `state.answer` says so. */
@@ -241,19 +215,19 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
 
   async function open(who: EditorPerson, { id }: Board, viewport?: { width: number; height: number }) {
     const page = await who.open(id, viewport)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-frame-surface] iframe')
+    page.setDefaultTimeout(8_000)
     const frame = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
     return { page, frame }
   }
-  async function pick(page: Page, kind: Kind) {
-    const tool = kind === 'stroke' ? 'mark' : 'comment'
-    if ((await toolOn(page)) !== tool) await page.keyboard.press(kind === 'stroke' ? 'm' : 'c')
-    await page.waitForFunction((t) => document.querySelector(`[data-tool="${t}"][aria-pressed="true"]`), {}, tool)
+  async function pick(page: Page) {
+    if ((await toolOn(page)) !== 'mark') await page.keyboard.press('m')
+    await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
   }
   /** Draw or click at a part of the frame, and wait for the window with the keyboard in it. */
   async function begin(page: Page, frame: Box, kind: Kind, at = 0.25) {
-    await pick(page, kind)
+    await pick(page)
     const spot = { x: frame.x + frame.width * 0.3, y: frame.y + frame.height * at }
     if (kind === 'stroke') await stroke(page, spot)
     else await page.mouse.click(spot.x, spot.y)
@@ -294,13 +268,13 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
         expect(box.x >= room.x && box.x + box.width <= room.x + room.width && box.y >= 0).toBe(true)
         if (words) await page.keyboard.type(words)
         await close()
-        /* a click elsewhere with the Comment tool opens its own window, on the page */
-        if (way === 'a click elsewhere' && kind === 'click') await page.keyboard.press('Escape')
+        /* a click elsewhere opens its own window, on the page */
+        if (way === 'a click elsewhere') await page.keyboard.press('Escape')
         await isClosed(page)
         if (kind === 'stroke' || words) kept++
         await soon(async () => (await on.comments()).length, `${way} "${words}"`).toBe(kept)
         if (words) await soon(() => texts(on)).toContain(words)
-        expect(await toolOn(page), way).toBe(kind === 'stroke' ? 'mark' : 'comment')
+        expect(await toolOn(page), way).toBe('mark')
         expect(await focused(page), way).toMatch(/ BODY$/)
       }
     /* and once more, it leaves the tool */
@@ -386,7 +360,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await isSaved(page)
     expect(await said()).toEqual(['Saved', 'Saved'])
     expect(await texts(on)).toEqual(['vmht too small\nreally'])
-    expect(await toolOn(page)).toBe('comment')
+    expect(await toolOn(page)).toBe('mark')
     await page.keyboard.press('Tab')
     expect(await focused(page)).toBe('Delete this comment BUTTON')
     await page.keyboard.press('Tab')
@@ -550,20 +524,14 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(asks).toHaveLength(1)
   })
 
-  it('starts with the agent’s name from Ask AI, which alone is no word, and says who picks it up', async () => {
+  it('takes the name of the agent alone for no word, and says who picks it up', async () => {
     const on = await board()
     const { page, frame } = await open(ann, on)
-    const pickHeading = async () => {
-      await page.mouse.click(frame.x + 60, frame.y + 30)
-      await page.mouse.click(frame.x + 60, frame.y + 30)
-      await page.waitForSelector('::-p-xpath(//*[@data-comment-ui]//button[contains(., "Ask AI")])')
-    }
-    await pickHeading()
-    await (await page.waitForSelector('::-p-xpath(//*[@data-comment-ui]//button[contains(., "Ask AI")])'))!.click()
-    await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, FIELD)
-    const caret = await page.$eval(FIELD, (el) => [el.value, el.selectionStart])
-    expect(caret).toEqual(['@Diazo ', 7])
-    expect(await text(page, '#mark-window-foot')).toBe('Diazo will pick this up')
+    await begin(page, frame, 'click')
+    await page.keyboard.type('@Diazo ')
+    await page.waitForFunction(
+      () => document.querySelector<HTMLElement>('#mark-window-foot')?.innerText.trim() === 'Diazo will pick this up',
+    )
     await pause(1_200)
     await page.keyboard.press('Escape')
     await isClosed(page)
@@ -582,10 +550,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
         }),
       )
     })
-    if (!(await page.$('::-p-xpath(//*[@data-comment-ui]//button[contains(., "Ask AI")])'))) await pickHeading()
-    await (await page.waitForSelector('::-p-xpath(//*[@data-comment-ui]//button[contains(., "Ask AI")])'))!.click()
-    await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, FIELD)
-    await page.keyboard.type('make it bolder')
+    await begin(page, frame, 'click')
+    await page.keyboard.type('@Diazo make it bolder')
     await isSaved(page)
     await page.keyboard.press('Enter')
     await isClosed(page)
@@ -749,8 +715,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const on = await board()
     await ann.client.patch(`/api/frames/${on.frame.id}`, { ...LANDING, html: landing() })
     const page = await ann.open(on.id, { width: 1440, height: 900 })
-    page.setDefaultTimeout(8_000)
     const doc = (await (await page.waitForSelector('[data-frame-surface] iframe'))!.contentFrame())!
+    page.setDefaultTimeout(8_000)
     await doc.waitForSelector('#dark')
     const at = async (selector: string) => (await thingsOnScreen(page, [selector]))[0]!
     const draw = async (...[first, ...rest]: InkPoint[]) => {
@@ -829,7 +795,6 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await close()
 
     /* a click: one line, whatever part of the thing was clicked, black on light and white on dark */
-    await page.keyboard.press('c')
     const click = async (point: InkPoint) => {
       await page.mouse.click(point.x, point.y)
       await page.waitForSelector(WINDOW)

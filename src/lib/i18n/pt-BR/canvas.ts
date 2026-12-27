@@ -8,7 +8,6 @@ export const canvas: Catalog['canvas'] = {
   toolCircle: 'Círculo',
   toolPath: 'Caminho vetorial',
   toolText: 'Texto',
-  toolComment: 'Comentário',
   toolMark: 'Marcar',
   toolZoom: 'Zoom',
   zoomToolRow: 'Ferramenta de zoom',

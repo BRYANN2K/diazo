@@ -7,8 +7,8 @@ import { nearest, stopWithTool, toolRow, toolStops, toolsWidth } from '../src/li
 
 const TOOL = 36
 const ROLES = {
-  editor: { groups: [3, 5, 2], starts: [4, 42, 80, 133, 171, 209, 247, 285, 338, 376], width: 416 },
-  commenter: { groups: [4], starts: [4, 42, 80, 118], width: 158 },
+  editor: { groups: [3, 5, 1], starts: [4, 42, 80, 133, 171, 209, 247, 285, 338], width: 378 },
+  commenter: { groups: [3], starts: [4, 42, 80], width: 120 },
   viewer: { groups: [2], starts: [4, 42], width: 82 },
   guest: { groups: [2], starts: [4, 42], width: 82 },
 }
@@ -57,7 +57,7 @@ describe('the tools of the bar', () => {
       })
 
   it('stay where they are for a tool that is whole already, or that the bar does not have', () => {
-    const row = toolRow([3, 5, 2])
+    const row = toolRow([3, 5, 1])
     expect(stopWithTool(row, 189, 1, 10)).toBe(10)
     expect(stopWithTool(row, 189, -1, 57)).toBe(57)
     expect(nearest([0, 57, 100], 70)).toBe(57)

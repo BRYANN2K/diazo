@@ -74,8 +74,8 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
   const canvas = useStore((s) => s.canvas)
   const comments = useStore((s) => s.comments)
   const activePageId = useStore((s) => s.activePageId)
-  /* ⇧C hides them; the tools that leave a comment show them */
-  const isShown = useStore((s) => s.viewOptions.comments || s.tool === 'comment' || s.tool === 'mark')
+  /* ⇧C hides them; Mark shows them */
+  const isShown = useStore((s) => s.viewOptions.comments || s.tool === 'mark')
   const openId = useOpenThread((s) => s.id)
   const draggedId = useStore((s) => s.commentDrag?.id)
   const byFrame = useThings((s) => s.byFrame)

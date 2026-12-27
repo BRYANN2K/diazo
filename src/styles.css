@@ -628,15 +628,12 @@
   box-shadow: inset 0 0 0 calc(1px / var(--zoom, 1)) var(--trace);
   forced-color-adjust: none;
 }
-/* The Comment tool's cursor: the same round bubble as the Comment icon
-   (Lucide message-circle) with a + inside, its hotspot on the bubble's tail.
-   Ink fill with a paper outline so it reads on both the light and the dark
-   canvas, like a native cursor; crosshair when a browser cannot show image
-   cursors. */
-@utility cursor-comment {
+/* The pencil of Mark: yellow, its tip on the hotspot, with a thin paper outline so it
+   reads on a dark design too. A crosshair when a browser cannot show image cursors. */
+@utility cursor-mark {
   cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z' fill='%2317171b' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M12 8v6M9 11h6' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")
-      2 22,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='41'%3E%3Cg transform='translate(2 39) rotate(-140) scale(.68) translate(-15 -2)'%3E%3Cpath d='M15 2l8 18v46H7V20z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M7 20h16v46H7z' fill='%23FFFF2D'/%3E%3Cpath d='M12.4 20v46M17.6 20v46' stroke='%230B0B0C' stroke-opacity='.28'/%3E%3Cpath d='M15 2l8 18H7z' fill='%23F3E6CB'/%3E%3Cpath d='M15 2l2.9 6.6h-5.8z' fill='%230B0B0C'/%3E%3Cpath d='M7 66V20l8-18 8 18v46M7 20l2.7-2 2.6 2 2.7-2 2.6 2 2.7-2 2.7 2' fill='none' stroke='%230B0B0C' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E")
+      2 39,
     crosshair;
 }
 
