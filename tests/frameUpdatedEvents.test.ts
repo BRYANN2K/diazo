@@ -63,4 +63,16 @@ describe('frame.updated on the canvas event bus', () => {
     actions.appendFrameHtml(frame.id, '</body></html>', agent, { done: true })
     expect(heard).toEqual([frame.id])
   })
+
+  it('announces a slider that an agent moves once, and says nothing when it sends the same one again', () => {
+    const water = (value: number) =>
+      `<style data-doop-slider="Water" data-min="0" data-max="9" data-step="1">:root{--water:${value}}</style>`
+    const frame = newFrame()
+    actions.updateFrame(frame.id, { html: page(water(4)) }, agent)
+    expect(heard).toEqual([frame.id])
+    actions.updateFrame(frame.id, { html: page(water(4)) }, agent)
+    expect(heard).toEqual([frame.id])
+    actions.updateFrame(frame.id, { html: page(water(5)) }, agent)
+    expect(heard).toEqual([frame.id, frame.id])
+  })
 })

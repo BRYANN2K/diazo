@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 import { drawingLock, MAX_WORDS } from '../../shared/comments'
 import { authClient } from '../lib/auth'
+import { useAskBeside } from '../lib/askBeside'
 import { hasWords } from '../lib/commentWords'
 import { useT } from '../lib/i18n'
 import { binComment, giveUp, inkOf, mayTryAgain, placeOfKept, useKept, whyWords, type Kept } from '../lib/keptComments'
@@ -35,7 +36,10 @@ const FIELD_MAX = 126
 export function MarkWindow({ stage }: { stage: RefObject<HTMLElement | null> }) {
   const kept = useShownWindow()
   const pageId = useStore((s) => s.activePageId ?? s.canvas?.pages?.[0]?.id)
-  if (!kept || (pageId && kept.pageId !== pageId)) return null
+  /* a save that fails after the window closed brings it back: once the line that asks is closed,
+     never on the words one is typing there */
+  const asks = useAskBeside((s) => s.line !== null)
+  if (asks || !kept || (pageId && kept.pageId !== pageId)) return null
   return <OpenWindow key={kept.key} kept={kept} stage={stage} />
 }
 

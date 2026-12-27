@@ -6,6 +6,7 @@ import { findInCanvas } from '../canvasFind.ts'
 import { findInLibrary } from '../libraryQueries.ts'
 import { lintAndStore } from '../lint.ts'
 import { checkAndStore, checkOutcomeForAgent } from '../frameChecks.ts'
+import { trialForAgent } from '../sliderTrial.ts'
 import { MAX_LAYER_SELECTOR_CHARS, layerExport } from '../layerExport.ts'
 import { CodeLinkError, SET_CODE_LINK_DESCRIPTION, setCodeLinkTool } from '../codeLinks.ts'
 import { componentWriteNotes } from '../componentTools.ts'
@@ -286,7 +287,7 @@ export const FRAME_TOOLS: ToolDefinition[] = [
     name: 'check_frame',
     title: 'Check a frame for responsive and accessibility problems',
     description:
-      "Render the frame at its own size, then at 375, 768 and 1440px wide, and walk it with the Tab key, then get a score (0-100) and findings. At the frame's own size (what people see on the canvas): content past the frame's edge, including everything below its height as one line (FC-OFF-FRAME), text cut off by its box or an ellipsis (FC-CLIP), and text or controls overlapping (FC-OVERLAP), measured on what clipping ancestors leave visible. At every width: horizontal overflow (FC-OVERFLOW), clipped text (FC-CLIP), tap targets under 44px on touch widths (FC-TAP), text contrast below WCAG AA (FC-CONTRAST). Then focusable elements without a visible focus state (FC-FOCUS-VISIBLE), tab order against the visual order or positive tabindex (FC-TAB-ORDER), and elements Tab never reaches (FC-TAB-REACH). Each issue lists the widths it shows at (the frame's own width for its layout pass) and the element it blames (its data-doop-id or a selector) with a short message. Unchanged html returns the stored result unless force is true. The result persists on the frame and shows in the editor. Needs the server renderer.",
+      "Render the frame at its own size, then at 375, 768 and 1440px wide, and walk it with the Tab key, then get a score (0-100) and findings. At the frame's own size (what people see on the canvas): content past the frame's edge, including everything below its height as one line (FC-OFF-FRAME), text cut off by its box or an ellipsis (FC-CLIP), and text or controls overlapping (FC-OVERLAP), measured on what clipping ancestors leave visible. At every width: horizontal overflow (FC-OVERFLOW), clipped text (FC-CLIP), tap targets under 44px on touch widths (FC-TAP), text contrast below WCAG AA (FC-CONTRAST). Then focusable elements without a visible focus state (FC-FOCUS-VISIBLE), tab order against the visual order or positive tabindex (FC-TAB-ORDER), and elements Tab never reaches (FC-TAB-REACH). Then each number of the frame's sliders at its two ends, on a phone and at the frame's own size: `sliders` has one line for each side where something breaks, with the last value that holds; `slidersNote` says what was not tried. Each issue lists the widths it shows at (the frame's own width for its layout pass) and the element it blames (its data-doop-id or a selector) with a short message. Unchanged html returns the stored result unless force is true. The result persists on the frame and shows in the editor. Needs the server renderer.",
     access: 'view',
     annotations: { ...WRITE, idempotentHint: true },
     input: {
@@ -298,9 +299,11 @@ export const FRAME_TOOLS: ToolDefinition[] = [
       const f = ctx.frame(frame_id)
       if (isFailure(f)) return f
       const outcome = await checkAndStore(f.id, ctx.actor(agent_name), { force: force === true })
-      if (!ctx.run) return prettyJson({ frame: frameSummary(f), ...checkOutcomeForAgent(outcome) })
+      const trial = outcome.ok ? await trialForAgent(f.id, ctx.actor(agent_name), { force: force === true }) : {}
+      const answer = { ...checkOutcomeForAgent(outcome), ...trial }
+      if (!ctx.run) return prettyJson({ frame: frameSummary(f), ...answer })
       if (!outcome.ok) return failure(String(checkOutcomeForAgent(outcome).error))
-      return compactJson(checkOutcomeForAgent(outcome))
+      return compactJson(answer)
     },
   }),
   defineTool({

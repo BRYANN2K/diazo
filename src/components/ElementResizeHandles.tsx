@@ -23,6 +23,7 @@ import {
 import { derotateDelta, selectionBox, type Box } from '../lib/elementRotate'
 import { ROTATE_CORNERS, ROTATE_ZONE_INSET_PX, ROTATE_ZONE_PX, rotateCursor, rotateZoneSide } from '../lib/frameRotate'
 import { useT, type PlainMessageKey } from '../lib/i18n'
+import { useAskBeside } from '../lib/askBeside'
 import { squareShift } from '../lib/pickSquare'
 import type { ResolvedTheme } from '../lib/theme'
 import { SizeTag } from './ui/size-tag'
@@ -100,6 +101,8 @@ export function ElementResizeHandles({
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => stop.current?.(), [])
   const t = useT()
+  /* the line that asks about it stands where its size does */
+  const asking = useAskBeside((s) => !!s.line)
   const furniture = useRef<HTMLDivElement>(null)
   const { rect, rotation, box } = geometry
   /* how the element's axes sit on screen: its own turn plus its frame's */
@@ -482,16 +485,18 @@ export function ElementResizeHandles({
             />
           )
         })}
-      <SizeTag
-        data-element-size=""
-        className="absolute top-full left-1/2 origin-top"
-        /* under the box, counter-scaled, and turned back upright on a turned element */
-        style={{
-          transform: `translate(-50%, calc(10px / var(--zoom, 1))) scale(calc(1 / var(--zoom, 1))) rotate(${-rotation}deg)`,
-        }}
-      >
-        {sizeLabel(box)}
-      </SizeTag>
+      {!asking && (
+        <SizeTag
+          data-element-size=""
+          className="absolute top-full left-1/2 origin-top"
+          /* under the box, counter-scaled, and turned back upright on a turned element */
+          style={{
+            transform: `translate(-50%, calc(10px / var(--zoom, 1))) scale(calc(1 / var(--zoom, 1))) rotate(${-rotation}deg)`,
+          }}
+        >
+          {sizeLabel(box)}
+        </SizeTag>
+      )}
     </div>
   )
 }

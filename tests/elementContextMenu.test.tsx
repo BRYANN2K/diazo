@@ -111,6 +111,47 @@ it('pastes a copied standalone shape as a new element on the canvas', async () =
   }
 })
 
+it('copies the HTML of an element without what is only for Diazo, a cell of a table included', async () => {
+  const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const slider =
+    '<style data-doop-slider="Rain" data-min="0" data-max="9" data-left="2" data-by="Diazo" data-set-by="u1">:root{--rain:4}</style>'
+  const frame = {
+    id: 'f',
+    canvasId: 'c',
+    html: `<body><table><tbody><tr><td id="cell" data-doop-id="cell01" data-doop-grip="--rain">${slider}<b data-doop-grip="--rain">Rain</b></td></tr></tbody></table></body>`,
+  } as Frame
+  try {
+    await act(async () =>
+      root.render(
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div data-layer>Layer</div>
+          </ContextMenuTrigger>
+          <ElementContextMenu frame={frame} selector="#cell" />
+        </ContextMenu>,
+      ),
+    )
+    await act(async () => {
+      container
+        .querySelector('[data-layer]')!
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+    })
+    const copy = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Copy HTML',
+    )!
+    await act(async () => copy.click())
+    expect(copied.mock.calls).toEqual([
+      ['<td id="cell" data-doop-id="cell01"><style>:root{--rain:4}</style><b>Rain</b></td>'],
+    ])
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
 it('opens the export dialog for the element, which outlives the menu', async () => {
   const container = document.createElement('div')
   document.body.appendChild(container)

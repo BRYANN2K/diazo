@@ -159,6 +159,8 @@ export function FrameContextMenu({
   return (
     <>
       <ContextMenuContent
+        /* Esc closes the menu, and lets go of nothing on the canvas */
+        onEscapeKeyDown={(event) => event.stopPropagation()}
         onCloseAutoFocus={(event) => {
           // Mount the editor after the menu releases focus, so it stays focused.
           if (renameRequested.current) {

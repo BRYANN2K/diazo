@@ -17,7 +17,11 @@ const SHRINK = 0.05
 const PEEKS = 2
 /** What stands above the bar. */
 export const STANDS_ABOVE =
-  '[data-access-note], [data-tool-line], [data-comment-line], [data-runs-more], [data-runs-folded], [data-run-card] > *'
+  '[data-beside-place], [data-access-note], [data-ask-hint], [data-tool-line], [data-tune-says], [data-comment-line], [data-runs-more], [data-run-card] > *'
+
+/** The line that asks, when it stands beside a thing and not in the stack, and its list. */
+const ASKS = '[data-ask-beside]'
+const ASKS_BOXES = `${ASKS}, ${ASKS} [data-ask-menu]`
 
 /** From the bottom of the window, and from its right edge. */
 interface Box {
@@ -38,6 +42,12 @@ export function boxAboveBar(el: HTMLElement, dock: HTMLElement): Box {
   const top = innerHeight - bottom + dock.offsetHeight - y
   const right = innerWidth - left - x - el.offsetWidth
   return { top, bottom: top - el.offsetHeight, right, left: right + el.offsetWidth }
+}
+
+/** The same for what is not in the stack. */
+function boxOnScreen(el: Element): Box {
+  const { left, top, right, bottom } = el.getBoundingClientRect()
+  return { top: innerHeight - top, bottom: innerHeight - bottom, right: innerWidth - right, left: innerWidth - left }
 }
 
 interface Size {
@@ -78,7 +88,8 @@ export function noticesBottom(base: number, right: number, sizes: Size[], boxes:
   return [base, ...places.sort((a, b) => a - b)].find((place) => isClear(place) && isInWindow(place)) ?? base
 }
 
-/** `shown` names the notices on the screen: another one has another width. */
+/** `shown` names the notices on the screen, since another one has another width, and
+ *  which line that asks is open. */
 export function useNoticeLift(
   dock: RefObject<HTMLElement | null>,
   { on, base, right, shown }: { on: boolean; base: number; right: number; shown: string },
@@ -94,6 +105,7 @@ export function useNoticeLift(
       const sizes = notices ? [notices] : []
       if (card?.offsetHeight) sizes.push({ up: CARD_UP, width: card.offsetWidth, height: card.offsetHeight })
       const boxes = [...el.querySelectorAll<HTMLElement>(STANDS_ABOVE)].map((one) => boxAboveBar(one, el))
+      boxes.push(...[...document.querySelectorAll(ASKS_BOXES)].map(boxOnScreen))
       root.setProperty('--float-bottom', `${noticesBottom(base, right, sizes, boxes, innerHeight)}px`)
     }
     place()
@@ -103,6 +115,12 @@ export function useNoticeLift(
     /* the dock is as wide as the bar, so another line in it may not change its size */
     const inside = new MutationObserver(place)
     inside.observe(el, { subtree: true, childList: true, characterData: true })
+    /* the line follows its thing by its style alone */
+    const asks = document.querySelector(ASKS)
+    if (asks) {
+      sizes.observe(asks)
+      inside.observe(asks, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] })
+    }
     window.addEventListener('resize', place)
     return () => {
       sizes.disconnect()
