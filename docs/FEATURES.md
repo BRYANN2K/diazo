@@ -388,7 +388,8 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   contract: a `Direction` on the composition (treatment, beats with per-shot seconds and handovers,
   look, pass budget) that `animate_storyboard` consumes; preset tools writing editable keyframes
   (`apply_camera_preset`, `apply_transition`, `apply_text_animation`); agent-visible render checks
-  (`get_scene_snapshot` contact sheets, `check_scene`, `critique_scene` with a bounded rubric loop);
+  (`get_scene_snapshot` contact sheets, `check_scene`, which also tries a list of effects before it is saved,
+  `critique_scene` with a bounded rubric loop);
   and a P1 effect stack — 43 registered effects on tracks with `fx:<id>.<param>` keyframe lanes,
   blend modes, adjustment layers gating stacks over clip windows, named looks as adjustment tracks,
   a deterministic filmic shutter (`motionBlur`), and a WebGL2 pass in the compositor with a GLSL

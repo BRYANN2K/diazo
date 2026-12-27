@@ -1,6 +1,6 @@
 # Motion API — Motion Studio ("Rostrum")
 
-Status: current, updated 2026-11-16
+Status: current, updated 2026-12-27
 
 A film is a page with a clock. This is the contract the timeline editor, the
 player, the renderers and the agents code against. The types live in
@@ -410,7 +410,7 @@ canvas and take `page_id` only. All writes need the `edit` role.
 | `apply_transition`     | `page_id, track_id, clip_id, kind, duration?, direction?, token?, easing?`                  | `{ composition, clip }` — `cut` clears the transition                                                                                                                                    |
 | `apply_text_animation` | `page_id, frame_id, element_id, preset, split?, start?, duration?, stagger?, order?, seed?` | `{ composition, targets }` — a text animator into the frame's `data-doop-motion` block; the element's text stays one editable string                                                     |
 | `get_scene_snapshot`   | `page_id, times?, auto?, max_side?, columns?`                                               | a contact-sheet PNG (image block) + `{ cells: [{t,label,luminance,contrast}], motionEnergy, textBoxes }` — drawn by the same compositor every render target uses                         |
-| `check_scene`          | `page_id, pixels?`                                                                          | `{ lint, pacing, safe_zones, legibility, fx_cost }` — pixel parts report `unavailable` without the instance renderer rather than guessing                                                |
+| `check_scene`          | `page_id, pixels?, candidate_stack?`                                                        | `{ lint, pacing, safe_zones, legibility, effects, candidate? }` — pixel parts report `unavailable` without the renderer; `candidate_stack` [tries effects](#try-a-list-of-effects)       |
 | `critique_scene`       | `page_id, pixels?`                                                                          | `{ rubric, issues, pass, passes, stop }` — check_scene folded into the fixed rubric; a call on a new revision counts a pass (`direction.passes`, default 3, max 5)                       |
 
 ### The effect stack (P1)
@@ -421,7 +421,7 @@ canvas and take `page_id` only. All writes need the `edit` role.
 | `add_effect`          | `page_id, track_id, fx, id?, params?, index?`                          | `{ composition, effect }` — pushes a registry effect onto the track's ordered stack (`id` minted when absent)                                              |
 | `update_effect`       | `page_id, track_id, effect_id, enabled?, params?, seed?, mix?, blend?` | `{ composition, effect }` — params merge; `blend: null` clears                                                                                             |
 | `remove_effect`       | `page_id, track_id, effect_id`                                         | `{ composition }` — `fx:` lanes pointing at it dangle; MO-13 reports them                                                                                  |
-| `set_effects`         | `page_id, track_id, effects`                                           | `{ composition }` — replaces the whole stack atomically                                                                                                    |
+| `set_effects`         | `page_id, track_id, effects`                                           | `{ composition }` — replaces the whole stack atomically; an id that exists, given with another `fx`, becomes that effect                                   |
 | `apply_look`          | `page_id, look, at?, seconds?`                                         | `{ composition, track, clip }` — a named look as an `adjustment` track; `at`/`seconds` gate the window through an adjustment clip, absent = the whole film |
 | `list_looks`          | —                                                                      | `{ looks }` — teal-orange, noir, film-35, crt, glitch, dream, product, riso                                                                                |
 | `set_motion_blur`     | `page_id, shutter?, samples?`                                          | `{ composition }` — shutter angle 0–360 sampled across one frame interval; `0` or absent clears. Deterministic: K sub-seeks averaged, never accumulated    |
@@ -456,6 +456,22 @@ pending set (`maxPasses` 2): the message tells the agent to animate those
 shots before finishing, and after the last pass to finish and name what is
 left. Rebuilding the film, rewriting the timeline or making progress
 resets the count.
+
+### Try a list of effects
+
+`check_scene` with `candidate_stack: { track_id, effects }` answers what `set_effects` would answer to the same
+list, and saves nothing. Both ask one function, `planEffects` in `server/motionProTools.ts`. The rest of the
+report stays about the film as it is saved. `candidate` has:
+
+- `would_save`, and `refusals: [{ index, effect_id, error }]`: every unknown effect and every wrong setting, in the
+  words of the save. The save stops at the first one.
+- `cost` of the list, `film_cost` with the other tracks, `cost_cap` and `over_budget`. A list over the limit is
+  saved all the same: only a server render refuses it.
+- `note`: the same in words, with the effects that would change type.
+
+An effect given another `fx` under its id takes the settings of the list, or the defaults of the new type. It keeps
+its on or off, its `seed` and its `mix` unless the list gives them. Its `fx:` keyframes stay on the track: one on a
+setting that the new type does not have does nothing.
 
 ## Seek-safe lint — MO-* rules
 

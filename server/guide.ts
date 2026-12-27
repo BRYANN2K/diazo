@@ -218,7 +218,8 @@ The director's kit — how a film is judged:
 - See your own render before you ship: get_scene_snapshot returns a labelled contact sheet drawn by
   the same compositor every render target uses, plus per-cell luminance/contrast, motion energy and
   measured text boxes. check_scene is the numbers pass — lint, pacing with dead beats, safe zones
-  (90%/80%), effective text px, per-track stack cost. critique_scene folds that into the fixed
+  (90%/80%), effective text px, per-track stack cost; its candidate_stack tries a list of effects
+  before set_effects saves it. critique_scene folds the numbers into the fixed
   rubric and counts a pass each time you call it on a new revision; stop when it says so or the
   budget runs out.
 - The effect stack is a P1 layer: list_motion_effects is the registry (~30 effects with params,

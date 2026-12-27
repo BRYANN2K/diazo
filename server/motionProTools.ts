@@ -19,14 +19,17 @@ import { elementHtml } from '../shared/motionLint.ts'
 import { elementText, expandTextAnimator } from '../shared/motionText.ts'
 import { cameraPreset, CAMERA_PRESETS, isCameraPreset, cameraPresetNote } from '../shared/motionPresets.ts'
 import { frameStateAt } from '../shared/motionRuntime.ts'
-import { effectSpec, MOTION_EFFECTS } from '../shared/motionFx.ts'
+import { EFFECT_COST_CAP, effectCost, effectSpec, MOTION_EFFECTS } from '../shared/motionFx.ts'
 import { MOTION_LOOKS, lookEffects } from '../shared/motionLooks.ts'
 import {
+  applyCompositionOps,
   BLEND_MODES,
   fitCameraToFrame,
+  fxPropertyParts,
   MOTION_BLOCK_ATTR,
   newMotionId,
   parseEasing,
+  parseEffectInstance,
   parseMotionBlock,
   TEXT_ANIMATOR_PRESETS,
   TEXT_SPLITS,
@@ -476,44 +479,93 @@ export function removeEffect(
   )
 }
 
-/** Replace a track's whole stack: reorder, rewrite params — one ops batch.
- *  `effects` lists complete instances; the stack becomes exactly that. */
-export function setEffects(
-  canvas: Canvas,
-  pageId: string,
-  input: { track_id?: string; effects?: EffectInstance[] },
-  actor: Actor,
-): Outcome {
+interface EffectList {
+  track_id?: string
+  effects?: EffectInstance[]
+}
+
+interface EffectRefusal {
+  /** where it is in the list, when one effect is the reason */
+  index?: number
+  effect_id?: string
+  error: string
+}
+
+interface EffectPlan {
+  /** why the save says no, in the order it meets them; empty when it takes the list */
+  refusals: EffectRefusal[]
+  ops: CompositionOp[]
+  /** GPU points of the list and of the whole film with it; `unknown` effects have no price */
+  cost?: { list: number; film: number; unknown: number }
+  /** what a save under an id that exists changes, in words */
+  changes: string[]
+}
+
+/** What writing `effects` as a track's whole stack would do. The save
+ *  (set_effects) and the check (check_scene's `candidate_stack`) both ask
+ *  here, so one refuses exactly what the other does. Writes nothing. */
+function planEffects(canvas: Canvas, pageId: string, input: EffectList): EffectPlan {
+  const no = (error: string): EffectPlan => ({ refusals: [{ error }], ops: [], changes: [] })
   const comp = compOf(canvas, pageId)
-  if ('error' in comp) return comp
+  if ('error' in comp) return no(comp.error)
   const track = comp.tracks.find((t) => t.id === input.track_id)
-  if (!track) return fail(`no track ${input.track_id}`)
+  if (!track) return no(`no track ${input.track_id}`)
   if (track.kind !== 'camera' && track.kind !== 'adjustment' && (input.effects ?? []).length > 0) {
-    return fail(
-      `effects only draw on camera and adjustment tracks — ${track.kind} track ${track.id} would never render`,
-    )
+    return no(`effects only draw on camera and adjustment tracks — ${track.kind} track ${track.id} would never render`)
   }
   const wanted = input.effects ?? []
-  if (!Array.isArray(wanted) || wanted.length > 20) return fail('effects must be an array of at most 20')
+  if (!Array.isArray(wanted) || wanted.length > 20) return no('effects must be an array of at most 20')
+  const existing = track.effects ?? []
+  const refusals: EffectRefusal[] = []
+  const known: EffectInstance[] = []
+  const changes: string[] = []
   const seen = new Set<string>()
-  for (const raw of wanted) {
-    if (typeof raw?.id !== 'string' || typeof raw?.fx !== 'string') return fail('each effect needs id and fx')
-    if (seen.has(raw.id)) return fail(`duplicate effect id ${raw.id}`)
+  for (const [index, raw] of wanted.entries()) {
+    if (typeof raw?.id !== 'string' || typeof raw?.fx !== 'string') {
+      refusals.push({ index, error: 'each effect needs id and fx' })
+      continue
+    }
+    const refuse = (error: string) => refusals.push({ index, effect_id: raw.id, error })
+    if (seen.has(raw.id)) refuse(`duplicate effect id ${raw.id}`)
     seen.add(raw.id)
     const spec = effectSpec(raw.fx)
-    if (!spec) return fail(`no effect ${raw.fx} — list_motion_effects names the registry`)
-    if (raw.blend != null) return fail('effect blend is not drawn yet — leave blend unset')
-    const bad = spec.validate(raw.params ?? {})
-    if (bad) return fail(bad)
+    if (!spec) {
+      refuse(`no effect ${raw.fx} — list_motion_effects names the registry`)
+      continue
+    }
+    if (raw.blend != null) refuse('effect blend is not drawn yet — leave blend unset')
+    for (const [key, value] of Object.entries(raw.params ?? {})) {
+      const bad = spec.validate({ [key]: value })
+      if (bad) refuse(bad)
+    }
+    const prev = existing.find((e) => e.id === raw.id)
+    const enabled = raw.enabled ?? prev?.enabled
+    const shape = parseEffectInstance({ id: raw.id, fx: raw.fx, enabled, seed: raw.seed, mix: raw.mix })
+    if (!shape.ok) refuse(shape.error)
+    known.push({ id: raw.id, fx: raw.fx, params: {}, enabled })
+    if (prev && prev.fx !== raw.fx) {
+      const lanes = (track.keyframes ?? []).map((kf) => fxPropertyParts(kf.property))
+      const keyed = new Set(lanes.flatMap((lane) => (lane?.effectId === raw.id ? [lane.param] : [])))
+      const stay = keyed.size ? ` Its keyframes stay, on ${[...keyed].join(', ')}.` : ''
+      changes.push(`${raw.id} would change from ${prev.fx} to ${raw.fx}.${stay}`)
+    }
   }
-  const existing = track.effects ?? []
+  const list = effectCost({ ...track, effects: known })
+  const others = comp.tracks.reduce((total, t) => total + (t === track ? 0 : effectCost(t)), 0)
   const ops: CompositionOp[] = []
+  const plan = { refusals, ops, cost: { list, film: others + list, unknown: wanted.length - known.length }, changes }
+  if (refusals.length > 0) return plan
+  /* an update has no fx to give: under an id that exists, an effect of
+     another type takes the place of the old one */
   for (const e of existing) {
-    if (!seen.has(e.id)) ops.push({ op: 'remove_effect', trackId: track.id, effectId: e.id })
+    if (!wanted.some((raw) => raw.id === e.id && raw.fx === e.fx)) {
+      ops.push({ op: 'remove_effect', trackId: track.id, effectId: e.id })
+    }
   }
   for (const [i, raw] of wanted.entries()) {
     const prev = existing.find((e) => e.id === raw.id)
-    if (!prev) {
+    if (!prev || prev.fx !== raw.fx) {
+      const { enabled = prev?.enabled, seed = prev?.seed, mix = prev?.mix } = raw
       ops.push({
         op: 'add_effect',
         trackId: track.id,
@@ -522,9 +574,9 @@ export function setEffects(
           id: raw.id,
           fx: raw.fx,
           params: { ...effectSpec(raw.fx)!.defaults(), ...(raw.params ?? {}) },
-          ...(raw.enabled !== undefined ? { enabled: raw.enabled } : {}),
-          ...(raw.seed !== undefined ? { seed: raw.seed } : {}),
-          ...(raw.mix !== undefined ? { mix: raw.mix } : {}),
+          ...(enabled !== undefined ? { enabled } : {}),
+          ...(seed !== undefined ? { seed } : {}),
+          ...(mix !== undefined ? { mix } : {}),
           ...(raw.blend !== undefined ? { blend: raw.blend } : {}),
         },
       })
@@ -542,7 +594,46 @@ export function setEffects(
     }
   }
   ops.push({ op: 'reorder_effects', trackId: track.id, effectIds: wanted.map((e) => e.id) })
+  const applied = applyCompositionOps(comp, ops)
+  if (!applied.ok) refusals.push({ error: applied.error })
+  return plan
+}
+
+/** Replace a track's whole stack: reorder, rewrite params — one ops batch.
+ *  `effects` lists complete instances; the stack becomes exactly that. */
+export function setEffects(canvas: Canvas, pageId: string, input: EffectList, actor: Actor): Outcome {
+  const { refusals, ops } = planEffects(canvas, pageId, input)
+  if (refusals[0]) return fail(refusals[0].error)
   return effectPatch(canvas, pageId, ops, actor)
+}
+
+/** check_scene's `candidate_stack`: the answer set_effects would give to the
+ *  same list, all its reasons at once, and the cost. Writes nothing. */
+export function tryEffects(canvas: Canvas, pageId: string, input: EffectList) {
+  const { refusals, cost, changes } = planEffects(canvas, pageId, input)
+  const words = [
+    refusals.length
+      ? `set_effects would refuse this list: refusals has ${refusals.length} to fix.`
+      : 'set_effects would take this list.',
+    ...changes,
+  ]
+  const over = cost !== undefined && cost.film > EFFECT_COST_CAP
+  if (cost) {
+    if (cost.unknown) words.push('The cost leaves out the unknown effects.')
+    words.push(
+      over
+        ? `A server render would refuse the film: its effects would cost ${cost.film} points, over the limit of ${EFFECT_COST_CAP}. Trim or merge effects.`
+        : `The effects of the film would cost ${cost.film} of the ${EFFECT_COST_CAP} points a server render takes.`,
+    )
+  }
+  words.push('Nothing is saved.')
+  return {
+    track_id: input.track_id,
+    would_save: refusals.length === 0,
+    refusals,
+    ...(cost ? { cost: cost.list, film_cost: cost.film, cost_cap: EFFECT_COST_CAP, over_budget: over } : {}),
+    note: words.join(' '),
+  }
 }
 
 /** A named look lands as an adjustment track carrying its stack; when

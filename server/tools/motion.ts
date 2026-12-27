@@ -32,6 +32,7 @@ import {
   setDirection,
   setEffects,
   setMotionBlur,
+  tryEffects,
   updateEffect,
 } from '../motionProTools.ts'
 import { checkScene, critiqueScene, sceneSnapshot } from '../motionSnapshot.ts'
@@ -42,6 +43,9 @@ import type { ToolAccess, ToolAnnotations, ToolContext, ToolDefinition, ToolOutc
 /* Motion Studio: a page's composition, its direction, effects, media and renders. */
 
 type Outcome = { ok: true; data: unknown } | { ok: false; error: string }
+
+/** A track's list of effects, as the save and the check both take it. */
+const effectList = z.array(z.record(z.unknown()))
 
 interface PageTool<S extends z.ZodRawShape> {
   name: string
@@ -301,15 +305,24 @@ export const MOTION_TOOLS: ToolDefinition[] = [
     name: 'check_scene',
     title: 'The whole scene check, numbers in',
     description:
-      "One report: the seek-safety lint (MO-* rules), pacing stats per shot with dead beats flagged, safe-zone violations (broadcast's 90%/80%), legibility (effective text px on screen), and the effect-stack cost per track. Structure always answers; the pixel parts need the instance renderer — without it they report unavailable, not a guess.",
+      "One report: the seek-safety lint (MO-* rules), pacing stats per shot with dead beats flagged, safe-zone violations (broadcast's 90%/80%), legibility (effective text px on screen), and the effect-stack cost per track. Structure always answers; the pixel parts need the instance renderer — without it they report unavailable, not a guess. Before set_effects, add_effect or update_effect, pass the track's whole list as `candidate_stack`: `candidate` says whether the save would take it, each effect or setting it would refuse and what the list costs, and nothing is saved.",
     access: 'view',
     input: {
       canvas_id: z.string(),
       page_id: z.string(),
       pixels: z.boolean().optional().describe('false skips the render-dependent parts'),
+      candidate_stack: z
+        .object({ track_id: z.string(), effects: effectList })
+        .optional()
+        .describe('Effects to try, as set_effects takes them. The rest of the report is about the film as it is saved'),
       agent_name: agentName,
     },
-    run: (canvas, { page_id, pixels }) => checkScene(canvas, page_id, { pixels }),
+    async run(canvas, { page_id, pixels, candidate_stack }) {
+      const checked = await checkScene(canvas, page_id, { pixels })
+      if (!checked.ok || !candidate_stack) return checked
+      const candidate = tryEffects(canvas, page_id, candidate_stack as unknown as Parameters<typeof tryEffects>[2])
+      return { ok: true, data: { ...(checked.data as object), candidate } }
+    },
   }),
   pageTool({
     name: 'critique_scene',
@@ -386,13 +399,13 @@ export const MOTION_TOOLS: ToolDefinition[] = [
     name: 'set_effects',
     title: 'Rewrite a track’s whole stack',
     description:
-      'Make a track’s effect stack exactly `effects` (complete instances, in order) — adds, updates, removes and the reorder land as one atomic ops batch.',
+      'Make a track’s effect stack exactly `effects` (complete instances, in order) — adds, updates, removes and the reorder land as one atomic ops batch. An id that exists, given with another fx, becomes that effect.',
     access: 'edit',
     input: {
       canvas_id: z.string(),
       page_id: z.string(),
       track_id: z.string(),
-      effects: z.array(z.record(z.unknown())),
+      effects: effectList,
       agent_name: agentName,
     },
     run: (canvas, { page_id, track_id, effects }, actor) =>
