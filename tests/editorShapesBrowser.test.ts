@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { entered } from './browser.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { roundEnds } from './roundEnds.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -208,10 +208,27 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
       },
       black: [],
     },
-    'Ask over the canvas': {
+    'the line beside what is picked': {
       async open(viewport) {
         const page = await openEditor(viewport)
         await page.locator('[data-ask]').click()
+        /* a phone has the sheet of Ask in its place */
+        if (viewport !== WIDE) await page.waitForSelector('[data-ask-field]')
+        else {
+          await page.waitForFunction(() => document.activeElement?.closest('[data-ask-beside]'))
+          /* its button is grey while there is nothing to send */
+          await page.keyboard.type('bigger')
+        }
+        return page
+      },
+      black: ['Send'],
+    },
+    /* the last one in the editor: the column opens on Agent after it */
+    'Agent beside the canvas': {
+      async open(viewport) {
+        const page = await openEditor(viewport)
+        if (viewport === WIDE) await openAgent(page)
+        else await page.locator('[data-ask]').click()
         await page.waitForSelector('[data-ask-field]')
         return page
       },

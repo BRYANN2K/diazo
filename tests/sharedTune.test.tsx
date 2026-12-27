@@ -57,6 +57,7 @@ const savedIn = (variable: string) =>
     .canvas!.frames.map((frame) => readSliders(frame.html).sliders.find((one) => one.variable === variable)?.text)
 const row = (variable: string) => box.querySelector<HTMLElement>(`[data-tune-row="${variable}"]`)!
 const square = () => row('--corners').querySelector<HTMLElement>('[role="slider"]')!
+const titles = () => [...box.querySelectorAll('h3')].map((title) => title.textContent)
 const says = (el: Element) => document.getElementById(el.getAttribute('aria-describedby')!)!.textContent
 /** The reading of the frames, and what a save takes. */
 async function settle() {
@@ -109,7 +110,7 @@ beforeEach(() => {
   act(() =>
     root.render(
       <TooltipProvider>
-        <PagePanel />
+        <PagePanel onConnect={() => {}} />
         <Above />
       </TooltipProvider>,
     ),
@@ -125,7 +126,7 @@ describe('a number that several frames share', () => {
 
   it('tells a screen reader the two values, the ends, and who set the one it stands on', async () => {
     await open(corners(12), corners(20, MINE))
-    expect(box.querySelectorAll('h3')[1]!.textContent).toBe('Tune the whole app')
+    expect(titles()).toEqual(['Getting started', 'Background', 'Tune the whole app'])
     expect(square().getAttribute('aria-valuetext')).toBe('12 to 20px')
     expect(square().getAttribute('aria-valuenow')).toBe('20')
     expect(square().dataset.tuneSquare).toBe('you')
@@ -280,6 +281,6 @@ describe('which frames are part of it', () => {
 
   it('is no group when they share nothing', async () => {
     await open(corners(12), '<p>Nothing</p>')
-    expect(box.querySelectorAll('h3')).toHaveLength(1)
+    expect(titles()).toEqual(['Getting started', 'Background'])
   })
 })

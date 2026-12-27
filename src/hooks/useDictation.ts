@@ -81,6 +81,9 @@ export interface Dictation {
   error: string | null
   start(): void
   stop(): void
+  /** ends the session at once and hears nothing more of it, not even the words that a
+   *  recogniser gives back after `stop` */
+  cut(): void
   toggle(): void
 }
 
@@ -95,6 +98,8 @@ export function useDictation({ onTranscript, lang }: DictationOptions): Dictatio
   const [listening, setListening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const recognition = useRef<SpeechRecognitionLike | null>(null)
+  /* the last one, ended or not: its words may still be on their way */
+  const last = useRef<SpeechRecognitionLike | null>(null)
   /* the latest callback, so a session started on one render reports to the
      component as it is now */
   const report = useRef(onTranscript)
@@ -106,9 +111,22 @@ export function useDictation({ onTranscript, lang }: DictationOptions): Dictatio
     recognition.current?.stop()
   }, [])
 
+  const cut = useCallback(() => {
+    const session = last.current
+    last.current = null
+    recognition.current = null
+    if (!session) return
+    session.onresult = null
+    session.onerror = null
+    session.onend = null
+    session.abort()
+    setListening(false)
+  }, [])
+
   const start = useCallback(() => {
     const Ctor = speechRecognitionCtor()
     if (!Ctor || recognition.current) return
+    if (last.current) last.current.onresult = null
     const session = new Ctor()
     session.lang = lang ?? (document.documentElement.lang || navigator.language || 'en-US')
     session.continuous = true
@@ -126,6 +144,7 @@ export function useDictation({ onTranscript, lang }: DictationOptions): Dictatio
       setListening(false)
     }
     recognition.current = session
+    last.current = session
     setError(null)
     try {
       session.start()
@@ -142,17 +161,7 @@ export function useDictation({ onTranscript, lang }: DictationOptions): Dictatio
     else start()
   }, [start, stop])
 
-  useEffect(
-    () => () => {
-      const session = recognition.current
-      recognition.current = null
-      if (!session) return
-      session.onend = null
-      session.onresult = null
-      session.abort()
-    },
-    [],
-  )
+  useEffect(() => cut, [cut])
 
-  return { supported, listening, error, start, stop, toggle }
+  return { supported, listening, error, start, stop, cut, toggle }
 }

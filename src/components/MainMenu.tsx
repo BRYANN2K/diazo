@@ -1,7 +1,16 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type ComponentProps, type ReactNode } from 'react'
 import { useT } from '../lib/i18n'
 import { chordHint, firstChord } from '../lib/actions/chords'
-import { ACTIONS, MENUS, isEnabled, runAction, type CanvasAction, type MenuId } from '../lib/actions/registry'
+import {
+  ACTIONS,
+  MENUS,
+  actionLabel,
+  isEnabled,
+  rowsOf,
+  runAction,
+  type CanvasAction,
+  type MenuId,
+} from '../lib/actions/registry'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -29,14 +38,13 @@ import {
   TextIcon,
 } from './ui/icons'
 import { navigate } from '../lib/navigate'
-import { cn } from '@/lib/utils'
 
 /* The rows of one menu, a separator between each section. Rows are read as
    the menu opens (Radix mounts the content then), so what is enabled or
    checked is current. */
 function MenuRows({ menu }: { menu: MenuId }) {
   const t = useT()
-  const actions = ACTIONS.filter((a) => a.menu === menu)
+  const actions = rowsOf(menu)
   const sections = [...new Set(actions.map((a) => a.section))]
   return sections.map((section, i) => (
     <Fragment key={section}>
@@ -44,7 +52,7 @@ function MenuRows({ menu }: { menu: MenuId }) {
       {actions
         .filter((a) => a.section === section)
         .map((action) => (
-          <ActionRow key={action.id} action={action} label={t(action.label)} />
+          <ActionRow key={action.id} action={action} label={t(actionLabel(action))} reasonSide="right" />
         ))}
     </Fragment>
   ))
@@ -59,20 +67,21 @@ export function MenuKeys({ children }: { children: ReactNode }) {
 
 /** One registry command as a menu row: the glyph column (when the menu has
  *  one), its label, its chord as a key cap, and its check in the end slot.
- *  An unavailable command says why in a tooltip when it is given a `reason`,
- *  never as a bare grey row. */
+ *  A command that says why it cannot run (`reason`) keeps its row in reach of the
+ *  pointer and of the arrows, and tells it in a tooltip; the row does nothing. */
 export function ActionRow({
   action,
   label,
   icon,
-  reason,
+  reasonSide = 'left',
 }: {
   action: CanvasAction
   label: string
   icon?: ReactNode
-  /** why the row is unavailable, shown on hover while it is */
-  reason?: string
+  /** a submenu has the menu it came from at its left */
+  reasonSide?: 'left' | 'right'
 }) {
+  const t = useT()
   const chord = firstChord(action.keys)
   const hint = chord && <MenuKeys>{chordHint(chord)}</MenuKeys>
   const disabled = !isEnabled(action)
@@ -91,23 +100,44 @@ export function ActionRow({
       </DropdownMenuCheckboxItem>
     )
   }
-  const row = (
-    <DropdownMenuItem
-      disabled={disabled}
-      /* a disabled row still takes the pointer, so its reason can show */
-      className={cn(disabled && reason && 'data-[disabled]:pointer-events-auto data-[disabled]:cursor-default')}
-      onSelect={() => runAction(action)}
-    >
+  if (disabled && action.reason)
+    return (
+      <Tooltip label={t(action.reason)} side={reasonSide}>
+        <DropdownMenuItem
+          aria-disabled
+          data-menu-reason=""
+          className="cursor-default text-ink-2"
+          onSelect={(e) => e.preventDefault()}
+        >
+          {icon}
+          {text}
+          {hint}
+        </DropdownMenuItem>
+      </Tooltip>
+    )
+  return (
+    <DropdownMenuItem disabled={disabled} onSelect={() => runAction(action)}>
       {icon}
       {text}
       {hint}
     </DropdownMenuItem>
   )
-  if (!disabled || !reason) return row
+}
+
+/** A menu row that is no command of the registry: its glyph, its label, and what ends
+ *  it, a shortcut most of the time. */
+export function MenuRow({
+  icon,
+  label,
+  end,
+  ...props
+}: Omit<ComponentProps<typeof DropdownMenuItem>, 'children'> & { icon: ReactNode; label: ReactNode; end?: ReactNode }) {
   return (
-    <Tooltip label={reason} side="left">
-      <div data-menu-reason="">{row}</div>
-    </Tooltip>
+    <DropdownMenuItem {...props}>
+      <MenuGlyph>{icon}</MenuGlyph>
+      <span className="min-w-0 flex-1">{label}</span>
+      {end}
+    </DropdownMenuItem>
   )
 }
 

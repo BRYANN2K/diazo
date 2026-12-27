@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
-import { EditorRig, type EditorPerson } from './editorRig'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig'
 import {
   CLAUDE,
   COMMENTS,
@@ -72,6 +72,9 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
       await page.keyboard.press('l')
       await still()
       await page.click('[data-ask]')
+      await still()
+      await openAgent(page)
+      await page.waitForSelector('[data-ask-field]')
       await still()
       await head.set({ rulers: true })
       expect(await boxOf(page, HEAD)).toEqual({ ...place, left: width - ruled })
@@ -223,7 +226,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
           expect(part.left).toBeGreaterThanOrEqual(index ? all[index - 1]!.right : box.left + 10)
           expect(part.right).toBeLessThanOrEqual(box.right - 12)
         }
-        expect(!!(await page.$(FOLD))).toBe(role === 'edit')
+        expect(!!(await page.$(FOLD))).toBe(!guest)
         /* nothing after the faces slides when the zoom, the comments and the people change */
         const after = guest ? 1 : 3
         expect((await places()).slice(-after)).toEqual(one.slice(-after))
@@ -334,7 +337,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
     })
 
     it.each(['edit', 'comment', 'view'])(
-      'opens the comments in Ask, with how many are open, for "%s"',
+      'opens the comments in the right column and closes them, with how many are open, for "%s"',
       async (role) => {
         await head.open()
         await head.canvas({ role })
@@ -342,12 +345,22 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
         await head.set({ comments: [...threads(3), thread(3, { resolvedAt: 5 })] })
         expect(await page.$eval(COMMENTS, (el) => el.textContent)).toBe('3')
         expect(await head.tip(COMMENTS)).toBe('Comments · 3 open')
+        /* it keeps a fill while they are in view */
+        const lit = async () => {
+          await page.mouse.move(700, 450)
+          await entered(page, COMMENTS)
+          return page.$eval(COMMENTS, (el) => [
+            el.ariaPressed,
+            getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)',
+          ])
+        }
+        expect(await lit()).toEqual(['false', false])
         await page.click(COMMENTS)
         await page.waitForSelector('::-p-text(Note 2)')
-        /* it only opens */
+        expect(await lit()).toEqual(['true', true])
         await page.click(COMMENTS)
-        await nextFrames(page)
-        expect(await page.$('::-p-text(Note 2)')).not.toBeNull()
+        await page.waitForSelector('::-p-text(Note 2)', { hidden: true })
+        expect(await lit()).toEqual(['false', false])
         expect(await page.$(SHARE)).not.toBeNull()
       },
     )

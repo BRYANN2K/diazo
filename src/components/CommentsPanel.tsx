@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useContext, useMemo, useRef, useState } from 'react'
+import { useKept } from '../hooks/use-kept'
 import type { ElementComment } from '../../shared/types'
 import { markNumbers } from '../../shared/reviewInk'
 import { MARK_FILL } from '../lib/inkColors'
@@ -21,6 +22,7 @@ import { ContextMenuRow } from './ContextMenuRow'
 import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
 import { Disclosure } from './ui/collapsible'
+import { AskHostContext } from './ask/AskParts'
 import { reportLimit } from '../lib/agentUi'
 import { useT } from '../lib/i18n'
 
@@ -35,7 +37,7 @@ export function CommentsPanel() {
   const reviews = useStore((s) => s.reviews)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
-  const [filter, setFilter] = useState<ThreadState>('open')
+  const [filter, setFilter] = useKept<ThreadState>('comments', 'open')
   const t = useT()
 
   const threads = useMemo(
@@ -110,11 +112,12 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   /* a view link reads threads; it neither replies nor resolves */
   const canComment = useStore(canCommentOpenCanvas)
   const t = useT()
-  const [draft, setDraft] = useState('')
+  const inColumn = useContext(AskHostContext).in === 'column'
+  const [draft, setDraft] = useKept(`reply ${root.id}`, '')
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const fieldRef = useRef<HTMLInputElement>(null)
-  const mentions = useMentionPicker({ value: draft, onChange: setDraft, fieldRef })
+  const mentions = useMentionPicker({ value: draft, onChange: setDraft, fieldRef, keep: `reply ${root.id} people` })
 
   /* fly to the pin (its frame, or its point on the canvas) and pop it — the
      pin shows the whole conversation, this row is the index entry */
@@ -178,7 +181,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
               <Avatar aria-hidden name={root.from} who={who} size={18} className="shadow-none" />
-              <b className="truncate font-medium text-ink">{root.from}</b>
+              <b title={root.from} className="truncate font-medium text-ink">
+                {root.from}
+              </b>
             </span>
             <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
             {/* open threads clamp (the pin shows the whole conversation); a
@@ -187,19 +192,19 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
               {root.ink ? <MarkTitle root={root} /> : <MentionText text={root.text} />}
             </span>
             {(frame || resolved) && (
-              <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint">
+              <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint in-data-right-column:flex-wrap in-data-right-column:gap-y-0">
                 {resolved && (
                   <span className="grid size-3 flex-none place-items-center rounded-tick bg-ink text-paper">
                     <CheckIcon className="size-[8px]" strokeWidth={2.4} />
                   </span>
                 )}
                 {frame && (
-                  <span className="min-w-0 truncate" title={frame.name}>
+                  <span className="max-w-full min-w-0 truncate" title={frame.name}>
                     {frame.name}
                   </span>
                 )}
                 {resolved && root.resolvedBy && (
-                  <span className="min-w-0 truncate">
+                  <span className="min-w-0 truncate in-data-right-column:break-words in-data-right-column:whitespace-normal">
                     {frame ? '· ' : ''}
                     {t('stage.resolvedBy', { name: root.resolvedBy })}
                   </span>
@@ -225,7 +230,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             {thread.replies.map((reply) => (
               <li key={reply.id}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium text-ink">{reply.from}</span>
+                  <span title={reply.from} className="truncate font-medium text-ink">
+                    {reply.from}
+                  </span>
                   <span className="shrink-0 text-caption text-ink-faint">{timeAgo(reply.at)}</span>
                 </div>
                 <p className="whitespace-pre-wrap break-words">
@@ -237,13 +244,13 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         </Disclosure>
       )}
       {!resolved && canComment && (
-        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px]">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-right-column:flex-wrap in-data-right-column:pl-1.5 in-data-right-column:justify-end">
+          <div className="relative min-w-0 flex-1 in-data-right-column:basis-full">
             <Input
               ref={fieldRef}
               inputSize="sm"
               className="h-7"
-              placeholder={t('stage.replyPanelPlaceholder')}
+              placeholder={t(inColumn ? 'stage.replyColumnPlaceholder' : 'stage.replyPanelPlaceholder')}
               aria-label={t('stage.replyTo', { name: root.from })}
               value={draft}
               disabled={sending}

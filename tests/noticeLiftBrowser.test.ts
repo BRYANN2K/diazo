@@ -4,15 +4,16 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames, pagePerTest } from './browser'
 import {
+  ASKS,
   CARDS,
   CHIP,
   COMMENT_LINE,
   LINE,
-  NEW_VERSION,
   NOTICE,
   VERSION,
   boxesOf,
   draftReview,
+  newVersion,
   runs,
 } from './barStackRig'
 import { headOf, type Box } from './rightHeadRig'
@@ -22,7 +23,7 @@ import { headOf, type Box } from './rightHeadRig'
 
 const NOTE = '[data-access-note="bar"]'
 const HINT = '[data-review-hint]'
-const STANDS = [LINE, COMMENT_LINE, NOTE, HINT, CHIP, CARDS].join(', ')
+const STANDS = [ASKS, LINE, COMMENT_LINE, NOTE, HINT, CHIP, CARDS].join(', ')
 const SHORT = 'Saved'
 /* what a refused drawing says, and an answer of the server as long as a notice gets */
 const LONGEST = 'Couldn’t add the drawing: its frame was deleted, locked, or hidden. '.repeat(2).trim()
@@ -104,7 +105,7 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
       const seen: string[] = []
       for (const version of [false, true]) {
         page = await pages.open()
-        const head = headOf(page, version ? NEW_VERSION : undefined)
+        const head = headOf(page, version ? newVersion : undefined)
         await head.open({ width, guest })
         await state(head)
         for (const column of ['open', 'closed']) {
@@ -138,9 +139,29 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
     expect(await expectClear('alone again')).toBe(0)
   })
 
+  it('goes over the line that asks while it stands on the bar, and back down with it', async () => {
+    const head = headOf(page)
+    for (const width of [1024, 1440]) {
+      await head.open({ width })
+      await head.set(notice(LONGEST))
+      expect(await expectClear('alone')).toBe(0)
+      await page.keyboard.press('/')
+      await page.waitForSelector(`${ASKS}[data-side="bar"]:not(.opacity-0)`)
+      /* at 1440 it is clear of a short one, which stays */
+      expect(await expectClear('with the line')).toBeGreaterThan(0)
+      if (width === 1440) {
+        await head.set(notice(SHORT))
+        expect(await expectClear('a short one')).toBe(0)
+      }
+      await page.keyboard.press('Escape')
+      await page.waitForSelector(ASKS, { hidden: true })
+      expect(await expectClear('without the line')).toBe(0)
+    }
+  })
+
   /* the card of a new version may then lie on the head, and its cross puts it away */
   it('covers nothing above the bar in a low window either', async () => {
-    const head = headOf(page, NEW_VERSION)
+    const head = headOf(page, newVersion)
     for (const height of [760, 680, 600]) {
       await head.open({ width: 1024, height })
       await head.set({ ...draftReview, ...runs(5), ...view, tool: 'rectangle', ...notice(SHORT) })
@@ -150,7 +171,7 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
   })
 
   it('stays in the corner of a window too low to go up', async () => {
-    const head = headOf(page, NEW_VERSION)
+    const head = headOf(page, newVersion)
     await head.open({ width: 1024, height: 400 })
     await head.set({ ...draftReview, ...runs(5), ...view, tool: 'rectangle', ...notice(LONGEST) })
     await page.waitForSelector(VERSION)

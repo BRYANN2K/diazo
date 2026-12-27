@@ -120,7 +120,7 @@ async function open({ canvas = aCanvas(), chat = [], runs = [], events = {}, thr
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <AskPanel canvasId="c" onClose={onClose} />
+        <AskPanel canvasId="c" host={{ in: 'sheet', onClose }} />
       </TooltipProvider>,
     ),
   )

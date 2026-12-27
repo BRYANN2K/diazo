@@ -162,9 +162,11 @@ layers of that frame, so agents read and edit them like any other markup.
 - **Rulers and guides** — ⇧R shows rulers; drag out of one to add a guide. Guides belong to the page,
   undo like any edit, and everything snaps to them within 8 screen pixels.
 - **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
-  300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — **Ask** rises from the bar; the runs, the comments, the agent activity, Memory and
-  the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides all UI.
+  300%. The zoom menu has 50/100/200% presets, the Zoom tool (Z) and the rulers toggle.
+- **Panels** — **Ask** is the tab Agent of the column at the right; the runs, the comments, the agent activity, Memory and
+  the usage open in the same column from the bar's "…" menu. On a computer the "…" beside the tabs of the left
+  column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of the
+  canvas. L shows Layers, and ⌘. hides all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom
   sheets for canvas actions, Layers and the Inspector.
@@ -284,7 +286,8 @@ returns `409` when the reviewed revision is stale. A workspace admin replaces th
 
 ## Clickable prototypes
 
-Turn frames into a flow you can click through. Switch on **Prototype mode** (top bar), pick an
+Turn frames into a flow you can click through. Switch on **Prototype mode** (the bar's "…", or View in
+the main menu), pick an
 element and add an interaction in its **Prototype** tab, or drag the handle on its right edge
 onto another frame. Each interaction is a trigger (click, hover, press, a key or a delay) and an
 action (go to a frame, open one as an overlay, go back, close the overlay, scroll, open a link),

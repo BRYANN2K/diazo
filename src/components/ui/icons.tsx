@@ -39,6 +39,7 @@ import {
   Blocks,
   Component as LucideComponent,
   Calendar,
+  Bookmark,
   BookOpen,
   Brain,
   Building2,
@@ -64,6 +65,7 @@ import {
   EyeOff,
   Folder,
   FolderPlus,
+  Gauge,
   File,
   FileText,
   LayoutTemplate,
@@ -551,6 +553,9 @@ export const MoonIcon = icon(Moon)
 /* the editor chrome's own glyphs */
 export const FolderIcon = icon(Folder)
 export const BookOpenIcon = icon(BookOpen)
+/** Memory and Usage, in the "…" of the left column */
+export const BookmarkIcon = icon(Bookmark)
+export const GaugeIcon = icon(Gauge)
 /** Design libraries: the rail row and the gallery. */
 export const LibraryIcon = drawn('library', <path d="M5 4.5v15M9.5 4.5v15M14 5l4.6 14.5" />)
 export const SlidersIcon = icon(SlidersHorizontal)

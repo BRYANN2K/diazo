@@ -8,12 +8,21 @@ export const editor = {
   rightColumnOpen: 'Open the right column',
   pageSettings: 'Page settings',
 
+  /* the "…" of the left column */
+  columnMenu: 'About this canvas',
+  everything: 'Everything that happened',
+  connectAgent: 'Connect an agent',
+  linkedFolder: 'Linked folder',
+  copyCanvasLink: 'Copy the canvas link',
+  copyCanvasId: 'Copy the canvas ID',
+
   /* the bottom bar */
   barLabel: 'Canvas tools',
   talk: 'Talk',
   talkTitle: 'Talk: dictate to the agent',
   talkListening: 'Listening',
   talkStop: 'Stop dictation',
+  talkStopped: 'Dictation is off',
   talkDenied: 'Diazo could not use the microphone ({error}).',
   ask: 'Ask',
   askTitle: 'Ask the agent',

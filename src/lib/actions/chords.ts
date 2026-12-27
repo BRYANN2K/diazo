@@ -19,6 +19,9 @@ export interface Chord {
   notMac?: boolean
   /** acts from inside text fields too (⌘K, ⌘/) */
   global?: boolean
+  /** the character is what counts, and some keyboards need ⇧ for it: `/` is ⇧: in
+   *  French and ⇧7 in German. With ⌘, ⇧ and a digit are the chord of that digit */
+  typed?: boolean
 }
 
 type KeyInput = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
@@ -35,7 +38,8 @@ export function matchesChord(e: KeyInput, chord: Chord, mac = IS_MAC): boolean {
        Ctrl for people, the Meta key for a keyboard (or a driver) that sends it */
     return false
   }
-  if (e.altKey !== !!chord.alt || e.shiftKey !== !!chord.shift) return false
+  if (e.altKey !== !!chord.alt) return false
+  if (chord.typed ? chord.mod && e.shiftKey && e.code.startsWith('Digit') : e.shiftKey !== !!chord.shift) return false
   if (chord.code) return e.code === chord.code
   return !!chord.key && e.key.toLowerCase() === chord.key.toLowerCase()
 }

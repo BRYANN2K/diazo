@@ -116,6 +116,8 @@ export interface ElementInfo {
   fontFamilies: string[]
   textAlign: string
   direction: string
+  /** the start of its live markup, as the server compares it before it gives an id */
+  snippet?: string
 }
 
 /** Inline style changes: a null or empty value removes the property. */

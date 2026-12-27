@@ -143,15 +143,14 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
   })
 
   const comments = () => page.$eval(COMMENT_LINE, (el) => el.textContent).catch(() => null)
-  /* a commenter's door to it is the comments, at the top right */
-  async function openAsk() {
+  /** The column at the right, by its door at the top: it opens the comments and closes them. */
+  async function openComments() {
     await page.click(COMMENTS)
-    await page.waitForSelector('[data-ask-sheet]')
+    await page.waitForSelector('[data-right-column] [data-ask-view="comments"]')
   }
-  async function closeAsk() {
-    await page.focus('[data-ask-sheet] button')
-    await page.keyboard.press('Escape')
-    await page.waitForSelector('[data-ask-sheet]', { hidden: true })
+  async function closeComments() {
+    await page.click(COMMENTS)
+    await page.waitForSelector('[data-right-column]', { hidden: true })
   }
   const COMMENTER = 'You can comment hereDraw on the page, say what you think.'
 
@@ -215,14 +214,14 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
         await page.keyboard.press(by as 'Enter' | 'Space')
       }
       await page.waitForSelector(COMMENT_LINE, { hidden: true })
-      /* not after a tool, the column, Ask, or as the note of a phone */
+      /* not after a tool, the columns, or as the note of a phone */
       for (const key of ['m', 'v', 'l', 'l'] as const) {
         await page.keyboard.press(key)
         await nextFrames(page)
         expect(await shown(), key).toEqual([])
       }
-      await openAsk()
-      await closeAsk()
+      await openComments()
+      await closeComments()
       expect(await comments()).toBeNull()
       await page.setViewport({ width: 390, height: 900 })
       await nextFrames(page)
@@ -232,7 +231,7 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
     },
   )
 
-  it('gives the place of a commenter’s line to what says how a tool works, and to Ask', async () => {
+  it('gives the place of a commenter’s line to what says how a tool works, and not to the comments', async () => {
     await openAs('comment')
     /* the tools with a line are not a commenter's: their keys do nothing */
     for (const key of ['f', 'r', 'o', 'p', 't', 'c', 'h', 'v'] as const) {
@@ -260,9 +259,10 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
     await page.keyboard.press('Escape')
     await nextFrames(page)
     expect(await comments()).toBe(COMMENTER)
-    await openAsk()
-    expect(await comments()).toBeNull()
-    await closeAsk()
+    /* they open beside the canvas, and cover nothing of it */
+    await openComments()
+    expect(await comments()).toBe(COMMENTER)
+    await closeComments()
     expect(await comments()).toBe(COMMENTER)
   })
 

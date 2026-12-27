@@ -42,7 +42,7 @@ export function RunFrames({ frames, all = frames, state, onDecide, busy = false 
         </ul>
       )}
       {onDecide && all.filter(isPending).length > 1 && (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1 in-data-right-column:flex-wrap">
           {keeps && (
             <Button size="sm" data-run-keep-all="" disabled={busy} onClick={() => onDecide('keep')}>
               {t('panels.runKeepAll')}
@@ -69,10 +69,14 @@ function FrameRow(props: FrameProps) {
   const t = useT()
   const { frame } = props
   return (
-    <li data-run-frame={frame.decision} className="flex min-h-7 min-w-0 items-center gap-2 text-meta">
+    <li
+      data-run-frame={frame.decision}
+      className="flex min-h-7 min-w-0 items-center gap-2 text-meta in-data-right-column:flex-wrap in-data-right-column:gap-y-0 in-data-right-column:py-0.5"
+    >
       {/* a phone has no room for both on one line: what happened to the frame
-          goes under its name, and stays whole */}
-      <span className="flex min-w-0 items-center gap-2 max-md:flex-col max-md:items-start max-md:gap-0">
+          goes under its name, and stays whole. In the column the two ways to
+          decide may go under both */}
+      <span className="flex min-w-0 items-center gap-2 max-md:flex-col max-md:items-start max-md:gap-0 in-data-right-column:flex-1 in-data-right-column:basis-32 in-data-right-column:flex-col in-data-right-column:items-start in-data-right-column:gap-0">
         <Button
           variant="bare"
           size="inline"

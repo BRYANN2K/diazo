@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { canEditOpenCanvas, roleOf, toolAllowed, useStore, type AskView } from '../../lib/store'
 import { useOpenThreadCount } from '../../lib/comments'
 import { TOOLS, type Tool } from '../../lib/tools'
-import { ACTIONS } from '../../lib/actions/registry'
-import { useDictation } from '../../hooks/useDictation'
+import { ACTIONS, actionLabel, isThere } from '../../lib/actions/registry'
+import { openAskField } from '../../lib/askOpen'
+import { toggleTool } from '../../lib/modes'
+import { phoneLayout, useIsMobile } from '../../hooks/use-mobile'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
 import { cn } from '@/lib/utils'
-import { ActionRow, MenuGlyph, MenuKeys } from '../MainMenu'
+import { useAskDictation } from '../ask/AskDictation'
+import { MIC_PULSE } from '../ask/AskField'
+import { ActionRow, MenuGlyph, MenuKeys, MenuRow } from '../MainMenu'
 import { Button } from '../ui/button'
 import { Kbd } from '../ui/kbd'
 import { Toolbar, ToolbarButton, ToolbarHighlight } from '../ui/toolbar'
@@ -16,7 +20,6 @@ import {
   DropdownMenuCaption,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -91,12 +94,11 @@ export interface EditorBarMenu {
   onConnectAi?: () => void
   /** a phone has no Play in its top line: Present lives here */
   onPresent?: () => void
-  motionOpen?: boolean
-  onToggleMotion?: () => void
   onPageSettings?: () => void
   /** opens Ask on one of its views */
   onOpenView: (view: AskView) => void
-  onCopy: (text: string, done: string) => void
+  onCopyId: () => void
+  onCopyLink: () => void
 }
 
 /**
@@ -109,18 +111,18 @@ export interface EditorBarMenu {
 export function EditorBar({
   canvasId,
   guest,
-  askOpen,
-  onToggleAsk,
-  onDictate,
+  askPressed,
+  onAsk,
   menu,
   className,
 }: {
   canvasId: string
   guest: boolean
-  askOpen: boolean
-  onToggleAsk: () => void
-  /** Talk heard something: the page opens Ask and writes it into the composer */
-  onDictate: (text: string, start: boolean) => void
+  /** whether what its button opens is open: the line beside what is picked, or Ask on a phone.
+   *  The button closes it too */
+  askPressed?: boolean
+  /** the line, Ask on a phone, or the comments of a person who cannot edit */
+  onAsk: () => void
   menu: EditorBarMenu
   className?: string
 }) {
@@ -137,11 +139,9 @@ export function EditorBar({
 
   return (
     <Toolbar aria-label={t('stage.canvasTools')} data-editor-bar="" className={cn(barSurface, className)}>
-      {!guest && canEdit && (
-        <AskButtons canvasId={canvasId} askOpen={askOpen} onToggleAsk={onToggleAsk} onDictate={onDictate} />
-      )}
+      {!guest && canEdit && <AskButtons canvasId={canvasId} askPressed={askPressed} onAsk={onAsk} />}
       {!guest && !canEdit && (
-        <Button aria-pressed={askOpen} className={cn(askPill, 'max-sm:w-auto max-sm:px-3')} onClick={onToggleAsk}>
+        <Button aria-pressed={askPressed} className={cn(askPill, 'max-sm:w-auto max-sm:px-3')} onClick={onAsk}>
           <CommentIcon />
           {t('panels.activityComments')}
         </Button>
@@ -175,41 +175,20 @@ export function EditorBar({
   )
 }
 
-/** Talk (dictation, where the browser can) and Ask (the composer sheet). */
+/** Talk (dictation, where the browser can) and Ask. */
 function AskButtons({
   canvasId,
-  askOpen,
-  onToggleAsk,
-  onDictate,
+  askPressed,
+  onAsk,
 }: {
   canvasId: string
-  askOpen: boolean
-  onToggleAsk: () => void
-  onDictate: (text: string, start: boolean) => void
+  askPressed: boolean | undefined
+  onAsk: () => void
 }) {
   const t = useT()
-  /* the first words of a session open Ask; the rest update the same draft */
-  const fresh = useRef(true)
-  const onTranscript = useCallback(
-    (text: string) => {
-      if (!text) return
-      onDictate(text, fresh.current)
-      fresh.current = false
-    },
-    [onDictate],
-  )
-  const dictation = useDictation({ onTranscript })
-  const { listening, stop } = dictation
-  /* a closed composer must not keep the microphone */
-  useEffect(() => {
-    if (!askOpen && listening && !fresh.current) stop()
-  }, [askOpen, listening, stop])
-  const reported = useRef<string | null>(null)
-  useEffect(() => {
-    if (!dictation.error || reported.current === dictation.error) return
-    reported.current = dictation.error
-    useStore.getState().pushNotice(t('editor.talkDenied', { error: dictation.error }))
-  }, [dictation.error, t])
+  const phone = useIsMobile()
+  const dictation = useAskDictation()
+  const { listening } = dictation
 
   return (
     <>
@@ -221,24 +200,25 @@ function AskButtons({
             aria-label={listening ? t('editor.talkStop') : t('editor.talk')}
             className={askPill}
             onClick={() => {
-              if (!listening) fresh.current = true
+              /* the field comes in view first; a phone's sheet waits for the first words */
+              if (!listening && !phone) openAskField()
               dictation.toggle()
             }}
           >
-            <MicIcon className={cn(listening && 'animate-[status-pulse_1.6s_ease-in-out_infinite]')} />
+            <MicIcon className={cn(listening && MIC_PULSE)} />
             {/* a phone keeps the glyph only, so the tools stay in reach */}
             <span className="max-sm:sr-only">{listening ? t('editor.talkListening') : t('editor.talk')}</span>
           </Button>
         </Tooltip>
       )}
-      <Tooltip label={<ShortcutLabel label={t('editor.askTitle')} keys="/" />} side="top">
+      <Tooltip label={<ShortcutLabel label={t(phone ? 'editor.askTitle' : 'actions.askBeside')} keys="/" />} side="top">
         <Button
           data-ask=""
           data-canvas={canvasId}
-          aria-pressed={askOpen}
-          aria-expanded={askOpen}
+          aria-pressed={askPressed}
+          aria-expanded={askPressed}
           className={askPill}
-          onClick={onToggleAsk}
+          onClick={onAsk}
         >
           <SparkIcon />
           <span className="max-sm:sr-only">{t('editor.ask')}</span>
@@ -249,27 +229,6 @@ function AskButtons({
 }
 
 const action = (id: string) => ACTIONS.find((a) => a.id === id)!
-
-/** A row of "…": its glyph, its label, its shortcut. */
-function MoreRow({
-  icon,
-  label,
-  keys,
-  onSelect,
-}: {
-  icon: ReactNode
-  label: string
-  keys?: string
-  onSelect: () => void
-}) {
-  return (
-    <DropdownMenuItem onSelect={onSelect}>
-      <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1">{label}</span>
-      {keys && <MenuKeys>{keys}</MenuKeys>}
-    </DropdownMenuItem>
-  )
-}
 
 /** A toggle of "…": the same row, its check before the shortcut. */
 function MoreToggle({
@@ -327,10 +286,9 @@ function MoreMenu({
   const tool = useStore((s) => s.tool)
   const role = useStore(roleOf)
   const canEdit = useStore(canEditOpenCanvas)
-  const prototypeMode = useStore((s) => s.prototypeMode)
   const openThreads = useOpenThreadCount()
-  const row = (id: string, label: PlainMessageKey, icon: ReactNode, reason?: string) => (
-    <ActionRow action={action(id)} label={t(label)} icon={<MenuGlyph>{icon}</MenuGlyph>} reason={reason} />
+  const row = (id: string, label: PlainMessageKey, icon: ReactNode) => (
+    <ActionRow action={action(id)} label={t(label)} icon={<MenuGlyph>{icon}</MenuGlyph>} />
   )
   const pen = toolMeta('path')
   const zoom = toolMeta('zoom')
@@ -367,7 +325,9 @@ function MoreMenu({
           pointerPick.current = false
         }}
         onCloseAutoFocus={(event) => {
-          if (pointerPick.current) event.preventDefault()
+          /* a list that a key opened from here has the keyboard already */
+          const inColumn = !!document.activeElement?.closest('[data-right-panel]')
+          if (pointerPick.current || inColumn) event.preventDefault()
           pointerPick.current = false
         }}
       >
@@ -389,7 +349,7 @@ function MoreMenu({
             label={t(pen.label)}
             keys={pen.key}
             checked={tool === 'path'}
-            onSelect={() => useStore.getState().setTool(tool === 'path' ? 'select' : 'path')}
+            onSelect={() => toggleTool('path')}
           />
         )}
         <MoreToggle
@@ -397,33 +357,21 @@ function MoreMenu({
           label={t('editor.zoomTool')}
           keys={zoom.key}
           checked={tool === 'zoom'}
-          onSelect={() => useStore.getState().setTool(tool === 'zoom' ? 'select' : 'zoom')}
+          onSelect={() => toggleTool('zoom')}
         />
-        <MoreToggle
-          icon={<PrototypeModeIcon />}
-          label={t('canvas.prototypeMode')}
-          checked={prototypeMode}
-          onSelect={() => useStore.getState().setPrototypeMode(!prototypeMode)}
-        />
+        {row('prototype-mode', 'canvas.prototypeMode', <PrototypeModeIcon />)}
         <DropdownMenuSeparator />
         <MoreCaption>{t('editor.moreCanvas')}</MoreCaption>
-        {row('layers-panel', 'canvas.layers', <LayersIcon />)}
-        {menu.onPresent && <MoreRow icon={<PlayIcon />} label={t('actions.present')} onSelect={menu.onPresent} />}
+        {row('layers-panel', phoneLayout() ? 'canvas.layers' : actionLabel(action('layers-panel')), <LayersIcon />)}
+        {menu.onPresent && <MenuRow icon={<PlayIcon />} label={t('actions.present')} onSelect={menu.onPresent} />}
         {!guest && canEdit && row('import', 'actions.import', <AddFileIcon />)}
         {!guest && row('export', 'actions.export', <ImagesIcon />)}
-        {menu.onToggleMotion && (
-          <MoreToggle
-            icon={<ClapperboardIcon />}
-            label={t('motion.open')}
-            checked={!!menu.motionOpen}
-            onSelect={menu.onToggleMotion}
-          />
-        )}
+        {isThere(action('motion')) && row('motion', 'motion.open', <ClapperboardIcon />)}
         {menu.onPageSettings && (
-          <MoreRow icon={<SlidersIcon />} label={t('editor.pageSettings')} onSelect={menu.onPageSettings} />
+          <MenuRow icon={<SlidersIcon />} label={t('editor.pageSettings')} onSelect={menu.onPageSettings} />
         )}
         {row('find', 'actions.find', <SearchIcon />)}
-        {row('version-history', 'actions.versionHistory', <ClockIcon />, t('editor.versionHistoryReason'))}
+        {row('version-history', 'actions.versionHistory', <ClockIcon />)}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <MenuGlyph>
@@ -436,16 +384,8 @@ function MoreMenu({
             <p data-canvas-id="" className="m-0 truncate px-2.5 pb-1.5 text-caption text-ink-2 select-all">
               {canvasId}
             </p>
-            <MoreRow
-              icon={<CopyIcon />}
-              label={t('canvas.copyId')}
-              onSelect={() => menu.onCopy(canvasId, t('canvas.idCopied'))}
-            />
-            <MoreRow
-              icon={<LinkIcon />}
-              label={t('canvas.copyLink')}
-              onSelect={() => menu.onCopy(`${location.origin}/c/${canvasId}`, t('canvas.linkCopied'))}
-            />
+            <MenuRow icon={<CopyIcon />} label={t('canvas.copyId')} onSelect={menu.onCopyId} />
+            <MenuRow icon={<LinkIcon />} label={t('canvas.copyLink')} onSelect={menu.onCopyLink} />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         {!guest && (
@@ -453,25 +393,25 @@ function MoreMenu({
             <DropdownMenuSeparator />
             <MoreCaption>{t('editor.moreAgents')}</MoreCaption>
             {menu.onConnectAi && (
-              <MoreRow icon={<PlugIcon />} label={t('canvas.connectAi')} onSelect={menu.onConnectAi} />
+              <MenuRow icon={<PlugIcon />} label={t('canvas.connectAi')} onSelect={menu.onConnectAi} />
             )}
-            <MoreRow icon={<BulletListIcon />} label={t('runs.title')} onSelect={() => menu.onOpenView('runs')} />
+            <MenuRow icon={<BulletListIcon />} label={t('runs.title')} onSelect={() => menu.onOpenView('runs')} />
             {canEdit && (
               <>
-                <MoreRow
+                <MenuRow
                   icon={<PulseIcon />}
                   label={t('editor.agentActivity')}
                   onSelect={() => menu.onOpenView('activity')}
                 />
-                <MoreRow
+                <MenuRow
                   icon={<BookOpenIcon />}
                   label={t('editor.memory')}
                   onSelect={() => menu.onOpenView('memory')}
                 />
-                <MoreRow icon={<CreditCardIcon />} label={t('usage.tab')} onSelect={() => menu.onOpenView('usage')} />
+                <MenuRow icon={<CreditCardIcon />} label={t('usage.tab')} onSelect={() => menu.onOpenView('usage')} />
               </>
             )}
-            <MoreRow
+            <MenuRow
               icon={<CommentIcon />}
               label={
                 openThreads ? t('panels.activityCommentsOpen', { count: openThreads }) : t('panels.activityComments')
