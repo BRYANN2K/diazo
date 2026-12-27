@@ -2,10 +2,7 @@ import type { Frame, PeerViewport, Presence } from '../../shared/types'
 import type { Viewport, useStore } from './store'
 import { locatePresence } from './locate'
 import type { Room } from './viewFit'
-
-export const FOLLOW_MIN_ZOOM = 0.08
-/* the Stage's own limits: following never zooms past what the canvas allows */
-export const FOLLOW_MAX_ZOOM = 16
+import { clampZoom } from './zoomLimits'
 
 /** The camera that shows the same stretch of canvas a peer is looking at.
  *  Screens differ in size, so the peer's visible world rect is fitted (never
@@ -16,7 +13,7 @@ export function cameraToFollow(leader: PeerViewport, room: Room): Viewport {
   const worldH = leader.height / leader.zoom
   const centerX = -leader.x / leader.zoom + worldW / 2
   const centerY = -leader.y / leader.zoom + worldH / 2
-  const zoom = Math.min(FOLLOW_MAX_ZOOM, Math.max(FOLLOW_MIN_ZOOM, Math.min(room.width / worldW, room.height / worldH)))
+  const zoom = clampZoom(Math.min(room.width / worldW, room.height / worldH))
   return {
     x: room.left + room.width / 2 - centerX * zoom,
     y: room.top + room.height / 2 - centerY * zoom,

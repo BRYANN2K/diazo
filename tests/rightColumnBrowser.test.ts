@@ -4,6 +4,7 @@ import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
 import { nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { openSettings } from './doors'
 import type { Run } from '../shared/runs'
 import { boxOf, FACES, FLOATING, HEAD, headOf } from './rightHeadRig'
 
@@ -21,7 +22,7 @@ const PAGES = [
   { id: 'c:page2', name: 'Flows' },
 ]
 const COLUMN = '[data-right-column]'
-/* what is under its two tabs, on the first one */
+/* what is under its two tabs, on the second one */
 const SETTINGS = `${COLUMN} [role="tabpanel"][id$="-content-settings"]`
 const LEFT = '[data-layers-panel]'
 const OPEN_PAGE = '[data-page-id="c:page1"] > button'
@@ -68,6 +69,8 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     await head.open({ width, height, storage, frames: FRAMES })
     await head.canvas({ pages: PAGES }, FRAMES)
     await page.waitForSelector('[data-frame-title]')
+    /* a canvas opens on Agent, and this file is about the other tab */
+    if (await page.$(COLUMN)) await openSettings(page)
   }
   const shown = () =>
     page.evaluate(() => document.querySelector('[data-right-column]')?.getAttribute('data-right-column'))
@@ -131,7 +134,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     /* let go of what is picked, then the tab Settings: they have no door of their own */
     await head.set({ selectedId: null, selectedIds: [], selectedElement: null })
     if (!(await page.$(COLUMN))) await page.click(FOLD)
-    await page.click(`${COLUMN} [role="tab"]`)
+    await openSettings(page)
   }
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
 
@@ -245,7 +248,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await head.canvas({ id: 'other', pages: [{ id: 'o1', name: 'Other' }] }, [])
       expect(await shown()).toBeUndefined()
       await page.click(FOLD)
-      await shows('page')
+      await shows('agent')
       expect(await kept()).toBe('open')
     })
 
@@ -305,7 +308,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await prepareCanvasPage(page)
       await page.setViewport({ width: 1440, height: 900 })
       await showCanvasPage(page, FRAMES, '', 'stored')
-      await shows('page')
+      await shows('agent')
       await page.click(FOLD)
       await shows(undefined)
     })
@@ -830,7 +833,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await open(1440, { 'doop:inspector-html': '1', 'doop:element-panel-tab': 'html' })
       await (kind === 'frame' ? pickFrame() : pickFrame().then(() => clickOn('title')))
       await shows(kind)
-      const area = (await page.waitForSelector(`${COLUMN} textarea`))!
+      const area = (await page.waitForSelector(`${SETTINGS} textarea`))!
       await area.evaluate((el) => {
         const text = el as HTMLTextAreaElement
         text.scrollIntoView()
@@ -860,12 +863,89 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       expect(await valueOf(name)).toBe(typed)
       await page.keyboard.press('Escape')
       await expect.poll(() => valueOf(name)).toBe(before)
-      expect(await focused()).toBe(name)
+      /* the canvas has the keyboard, and what is picked stays picked until the next Esc */
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
       expect(await shown()).toBe(kind)
-      saved.length = 0
-      await letGo()
+      await page.keyboard.press('t')
+      await expect.poll(() => state('tool')).toBe('text')
+      await page.keyboard.press('v')
+      await page.keyboard.press('Escape')
       await shows('page')
       expect(saved).toEqual([])
+    })
+  })
+
+  describe('Esc in one of its fields', () => {
+    const field = (name: string) => `${COLUMN} input[aria-label="${name}"]`
+    const valueOf = (name: string) => page.$eval(field(name), (el) => (el as HTMLInputElement).value)
+    const onCanvas = () => expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
+
+    it('gives the keyboard back at once, changed or not, whatever the field', async () => {
+      await open()
+      await PICKS.element()
+      /* a number that nobody touched, a value that is not one, and a colour that is not one */
+      for (const [name, typed] of [
+        ['Width', ''],
+        ['Width', 'wide'],
+        ['Fill color', 'not a colour'],
+      ] as const) {
+        const before = await valueOf(name)
+        await page.click(field(name), { count: 3 })
+        if (typed) await page.keyboard.type(typed)
+        await page.keyboard.press('Escape')
+        await onCanvas()
+        expect(await valueOf(name), `${name}, ${typed}`).toBe(before)
+        expect(await shown()).toBe('element')
+      }
+      /* a list that is closed is a field too. Esc in an open one is the list's own (layers over the canvas) */
+      await page.focus(`${COLUMN} [role="combobox"]`)
+      await page.keyboard.press('Escape')
+      await onCanvas()
+      expect(await shown()).toBe('element')
+      expect(await state('selectedElement')).toBeTruthy()
+      expect(saved).toEqual([])
+    })
+
+    it('leaves the keys of the tools, / and ⌘Z to the canvas right after', async () => {
+      await open()
+      await pickFrame()
+      await page.click(field('Width'), { count: 3 })
+      await page.keyboard.type('777')
+      await page.keyboard.press('Enter')
+      await expect.poll(() => state('canvas.frames[0].width')).toBe(777)
+      await page.click(field('Height'), { count: 3 })
+      await page.keyboard.type('12')
+      await page.keyboard.press('Escape')
+      await onCanvas()
+      for (const [key, tool] of [
+        ['f', 'frame'],
+        ['t', 'text'],
+        ['v', 'select'],
+      ] as const) {
+        await page.keyboard.press(key)
+        await expect.poll(() => state('tool')).toBe(tool)
+      }
+      await chord('z')
+      await expect.poll(() => state('canvas.frames[0].width')).toBe(FRAMES[0]!.width)
+      await page.keyboard.press('/')
+      await page.waitForSelector('[data-ask-beside]')
+      expect(await state('selectedIds')).toEqual(['one'])
+    })
+
+    it('keeps its own way in the search of Layers and in the field of Agent', async () => {
+      await open()
+      await pickFrame()
+      await page.click(`${LEFT} input[aria-label="Search layers"]`)
+      await page.keyboard.type('Ho')
+      await page.keyboard.press('Escape')
+      expect(await state('selectedIds')).toEqual(['one'])
+      await page.click(`${COLUMN} [role="tab"]`)
+      await page.click(`${COLUMN} textarea`)
+      await page.keyboard.type('half a sentence')
+      await page.keyboard.press('Escape')
+      await onCanvas()
+      expect(await page.$eval(`${COLUMN} textarea`, (el) => (el as HTMLTextAreaElement).value)).toBe('half a sentence')
+      expect(await state('selectedIds')).toEqual(['one'])
     })
   })
 

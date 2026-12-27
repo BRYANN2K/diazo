@@ -80,8 +80,8 @@ const tabs = (page: Page) =>
       .filter((one) => one.checkVisibility())
       .map((one) => `${one.textContent}${one.getAttribute('aria-selected') === 'true' ? ' (open)' : ''}`),
   )
-const AGENT = ['Settings', 'Agent (open)']
-const SETTINGS = ['Settings (open)', 'Agent']
+const AGENT = ['Agent (open)', 'Settings']
+const SETTINGS = ['Agent', 'Settings (open)']
 
 async function press(page: Page, key: KeyInput, ...held: KeyInput[]) {
   for (const one of held) await page.keyboard.down(one)
@@ -180,8 +180,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     )
   const chips = () => page.$$eval('[data-ask-field] [data-ask-chip]', (all) => all.map((chip) => chip.textContent))
   const held = () => page.evaluate(() => window.canvasPageHarness.get().selectedIds)
-  const kept = () =>
-    page.evaluate(() => [localStorage.getItem('doop:right-tab'), localStorage.getItem('doop:right-column')])
+  const kept = () => page.evaluate(() => localStorage.getItem('doop:right-column'))
   const choose = async (value: 'settings' | 'agent') => {
     await page.locator(tab(value)).click()
     await page.waitForSelector(`${tab(value)}[aria-selected="true"]`)
@@ -215,22 +214,53 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   }
 
   describe('is one of two', () => {
-    it('Settings the first time, then the one used last, on the next canvas too', async () => {
-      await open()
-      expect(await tabs(page)).toEqual(SETTINGS)
-      expect(await seen(page, FIELD)).toBe(false)
-      await choose('agent')
+    it('Agent each time a canvas opens, whatever was open there, and no browser keeps the tab', async () => {
+      await open({ storage: { 'doop:right-tab': 'settings' } })
+      expect(await tabs(page)).toEqual(AGENT)
       expect(await seen(page, FIELD)).toBe(true)
+      await choose('settings')
+      expect(await seen(page, FIELD)).toBe(false)
+      const stored = () => page.evaluate(() => localStorage.getItem('doop:right-tab'))
+      expect(await stored()).toBe('settings') // what an older version left: nobody reads it, nobody writes it
       await show()
       expect(await tabs(page)).toEqual(AGENT)
+      /* the column itself is kept as it was left */
+      await choose('settings')
       await fold()
       await show()
       expect(await page.$(COLUMN)).toBeNull()
       await fold()
       expect(await tabs(page)).toEqual(AGENT)
-      await choose('settings')
+      expect(await stored()).toBe('settings')
+    })
+
+    it('never Settings on the way in, and the keyboard is the canvas’s', async () => {
+      await open()
+      await page.evaluateOnNewDocument(() => {
+        const seen = new Set<string>()
+        Object.assign(window, { seen })
+        const read = () => {
+          const at = document.querySelector('[data-right-column] [role="tab"][aria-selected="true"]')
+          if (at) seen.add(`${at.textContent}, ${document.activeElement?.tagName}`)
+          requestAnimationFrame(read)
+        }
+        requestAnimationFrame(read)
+      })
       await show()
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual(['Agent, BODY'])
+      for (const [key, name] of [
+        ['f', 'Frame'],
+        ['t', 'Text'],
+        ['v', 'Select'],
+      ] as const) {
+        await press(page, key)
+        const lit = () => page.$eval(`[data-editor-bar] [aria-label="${name}"]`, (el) => el.ariaPressed)
+        await expect.poll(lit, { message: key }).toBe('true')
+      }
+      await press(page, '/')
+      await page.waitForSelector('[data-ask-beside]')
+      expect(await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('')
+      expect(await tabs(page)).toEqual(AGENT)
     })
 
     it('28px under the head, and changed with the arrows, which leave the canvas alone', async () => {
@@ -238,7 +268,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await pickTitle('two')
       const before = await drawn()
       const [head, first, second] = await Promise.all(
-        ['[data-people-head]', tab('settings'), tab('agent')].map((at) =>
+        ['[data-people-head]', tab('agent'), tab('settings')].map((at) =>
           page.$eval(at, (el) => {
             const { top, bottom, left, right } = el.getBoundingClientRect()
             return { top, bottom, left, right }
@@ -248,14 +278,28 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(first).toMatchObject({ top: head!.bottom, bottom: head!.bottom + 28, left: 1131 })
       expect(second!.top).toBe(first!.top)
       expect(second!.left).toBeGreaterThan(first!.right)
-      await page.focus(tab('settings'))
+      await page.focus(tab('agent'))
       await press(page, 'ArrowRight')
-      expect(await tabs(page)).toEqual(AGENT)
-      expect(await page.$eval(tab('agent'), (el) => el === document.activeElement)).toBe(true)
+      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await page.$eval(tab('settings'), (el) => el === document.activeElement)).toBe(true)
       for (const key of ['ArrowDown', 'ArrowUp', 'Backspace', 'Delete'] as const) await press(page, key)
       await press(page, 'Home')
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await tabs(page)).toEqual(AGENT)
       expect(await drawn()).toEqual(before)
+    })
+
+    it('gives the canvas the keyboard once a tab is pressed with the pointer', async () => {
+      await open()
+      await pickTitle('two')
+      for (const [name, on] of [
+        ['settings', SETTINGS],
+        ['agent', AGENT],
+      ] as const) {
+        await page.click(tab(name))
+        await nextFrames(page)
+        expect(await tabs(page)).toEqual(on)
+        expect(await page.evaluate(() => document.activeElement?.tagName), name).toBe('BODY')
+      }
     })
 
     it.each([
@@ -280,8 +324,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
       const without = await ground()
       const steps: [string, () => Promise<unknown>][] = [
-        ['the tab', () => choose('agent')],
-        ['back', () => choose('settings')],
+        ['the other tab', () => choose('settings')],
+        ['back', () => choose('agent')],
         ['folded', fold],
         ['a door that opens it', () => press(page, '/', 'Meta')],
       ]
@@ -347,7 +391,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
           size: box ? [box.width, box.height] : null,
           name: el.getAttribute('aria-label') ?? el.textContent,
           word: words.getBoundingClientRect().left,
-          before: el.previousElementSibling!.getBoundingClientRect().left,
+          beside: el.nextElementSibling!.getBoundingClientRect().left,
           live: !!el.closest('[aria-live], [role="status"], [role="alert"]'),
         }
       })
@@ -358,7 +402,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     it.each(['settings', 'agent'] as const)('says where the agents stand, with %s open', async (value) => {
       await open()
       await choose(value)
-      const { word, before } = await read()
+      const { word, beside } = await read()
       const cases = [
         [['needs_input'], YELLOW],
         [['running'], CYAN],
@@ -371,7 +415,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       for (const [states, expected] of cases) {
         /* somebody else asked: it counts the same */
         await set({ runs: states.map((state, i) => aRun(state, { id: `r${i}`, startedBy: 'Zoe' } as never)) })
-        expect(await read(), states.join()).toEqual({ ...expected, word, before })
+        expect(await read(), states.join()).toEqual({ ...expected, word, beside })
       }
       /* finished work that waits for a look is on Runs, a black dot */
       await set({ runs: [aRun('needs_review')] })
@@ -388,7 +432,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
           column: el.getBoundingClientRect().right,
           last: all[1]!.getBoundingClientRect().right,
           tops: new Set(all.map((one) => one.getBoundingClientRect().top)).size,
-          name: all[1]!.getAttribute('aria-label'),
+          name: all[0]!.getAttribute('aria-label'),
         }
       })
       expect(tops).toBe(1)
@@ -405,7 +449,11 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await open({ storage })
       const title = (name: string) => page.locator(`::-p-xpath(//*[@data-frame-name][contains(.,"${name}")])`).click()
       await title('One')
+      expect(await tabs(page)).toEqual(AGENT)
+      await choose('settings')
+      await title('Two')
       expect(await tabs(page)).toEqual(SETTINGS)
+      await title('One')
       await choose('agent')
       expect(await chips()).toEqual(['One'])
       await title('Two')
@@ -455,7 +503,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await go()
       expect(await tabs(page)).toEqual(AGENT)
       expect(await seen(page, view(view_))).toBe(true)
-      expect(await kept()).toEqual(['agent', 'open'])
+      expect(await kept()).toBe('open')
       await go()
       expect(await tabs(page)).toEqual(AGENT)
       expect(await seen(page, view(view_))).toBe(true)
@@ -477,7 +525,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         await go()
         await shows(AGENT, door)
         await expect.poll(() => onField(page), { message: door }).toBe(true)
-        expect(await kept(), door).toEqual(['agent', 'open'])
+        expect(await kept(), door).toBe('open')
       }
       /* used again, the key closes nothing */
       await press(page, '/', 'Meta')
@@ -579,6 +627,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
 
   it('leaves "/" to the search in the list of layers', async () => {
     await open()
+    await choose('settings')
     await page.focus('[data-layers-panel] [role="tree"]')
     await press(page, '/')
     expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Search layers')
@@ -745,13 +794,18 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await press(page, 'Escape')
       expect(await chips()).toEqual([])
       expect(await tabs(page)).toEqual(AGENT)
-      /* the same from the tab itself, just clicked */
+      /* the same from the tab itself, reached with the keys */
       await pickTitle('two')
-      await choose('settings')
-      await choose('agent')
+      await page.focus(tab('agent'))
       await press(page, 'Escape')
       expect(await onCanvas(page)).toBe(true)
       expect(await chips()).toEqual(['Title'])
+      /* pressed with the pointer, it left the keyboard to the canvas: Esc is the canvas's */
+      await choose('settings')
+      await choose('agent')
+      expect(await chips()).toEqual(['Title'])
+      await press(page, 'Escape')
+      expect(await chips()).toEqual([])
     })
 
     it('Esc closes the models of a connection, then the menu of the model, then gives the canvas the keyboard', async () => {
@@ -1287,6 +1341,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         await page.$eval(X, (el) => (el as HTMLInputElement).select())
         await page.keyboard.type(value)
       }
+      await choose('settings')
       await pick('two')
       await type('444')
       await choose('agent')
@@ -1301,6 +1356,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
 
     it('keep their scroll and their open sections, and follow nothing until they are back', async () => {
       await open({ height: 500 })
+      await choose('settings')
       await pickTitle('two')
       await page.waitForSelector(X)
       const body = `${COLUMN} [data-slot="panel-body"]`
@@ -1377,7 +1433,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     const cross = `${LINE} [data-column-close]`
 
     it('has no tabs, a name and a cross, and is folded the first time', async () => {
-      await open({ storage: { 'doop:right-tab': 'agent', 'doop:right-column': 'open' } })
+      await open({ storage: { 'doop:right-column': 'open' } })
       expect(await tabs(page)).toEqual(AGENT)
       await becomes('comment')
       expect(await page.$(COLUMN)).toBeNull()
@@ -1413,7 +1469,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         expect(await places(), door).toEqual(before)
       }
       /* what an editor left is as it was */
-      expect(await kept()).toEqual(['agent', 'open'])
+      expect(await kept()).toBe('open')
     })
 
     it('closes with a key, which leaves the keyboard on the comments in the head', async () => {
@@ -1475,7 +1531,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await fromMore('Memory')
       await entered(page, '[role="dialog"]')
       expect(await seen(page, '[role="dialog"] [data-ask-view="memory"]')).toBe(true)
-      expect(await kept()).toEqual([null, null])
+      expect(await kept()).toBeNull()
     })
 
     it('leaves "/" without effect for somebody who can only comment, and the row of L its name', async () => {
@@ -1494,7 +1550,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await adapt(width)
       await page.waitForSelector('[data-slot="toast"] ::-p-text(Sent to Ask)')
       expect(await page.$('[role="dialog"] [data-ask-field]')).toBeNull()
-      expect(await kept()).toEqual([null, null])
+      expect(await kept()).toBeNull()
     })
   })
 
