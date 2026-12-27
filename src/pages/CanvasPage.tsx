@@ -355,6 +355,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setTool('select')
       /* the next canvas opens on its conversation, not on this one's Memory */
       useStore.getState().setAskView('ask')
+      useStore.getState().setAskSheetOpen(false)
       useStore.getState().setRightList(null)
       useStore.getState().setReaderShows('comments')
       forgetKept()
@@ -1102,7 +1103,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         </div>
       </div>
 
-      <KeepsDialogs shown={isMobile}>
+      <KeepsDialogs shown={isMobile} onLeft={closeSheets}>
         <Sheet
           open={layersSheetOpen && !uiHidden}
           onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}
@@ -1143,7 +1144,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
           </SheetContent>
         </Sheet>
-        <AskSheetCloses key={canvasId} />
         <Sheet open={askSheetOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
           <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
             <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
@@ -1296,10 +1296,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   )
 }
 
-/** A phone's Ask closes when the window grows out of it, and stays closed. */
-function AskSheetCloses() {
-  useEffect(() => () => useStore.getState().setAskSheetOpen(false), [])
-  return null
+/** A phone's sheets close when the window grows out of them. The name of a frame asks for
+ *  its settings on a computer too, where the column has them: that is dropped as well. */
+function closeSheets() {
+  const s = useStore.getState()
+  s.setLayersSheetOpen(false)
+  s.setInspectorOpen(false)
+  s.setAskSheetOpen(false)
 }
 
 function ImportModal({

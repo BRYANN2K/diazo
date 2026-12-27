@@ -65,7 +65,7 @@ function SheetContent({
   showCloseButton?: boolean
 }) {
   const t = useT()
-  /* unseen at once, but not undrawn: it would slide in again on its way back */
+  /* unseen at once, with no way out to play: it only waits for a dialog opened from it */
   const aside = useSetAside() && 'invisible transition-none'
   return (
     <SheetPortal>
