@@ -996,6 +996,72 @@ describe('a comment that comes late', () => {
     expect(await kept('gone-0001')).toBeUndefined()
   }, 30_000)
 
+  /** The next comment is in the database, and the answer is an error all the same. */
+  const loseAnswer = () => database.pg.loseAnswer('insert into "comments"')
+  const row = async (id: string) =>
+    (await database.pg.query<{ text: string }>('select text from comments where id = $1', [id]))[0]?.text
+
+  it('stays deleted when the database had written it and could not say so', async () => {
+    const note = 'Of moles'
+    for (const [id, send] of [
+      ['cut-draw-1', () => draw('cut-draw-1', { note })],
+      ['cut-click-1', () => click('cut-click-1', { text: note, done: false })],
+      ['cut-whole-1', () => click('cut-whole-1', { text: note })],
+    ] as const) {
+      loseAnswer()
+      expect((await send()).status, id).toBe(503)
+      expect([await row(id), await kept(id)], id).toEqual([note, undefined])
+      /* nobody else learns of it, nor takes it away */
+      expect(await bin(id, bob), id).toEqual({ status: 200, body: { ok: true } })
+      expect(await row(id), id).toBe(note)
+      const allow = await refuse()
+      expect((await bin(id)).status, id).toBe(503)
+      await allow()
+      expect(await bin(id), id).toEqual({ status: 200, body: { ok: true } })
+      expect(await row(id), id).toBe('')
+    }
+    await restart()
+    for (const id of ['cut-draw-1', 'cut-click-1', 'cut-whole-1']) expect(await kept(id), id).toBeUndefined()
+    expect((await draw('cut-draw-1', { note })).status).toBe(410)
+    expect(await left('moles')).toEqual({ events: [], mails: [], lines: 0 })
+  }, 40_000)
+
+  it('is not said to be deleted by somebody who may not comment there any more', async () => {
+    loseAnswer()
+    expect((await draw('cut-out-1', { note: 'Mine' }, bob)).status).toBe(503)
+    const members = (await json(ada.get(`/api/canvases/${canvasId}/members`))).body
+    const { userId } = Object.values(members).flat().find((m) => (m as { email?: string }).email === 'bob@late.test') as { userId: string } // prettier-ignore
+    await ada.delete(`/api/canvases/${canvasId}/members/${userId}`)
+    expect((await bin('cut-out-1', bob)).status).toBe(403)
+    expect(await row('cut-out-1')).toBe('Mine')
+    await ada.post(`/api/canvases/${canvasId}/members`, { email: 'bob@late.test' })
+    expect((await bin('cut-out-1', bob)).status).toBe(200)
+    expect(await row('cut-out-1')).toBe('')
+  }, 30_000)
+
+  it('comes back when that bin is undone, and is told then, once', async () => {
+    loseAnswer()
+    expect((await click('cut-undo-1', { text: '@Bob see the voles', done: false })).status).toBe(503)
+    expect((await bin('cut-undo-1')).status).toBe(200)
+    expect(await undo('cut-undo-1')).toMatchObject({ status: 200, body: { text: '@Bob see the voles' } })
+    expect((await undo('cut-undo-1')).status).toBe(200)
+    expect(await left('voles')).toMatchObject({ mails: ['bob@late.test'], lines: 1 })
+    expect(post.events.filter((e) => e.type === 'comment.created' && e.comment?.text.includes('voles'))).toHaveLength(1)
+    await restart()
+    expect((await kept('cut-undo-1'))?.text).toBe('@Bob see the voles')
+  }, 30_000)
+
+  it('takes its new words when it is sent again, since nobody knows it before that', async () => {
+    loseAnswer()
+    expect((await draw('cut-words-1', { note: 'First' })).status).toBe(503)
+    expect((await words('cut-words-1', { note: 'Second', done: false })).status).toBe(404)
+    /* the browser sends the whole comment until it has an answer, then only words */
+    expect(await draw('cut-words-1', { note: 'Second' })).toMatchObject({ status: 200, body: { text: 'Second' } })
+    expect((await words('cut-words-1', { note: 'Third', done: true })).status).toBe(200)
+    await restart()
+    expect((await kept('cut-words-1'))?.text).toBe('Third')
+  }, 30_000)
+
   it('is brought back in the database too, and stays deleted when that is refused', async () => {
     await draw('undone-001', { note: 'Back' })
     await bin('undone-001')

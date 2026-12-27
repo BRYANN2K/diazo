@@ -49,7 +49,7 @@ black everywhere, and a colour means that somebody is there.
   mark in one of them has a 1px edge in `--on-mark` (`RowMark`).
 - `--tag` `#0b0b0c` with `--on-tag` `#ffffff` - a black tag and its words, the same in both themes.
 - `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
-  themes, under white figures (`--on-review`). Never the colour of a text.
+  themes. Never the colour of a text.
 - `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
 - `--trace` `#0b0b0c` or `#ffffff`, with `--on-trace` for the words on it - **what is drawn over the frames**:
   what is picked, pointed at, moved, measured or drawn. It follows what is behind it, not the theme: see
@@ -405,8 +405,8 @@ step.
   step. Controls: Settings -> Appearance and
   the account menu.
 - Words and marks on an ink or a danger fill are `text-on-ink`, never `text-white`, so they flip with the
-  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Figures on the three marks
-  of a review are `text-on-review`, words on a tag `text-on-tag`, words on a distance `text-on-trace`, and words
+  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Words on a tag are
+  `text-on-tag`, words on a distance `text-on-trace`, and words
   on the blue labels of a prototype `text-on-overlay`. `text-white` is
   for dark overlays, which stay dark in both themes.
 - `Switch`, `Checkbox` and the dot of a live frame hold 3:1 on their fill in both themes, in the contrast test.

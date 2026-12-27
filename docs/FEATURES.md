@@ -41,8 +41,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the Inspector follows the selection. Both lie on the
   window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
-  pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
-  review ([design/abyss.md](design/abyss.md)).
+  pill in the corner ([design/abyss.md](design/abyss.md)).
 - **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
   layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
   and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
@@ -439,10 +438,16 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   the words or delete the comment until somebody answers or an agent has it.
 - **What a drawing tells an agent** — the hit-test records the elements the ink encloses, crosses or points
   at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
-  the frame a stroke ran on to. `get_comments` gives agents an `ink` summary, and `reply_to_comment` and
+  the frame a stroke ran on to. `get_comments` gives agents an `ink` summary with what was drawn in words, and `reply_to_comment` and
   `resolve_comment` work on a drawing as on any thread. A **review**, marks in three colours sent together,
-  is from before: those already sent stay, and `get_review` still reads them (`claim: true` takes the open
-  marks). The marks of one never sent are open comments of their author.
+  is from before: those already sent stay, and `get_review` still reads one by its id. The marks of one never
+  sent are open comments of their author.
+- **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
+  `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words with the code
+  each one touches (the HTML of `get_frame`, ready for `edit_frame_html`), and as pictures. A frame, a page, an
+  author ("me") or a list narrows it. Reading takes nothing. `claim` takes the comments of that answer when the
+  person named them, `claim_all` every open one. What another agent has is listed apart. A taken comment has its
+  ring on the canvas, goes to Memory once solved, and Retry gives it to Diazo.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
@@ -452,7 +457,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   Solving the last open comment of a frame in Changes requested, drawn or left by a click, moves
   it to Ready for review; nothing reaches Approved on its own. Agents see the status in
   `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a
-  person asks. The loop: `doop wait`, `get_comments`, fix, `check_frame`, `resolve_comment`.
+  person asks. The loop: `doop wait`, `get_review`, fix, `check_frame`, `resolve_comment`.
 
 ## Merged upstream PRs
 

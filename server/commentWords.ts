@@ -6,6 +6,7 @@ import { resolveCommentMentions, threadAuthorIds } from './canvasPeople.ts'
 import { store } from './store.ts'
 import { mentionedRole } from '../shared/agents.ts'
 import type { ResolvedMentions } from '../shared/personMentions.ts'
+import { isTaken } from '../shared/comments.ts'
 import type { Canvas, ElementComment } from '../shared/types.ts'
 
 /**
@@ -109,7 +110,8 @@ async function tell(commentId: string): Promise<TaskLimit | undefined> {
   if (!comment || !canvas || actions.lostPlace(comment)) return undefined
   const life = actions.lifeOf(comment)
   const authorIds = comment.parentId ? threadAuthorIds(comment) : []
-  const asked = comment.forAgent === true || !!comment.resolvedAt
+  /* solved, or taken by an agent: its words ask nobody any more */
+  const asked = comment.forAgent === true || !!comment.resolvedAt || isTaken(comment)
   const before = life.before ? await resolveCommentMentions(canvas, life.before, { authorIds }) : undefined
   /* the last thing that can fail: it spends a task */
   const read = await readNames(canvas, comment.fromUserId, comment.text, { authorIds, picked: life.picked, asked })

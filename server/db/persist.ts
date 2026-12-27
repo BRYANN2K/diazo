@@ -1596,6 +1596,12 @@ export async function readComment(id: string): Promise<ElementComment | undefine
   return row && commentOf(row)
 }
 
+/** What its row keeps of who was told, for a comment whose words may change. */
+export async function readCommentLife(id: string): Promise<CommentLife | undefined> {
+  const [row] = await db.select({ note: t.comments.intent }).from(t.comments).where(eq(t.comments.id, id))
+  return row && fromNote(row.note)
+}
+
 /* What is left of a deleted comment: its id, its canvas and its author, so that a late
    request does not bring it back after a restart. It is an answer to itself, which no
    list has ever kept (`countedComments`), so an older server does not show it either. */

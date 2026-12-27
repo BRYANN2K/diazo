@@ -39,10 +39,6 @@ export const ink: Catalog['ink'] = {
   leaveGo: 'Sair',
   intentKeep: 'Manter',
   intentIdea: 'Ideia',
-  countFix: { one: '{count} a corrigir', other: '{count} a corrigir' },
-  countKeep: { one: '{count} a manter', other: '{count} a manter' },
-  countIdea: { one: '{count} ideia', other: '{count} ideias' },
-  countDrawing: { one: '{count} desenho', other: '{count} desenhos' },
   imageRegion: 'região da imagem',
   noNote: 'Sem texto',
 }

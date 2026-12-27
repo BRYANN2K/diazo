@@ -42,10 +42,6 @@ export const ink = {
   /* the marks of a review, from before */
   intentKeep: 'Keep',
   intentIdea: 'Idea',
-  countFix: { one: '{count} to fix', other: '{count} to fix' },
-  countKeep: { one: '{count} to keep', other: '{count} to keep' },
-  countIdea: { one: '{count} idea', other: '{count} ideas' },
-  countDrawing: { one: '{count} drawing', other: '{count} drawings' },
   imageRegion: 'image region',
   noNote: 'No words',
 } as const

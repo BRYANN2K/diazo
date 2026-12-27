@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { wasAsked } from '../../shared/comments'
 import { canvasPages } from '../../shared/pages'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
@@ -45,7 +46,7 @@ const OFF_CORNER = 'absolute bottom-0 left-0'
 type AgentState = 'working' | 'failed' | undefined
 
 function agentState(thread: readonly ElementComment[]): AgentState {
-  const asked = [...thread].reverse().find((c) => c.forAgent && !c.resolvedAt)
+  const asked = [...thread].reverse().find((c) => wasAsked(c) && !c.resolvedAt)
   if (asked?.failedAt) return 'failed'
   return asked?.claimedBy ? 'working' : undefined
 }

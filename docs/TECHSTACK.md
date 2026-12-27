@@ -1088,6 +1088,21 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`get_review`), `waitingRequests` (what an agent may begin) and `isCommentShown` (an email when it leaves); what
   must see every comment reads `allComments`. The browser keeps them all in its store and asks it in `shownComments`
   and `pageThreads`. A new reader of comments goes through one of these.
+- What an agent reads of the comments (`get_review`, `server/mcpReview.ts`): `chooseComments` (`commentChoice.ts`) gives one
+  list of twenty at most, and the JSON (`reviewBrief.ts`), the words (`reviewWords.ts`), the code (`frameCode.ts`), the
+  pictures (`reviewImages.ts`) and `claim` all take it. The first text is what `diazo wait` parses in every version
+  installed: `review`, `marks`, `frames` and `reviews` keep their names and types. What was drawn is said by
+  `whatWasDrawn` (`shared/markWords.ts`) for `get_review`, `get_comments` and Diazo. What people wrote stands on lines
+  that start with ">", and code in a fence that it cannot close. The code is a piece of `compactFrameHtml`, found through
+  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms). Where a comment is comes from
+  `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
+  as its HTML and its picture are. The page that is rendered for the pictures says where a clicked thing is now, as the
+  frame does in the browser. `frameChanged` is for a new design (HTML or size): a new place, turn, page, name or status
+  takes the version of the open drawings along (`keepDrawings`), and `keepVersion` does it for one that comes late or is
+  brought back. That is in memory (`stampedVersions`): after a start, a drawing that comes from before such a change says
+  that the frame changed. A click that came after its thing had left has no `elementId`: it keeps its point and, in
+  `targets`, the words of the thing, so `isLost` is true and nothing is looked for in the code. Tests: `agentPlaces.test.ts`, `reviewTools.test.ts`, `frameCode.test.ts`, `mcp-comments.test.ts`,
+  `cli/test/wait.test.ts`, which also runs the first `wait` published (`cli/test/firstWait.ts`).
 - A deleted frame comes back under its id. Undo sends it (`POST /api/canvases/:id/frames`, edit role) and
   `actions.recreateFrame` takes it when it looks like one of ours, no frame has it, in memory or in the database, and no
   other canvas keeps anything under it (`isFrameIdFree`); else the frame gets a new one, nothing says why, and
@@ -1216,6 +1231,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - The requests about one id are served one after the other (`inOrder`), so the last one said is the last one written.
     Sent again, a request whose write was refused is written again (`persist.commentStored`), also when memory has the
     comment. Somebody who answers while new words are written wins: the words stay as they were, and the author gets a 409.
+  - The database may write a comment and lose its connection before it says so. The browser hears a 503, and nobody was
+    told. Sent again, the comment is made then (`isUntold`). Its author may bin it instead: the row is emptied before
+    the 200 (`findUntold`, `removeUntold`), and Undo brings it back, told then for the first time. `PATCH` of its words
+    is a 404 until it is sent again: a browser sends the whole comment as long as it has no answer to it.
   - `DELETE` of a comment that is not here is a 200. One that arrives after its own deletion is a 410: the row of a
     deleted comment stays, empty, as an answer to itself (`parentId` is its own `id`), which no list keeps, so a restart
     remembers it too. For an id that never came, the server remembers the newest thousand, in memory, until its author

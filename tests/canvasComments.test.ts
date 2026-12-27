@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
+import type { Canvas, ElementComment, Frame, ServerMessage } from '../shared/types.ts'
 import type { CanvasEvent } from '../server/events.ts'
 import { isCanvasComment } from '../shared/comments.ts'
 
@@ -187,6 +187,24 @@ describe('where a canvas comment leads', () => {
     expect(describeCommentAnchor(elsewhere, CANVAS)).toBe(
       'on the canvas at (5, 5) on page "Checkout" — not pinned to any element',
     )
+  })
+
+  it('names the box of an old drawing where it is seen on a turned frame', () => {
+    /* what was kept left the turn of the frame out */
+    const frame = CANVAS.frames[0]!
+    const { x, y, width, height } = frame
+    const [cx, cy] = [width / 2, height / 2]
+    const ends = [
+      { x: cx + 10, y: cy + 20 },
+      { x: cx + 40, y: cy + 60 },
+    ]
+    const strokes = [{ kind: 'arrow' as const, points: ends.map((p) => ({ x: x + p.x, y: y + p.y })) }]
+    const box = { x: cx + 10, y: cy + 20, width: 30, height: 40 }
+    const ink = { strokes, bbox: box, frameId: frame.id, local: [ends], localBbox: box }
+    const drawn: ElementComment = { id: 'd', canvasId: 'c1', snippet: '', from: 'ann', text: '', at: 1, ink }
+    vi.spyOn(store, 'getFrame').mockReturnValue({ ...frame, rotation: 90 })
+    /* a quarter turn undone round the middle: (dx, dy) is (dy, -dx) */
+    expect(describeCommentAnchor(drawn, CANVAS)).toContain(`the ink spans (${cx + 20}, ${cy - 40}) 40×30 in the frame`)
   })
 
   it('puts a frame the resident agent creates for a canvas comment on its page, beside the pin', async () => {

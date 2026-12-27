@@ -44,7 +44,7 @@ const BY_CONTEXT = [
   'claim_card',
   'finish_card', // a resident run settles its cards itself (advanceCard / failCard)
   'get_comments',
-  'get_review', // a mark the resident claims arrives in the kickoff with its ink described (describeCommentAnchor)
+  'get_review', // for agents from outside: a comment the resident takes arrives in the kickoff, described (describeCommentAnchor)
   'list_canvases', // a resident run is scoped to its canvas
   'create_canvas',
   'duplicate_canvas', // a copy is a new canvas; a resident run stays on the one it serves

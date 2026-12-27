@@ -88,6 +88,23 @@ export async function findWritten(id: string): Promise<ElementComment | undefine
   return found && !persist.isDeletedComment(found) && !isUntold(found, here) ? found : undefined
 }
 
+/** The comment that the database has, that this person made and that nobody was told of,
+ *  not even them: their browser heard of an error. */
+export async function findUntold(id: string, userId: string): Promise<ElementComment | undefined> {
+  const here = actions.findComment(id)
+  const found = here ?? (await persist.readComment(id))
+  if (!found || found.parentId || found.fromUserId !== userId) return undefined
+  return isUntold(found, here) ? found : undefined
+}
+
+/** Delete such a comment. Nobody hears of it, since nobody knew it. Undone, it comes
+ *  back as one whose words were not finished, and is told then. */
+export async function removeUntold(comment: ElementComment): Promise<void> {
+  const life = await persist.readCommentLife(comment.id)
+  await persist.deleteCommentNow(comment)
+  if (life) actions.keepForUndo(comment, life)
+}
+
 /** New words, by the author of a comment that nothing locks. Somebody may answer
  *  while they are written: the words stay as they were then, and the lock is the answer. */
 export async function saveWords(

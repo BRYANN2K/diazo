@@ -401,6 +401,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
         },
       ]),
     )
+    await page.waitForSelector('[data-comment-pin][aria-label="Alice: Keep this"]')
     await page.click('[aria-label="Rectangle"]')
     await page.click('[data-comment-pin][aria-label="Alice: Keep this"]')
     const reply = '[data-comment-popover] textarea'

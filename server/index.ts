@@ -4695,13 +4695,19 @@ app.patch(
   }),
 )
 
-/* A comment that is not here is deleted already, or never came: that is what was asked. */
+/* A comment that is not here is deleted already, or never came: that is what was asked.
+   One that is only in the database, since it could not say that it had written it, is
+   deleted there: it would be back after the next start. */
 app.delete(
   '/api/comments/:id/mark',
   inTurn(async (req, res) => {
     const { id } = req.params
     const found = await commentWrites.findWritten(id)
-    if (!found) commentWrites.neverCame(id, req.user!.id)
+    const untold = found ? undefined : await commentWrites.findUntold(id, req.user!.id)
+    if (untold) {
+      if (!requireCanvas(req, res, untold.canvasId, 'comment')) return
+      await commentWrites.removeUntold(untold)
+    } else if (!found) commentWrites.neverCame(id, req.user!.id)
     else {
       if (!mayChange(req, res, found)) return
       const lock = await commentWrites.remove(found, req.user!.id)
