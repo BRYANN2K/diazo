@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { gathered } from '../shared/commentThings.ts'
+import type { MarkTarget } from '../shared/reviewInk.ts'
+import type { StrokeFacts } from '../shared/strokeWords.ts'
 import type { Actor, ElementComment, FrameVersion } from '../shared/types.ts'
 
 const versions = vi.hoisted(() => new Map<string, FrameVersion>())
@@ -21,6 +24,8 @@ vi.mock('../server/db/persist.ts', () => ({
 
 const actions = await import('../server/actions.ts')
 const { answerJson, readComments } = await import('../server/reviewBrief.ts')
+const { answerWords } = await import('../server/reviewWords.ts')
+const { describeCommentAnchor } = await import('../server/resident.ts')
 const { store } = await import('../server/store.ts')
 
 /**
@@ -156,6 +161,76 @@ describe('a page that comes in pieces', () => {
   })
 })
 
+const bbox = { x: 0, y: 0, width: 9, height: 9 }
+const on = (tag: string, text: string) =>
+  ({ frameId, kind: 'element', relation: 'points', selector: `body > ${tag}`, tag, text, bbox }) as MarkTarget
+
+/** One comment on the button, then on the title, as Shift and a click make it. */
+async function together(): Promise<ElementComment> {
+  const targets = gathered([
+    { ...on('button', 'Buy'), click: { x: 12, y: 40, snippet: BUY } },
+    { ...on('h1', 'Tea'), click: { x: 5, y: 6, snippet: '<h1>Tea</h1>' } },
+  ])
+  const place = { selector: 'body > h1', snippet: '<h1>Tea</h1>', x: 5, y: 6, text: 'Closer', targets }
+  return (await actions.addElementComment(frameId, place, 'Ann', 'ann-id'))!
+}
+
+async function drawOn(...targets: MarkTarget[]): Promise<ElementComment> {
+  const line = { kind: 'pen' as const, points: [{ x: 1, y: 1 }, { x: 9, y: 9 }] } // prettier-ignore
+  return (await actions.addDrawnComment(canvasId, { ink: { strokes: [line], bbox, frameId }, targets, refs: [] }, 'Ann', 'ann-id'))! // prettier-ignore
+}
+
+/** What get_review says of one comment, in words. */
+function wordsOf({ id }: ElementComment): string {
+  const canvas = store.getCanvas(canvasId)!
+  const comments = [actions.findComment(id)!]
+  return answerWords(readComments(canvas, comments), { comments, others: [], withAnother: [], notOpen: [] }, undefined)
+}
+const kickoff = ({ id }: ElementComment) => describeCommentAnchor(actions.findComment(id)!, store.getCanvas(canvasId)!)
+
+describe('what an agent reads of a thing that left', () => {
+  it('is the HTML it had, in a fence, for a click and for a drawing', async () => {
+    const [clicked, drawn] = [await click(), await drawOn(on('button', 'Buy'))]
+    write(page('<h1>Tea</h1>'))
+    for (const comment of [clicked, drawn]) {
+      expect(wordsOf(comment)).toContain('It is not on the page any more, so there is no code.')
+      expect(wordsOf(comment)).toMatch(/400 characters at most:\n```html\n<button class="cta".*>Buy<\/button>\n```/)
+      expect(kickoff(comment)).toMatch(/not on the page any more[^]*```html\n<button class="cta".*>Buy<\/button>\n```/)
+    }
+  })
+
+  it('is said of each thing that left, when some of them are there still', async () => {
+    const comment = await together()
+    write(page('<h1>Tea</h1>'))
+    const [first, second] = wordsOf(comment).split('  b. ')
+    expect(first).toContain('It is not on the page any more')
+    expect(first).toContain(BUY)
+    expect(second).toMatch(/Code, line 1 of the HTML/)
+    expect(second).not.toContain('not on the page any more')
+    expect(kickoff(comment).match(/not on the page any more/g)).toHaveLength(1)
+  })
+
+  it('is not said while an agent draws the frame', async () => {
+    const comments = [await click(), await together(), await drawOn(on('button', 'Buy'))]
+    append(`${HEAD}<i>Soon</i>`, { start: true })
+    for (const comment of comments) {
+      expect(wordsOf(comment)).toContain('An agent is drawing this frame now')
+      expect(wordsOf(comment) + kickoff(comment)).not.toContain('not on the page any more')
+    }
+  })
+
+  it('is about the new thing once somebody pointed at it, and no more about the ink', async () => {
+    const drawn = await drawOn(on('button', 'Buy'))
+    write(page('<h1>Tea</h1>'), ann)
+    const place = { selector: 'body > h1', snippet: '<h1>Tea</h1>', x: 5, y: 6, targets: [on('h1', 'Tea')] }
+    const moved = (await actions.moveComment(drawn.id, { frameId, ...place }, 'Ben'))!
+    expect(moved).toMatchObject({ id: drawn.id, from: 'Ann', ink: drawn.ink, x: 5, y: 6 })
+    expect(wordsOf(moved)).toMatch(/Code, line 1 of the HTML/)
+    expect(kickoff(moved)).toMatch(new RegExp(`the element with data-doop-id="${moved.elementId}"`))
+    expect(wordsOf(moved) + kickoff(moved)).not.toMatch(/ink|drawing|not on the page/)
+  })
+})
+
 describe('what has left, and what has not', () => {
   it('is not a thing that is hidden, or that a style does not show', async () => {
     const comment = await click()
@@ -193,6 +268,35 @@ describe('what has left, and what has not', () => {
     expect([hasLeft(one), hasLeft(two), hasLeft(drawn)]).toEqual([true, false, false])
     write(page('<i>Closed</i>'))
     expect([hasLeft(one), hasLeft(two), hasLeft(drawn)]).toEqual([true, true, true])
+  })
+
+  it('needs every thing that its author put together to be gone, whichever has the pin', async () => {
+    const comment = await together()
+    const [button, title] = comment.targets!.map((t) => t.elementId)
+    expect(comment.elementId).toBe(title)
+    write(page('<h1>Tea</h1>'))
+    expect([hasLeft(comment), actions.whichLeft(comment)]).toEqual([false, [true, false]])
+    write(page(BUY))
+    expect(htmlNow()).toContain(`data-doop-id="${button}"`)
+    expect([hasLeft(comment), actions.whichLeft(comment)]).toEqual([false, [false, true]])
+    write(page('<i>Closed</i>'), ann)
+    expect([hasLeft(comment), actions.whichLeft(comment)]).toEqual([true, [true, true]])
+    /* pointed at again, it is about the new thing alone */
+    const said: StrokeFacts = { does: 'point', thing: { kind: 'text', text: 'Closed' } }
+    const moved = await actions.moveComment(
+      comment.id,
+      {
+        frameId,
+        selector: 'body > i',
+        snippet: '<i>Closed</i>',
+        x: 3,
+        y: 4,
+        targets: [{ ...on('i', 'Closed'), facts: said }],
+      },
+      'Ben',
+    )
+    expect(moved!.targets).toHaveLength(1)
+    expect([hasLeft(comment), moved!.elementId]).toEqual([false, moved!.targets![0]!.elementId])
   })
 
   it('is said in the JSON of get_review, and only of what left', async () => {

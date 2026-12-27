@@ -40,7 +40,7 @@ import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
 import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
 import type { CommentAnchorInput, DrawingLock, StaysSolved } from '../shared/comments.ts'
-import { commentFrameId } from '../shared/reviewInk.ts'
+import { commentFrameId, isOnItsInk } from '../shared/reviewInk.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
@@ -4645,38 +4645,52 @@ app.post(
   }),
 )
 
-/* drag a thread's pin somewhere else: onto an element, a frame as a whole
-   or the canvas. The whole thread moves, and anyone who may comment may move */
-app.patch('/api/comments/:id/anchor', async (req, res) => {
-  const found = actions.findComment(req.params.id)
-  if (!found) return res.status(404).json({ error: 'comment not found' })
-  if (!requireCanvas(req, res, found.canvasId, 'comment')) return
-  /* a drawing is pinned where its ink is */
-  if (found.ink) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
-  const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
-  let anchor: CommentAnchorInput
-  if (typeof frameId === 'string') {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-    const frame = store.getFrame(frameId)
-    const clicked = frame && parseClicked(req.body?.targets, frame)
-    anchor = {
-      frameId,
-      ...(clicked ? { targets: [clicked] } : {}),
-      ...(typeof selector === 'string' ? { selector } : {}),
-      ...(typeof elementId === 'string' ? { elementId } : {}),
-      elementOrigin,
-      snippet: String(snippet ?? ''),
-      x: Number(x),
-      y: Number(y),
-    }
-  } else if (typeof pageId === 'string') {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-    anchor = { pageId, x: Number(x), y: Number(y) }
-  } else return res.status(400).json({ error: 'frameId or pageId required' })
-  const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
-  if (!moved) return res.status(404).json({ error: 'frame or page not found' })
-  res.json(moved)
-})
+/** A request about one comment, after those that came before it. */
+const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
+  answered<{ id: string }>((req, res) => inOrder(req.params.id, () => route(req, res)))
+
+/** Whether a comment stays where it is. A drawing is pinned where its ink is, until what it
+ *  was drawn on left the page: then somebody may point at the thing again, in a frame. */
+function staysPut(comment: ElementComment, frameId: unknown): boolean {
+  if (!comment.ink) return false
+  return typeof frameId !== 'string' || (isOnItsInk(comment) && !actions.hasThingLeft(comment))
+}
+
+/* put a thread somewhere else, by its pin or with "Point at it again": onto an element, a
+   frame as a whole or the canvas. The whole thread moves, and anyone who may comment may move */
+app.patch(
+  '/api/comments/:id/anchor',
+  inTurn(async (req, res) => {
+    const found = actions.findComment(req.params.id)
+    const root = found?.parentId ? actions.findComment(found.parentId) : found
+    if (!root) return res.status(404).json({ error: 'comment not found' })
+    if (!requireCanvas(req, res, root.canvasId, 'comment')) return
+    if (staysPut(root, req.body?.frameId)) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
+    const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
+    let anchor: CommentAnchorInput
+    if (typeof frameId === 'string') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+      const frame = store.getFrame(frameId)
+      const clicked = frame && parseClicked(req.body?.targets, frame)
+      anchor = {
+        frameId,
+        ...(clicked ? { targets: [clicked] } : {}),
+        ...(typeof selector === 'string' ? { selector } : {}),
+        ...(typeof elementId === 'string' ? { elementId } : {}),
+        elementOrigin,
+        snippet: String(snippet ?? ''),
+        x: Number(x),
+        y: Number(y),
+      }
+    } else if (typeof pageId === 'string') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+      anchor = { pageId, x: Number(x), y: Number(y) }
+    } else return res.status(400).json({ error: 'frameId or pageId required' })
+    const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
+    if (!moved) return res.status(404).json({ error: 'frame or page not found' })
+    res.json(moved)
+  }),
+)
 
 /* ---- Ink (shared/reviewInk.ts): what a person draws is a comment, saved at
    once. Drawing needs what a comment needs, asks no agent and spends nothing.
@@ -4716,10 +4730,6 @@ app.post(
     refuseGone(res, { status: gone === 'frame' ? 404 : 409, error, gone })
   }),
 )
-
-/** A request about one comment, after those that came before it. */
-const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
-  answered<{ id: string }>((req, res) => inOrder(req.params.id, () => route(req, res)))
 
 const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => string }> = {
   author: {

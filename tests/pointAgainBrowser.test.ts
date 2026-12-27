@@ -5,7 +5,7 @@ import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { BAR, LINE } from './barStackRig.ts'
 import { nextFrames } from './browser.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
-import { onScreen, pinOf, stillBox, THREAD } from './pinRig.ts'
+import { onScreen, pinOf, pointAt, stillBox, THREAD, TIP } from './pinRig.ts'
 
 /* "Point at it again", with the real pointer and keys over the real server: the thing of a
    comment left its page, and one shows where it is now. What the line says and when:
@@ -38,19 +38,28 @@ describe.skipIf(!findBrowserPath())('point at it again', { timeout: 90_000 }, ()
   afterEach(() => rig.closePages())
   afterAll(() => rig?.stop())
 
-  /** A canvas with a comment of Ben on a button, which Ann then took away. */
-  async function board() {
+  /** A canvas with a comment of Ben on a button, clicked or drawn, which Ann then took away. */
+  async function board({ drawn = false } = {}) {
     const send = async <T>(path: string, body: object) => (await (await ann.client.post(path, body)).json()) as T
     const { id } = await send<Canvas>('/api/canvases', { name: 'Again' })
     const frame = await send<Frame>(`/api/canvases/${id}/frames`, {
       ...{ name: 'Landing', x: 0, y: 0, width: 600, height: 400, html: page(TITLE + DOOR) },
     })
     await ann.client.patch(`/api/canvases/${id}`, { linkAccess: 'comment' })
-    const made = await ben.client.post(`/api/frames/${frame.id}/comments`, {
-      ...{ elementId: 'door01', selector: '[data-doop-id="door01"]', snippet: DOOR, text: 'Quieter' },
-      ...{ x: 60, y: 150, elementOrigin: { x: 40, y: 140 } },
-    })
+    const { pages = [] } = (await (await ann.client.get(`/api/canvases/${id}`)).json()) as Canvas
+    const bbox = { x: 40, y: 140, width: 120, height: 40 }
+    const made = drawn
+      ? await ben.client.post(`/api/canvases/${id}/marks`, {
+          ...{ pageId: pages[0]!.id, frameId: frame.id },
+          strokes: [{ kind: 'pen', points: [40, 80, 120, 160].map((x) => ({ x, y: 160 })) }],
+          targets: [{ frameId: frame.id, kind: 'element', relation: 'crosses', elementId: 'door01', bbox }],
+        })
+      : await ben.client.post(`/api/frames/${frame.id}/comments`, {
+          ...{ elementId: 'door01', selector: '[data-doop-id="door01"]', snippet: DOOR, text: 'Quieter' },
+          ...{ x: 60, y: 150, elementOrigin: { x: 40, y: 140 } },
+        })
     const { id: commentId } = (await made.json()) as ElementComment
+    if (drawn) await ben.client.patch(`/api/comments/${commentId}/mark`, { note: 'Quieter' })
     const setHtml = (html: string) => ann.client.patch(`/api/frames/${frame.id}`, { html })
     await setHtml(page(TITLE))
     const comments = async () => {
@@ -102,6 +111,28 @@ describe.skipIf(!findBrowserPath())('point at it again', { timeout: 90_000 }, ()
     const pin = await stillBox(page, pinOf('Quieter'))
     const at = await onScreen(page, ON_TITLE)
     expect(Math.hypot(pin.x + pin.width / 2 - at.x, pin.y + pin.height / 2 - at.y)).toBeLessThan(2)
+  })
+
+  it('puts a drawn comment on another thing, where its ink shows no more', async () => {
+    const on = await board({ drawn: true })
+    const page = await openList(ann, on.id)
+    const [before] = await on.comments()
+    const inkNow = () => page.$$eval('[data-ink]', (all) => all.length)
+    await pointAt(page, pinOf('Quieter'))
+    await expect.poll(inkNow, { timeout: 5_000 }).toBe(1)
+    await begin(page)
+    await press(page, ON_TITLE)
+    await page.waitForSelector(GONE, { hidden: true })
+    expect(await on.comments()).toMatchObject([
+      { id: on.commentId, from: 'Ben', elementId: 'title1', ink: before!.ink },
+    ])
+    const at = await onScreen(page, ON_TITLE)
+    const pin = await stillBox(page, pinOf('Quieter'))
+    expect(Math.hypot(pin.x + pin.width / 2 - at.x, pin.y + pin.height / 2 - at.y)).toBeLessThan(2)
+    await pointAt(page, pinOf('Quieter'))
+    /* the tip says that the pin knows it is pointed at */
+    await page.waitForSelector(TIP)
+    expect(await inkNow()).toBe(0)
   })
 
   it('does nothing for a click on nothing and a press that moves, then takes the next click', async () => {

@@ -209,7 +209,8 @@ type Thing = Pick<MarkTarget, 'frameId' | 'elementId' | 'tag' | 'text'>
 function thingsOf(comment: Told): readonly Thing[] | null {
   const { frameId, elementId, targets, snippet } = comment
   if (targets?.some((t) => t.kind !== 'element' || isWholeFrame(t))) return null
-  if (frameId && elementId) return [{ frameId, elementId }, ...(targets ?? []).slice(1)]
+  if (targets && targets.length > 1) return targets
+  if (frameId && elementId) return [{ frameId, elementId }]
   if (targets?.length) return targets
   /* from before a comment kept its thing: it has the HTML of one that left */
   return frameId && snippet ? [{ frameId, ...readSnippet(snippet) }] : null
@@ -226,21 +227,22 @@ export function readSnippet(snippet: string): { tag?: string; text: string } {
   return { ...(tag ? { tag } : {}), text: text.slice(0, 80) }
 }
 
-/**
- * Whether none of the things of a comment is in its page any more. `pageOf` gives the page
- * of a frame: undefined while it is not known, null when the frame is not on the canvas.
- * What cannot be told is not gone.
- */
-export function hasLeft(comment: Told, pageOf: (frameId: string) => PageThings | null | undefined): boolean {
+/** The page of a frame: undefined while it is not known, null when it is not on the canvas. */
+export type PageOf = (frameId: string) => PageThings | null | undefined
+
+/** Whether one thing is not in its page any more. What cannot be told is not gone. */
+export function isGoneFrom({ frameId, elementId, tag, text }: Thing, pageOf: PageOf): boolean {
+  const page = pageOf(frameId)
+  if (page === undefined || page?.isImage) return false
+  if (page === null) return true
+  return elementId ? !page.ids.has(elementId) : !page.mayHave(tag, text)
+}
+
+/** Whether none of the things of a comment is in its page any more. */
+export function hasLeft(comment: Told, pageOf: PageOf): boolean {
   if (comment.parentId) return false
   const things = thingsOf(comment)
-  if (!things?.length) return false
-  return things.every(({ frameId, elementId, tag, text }) => {
-    const page = pageOf(frameId)
-    if (page === undefined || page?.isImage) return false
-    if (page === null) return true
-    return elementId ? !page.ids.has(elementId) : !page.mayHave(tag, text)
-  })
+  return !!things?.length && things.every((thing) => isGoneFrom(thing, pageOf))
 }
 
 /** What an agent reads of a thing that left. */

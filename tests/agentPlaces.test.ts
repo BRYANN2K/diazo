@@ -336,7 +336,7 @@ describe('a click, for an agent', () => {
     expect(isRed(RING)).toBe(true)
     expect(mark).toMatchObject({ targets: [{ kind: 'element', relation: 'clicked', tag: 'p', text: '9 € a month' }] })
     expect(words).toContain('1 “9 € a month”, Prices')
-    expect(words).toContain('It is not in the frame any more, so there is no code.')
+    expect(words).toContain('It is not on the page any more, so there is no code.')
     expect(words).not.toContain('The whole frame')
     /* the frame, and a close-up round the point */
     expect(captions).toHaveLength(2)

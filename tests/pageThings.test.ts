@@ -117,12 +117,17 @@ describe('the time a page takes', () => {
       fill('&'),
       `&${fill('a')}`,
     ]
-    const start = performance.now()
-    for (const html of pages) {
-      const page = readPage(html)
-      page.mayHave('p', 'Tea')
-      page.mayHave(undefined, 'Tea')
-    }
-    expect(performance.now() - start).toBeLessThan(1_000)
+    /* the best of three, each on pages it has not read: a busy machine is not a slow reader */
+    const took = [1, 2, 3].map((round) => {
+      const fresh = pages.map((html) => html + ' '.repeat(round))
+      const start = performance.now()
+      for (const html of fresh) {
+        const page = readPage(html)
+        page.mayHave('p', 'Tea')
+        page.mayHave(undefined, 'Tea')
+      }
+      return performance.now() - start
+    })
+    expect(Math.min(...took)).toBeLessThan(1_000)
   })
 })

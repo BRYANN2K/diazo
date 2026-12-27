@@ -1280,7 +1280,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Whether the thing of a comment left its page is never stored: `hasLeft` in `shared/pageThings.ts` reads it in the
   HTML, for the server (`actions.hasThingLeft`) and the browser (`src/lib/goneThing.ts`). `readPage` reads a page once for
   each state of it, forward only, so a page cut in the middle of a tag costs no more than another (`pageThings.test.ts`).
-  A page that is not loaded, or that an agent writes, says nothing.
+  A page that is not loaded, or that an agent writes, says nothing. A comment on several things says it once none is left;
+  an agent also reads it of each one (`actions.whichLeft`), with the 400 characters of HTML that it had.
 - A page written without the ids of its things gets them back in `prepareWrite` (`keepIds` in `server/keptThings.ts`), for
   the open comments alone. The thing has the same tag, attributes and words at the same place or, failing that, is the
   only one like it. With a doubt there is no id, and no id is ever on two things. What each lost thing was is kept
@@ -1596,7 +1597,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   at that world point, so a thread changes kind either way (element → canvas comment and back).
   `PATCH /api/comments/:id/anchor` (comment role; `CommentAnchorInput` in `shared/comments.ts`)
   re-anchors the root and its replies together and broadcasts each; a drop on the same anchor
-  sends nothing, Esc mid-drag puts the pin back. Tests: `commentMove.test.ts`,
+  sends nothing, Esc mid-drag puts the pin back. A drawing is refused while its thing is there and off every frame;
+  put on another thing, it has `ink` and `frameId` both (`isPointedAgain`) and is a click for whoever draws or reads it. Tests: `commentMove.test.ts`,
   `canvasCommentsRoute.test.ts`, `elementIds.test.ts`, the drag case in `drawingGeometryBrowser.test.ts`.
 - Components (`.workflow/specs/components.md`): a main is an element marked `data-doop-component`; an
   instance is full markup marked `data-doop-instance`, so frame consumers need no changes. Every

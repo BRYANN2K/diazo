@@ -49,8 +49,14 @@ export function placeOf(
     const last = lastSeen.get(keyOf(frameId, elementId))
     return commentPlace(canvas, comment, (last && elementCommentPosition(comment, last)) ?? undefined)
   }
-  if (thing === null && !hasLeftPage(canvas, comment)) return null
+  if (thing === null && !hasLostItsPin(canvas, comment)) return null
   return commentPlace(canvas, comment, cornerFor(canvas, comment))
+}
+
+/** Whether the thing that has the pin left the page. A comment on several may have others. */
+const hasLostItsPin = (canvas: Pick<Canvas, 'frames'>, comment: PlacedComment): boolean => {
+  const { frameId, elementId } = comment
+  return hasLeftPage(canvas, frameId && elementId ? { frameId, elementId } : comment)
 }
 
 /* the pins of one corner stand side by side, a pin and a little air apart */
@@ -61,7 +67,7 @@ const PIN_STEP = 28
  *  corner of its frame, after the ones that are there already. */
 function cornerFor(canvas: Pick<Canvas, 'frames'>, comment: PlacedComment): Point | undefined {
   const { id, frameId, x } = comment
-  const isLost = (c: PlacedComment) => c.frameId === frameId && c.x === undefined && hasLeftPage(canvas, c)
+  const isLost = (c: PlacedComment) => c.frameId === frameId && c.x === undefined && hasLostItsPin(canvas, c)
   const frame = frameId && x === undefined ? canvas.frames.find((f) => f.id === frameId) : undefined
   if (!frame || !isLost(comment)) return undefined
   const there = useStore

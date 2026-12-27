@@ -508,7 +508,7 @@ describe('what comes late', () => {
     expect(left).not.toHaveProperty('elementId')
     expect(left).not.toHaveProperty('ink')
     const read = describeCommentAnchor(left, canvas)
-    expect(read).toContain('no longer in the frame')
+    expect(read).toContain('not on the page any more')
     expect(read).toContain(BADGE)
     /* moved to a place of its own, it is about that */
     const moved = await actions.moveComment(left.id, { pageId: PAGE, x: 1, y: 2 }, 'Bryan')
@@ -1056,7 +1056,7 @@ describe('the open comments, for an agent', () => {
       expect(cut).toMatch(/(<\/?i>|word)$/)
       expect(words).toMatch(/line 8 of the HTML of frame f1, the first \d+ of \d+ characters:/)
       expect(words).toContain('3 A thing that is gone, Quests')
-      expect(words).toContain('It is not in the frame any more, so there is no code.')
+      expect(words).toContain('It is not on the page any more, so there is no code.')
     })
   })
 
@@ -1126,7 +1126,7 @@ describe('the open comments, for an agent', () => {
         expect(words).toContain('4 Quests\n  the whole page: the comment is about all of it\n  Ann wrote:\n  > Bigger')
         /* the whole page is no element: neither its code nor a thing that is gone */
         expect(words.match(/```html/g)).toHaveLength(3)
-        expect(words).not.toContain('not in the frame any more')
+        expect(words).not.toContain('not on the page any more')
         expect(marks[3]!.targets).toEqual([])
       })
       const { call, close } = await connect()
@@ -1323,7 +1323,7 @@ describe('the open comments, for an agent', () => {
       await reading(async (read) => {
         const { words } = await read()
         expect(words).toContain('1 Sell (button), Quests\n  pointed at: the comment is about it')
-        expect(words).toContain('It is not in the frame any more, so there is no code.')
+        expect(words).toContain('It is not on the page any more, so there is no code.')
         expect(words).toMatch(/2 Small line.*, Quests\n {2}struck: take it away/)
       })
     })

@@ -120,6 +120,18 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
     await expect.poll(position).toEqual({ x: 200, y: 50 })
   })
 
+  it('stays when a comment on two things loses the one that has it, and keeps the other', async () => {
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const on = (elementId: string) =>
+      ({ frameId: 'f', kind: 'element', relation: 'points', elementId, tag: 'div', bbox: box }) as const
+    const both = { ...comment, targets: [on('bbbbbb'), on('aaaaaa')] }
+    const other = '<p data-doop-id="bbbbbb">Other</p>'
+    await now(html(200) + other, { comments: [both] })
+    await expect.poll(position).toEqual({ x: 200, y: 50 })
+    await now(EMPTY + other, { comments: [both] })
+    await expect.poll(position).toEqual({ x: 145, y: 87 })
+  })
+
   it('does not move while an agent writes the page, and looks again when that is over', async () => {
     await now(html(200))
     await expect.poll(position).toEqual({ x: 200, y: 50 })

@@ -9,7 +9,7 @@ import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import { giveBackResidentTask } from './allowance.ts'
 import { keepIds, rememberThings } from './keptThings.ts'
-import { hasLeft, MAX_EXCERPT, readPage } from '../shared/pageThings.ts'
+import { hasLeft, isGoneFrom, MAX_EXCERPT, readPage, type PageOf } from '../shared/pageThings.ts'
 import { noteAnswer, noteHeld } from './sliderAnswers.ts'
 import { guardSliders, signedByHand, type AgentWrite } from './sliderGuard.ts'
 import * as runLifecycle from './runLifecycle.ts'
@@ -1408,7 +1408,8 @@ export async function moveComment(
  *  and what it is on now is the last. A thing it was on already is not there twice, and
  *  then none goes. */
 function movedAmong(comment: ElementComment, anchor: CommentAnchor): CommentAnchor {
-  if (!isTogether(comment) || !('frame' in anchor)) return anchor
+  /* with none of them left, it is about the new one alone */
+  if (!isTogether(comment) || !('frame' in anchor) || hasThingLeft(comment)) return anchor
   const [onto] = thingsOf(anchorFields(anchor))
   if (!onto) return anchor
   const before = thingsOf(comment)
@@ -4531,12 +4532,16 @@ function keepCommentIds(frameId: string, html: string): string {
 
 /** Whether none of the things of a comment is in its frame any more. An agent that writes
  *  the frame has not said its last word: nothing has left until it is over. */
-export function hasThingLeft(comment: ElementComment): boolean {
-  return hasLeft(comment, (frameId) => {
-    const frame = store.getFrame(frameId)
-    if (!frame) return null
-    return isDrawnInPieces(frameId) ? undefined : readPage(frame.html)
-  })
+export const hasThingLeft = (comment: ElementComment): boolean => hasLeft(comment, pageNow)
+
+/** The same for each thing of a comment on several, in their order. */
+export const whichLeft = ({ targets = [] }: ElementComment): boolean[] =>
+  targets.map((target) => target.kind === 'element' && !isWholeFrame(target) && isGoneFrom(target, pageNow))
+
+const pageNow: PageOf = (frameId) => {
+  const frame = store.getFrame(frameId)
+  if (!frame) return null
+  return isDrawnInPieces(frameId) ? undefined : readPage(frame.html)
 }
 
 /** Whether what is kept of a frame is only the start of a drawing. The playback of a page that was
