@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { Canvas } from '../shared/types'
+import type { Canvas, CanvasPageInfo } from '../shared/types'
 
 const setPageBackground = vi.fn((_canvasId: string, _pageId: string, _color: string | null) => Promise.resolve([]))
 vi.mock('../src/lib/api', () => ({
@@ -14,6 +14,7 @@ vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 
 const { useStore } = await import('../src/lib/store')
 const { clearHistory, redo, undo } = await import('../src/lib/history')
+const { connect, disconnect } = await import('../src/lib/ws')
 const { PagePanel } = await import('../src/components/PagePanel')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -33,6 +34,7 @@ let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
   vi.clearAllMocks()
+  setPageBackground.mockImplementation(() => Promise.resolve([]))
   clearHistory()
   useStore.getState().setCanvas(structuredClone(canvas))
   useStore.getState().setActivePage('p1')
@@ -55,6 +57,13 @@ const render = () =>
   )
 const field = () => host.querySelector<HTMLInputElement>('input[aria-label="Background"]')!
 const background = (id: string) => useStore.getState().canvas?.pages?.find((p) => p.id === id)?.background
+const types = (text: string) =>
+  act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    set.call(field(), text)
+    field().dispatchEvent(new Event('input', { bubbles: true }))
+    field().dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+  })
 
 it('shows the active page, how many frames it has and its colour, and follows the page in view', async () => {
   await render()
@@ -69,13 +78,7 @@ it('shows the active page, how many frames it has and its colour, and follows th
 it('paints the page from a typed hex, clears it from an empty field, and undoes', async () => {
   await render()
   await act(async () => useStore.getState().setActivePage('p2'))
-  await act(async () => {
-    const input = field()
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-    set.call(input, 'ffd166')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-  })
+  await types('ffd166')
   await vi.waitFor(() => expect(setPageBackground).toHaveBeenCalledWith('c1', 'p2', '#ffd166'))
   expect(background('p2')).toBe('#ffd166')
   await act(async () => {
@@ -118,7 +121,6 @@ it('saves the last shade of a fast drag, not each one that waited', async () => 
   expect(setPageBackground.mock.calls.length).toBeLessThan(4)
   await act(async () => void (await undo()))
   expect(background('p1')).toBe('#1e1e1e')
-  setPageBackground.mockImplementation(() => Promise.resolve([]))
 })
 
 it('keeps two colours apart when the picker closed in between', async () => {
@@ -130,4 +132,85 @@ it('keeps two colours apart when the picker closed in between', async () => {
   await landed()
   await act(async () => void (await undo()))
   expect(background('p1')).toBe('#222222')
+})
+
+describe('with the room, which tells everybody of a save before it answers the one who made it', () => {
+  let answers: (() => void)[]
+  let tell: (pages: CanvasPageInfo[]) => Promise<void>
+  beforeEach(() => {
+    answers = []
+    setPageBackground.mockImplementation(() => new Promise((saved) => answers.push(() => saved([]))))
+    class Room {
+      onmessage: ((ev: { data: string }) => void) | null = null
+      constructor() {
+        tell = (pages) =>
+          act(async () => this.onmessage!({ data: JSON.stringify({ type: 'canvas:pages', pages, actor: {} }) }))
+      }
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', Room)
+    connect('c1')
+  })
+  afterEach(() => {
+    disconnect()
+    vi.unstubAllGlobals()
+    /* a test that fails half way leaves nothing waiting for the next one */
+    setPageBackground.mockImplementation(() => Promise.resolve([]))
+    for (const late of answers) late()
+  })
+  const answer = async () => {
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    await act(async () => answers.shift()!())
+  }
+  const pages = (background: string, second = 'Flows') => [
+    { id: 'p1', name: 'Home', background },
+    { id: 'p2', name: second },
+  ]
+  const takeBack = async () => {
+    const undone = undo()
+    await answer()
+    await act(() => undone)
+  }
+
+  it('takes back a whole drag in one step, and never shows an older shade again', async () => {
+    await render()
+    await shade('#222222')
+    await shade('#333333')
+    await tell(pages('#222222'))
+    expect(background('p1')).toBe('#333333')
+    await shade('#444444')
+    await answer()
+    await tell(pages('#444444'))
+    await shade('#555555')
+    /* somebody else renames a page: the list holds the shade that was saved last */
+    await tell(pages('#444444', 'Paths'))
+    expect(useStore.getState().canvas!.pages).toEqual(pages('#555555', 'Paths'))
+    await answer()
+    await tell(pages('#555555'))
+    await answer()
+    await pickerCloses()
+    expect(setPageBackground.mock.calls.map(([, , color]) => color)).toEqual(['#222222', '#444444', '#555555'])
+    await takeBack()
+    expect(background('p1')).toBe('#1e1e1e')
+  })
+
+  it('shows the colour that somebody else gives the page meanwhile, and goes back to it', async () => {
+    await render()
+    await shade('#222222')
+    await tell(pages('#abcdef'))
+    expect(background('p1')).toBe('#abcdef')
+    await shade('#333333')
+    await answer()
+    await answer()
+    await takeBack()
+    expect(background('p1')).toBe('#abcdef')
+  })
+
+  it('stays cleared when the room repeats the colour that was there a moment before', async () => {
+    await render()
+    await shade('#222222')
+    await types('')
+    await tell(pages('#222222'))
+    expect(background('p1')).toBeUndefined()
+  })
 })
