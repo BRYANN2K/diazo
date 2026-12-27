@@ -14,6 +14,10 @@ declare global {
       Pick<typeof import('../src/lib/store.ts'), 'useStore'> &
       Pick<typeof import('../src/lib/otherHands.ts'), 'useOtherHands'> &
       Pick<typeof import('../src/lib/frameBridge.ts'), 'snapshotFrame'>
+    /** what the room has said and the page has not heard */
+    late: (() => void)[]
+    /** what the page has sent to a frame */
+    posts: string[]
     /** what the script of the drawn frame did */
     sky: { runs: number; heard: string[]; posted: string[]; made: Element[] }
   }
@@ -341,6 +345,15 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect(await seen(page)).toMatchObject({ time: '18', drawnTo: 90 })
   })
 
+  /** What the room says about a frame waits in `late`. */
+  const silenceRoom = (page: Page) =>
+    page.evaluate(() => {
+      const { upsertFrame } = window.sliderApp.useStore.getState()
+      window.late = []
+      const wait = (frame: Frame) => void window.late.push(() => upsertFrame(frame))
+      window.sliderApp.useStore.setState({ upsertFrame: wait })
+    })
+
   /** Something happens on the server while the first save of the page is on its way there. */
   async function holdFirstSave(page: Page, meanwhile: () => Promise<unknown>) {
     let isFirst = true
@@ -353,6 +366,56 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
       await request.continue()
     })
   }
+
+  it.each([
+    ['gone', (html: string) => html.replace(TIME, ''), '“Time” is not in this frame any more. Nothing was changed.'],
+    [
+      'of another kind',
+      (html: string) => html.replace(/data-min="5".*?--time:16/, 'data-kind="switch">:root{--time:on'),
+      '“Time” does not take this value any more. The frame shows what is saved.',
+    ],
+  ])('gives way to a newer frame that the room has not told yet: slider %s', async (_, change, words) => {
+    const page = await open(maya)
+    const newer = change(LAKE).replace('at ten', 'at noon')
+    await silenceRoom(page)
+    const sent = await sentBy(page)
+    await holdFirstSave(page, () => write(rui, lake, newer))
+    await show(page, '--time', ['18'], lake)
+    await keep(page, '--time', '18', mayaId, lake)
+    const inLake = await inside(page, 'Lake')
+    const now = () =>
+      inLake.evaluate(() => [
+        document.querySelector('#words')!.textContent,
+        getComputedStyle(document.documentElement).getPropertyValue('--time').trim(),
+      ])
+    const wanted = ['Boats leave at noon.', newer.includes('--time:on') ? 'on' : '']
+    await expect.poll(now, SOON).toEqual(wanted)
+    expect(await notice(page)).toBe(words)
+
+    await inLake.evaluate(() => {
+      window.posts = []
+      addEventListener('message', (event) => window.posts.push(event.data.type))
+    })
+    expect(await page.evaluate(() => window.late.map((hear) => hear()).length)).toBeGreaterThan(0)
+    await frameBarrier(page, 'iframe[title="Lake"]')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(await now()).toEqual(wanted)
+    expect(await inLake.evaluate(() => window.posts)).not.toContain('doop:html')
+    expect(sent.saves).toHaveLength(1)
+    expect(await saved(lake)).toBe(newer)
+  })
+
+  it('is not in a text that was open when it was refused', async () => {
+    const page = await open(maya)
+    await silenceRoom(page)
+    await typeWords(page, 'Boats wait')
+    await holdFirstSave(page, () => write(rui, lake, LAKE.replace(TIME, '')))
+    await keep(page, '--time', '18', mayaId, lake)
+    expect(await notice(page)).toBe('“Time” is not in this frame any more. Nothing was changed.')
+    await endText(page)
+    await expect.poll(() => saved(lake), SOON).toContain('Boats wait')
+    expect(await saved(lake)).not.toContain('--time:18')
+  })
 
   it('waits for an agent that draws the frame, and goes in its finished HTML', async () => {
     const page = await open(maya)

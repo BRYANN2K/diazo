@@ -425,6 +425,7 @@ async function save(work: Work, batch: Pending[]): Promise<Saved> {
       if (!newer || again === MOST_AGAIN) return { faults: new Map(batch.map((pending) => [pending, 'failed'])) }
       frame = newer
       isServers = true
+      for (const pending of batch) if (isFault(withPending(newer, pending))) takeBack(work, pending)
       await roomKnows(work, newer)
       if (isDrawn(work)) return 'drawn'
     }
@@ -477,6 +478,30 @@ async function drawingOver(work: Work) {
   }
 }
 
+/** A refused value leaves the page's copy and the live document, or the next text saved would write it. */
+function takeBack(work: Work, pending: Pending) {
+  const { frameId, variable, value, prior } = pending
+  work.sending = work.sending.filter((one) => one !== pending)
+  const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
+  if (!local || !prior || sliderIn(local.html, variable)?.text !== value.text) return
+  const html = withSlidersOf(local.html, prior, variable)
+  useStore.getState().patchFrameLocal(frameId, { html })
+  void sendFrameSliders(frameId, html)
+}
+
+/** The frame of the server after a value was refused, with every text and style of this page in it:
+ *  the answer to our save may be older than these. Null when it cannot be read. */
+async function serverFrame(work: Work, answered?: Frame): Promise<Frame | null> {
+  for (;;) {
+    await ownEditsSaved(work.frameId)
+    const html = openFrame(work.frameId)?.html
+    const frame = await api.frame(work.frameId).catch(() => null)
+    if (frame && frame.updatedAt !== answered?.updatedAt) await roomKnows(work, frame)
+    const isEdited = !!useFrameSaves.getState().pending[work.frameId] || openFrame(work.frameId)?.html !== html
+    if (!frame || !isEdited || !isOpen(work)) return frame
+  }
+}
+
 /** Saved or not, the frame ends up showing what is saved. */
 async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<Saved, 'drawn'>) {
   const { frameId, variable } = pending
@@ -486,12 +511,14 @@ async function finish(work: Work, pending: Pending, { faults, frame }: Exclude<S
     if (!fault && frame) newer.prior = frame.html
     return pending.end(fault && 'replaced')
   }
-  const truth = frame ?? (await api.frame(frameId).catch(() => null))
+  if (fault) takeBack(work, pending)
+  const truth = fault ? await serverFrame(work, frame) : frame!
   const local = isOpen(work) && !isDrawn(work) ? openFrame(frameId) : undefined
   /* the room may be ahead of this answer: then the page has the last word already */
-  if (local && !local.htmlDeferred && (!truth || local.updatedAt <= truth.updatedAt)) {
-    const source = truth?.html ?? pending.prior
-    const html = source ? withSlidersOf(local.html, source, variable) : local.html
+  if (local && truth && !local.htmlDeferred && local.updatedAt <= truth.updatedAt) {
+    /* the slider may be another one there, or none: the page takes that frame, told by the room or not */
+    const isBehind = fault && local.updatedAt < truth.updatedAt
+    const html = isBehind ? truth.html : withSlidersOf(local.html, truth.html, variable)
     if (html !== local.html) useStore.getState().patchFrameLocal(frameId, { html })
   }
   /* no flash: the document holds the saved value before the one that shows leaves */
