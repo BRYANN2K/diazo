@@ -143,15 +143,14 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
   })
 
   const comments = () => page.$eval(COMMENT_LINE, (el) => el.textContent).catch(() => null)
-  /* a commenter's door to it is the comments, at the top right */
-  async function openAsk() {
+  /** The column at the right, by its door at the top: it opens the comments and closes them. */
+  async function openComments() {
     await page.click(COMMENTS)
-    await page.waitForSelector('[data-ask-sheet]')
+    await page.waitForSelector('[data-right-column] [data-ask-view="comments"]')
   }
-  async function closeAsk() {
-    await page.focus('[data-ask-sheet] button')
-    await page.keyboard.press('Escape')
-    await page.waitForSelector('[data-ask-sheet]', { hidden: true })
+  async function closeComments() {
+    await page.click(COMMENTS)
+    await page.waitForSelector('[data-right-column]', { hidden: true })
   }
   const COMMENTER = 'You can comment hereDraw on the page, say what you think.'
 
@@ -194,7 +193,10 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
       await still(page)
       const cut = () =>
         page.$eval(COMMENT_LINE, (el) => [...el.children].map((one) => one.scrollWidth > one.clientWidth))
-      expect(await cut()).toEqual([false, false, false])
+      /* since DIA-100 the bar of a commenter is small: at 901px it fits between the two
+         columns and keeps its place there when one closes. The line is on its middle, so it
+         has the room of that place alone */
+      expect(await cut(), `${width}`).toEqual([false, width === 901, false])
       /* a commenter has no settings at the right, so the room is made short here */
       await page.$eval(COMMENT_LINE, (el) => ((el as HTMLElement).style.maxWidth = '260px'))
       expect(await cut()).toEqual([false, true, false])
@@ -215,14 +217,14 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
         await page.keyboard.press(by as 'Enter' | 'Space')
       }
       await page.waitForSelector(COMMENT_LINE, { hidden: true })
-      /* not after a tool, the column, Ask, or as the note of a phone */
+      /* not after a tool, the columns, or as the note of a phone */
       for (const key of ['m', 'v', 'l', 'l'] as const) {
         await page.keyboard.press(key)
         await nextFrames(page)
         expect(await shown(), key).toEqual([])
       }
-      await openAsk()
-      await closeAsk()
+      await openComments()
+      await closeComments()
       expect(await comments()).toBeNull()
       await page.setViewport({ width: 390, height: 900 })
       await nextFrames(page)
@@ -232,7 +234,7 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
     },
   )
 
-  it('gives the place of a commenter’s line to what says how a tool works, and to Ask', async () => {
+  it('gives the place of a commenter’s line to what says how a tool works, and not to the comments', async () => {
     await openAs('comment')
     /* the tools with a line are not a commenter's: their keys do nothing */
     for (const key of ['f', 'r', 'o', 'p', 't', 'c', 'h', 'v'] as const) {
@@ -260,9 +262,10 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
     await page.keyboard.press('Escape')
     await nextFrames(page)
     expect(await comments()).toBe(COMMENTER)
-    await openAsk()
-    expect(await comments()).toBeNull()
-    await closeAsk()
+    /* they open beside the canvas, and cover nothing of it */
+    await openComments()
+    expect(await comments()).toBe(COMMENTER)
+    await closeComments()
     expect(await comments()).toBe(COMMENTER)
   })
 

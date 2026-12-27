@@ -7,7 +7,7 @@
    need, Full Screen, Window).
 
    The page owns the state: it sends the menus once (`app_menu_set`, again
-   when the language changes) and then only the items whose enabled or
+   when the language changes, or when a row comes or goes with the role) and then only the items whose enabled or
    checked state moved (`app_menu_state`). A picked item comes back as an
    `app-menu` event; `key` says a key equivalent fired it rather than a click,
    and such a key keeps the canvas keyboard's rules (not in a field, not while
@@ -19,7 +19,9 @@ import {
   ACTIONS,
   MENUS,
   isEnabled,
+  isThere,
   onActionHostChange,
+  rowsOf,
   runAction,
   takesKey,
   type CanvasAction,
@@ -124,7 +126,7 @@ function rows(actions: readonly CanvasAction[]): (NativeMenuItem | null)[] {
 /** Every menu the page puts in the bar, in the registry's order. */
 export function nativeMenus(): NativeMenu[] {
   return MENUS.map((menu) => {
-    const own = ACTIONS.filter((a) => a.menu === menu.id && !SHELL_OWNED.has(a.id))
+    const own = rowsOf(menu.id).filter((a) => !SHELL_OWNED.has(a.id))
     const lead = menu.id === 'help' ? ACTIONS.filter((a) => HELP_LEAD.includes(a.id)).map(item) : []
     return { id: menu.id, label: t(menu.label), items: lead.length ? [...lead, null, ...rows(own)] : rows(own) }
   })
@@ -132,7 +134,8 @@ export function nativeMenus(): NativeMenu[] {
 
 /** What each item in the bar shows now. */
 export function nativeStates(): NativeItemState[] {
-  const inBar = (a: CanvasAction) => !SHELL_OWNED.has(a.id) && (a.menu !== 'general' || HELP_LEAD.includes(a.id))
+  const inBar = (a: CanvasAction) =>
+    !SHELL_OWNED.has(a.id) && (a.menu !== 'general' || HELP_LEAD.includes(a.id)) && isThere(a)
   return ACTIONS.filter(inBar).map((a) => {
     const enabled = isEnabled(a)
     return [a.id, enabled, a.checked ? enabled && a.checked() : null]
@@ -169,16 +172,25 @@ export function hasAppMenu(): boolean {
 const SYNC_DELAY_MS = 120
 /* what the shell shows, by item id, so only a change is sent */
 const shown = new Map<string, string>()
+/* the rows it was sent: the shell cannot take one away by itself */
+let sentRows = ''
 let syncTimer: ReturnType<typeof setTimeout> | null = null
 
 function invoke(command: string, args: Record<string, unknown>) {
   bridge.__TAURI__?.core?.invoke?.(command, args).catch(console.error)
 }
 
-/** Send the items whose state moved since the last send. */
+const rowsNow = () =>
+  ACTIONS.filter(isThere)
+    .map((a) => a.id)
+    .join()
+
+/** Send the items whose state moved since the last send, or the menus again when
+ *  a row came or went. */
 export function syncAppMenu() {
   if (syncTimer) clearTimeout(syncTimer)
   syncTimer = null
+  if (rowsNow() !== sentRows) return buildAppMenu()
   const items = nativeStates().filter(([id, enabled, checked]) => {
     const state = `${enabled}:${checked}`
     if (shown.get(id) === state) return false
@@ -197,6 +209,7 @@ function scheduleSync() {
 
 function buildAppMenu() {
   shown.clear()
+  sentRows = rowsNow()
   invoke('app_menu_set', { menus: nativeMenus() })
   syncAppMenu()
 }
