@@ -139,7 +139,7 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
     /* a frame answers before its words are on the screen */
     for (const name of ['white', 'black', 'words'] as const)
-      await expect.poll(async () => (await under(page, name, YELLOW)).word, { timeout: 15_000 }).toBe(true)
+      while (!(await under(page, name, YELLOW)).word) await new Promise((done) => setTimeout(done, 50))
   }
 
   beforeAll(async () => {
