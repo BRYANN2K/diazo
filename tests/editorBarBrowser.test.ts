@@ -23,6 +23,9 @@ const BLACK = 'rgb(11, 11, 12)'
 const WHITE = 'rgb(255, 255, 255)'
 const YELLOW = 'rgb(255, 255, 45)'
 const DRAWS = ['Select', 'Hand', 'Mark', 'Frame', 'Rectangle', 'Circle', 'Vector path', 'Text', 'Comment']
+/** The two signs that the screens draw for the app alone (screen 512). */
+const TWO_POINTS = 'M4.5 4h3.5v3.5H4.5zM16 16.5h3.5V20H16zM8 5.7h4.7a5 5 0 0 1 5 5v5.8'
+const TWO_FRAMES = 'M4 7h5.5v10H4zM14.5 7H20v10h-5.5zM9.5 12h5'
 /** Every tool of an editor by the name a screen reader says, and its key. */
 const KEYS = {
   Select: 'V',
@@ -80,6 +83,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
         buttons: [...bar.querySelectorAll('button')].map((el) => ({
           ...{ name: el.ariaLabel ?? el.textContent, lit: el.ariaPressed === 'true', ...at(el) },
           glyph: el.querySelector('svg')?.getBoundingClientRect().width,
+          drawing: el.querySelector('svg path')?.getAttribute('d'),
         })),
         lines: [...bar.querySelectorAll('span')].map(at).filter(({ width, height }) => width === 1 && height > 9),
       }
@@ -108,6 +112,8 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
       for (const one of tools) expect([one.width, one.height, one.top, one.glyph], one.name).toEqual([36, 36, 4, 18])
       const steps = tools.slice(1).map((one, i) => one.left - tools[i]!.right)
       if (role === 'edit') {
+        const drawing = (name: string) => tools.find((one) => one.name === name)!.drawing
+        expect([drawing('Vector path'), drawing('Prototype mode')]).toEqual([TWO_POINTS, TWO_FRAMES])
         /* a line in the middle of the air, on the two sides of what draws, and none by Ask */
         expect(steps).toEqual([2, 2, 17, 2, 2, 2, 2, 17, 2])
         expect(lines.map(({ left }) => left)).toEqual([tools[2]!.right + 8, tools[7]!.right + 8])
@@ -430,6 +436,11 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
       ...['Layers', 'Present', 'Import…', 'Export…', 'Find…', 'Show version history', 'Canvas info'],
       ...['Connect AI', 'Runs', 'Agent activity', 'Memory', 'Usage', 'Comments'],
     ])
+    const signs = await page.$$eval(`${MENU} [role="menuitemcheckbox"]`, (els) =>
+      els.map((el) => [el.querySelector('.flex-1')!.textContent, el.querySelector('svg path')?.getAttribute('d')]),
+    )
+    expect(signs).toContainEqual(['Vector path', TWO_POINTS])
+    expect(signs).toContainEqual(['Prototype mode', TWO_FRAMES])
     await resize(901)
     expect(await lit()).toEqual(['Vector path'])
     await isWhole('Vector path')

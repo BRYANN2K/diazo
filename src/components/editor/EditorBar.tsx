@@ -57,7 +57,7 @@ import {
   SparkIcon,
   TextIcon,
   UndoStepIcon,
-  VectorIcon,
+  VectorPathIcon,
   ZoomInIcon,
 } from '../ui/icons'
 import { ReviewBar } from './ReviewBar'
@@ -80,7 +80,7 @@ const TOOL_ICONS: Partial<Record<Tool, ReactNode>> = {
   frame: <FrameIcon />,
   rectangle: <BoxIcon />,
   circle: <CircleIcon />,
-  path: <VectorIcon />,
+  path: <VectorPathIcon />,
   text: <TextIcon />,
   comment: <CommentIcon />,
 }
@@ -449,7 +449,7 @@ function MoreMenu({
             aria-label={t(pen.label)}
             aria-keyshortcuts={pen.key}
             data-tool="path"
-            icon={<VectorIcon />}
+            icon={<VectorPathIcon />}
             label={t(pen.label)}
             keys={pen.key}
             checked={tool === 'path'}
