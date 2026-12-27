@@ -38,8 +38,27 @@ const says = (page: Page, selector: string, words: string) =>
     words,
   )
 
+type Cable = Window & { isCut?: boolean }
+
+/** Chromium keeps "no network" by process: when another page of the same one closes, even one
+ *  of the test before, this page hears "online" while its requests still fail. No real network
+ *  does that, so the page does not hear it as long as its cable is cut. */
+const holdCable = (page: Page) =>
+  page.evaluateOnNewDocument(() => {
+    const own = window as Cable
+    own.addEventListener('online', (e) => own.isCut && e.stopImmediatePropagation(), true)
+  })
+
 /** The browser's own network, as when one pulls the cable. */
-const setNetwork = (page: Page, isOn: boolean) => page.setOfflineMode(!isOn)
+async function setNetwork(page: Page, isOn: boolean) {
+  const wasTold = await page.evaluate((isOn) => {
+    ;(window as Cable).isCut = !isOn
+    return navigator.onLine
+  }, isOn)
+  await page.setOfflineMode(!isOn)
+  /* it heard "online" too early, and the browser does not say it twice */
+  if (isOn && wasTold) await page.evaluate(() => void window.dispatchEvent(new Event('online')))
+}
 
 /** Every request of a page that writes a comment, and what becomes of it: `pass` go first. */
 async function wire(page: Page, who: EditorPerson, net: Net = 'real') {
@@ -125,25 +144,34 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
 
   async function open(who: EditorPerson, { id }: Board, net?: Net, viewport = { width: 1400, height: 900 }) {
     let state!: Awaited<ReturnType<typeof wire>>
-    const page = await who.open(id, viewport, async (page) => (state = await wire(page, who, net)))
+    const page = await who.open(id, viewport, async (page) => {
+      await holdCable(page)
+      state = await wire(page, who, net)
+    })
+    /* a page that opens may need longer than what one does on it */
+    await page.waitForSelector('[data-frame-surface] iframe', { timeout: 30_000 })
     page.setDefaultTimeout(12_000)
-    await page.waitForFunction(() => document.querySelectorAll('[data-frame-surface] iframe').length > 0)
     return Object.assign(page, { wire: state })
   }
 
-  /** Draw or click on a frame with Mark, at a part of its height, and type. The window stays open. */
-  async function make(page: Page, kind: 'stroke' | 'click', words: string, at: number, on = 0) {
+  /** Draw or click with Mark at a point of the screen, and type. The window stays open. */
+  async function makeAt(page: Page, kind: 'stroke' | 'click', words: string, { x, y }: { x: number; y: number }) {
     const isOn = `${BAR} [data-tool="mark"][aria-pressed="true"]`
     if (!(await page.$(isOn))) await page.keyboard.press('m')
     await page.waitForSelector(isOn)
-    const frame = (await (await page.$$('[data-frame-surface]'))[on]!.boundingBox())!
-    const [x, y] = [frame.x + frame.width * 0.25, frame.y + frame.height * at]
+    const isOnPage = await page.evaluate((x, y) => !!document.elementFromPoint(x, y)?.closest('.stage'), x, y)
+    expect(isOnPage, `the page is under ${Math.round(x)}, ${Math.round(y)}`).toBe(true)
     await page.mouse.move(x, y)
     await page.mouse.down()
     if (kind === 'stroke') await page.mouse.move(x + 50, y + 3, { steps: 5 })
     await page.mouse.up()
     await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, FIELD)
     await page.keyboard.type(words)
+  }
+  /** The same on a frame, at a part of its height. */
+  async function make(page: Page, kind: 'stroke' | 'click', words: string, at: number, on = 0) {
+    const frame = (await (await page.$$('[data-frame-surface]'))[on]!.boundingBox())!
+    await makeAt(page, kind, words, { x: frame.x + frame.width * 0.25, y: frame.y + frame.height * at })
   }
   async function close(page: Page) {
     await page.keyboard.press('Enter')
@@ -294,9 +322,10 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     await back.locator(row('On the price')).click()
     await says(back, '[data-mark-window] [role="alert"]', 'Its frame is gone.')
     expect(await back.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('On the price')
-    /* a refusal holds nobody back: one draws on */
+    /* a refusal holds nobody back: one draws on. The row took the view to its pin, and the
+       hero may be out of the window by now, so this one is near the middle of the page */
     await close(back)
-    await make(back, 'stroke', 'After it', 0.7)
+    await makeAt(back, 'stroke', 'After it', { x: 500, y: 620 })
     await close(back)
     await soon(on.texts).toEqual(['On the hero', 'After it'])
 
@@ -438,6 +467,8 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     await page.focus(`${THREAD} textarea`)
     await page.keyboard.press('Enter')
     await soon(on.texts).toEqual(['Already there', 'My answer'])
+    /* the answer alone has left, once: the hand on the pin sent nothing, late or not */
+    expect(page.wire.sent.map((one) => one.split(' ')[0])).toEqual(['POST'])
   })
 
   it('changes what the server has, and its words are kept and sent the same way', async () => {
