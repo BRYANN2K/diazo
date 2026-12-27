@@ -23,6 +23,7 @@ import {
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
+import { keepEscape } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { useAgentModels } from './ModelAccount'
 import {
@@ -338,6 +339,7 @@ export function ModelMenu({
         aria-label={t('modelMenu.title')}
         data-model-menu=""
         onOpenAutoFocus={onOpenAutoFocus}
+        onEscapeKeyDown={keepEscape}
         className={cn(FLOAT, 'max-h-[min(600px,var(--radix-popover-content-available-height))] w-72')}
       >
         {content}
@@ -522,6 +524,7 @@ function ModelsBeside({ label, children }: { label: string; children: ReactNode 
       alignOffset={-32}
       aria-label={label}
       data-model-list=""
+      onEscapeKeyDown={keepEscape}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         if (ref.current) focusPick(ref.current)

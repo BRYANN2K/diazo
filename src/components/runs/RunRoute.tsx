@@ -3,6 +3,7 @@ import type { CardRouteChoice } from '../../../shared/cardRoute'
 import type { ListedRun } from '../../../shared/runList'
 import { outsideAgent, type Run } from '../../../shared/runs'
 import { useT } from '../../lib/i18n'
+import { keepEscape } from '../../lib/keys'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -62,7 +63,7 @@ export function RunRoute({
           <ChevronDownIcon className="size-3 text-ink-3" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent width="lg" align="start" side="top">
+      <DropdownMenuContent width="lg" align="start" side="top" onEscapeKeyDown={keepEscape}>
         <DropdownMenuCaption>{t('runs.route')}</DropdownMenuCaption>
         <DropdownMenuRadioGroup
           value={value}
