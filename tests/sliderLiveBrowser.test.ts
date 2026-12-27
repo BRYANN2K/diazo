@@ -160,7 +160,7 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const sent = { saves: [] as string[], said: [] as string[], at: [] as number[] }
     page.on('request', (request) => {
       const { pathname } = new URL(request.url())
-      if (pathname.startsWith('/api/') && request.method() !== 'GET' && !pathname.endsWith('/lint'))
+      if (pathname.startsWith('/api/') && request.method() !== 'GET' && !/\/(lint|checks)$/.test(pathname))
         sent.saves.push(`${request.method()} ${pathname}`)
     })
     const session = await page.createCDPSession()

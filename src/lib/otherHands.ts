@@ -1,9 +1,8 @@
 import { create } from 'zustand'
-import { canStandAt, readSliders, type Slider } from '../../shared/sliders'
-import type { PulledSlider } from '../../shared/sliderPull'
+import { canBePulledTo, readSliders, type Slider } from '../../shared/sliders'
 import type { Frame, ServerMessage } from '../../shared/types'
 import { hasFrameWindow, onFrameChange, type SliderTexts } from './frameBridge'
-import { showOthers } from './sliderSaves'
+import { showOthers, sliderKey } from './sliderSaves'
 import { useStore } from './store'
 
 /**
@@ -16,7 +15,13 @@ import { useStore } from './store'
  *  It speaks every two seconds even when it is still (`HAND_STILL_MS`), so two messages can be late. */
 export const HAND_LOST_MS = 5_000
 
-interface HandValue extends PulledSlider {
+interface HandValue {
+  frameId: string
+  text: string
+  /** the hand has let go of it, and its save is on the way */
+  kept: boolean
+  /** the hand took this frame alone, not with others */
+  isAlone: boolean
   /** when it last changed, counted over all the hands: of two hands on one slider, the last one shows */
   turn: number
 }
@@ -24,7 +29,8 @@ export interface OtherHand {
   /** the account and its name, as the server knows them */
   userId?: string
   name: string
-  values: readonly HandValue[]
+  /** by frame and by variable (`sliderKey`) */
+  values: ReadonlyMap<string, HandValue>
 }
 
 export const useOtherHands = create<{ hands: Readonly<Record<string, OtherHand>> }>(() => ({ hands: {} }))
@@ -36,11 +42,18 @@ export function handOn(
   slider: Slider,
 ): { hand: OtherHand; value: HandValue } | undefined {
   let last: { hand: OtherHand; value: HandValue } | undefined
-  for (const hand of Object.values(hands))
-    for (const value of hand.values)
-      if (value.frameId === frameId && value.variable === slider.variable && value.turn > (last?.value.turn ?? 0))
-        if (canStandAt(slider, value.text)) last = { hand, value }
+  for (const hand of Object.values(hands)) {
+    const value = hand.values.get(sliderKey(frameId, slider.variable))
+    if (value && value.turn > (last?.value.turn ?? 0) && canBePulledTo(slider, value.text)) last = { hand, value }
+  }
   return last
+}
+
+/** The frames that somebody pulls alone. One of several stays the picture it is, as on the screen of who pulls:
+ *  a page of fifty would open a document for each that fits the budget, in the middle of the pull. */
+export function framesAlone(hands: Readonly<Record<string, OtherHand>>): string[] {
+  const alone = Object.values(hands).flatMap((hand) => [...hand.values.values()].filter((value) => value.isAlone))
+  return [...new Set(alone.map((value) => value.frameId))].sort()
 }
 
 /** Whether a frame shows what others pull: not while an agent draws it, nor when it is locked. */
@@ -79,7 +92,7 @@ let stopStore: (() => void) | null = null
 
 function setHands(hands: Readonly<Record<string, OtherHand>>) {
   useOtherHands.setState({ hands })
-  const under = new Set(Object.values(hands).flatMap((hand) => hand.values.map((value) => value.frameId)))
+  const under = new Set(Object.values(hands).flatMap((hand) => [...hand.values.values()].map((value) => value.frameId)))
   for (const [frameId, { stop }] of watched) {
     if (under.has(frameId)) continue
     stop()
@@ -119,10 +132,16 @@ export function receiveHand({ pull, userId, name, pulls }: Extract<ServerMessage
     pull,
     setTimeout(() => receiveHand({ type: 'slider:pull', pull, name, pulls: [] }), HAND_LOST_MS),
   )
-  const values = pulls.map((value): HandValue => {
-    const old = before?.values.find((one) => one.frameId === value.frameId && one.variable === value.variable)
-    return { ...value, turn: old?.text === value.text ? old.turn : ++turns }
-  })
+  const values = new Map<string, HandValue>()
+  for (const { variable, text, frameIds, kept = false } of pulls)
+    for (const frameId of frameIds) {
+      const key = sliderKey(frameId, variable)
+      const old = before?.values.get(key)
+      const turn = old?.text === text ? old.turn : ++turns
+      /* several frames are saved one after the other: the last of them is not alone for that */
+      const isAlone = old?.isAlone ?? frameIds.length === 1
+      values.set(key, { frameId, text, kept, isAlone, turn })
+    }
   setHands({ ...others, [pull]: { ...(userId ? { userId } : {}), name, values } })
 }
 

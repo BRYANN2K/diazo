@@ -24,7 +24,7 @@ vi.mock('../src/lib/api', () => ({
 
 import { registerFrameWindow, unregisterFrameWindow } from '../src/lib/frameBridge'
 import { HAND_STILL_MS } from '../src/lib/myHand'
-import { forgetHands, HAND_LOST_MS, handOn, receiveHand, useOtherHands } from '../src/lib/otherHands'
+import { forgetHands, framesAlone, HAND_LOST_MS, handOn, receiveHand, useOtherHands } from '../src/lib/otherHands'
 import { giveSlidersBack, keepSliders, showSliders, useShownSliders } from '../src/lib/sliderEdits'
 import { readSliders } from '../shared/sliders'
 import { useStore } from '../src/lib/store'
@@ -70,6 +70,8 @@ function mount(id: string) {
 }
 
 const pull = (text: string, frameId = 'a', variable = '--time') => ({ frameId, variable, text })
+/** The same, as the room has it: one value and its frames. */
+const said = (text: string, frameIds = 'a', variable = '--time') => ({ variable, text, frameIds: frameIds.split(' ') })
 const hear = (hand: string, ...pulls: PulledSlider[]) =>
   receiveHand({ type: 'slider:pull', pull: hand, userId: `account-${hand}`, name: hand, pulls })
 const lastSaid = () => room.said.at(-1)?.pulls
@@ -96,7 +98,7 @@ describe('what a hand says to the room', () => {
     vi.advanceTimersByTime(100)
     expect(room.said.length).toBeLessThanOrEqual(11)
     expect(room.said.length).toBeGreaterThanOrEqual(9)
-    expect(lastSaid()).toEqual([pull('19.75'), pull('19.75', 'b')])
+    expect(lastSaid()).toEqual([said('19.75', 'a b')])
     giveSlidersBack([pull(''), pull('', 'b')])
   })
 
@@ -104,7 +106,7 @@ describe('what a hand says to the room', () => {
     showSliders([pull('17')])
     showSliders([pull('18')])
     giveSlidersBack([pull('')])
-    expect(room.said.map(({ pulls }) => pulls)).toEqual([[pull('17')], []])
+    expect(room.said.map(({ pulls }) => pulls)).toEqual([[said('17')], []])
     vi.advanceTimersByTime(HAND_STILL_MS * 3)
     expect(room.said).toHaveLength(2)
   })
@@ -120,24 +122,45 @@ describe('what a hand says to the room', () => {
   it.each(['saved', 'refused'])('says that a value is let go, then that its save is over: %s', async (how) => {
     showSliders([pull('17')])
     const saved = keepSliders([pull('18')], 'me')
-    expect(lastSaid()).toEqual([{ ...pull('18'), kept: true }])
+    expect(lastSaid()).toEqual([{ ...said('18'), kept: true }])
     await vi.waitFor(() => expect(room.save).toBeTruthy())
     /* another slider is taken before the first is saved: one message has both */
     showSliders([pull('#1D4E89', 'a', '--paint')])
     vi.advanceTimersByTime(100)
-    expect(lastSaid()).toEqual([pull('#1D4E89', 'a', '--paint'), { ...pull('18'), kept: true }])
+    expect(lastSaid()).toEqual([said('#1D4E89', 'a', '--paint'), { ...said('18'), kept: true }])
     room.save!(how === 'saved' ? frame('a', { updatedAt: 2, html: HTML.replace('16', '18') }) : null)
     await vi.runOnlyPendingTimersAsync()
     await saved.catch(() => {})
-    expect(lastSaid()).toEqual([pull('#1D4E89', 'a', '--paint')])
+    expect(lastSaid()).toEqual([said('#1D4E89', 'a', '--paint')])
     giveSlidersBack([pull('', 'a', '--paint')])
     expect(lastSaid()).toEqual([])
   })
 
-  it('names twenty frames at most', () => {
-    showSliders(Array.from({ length: 30 }, (_, at) => pull('17', `f${at}`)))
-    expect(lastSaid()).toHaveLength(20)
-    giveSlidersBack(Array.from({ length: 30 }, (_, at) => pull('', `f${at}`)))
+  it('says one value once for all its frames, and names five hundred at most', () => {
+    const many = Array.from({ length: 510 }, (_, at) => pull('17', `f${at}`))
+    showSliders(many.slice(0, 50))
+    expect(lastSaid()).toEqual([
+      { variable: '--time', text: '17', frameIds: many.slice(0, 50).map((one) => one.frameId) },
+    ])
+    /* as long as one that names each frame, and little more */
+    expect(JSON.stringify(lastSaid()).length).toBeLessThan(500)
+    showSliders(many)
+    vi.advanceTimersByTime(100)
+    expect(lastSaid()!.map((one) => one.frameIds.length)).toEqual([500])
+    giveSlidersBack(many)
+    expect(lastSaid()).toEqual([])
+  })
+
+  it('leaves out of several what somebody locks before it lets go', async () => {
+    showSliders([pull('17'), pull('17', 'b')])
+    useStore.getState().patchFrameLocal('b', { locked: true })
+    const saved = keepSliders([pull('18'), pull('18', 'b')], 'me')
+    expect(lastSaid()).toEqual([{ ...said('18'), kept: true }])
+    await vi.waitFor(() => expect(room.save).toBeTruthy())
+    room.save!(null)
+    await vi.runOnlyPendingTimersAsync()
+    await saved.catch(() => {})
+    expect(lastSaid()).toEqual([])
   })
 })
 
@@ -145,16 +168,16 @@ describe('the hand of somebody else', () => {
   it('shows only what the slider of this frame takes', () => {
     const a = mount('a')
     for (const lie of [
-      pull('blue'),
-      pull('400'),
-      pull('1e308'),
-      pull('4', 'a', '--water'),
-      pull('#ffffff', 'a', '--paint'),
-      pull('17', 'gone'),
+      said('blue'),
+      said('400'),
+      said('1e308'),
+      said('4', 'a', '--water'),
+      said('#ffffff', 'a', '--paint'),
+      said('17', 'gone'),
     ])
       hear('rui', lie)
     expect(a.count()).toBe(0)
-    hear('rui', pull('17'), pull('#1D4E89', 'a', '--paint'), pull('x', 'a', '--water'))
+    hear('rui', said('17'), said('#1D4E89', 'a', '--paint'), said('x', 'a', '--water'))
     expect(a.shows()).toEqual({ '--time': '17', '--paint': '#1D4E89' })
     /* nothing of it is one's own: not in what this page saves, nor in the frame */
     expect(useShownSliders.getState().shown).toEqual({})
@@ -168,14 +191,14 @@ describe('the hand of somebody else', () => {
 
   it('is under one’s own, and of two others the last to move shows', () => {
     const a = mount('a')
-    hear('rui', pull('17'))
-    hear('noe', pull('12'))
+    hear('rui', said('17'))
+    hear('noe', said('12'))
     expect(a.shows()).toEqual({ '--time': '12' })
     /* rui holds still, and says so */
-    hear('rui', pull('17'))
+    hear('rui', said('17'))
     expect(a.shows()).toEqual({ '--time': '12' })
     showSliders([pull('20')])
-    hear('rui', pull('18'))
+    hear('rui', said('18'))
     expect(a.shows()).toEqual({ '--time': '20' })
     giveSlidersBack([pull('')])
     expect(a.shows()).toEqual({ '--time': '18' })
@@ -188,14 +211,14 @@ describe('the hand of somebody else', () => {
 
   it('is gone after five seconds without a word, or with the connection', () => {
     const a = mount('a')
-    hear('rui', pull('17'))
+    hear('rui', said('17'))
     vi.advanceTimersByTime(HAND_LOST_MS - 1)
-    hear('rui', pull('17'))
+    hear('rui', said('17'))
     vi.advanceTimersByTime(HAND_LOST_MS - 1)
     expect(a.shows()).toEqual({ '--time': '17' })
     vi.advanceTimersByTime(1)
     expect(a.shows()).toEqual({})
-    hear('rui', pull('17'))
+    hear('rui', said('17'))
     forgetHands()
     expect(a.shows()).toEqual({})
     expect(useOtherHands.getState().hands).toEqual({})
@@ -204,10 +227,10 @@ describe('the hand of somebody else', () => {
 
   it('does not show in a frame that an agent draws or that is locked, and does again after', () => {
     const a = mount('a')
-    hear('rui', pull('17'))
+    hear('rui', said('17'))
     useStore.getState().setStream('a', { name: 'Claude' })
     expect(a.shows()).toEqual({})
-    hear('rui', pull('18'))
+    hear('rui', said('18'))
     expect(a.shows()).toEqual({})
     useStore.getState().setStream('a', null)
     expect(a.shows()).toEqual({ '--time': '18' })
@@ -218,7 +241,7 @@ describe('the hand of somebody else', () => {
 
   it('costs nothing in a frame that is not drawn here, and is right once it is', () => {
     open(frame('a'), frame('b', { html: '', htmlDeferred: true }))
-    hear('rui', pull('17'), pull('17', 'b'))
+    hear('rui', said('17'), said('17', 'b'))
     const a = mount('a')
     expect(a.shows()).toEqual({ '--time': '17' })
     const b = mount('b')
@@ -227,5 +250,16 @@ describe('the hand of somebody else', () => {
     expect(b.shows()).toEqual({ '--time': '17' })
     unregisterFrameWindow('a', a.win)
     unregisterFrameWindow('b', b.win)
+  })
+
+  it('makes a picture live for one frame, and not for several, nor for the last of them to be saved', () => {
+    const live = () => framesAlone(useOtherHands.getState().hands)
+    hear('rui', said('17'))
+    expect(live()).toEqual(['a'])
+    hear('noe', said('12', 'a b'))
+    hear('rui')
+    expect(live()).toEqual([])
+    hear('noe', { ...said('12', 'b'), kept: true })
+    expect(live()).toEqual([])
   })
 })

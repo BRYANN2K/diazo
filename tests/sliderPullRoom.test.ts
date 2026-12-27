@@ -62,7 +62,11 @@ async function join(client: Client, clientId: string, canvasId = canvas.id) {
     cursors: () => messages.filter((m) => m.type === 'cursor').length,
   }
 }
-const time = (text: string, at = 0) => ({ frameId: frames[at]!.id, variable: '--time', text })
+const time = (text: string, ...at: number[]) => ({
+  variable: '--time',
+  text,
+  frameIds: (at.length ? at : [0]).map((one) => frames[one]!.id),
+})
 
 it('says who it is by the account, and drops everything that is no slider of this canvas', async () => {
   const [liar, watcher] = [await join(maya, 'maya-tab'), await join(rui, 'rui-tab')]
@@ -73,14 +77,18 @@ it('says who it is by the account, and drops everything that is no slider of thi
     'all of them',
     { length: 1 },
     [null, 4, 'time', []],
-    [{ frameId: elsewhere.id, variable: '--time', text: '17' }],
-    [{ frameId: 'nowhere', variable: '--time', text: '17' }],
+    [{ frameIds: [elsewhere.id], variable: '--time', text: '17' }],
+    [{ frameIds: ['nowhere'], variable: '--time', text: '17' }],
     [{ ...time('17'), variable: 'color' }],
     [{ ...time('17'), variable: '--time;--water' }],
     [{ ...time('17'), variable: `--${long}` }],
     [{ ...time('17'), text: 17 }],
+    [{ ...time('17'), frameIds: frames[0]!.id }],
+    [{ ...time('17'), frameIds: [{ id: frames[0]!.id }, 4, null] }],
     [time(long)],
-    frames.map((_, at) => time('17', at)),
+    [{ ...time('17'), frameIds: Array(501).fill(frames[0]!.id) }],
+    /* 21 frames for each of 24 values */
+    Array.from({ length: 24 }, (_, at) => time(String(at), ...frames.keys())),
     Array.from({ length: 41 }, () => time('17')),
   ])
     liar.pull(pulls)
@@ -91,7 +99,7 @@ it('says who it is by the account, and drops everything that is no slider of thi
     userId: 'somebody',
     pull: 'mine',
     pulls: [
-      { ...time('18'), name: 'Rui Costa', kept: 'yes' },
+      { ...time('18'), frameIds: [frames[0]!.id, frames[0]!.id, elsewhere.id], name: 'Rui Costa', kept: 'yes' },
       { ...time('17'), variable: 'color' },
     ],
   })
@@ -101,10 +109,10 @@ it('says who it is by the account, and drops everything that is no slider of thi
     { type: 'slider:pull', pull: expect.any(String), userId: me.user.id, name: 'Maya Olsen', pulls: [time('18')] },
   ])
   expect(watcher.hands()[0]!.pull).not.toBe('mine')
-  /* it is still in the room, and twenty frames go in one message */
+  /* it is still in the room, and all the frames of a page go in one message */
   expect(liar.ws.readyState).toBe(WebSocket.OPEN)
-  liar.pull(frames.slice(0, 20).map((_, at) => time('19', at)))
-  await expect.poll(() => watcher.hands().at(-1)!.pulls.length).toBe(20)
+  liar.pull([time('19', ...frames.keys())])
+  await expect.poll(() => watcher.hands().at(-1)!.pulls).toEqual([time('19', ...frames.keys())])
   expect(watcher.hands()).toHaveLength(2)
   /* nothing of it is saved, and nothing of it comes back to the one who pulls */
   expect(liar.hands()).toEqual([])

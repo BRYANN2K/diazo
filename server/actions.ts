@@ -86,7 +86,7 @@ import { hasElementId, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
-import { readSliders } from '../shared/sliders.ts'
+import { readSliders, withAgentStamps } from '../shared/sliders.ts'
 import { withWebFontLinks } from '../shared/webFonts.ts'
 import {
   MAX_TOKENS,
@@ -3100,7 +3100,7 @@ export async function bringBackFrame(
       html: version.html,
     },
     actor,
-    { reveal: false, id: frameId },
+    { reveal: false, id: frameId, copyOf: version.html },
   )
 }
 
@@ -3123,9 +3123,48 @@ interface StreamState {
   /** the opening chunk was HTML-escaped: decode every chunk of this stream */
   escaped: boolean
   lastActivity: number
+  /** the frame as it was before the drawing began, which its first piece took away */
+  finished: string
 }
 
 const streams = new Map<string, StreamState>() // frameId -> state
+
+/** Drawings that went quiet for too long: what their stream knew, and the `updatedAt` it left.
+ *  An agent slow to write its next piece goes on with the same drawing, not with a new one. */
+const quietStreams = new Map<string, { finished: string; updatedAt: number; since: number }>()
+/** After this long, a drawing that went quiet was left for good. */
+const QUIET_FOR_GOOD_MS = 60 * 60_000
+
+/** The last finished HTML of a frame: while a drawing arrives in pieces, the one from before it. */
+function lastFinished(frame: Frame): string {
+  return streams.get(frame.id)?.finished ?? frame.html
+}
+
+function finishedBeforePiece(frame: Frame, start: boolean | undefined): string {
+  const quiet = quietStreams.get(frame.id)
+  const goesOn = !start && !streams.has(frame.id) && quiet?.updatedAt === frame.updatedAt
+  return goesOn ? quiet.finished : lastFinished(frame)
+}
+
+/** An agent's HTML with the agent's name in each slider it added or moved (shared/sliders.ts). A
+ *  person's is left as it is. What the frame holds now counts too: in the middle of a stream it
+ *  has the values the drawing already left. */
+function signSliders(html: string, before: { html: string; finished: string }, actor: Actor): string {
+  return actor.kind === 'agent' ? withAgentStamps(html, [before.finished, before.html], actor.name) : html
+}
+
+/** Frames whose last write was an agent's first finished drawing in them. */
+const newDrawings = new Set<string>()
+
+function noteDrawing(frame: Frame, finished: string, actor: Actor) {
+  if (actor.kind === 'agent' && !finished.trim() && frame.html.trim()) newDrawings.add(frame.id)
+  else newDrawings.delete(frame.id)
+}
+
+/** Whether the last write to this frame was the first drawing in it; reading clears it. */
+export function takeNewDrawing(frameId: string): boolean {
+  return newDrawings.delete(frameId)
+}
 
 interface RevealState {
   actor: Actor
@@ -3267,9 +3306,10 @@ export function expireIdleStreams(now = Date.now()) {
     if (now - s.lastActivity <= STREAM_IDLE_MS) continue
     const before = store.getFrame(frameId)
     const prepared = before ? prepareWrite(before.canvasId, frameId, before.html, before.html, s.actor.name) : undefined
-    if (before && prepared && prepared.html !== before.html) {
+    const html = before && prepared ? signSliders(prepared.html, { ...before, finished: s.finished }, s.actor) : ''
+    if (before && prepared && html !== before.html) {
       const prior = priorState(before)
-      const frame = store.updateFrame(frameId, { html: prepared.html }, s.actor.name)!
+      const frame = store.updateFrame(frameId, { html }, s.actor.name)!
       noteHtmlChange(prior, s.actor, { tweak: true })
       /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
       broadcast(frame.canvasId, {
@@ -3279,8 +3319,12 @@ export function expireIdleStreams(now = Date.now()) {
       })
     }
     finishStream(frameId, false)
+    if (before) quietStreams.set(frameId, { finished: s.finished, updatedAt: before.updatedAt, since: now })
     if (before && prepared?.changed.length) propagateComponents(before.canvasId, prepared.changed, s.actor, frameId)
   }
+  for (const [frameId, { updatedAt, since }] of quietStreams)
+    if (now - since > QUIET_FOR_GOOD_MS || store.getFrame(frameId)?.updatedAt !== updatedAt)
+      quietStreams.delete(frameId)
 }
 
 /** A deleted frame held a component's main: the component points at another
@@ -3454,7 +3498,10 @@ export function appendFrameHtml(
   const prepared = opts.done
     ? prepareWrite(before.canvasId, frameId, joined, before.html, actor.name)
     : { html: joined, changed: [] as ComponentDef[] }
-  const html = prepared.html
+  const finished = finishedBeforePiece(before, opts.start)
+  quietStreams.delete(frameId)
+  /* piece by piece, so whatever cuts the drawing off finds its sliders signed */
+  const html = signSliders(prepared.html, { html: before.html, finished }, actor)
   const prior = priorState(before)
   const frame = store.updateFrame(frameId, { html }, actor.name)!
   /* the opening chunk replaces the design; every later one extends this burst */
@@ -3462,7 +3509,7 @@ export function appendFrameHtml(
 
   if (starting) {
     finishReveal(frameId) /* a live stream overrides any one-shot playback in flight */
-    streams.set(frameId, { actor, escaped, lastActivity: Date.now() })
+    streams.set(frameId, { actor, escaped, lastActivity: Date.now(), finished })
     broadcast(frame.canvasId, { type: 'frame:streaming', frameId, active: true, actor })
     logActivity(frame.canvasId, actor, `is designing “${frame.name}” live…`, frameId)
     autoTask(frame.canvasId, actor, `Designing “${frame.name}”`, frameId)
@@ -3478,6 +3525,7 @@ export function appendFrameHtml(
     actor,
   })
   if (opts.done) {
+    noteDrawing(frame, finished, actor)
     finishStream(frameId, true)
     if (prepared.changed.length) propagateComponents(frame.canvasId, prepared.changed, actor, frameId)
     emitCanvasEvent(frame.canvasId, { type: 'frame.updated', frame, actor })
@@ -3638,19 +3686,21 @@ export function createFrame(
   by: Actor,
   /** `reveal: false` shows an agent's frame at once: a placed image is not a
    *  design to watch being written, and is no task on the board. `id` is the
-   *  one a frame brought back had (bringBackFrame). */
-  { reveal = true, id }: { reveal?: boolean; id?: string } = {},
+   *  one a frame brought back had (bringBackFrame). `copyOf` is the HTML
+   *  this one is a copy of: who left or set its sliders stays as it was there. */
+  { reveal = true, id, copyOf = '' }: { reveal?: boolean; id?: string; copyOf?: string } = {},
 ): Frame | undefined {
   const actor = underClaim(canvasId, by)
   if (input.html !== undefined) {
     /* no id yet: a main marker arriving in a new frame is a copy of that main */
     const prepared = prepareWrite(canvasId, '', repairEscapedHtml(input.html), '', actor.name)
-    input = { ...input, html: prepared.html }
+    input = { ...input, html: signSliders(prepared.html, { html: '', finished: copyOf }, actor) }
   }
   const frame = store.createFrame(canvasId, input, actor.name, id)
   if (!frame) return undefined
   const createIssues = takeComponentIssues('')
   if (createIssues.length) componentIssues.set(frame.id, createIssues)
+  noteDrawing(frame, copyOf, actor)
   bursts.set(frame.id, { actor, lastAt: frame.createdAt })
   runFrames.noteCreated(actor.runId, frame)
   if (reveal && actor.kind === 'agent' && frame.html.length > 0) {
@@ -3683,9 +3733,10 @@ export function updateFrame(
   if (!before) return undefined
   const actor = underClaim(before.canvasId, by)
   let changedComponents: ComponentDef[] = []
+  const finished = lastFinished(before)
   if (patch.html !== undefined) {
     const prepared = prepareWrite(before.canvasId, frameId, repairEscapedHtml(patch.html), before.html, actor.name)
-    patch = { ...patch, html: prepared.html }
+    patch = { ...patch, html: signSliders(prepared.html, { html: before.html, finished }, actor) }
     changedComponents = prepared.changed
   }
   const prevName = before.name
@@ -3698,6 +3749,10 @@ export function updateFrame(
   if (!frame) return undefined
 
   const htmlChanged = patch.html !== undefined && patch.html !== prevHtml
+  if (patch.html !== undefined) {
+    noteDrawing(frame, finished, actor)
+    quietStreams.delete(frameId)
+  }
   const { prefix, shared } = htmlChanged ? sharedSpan(prevHtml, frame.html) : { prefix: 0, shared: 0 }
   /* mostly-unchanged replace (small tweak): the client morphs the live DOM
      in place, so a reveal would only add churn — and the design history
@@ -3873,7 +3928,7 @@ export function setFrameLint(frameId: string, lint: Frame['lint'], actor: Actor)
  *  bookkeeping path as setFrameLint. */
 export function setFrameChecks(frameId: string, checks: Frame['checks'], actor: Actor): Frame | undefined {
   const frame = store.setFrameChecks(frameId, checks)
-  if (frame && checks) broadcast(frame.canvasId, { type: 'frame:checks', frameId, checks, actor })
+  if (frame?.checks) broadcast(frame.canvasId, { type: 'frame:checks', frameId, checks: frame.checks, actor })
   return frame
 }
 
@@ -3906,6 +3961,8 @@ export function deleteFrame(
   const actor = underClaim(frame.canvasId, by)
   unsavedStamps.delete(frameId)
   bursts.delete(frameId)
+  quietStreams.delete(frameId)
+  newDrawings.delete(frameId)
   thumbs.purge(frameId)
   broadcast(frame.canvasId, { type: 'frame:deleted', frameId, actor })
   releaseMains(frame.canvasId, frameId, actor)

@@ -1,29 +1,34 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { canvasPages, pageFrames } from '../../shared/pages'
 import { pageBackground } from '../../shared/pageBackground'
 import { dispatchActionKey } from '../lib/actions/registry'
 import { isUndoOrRedo, leavesUndoToCanvas } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { setPageBackground } from '../lib/pageEdits'
+import { SharedTune } from './tune/SharedTune'
 import { PanelBody, PanelHeader } from './ui/panel'
 import { ColorField } from './ui/property-field'
 import { useT } from '@/lib/i18n'
 
-/** The open page: its name, how many frames it has, and the colour behind them. */
+/** The open page: its name, how many frames it has, the colour behind them, and the sliders they share. */
 export function PagePanel() {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
   const gesture = usePaintGesture()
-  if (!canvas) return null
-  const pages = canvasPages(canvas)
-  const page = pages.find((p) => p.id === activePageId) ?? pages[0]!
-  const count = pageFrames(canvas, page.id).length
+  const page = useMemo(() => {
+    const pages = canvas ? canvasPages(canvas) : []
+    return pages.find((p) => p.id === activePageId) ?? pages[0]
+  }, [canvas, activePageId])
+  const pageId = page?.id
+  const frames = useMemo(() => (canvas && pageId ? pageFrames(canvas, pageId) : []), [canvas, pageId])
+  if (!canvas || !page) return null
+  const count = frames.length
 
   async function paint(color: string | null) {
-    if (!canvas) return
+    if (!canvas || !pageId) return
     try {
-      await setPageBackground(canvas, page.id, color, gesture.now())
+      await setPageBackground(canvas, pageId, color, gesture.now())
     } catch {
       if (useStore.getState().canvas?.id === canvas.id)
         useStore.getState().pushNotice(t('inspector.pageBackgroundFailed'))
@@ -38,7 +43,7 @@ export function PagePanel() {
 
   return (
     <>
-      <PanelHeader className="px-3 [&>:first-child]:pl-0!">
+      <PanelHeader className="px-4 [&>:first-child]:pl-0!">
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="truncate" title={page.name}>
             {page.name}
@@ -49,7 +54,8 @@ export function PagePanel() {
         </span>
       </PanelHeader>
       <PanelBody>
-        <section className="border-b border-line-soft px-3 py-2">
+        {/* the group after it has a line of its own */}
+        <section className="border-b border-line-soft px-4 py-2 [&+section]:border-t-0">
           <h3 className="mb-1.5 flex h-5 items-center text-label font-normal text-ink-soft">
             {t('inspector.pageBackground')}
           </h3>
@@ -62,6 +68,7 @@ export function PagePanel() {
             />
           </div>
         </section>
+        <SharedTune key={page.id} title={t('tune.wholeApp')} frames={frames} />
       </PanelBody>
     </>
   )

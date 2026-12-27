@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { useStore, type Viewport } from '../lib/store'
 import { frameLods, liveFrameBudget, type FrameLod, type LodRect } from '../lib/frameLod'
 import { CAMERA_SETTLE_MS } from '../lib/layoutZoom'
-import { useOtherHands } from '../lib/otherHands'
+import { framesAlone, useOtherHands } from '../lib/otherHands'
 import { useShownSliders } from '../lib/sliderSaves'
 
 interface SettledView {
@@ -39,12 +39,11 @@ export function useFrameLods(
       .filter(Boolean)
       .join('\n'),
   )
-  /* a picture cannot show the value of a slider that is pulled */
-  const tunedIds = useShownSliders((s) => Object.keys(s.shown).join('\n'))
-  /* nor one that somebody else pulls: live while it is on the screen, and nothing to draw elsewhere */
-  const handIds = useOtherHands((s) =>
-    [...new Set(Object.values(s.hands).flatMap((hand) => hand.values.map((value) => value.frameId)))].sort().join('\n'),
-  )
+  /* a picture cannot show the value of a slider that is pulled. One of several frames stays one, and
+     follows once it is drawn again */
+  const tunedIds = useShownSliders((s) => Object.keys(s.alone).join('\n'))
+  /* nor that of one that somebody else pulls: live while it is on the screen, and nothing to draw elsewhere */
+  const handIds = useOtherHands((s) => framesAlone(s.hands).join('\n'))
 
   useEffect(() => {
     const stage = stageRef.current

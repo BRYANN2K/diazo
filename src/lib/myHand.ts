@@ -15,7 +15,13 @@ const SAY_EVERY_MS = 100
 /** A hand that holds still says so this often, or the others would take it for a lost one (`HAND_LOST_MS`). */
 export const HAND_STILL_MS = 2_000
 
-type Pull = Pick<PulledSlider, 'frameId' | 'variable' | 'text'>
+interface Target {
+  frameId: string
+  variable: string
+}
+interface Pull extends Target {
+  text: string
+}
 
 const held = new Map<string, Pull>()
 const kept = new Map<string, Pull>()
@@ -24,15 +30,23 @@ let isTold = false
 let isBehind = false
 let still: ReturnType<typeof setTimeout> | undefined
 
-const keyOf = ({ frameId, variable }: Pick<Pull, 'frameId' | 'variable'>) => sliderKey(frameId, variable)
+const keyOf = ({ frameId, variable }: Target) => sliderKey(frameId, variable)
 
 /** As much of it as one message takes, what is under the hand first. */
 function wholeHand(): PulledSlider[] {
-  const all: PulledSlider[] = [...held.values()].map(({ frameId, variable, text }) => ({ frameId, variable, text }))
-  for (const [key, { frameId, variable, text }] of kept)
-    if (!held.has(key)) all.push({ frameId, variable, text, kept: true })
-  const frames = new Set([...new Set(all.map((pull) => pull.frameId))].slice(0, MAX_PULL_FRAMES))
-  return all.filter((pull) => frames.has(pull.frameId)).slice(0, MAX_PULLS)
+  const all = new Map<string, PulledSlider>()
+  let left = MAX_PULL_FRAMES
+  const add = ({ frameId, variable, text }: Pull, isKept: boolean) => {
+    const key = [isKept, variable, text].join(' ')
+    const same = all.get(key)
+    if (!left || (!same && all.size === MAX_PULLS)) return
+    left--
+    if (same) same.frameIds.push(frameId)
+    else all.set(key, { variable, text, frameIds: [frameId], ...(isKept ? { kept: true } : {}) })
+  }
+  for (const pull of held.values()) add(pull, false)
+  for (const [key, pull] of kept) if (!held.has(key)) add(pull, true)
+  return [...all.values()]
 }
 
 function say() {
@@ -56,22 +70,27 @@ export function handShows(pulls: readonly Pull[]) {
 }
 
 /** The hand has let go of these, and they are not kept. */
-export function handGivesBack(targets: readonly Pick<Pull, 'frameId' | 'variable'>[]) {
+export function handGivesBack(targets: readonly Target[]) {
   const gone = targets.filter((target) => held.delete(keyOf(target)))
   if (gone.length) say()
 }
 
-/** The hand has let go of these, and they are being saved. What it returns says that the saves are over. */
-export function handKeeps(pulls: readonly Pull[]): () => void {
+/** The hand has let go of these, and they are being saved. What it returns says that the saves of some are over. */
+export function handKeeps(pulls: readonly Pull[]): (over: readonly Target[]) => void {
+  const mine = new Map(pulls.map((pull) => [keyOf(pull), pull]))
   for (const pull of pulls) {
     held.delete(keyOf(pull))
     kept.set(keyOf(pull), pull)
   }
   say()
-  return () => {
+  return (over) => {
     /* a newer value of the same slider may be on its way by now */
-    const over = pulls.filter((pull) => kept.get(keyOf(pull)) === pull && kept.delete(keyOf(pull)))
-    if (over.length) say()
+    const gone = over.map(keyOf).filter((key) => mine.has(key) && kept.get(key) === mine.get(key) && kept.delete(key))
+    if (!gone.length) return
+    if (!held.size && !kept.size) return say()
+    /* of fifty frames, one is saved after the other */
+    isBehind = true
+    saySoon()
   }
 }
 

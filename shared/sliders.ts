@@ -98,13 +98,15 @@ function readNumber(text: string | undefined): number | null {
 /** An option as its variable holds it. */
 const optionText = (option: string) => option.toLowerCase().replaceAll(' ', '-')
 
+/** Two parsers read a control character apart, and half a surrogate is no character. */
+function plainText(text: string): string {
+  // eslint-disable-next-line no-control-regex -- these are the characters that go
+  return text.replace(/\r\n|[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\p{Cs}/gu, '\ufffd')
+}
+
 /** A word as `JSON.stringify` writes it, so that CSS reads it and a script does with
  *  `JSON.parse`. The two read `\n` and `\u0007` apart, so a control character is a space. */
-function wordText(word: string): string {
-  // eslint-disable-next-line no-control-regex -- these are the characters that go
-  const plain = word.replace(/\r\n|[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\p{Cs}/gu, '\ufffd')
-  return keptInStyle(JSON.stringify(plain))
-}
+const wordText = (word: string) => keptInStyle(JSON.stringify(plainText(word)))
 
 /** No text of a value can close the `<style>` it is in. */
 const keptInStyle = (text: string) => text.replaceAll('</', '<\\/')
@@ -135,19 +137,24 @@ function valueProblem(slider: ReadShape, text: string): string | null {
 /** Whether a frame may name a slider's variable so. */
 export const isSliderVariable = (name: string) => VARIABLE.test(name)
 
-/** Whether a hand can have brought the slider to this text. A number past an end is only taken when it is
- *  the one the frame has or the one the agent left. */
-export function canStandAt(slider: Slider, text: string): boolean {
-  if (valueProblem(slider, text)) return false
-  if (slider.kind !== 'number' || text === slider.text || text === slider.left) return true
-  return Number(text) >= slider.min && Number(text) <= slider.max
-}
-
 /** The option that `text`, the text of the variable, stands for. */
 function optionOf({ kind, options }: Pick<OptionSlider, 'kind' | 'options'>, text: string): string | undefined {
   return options.find((option) =>
     kind === 'colour' ? option.toLowerCase() === text.toLowerCase() : optionText(option) === text,
   )
+}
+
+/** Whether a slider can show this text: its kind takes it, and a number is between its two ends. */
+export function canStandAt(slider: Slider, text: string): boolean {
+  if (valueProblem(slider, text)) return false
+  return slider.kind !== 'number' || (Number(text) >= slider.min && Number(text) <= slider.max)
+}
+
+/** Whether a hand can have brought the slider to this text. A number past an end is only taken when it is
+ *  the one the frame has or the one the agent left. */
+export function canBePulledTo(slider: Slider, text: string): boolean {
+  if (canStandAt(slider, text)) return true
+  return (text === slider.text || text === slider.left) && !valueProblem(slider, text)
 }
 
 /** What one chooses, as the text to write: a number on its nearest step, a colour or
@@ -187,6 +194,21 @@ function nearestStep({ min, max, step }: NumberSlider, value: number): number {
   return onStep > max || max - value < Math.abs(onStep - value) ? max : onStep
 }
 
+/** The steps between a value and one end of its line, the end last: how many there are, and the
+ *  value of each, counted from 1. */
+export function stepsToEnd(slider: NumberSlider, from: number, end: 'min' | 'max') {
+  const { min, max, step } = slider
+  const inSteps = (value: number) => Number(((value - min) / step).toPrecision(12))
+  const last = Math.ceil(inSteps(max))
+  const valueAt = (index: number) => (index >= last ? max : nearestStep(slider, min + index * step))
+  if (end === 'max') {
+    const first = Math.max(0, Math.floor(inSteps(from)) + 1)
+    return { count: from >= max ? 0 : last - first + 1, at: (nth: number) => valueAt(first + nth - 1) }
+  }
+  const first = from > max ? last : Math.ceil(inSteps(from)) - 1
+  return { count: from <= min ? 0 : first + 1, at: (nth: number) => valueAt(first - nth + 1) }
+}
+
 const inEnds = ({ min, max }: NumberSlider, value: number) => Math.min(max, Math.max(min, value))
 
 /** The number where a value stands: one out of its ends is at the end it passed. */
@@ -218,8 +240,10 @@ export function typedText(slider: NumberSlider, typed: string): string | null {
   return textFor(slider, words.replace(',', '.'))
 }
 
-/** Where a number stands on its line, from 0 to 1: one out of its ends is at the end it passed. */
+/** Where a number stands on its line, from 0 to 1: one out of its ends is at the end it passed. Several frames
+ *  may leave a line of one place, whose two ends are the same. */
 export function placeOf(slider: NumberSlider, text = slider.text): number {
+  if (slider.min === slider.max) return 0
   return (standingAt(slider, text) - slider.min) / (slider.max - slider.min)
 }
 
@@ -379,15 +403,34 @@ const isInSvg = (el: Tree.Element) => el.namespaceURI !== 'http://www.w3.org/199
 const NONE: Reading = { found: [], skipped: [] }
 /* the last answers, the newest at the end: a page asks many times about the same frame */
 const KEPT_READINGS = 16
+let kept = KEPT_READINGS
 const readings = new Map<string, Reading>()
+const HAS_SLIDERS = /data-doop-slider/i
+
+/** How many answers to keep, 16 at least. Whoever works on many frames at once says how many: each is then
+ *  read once for each HTML it has. */
+export function keepReadings(count: number) {
+  kept = Math.max(KEPT_READINGS, count)
+  dropOldReadings()
+}
+
+function dropOldReadings() {
+  for (const html of readings.keys()) {
+    if (readings.size <= kept) return
+    readings.delete(html)
+  }
+}
+
+/** Whether `readSliders` has its answer for this HTML without reading it again. */
+export const isRead = (html: string): boolean => readings.has(html) || !HAS_SLIDERS.test(html)
 
 function findSliders(html: string): Reading {
   /* most frames have none: one look for the name, and no parse */
-  if (!/data-doop-slider/i.test(html)) return NONE
+  if (!HAS_SLIDERS.test(html)) return NONE
   const reading = readings.get(html) ?? parseSliders(html)
   readings.delete(html)
   readings.set(html, reading)
-  if (readings.size > KEPT_READINGS) readings.delete(readings.keys().next().value!)
+  dropOldReadings()
   return reading
 }
 
@@ -485,7 +528,7 @@ function dropAttr(html: string, { startOffset, endOffset }: { startOffset: numbe
 
 /** What puts a value in one slider, or null when the slider does not take it. */
 function writeEdits(html: string, target: Found, text: string, stamps: SliderStamps): Edit[] | null {
-  const { slider, attrs, start, end, css, value, escaped } = target
+  const { slider, start, end, css, value, escaped } = target
   const left = stamps.left === undefined && stamps.setBy && slider.setBy === null ? slider.left : stamps.left
   if (valueProblem(slider, text) || (left != null && valueProblem(slider, left))) return null
 
@@ -496,12 +539,18 @@ function writeEdits(html: string, target: Found, text: string, stamps: SliderSta
     if (safe !== slider.text) edits.push({ start, end, text: next })
   } else edits.push({ start: start + value.start, end: start + value.end, text: safe })
 
-  const last = Math.max(...Object.values(attrs).map((attr) => attr.endOffset))
+  edits.push(...stampEdits(html, target, { ...stamps, left }))
+  return edits
+}
+
+/** What it takes to write these stamps in the tag of a slider, and nothing when it has them already. */
+function stampEdits(html: string, { attrs }: Found, { left, by, setBy }: SliderStamps): Edit[] {
+  const edits: Edit[] = []
   const added: string[] = []
   for (const [name, stamp] of [
     [LEFT_ATTR, left],
-    [BY_ATTR, stamps.by],
-    [SET_BY_ATTR, stamps.setBy],
+    [BY_ATTR, by],
+    [SET_BY_ATTR, setBy],
   ] as const) {
     const place = attrs[name]
     if (stamp === undefined || (stamp === null && !place) || place?.value === stamp) continue
@@ -510,8 +559,82 @@ function writeEdits(html: string, target: Found, text: string, stamps: SliderSta
     else if (stamp === null) edits.push(dropAttr(html, place))
     else edits.push({ start: place.startOffset, end: place.endOffset, text: attr })
   }
+  const last = Math.max(...Object.values(attrs).map((attr) => attr.endOffset))
   if (added.length) edits.push({ start: last, end: last, text: added.join('') })
   return edits
+}
+
+/* ---- what an agent writes ---- */
+
+const MAX_AGENT_NAME = 60
+
+/** The name of an agent, cut at 60 characters and never inside one that is made of several. */
+function agentLabel(name: string): string | null {
+  let label = ''
+  let count = 0
+  for (const { segment } of new Intl.Segmenter().segment(plainText(name).trim())) {
+    count += [...segment].length
+    if (count > MAX_AGENT_NAME) break
+    label += segment
+  }
+  return label.trim() || null
+}
+
+/** Whether a slider still holds the value it had. One that has changed kind has to hold the same text. */
+const holdsStill = (now: Slider, before: Slider) =>
+  now.text === before.text || (now.kind === before.kind && isSameValue(now, now.text, before.text))
+
+/** A frame that an agent has written, with who left the value of each slider. A value that is new
+ *  is the agent's. One that was in `known` already keeps the three attributes it had there,
+ *  whatever the agent wrote in them: the first of `known` that has this value is the one that counts. */
+export function withAgentStamps(html: string, known: readonly string[], agent: string): string {
+  if (!findSliders(html).found.length) return html
+  const single = withoutRepeatedStamps(html)
+  const before = known.map((earlier) => findSliders(earlier).found)
+  const by = agentLabel(agent)
+  const edits = findSliders(single).found.flatMap((target) => {
+    const { slider } = target
+    const kept = before
+      .map((found) => found.find((other) => other.slider.variable === slider.variable))
+      .find((other) => other && holdsStill(slider, other.slider))
+    const stamps = kept
+      ? {
+          left: kept.attrs[LEFT_ATTR]?.value ?? null,
+          by: kept.attrs[BY_ATTR]?.value ?? null,
+          setBy: kept.attrs[SET_BY_ATTR]?.value ?? null,
+        }
+      : { left: slider.text, by, setBy: null }
+    return stampEdits(single, target, stamps)
+  })
+  return edits.length ? applyEdits(single, edits) : single
+}
+
+/** A browser reads the first of two attributes with one name. Taking that one off would bring the
+ *  second to life, so a tag that repeats one of the three is written again with one of each. */
+function withoutRepeatedStamps(html: string): string {
+  const edits = findSliders(html).found.flatMap(({ attrs, start }) => {
+    const places = Object.values(attrs).sort((a, b) => a.startOffset - b.startOffset)
+    const tagStart = html.lastIndexOf('<', places[0]!.startOffset)
+    let rest = ''
+    let at = tagStart
+    for (const { startOffset, endOffset } of places) {
+      rest += html.slice(at, startOffset)
+      at = endOffset
+    }
+    rest += html.slice(at, start)
+    if (!/data-(?:left|by|set-by)/i.test(rest)) return []
+    const written = Object.entries(attrs).map(([name, { value }]) => ` ${name}="${escapeAttr(value)}"`)
+    return [{ start: tagStart, end: start, text: `<style${written.join('')}>` }]
+  })
+  return edits.length ? applyEdits(html, edits) : html
+}
+
+/** The frame as an agent reads it: who set a value is an account, and no agent has to know its id.
+ *  The server puts it back when the agent writes the same value again (`withAgentStamps`). */
+export function withoutSetBy(html: string): string {
+  if (!/data-set-by/i.test(html)) return html
+  const edits = findSliders(html).found.flatMap((target) => stampEdits(html, target, { setBy: null }))
+  return edits.length ? applyEdits(html, edits) : html
 }
 
 /** The frame with a value in the slider of this variable, and not one other character of it
@@ -540,6 +663,10 @@ function withoutValues(html: string, found: readonly Found[]): string {
     ]),
   )
 }
+
+/** The frame with everything its sliders are but their values: two that differ by a value or by who
+ *  set it read the same, two that differ by an end or an option do not. */
+export const withoutSliderValues = (html: string) => withoutValues(html, findSliders(html).found)
 
 /** Whether two versions of a frame are the same but for the values of their sliders. */
 export function differBySlidersAlone(a: string, b: string): boolean {

@@ -241,7 +241,7 @@ describe('canvas access model', () => {
 
   it('shows a pull of a slider to everybody, from somebody who can edit only', async () => {
     const link = (linkAccess: string) => owner.patch(`/api/canvases/${canvasId}`, { linkAccess })
-    const pull = { type: 'slider:pull', pulls: [{ frameId, variable: '--time', text: '18' }] }
+    const pull = { type: 'slider:pull', pulls: [{ variable: '--time', text: '18', frameIds: [frameId] }] }
     const enter = async (client?: Client) => {
       const ws = new WebSocket(`${BASE.replace('http', 'ws')}/ws`, client && { headers: { Cookie: client.header() } })
       const messages: { type: string; name?: string }[] = []

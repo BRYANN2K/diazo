@@ -22,6 +22,7 @@ const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
 const { componentWriteNotes, runComponentTool } = await import('../server/componentTools.ts')
 const { componentSystemPlan } = await import('../server/reuseNotes.ts')
+const { canvasPages, COMPONENTS_PAGE } = await import('../shared/pages.ts')
 
 /**
  * What an agent hears right after a whole-frame write or a component write: blocks it wrote out
@@ -51,7 +52,11 @@ function canvasWithTokens() {
   return canvasId
 }
 
+/** Every note of a write; those on sliders are left to their own tests, below. */
 function write(canvasId: string, html: string, review = true) {
+  return allNotes(canvasId, html, review).filter((note) => !note.startsWith('SLIDERS:'))
+}
+function allNotes(canvasId: string, html: string, review = true) {
   const frame = actions.createFrame(canvasId, { name: 'Screen', html }, agent)!
   return componentWriteNotes(frame, { review })
 }
@@ -263,5 +268,111 @@ describe('sliders in reuse notes', () => {
     const head = ['--color-ink', '--a', '--b', '--c'].map(colour).join('')
     const notes = write(canvasId, page('<p style="color:var(--color-ink)">Hi</p>', head))
     expect(notes.filter((note) => note.startsWith('TOKENS:'))).toEqual([])
+  })
+})
+
+describe('notes on the sliders of a frame', () => {
+  const slider = (name: string, variable: string, value: string | number = 40, attrs = '') =>
+    `<style data-doop-slider="${name}" data-min="0" data-max="100" data-step="1"${attrs}>:root{${variable}:${value}}</style>`
+  const NAMES = ['--sun', '--mist', '--wind', '--water', '--birds', '--snow']
+  const some = (count: number) =>
+    NAMES.slice(0, count)
+      .map((name) => slider(name.slice(2), name))
+      .join('')
+  const reads = (count: number) =>
+    `<p style="${NAMES.slice(0, count)
+      .map((name) => `opacity:var(${name})`)
+      .join(';')}">Lake</p>`
+  const on = (notes: string[]) => notes.filter((note) => note.startsWith('SLIDERS:'))
+  const bare = () => store.createCanvas('sliders', 'ana').id
+
+  it.each([
+    [0, 'this new frame has none'],
+    [1, 'this new frame has one'],
+    [2, 'this new frame has two'],
+    [6, 'this frame has 6'],
+  ])('a new frame with %i of them hears one note', (count, words) => {
+    const notes = on(allNotes(bare(), page(reads(count), some(count))))
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toContain(words)
+  })
+
+  it('a new frame with three to five hears nothing, and no slider counts as a palette or a token', () => {
+    for (const count of [3, 5]) expect(allNotes(bare(), page(reads(count), some(count)))).toEqual([])
+    const colour = (name: string) =>
+      `<style data-doop-slider="${name}" data-kind="colour" data-options="#1F5C43,#1D4E89">:root{--${name}:#1F5C43}</style>`
+    const colours = ['roof', 'sky', 'grass', 'door', 'path'].map(colour).join('')
+    const body = '<p style="color:var(--roof);background:var(--sky);fill:var(--grass)">x</p>'
+    expect(allNotes(bare(), page(`${body}<i style="color:var(--door);fill:var(--path)"></i>`, colours))).toEqual([])
+  })
+
+  it('says which one is broken and why, before anything else', () => {
+    const [note, ...others] = on(
+      allNotes(bare(), page('<p>x</p>', slider('Water', '--water', '20%') + slider('', '--a'))),
+    )
+    expect(others).toEqual([])
+    expect(note).toContain('“Water” is skipped: its value "20%" is not a plain number')
+    expect(note).toContain('1 more is skipped too')
+  })
+
+  it('says which one nothing reads: a grip, a comment and a second value are no use of it', () => {
+    const html = page(
+      `${reads(2)}<div data-doop-grip="--wind"></div><!-- var(--wind) --><i style="--wind:3"></i>`,
+      some(3),
+    )
+    expect(on(allNotes(bare(), html))).toEqual([expect.stringContaining('nothing in the frame reads --wind')])
+  })
+
+  it.each([
+    ['a style query', '<style>@container style(--wind: on) { p { color: red } }</style>'],
+    ['a script', `<script>getComputedStyle(document.body).getPropertyValue('--wind')</script>`],
+    ['a script that builds the name', '<script>for (const n of names) read(`--${n}`)</script>'],
+  ])('%s reads it', (_, reader) => {
+    expect(on(allNotes(bare(), page(reads(2) + reader, some(3))))).toEqual([])
+  })
+
+  it('says which one has the name of a token', () => {
+    const html = page('<p style="color:var(--color-ink)">x</p>', slider('Ink', '--color-ink'))
+    const notes = on(allNotes(canvasWithTokens(), html))
+    expect(notes).toEqual([expect.stringContaining('“Ink” has the name of a token of the canvas, --color-ink')])
+  })
+
+  it('leaves a picture, an imported page and the main of a component alone', () => {
+    const canvasId = bare()
+    const picture = '<!doctype html><html><body data-doop-canvas-element="true"><img src="/a/x.png"></body></html>'
+    expect(on(allNotes(canvasId, picture))).toEqual([])
+    for (const name of ['doop-import-source', 'doop-github-screen', 'doop-sync-page', 'doop-live'])
+      expect(on(allNotes(canvasId, page('<p>x</p>', `<meta name="${name}" content="x">`)))).toEqual([])
+    const made = runComponentTool(
+      'create_component',
+      { name: 'Badge', html: '<b class="badge">New</b>' },
+      { canvas: store.getCanvas(canvasId)!, actor: agent, canRead: () => true, readableCanvases: () => [] },
+    )
+    expect(made.ok).toBe(true)
+    const pageId = canvasPages(store.getCanvas(canvasId)!).find((candidate) => candidate.name === COMPONENTS_PAGE)!.id
+    const main = store.getCanvas(canvasId)!.frames.find((frame) => frame.pageId === pageId)!
+    expect(main.html).toContain('class="badge"')
+    expect(on(componentWriteNotes(main, { review: true }))).toEqual([])
+    const written = actions.createFrame(canvasId, { name: 'Main', html: page('<p>x</p>'), pageId }, agent)!
+    expect(on(componentWriteNotes(written, { review: true }))).toEqual([])
+    /* a screen that holds a main among other things is a frame like the others */
+    expect(on(allNotes(canvasId, page(main.html)))).toEqual([expect.stringContaining('has none')])
+  })
+
+  it('leaves a frame that was already there alone, and speaks at the end of a drawing in pieces', () => {
+    const canvasId = bare()
+    const old = actions.createFrame(canvasId, { name: 'Old', html: page('<p>old</p>') }, human)!
+    const next = actions.updateFrame(old.id, { html: page('<p>drawn again</p>') }, agent, { replace: true })!
+    expect(on(componentWriteNotes(next, { review: true }))).toEqual([])
+
+    const empty = actions.createFrame(canvasId, { name: 'New', html: '' }, agent)!
+    expect(on(componentWriteNotes(empty))).toEqual([])
+    actions.appendFrameHtml(empty.id, '<!doctype html><html><body><p>one', agent, { start: true })
+    /* an agent slow to write its next piece */
+    actions.expireIdleStreams(Date.now() + 60_000)
+    const drawn = actions.appendFrameHtml(empty.id, '</p></body></html>', agent, { done: true })!
+    expect(on(componentWriteNotes(drawn, { review: true }))).toEqual([expect.stringContaining('has none')])
+    const again = actions.updateFrame(empty.id, { html: page('<p>two</p>') }, agent)!
+    expect(on(componentWriteNotes(again, { review: true }))).toEqual([])
   })
 })

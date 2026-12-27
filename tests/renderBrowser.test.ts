@@ -397,3 +397,60 @@ describe('renderedHeight', () => {
     expect(1440 * 2 * tall * 2).toBeLessThanOrEqual(MAX_RENDER_PIXELS)
   })
 })
+
+describe('an idle page', () => {
+  const soon = <T>(work: Promise<T>) => Promise.race([work, tick(60).then(() => 'still waiting' as const)])
+
+  it('waits until nobody else does, and opens one at a time', async () => {
+    const { renderer } = rig([fakeBrowser('a')], { maxConcurrent: 2, maxBackground: 1 })
+    const one = await renderer.openPage()
+    const two = await renderer.openPage()
+    const order: string[] = []
+    const idle = renderer.openPage({ priority: 'idle' }).then((page) => (order.push('idle'), page))
+    const picture = renderer.openPage().then((page) => (order.push('picture'), page))
+    await one.close()
+    await (await picture).close()
+    const first = await idle
+    expect(order).toEqual(['picture', 'idle'])
+    await two.close()
+    /* there is room for two, and still one idle page */
+    const second = renderer.openPage({ priority: 'idle' })
+    expect(await soon(second)).toBe('still waiting')
+    await first.close()
+    await (await second).close()
+    expect(renderer.status()).toMatchObject({ active: 0, queued: 0 })
+  })
+
+  it.each(['interactive', 'background'] as const)('gives its slot to an %s page that waits', async (priority) => {
+    const { renderer } = rig([fakeBrowser('a')], { maxConcurrent: 1, maxBackground: 1 })
+    const onTaken = vi.fn()
+    await renderer.openPage({ priority: 'idle', onTaken })
+    const page = await soon(renderer.openPage({ priority }))
+    expect(page).not.toBe('still waiting')
+    expect(onTaken).toHaveBeenCalledTimes(1)
+    expect(renderer.status()).toMatchObject({ active: 1, queued: 0, kills: 0 })
+  })
+
+  it('keeps its page while there is room, and when it would not help', async () => {
+    const { renderer } = rig([fakeBrowser('a')], { maxConcurrent: 3, maxBackground: 1 })
+    const onTaken = vi.fn()
+    await renderer.openPage({ priority: 'idle', onTaken })
+    await renderer.openPage()
+    await renderer.openPage({ priority: 'background' })
+    /* full, and background work already has its share */
+    const more = renderer.openPage({ priority: 'background' }).catch(() => 'refused')
+    await tick()
+    expect(onTaken).not.toHaveBeenCalled()
+    expect(await more).toBe('refused')
+  })
+
+  it("takes nobody's place in the queue", async () => {
+    const { renderer } = rig([fakeBrowser('a')], { maxConcurrent: 1, maxBackground: 1, maxQueued: 1 })
+    const held = await renderer.openPage()
+    const idle = renderer.openPage({ priority: 'idle' }).catch(() => 'refused')
+    const picture = renderer.openPage()
+    await held.close()
+    await (await picture).close()
+    expect(await idle).not.toBe('refused')
+  })
+})

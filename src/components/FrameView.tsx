@@ -86,6 +86,7 @@ import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
+import { FrameGrips } from './grips/FrameGrips'
 import { HeldLine, HolderSquares } from './HolderMarks'
 import { keepAnchorTurned, keepRatioAfterSnap, resizeFrameRect } from '../lib/frameResize'
 import {
@@ -2753,6 +2754,15 @@ export const FrameView = memo(function FrameView({
               />
             ) : (
               holder && heldElsewhere && !shapeMoving && <HolderSquares who={holder.who} />
+            )}
+            {gripsShown && runtimeReady && (
+              <FrameGrips
+                frame={frame}
+                onOver={(on) => {
+                  if (on) clearHover()
+                  setResizing(on)
+                }}
+              />
             )}
             {/* a standalone element has no title line to name who holds it */}
             {isCanvasElement(frame.html) && namedHolders.length > 0 && (

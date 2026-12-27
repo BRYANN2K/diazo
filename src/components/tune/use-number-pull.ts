@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { movedTo, standingAt, type NumberSlider } from '../../../shared/sliders'
-import { swallowClick } from '@/hooks/use-value-slide'
 
 /* A row that is pulled sideways. It is beside `useValueSlide`, which steps by 1, 10
    and 0.1 whatever the field, leaves the presses on a button to that button, and
@@ -9,10 +8,26 @@ import { swallowClick } from '@/hooks/use-value-slide'
 
 const TRAVEL_PX = 3
 
+/** The click that the browser makes of a release has been dealt with: call it on `pointerup`. There may be none, when what was pressed is
+ *  gone, and the next one may be Enter on a button: a click of the keyboard, which has no `detail`, is let be. */
+export function swallowClick() {
+  const stop = (e: MouseEvent) => {
+    if (e.detail === 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    over()
+  }
+  const over = () => window.removeEventListener('click', stop, true)
+  window.addEventListener('click', stop, true)
+  setTimeout(over, 0)
+}
+
 export interface NumberPull {
   slider: NumberSlider
-  /** the value that shows */
+  /** the value the hand starts from */
   text: string
+  /** several frames do not agree on it: once the hand has moved them, letting go there keeps it in all */
+  isMixed: boolean
   /** what a press may not start: the row is off */
   isOff: boolean
   onPress: () => void
@@ -44,17 +59,20 @@ export function useNumberPull(pull: NumberPull) {
     if (latest.current.isOff) return
     latest.current.onPress()
     const { pointerId, clientX: startX } = event
+    const { isMixed } = latest.current
     const { width } = row.getBoundingClientRect()
     /* null until the hand has gone far enough to be a pull */
     let from: string | null = null
     let last = ''
+    /* where letting go changes nothing */
+    let unchanged: string | null = null
     let value = 0
     let lastX = startX
     let cursor: HTMLStyleElement | null = null
     row.setPointerCapture(pointerId)
 
     function begin() {
-      from = last = latest.current.text
+      from = last = unchanged = latest.current.text
       value = standingAt(latest.current.slider, from)
       cursor = document.createElement('style')
       cursor.textContent = '* { cursor: ew-resize !important; user-select: none !important; }'
@@ -75,6 +93,7 @@ export function useNumberPull(pull: NumberPull) {
       const next = movedTo(slider, from!, value, e.shiftKey ? 10 : 1)
       if (next === last) return
       last = next
+      if (isMixed) unchanged = null
       onShow(next)
     }
     function dispose() {
@@ -92,7 +111,7 @@ export function useNumberPull(pull: NumberPull) {
       dispose()
       setPulled(false)
       if (from === null) return
-      if (last === from) latest.current.onGiveBack()
+      if (last === unchanged) latest.current.onGiveBack()
       else latest.current.onKeep(last)
     }
     function release(e: PointerEvent) {

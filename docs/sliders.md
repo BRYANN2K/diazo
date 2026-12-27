@@ -49,9 +49,29 @@ element then does not take a slider along. One in a comment, a script or a `<tem
 | `data-by`     | The name of that agent                                                                       |
 | `data-set-by` | The account of the person who set the value it has now. Without it, the value is the agent's |
 
-You may leave the three out. Without `data-left`, the value the agent left is the one that is there, and the first
+**An agent leaves the three out: Diazo writes them.** When an agent adds a slider or changes its value, `data-left` is
+that value, `data-by` is the name of the agent, 60 characters at most, and `data-set-by` goes. When the value stays the
+same, so do the three, whatever the agent wrote in them. Diazo compares with the last finished drawing, also while a new
+one arrives in pieces. A copy, an older version put back and the HTML that a person saves keep the three as they are.
+
+Without `data-left`, the value the agent left is the one that is there, and the first
 change by hand writes it down. If a person has set the value and `data-left` is missing, there is no tick and no way
 back. The name of a person is never written in a frame.
+
+## What an agent reads
+
+- `get_frame` lists the sliders of a frame: the name, the value as one reads it, its two ends or its options, and who
+  set it. "Time 18:45, from 5:00 to 21:00, set by Noé". Somebody who is not on the canvas is "somebody". The HTML it
+  gives has no `data-set-by`, which is the ID of an account: Diazo puts it back when the value stays.
+- `get_canvas` says how many each frame has (`sliderCount`).
+- `check_frame` says how far each number may go before something breaks. See
+  [How far a number may go](#how-far-a-number-may-go).
+- `export_frame_code` gives the values, with nothing that is only for Diazo.
+- After a whole frame is written, one note says what to mend: a slider that is broken, one with the name of a token, one that
+  nothing reads, more than five, or fewer than three in a new frame. The frame is saved either way. A picture, an
+  imported page and the main of a component need none.
+
+When to leave some, and which ones, is in the guide of the agents (`SLIDERS`, `server/guide.ts`).
 
 ## Say what a slider moves
 
@@ -61,6 +81,69 @@ back. The name of a person is never written in a frame.
 ```html
 <div class="sun" data-doop-grip="--time"></div>
 ```
+
+When the frame is picked, the editor draws a small square in the middle of this element, and one pulls the thing by
+it. Only a number has one. Put it where the hand would go:
+
+| What moves             | Where the grip goes                                                               | How it is pulled                                |
+| ---------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| A thing with a place   | On the thing itself: the sun                                                      | Along its way: an arc, a line, a circle         |
+| A level                | On an empty element at the level, not on the water, whose middle goes half as far | Up and down with the level                      |
+| The round of a corner  | On an empty element in the round of that corner                                   | Along the diagonal of the corner                |
+| A space between things | On an empty element in the middle of the space, which stays there                 | Right or up for more, 240px for the whole range |
+
+<!-- prettier-ignore -->
+```html
+<style>
+  /* the sun, along its arc */
+  .sun { --turn: calc((var(--time) - 5) / 16 * 180deg); position: absolute; width: 60px; height: 60px; margin: -30px;
+    left: calc(400px - cos(var(--turn)) * 300px); top: calc(340px - sin(var(--turn)) * 280px); transition: left .3s, top .3s; }
+  /* the level of the water: the grip is at the top of it */
+  .water { position: absolute; inset: auto 0 0; height: calc(var(--water) * 1%); }
+  .water i { position: absolute; top: 0; left: 50%; }
+  /* the corner of a card: 0.293 of the radius is the middle of the round */
+  .card { position: relative; border-radius: calc(var(--corner) * 1px); }
+  .card i { position: absolute; left: calc(var(--corner) * .293px); top: calc(var(--corner) * .293px); }
+  /* the space between two cards */
+  .two { position: relative; display: flex; justify-content: center; gap: calc(var(--space) * 1px); }
+  .two i { position: absolute; left: 50%; top: 50%; }
+</style>
+<div class="sun" data-doop-grip="--time"></div>
+<div class="water"><i data-doop-grip="--water"></i></div>
+<div class="card"><i data-doop-grip="--corner"></i></div>
+<div class="two"><b></b><b></b><i data-doop-grip="--space"></i></div>
+```
+
+- An element of no size has its square too. When several elements name one slider, the first one drawn has it.
+- There is no square on what one does not see: `display: none`, `visibility: hidden`, opacity 0, or a middle past the
+  edge of the frame or of a box that cuts it. Round corners and `clip-path` of that box do not count.
+- When one presses, the frame tries up to 30 values and measures the thing at each, all before the browser paints.
+  Transitions are off meanwhile. A thing that goes less than 24px on the screen is pulled as the space is.
+- **Keep what a script does for a value short.** It hears `doop:tune` for each value tried. The frame stops trying after
+  120ms, and the thing then goes straight between the values it has.
+- A thing that a script moves later than `doop:tune`, in a timer or in an animation frame, seems not to move, and is
+  pulled as the space is.
+
+## In a component
+
+An element that a slider moves still follows it once it is a component, and so do its instances in this frame. The slider
+stays the frame's: a component has none of its own.
+
+- **In a frame that has a slider of the same variable**, an instance follows that one, whatever its name.
+- **In any other frame**, it holds the value that the slider had when the component was made, written in the
+  component's stylesheet. A token or a variable of that frame with the same name does not change it.
+- **A pull changes one frame.** The component has no new revision, and the other frames are not written. The same goes
+  for `data-left`, `data-by`, `data-set-by`, and for the ends, the options or the name of the slider.
+- The value that is held stays when the component changes for good. It is taken again, from the slider, only when the
+  slider cannot have it any more: other ends, other options. Setting the variable on `:root` in the `css` of
+  `update_component` changes it by hand.
+- A component that is written with no slider beside it reads the variable with a value to fall back on:
+  `var(--corners, 16)`. No value is held for it, so a token or a variable of the frame with that name counts too.
+- A component made before 2026-12-27 holds a copy of the value, which hides the slider. It follows again after its next
+  change for good.
+
+All of this counts in the element's own `style`, in its rules, also in `@media` and `@container`, in `@keyframes`, in an SVG,
+and in a variable that reads the slider. A script reads the variable of the page: no value is held for it.
 
 ## When a slider is skipped
 
@@ -82,6 +165,31 @@ A broken slider is skipped, with the reason in words. The others still work, and
 Two sliders of one variable are the worst case: the second one is skipped, but its `<style>` still counts for the
 browser, and hides what the first one says.
 
+## How far a number may go
+
+The two ends are chosen at one size of screen. So Diazo tries each number at both ends, while the others keep their value:
+at 375px wide, and at the size of the frame. It counts what breaks there and holds at the value the agent left:
+
+| What breaks                                | At 375px                                                                     | At the size of the frame        |
+| ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
+| Something wider than the screen            | is wider than a phone, or is cut on a phone when the page hides what is past |                                 |
+| A text that is cut                         | is cut on a phone                                                            | is cut                          |
+| Something past the edge of the frame       |                                                                              | goes past the edge of the frame |
+| Two texts or controls on top of each other |                                                                              | is partly covered               |
+
+- When an end breaks, a search by halves finds the last value that holds, to one step. When several things break at that
+  step, the first of the table is the one that is said, the title before the rest.
+- The thing is named by its words, or "the title" for the first `h1`. For a text that is cut, it is the text itself, never the
+  box around it. For the three others, a box that holds the first `h1` is the title too.
+- **The middle of a line is not tried**: a value that breaks there while both ends hold is not found.
+- What was broken already at the value the agent left is not counted.
+- It takes five seconds at most. A slider that was not tried to its end has no limit, and nothing is said of it.
+- A new value of a slider keeps the result until the next trial. Any other change of the frame, or a new size, drops it.
+- The page has to draw what a value gives at the next picture after `doop:tune`. A script that gets there little by little
+  is measured on its way. CSS transitions and animations are taken to their end.
+
+`check_frame` has one line for each side that breaks, and says which sliders were not tried. Nothing holds a hand back.
+
 ## While one pulls, and after
 
 A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and no agent. Everybody
@@ -102,11 +210,28 @@ Once it is let go:
 - when the slider is gone, does not take the value any more, or the save fails, the frame shows what is saved and a
   notice says which.
 
-A number has its row in "Tune", at the top of the settings of its frame. A value set with the arrows is let go half a
-second after the last key.
+Each slider has its row in "Tune", at the top of the settings of its frame, and a number has its square on the thing it
+moves too. A value set with the arrows is let go half a second after the last key. A colour, an option and a switch are
+let go as soon as one clicks, and a word with Enter or when one leaves its field.
 
 ⌘Z gives back the value from before the pull with who had set it, also when somebody else has moved the slider since.
 Two values of one slider kept less than 1.5 seconds apart are one step, and so are several frames moved together.
+
+## Several frames at once
+
+Two frames or more share a slider when it has the same variable, the same `data-kind` and, for a number, the same
+`data-unit`. Pick them, or pick nothing for the whole page, and they have one row.
+
+- **Use the same variable for the same thing** in the frames of one app: `--corners` in all of them, in `px`.
+- The ends of the row are the highest low end and the lowest high end. The step is the longest one. A frame takes the
+  value of the row even between two of its own steps. The options are those that all of them have. When no value or less
+  than two options suit all, the slider is not shared.
+- The name and the place of the row are those of the first frame that has it, from the top left.
+- A locked frame does not count, nor one that an agent draws. A hidden one does.
+- The line of the row has no red: [how far a number may go](#how-far-a-number-may-go) is told for one frame alone.
+- Each frame is saved by itself, four at a time, those one sees first. One that has the value already is not written, and
+  stays approved. **If the tab closes meanwhile**, the browser asks first. The frames that were not saved yet keep the
+  value they had.
 
 ## What leaves Diazo
 
