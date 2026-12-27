@@ -617,6 +617,8 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
       const heights = ((window as unknown as { heights: Record<string, number[]> }).heights = {})
       const look = () => {
         for (const el of document.querySelectorAll<HTMLElement>('[data-tune-row]')) {
+          /* behind Agent the row is in the page, and nobody sees it */
+          if (!el.offsetHeight) continue
           const seen = ((heights as Record<string, number[]>)[el.dataset.tuneRow!] ??= [])
           if (!seen.includes(el.offsetHeight)) seen.push(el.offsetHeight)
         }
