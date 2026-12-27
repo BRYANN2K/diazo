@@ -16,6 +16,9 @@ const NOBODY: CanvasPerson[] = []
 /** Who may be mentioned on a canvas, as far as a field asked already. */
 export const lastKnownPeople = (canvasId: string): readonly CanvasPerson[] => lastKnown.get(canvasId) ?? NOBODY
 
+/** Whether nobody asked yet who they are, or no answer came. */
+export const isPeopleUnknown = (canvasId: string): boolean => !lastKnown.has(canvasId)
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => {

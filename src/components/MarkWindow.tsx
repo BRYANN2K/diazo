@@ -2,40 +2,44 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject 
 import { factsIn } from '../../shared/commentFacts'
 import { drawingLock, MAX_WORDS } from '../../shared/comments'
 import { aboutFacts } from '../lib/aboutComment'
+import { commentToAddTo } from '../lib/addThing'
 import { authClient } from '../lib/auth'
 import { useAskBeside } from '../lib/askBeside'
 import { hasWords } from '../lib/commentWords'
 import { useLocale, useT } from '../lib/i18n'
 import {
   binComment,
+  frameOf,
   giveUp,
   inkOf,
   keptView,
   mayTryAgain,
   placeOfKept,
   retry,
+  targetsOf,
   useKept,
   whyWords,
   writeWords,
   type Kept,
 } from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
-import { closeWindow, leaveWindow, useMarkWindow, useShownWindow } from '../lib/markWindow'
+import { closeWindow, leaveWindow, setFull, useMarkWindow, useShownWindow } from '../lib/markWindow'
 import { besideComment } from '../lib/pinBox'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { thingName } from '../lib/thingName'
 import { cn } from '../lib/utils'
 import { WINDOW_W } from '../lib/windowPlace'
 import { useNameable } from '../hooks/use-nameable'
+import { useStepAside } from '../hooks/use-step-aside'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { useAgentMention, useMentionPicker } from './MentionPicker'
+import { NamedTextarea } from './NameTags'
 import { SavedHere } from './UnsentLine'
 import { ThingLine } from './ThingLine'
 import { Button } from './ui/button'
 import { ControlScale } from './ui/control-scale'
 import { IconButton } from './ui/icon-button'
 import { CheckIcon, TrashIcon } from './ui/icons'
-import { Textarea } from './ui/textarea'
 
 /**
  * The window for two words, beside what one drew or clicked: the name of the
@@ -72,9 +76,13 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
     const place = placeOfKept(kept)
     return place && besideComment(place)
   })
+  useStepAside(root, field, kept)
   const { text, failure } = view
 
-  const write = (next: string) => writeWords(kept, next)
+  const write = (next: string) => {
+    setFull(false)
+    writeWords(kept, next)
+  }
   const mentions = useMentionPicker({
     value: text,
     onChange: write,
@@ -111,6 +119,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
       if (isPan && isOnStage) return
       /* the pen says itself whether its stroke joins this one (CanvasInk.tsx) */
       if (useMarkWindow.getState().joining && s.tool === 'mark' && isOnStage) return
+      if (commentToAddTo(e)) return
       closeWindow()
     }
     /* the focus may be on the page while the window is open */
@@ -190,6 +199,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
       className={cn(
         'glass-strong absolute left-0 top-0 z-30 flex flex-col gap-2 rounded-panel p-3 shadow-pop',
         joining ? 'pointer-events-none' : 'cursor-default',
+        'data-aside:pointer-events-none data-aside:opacity-0 data-aside:**:pointer-events-none',
       )}
       /* placed before it is painted (use-window-place.ts), and never hidden: a hidden field takes no focus */
       onKeyDown={onKeyDown}
@@ -216,6 +226,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
           <WordsField
             fieldRef={field}
             text={text}
+            pieces={mentions.pieces}
             isReadOnly={isClosed}
             isWrong={!!failure || text.trim().length > MAX_WORDS}
             onChange={(e) => {
@@ -250,6 +261,7 @@ function toCanvas() {
 function WordsField({
   fieldRef,
   text,
+  pieces,
   isReadOnly,
   isWrong,
   onChange,
@@ -257,6 +269,7 @@ function WordsField({
 }: {
   fieldRef: RefObject<HTMLTextAreaElement | null>
   text: string
+  pieces: ReturnType<typeof useMentionPicker>['pieces']
   isReadOnly: boolean
   isWrong: boolean
   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void
@@ -265,8 +278,9 @@ function WordsField({
   const t = useT()
   const canAskAgents = useStore(canEditOpenCanvas)
   return (
-    <Textarea
-      ref={fieldRef}
+    <NamedTextarea
+      fieldRef={fieldRef}
+      pieces={pieces}
       rows={1}
       /* the wheel moves a long text, and the canvas from anywhere else */
       data-stage-scroll={text.length > 200 || text.includes('\n') ? '' : undefined}
@@ -284,19 +298,18 @@ function WordsField({
   )
 }
 
-/** The frame it is about, if it is on one. */
-const frameOf = ({ drawing, comment, place }: Kept) =>
-  drawing?.about.frame?.id ?? comment?.ink?.frameId ?? comment?.frameId ?? place?.frameId
-
 /** What one drew or clicked: its name, then what the ink says of it. */
 function KeptThing({ kept }: { kept: Kept }) {
   const canvas = useStore((s) => s.canvas)
-  const { drawing, comment, place } = kept
+  const { comment, place } = kept
+  /* another window of the same person may add a thing */
+  useStore((s) => s.comments)
+  const targets = targetsOf(kept)
   const { locale } = useLocale()
   const frameId = frameOf(kept)
-  const facts = factsIn(drawing?.about.targets ?? comment?.targets ?? place?.targets)
+  const facts = factsIn(targets)
   if (facts) return <ThingLine {...aboutFacts(facts, canvas?.frames.find((f) => f.id === frameId)?.name, locale)} />
-  const target = drawing?.about.targets[0] ?? comment?.targets?.[0]
+  const target = targets?.[0]
   const named = canvas
     ? thingName(canvas, {
         pageId: kept.pageId,
@@ -330,6 +343,7 @@ function Foot({
   const left = MAX_WORDS - text.trim().length
   const isSaid = inkOf(kept) ? true : hasWords(text, names)
   const trouble = failure || why || left < 0
+  const isFull = useMarkWindow((s) => s.full) && !trouble
   const isTry = failure && (failure.kind === 'silent' || mayTryAgain(failure.why))
   return (
     <div id="mark-window-foot" className="flex min-h-7 items-center justify-between gap-2 text-label">
@@ -340,7 +354,8 @@ function Foot({
       </span>
       {/* one region that stays, so that a screen reader hears each "Saved" once */}
       <span role="status" className={cn('flex min-w-0 items-center gap-1 text-ink-2', trouble && 'hidden')}>
-        {!trouble && (saved || here) && isSaid && (
+        {isFull && t('ink.fullOfThings')}
+        {!trouble && !isFull && (saved || here) && isSaid && (
           <>
             <CheckIcon size={14} />
             {here ? <SavedHere /> : t('ink.saved')}

@@ -39,7 +39,8 @@ import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
 import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
-import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
+import type { CommentAnchorInput, DrawingLock, StaysSolved } from '../shared/comments.ts'
+import { commentFrameId } from '../shared/reviewInk.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
@@ -256,7 +257,7 @@ import type {
   Presence,
   ServerMessage,
 } from '../shared/types.ts'
-import { parseArrival, parseClicked, parseMarkInput, parseWords } from './reviewInput.ts'
+import { parseArrival, parseClicked, parseMarkInput, parseThings, parseTogether, parseWords } from './reviewInput.ts'
 
 const PORT = env.PORT
 
@@ -1172,6 +1173,7 @@ app.use('/api/live-activities', logLiveActivityRequests)
    wait for ever for a database that is slow, the one behind the session included */
 app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
 app.post('/api/comments/:id/restore', answerInTime())
+app.post('/api/comments/:id/open-again', answerInTime())
 app.patch('/api/comments/:id/mark', answerInTime())
 app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
@@ -4020,11 +4022,13 @@ app.post(
     if (!frame) return
     const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
     const clicked = parseClicked(req.body?.targets, frame)
+    /* its author put several together before its first word */
+    const targets = parseTogether(req.body?.targets, frame) ?? (clicked ? [clicked] : undefined)
     const canvas = store.getCanvas(frame.canvasId)!
     await answerClick(req, res, canvas, FRAME_GONE, (words) =>
       actions.addElementComment(
         frame.id,
-        { selector, elementId, snippet, x, y, elementOrigin, ...(clicked ? { targets: [clicked] } : {}), ...words },
+        { selector, elementId, snippet, x, y, elementOrigin, ...(targets ? { targets } : {}), ...words },
         req.user!.name,
         req.user!.id,
       ),
@@ -4619,6 +4623,28 @@ app.post('/api/comments/:id/resolve', (req, res) => {
   res.json(actions.resolveComment(req.params.id, req.user!.name, { user: { id: req.user!.id, name: req.user!.name } }))
 })
 
+const STAYS_SOLVED: Record<StaysSolved, { status: number; error: string }> = {
+  comment: { status: 404, error: 'comment not found' },
+  frame: { status: 409, error: 'The frame of this comment is deleted, so it stays solved.' },
+  page: { status: 409, error: 'The page of this comment is deleted, so it stays solved.' },
+}
+
+/* Solved, then open again, for whoever may comment (openAgain in server/actions.ts). It
+   answers once the database has it; asked again after an error, it writes what is missing. */
+app.post(
+  '/api/comments/:id/open-again',
+  answered<{ id: string }>(async (req, res) => {
+    const { id } = req.params
+    const found = actions.findComment(id)
+    if (found && !requireCanvas(req, res, found.canvasId, 'comment')) return
+    const gone = actions.whyStaysSolved(id)
+    if (gone) return res.status(STAYS_SOLVED[gone].status).json({ error: STAYS_SOLVED[gone].error, gone })
+    const comment = actions.openAgain(id, req.user!.name)!
+    await Promise.all(actions.commentThread(comment).map(persist.commentStored))
+    res.json(comment)
+  }),
+)
+
 /* drag a thread's pin somewhere else: onto an element, a frame as a whole
    or the canvas. The whole thread moves, and anyone who may comment may move */
 app.patch('/api/comments/:id/anchor', async (req, res) => {
@@ -4737,7 +4763,18 @@ async function ownWords(req: express.Request, res: express.Response): Promise<El
   return mayChange(req, res, found) ? found : undefined
 }
 
+/** What a request puts a comment on, all of it, when it says so. Answers the refusal itself. */
+function newThings(req: express.Request, res: express.Response, found: ElementComment) {
+  if (req.body?.targets === undefined) return { things: undefined }
+  const frame = store.getFrame(commentFrameId(found) ?? '')
+  const read = frame ? parseThings(req.body.targets, frame) : { error: 'This comment is on no frame.' }
+  if ('things' in read) return read
+  res.status(400).json(read)
+  return undefined
+}
+
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
+   `targets` all the things it is on when its author added one or took one out,
    `done: false` says that they may still change, and `done: true` that they are
    finished, with new words or alone. Without `done` they are, as from an older tab.
    They are saved in every case; who they name is told once they are finished. */
@@ -4752,7 +4789,8 @@ app.patch(
     if ('error' in words) return res.status(400).json(words)
     /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
     const said = actions.findComment(req.params.id)
-    if (words.text === undefined && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
+    const isEnd = words.text === undefined && req.body.targets === undefined
+    if (isEnd && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
       if (requireCanvas(req, res, said.canvasId, 'comment')) await answerStored(res, said)
       return
     }
@@ -4762,16 +4800,24 @@ app.patch(
     /* only ink says something by itself */
     if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
     const what = actions.lostPlace(found)
-    if (words.text !== undefined && what)
+    if (!isEnd && what)
       return refuseGone(res, {
         status: 409,
-        error: `This ${what} is gone, so the words could not be saved.`,
+        error: `This ${what} is gone, so the ${words.text === undefined ? 'comment' : 'words'} could not be saved.`,
         gone: what,
       })
+    const on = newThings(req, res, found)
+    if (!on) return
     const waiting = actions.isUnfinished(found.id)
     const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
     if (text !== found.text || others) {
       const lock = await commentWrites.saveWords(found, text, picked, req.user!.id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    if (on.things) {
+      const { id, name } = req.user!
+      const now = actions.findComment(found.id) ?? found
+      const lock = await commentWrites.saveThings(now, on.things, name, id)
       if (lock) return refuseLocked(res, found, lock)
     }
     const limit = words.done ? await commentWords.finishWords(found.id) : undefined
@@ -5352,6 +5398,15 @@ function sendFrameHtml(conn: Conn, msg: Extract<ClientMessage, { type: 'frames:l
   for (const batch of frameHtmlBatches(frames)) send(conn.ws, { type: 'frames:html', frames: batch })
 }
 
+/** Answer a `comment:standing`: where the comment of a link stands, for whoever may look at
+ *  the canvas, a guest too. One word: open, solved or gone. Never its words, a name or a
+ *  date, and one of another canvas is gone like one that never was. */
+function sendStanding(conn: Conn, { id }: Extract<ClientMessage, { type: 'comment:standing' }>) {
+  if (!connRole(conn)) return conn.ws.close(4403, 'no access')
+  if (typeof id !== 'string') return
+  send(conn.ws, { type: 'comment:standing', id, is: actions.commentStanding(conn.canvasId, id) })
+}
+
 wss.on('connection', (ws, upgradeReq) => {
   ws.on('error', () => {})
   /* the session cookie rides the upgrade request; resolve it once */
@@ -5478,6 +5533,10 @@ wss.on('connection', (ws, upgradeReq) => {
     /* reading is not editing: a view-as connection may load HTML too */
     if (msg.type === 'frames:load') {
       sendFrameHtml(conn, msg)
+      return
+    }
+    if (msg.type === 'comment:standing') {
+      sendStanding(conn, msg)
       return
     }
     if (conn.silent) return // view-as connections receive updates but never emit

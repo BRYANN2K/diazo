@@ -106,7 +106,9 @@ import {
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
-import { isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
+import { cutHtml, sharesOf } from './frameCode.ts'
+import { aloneToAgent, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
+import { isTogether } from '../shared/commentThings.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
@@ -578,6 +580,12 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   if (isMark(c)) return describeMark(c)
   if (!isCanvasComment(c)) {
     const fname = (c.frameId && store.getFrame(c.frameId)?.name) || 'unknown frame'
+    if (isTogether(c)) {
+      const count = c.targets!.length
+      return [`on frame ${c.frameId} "${fname}", on ${count} things at once: it asks the same for each`]
+        .concat(describeThings(c))
+        .join('\n')
+    }
     if (isFrameComment(c) && !c.snippet) {
       return `on frame ${c.frameId} "${fname}" as a whole at (${Math.round(c.x)}, ${Math.round(c.y)}) in the frame, not one element`
     }
@@ -597,18 +605,39 @@ function whichElement({ elementId, selector }: MarkTarget): string {
   return selector ? `the element at ${selector}` : 'an element that is no longer in the frame:'
 }
 
+/** The things that its author put together, one by one. Their excerpts share the characters
+ *  that one comment gives. */
+function describeThings({ targets = [] }: ElementComment): string[] {
+  const shares = sharesOf(targets.map(({ click }) => click?.snippet?.length ?? 0))
+  return targets.flatMap((target, i) => {
+    const { click, frameId, bbox, kind } = target
+    const where =
+      kind === 'image-region'
+        ? `an image region at (${bbox.x}, ${bbox.y}) ${bbox.width}×${bbox.height}`
+        : isWholeFrame(target)
+          ? `frame ${frameId} as a whole`
+          : whichElement(target)
+    const says = aloneToAgent(target)
+    const seen = click?.snippet && !isWholeFrame(target) ? cutHtml(click.snippet, shares[i]) : ''
+    return [`  - ${where}${says ? `: ${says}` : ''}`, ...(seen ? [`    element HTML at comment time: ${seen}`] : [])]
+  })
+}
+
 /** A drawing, or the mark of a review, for the kickoff: what the ink is over, by element. */
 function describeMark(m: MarkComment): string {
   const frame = m.ink.frameId ? store.getFrame(m.ink.frameId) : undefined
   const where = frame ? `on frame ${frame.id} "${frame.name}"` : 'on the canvas, over no frame'
   const changed = frame && m.ink.frameVersion !== undefined && frame.updatedAt !== m.ink.frameVersion
-  const targets = (m.targets ?? []).map((t) =>
-    t.kind === 'image-region'
-      ? `  - an image region at (${t.bbox.x}, ${t.bbox.y}) ${t.bbox.width}×${t.bbox.height}`
-      : isWholeFrame(t)
-        ? `  - ${t.relation} frame ${t.frameId} as a whole`
-        : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
-  )
+  const several = isTogether(m) ? describeThings(m) : undefined
+  const targets =
+    several ??
+    (m.targets ?? []).map((t) =>
+      t.kind === 'image-region'
+        ? `  - an image region at (${t.bbox.x}, ${t.bbox.y}) ${t.bbox.width}×${t.bbox.height}`
+        : isWholeFrame(t)
+          ? `  - ${t.relation} frame ${t.frameId} as a whole`
+          : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
+    )
   const seen = m.snippet ? [`  element HTML at drawing time: ${m.snippet}`] : []
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = commentBox(m, frame)!

@@ -1,24 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
-import {
-  FRAME_WAS_GONE_REASON,
-  UNTAKEN_REASON,
-  agentOn,
-  drawingLock,
-  elementCommentPosition,
-  wasAsked,
-} from '../../shared/comments'
+import type { AgentWork } from '../../shared/agentWork'
+import { isSameAgent } from '../../shared/asks'
+import { agentOn, drawingLock, elementCommentPosition, wasAsked } from '../../shared/comments'
+import type { Mentionable } from '../../shared/personMentions'
 import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { useCanvasOwner } from '../hooks/use-canvas-owner'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
 import { reportLimit } from '../lib/agentUi'
+import { useAgentWork } from '../lib/agentWork'
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
-import { useLocale, useT, type Translate } from '../lib/i18n'
+import { useLocale, useT } from '../lib/i18n'
 import { keepComment, toldRows, useKept } from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { openWindow, useShownWindow } from '../lib/markWindow'
@@ -31,16 +27,18 @@ import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
-import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
+import { AgentLine } from './AgentLine'
+import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
+import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
+import { OpenAgainButton } from './OpenAgainButton'
 import { RoleMark } from './RoleMark'
 import { ThingLine } from './ThingLine'
 import { Avatar } from './ui/avatar'
 import { ControlScale } from './ui/control-scale'
 import { IconButton } from './ui/icon-button'
-import { CheckIcon, LinkIcon, ReloadIcon, SparkIcon, XIcon } from './ui/icons'
+import { CheckIcon, LinkIcon, XIcon } from './ui/icons'
 import { Pressable } from './ui/pressable'
-import { Textarea } from './ui/textarea'
 import { UnsentLine } from './UnsentLine'
 
 /**
@@ -82,6 +80,7 @@ function Thread({
   const box = useRef<HTMLDivElement>(null)
   const canvas = useStore((s) => s.canvas)
   const canComment = useStore(canCommentOpenCanvas)
+  const work = useAgentWork().get(root.id)
   useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
@@ -160,6 +159,7 @@ function Thread({
   }
 
   const isSolved = !!root.resolvedAt
+  const authors = useAuthors(thread)
   /* what the ink says of it is in the place of its words, when nobody wrote any */
   const about = canvas && aboutComment(canvas, root, locale)
   return (
@@ -184,6 +184,14 @@ function Thread({
             {t('stage.solve')}
           </OnlineButton>
         )}
+        {isSolved && (
+          <OpenAgainButton
+            commentId={root.id}
+            size="sm"
+            /* the button goes away with the keyboard on it */
+            onOpened={() => box.current?.focus({ preventScroll: true })}
+          />
+        )}
         <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>
           <LinkIcon size={16} />
         </IconButton>
@@ -191,15 +199,35 @@ function Thread({
           <XIcon size={16} />
         </IconButton>
       </div>
-      <Messages root={root} thread={thread} />
+      <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work} />
+      {work && <AgentLine work={work} since className="flex-none px-3 pb-3" />}
       <div className="flex-none border-t border-line p-3">
-        {canComment ? <AnswerField root={root} /> : <ReadOnlyLine />}
+        {canComment ? <AnswerField root={root} authors={authors} /> : <ReadOnlyLine />}
       </div>
     </div>
   )
 }
 
-function Messages({ root, thread }: { root: ElementComment; thread: readonly ElementComment[] }) {
+/** An agent that stops leaves its reason in the thread too. The line under the messages says it. */
+function withoutTheReason(thread: readonly ElementComment[], work: AgentWork | undefined) {
+  const reason = work?.is === 'failed' ? work.request.failureReason : undefined
+  if (!reason) return thread
+  const said = thread.filter((c) => c.parentId && c.text === reason && isSameAgent(c.from, work?.agent)).at(-1)
+  return said ? thread.filter((c) => c !== said) : thread
+}
+
+function Messages({
+  root,
+  thread,
+  authors,
+  isTight,
+}: {
+  root: ElementComment
+  thread: readonly ElementComment[]
+  authors: readonly Mentionable[]
+  /** something stands between them and the field */
+  isTight: boolean
+}) {
   const t = useT()
   const list = useRef<HTMLOListElement>(null)
   /* a long conversation opens, and grows, at its newest message */
@@ -213,10 +241,13 @@ function Messages({ root, thread }: { root: ElementComment; thread: readonly Ele
   return (
     <ol
       ref={list}
-      className="m-0 flex max-h-[min(320px,calc(100vh_-_300px))] min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3"
+      className={cn(
+        'm-0 flex min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3',
+        isTight ? 'max-h-[min(320px,calc(100vh_-_400px))]' : 'max-h-[min(320px,calc(100vh_-_300px))]',
+      )}
     >
       {thread.map((c) => (
-        <Message key={c.id} comment={c} isRoot={c === root} />
+        <Message key={c.id} comment={c} isRoot={c === root} isThreadSolved={!!root.resolvedAt} authors={authors} />
       ))}
       {root.resolvedAt && (
         <li role="status" className="flex items-center gap-1.5 text-label text-ink-2">
@@ -228,15 +259,27 @@ function Messages({ root, thread }: { root: ElementComment; thread: readonly Ele
   )
 }
 
-function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean }) {
+function Message({
+  comment,
+  isRoot,
+  isThreadSolved,
+  authors,
+}: {
+  comment: ElementComment
+  isRoot: boolean
+  isThreadSolved: boolean
+  authors: readonly Mentionable[]
+}) {
   const t = useT()
   const who = useWhoWrote()(comment)
-  const canEdit = useStore(canEditOpenCanvas)
-  const status = agentStatus(comment, t)
+  /* an answer that asked by itself, from before an answer asked for its comment, was solved alone */
+  const solvedAlone = !isRoot && !isThreadSolved && comment.resolvedAt && wasAsked(comment)
   const said = saidByColour(comment, t)
   const { locale } = useLocale()
   const shown = useStore((s) => wordsOf(s.canvas, comment, t, locale))
-  const words = comment.text ? <MentionText text={shown} asked={comment.targetAgent} /> : shown
+  /* the first comment is read without the thread, as the server does */
+  const known = isRoot ? {} : { authors }
+  const words = comment.text ? <MentionText comment={comment} byAgent={who === 'agent'} {...known} /> : shown
   return (
     <li className="flex gap-2.5">
       <Avatar aria-hidden name={comment.from} who={who} size={24} className="shadow-none" />
@@ -250,22 +293,12 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
         {isRoot && <UnsentWords id={comment.id} />}
-        {status && <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">{status}</div>}
-        {comment.failedAt ? (
-          <div className="mt-1 flex items-center gap-2 text-label text-danger">
-            <span className="min-w-0">{failureText(comment, t)}</span>
-            {canEdit && (
-              <OnlineButton
-                size="sm"
-                className="flex-none"
-                onClick={() => void api.retryComment(comment.id).catch(reportLimit)}
-              >
-                <ReloadIcon size={12} />
-                {t('stage.retry')}
-              </OnlineButton>
-            )}
+        {solvedAlone && (
+          <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">
+            <CheckIcon size={12} />
+            {comment.resolvedBy ?? agentOn(comment)}
           </div>
-        ) : null}
+        )}
       </div>
     </li>
   )
@@ -340,32 +373,6 @@ function pointOnFrame(comment: ElementComment) {
   return elementCommentPosition(comment, thing) ?? undefined
 }
 
-/** Where a request to an agent stands, or null for what is said to people. */
-function agentStatus(c: ElementComment, t: Translate): ReactNode {
-  const target = agentOn(c) ?? roleName(DEFAULT_ROLE_ID)
-  if (c.failedAt) return t('stage.agentStopped', { name: target })
-  if (c.resolvedAt)
-    return wasAsked(c) ? (
-      <>
-        <CheckIcon size={12} />
-        {c.resolvedBy ?? target}
-      </>
-    ) : null
-  if (!wasAsked(c)) return null
-  return (
-    <>
-      <SparkIcon size={12} />
-      {c.claimedBy ? t('stage.isOnIt', { name: c.claimedBy }) : t('stage.waitingFor', { name: target })}
-    </>
-  )
-}
-
-/** Why an agent stopped, or never started. */
-function failureText({ failureReason }: ElementComment, t: Translate): string {
-  if (failureReason === UNTAKEN_REASON || failureReason === FRAME_WAS_GONE_REASON) return t('stage.nobodyTookIt')
-  return failureReason ?? t('stage.agentDidNotFinish')
-}
-
 /** Who can only look reads who to ask. */
 function ReadOnlyLine() {
   const t = useT()
@@ -377,7 +384,7 @@ function ReadOnlyLine() {
   )
 }
 
-function AnswerField({ root }: { root: ElementComment }) {
+function AnswerField({ root, authors }: { root: ElementComment; authors: readonly Mentionable[] }) {
   const { id } = root
   const t = useT()
   const { text, sending, failed } = useDraft(id)
@@ -389,6 +396,7 @@ function AnswerField({ root }: { root: ElementComment }) {
     onChange: (next) => writeDraft(id, next),
     fieldRef: field,
     frameId: commentFrameId(root),
+    authors,
   })
   const agent = useAgentMention(text, mentions.picked(text))
   const send = () => void sendDraft(id, mentions.picked(text))
@@ -403,8 +411,9 @@ function AnswerField({ root }: { root: ElementComment }) {
   return (
     <ControlScale scale="page">
       <div className="relative">
-        <Textarea
-          ref={field}
+        <NamedTextarea
+          fieldRef={field}
+          pieces={mentions.pieces}
           rows={1}
           data-stage-scroll={text.length > 200 || text.includes('\n') ? '' : undefined}
           /* 36px with one line; its words stop before the button */

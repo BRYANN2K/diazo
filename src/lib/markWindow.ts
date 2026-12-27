@@ -14,9 +14,11 @@ interface MarkWindow {
   joining: boolean
   /** one more each time somebody is sent back to it */
   asked: number
+  /** its author tried to add a thing past the twelve it takes */
+  full: boolean
 }
 
-export const useMarkWindow = create<MarkWindow>(() => ({ open: null, joining: false, asked: 0 }))
+export const useMarkWindow = create<MarkWindow>(() => ({ open: null, joining: false, asked: 0, full: false }))
 
 /** The one that shows on a canvas: the open one, else one that nobody has. */
 export function shownWindow(canvasId: string | undefined, open: Kept | null): Kept | null {
@@ -35,10 +37,18 @@ export function useShownWindow(): Kept | null {
 
 const current = () => shownWindow(useStore.getState().canvas?.id, useMarkWindow.getState().open)
 
+/** The comment that is being written: the one whose window is open. */
+export const writtenComment = (): Kept | null => current()
+
+/** It has its twelve things, and one tried another; false once that is over. */
+export function setFull(full: boolean) {
+  if (useMarkWindow.getState().full !== full) useMarkWindow.setState({ full })
+}
+
 /** Open the window on a comment. The one before it closes. */
 export function openWindow(kept: Kept, { joining = false }: { joining?: boolean } = {}) {
   if (useMarkWindow.getState().open !== kept) closeWindow()
-  useMarkWindow.setState({ open: kept, joining })
+  useMarkWindow.setState({ open: kept, joining, full: false })
 }
 
 /** No other stroke joins what was drawn. */
