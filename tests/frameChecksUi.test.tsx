@@ -132,6 +132,43 @@ describe('the words of the checks', () => {
     expect(line({ lint: lint(1) })!.className).not.toContain('text-danger')
   })
 
+  /* what a screen reader gets: every word that is not kept from it */
+  const heard = () =>
+    [...container.querySelectorAll('span')]
+      .filter((el) => el.children.length === 0 && !el.closest('[aria-hidden]') && !el.closest('.hidden'))
+      .map((el) => el.textContent)
+
+  it.each(['full', 'short', 'none', 'measuring'] as const)(
+    'are heard once with the frame at rest, whatever the line has room for (%s)',
+    (fit) => {
+      mount(<FrameChecksBadge frame={{ ...frame, lint: lint(2, 1) }} fit={fit} />)
+      expect(heard()).toEqual(['2 design problems'])
+    },
+  )
+
+  it('are not said again by a check that finds the same', async () => {
+    const at = (checkedAt: number, count: number) => (
+      <TooltipProvider>
+        <FrameChecksBadge frame={{ ...frame, lint: { ...lint(count), checkedAt } }} fit="full" />
+      </TooltipProvider>
+    )
+    mount(null)
+    act(() => root.render(at(20, 2)))
+    /* nothing announces itself, and what is read does not move */
+    expect(container.querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+    const changes: MutationRecord[] = []
+    const observer = new MutationObserver((records) => changes.push(...records))
+    observer.observe(container, { childList: true, characterData: true, attributes: true, subtree: true })
+    act(() => root.render(at(30, 2)))
+    await act(async () => {})
+    expect(changes).toEqual([])
+    act(() => root.render(at(40, 3)))
+    await act(async () => {})
+    observer.disconnect()
+    expect(changes.length).toBeGreaterThan(0)
+    expect(heard()).toEqual(['3 design problems'])
+  })
+
   const words = (locale: 'en' | 'pt-BR', patch: Partial<Frame>) =>
     checksWords((key, ...vars) => translateIn(locale, key, ...vars), { ...frame, ...patch })
 

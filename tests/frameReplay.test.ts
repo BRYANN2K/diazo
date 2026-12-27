@@ -52,6 +52,21 @@ describe.skipIf(!findBrowserPath())('sandboxed frame replay', () => {
     await captured('Streamed design')
   }
 
+  /** An edit of the heading that leaves its words as they are: with no input at all
+   *  the frame would send no document. */
+  async function editAndLeave() {
+    const post = (on: boolean) =>
+      page.evaluate((on) => {
+        document.querySelector('iframe')!.contentWindow!.postMessage({ type: 'doop:edit', on }, '*')
+      }, on)
+    await post(true)
+    const child = page.frames().find((f) => f !== page.mainFrame())!
+    await child.click('h1')
+    await child.waitForSelector('h1[contenteditable]')
+    await child.$eval('h1', (el) => el.dispatchEvent(new InputEvent('input', { bubbles: true })))
+    await post(false)
+  }
+
   it('captures rendered content and mutations while preserving the sandbox and masking', async () => {
     await render('<h1>Initial design</h1>')
     // Hold the recorder download while a design streams in. The frame's
@@ -87,11 +102,7 @@ describe.skipIf(!findBrowserPath())('sandboxed frame replay', () => {
       script.textContent = 'window.designScriptRan = true'
       document.body.appendChild(script)
     })
-    await page.evaluate(() => {
-      const target = document.querySelector('iframe')!.contentWindow!
-      target.postMessage({ type: 'doop:edit', on: true }, '*')
-      target.postMessage({ type: 'doop:edit', on: false }, '*')
-    })
+    await editAndLeave()
     await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edited'))
     const saved = await page.evaluate(() => window.messages.find((m) => m.type === 'doop:edited')!.html)
     expect(saved).toContain('<div data-doop-replay="">Preserve design content</div>')
@@ -135,11 +146,7 @@ describe.skipIf(!findBrowserPath())('sandboxed frame replay', () => {
 
   it('keeps recording infrastructure out of saved frame HTML', async () => {
     await recordDesign()
-    await page.evaluate(() => {
-      const target = document.querySelector('iframe')!.contentWindow!
-      target.postMessage({ type: 'doop:edit', on: true }, '*')
-      target.postMessage({ type: 'doop:edit', on: false }, '*')
-    })
+    await editAndLeave()
     await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edited'))
     const html = await page.evaluate(() => window.messages.find((m) => m.type === 'doop:edited')!.html)
     expect(html).toContain('Streamed design')

@@ -106,8 +106,8 @@ const MARKS: [mark: string, behind: string][] = [
   ['--on-ink', '--ink'],
   ['--thumb', '--fill-3 --paper'],
   ['--ink', '--fill-2 --paper'],
-  /* the shape of a status: over the canvas and on a row of Layers. On the row that is
-     picked, in dark, fix has 2.94:1: there the disc is told by its shape and its name */
+  /* the shape of a status: over the canvas and on a row of Layers, at rest or under the
+     pointer. The row that is picked is below */
   ...['--ink', '--ink-3', '--fix'].flatMap((mark) =>
     ['--ground', '--paper', '--fill --paper'].map((behind): [string, string] => [mark, behind]),
   ),
@@ -140,6 +140,17 @@ describe.each(THEMES)('the %s theme', (_theme, tokens) => {
     expect(ratioOf(mark, behind)).toBeGreaterThanOrEqual(MARK_MINIMUM)
   })
 })
+
+it.each(THEMES)(
+  'keeps the disc of "Changes requested" at 3:1 on the picked row of Layers, in the %s theme',
+  (theme, tokens) => {
+    const [, rule = ''] =
+      /\n\.dark \[role='treeitem'\]\[aria-selected='true'\] \[data-row-status\] \{([^}]*)\}/.exec(css) ?? []
+    const [, own] = /--fix: var\((--[\w-]+)\);/.exec(rule) ?? []
+    const disc = theme === 'dark' && own ? own : '--fix'
+    expect(contrast(paint(tokens, disc), paint(tokens, '--fill-2 --paper'))).toBeGreaterThanOrEqual(MARK_MINIMUM)
+  },
+)
 
 it('keeps the colours of who is there, and of a review, the same in both themes', () => {
   const dark = tokensOf('.dark')

@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -11,6 +12,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 import type { Frame } from '../../shared/types'
 import type { ComponentDef } from '../../shared/components'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
@@ -20,7 +22,6 @@ import { pickedByHand } from '../lib/rightView'
 import { PagesFoot, PagesPanel, sectionHeading } from './PagesPanel'
 import { useFrameHolders, type Holder } from '../lib/frameHolders'
 import { useMyself } from '../lib/presence'
-import { deleteFramesTracked } from '../lib/history'
 import { api } from '../lib/api'
 import { renameComponent } from '../lib/components'
 import {
@@ -33,7 +34,7 @@ import {
   type LayerNode,
 } from '../lib/layers'
 import {
-  deleteLayers,
+  deleteSelection,
   renameFrame,
   renameLayer,
   dropLayer,
@@ -437,6 +438,16 @@ export function LayersPanel({
     s.pickElement(row.kind === 'node' ? { frameId: row.frame.id, selector: row.node.selector } : null, true)
   }
 
+  /* a row that is clicked or touched stays where it is: in the sheet the lines round
+     the open frame come and go above it, and its layers open below. What is picked on
+     the canvas scrolls the list to it (revealFrame) */
+  function activateInPlace(row: VisibleRow, toggle = false) {
+    const tree = treeRef.current
+    const top = tree ? rowTop(tree, row.key) : undefined
+    flushSync(() => activate(row, toggle))
+    if (tree && top !== undefined) holdRow(tree, row.key, top)
+  }
+
   /* the root drop just past `root`: the line above the next top-level row,
      or the list's tail */
   function rootDropAfter(root: VisibleRow): Drop {
@@ -521,8 +532,10 @@ export function LayersPanel({
      collaborator may have edited one during the drag), and a cancelled
      gesture drops nothing. A drop on another frame's row carries the
      element over into that frame. */
-  function onRowPointerDown(e: ReactPointerEvent<HTMLDivElement>, row: VisibleRow) {
-    if (e.button !== 0 || readOnly) return
+  function onRowPointerDown(e: ReactPointerEvent<HTMLDivElement>, pressed: VisibleRow) {
+    if (e.button !== 0 || !canEditOpenCanvas(useStore.getState())) return
+    /* a row that did not change was not drawn again: its frame may be an older one */
+    const row = rowsRef.current.find((r) => r.key === pressed.key) ?? pressed
     /* a locked frame or shape keeps its place in the stack */
     if (isRoot(row) && isStackLocked(row.frame)) return
     const start = { x: e.clientX, y: e.clientY }
@@ -628,13 +641,9 @@ export function LayersPanel({
       case 'Backspace':
       case 'Delete':
         /* a held key repeats: once the element is gone the frame row would
-           be next, so only the first press deletes */
-        if (e.repeat || readOnly) break
-        /* a locked frame stays; deleteLayers refuses a locked element itself
-           and takes a standalone element's shell frame along with its layer */
-        if (row?.kind === 'frame') {
-          if (!row.frame.locked) deleteFramesTracked([row.frame])
-        } else if (row) deleteLayers(row.frame, pickedSelectors(useStore.getState()))
+           be next, so only the first press deletes. Everything that is picked
+           goes, as on the canvas */
+        if (!e.repeat && !readOnly) deleteSelection()
         break
       default:
         return
@@ -659,6 +668,10 @@ export function LayersPanel({
       aria-label={t('panels.layersTitle')}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      /* a row dragged into another frame is gone before its click: the next one is a new press */
+      onPointerDownCapture={() => {
+        didDrag.current = false
+      }}
       onClickCapture={(e) => {
         if (!didDrag.current) return
         didDrag.current = false
@@ -688,11 +701,11 @@ export function LayersPanel({
               dragging={drag?.key === row.key}
               drop={drop?.key === row.key ? drop.place : undefined}
               onToggle={() => setOpen(row.key, !row.open)}
-              onActivate={() => activate(row)}
+              onActivate={() => activateInPlace(row)}
               onPointerDown={(e) => onRowPointerDown(e, row)}
             />
           ) : (
-            <NodeRow
+            <LayerRow
               row={row}
               inSheet={inSheet}
               selected={pickedRows.has(row.key)}
@@ -700,7 +713,7 @@ export function LayersPanel({
               dragging={drag?.key === row.key}
               drop={drop?.key === row.key ? drop.place : undefined}
               onToggle={() => setOpen(row.key, !row.open)}
-              onActivate={(toggle) => activate(row, toggle)}
+              onActivate={(toggle) => activateInPlace(row, toggle)}
               onPointerDown={(e) => onRowPointerDown(e, row)}
             />
           )}
@@ -855,6 +868,23 @@ function revealFrame(tree: HTMLElement | null, rows: VisibleRow[], frameId: stri
   while (last - first < PEEK_ROWS && rows[last + 1]?.frame.id === frameId) last++
   for (const row of [rows[last], rows[first]])
     tree?.querySelector(`[data-row-key="${CSS.escape(row!.key)}"]`)?.scrollIntoView({ block: 'nearest' })
+}
+
+function rowTop(tree: HTMLElement, key: string): number | undefined {
+  return tree.querySelector(`[data-row-key="${CSS.escape(key)}"]`)?.getBoundingClientRect().top
+}
+
+/** Scrolls the list until a row is `top` pixels from the top of the window again. Where
+ *  the list has no more to scroll, room at that end makes up for it until the next touch. */
+function holdRow(tree: HTMLElement, key: string, top: number) {
+  tree.style.paddingTop = tree.style.paddingBottom = ''
+  const moved = () => (rowTop(tree, key) ?? top) - top
+  tree.scrollTop += moved()
+  const short = moved()
+  if (!short) return
+  const side = short < 0 ? 'paddingTop' : 'paddingBottom'
+  tree.style[side] = `${parseFloat(getComputedStyle(tree)[side]) + Math.abs(short)}px`
+  tree.scrollTop += moved()
 }
 
 /** The head of a phone's sheet: the word that names the open view and opens the
@@ -1142,17 +1172,7 @@ function DropLine({ className, style }: { className?: string; style?: CSSPropert
   )
 }
 
-function NodeRow({
-  row,
-  inSheet,
-  selected,
-  quiet,
-  dragging,
-  drop,
-  onToggle,
-  onActivate,
-  onPointerDown,
-}: {
+interface NodeRowProps {
   row: NodeVisibleRow
   inSheet: boolean
   selected: boolean
@@ -1163,8 +1183,68 @@ function NodeRow({
   onToggle: () => void
   onActivate: (toggle: boolean) => void
   onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void
-}) {
+}
+
+/** Whether a row would be drawn the same. The tree is made anew at each piece of HTML that
+ *  an agent sends, and a frame may list a thousand rows: only those that changed are drawn
+ *  again. A standalone element shows its frame, so it is drawn with it. */
+function sameNodeRow(a: NodeRowProps, b: NodeRowProps): boolean {
+  const [from, to] = [a.row, b.row]
+  return (
+    a.inSheet === b.inSheet &&
+    a.selected === b.selected &&
+    a.quiet === b.quiet &&
+    a.dragging === b.dragging &&
+    a.drop === b.drop &&
+    from.key === to.key &&
+    from.depth === to.depth &&
+    from.open === to.open &&
+    from.dim === to.dim &&
+    from.standalone === to.standalone &&
+    (from.frame === to.frame || (!to.standalone && !!from.frame.locked === !!to.frame.locked)) &&
+    sameNode(from.node, to.node)
+  )
+}
+
+function sameNode(a: LayerNode, b: LayerNode): boolean {
+  return (
+    a.label === b.label &&
+    a.detail === b.detail &&
+    a.kind === b.kind &&
+    a.hidden === b.hidden &&
+    a.locked === b.locked &&
+    a.component === b.component &&
+    a.componentId === b.componentId &&
+    a.children.length > 0 === b.children.length > 0
+  )
+}
+
+const LayerRow = memo(function LayerRow(props: NodeRowProps) {
+  return props.row.standalone ? <StandaloneRow {...props} /> : <NodeRow {...props} />
+}, sameNodeRow)
+
+/** A standalone element has no frame row: its own says who holds its frame. */
+function StandaloneRow(props: NodeRowProps) {
+  return <NodeRow {...props} frameHeldBy={useFrameHolders(props.row.frame.id, props.selected)} />
+}
+
+function NodeRow({
+  row,
+  inSheet,
+  selected,
+  quiet,
+  dragging,
+  drop,
+  onToggle,
+  onActivate,
+  onPointerDown,
+  frameHeldBy,
+}: NodeRowProps & { frameHeldBy?: Holder[] }) {
   const { frame, node } = row
+  /* the row is not drawn again when its frame alone changed: what edits the frame reads it now */
+  const frameNow = () => useStore.getState().canvas?.frames.find((f) => f.id === frame.id) ?? frame
+  const [menuUsed, setMenuUsed] = useState(false)
+  const menuFrame = useStore((s) => (menuUsed ? s.canvas?.frames.find((f) => f.id === frame.id) : undefined)) ?? frame
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
   const hasChildren = node.children.length > 0
   const component = useStore((s) =>
@@ -1190,17 +1270,20 @@ function NodeRow({
   )
   const pasteAt = useRef({ x: 0, y: 0 })
   const me = useMyself()
-  /* a standalone element has no frame row: its own says who holds its frame */
-  const frameHeldBy = useFrameHolders(frame.id, selected)
   const picked: Holder[] = selected ? [{ key: 'you', who: 'you', name: me.name, here: true }] : []
   return (
-    <ContextMenu onOpenChange={menuOver}>
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (open) setMenuUsed(true)
+        menuOver(open)
+      }}
+    >
       <ContextMenuTrigger asChild disabled={readOnly}>
         <Row
           data-row-key={row.key}
           inSheet={inSheet}
           depth={row.depth}
-          holders={standalone ? frameHeldBy : picked}
+          holders={frameHeldBy ?? picked}
           drop={drop}
           caret={<Caret open={row.open} present={hasChildren} />}
           onCaret={hasChildren ? onToggle : undefined}
@@ -1234,7 +1317,7 @@ function NodeRow({
                       if (frame.hidden) setFrameHidden(frame, false)
                     } else setFrameHidden(frame, true)
                   }
-                : () => setLayerHidden(frame, node.selector, !node.hidden)
+                : () => setLayerHidden(frameNow(), node.selector, !node.hidden)
           }
           /* a standalone element is locked by its frame or by its own
              attribute (⌘⇧L sets the latter): the row shows either, and its
@@ -1250,7 +1333,7 @@ function NodeRow({
                       if (frame.locked) setFramesLocked([frame], false)
                     } else setFramesLocked([frame], true)
                   }
-                : () => setLayerLocked(frame, node.selector, !node.locked)
+                : () => setLayerLocked(frameNow(), node.selector, !node.locked)
           }
           title={standalone ? frame.name : (componentName ?? node.label)}
           className={cn(quiet && 'text-ink-3', dragging && 'opacity-40')}
@@ -1259,7 +1342,7 @@ function NodeRow({
             pickedByHand()
           }}
           onDoubleClick={() => {
-            if (!isLayerLocked(frame, node.selector)) startRename()
+            if (!isLayerLocked(frameNow(), node.selector)) startRename()
           }}
           onContextMenu={() => {
             pasteAt.current = stageMiddleOnScreen()
@@ -1279,7 +1362,7 @@ function NodeRow({
       {standalone ? (
         <FrameContextMenu frame={frame} at={pasteAt} onRename={startRename} />
       ) : (
-        <ElementContextMenu frame={frame} selector={node.selector} onRename={startRename} />
+        <ElementContextMenu frame={menuFrame} selector={node.selector} onRename={startRename} />
       )}
     </ContextMenu>
   )

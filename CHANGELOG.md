@@ -17,6 +17,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
   not come back after a reload.
 - Until you have opened that line once, picking something shows its key above the bar.
+- Layers and the canvas agree. ⌫ in Layers deletes all that is picked, the row you click or touch stays where it is,
+  and an arrow answers the first click after a drag. A double-click with nothing typed changes nothing. An agent
+  that goes silent leaves at once, 30 seconds after its last sign. A screen reader hears what the checks found.
+  The editor answers your keys at once while an agent draws a frame of a thousand elements with its layers open.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
   line of a tool leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.

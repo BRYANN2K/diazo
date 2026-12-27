@@ -97,6 +97,17 @@ export function PagesPanel({
     if (document.activeElement && document.activeElement !== document.body) return
     scrollRef.current?.querySelector<HTMLElement>(`[data-page-id="${CSS.escape(id)}"] > button`)?.focus()
   }, [renaming])
+  /* a press on a frame moves no focus by itself. It is the canvas's from there, so
+     that the next ⌫ is for what the mouse has just picked */
+  useEffect(() => {
+    if (inSheet) return
+    const leave = (e: PointerEvent) => {
+      const list = scrollRef.current
+      if (!list?.contains(e.target as Node)) list?.querySelector<HTMLElement>('button:focus')?.blur()
+    }
+    window.addEventListener('pointerdown', leave, true)
+    return () => window.removeEventListener('pointerdown', leave, true)
+  }, [inSheet])
   if (!canvas) return null
   const pages = allPages
   const pageLimit = canvas.library ? 1000 : 100

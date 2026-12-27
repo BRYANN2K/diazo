@@ -642,6 +642,30 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     expect(await frame.$$eval('#text li b', (runs) => runs.map((r) => r.textContent))).toEqual(['One', 'Two'])
   })
 
+  it.each([
+    ['plain', '<h1 id="text" style="margin:0;font:24px Arial">Hello world</h1>'],
+    ['on two lines', '<p id="text" style="margin:0;font:24px Arial;white-space:pre-wrap">One\nTwo</p>'],
+  ])('sends the document at the end of an edit only when something was typed, for a text %s', async (_, html) => {
+    /** How many times it was sent since the last look, once the frame has done all it was asked. */
+    const sent = async (reqId: string) => {
+      await send({ type: 'doop:edit', on: false })
+      await send({ type: 'doop:settle', reqId })
+      await page.waitForFunction(
+        (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
+        {},
+        reqId,
+      )
+      return page.evaluate(() => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:edited').length)
+    }
+    await render(html)
+    expect(await sent('nothing')).toBe(0)
+    await send({ type: 'doop:edit', on: true, x: 20, y: 20 })
+    await frame.waitForSelector('#text[contenteditable]')
+    await page.keyboard.type('Typed')
+    expect(await sent('typed')).toBe(1)
+    expect(await savedHtml()).toContain('Typed')
+  })
+
   it('ignores commands after editing ends and on locked text', async () => {
     await render('<p id="text" style="margin:0;font:24px Arial">Hello world</p>')
     await send({ type: 'doop:edit', on: false })

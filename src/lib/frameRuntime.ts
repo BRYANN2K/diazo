@@ -437,12 +437,19 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       st.textContent = EDIT_CSS
       document.head.appendChild(st)
     } else {
-      if (editTimer) { clearTimeout(editTimer); editTimer = null }
       deactivate()
       clearHover()
       var st2 = document.querySelector('style[data-v-edit]')
       if (st2 && st2.parentNode) st2.parentNode.removeChild(st2)
-      postEdited() // flush the final state before renders resume
+      /* flush what waits to be saved before renders resume. With nothing
+         typed nothing is sent: the document reads back a little different from
+         the stored one, and would pass for a change */
+      if (editTimer || styleTimer) {
+        clearTimeout(editTimer)
+        clearTimeout(styleTimer)
+        editTimer = styleTimer = null
+        postEdited()
+      }
     }
   }
 
@@ -469,7 +476,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     activeEl.setAttribute('data-doop-text', '')
     postTextState()
     if (editTimer) clearTimeout(editTimer)
-    editTimer = setTimeout(postEdited, 400)
+    editTimer = setTimeout(function () { editTimer = null; postEdited() }, 400)
   })
 
   document.addEventListener('contextmenu', function (ev) {

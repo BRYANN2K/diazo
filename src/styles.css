@@ -766,6 +766,12 @@
   --status-color: var(--trace);
 }
 
+/* In dark, --fix has 2.94:1 on the fill of a row that is picked: the shape of
+   "Changes requested" takes the light red there. */
+.dark [role='treeitem'][aria-selected='true'] [data-row-status] {
+  --fix: var(--danger);
+}
+
 /* The head of a closed column, at the left or at the right, over a page with a
    colour of its own: it is painted with that colour, and everything in it is
    black or white. */
