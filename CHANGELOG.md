@@ -119,6 +119,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   interface. Zoom to fit, links, pastes and new frames aim at the middle of the room that is left.
 - The columns lie on the edges of the window by default. A browser that chose Floating in Settings,
   Appearance keeps it.
+- When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
+  connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had
+  already decided on. What somebody else writes in a frame while you revert it, roll back a run, restore a
+  version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
+  for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
+- In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What
@@ -285,6 +291,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   removes a new one, asks first if someone edited it since, and can be undone from the version
   history. It works for cards finished by the agents you connect yourself too, and for what a
   stopped or failed request left behind.
+- Fix a page that draws its background or a chart by script, in a canvas: any change to the frame,
+  and its undo, left a few giant blurred shapes until a reload. Changing a text or a style elsewhere
+  in the page now leaves the drawing as it was. A change to the script draws it anew, also when it
+  starts with a `const` or when another script reads its values, and a script that is removed draws
+  nothing more, even if it was still waiting, or a function that it called was, also when a button
+  could call that function again. When a card with a chart is changed, removed, added or moved, the
+  others keep their own chart, also when their scripts use the same names.
+- Fix a script that ran twice while an agent wrote a page piece by piece: a menu heard each click
+  twice, and a chart came out at twice its size.
 - Fix a request that ended as failed, "with unresolved lint errors", although its page was drawn.
   The contrast check took every dark ground for white, so light text on a dark button or page
   counted as unreadable. It now measures the ground the text is on, and each frame is checked again

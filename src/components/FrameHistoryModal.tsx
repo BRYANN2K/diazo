@@ -65,7 +65,7 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
          reveal the local frame holds only the HTML shown so far */
       const { frame: after, replaced } = await api.restoreFrameVersion(frame.id, version.id)
       recordUpdate(frame.id, replaced, { html: after.html, width: after.width, height: after.height })
-      useStore.getState().upsertFrame(after)
+      useStore.getState().refreshFrame(after)
       useStore.getState().pushNotice(t('panels.historyRestored', { name: after.name, when: timeAgo(version.savedAt) }))
       onClose()
     } catch (err) {

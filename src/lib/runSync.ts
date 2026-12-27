@@ -22,6 +22,15 @@ function lastHeld(runId: string): number {
 
 const heldRow = (runId: string) => useStore.getState().runs.find((run) => run.id === runId)
 
+/** Keep the row a reply carries, unless the room sent one meanwhile: that one
+ *  is newer, and nothing would correct the older until the run moves again. */
+export async function keepRow<T extends { run: Run }>(runId: string, reply: Promise<T>): Promise<T> {
+  const before = heldRow(runId)
+  const res = await reply
+  if (heldRow(runId) === before) useStore.getState().upsertRun(res.run)
+  return res
+}
+
 /** Read what the client misses of a run, page by page, until it holds every
  *  event the server had when it asked. `tail` also reads past the newest
  *  event held: after a reconnect, the end of the story is what is missing. */
@@ -34,12 +43,8 @@ export async function syncRun(runId: string, { tail = false } = {}): Promise<voi
   try {
     let after = missingAfter(useStore.getState(), runId) ?? (tail ? lastHeld(runId) : undefined)
     for (let page = 0; page < MAX_PAGES && after !== undefined; page++) {
-      const before = heldRow(runId)
-      const res = await api.getRun(runId, after)
-      const s = useStore.getState()
-      /* a row the room sent meanwhile is newer than the one just read */
-      if (heldRow(runId) === before) s.upsertRun(res.run)
-      s.addRunEvents(runId, res.events)
+      const res = await keepRow(runId, api.getRun(runId, after))
+      useStore.getState().addRunEvents(runId, res.events)
       /* an empty page means the server holds nothing past `after` */
       if (!res.events.length) break
       after = res.nextAfter ?? missingAfter(useStore.getState(), runId)
