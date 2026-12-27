@@ -29,6 +29,7 @@ import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
 import { AgentLine } from './AgentLine'
 import { AskRunLine } from './AskRunLine'
+import { ChangedLine } from './ChangedLine'
 import { GoneLine } from './GoneLine'
 import { OnlineButton } from './OnlineButton'
 import { OpenAgainButton } from './OpenAgainButton'
@@ -354,6 +355,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         {work && <AgentLine work={work} />}
       </AskRunLine>
       <GoneLine root={root} className="pt-0.5 pr-1.5 pb-1 pl-[28px]" />
+      <ChangedLine root={root} className="pt-0.5 pr-1.5 pb-1 pl-[28px]" />
       {resolved && thread.replies.length > 0 && (
         <Disclosure
           label={t('stage.replies', { count: thread.replies.length })}
