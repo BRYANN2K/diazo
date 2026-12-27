@@ -1336,7 +1336,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Typing `@` in the window for two words, a reply or the Comments panel opens the list (`src/components/MentionPicker.tsx`
   has the keys, `MentionList.tsx` draws it, `src/lib/mentionList.ts` says which lines it has). The people are those
   the canvas is shared with (`GET /api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members,
-  banned accounts left out, names only). For those who may edit, the outside agents follow (`src/lib/askAgent.ts`, as in
+  banned accounts left out, names only). For those who may edit, the outside agents follow (`src/lib/knownNames.ts`, as in
   "Ask an agent"), then Diazo and its roles. An agent nobody saw for thirty days has no line until one types its name.
   Agents' own replies keep people's mentions (`withoutAgentMentions`). The
   server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and
@@ -1344,7 +1344,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `server/commentNotifications.ts` emails each mentioned person at once (`mentionEmail`) and
   leaves them out of the two-minute digest. A thread, its pin and its Comments panel row copy a link to it (`src/lib/commentLink.ts`, the same
   `?frame=…&comment=` / `?page=…&comment=` shape as the email's): the canvas opens on the thread,
-  on the frame the root is pinned to now, or on the page the drawing is on now. Tests:
+  on the frame the root is pinned to now, or on the page the drawing is on now. For a solved one, or one that is not here
+  any more, a notice says so (below, "A solved comment opens again"). Tests:
   `personMentions.test.ts`, `mentionOptions.test.ts`, `mentionListBrowser.test.ts`, `nameAsks.test.ts`,
   `commentReplies.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
@@ -1396,6 +1397,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     `keepalive`, which a browser allows for 64 KB in all: 10,000 letters take 30 KB at most, and a drawing of more
     than 60 KB that is not sent yet makes the browser ask first. `src/lib/markWindow.ts` says which window is
     open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that neither the server nor the browser has.
+  - Its things are saved by the same queue, all of them each time: the last save wins, for the things and for the words apart. A
+    change sends only what differs, so a word and a thing of one second never wipe each other. Before the first word of
+    a click they wait in the window and leave with it. An entry that holds things for a comment that the server has is
+    version 2; any other is still version 1, so an older tab reads it.
   - `hasWords` (`src/lib/commentWords.ts`) says whether anything is left once names and spaces are out. A click with
     nothing left is never saved, or is deleted when its window closes.
   - `MAX_WORDS` (`shared/comments.ts`) is the one length, 10,000 letters. Longer words are a 400 with `limit`, never cut. A
@@ -1439,8 +1444,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     a mailbox and a webhook receiver in `post.ts`), `mcp-comments.test.ts`, `drawingHttp.test.ts`,
     `canvasCommentsRoute.test.ts`.
 - When a comment is written, and what a refusal says. A browser that lost its network sends late, and may send twice.
-  - Six requests are answered once the database has done what they ask: the three that make a comment (above),
-    `PATCH` and `DELETE /api/comments/:id/mark`, and `POST /api/comments/:id/restore`. The order is written, told,
+  - Seven requests are answered once the database has done what they ask: the three that make a comment (above),
+    `PATCH` and `DELETE /api/comments/:id/mark`, `POST /api/comments/:id/restore` and `POST /api/comments/:id/open-again`. The order is written, told,
     answered (`actions.postWritten`, `server/commentWrites.ts`). When the database refuses, the answer is a 503,
     nobody heard of anything, and a task that was spent is given back. A row that it would refuse every time is a 400.
     Everything else on a comment is written behind its answer, as before: an answer in the thread, Solve, a pin that
@@ -1486,6 +1491,25 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     with no `elementId` and no `selector`. The page a comment names does not count when its frame is there.
   - Tests: `comments.test.ts` (a process that is killed, on a database that refuses), `reviewTools.test.ts`,
     `commentNotifications.test.ts`, `commentAnswers.test.ts`, `drawingHttp.test.ts`.
+- A solved comment opens again: `POST /api/comments/:id/open-again`, for whoever may comment. The id of an answer stands for
+  its comment. The answer is the comment, once the database has it.
+  - `openAgain` (`server/actions.ts`) opens the comment and the answers that closed with it: the same person, within 250 ms
+    (`closedWith`, `shared/comments.ts`). Solve writes one moment on all of them, and one that is always later than an answer
+    the same person solved before. The 250 ms are for the rows of before, whose moments differ by a few.
+  - It takes away `reviewId`, `forAgent`, `targetAgent`, `claimedBy`, `claimedAt`, `failedAt` and `failureReason`, so no
+    agent finds it, also after a start. An agent of Diazo that still works on it says nothing there and solves nothing. An
+    outside agent may still answer and solve, as on any open comment.
+  - It sends no event: no webhook, no email, no run, no task. The status of the frame stays, and the activity gets one line.
+    Its life keeps who was told and who was asked (`closedAt`): words changed after tell only a new name. Solved again, Memory
+    does not get the same decision twice.
+  - On an open comment it changes nothing. `whyStaysSolved` says why one cannot open: `gone` is `frame` or `page` (409), or
+    `comment` (404), which is also one solved so long ago that the server let it go. The browser asks through
+    `src/lib/openAgain.ts`, and `OpenAgainButton` is the button.
+  - A link (`src/lib/commentArrival.ts`) is read once, when the canvas and its comments arrive, in one message. A guest is sent no
+    comment, so the page asks the room: `comment:standing` with an id, for whoever may look, answers `open`, `solved` or
+    `gone`, and nothing else. A comment of another canvas is `gone`. Without an answer the page says nothing.
+  - Tests: `openAgain.test.ts`, `comments.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
+    `openAgainBrowser.test.ts`.
 - What a stroke or a click means is found in `shared/strokeWords.ts`. `readStrokes`
   and `readClick` take the ink, the zoom and the things under it (`StrokeThing`: each field says how the page
   reads it, and what is lost without it) and give facts: small JSON, with no box and no place. `personWords`
@@ -1502,6 +1526,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - The server keeps the fields it knows (`server/reviewInput.ts`: `parseMarkInput`, `parseClicked`), writes the
     names of the frames itself, and drops what is false. A bad fact never refuses a comment. A pin that is dragged
     loses its facts and takes those of its new thing; its answers have none.
+  - Several things in one comment (`shared/commentThings.ts`, on both sides): `targets` in the order they were picked, all of
+    one frame. The first has the facts of the whole (`many`, with `together`), and each keeps what was said of it (`alone`) and where
+    it was clicked (`click`). `thingsOf` reads them, `toggled` adds or takes out, `gathered` writes them back.
+    `PATCH /api/comments/:id/mark` takes `targets`, the whole list, from the author, under `drawingLock`; `saveThings`
+    (`server/commentWrites.ts`) gives each new thing its id in one write of the frame, which stays when it is taken out. An
+    agent reads each one, and they share the 2,000 characters of code that one comment gives (`sharesOf`). Tests:
+    `commentThings.test.ts`, `canvasComments.test.ts`, `commentThingsHttp.test.ts`,
+    `drawingHttp.test.ts`, `onePenBrowser.test.ts`.
   - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
     `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
   - The line round what the open comment is about: `useOpenAbout` (`src/lib/openAbout.ts`) lists the things, frame by

@@ -188,13 +188,17 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     await page.waitForSelector('[data-frame-surface] iframe')
     return page
   }
-  /** The window for two words on the frame, at this part of its height, with this tool. */
-  async function begin(page: Page, tool: 'm' | 'c' = 'm', at = 0.2) {
+  /** Both keys take the one tool. */
+  async function takeMark(page: Page, key: 'm' | 'c') {
+    await page.keyboard.press(key)
+    await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
+  }
+  /** The window for two words on the frame, at this part of its height, after a stroke or a click. */
+  async function begin(page: Page, how: 'stroke' | 'click' = 'stroke', at = 0.2) {
     const { x, y, width, height } = await stillBox(page, '[data-frame-surface]')
     const from = { x: x + width * 0.4, y: y + height * at }
-    await page.keyboard.press(tool)
-    await page.waitForSelector(`[data-tool="${tool === 'm' ? 'mark' : 'comment'}"][aria-pressed="true"]`)
-    if (tool === 'm') {
+    await takeMark(page, how === 'stroke' ? 'm' : 'c')
+    if (how === 'stroke') {
       await page.mouse.move(from.x, from.y)
       await page.mouse.down()
       await page.mouse.move(from.x + 60, from.y + 4, { steps: 4 })
@@ -231,10 +235,11 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
 
   it('has the people, the agents, then Diazo and its roles, and the line above the bar says its keys', async () => {
     const page = await open(maya, await board())
-    await begin(page)
     const line = () =>
       page.$eval('[data-tool-line]', (el) => [...el.querySelectorAll('span')].map((part) => part.textContent))
-    expect(await line()).toEqual(['Mark', 'M', 'Draw on the page. It is saved as a comment.'])
+    await takeMark(page, 'm')
+    expect(await line()).toEqual(['Mark', 'M', 'Click a thing, or draw on it.'])
+    await begin(page)
     await type(page, '@')
     await page.waitForSelector('[data-mention-group="agent"]')
     expect(await lines(page)).toEqual([
@@ -260,7 +265,8 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     await press(page, 'Enter')
     await isClosed(page)
     expect(await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('@Claude Code ')
-    expect(await line()).toEqual(['Mark', 'M', 'Draw on the page. It is saved as a comment.'])
+    /* the stroke first waits for one more that may join it */
+    await expect.poll(line, { timeout: 8_000 }).toEqual(['Mark', 'M', 'It is saved. Draw the next one, or stop here.'])
     await page.waitForSelector(`${WINDOW} ::-p-text(Claude Code will pick this up)`)
   })
 
@@ -388,7 +394,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
   it('stands under or above, whole on the screen, in the window, a thread and the list of a narrow column', async () => {
     const on = await board(...HELPERS.slice(0, 8))
     const page = await open(maya, on)
-    await begin(page, 'c', 0.9)
+    await begin(page, 'click', 0.9)
     await type(page, '@')
     await page.waitForSelector('[data-mention-group="agent"]')
     await stands(page, WINDOW)
@@ -451,7 +457,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
   it('gives somebody who can only comment the people alone, and their words ask nobody', async () => {
     const on = await board()
     const page = await open(cat, on)
-    await begin(page, 'c')
+    await begin(page, 'click')
     await type(page, '@')
     expect((await lines(page)).map(([title]) => title)).toEqual(['People'])
     await page.keyboard.type('Claude Code bigger')

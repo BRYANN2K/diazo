@@ -91,8 +91,8 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     const frame = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
     return { page, frame }
   }
-  const drawn = (on: Board, count = 1) =>
-    expect.poll(() => on.comments().then((all) => all.length), { timeout: 8_000 }).toBe(count)
+  const drawn = (on: Board, count = 1, timeout = 8_000) =>
+    expect.poll(() => on.comments().then((all) => all.length), { timeout }).toBe(count)
 
   it('strokes close together are one comment, on what is under them, for everybody at once', async () => {
     const on = await board()
@@ -283,7 +283,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(await on.comments()).toHaveLength(0)
   })
 
-  it('says that a drawing is not saved, keeps it on the page, and saves it once by itself', async () => {
+  it('says that a drawing is saved on this computer alone, holds nobody back, and saves it once by itself', async () => {
     const on = await board()
     const { page, frame } = await pen(ann, on)
     let down = true
@@ -292,27 +292,37 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
       if (down && request.url().endsWith('/marks')) void request.abort('connectionrefused')
       else void request.continue()
     })
+    const says = (words: string) =>
+      page.waitForFunction(
+        (el, words) => document.querySelector<HTMLElement>(`${el} [role="status"]`)?.innerText.trim() === words,
+        {},
+        WINDOW,
+        words,
+      )
     await stroke(page, frame, 0.2)
-    await page.waitForFunction((el) => document.querySelector(el)?.textContent?.includes('Not saved'), {}, WINDOW)
-    /* no other one meanwhile */
-    await stroke(page, frame, 0.8)
-    expect(await strokesShown(page)).toBe(1)
-    expect(await on.comments()).toHaveLength(0)
-    down = false
-    await drawn(on)
-    /* the server has it before the page knows, and until then the window stays */
-    await page.waitForFunction(
-      (el) => document.querySelector<HTMLElement>(`${el} [role="status"]`)?.innerText.trim() === 'Saved',
-      {},
-      WINDOW,
-    )
+    await says('Saved on this computer')
+    expect(await page.$eval(WINDOW, (el) => el.textContent)).not.toContain('Not saved')
+    /* the window closes, its pin stays on the page, and one draws the next one meanwhile */
     await page.keyboard.press('Escape')
     await page.waitForSelector(WINDOW, { hidden: true })
+    await page.waitForSelector('[data-unsent="late"]')
     await stroke(page, frame, 0.8)
-    await drawn(on, 2)
-    /* the ink of the one whose window is open, and a pin for each */
+    await says('Saved on this computer')
+    /* the ink of the one whose window is open */
     await expect.poll(() => strokesShown(page)).toBe(1)
+    expect(await on.comments()).toHaveLength(0)
+    down = false
+    /* the page tries again by itself, twenty seconds apart at the most */
+    await drawn(on, 2, 22_000)
+    /* the server has it before the page knows */
+    await says('Saved')
+    await page.waitForFunction(() => !document.querySelector('[data-unsent]'))
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(WINDOW, { hidden: true })
+    /* a pin for each, and each once */
     await page.waitForFunction((el) => document.querySelectorAll(el).length === 2, {}, PIN)
+    await stroke(page, frame, 0.5)
+    await drawn(on, 3)
   })
 
   it('is not for somebody who can only look', async () => {
