@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runChecksOnPage, walkFocus, type CheckPage } from '../server/frameChecks'
 import { trySliders, type TrialPage } from '../server/sliderTrial'
 import {
@@ -134,6 +134,8 @@ describe('walkFocus', () => {
 
 /* The trial of the sliders against a page that says at once what breaks with which values. */
 describe('trySliders', () => {
+  afterEach(() => void vi.useRealTimers())
+
   const WORST = 674
   const RECT = { x: 0, y: 0, w: 100, h: 20 }
   type Values = Record<string, number>
@@ -154,7 +156,7 @@ describe('trySliders', () => {
   async function tryOn(
     html: string,
     layout: Layout,
-    opts: { ms?: number; until?: number; onMeasure?: (count: number) => Promise<void> | void } = {},
+    opts: { ms?: number; onMeasure?: (count: number) => Promise<void> | void } = {},
   ) {
     const sliders = readSliders(html).sliders as readonly NumberSlider[]
     const now = Object.fromEntries(sliders.map(({ variable, text }) => [variable.slice(2), Number(text)]))
@@ -178,7 +180,7 @@ describe('trySliders', () => {
         } as TrialSnapshot
       }) as TrialPage['evaluate'],
     }
-    const until = opts.until ?? Date.now() + (opts.ms ?? 5_000)
+    const until = Date.now() + (opts.ms ?? 5_000)
     const result = await trySliders(page, { html, width: 640, height: 480 }, sliders, { until, isWanted: () => true })
     return { ...result, measured }
   }
@@ -279,16 +281,23 @@ describe('trySliders', () => {
   })
 
   it('stops when the time is over: a slider tried to its end has its red, the next one has none', async () => {
-    const until = Date.now() + 250
+    /* the clock is the real one: the timer that ends the trial rings before the clock says so */
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const breaksPast72 = (name: string) => (values: Values) => (values[name]! > 72 ? cutTitle : {})
     const never = new Promise<void>(() => {})
     const { limits, done } = await tryOn(
       slider('Title', 48) + slider('Mist', 40),
       { phone: (values) => ({ ...breaksPast72('title')(values), ...breaksPast72('mist')(values) }) },
-      /* a script that never stops, once Mist is pulled to its low end */
-      { until, onMeasure: (count) => (count > 15 ? never : undefined) },
+      {
+        ms: 60_000,
+        /* a script that never stops, once Mist is pulled to its low end: all the time goes by */
+        onMeasure: (count) => {
+          if (count <= 15) return
+          setImmediate(() => vi.advanceTimersByTime(60_000))
+          return never
+        },
+      },
     )
-    expect(Date.now() - until).toBeLessThan(200)
     expect(done).toEqual(['--title'])
     expect(Object.keys(limits)).toEqual(['--title'])
   })

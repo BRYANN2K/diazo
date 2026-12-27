@@ -66,9 +66,11 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     const at = { x: 300, y: 60, selector: '[data-doop-id="title"]', elementId: 'title', snippet: 'Hero' }
     await send<ElementComment>(`/api/frames/${frame.id}/comments`, { ...at, text: 'Too small' }, ben)
     const page = await ann.open(id, SIZE)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-frame-surface] iframe')
+    page.setDefaultTimeout(8_000)
     await page.waitForSelector(pinOf('Too small'))
+    /* what is picked is told there */
     await openSettings(page)
     return { page, comments: () => commentsOf(id) }
   }

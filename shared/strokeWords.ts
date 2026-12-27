@@ -221,11 +221,11 @@ const SMALL_SIZE = 14
 
 /* ---- geometry ---- */
 
-const right = (b: InkBox) => b.x + b.width
-const bottom = (b: InkBox) => b.y + b.height
-const middle = (b: InkBox): InkPoint => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
-const area = (b: InkBox) => b.width * b.height
-const holds = (b: InkBox, p: InkPoint) => p.x >= b.x && p.x <= right(b) && p.y >= b.y && p.y <= bottom(b)
+export const right = (b: InkBox) => b.x + b.width
+export const bottom = (b: InkBox) => b.y + b.height
+export const middle = (b: InkBox): InkPoint => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
+export const area = (b: InkBox) => b.width * b.height
+export const holds = (b: InkBox, p: InkPoint) => p.x >= b.x && p.x <= right(b) && p.y >= b.y && p.y <= bottom(b)
 const distance = (a: InkPoint, b: InkPoint) => Math.hypot(b.x - a.x, b.y - a.y)
 const shared = (from: number, to: number, from2: number, to2: number) =>
   Math.max(0, Math.min(to, to2) - Math.max(from, from2))
@@ -234,7 +234,7 @@ const sharedHeight = (a: InkBox, b: InkBox) => shared(a.y, bottom(a), b.y, botto
 const contains = (a: InkBox, b: InkBox) => b.x >= a.x && b.y >= a.y && right(b) <= right(a) && bottom(b) <= bottom(a)
 const within = (value: number, [from, to]: readonly [number, number]) => value >= from && value <= to
 
-function lengthOf(points: readonly InkPoint[]): number {
+export function lengthOf(points: readonly InkPoint[]): number {
   let length = 0
   for (let i = 1; i < points.length; i++) length += distance(points[i - 1]!, points[i]!)
   return length
@@ -242,7 +242,7 @@ function lengthOf(points: readonly InkPoint[]): number {
 
 /** The same stroke with `count` points at equal steps, so that each one counts for as
  *  much ink, and no stroke costs more than another. */
-function evenly(points: readonly InkPoint[], count: number): InkPoint[] {
+export function evenly(points: readonly InkPoint[], count: number): InkPoint[] {
   const first = points[0]!
   const last = points[points.length - 1]!
   const step = lengthOf(points) / (count - 1)
@@ -299,14 +299,14 @@ function goesRound(loop: readonly InkPoint[], p: InkPoint): boolean {
 }
 
 /** Twice the ground inside a closed stroke. */
-function twiceInside(points: readonly InkPoint[]): number {
+export function twiceInside(points: readonly InkPoint[]): number {
   let sum = 0
   for (let i = 0, j = points.length - 1; i < points.length; j = i++)
     sum += points[j]!.x * points[i]!.y - points[i]!.x * points[j]!.y
   return Math.abs(sum)
 }
 
-type Leg = readonly [InkPoint, InkPoint]
+export type Leg = readonly [InkPoint, InkPoint]
 
 /** Whether two straight legs cross, each well away from its own ends. */
 function crossing([a, b]: Leg, [c, d]: Leg): boolean {
@@ -1198,7 +1198,7 @@ export function readClick(at: InkPoint | null, scene: StrokeScene): StrokeReadin
 
 /* ---- what was saved, read again ---- */
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isKind = (value: unknown): value is ThingKind => THING_KINDS.some((kind) => kind === value)
@@ -1273,14 +1273,14 @@ export interface StrokeWords {
   says?: string
 }
 
-interface Noun {
+export interface Noun {
   one: string
   many: string
   /** how the rest of the sentence agrees with it, where a language does */
   feminine?: true
 }
 
-interface Phrases {
+export interface Phrases {
   kinds: Record<ThingKind, Noun>
   things: Noun
   drawing: string
@@ -1303,7 +1303,7 @@ interface Phrases {
 /* Record<Locale, …> asks for every word in every language, as the Catalog type of
    src/lib/i18n does: a missing one does not compile. They are here because the
    server, which writes to agents, does not load src. */
-const PHRASES: Record<Locale, Phrases> = {
+export const PHRASES: Record<Locale, Phrases> = {
   en: {
     kinds: {
       field: { one: 'Field', many: 'fields' },

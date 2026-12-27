@@ -43,15 +43,30 @@ export const useAskField = create<AskField>(() => ({ canvasId: null, ...EMPTY })
 
 const field = () => useAskField.getState()
 
+/** What the field is sending. It stays there until the line is in, and is not "not sent". */
+interface Leaving extends Pick<AskExtras, 'picks' | 'attachments'> {
+  canvasId: string
+  text: string
+  /** the conversation that a later request took Agent away from: a send that fails goes back
+   *  to it. None once the person went to another one by hand */
+  from: Pick<AskField, 'threadId'> | null
+}
+let leaving: Leaving | null = null
+
+const among = (attachments: readonly AskAttachment[], { preview }: AskAttachment) =>
+  attachments.some((one) => one.preview === preview)
+
 /** The field is `canvasId`'s from here; another canvas's leaves with it. */
 export function enterAskField(canvasId: string) {
   if (field().canvasId === canvasId) return
+  if (leaving) leaving.from = null
   releaseImages(field().attachments)
   useAskField.setState({ canvasId, ...EMPTY })
 }
 
 /** The conversation on screen; null for a new one. */
 export function showAskThread(threadId: string | null) {
+  if (leaving) leaving.from = null
   useAskField.setState({ threadId })
 }
 
@@ -65,13 +80,26 @@ export const takeTurn = () => ++turns
 function showSent(threadId: string, turn: number) {
   if (turn < shownTurn) return
   shownTurn = turn
-  showAskThread(threadId)
+  if (leaving) leaving.from ??= { threadId: field().threadId }
+  useAskField.setState({ threadId })
+}
+
+/** Whether the field holds something that is neither sent nor on its way. */
+function holdsUnsent(canvasId: string): boolean {
+  const going = leaving?.canvasId === canvasId ? leaving : null
+  const { picks, attachments } = field()
+  return (
+    !!typedSince(canvasId, going?.text ?? '').trim() ||
+    picks.some((pick) => !going?.picks.includes(pick)) ||
+    attachments.some((one) => !among(going?.attachments ?? [], one))
+  )
 }
 
 /**
  * A request sent from beside a thing is the conversation of Agent from here. The tab, the
  * view and the keyboard stay as they are, so it may be behind Settings or a list. What the
- * field holds and was not sent was written for the conversation it has, which then stays.
+ * field holds was written for the conversation it has, which then stays. What the field is
+ * sending holds nothing back: the last request sent wins.
  */
 export function showAskedBeside(canvasId: string, threadId: string, turn: number) {
   const s = useStore.getState()
@@ -80,9 +108,7 @@ export function showAskedBeside(canvasId: string, threadId: string, turn: number
      the words that a reload left */
   enterAskField(canvasId)
   s.hydrateComposerDraft(canvasId)
-  const { picks, attachments } = field()
-  const held = useStore.getState().composerDrafts[canvasId]?.trim() || picks.length || attachments.length
-  if (!held) showSent(threadId, turn)
+  if (!holdsUnsent(canvasId)) showSent(threadId, turn)
 }
 
 /** The Ask panel on one conversation, from anywhere on its canvas. */
@@ -163,9 +189,10 @@ function flyToNextFrame(canvasId: string, own: readonly string[]) {
   cancelFlight = stop
 }
 
-/** Upload the images that have no frame yet; the field remembers each one's. */
-function uploadAttachments(canvasId: string): Promise<string[]> {
-  return uploadImages(canvasId, field().attachments, (preview, frameId) =>
+/** Upload those of the images being sent that have no frame yet; the field remembers each one's. */
+function uploadAttachments(canvasId: string, going: readonly AskAttachment[]): Promise<string[]> {
+  const images = field().attachments.filter((one) => among(going, one))
+  return uploadImages(canvasId, images, (preview, frameId) =>
     useAskField.setState(({ attachments }) => ({ attachments: withFrame(attachments, preview, frameId) })),
   )
 }
@@ -208,7 +235,8 @@ export async function sendAsk({
   if (store.composerSend?.status === 'busy') return
   const { threadId } = field()
   const turn = takeTurn()
-  const picks = suggested ? [] : field().picks
+  const { picks, attachments } = suggested ? NO_EXTRAS : field()
+  leaving = { canvasId, text: suggested ? '' : text, picks, attachments, from: null }
   store.setComposerSend({ canvasId, status: 'busy' })
   const watch = watches
   try {
@@ -216,9 +244,10 @@ export async function sendAsk({
     if (canEditOpenCanvas(store) && !answers && (await usedUp(allowance))) {
       store.setComposerSend(null)
       store.setLimitWall(true)
+      if (!suggested) goBack()
       return
     }
-    const attached = suggested ? [] : await uploadAttachments(canvasId)
+    const attached = await uploadAttachments(canvasId, attachments)
     const context: AskContextInput | undefined = askContextInput(selection, picks, attached)
     const { line, runner } = await putRequest(canvasId, {
       text,
@@ -238,18 +267,25 @@ export async function sendAsk({
     if (field().canvasId !== canvasId) return
     showSent(chatThreadId(line), turn)
     if (suggested) return
-    releaseImages(field().attachments)
+    releaseImages(attachments)
     useAskField.setState((now) => ({
       picks: now.picks.filter((pick) => !picks.includes(pick)),
-      attachments: [],
+      attachments: now.attachments.filter((one) => !among(attachments, one)),
       attachError: null,
     }))
   } catch (err) {
     failed(canvasId, err)
+    if (!suggested) goBack()
   } finally {
+    leaving = null
     /* every meter on screen reads the allowance again */
     useStore.getState().allowanceChanged()
   }
+}
+
+/** What could not be sent is again with the conversation it was written for. */
+function goBack() {
+  if (leaving?.from) useAskField.setState(leaving.from)
 }
 
 /** The draft without the line that went: the next one may have been started

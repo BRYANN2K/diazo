@@ -205,8 +205,9 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
 
   async function open(who: EditorPerson, { id }: Board, viewport?: { width: number; height: number }) {
     const page = await who.open(id, viewport)
-    page.setDefaultTimeout(8_000)
+    /* a page that opens may need longer than what one does on it */
     await page.waitForSelector('[data-frame-surface] iframe')
+    page.setDefaultTimeout(8_000)
     const frame = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
     return { page, frame }
   }
@@ -437,7 +438,12 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await (await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][contains(., "Go to files")])'))!.click()
     await (await page.waitForSelector('::-p-xpath(//*[@role="alertdialog"]//button[.="Stay"])'))!.click()
     await page.waitForSelector('[role="alertdialog"]', { hidden: true })
-    net.answer = 'real'
+    /* it also tries again by itself: the server is back as the hand comes down, so the hand is first */
+    await page.exposeFunction('serverIsBack', () => void (net.answer = 'real'))
+    await page.evaluate(() => {
+      const { serverIsBack } = window as unknown as { serverIsBack: () => void }
+      document.addEventListener('pointerdown', serverIsBack, { capture: true, once: true })
+    })
     await page.locator(`${WINDOW} [data-window-stop="2"]`).click()
     await isSaved(page)
     /* and one goes on typing */
@@ -696,8 +702,8 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const on = await board()
     await ann.client.patch(`/api/frames/${on.frame.id}`, { ...LANDING, html: landing() })
     const page = await ann.open(on.id, { width: 1440, height: 900 })
-    page.setDefaultTimeout(8_000)
     const doc = (await (await page.waitForSelector('[data-frame-surface] iframe'))!.contentFrame())!
+    page.setDefaultTimeout(8_000)
     await doc.waitForSelector('#dark')
     const at = async (selector: string) => (await thingsOnScreen(page, [selector]))[0]!
     const draw = async (...[first, ...rest]: InkPoint[]) => {
