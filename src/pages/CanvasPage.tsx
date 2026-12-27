@@ -1103,6 +1103,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             >
               <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
               <LayersPanel
+                guest={guest}
                 onAddFrame={addFrame}
                 surface="inline"
                 onClose={() => useStore.getState().setLayersSheetOpen(false)}

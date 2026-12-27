@@ -79,6 +79,21 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[data-frame-touched]')
       return page
     },
+    async 'the assets of a canvas'(visit) {
+      const page = await openCanvas(visit)
+      /* a tab of the column on a computer, a view of the sheet on a phone */
+      const assets = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(2)')
+      if (assets) {
+        await assets.click()
+        await page.waitForSelector('[data-layers-panel] [role="tablist"] ~ [role="tabpanel"] [role="tablist"]')
+        return page
+      }
+      await page.keyboard.press('l')
+      await page.locator('[data-layers-view]').click()
+      await page.locator('[role="menuitemradio"]:nth-of-type(2)').click()
+      await page.waitForSelector('[role="menu"]', { hidden: true })
+      return page
+    },
     /* with nothing picked: on a phone, the sheet of what is picked lies over the menu */
     async 'the main menu open'(visit) {
       const page = await openCanvas(visit)

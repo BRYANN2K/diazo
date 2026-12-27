@@ -51,18 +51,17 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     )
   }
 
-  /* the word at the head of the Layers panel names its open face; its menu holds the others */
-  async function switchTab(label: string) {
-    await page.click('[data-layers-view]')
-    const row = await page.waitForSelector(`::-p-xpath(//*[@role="menuitemradio"][.="${label}"])`)
-    await row!.click()
-    await page.waitForFunction(
-      (name) =>
-        !document.querySelector('[role="menu"]') &&
-        document.querySelector('[data-layers-view]')?.textContent?.trim() === name,
-      {},
-      label,
-    )
+  /* Layers is a tab of the left column; Components is a part of the other one */
+  async function switchTab(label: 'Layers' | 'Components') {
+    const press = async (name: string) => {
+      const tab = `::-p-xpath(//*[@data-layers-panel]//*[@role="tab"][.="${name}"])`
+      await (await page.waitForSelector(tab))!.click()
+      await page.waitForSelector(
+        `::-p-xpath(//*[@data-layers-panel]//*[@role="tab"][.="${name}"][@aria-selected="true"])`,
+      )
+    }
+    if (label === 'Components') await press('Assets')
+    await press(label)
   }
 
   async function shortcut(key: string, shift = false) {
@@ -130,7 +129,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     canvasId = seeded.canvasId
     frameId = seeded.frameId
     await page.goto(`${origin}/c/${canvasId}`)
-    await page.waitForSelector('[data-layers-view]')
+    await page.waitForSelector('[data-layers-panel] [role="tab"]')
   }, 60_000)
 
   afterAll(async () => {

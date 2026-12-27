@@ -79,7 +79,7 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     expect(await order()).toEqual(listed)
   })
 
-  it('goes down to the foot of the window with the pages there, however many frames it lists', async () => {
+  it('goes down to the foot of the window with the pages over the layers, however many frames it lists', async () => {
     const edges = async (selector: string) => {
       await entered(page, selector)
       return page.$eval(selector, (el) => {
@@ -91,7 +91,11 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       await seed(Array.from({ length: count }, (_, i) => frame(`f${i}`)))
       await page.waitForFunction((n) => document.querySelectorAll('[data-row-key]').length === n, {}, count)
       expect(await edges('[data-layers-panel]')).toEqual({ top: 12, bottom: 900 - 12 })
-      expect((await edges('[data-testid="pages-foot"]')).bottom).toBeGreaterThan(900 - 12 - 12)
+      const pagesList = await edges('[data-pages-section]')
+      const layers = await edges('[role="tree"]')
+      expect(pagesList.top).toBeGreaterThan(12)
+      expect(layers.top).toBeGreaterThan(pagesList.bottom)
+      expect(layers.bottom).toBeGreaterThan(900 - 12 - 12)
     }
   })
 
@@ -177,7 +181,6 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
           { id: 'p2', name: 'Pricing' },
         ],
       )
-      await page.click('[data-testid="pages-foot"]')
       const row = await page.waitForSelector('[data-page-id="p2"]')
       await row!.click({ button: 'right' })
       const rename = await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][.="Rename"])')
