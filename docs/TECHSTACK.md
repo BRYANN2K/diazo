@@ -366,12 +366,14 @@ Status: current, updated 2026-12-27
   parse5 reads the HTML as a browser does. `readSliders` gives the sliders and why any other was skipped; a frame
   without one costs one look for the attribute's name, and the last 16 answers are kept. `textFor` turns what one
   chooses into the text to write, `writeSlider` puts it in by source offset, with who left it and who set it, and
-  `withoutSliderMarks` is the HTML that "Export HTML" and "Copy HTML" give. `withTokenBlock` leaves out a token that has the
+  `withoutSliderMarks` is the HTML that leaves Diazo: "Export HTML", "Copy HTML" of a frame or of an element, and the
+  document inside an SVG (`frameSvg`, `renderLayerSvg`). `withTokenBlock` leaves out a token that has the
   variable of a slider, and a renamed token leaves that frame alone. An element that is copied or moved
   (`src/lib/styleCarry.ts`) takes the value, never the slider, and not even the value where the destination has this
-  slider. No screen shows them yet; how one is pulled is the next entry. Tests: `sliders.test.ts`, and a part of `designTokens`, `designTokenWrites`,
-  `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameVersions`, `components`,
-  `componentTools`, `findText`, `reuseNotes` and `elementPanelBrowser`.
+  slider. No screen shows them yet; how one is pulled is the next entry. Tests: `sliders.test.ts`, and a part of
+  `designTokens`, `designTokenWrites`, `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameRaster`,
+  `layerExport`, `elementContextMenu`, `frameVersions`, `components`, `componentTools`, `findText`, `reuseNotes` and
+  `elementPanelBrowser`.
 - Pulling a slider (`src/lib/sliderEdits.ts`, the only door): `showSliders` shows values, `keepSliders` saves them for
   an account, `giveSlidersBack` lets go. Each takes a list, one gesture for one frame or for several. Call `showSliders`
   on the press too: it notes the value ⌘Z goes back to, and ends the step of another slider.
