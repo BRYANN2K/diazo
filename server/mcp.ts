@@ -86,6 +86,8 @@ import { inkSummary, isMark, markNumbers, type MarkComment } from '../shared/rev
 import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTools.ts'
 import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
+import { withoutSetBy } from '../shared/sliders.ts'
+import { sliderLines, sliderPeople } from './sliderReading.ts'
 
 const INSTRUCTIONS = `Diazo is a shared multiplayer design canvas: humans and AI agents design together in real time. Canvases contain frames — artboards that render complete HTML documents live for everyone viewing.
 
@@ -621,7 +623,7 @@ export function buildMcpServer(
       title: 'Get a canvas and its frames',
       _meta: previewToolMeta('Reading the canvas…', 'Canvas loaded'),
       description:
-        "Get a canvas: its name, its pages (id, name, prototype start frame), the frame statuses its workspace uses (frameStatuses: id, name, category) and its frames with pageId, position, size, status (the status's name), statusCategory, the older approvalStatus and who set it (not the HTML — use get_frame for that). Categories: draft (Draft, Changes requested), review (Ready for review), approved (signed off, OK to build) and done (implemented); only approved and done are sign-off. Pass page_id to see one page's frames only; filter status to a status name or a category (approved finds screens approved for implementation). Use this to see the current layout before adding or editing frames. Pass your agent_name so the result can tell you when human feedback is waiting (claim it with get_feedback).",
+        "Get a canvas: its name, its pages (id, name, prototype start frame), the frame statuses its workspace uses (frameStatuses: id, name, category) and its frames with pageId, position, size, status (the status's name), statusCategory, the older approvalStatus, who set it, and how many sliders it has (sliderCount) (not the HTML — use get_frame for that). Categories: draft (Draft, Changes requested), review (Ready for review), approved (signed off, OK to build) and done (implemented); only approved and done are sign-off. Pass page_id to see one page's frames only; filter status to a status name or a category (approved finds screens approved for implementation). Use this to see the current layout before adding or editing frames. Pass your agent_name so the result can tell you when human feedback is waiting (claim it with get_feedback).",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -1226,7 +1228,7 @@ export function buildMcpServer(
     {
       title: 'Get a frame and its HTML',
       description:
-        'Get a frame including its HTML. Component instances come back as <doop-use> (see the Components section of the guide), and `instances` lists each with its id, props and overridden parts. Write them back the same way.',
+        'Get a frame including its HTML. Component instances come back as <doop-use> (see the Components section of the guide), and `instances` lists each with its id, props and overridden parts. Write them back the same way. `sliders` says the value of each slider, how far it goes, and who left or set it.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         frame_id: z.string(),
@@ -1243,6 +1245,7 @@ export function buildMcpServer(
       arrive(f.canvasId, agent_name)
       const images = (await imagesForFrames([f.id])).get(f.id)
       const instances = f.html.includes(INSTANCE_ATTR) ? instancesIn(f) : []
+      const sliders = sliderLines(f.html, await sliderPeople(store.getCanvas(f.canvasId)!, [f]))
       const codeLinks = await frameCodeLinks(
         f.canvasId,
         f.id,
@@ -1251,7 +1254,8 @@ export function buildMcpServer(
       return withFeedbackNotice(
         text({
           ...frameSummary(f, images),
-          html: expand_components ? f.html : compactFrameHtml(f),
+          html: expand_components ? withoutSetBy(f.html) : compactFrameHtml(f),
+          ...(sliders.length ? { sliders } : {}),
           ...(instances.length ? { instances } : {}),
           ...(codeLinks ? { code_links: codeLinks } : {}),
         }),

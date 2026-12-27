@@ -409,6 +409,21 @@ Status: current, updated 2026-12-27
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
   - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
+  slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
+  `cssInFrame` leaves that rule out in a frame that has the slider, so nothing hides it, and a token of the same name never
+  counts on an instance elsewhere. A variable that a `style()` query compares is also held on `:where(:root)`, since a
+  query asks the parent of an element. `cssOfMain` compares a main with its component as if each slider had the value that
+  is held, so a pull is no revision and `propagateComponents` is not called. `rawCss` holds the value on `:where(:root)`,
+  under any slider, and `besideSliders` puts it there when a new `css` sets it on `:root`. Tests: `components`.
+- Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
+  `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
+  or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished
+  HTML, so a drawing in pieces does not lose who had set a value. A copy, a restore, the spread of a component and a
+  person's write go past it. `sliderNotes` (`server/sliderNotes.ts`) is the note after a whole-frame write, and
+  `sliderReading.ts` the words of `get_frame` and of the request of Diazo's agent, where they are quoted as data. Tests:
+  `sliderGuidance.test.ts`, `sliderStamps.test.ts`, `sliderReading.test.ts`, and a part of `reuseNotes`, `mcp-tools`,
+  `frameToCode` and `chatActions`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks

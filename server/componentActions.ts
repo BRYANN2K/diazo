@@ -22,6 +22,7 @@ import {
   type PartOverride,
 } from '../shared/components.ts'
 import { ELEMENT_ID_ATTR, elementIdSelector } from '../shared/elementId.ts'
+import { withoutSetBy } from '../shared/sliders.ts'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import { decodeQuotes, familyKey, fontFaceRule, usesFamily, type CustomFont } from '../shared/fonts.ts'
 import { fontsForCanvas } from './fonts.ts'
@@ -51,6 +52,7 @@ import {
   useMarkup,
   withDetachedCss,
 } from './componentEngine.ts'
+import { besideSliders } from './componentSliders.ts'
 import { resolveElement } from './elementIds.ts'
 import { store } from './store.ts'
 
@@ -268,7 +270,7 @@ export function componentDetail(canvas: Canvas, def: ComponentDef) {
 
 /** A frame's HTML the way agents read it. */
 export function compactFrameHtml(frame: Frame): string {
-  return compactDocument(frame.html, contextFor(frame.canvasId))
+  return withoutSetBy(compactDocument(frame.html, contextFor(frame.canvasId)))
 }
 
 /** Every instance in a frame: what each is, its props, what it overrides. */
@@ -622,7 +624,7 @@ function withHeadTags(html: string, previous: string[], next: string[]): string 
 }
 
 function withSourceCss(html: string, id: string, css: string): string {
-  const block = `<style ${SOURCE_CSS_ATTR}="${id}">\n${css}\n</style>`
+  const block = `<style ${SOURCE_CSS_ATTR}="${id}">\n${besideSliders(css, html)}\n</style>`
   const existing = new RegExp(`<style[^>]*\\b${SOURCE_CSS_ATTR}="${id}"[^>]*>[\\s\\S]*?</style>`, 'i')
   if (existing.test(html)) return html.replace(existing, () => block)
   const head = /<\/head\s*>/i.exec(html)

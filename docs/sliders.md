@@ -49,9 +49,27 @@ element then does not take a slider along. One in a comment, a script or a `<tem
 | `data-by`     | The name of that agent                                                                       |
 | `data-set-by` | The account of the person who set the value it has now. Without it, the value is the agent's |
 
-You may leave the three out. Without `data-left`, the value the agent left is the one that is there, and the first
+**An agent leaves the three out: Diazo writes them.** When an agent adds a slider or changes its value, `data-left` is
+that value, `data-by` is the name of the agent, 60 characters at most, and `data-set-by` goes. When the value stays the
+same, so do the three, whatever the agent wrote in them. Diazo compares with the last finished drawing, also while a new
+one arrives in pieces. A copy, an older version put back and the HTML that a person saves keep the three as they are.
+
+Without `data-left`, the value the agent left is the one that is there, and the first
 change by hand writes it down. If a person has set the value and `data-left` is missing, there is no tick and no way
 back. The name of a person is never written in a frame.
+
+## What an agent reads
+
+- `get_frame` lists the sliders of a frame: the name, the value as one reads it, its two ends or its options, and who
+  set it. "Time 18:45, from 5:00 to 21:00, set by Noé". Somebody who is not on the canvas is "somebody". The HTML it
+  gives has no `data-set-by`, which is the ID of an account: Diazo puts it back when the value stays.
+- `get_canvas` says how many each frame has (`sliderCount`).
+- `export_frame_code` gives the values, with nothing that is only for Diazo.
+- After a whole frame is written, one note says what to mend: a slider that is broken, one with the name of a token, one that
+  nothing reads, more than five, or fewer than three in a new frame. The frame is saved either way. A picture, an
+  imported page and the main of a component need none.
+
+When to leave some, and which ones, is in the guide of the agents (`SLIDERS`, `server/guide.ts`).
 
 ## Say what a slider moves
 
@@ -61,6 +79,27 @@ back. The name of a person is never written in a frame.
 ```html
 <div class="sun" data-doop-grip="--time"></div>
 ```
+
+## In a component
+
+An element that a slider moves still follows it once it is a component, and so do its instances in this frame. The slider
+stays the frame's: a component has none of its own.
+
+- **In a frame that has a slider of the same variable**, an instance follows that one, whatever its name.
+- **In any other frame**, it holds the value that the slider had when the component was made, written in the
+  component's stylesheet. A token or a variable of that frame with the same name does not change it.
+- **A pull changes one frame.** The component has no new revision, and the other frames are not written. The same goes
+  for `data-left`, `data-by`, `data-set-by`, and for the ends, the options or the name of the slider.
+- The value that is held stays when the component changes for good. It is taken again, from the slider, only when the
+  slider cannot have it any more: other ends, other options. Setting the variable on `:root` in the `css` of
+  `update_component` changes it by hand.
+- A component that is written with no slider beside it reads the variable with a value to fall back on:
+  `var(--corners, 16)`. No value is held for it, so a token or a variable of the frame with that name counts too.
+- A component made before 2026-12-27 holds a copy of the value, which hides the slider. It follows again after its next
+  change for good.
+
+All of this counts in the element's own `style`, in its rules, also in `@media` and `@container`, in `@keyframes`, in an SVG,
+and in a variable that reads the slider. A script reads the variable of the page: no value is held for it.
 
 ## When a slider is skipped
 
