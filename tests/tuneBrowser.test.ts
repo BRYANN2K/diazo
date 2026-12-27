@@ -155,6 +155,11 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect([await colour(mine), await value(mine), saves.length]).toEqual(['you', '12', 1])
     expect(await hasFocus(mine)).toBe(true)
     expect(await mine.evaluate(() => getSelection()!.toString())).toBe('')
+    /* the ring is for the keyboard */
+    const ring = () => mine.$eval(squareOf(), (el) => getComputedStyle(el).outlineWidth)
+    expect(await ring()).toBe('0px')
+    await mine.keyboard.press('Shift')
+    expect(await ring()).toBe('2px')
 
     /* under the pointer, whose it is */
     await theirs.bringToFront()
@@ -295,9 +300,13 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
   it('turn cyan when an agent moves them, and are off while it draws', async () => {
     const page = await open(maya)
-    const lines = Array.from({ length: 900 }, (_, at) => `<p>Line ${at} of the new lake, drawn by an agent</p>`)
+    /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
+    const words = 'The new lake, drawn by an agent. '.repeat(1_500)
+    /* the hand is on the row already, and has just pressed it */
+    await press(page, 0)
+    await page.mouse.up()
     const saves = savesOf(page)
-    await agent('set_frame_html', { html: lake(19, 31, lines.join('')) })
+    await agent('set_frame_html', { html: lake(19, 31, `<p>${words}</p>`) })
     await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     /* the rows stay there all along, and a hand does not stop the agent */
     await page.evaluate((selector) => {
@@ -307,8 +316,10 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
         subtree: true,
       })
     }, '[data-tune-row]')
-    await press(page, -60)
+    const box = await boxOf(page, row())
+    await page.mouse.move(box.middle + 8, box.y + 21)
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
+    await press(page, -60)
     await page.mouse.up()
     await page.waitForSelector(`${squareOf()}:not([aria-disabled])`)
     expect(new Set(await page.evaluate(() => (window as unknown as { gone: number[] }).gone))).toEqual(new Set([2]))
@@ -317,10 +328,11 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect([await colour(page), await colour(page, '--mist'), await value(page)]).toEqual(['agent', 'left', '19'])
     await page.hover(squareOf())
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code has just moved it'])
-    /* picked, then let go */
-    await page.keyboard.press('Escape')
+    /* let go, by picking the other frame, then picked again. Esc is the row's while it has the focus */
+    const titles = () => page.$$('[data-frame-title]')
+    await (await titles())[1]!.click()
     await page.waitForSelector(row(), { hidden: true })
-    await (await page.$$('[data-frame-title]'))[0]!.click()
+    await (await titles())[0]!.click()
     await page.waitForSelector(row())
     expect(await colour(page)).toBe('left')
   })
@@ -358,8 +370,9 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect(await small.$('[data-tune]')).toBeNull()
     await maya.client.patch(`/api/frames/${frame.id}`, { locked: true })
     const page = await open(maya, frame.id)
-    await press(page, -60)
+    await page.hover(row())
     await expect.poll(() => said(page), SOON).toEqual(['This frame is locked'])
+    await press(page, -60)
     await page.mouse.up()
     expect(await value(page)).toBe('16')
   })

@@ -41,7 +41,8 @@ vi.mock('../src/components/tune/NumberRow', async (original) => {
 
 const { useStore } = await import('../src/lib/store')
 const { clearHistory, undo } = await import('../src/lib/history')
-const { keepSlidersNow, showSliders, giveSlidersBack } = await import('../src/lib/sliderEdits')
+const { keepSlidersNow, showSliders, giveSlidersBack, holdPageForSliders, sendWaitingSliders } =
+  await import('../src/lib/sliderEdits')
 const { agentBegan, agentEnded, agentWrote } = await import('../src/lib/agentMoves')
 const { TuneGroup } = await import('../src/components/tune/TuneGroup')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
@@ -343,6 +344,59 @@ describe('a number that is typed', () => {
   })
 })
 
+describe('a value on its way when', () => {
+  /** The hand has the row and has gone a quarter of it to the left. */
+  function pull() {
+    Object.assign(row(), {
+      setPointerCapture: () => {},
+      releasePointerCapture: () => {},
+      hasPointerCapture: () => false,
+      getBoundingClientRect: () => ({ width: 200 }),
+    })
+    const send = (type: string, clientX: number) =>
+      row().dispatchEvent(
+        new PointerEvent(type, { pointerId: 1, isPrimary: true, button: 0, clientX, bubbles: true, cancelable: true }),
+      )
+    act(() => {
+      send('pointerdown', 100)
+      send('pointermove', 50)
+    })
+    expect(square().getAttribute('aria-valuenow')).toBe('12')
+  }
+
+  it('the column goes under the hand is kept once', async () => {
+    pull()
+    act(() => root.render(null))
+    await settled()
+    expect([saved().text, server.saves.length]).toEqual(['12', 1])
+  })
+
+  it('its slider goes under the hand is not written, and a notice says so', async () => {
+    pull()
+    write('<p>Boats</p>')
+    await settled()
+    expect(server.saves).toEqual([])
+    expect(useStore.getState().notice?.text).toBe('“Time” is not in this frame any more. Nothing was changed.')
+  })
+
+  it.each([
+    ['short enough leaves with the page', '', false],
+    ['too long for that is saved, and the browser asks first', 'x'.repeat(70_000), true],
+  ])('the tab closes, in a frame %s', async (_what, more, asks) => {
+    open(lake().replace('Boats', `Boats${more}`))
+    act(() => square().focus())
+    press('ArrowRight')
+    const closing = new Event('beforeunload', { cancelable: true })
+    act(() => {
+      holdPageForSliders(closing as BeforeUnloadEvent)
+      sendWaitingSliders()
+    })
+    await settled()
+    expect(closing.defaultPrevented).toBe(asks)
+    expect([saved().text, server.saves.length]).toEqual(['16.25', 1])
+  })
+})
+
 describe('whose value it is', () => {
   const colour = (variable = '--time') => square(variable).dataset.tuneSquare
   const by = (who: string, text = '18') => writeSlider(lake(), '--time', text, { setBy: who })!
@@ -372,6 +426,26 @@ describe('whose value it is', () => {
     act(() => tick()!.focus())
     expect(press('Enter').defaultPrevented).toBe(false)
     expect(input()).toBeNull()
+  })
+
+  it('goes back with the keyboard right after a release, whose own click is not one', () => {
+    write(by('maya'))
+    Object.assign(row(), {
+      setPointerCapture: () => {},
+      releasePointerCapture: () => {},
+      hasPointerCapture: () => false,
+    })
+    const release = () =>
+      act(() => {
+        for (const type of ['pointerdown', 'pointerup'])
+          square().dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, button: 0, bubbles: true }))
+      })
+    release()
+    act(() => void tick()!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })))
+    expect(square().getAttribute('aria-valuenow')).toBe('18')
+    release()
+    act(() => void tick()!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })))
+    expect(square().getAttribute('aria-valuenow')).toBe('16')
   })
 
   it('is somebody else’s, by the name of the people here, or with no name', async () => {
