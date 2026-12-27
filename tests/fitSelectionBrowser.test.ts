@@ -35,11 +35,12 @@ describe.skipIf(!findBrowserPath())('zoom to selection with the panels open', ()
     })
   }
 
-  /** select the frame with the Inspector and Layers open, press ⇧2 and
-   *  return where the frame landed */
+  /** select the frame with the two columns open, press ⇧2 and return where the
+   *  frame landed */
   async function fitWithPanelsOpen() {
-    /* a title click selects the frame and opens the Inspector; L summons Layers */
+    /* the button of the head opens the right one, L the left one */
     await page.click('[data-frame-title]')
+    await page.click('[data-right-toggle]')
     if (!(await page.$('[data-layers-panel]'))) await page.keyboard.press('l')
     await page.waitForFunction(() => document.querySelectorAll('[data-slot="panel"]').length >= 2)
     await page.keyboard.down('Shift')

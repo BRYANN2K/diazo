@@ -75,6 +75,8 @@ export function ZoomControls({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {trigger}
       <DropdownMenuContent
+        /* Esc closes the menu alone: what is picked keeps its settings */
+        onEscapeKeyDown={(e) => e.stopPropagation()}
         side={isMobile ? 'top' : 'bottom'}
         align="end"
         width="md"

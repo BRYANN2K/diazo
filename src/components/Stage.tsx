@@ -199,21 +199,10 @@ export function Stage({
   const ref = useRef<HTMLDivElement>(null)
   /* a follow under way, fitted again in the room a column leaves or gives back */
   const refollow = useRef<() => void>(() => {})
-  /* a fit that opens a panel (a frame link opens the Inspector) runs once
-     more when that panel arrives, so the panel can't cover it */
-  const refitRef = useRef<(() => void) | null>(null)
-  const stageSizeRef = useRef({ width: 0, height: 0 })
   useLayoutEffect(() => {
-    const el = ref.current
-    const size = { width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0 }
     const before = getStageInsets()
     const covered = (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== before[k])
-    const resized = size.width !== stageSizeRef.current.width || size.height !== stageSizeRef.current.height
     setStageInsets(insets)
-    stageSizeRef.current = size
-    const refit = refitRef.current
-    refitRef.current = null
-    if (refit && (covered || resized)) refit()
     if (covered) refollow.current()
   })
   /* the next page's stage starts with nothing over it */
@@ -548,9 +537,7 @@ export function Stage({
       if (!el) return
       select(f.id)
       focusedPage.current = useStore.getState().activePageId
-      const fit = () => setViewport(fitView(el, f, 1))
-      fit()
-      refitRef.current = fit
+      setViewport(fitView(el, f, 1))
       const s = useStore.getState()
       s.pickElement(null)
       if (selector) {

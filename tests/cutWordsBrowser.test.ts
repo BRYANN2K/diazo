@@ -16,6 +16,23 @@ const LOCALES: Locale[] = ['en', 'pt-BR']
 const WIDTHS = [1440, 1024, 375]
 const HEIGHTS: Record<number, number> = { 375: 812 }
 
+/** A window, and what this browser keeps about the layout. */
+interface View {
+  width: number
+  kept?: Record<string, string>
+}
+const VIEWS: View[] = WIDTHS.map((width) => ({ width }))
+/* the column at the right and its head give way in a small window: 317px, 294px,
+   then the least there is, 268px */
+const FLOATING = { 'doop:panel-layout': 'floating' }
+const NARROW: View[] = [
+  { width: 901 },
+  { width: 926, kept: FLOATING },
+  { width: 901, kept: { ...FLOATING, 'doop:rulers': '1' } },
+]
+/** The screens that show that column, or its head at its fullest. */
+const AT_THE_RIGHT = /settings of|prototype of|frame picked|frames picked|hint of|1600%/
+
 /* a folder to leave a picture of every screen in */
 const SHOTS = process.env.CUT_SHOTS
 
@@ -31,7 +48,40 @@ const ANSWER = 'The landing page is warmer.'
 const PAGE = 'Page 1'
 /* a second canvas, with 99 comments */
 const BUSY = 'Ninety-nine notes'
-const TYPED = [PAGE, BUSY, PERSON, 'Wilhelmina', EMAIL, CANVAS, PHONE_FRAME, FRAME, QUESTION, ANSWER]
+/* a third canvas: what the settings of an element have to say at their longest */
+const SETTINGS = 'Settings at their longest'
+const WRAPPER = 'a-class-name-that-goes-on-and-on'
+const TOKEN = 'color-primary-call-to-action-warm'
+const FACES: Record<string, string> = {
+  'a text with borders': `<h1 data-doop-id="eltext" data-doop-name="${FRAME}" style="font:800 128px/1.05 Geist;border:100px dashed #aa3311;border-bottom-width:1px;padding:10px 200px 30px 1000px;color:var(--${TOKEN})">Hello</h1>`,
+  'an image': `<div class="${WRAPPER}"><img data-doop-id="elpict" data-doop-name="${FRAME}" style="width:1440.55px;height:120px;object-fit:cover;background:rgb(1,2,3)" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>`,
+  'a column of boxes': `<div data-doop-id="elflex" style="display:flex;flex-direction:column-reverse;flex-wrap:wrap;gap:1000px 1200px;overflow:hidden"><p>One</p><p>Two</p></div>`,
+  'a grid': `<div data-doop-id="elgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:1000px 1200px"><p>One</p><p>Two</p></div>`,
+}
+const WIRES = [
+  { on: 'key:ArrowRight', action: 'scroll-to:#one' },
+  { on: 'delay:600000', action: 'overlay:gone', transition: 'push-right', duration: 5000 },
+  { on: 'press', action: 'url:https://test.dev' },
+  { on: 'hover', action: 'close-overlay' },
+]
+const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display:flex;flex-direction:column;gap:1000px 20px">${Object.values(FACES).join('')}<a data-doop-id="elwire" data-doop-interactions='${JSON.stringify(WIRES)}'>Wired</a></body></html>`
+const TYPED = [
+  SETTINGS,
+  WRAPPER,
+  TOKEN,
+  PAGE,
+  BUSY,
+  PERSON,
+  'Wilhelmina',
+  EMAIL,
+  CANVAS,
+  PHONE_FRAME,
+  /* the same, as Layers shortens it for the name of an element */
+  `${FRAME}, …`,
+  FRAME,
+  QUESTION,
+  ANSWER,
+]
 
 describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -39,6 +89,8 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
   let board: RunBoard
   let frameId: string
   let busy: RunBoard
+  let longest: RunBoard
+  let longestId: string
 
   beforeAll(async () => {
     rig = await EditorRig.start()
@@ -48,6 +100,13 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     frameId = (await board.addFrame(FRAME)).id
     busy = await RunBoard.open(person.client, BUSY)
     await Promise.all(Array.from({ length: 99 }, (_, at) => busy.comment(`${QUESTION} ${at}`)))
+    longest = await RunBoard.open(person.client, SETTINGS)
+    const frames = `/api/canvases/${longest.canvasId}/frames`
+    const made = await person.client.post(frames, { name: FRAME, width: 1440, height: 900, html: LONGEST })
+    longestId = ((await made.json()) as { id: string }).id
+    await person.client.post(`/api/canvases/${longest.canvasId}/tokens`, {
+      tokens: [{ name: TOKEN, type: 'color', value: '#aa3311' }],
+    })
     rig.stub.says((turn) => {
       if (isChatTurn(turn)) return { calls: [startDesign(QUESTION, [frameId])] }
       return turn.since.length === 0
@@ -70,6 +129,14 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       {},
       name,
     )
+    return page
+  }
+
+  /** The settings of one thing on the canvas of the longest ones, once they have read it. */
+  async function openSettings(visit: Visit, query: string, ready: string): Promise<Page> {
+    const page = await openCanvas(visit, `?frame=${longestId}${query}`, longest, SETTINGS)
+    /* a phone has those of a frame alone, in a sheet */
+    if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
     return page
   }
 
@@ -135,6 +202,51 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
       await page.waitForSelector('[data-ask-thread] [data-ask-state]')
       return page
     },
+    async 'the settings of a frame'(visit) {
+      const page = await openSettings(visit, '', '[data-frame-touched]')
+      await page.locator('[data-quality-summary]').click()
+      return page
+    },
+    ...Object.fromEntries(
+      Object.entries(FACES).map(([face, html]) => [
+        `the settings of ${face}`,
+        (visit: Visit) => openSettings(visit, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
+      ]),
+    ),
+    async 'the prototype of an element'(visit) {
+      const page = await openSettings(visit, '&element=elwire', '[role="tab"]')
+      const tab = await page.$('[data-right-column] [role="tab"]:nth-of-type(3)')
+      await tab?.click()
+      if (tab) await page.waitForSelector('[data-interactions]')
+      return page
+    },
+    async 'the settings of the page'(visit) {
+      const page = await openCanvas(visit, '', longest, SETTINGS)
+      const tab = await page.$('[data-layers-panel] [role="tab"]:nth-of-type(1)')
+      if (!tab) return page
+      await tab.click()
+      await page.locator('[data-page-id] > [aria-current="page"]').click()
+      await page.waitForSelector('[data-right-column="page"]')
+      return page
+    },
+    async 'several frames picked'(visit) {
+      const page = await openCanvas(visit)
+      if (page.viewport()!.width <= 900) return page
+      await page.waitForSelector('[data-right-column="page"]')
+      const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+      await page.keyboard.down(mod)
+      await page.keyboard.press('a')
+      await page.keyboard.up(mod)
+      await page.waitForSelector('[data-right-column="frames"]')
+      return page
+    },
+    async 'the hint of a review, columns open'(visit) {
+      const page = await openCanvas(visit)
+      if (page.viewport()!.width <= 900) return page
+      await page.keyboard.press('m')
+      await page.waitForSelector('[data-review-hint]')
+      return page
+    },
     async 'Settings on General'(visit) {
       const page = await visit('/settings?pane=general')
       await page.waitForSelector('[data-slot="settings-card"]')
@@ -175,25 +287,34 @@ describe.skipIf(!findBrowserPath())('the words of the interface', { timeout: 60_
     await nextFrames(page)
   }
 
-  /** What is wrong with a screen at one width, each line with the width before it. */
-  async function problemsAt(width: number, screen: string, locale: Locale): Promise<string[]> {
+  /** The figures of the settings that their field hides: a name or an address may be longer than its field. */
+  const cutFigures = (page: Page) =>
+    page.$$eval('[data-right-column] input:not([type="color"])', (all) =>
+      (all as HTMLInputElement[])
+        .filter((el) => /^[-#\d.]/.test(el.value) && el.scrollWidth > el.clientWidth + 1)
+        .map((el) => `"${el.value}" is cut in ${el.getAttribute('aria-label')}`),
+    )
+
+  /** What is wrong with a screen in one window, each line with its width before it. */
+  async function problemsAt({ width, kept }: View, screen: string, locale: Locale): Promise<string[]> {
     const viewport = { width, height: HEIGHTS[width] ?? 900 }
     const page = await SCREENS[screen]!(async (path) => {
-      const opened = await person.visit(path, viewport, locale)
+      const opened = await person.visit(path, viewport, locale, kept)
       opened.setDefaultTimeout(15_000)
       return opened
     })
     await settled(page)
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}.png` })
-    return (await cutWords(page, TYPED)).map((problem) => `${width}px: ${problem}`)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${screen} ${locale} ${width}${kept ? ' floating' : ''}.png` })
+    return [...(await cutWords(page, TYPED)), ...(await cutFigures(page))].map((problem) => `${width}px: ${problem}`)
   }
 
   const cases = LOCALES.flatMap((locale) => Object.keys(SCREENS).map((screen) => ({ screen, locale })))
   it.each(cases)('are whole on $screen, in $locale', async ({ screen, locale }) => {
     const problems: string[] = []
+    const views = AT_THE_RIGHT.test(screen) ? [...VIEWS, ...NARROW] : VIEWS
     if (NEEDS_FOCUS.includes(screen))
-      for (const width of WIDTHS) problems.push(...(await problemsAt(width, screen, locale)))
-    else problems.push(...(await Promise.all(WIDTHS.map((width) => problemsAt(width, screen, locale)))).flat())
+      for (const view of views) problems.push(...(await problemsAt(view, screen, locale)))
+    else problems.push(...(await Promise.all(views.map((view) => problemsAt(view, screen, locale)))).flat())
     expect(problems, problems.join('\n')).toEqual([])
   })
 })

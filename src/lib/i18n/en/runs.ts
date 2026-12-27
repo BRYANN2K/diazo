@@ -148,7 +148,6 @@ export const runs = {
   cardReview: 'Review',
   cardOpen: 'Open',
   cardAtWork: '{agent} is working',
-  cardDrafting: '{agent} is drafting {frame}',
   cardQueued: 'queued',
   cardWorking: 'working',
   cardStep: 'step {index} of {total}',

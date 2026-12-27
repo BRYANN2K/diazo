@@ -39,10 +39,27 @@ export function isTypingTarget(target: EventTarget | null): target is HTMLElemen
   return target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)
 }
 
+/** A swatch types nothing, so ⌘Z on it has nothing of its own to take back: inside
+ *  `data-canvas-undo` it is the canvas's. */
+export function leavesUndoToCanvas(target: EventTarget | null): boolean {
+  return target instanceof Element && target.matches('[data-canvas-undo] input[type="color"]')
+}
+
+/** ⌘Z and ⇧⌘Z, or Ctrl+Y where that is redo. */
+export function isUndoOrRedo(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
+  return ['z', 'y'].includes(e.key.toLowerCase()) && (e.metaKey || e.ctrlKey) && !e.altKey
+}
+
 /** ⌘. (Ctrl+. elsewhere): Figma's "hide UI" — only the bare chord, so
  *  ⌘⇧. and ⌥-variants stay free for the browser and the OS. */
 export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>) {
   return e.key === '.' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey
+}
+
+/** Esc in a field that keeps its value when one leaves it: the old value comes
+ *  back and the focus stays. One that only ends a composition is the IME's. */
+export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: boolean } }): boolean {
+  return e.key === 'Escape' && !e.nativeEvent.isComposing
 }
 
 /** An Enter that only confirms an IME composition (Chinese, Japanese,

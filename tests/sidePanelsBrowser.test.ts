@@ -139,11 +139,6 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     expect(await text()).toContain('Responsive and accessibility')
     const issue = await page.waitForSelector('::-p-xpath(//button[contains(., "renders text as a gradient")])')
     expect((await issue!.boundingBox())!.y).toBeGreaterThan(closed.y + closed.height - 1)
-    await issue!.click()
-    expect(await page.evaluate(() => (window as unknown as Harness).sidePanels.selectedElement())).toEqual({
-      frameId: 'a',
-      selector: '[data-doop-id="a-main"]',
-    })
 
     /* the same press folds it, from the keyboard too */
     await line!.focus()
@@ -160,6 +155,14 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       const body = document.querySelector('[data-testid="frame-quality"]')!.closest('[data-slot="panel-body"]')!
       return !!issue && issue.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom
     })
+
+    /* an issue picks its element, whose settings take the place of the list */
+    await page.locator('::-p-xpath(//button[contains(., "renders text as a gradient")])').click()
+    expect(await page.evaluate(() => (window as unknown as Harness).sidePanels.selectedElement())).toEqual({
+      frameId: 'a',
+      selector: '[data-doop-id="a-main"]',
+    })
+    await page.waitForSelector('[data-right-column="element"]')
   })
 
   /* letters typed with the focus elsewhere are the canvas's shortcuts: a field
