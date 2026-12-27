@@ -401,6 +401,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
         },
       ]),
     )
+    await page.waitForSelector('[title="Alice: Keep this"]')
     await page.click('[aria-label="Rectangle"]')
     await page.click('[title="Alice: Keep this"]')
     const reply = 'textarea[placeholder="Reply… (@diazo to ask the agent)"]'

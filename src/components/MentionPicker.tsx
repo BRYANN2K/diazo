@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AGENT_ROLES, mentionedRole, roleHandle, type AgentRole } from '../../shared/agents'
 import {
   AGENT_PICK,
@@ -149,14 +149,18 @@ export function useMentionPicker({
     setClosed({ start: active.start, query: `${handle} ` })
     setChosen(nowChosen)
     placing.current = at
-    requestAnimationFrame(() => {
-      placing.current = null
-      const el = fieldRef.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(at, at)
-    })
   }
+
+  /* in the same step as the words of the pick: a frame later, the caret would jump back
+     before the letters one has typed since */
+  useLayoutEffect(() => {
+    const at = placing.current
+    const el = fieldRef.current
+    if (at === null || !el) return
+    placing.current = null
+    el.focus()
+    el.setSelectionRange(at, at)
+  })
 
   function onKeyDown(e: React.KeyboardEvent<Field>): boolean {
     /* keys that finish an IME composition belong to the composition */
