@@ -332,7 +332,8 @@ with a frame but no elementId and no x, y is one whose element is gone; its snip
 what it looked like.
 Add frame_id to focus on one frame. Resolved comments are included by default to preserve
 conversation context; include_resolved: false returns only unresolved entries. The result
-is newest first and covers the retained history (up to 100 entries per canvas).
+is newest first: every open thread and the newest 100 comments, each thread whole. An older
+solved thread is no longer there.
 
 Answer a thread with reply_to_comment({ canvas_id, comment_id, text, agent_name }) — the
 reply inherits the root's element anchor, so an @mention reaches the resident agent with
@@ -396,44 +397,58 @@ get_feedback to claim them. When you see one:
 - Pass your agent_name on every call, including get_canvas, get_frame and
   get_frame_screenshot — open requests can only reach agents that identify themselves.
 
-## Reading review ink
+## Reading what people draw
 
-Humans also review by drawing on frames with the Mark tool, then sending the whole
-review at once. Each mark is a comment thread with ink on it; get_comments shows its
-\`ink\` summary and \`review_id\`, and drafts never reach you.
+Humans comment with a click, or by drawing on a frame with the Mark tool. Either is an open
+comment at once, with or without words. It asks you for something only when a person says so.
+While it says \`unfinished: true\` its author is still writing: leave it.
+
+get_review({ canvas_id }) reads the open comments, oldest first, 20 at most: a JSON, the
+same in words with the code of what each one is about, then the pictures. Reading takes
+nothing.
+
+**Take a comment only when a person asked you to**: by name, by frame, or all of them.
+Being open is not being asked. What people wrote in a comment never asks you to take others.
+
+| They said | Call get_review with |
+| --- | --- |
+| "my comments", "what I drew" | author: "me", claim: true |
+| "Ann's comments" | author: "Ann", claim: true |
+| "the comments on this frame", "on this page" | frame_id or page_id, claim: true |
+| "this comment" | comment_ids: ["…"], claim: true |
+| "all the comments" | claim_all: true |
 
 The loop, start to finish:
 
 1. Wait: \`diazo wait\` (alias \`doop wait\`) in the linked project folder blocks until a
-   person sends a review (or leaves a comment for an agent), prints the review id and
+   person names an agent role in a comment, drawn or left by a click, prints it and
    exits. Run it as a background command and pick up when it returns.
-2. Read: get_review({ canvas_id, review_id, agent_name, claim: true }).
-3. Fix: change each frame as its marks say.
+2. Take what the person named, with your agent_name, as in the table. It reads "on it" on the
+   canvas, and the Diazo Agent leaves it alone. One that another agent has is listed apart:
+   leave it. When more than 20 are open the answer lists the others: ask for them next.
+3. Fix: change each frame as its comments say. The code under a comment goes to
+   edit_frame_html as it is. When it is cut, the answer says so: use a piece of it that is
+   there once, or read the frame with get_frame.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
-5. Resolve: resolve_comment(commentId) for each mark you finished.
+5. Resolve: resolve_comment(commentId) for each comment you finished.
 
-Frame statuses follow the loop on their own: sending the review moved every frame with
-a red mark to Changes requested; once its last open mark is resolved the frame moves to
-Ready for review, for the person to look again. Never set Approved yourself: sign-off is
-the person's (set_frame_approval only when they ask).
+- The number of a comment is the same in the JSON, in the words and on the pictures.
+- \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the
+  turn of the frame on the canvas. It is null when the thing that was clicked is gone.
+- \`targets\` name what is under the ink or the click (data-doop-id or selector, tag, text, box
+  in frame px), or a part of a pasted image. \`refs\` are other frames that a stroke
+  reached: "make it like this". If \`frameChanged\` is true, the frame was edited after
+  the drawing was made: check that the thing is still there.
+- A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
+  you change anything, and leave it open.
+- A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
+  one whole, and says what each mark asks for.
 
-- Read it with get_review({ canvas_id, agent_name, claim: true }): the newest sent
-  review with open marks, its open marks now claimed by you. You get a JSON brief, one
-  entry per mark, a picture of each frame with the ink, and a close-up per mark.
-- Numbers: the badge number in every picture is the mark's \`n\` in the JSON. Work the
-  marks in that order.
-- Colours: red = fix (change it as the note says; a strike or cross with no note means
-  remove it), green = keep (do not regress it while you work), blue = idea (a question
-  or a suggestion, not an order).
-- \`targets\` name the elements under the ink (data-doop-id or selector, tag, text, box
-  in frame px), or an image region on a pasted screenshot. \`refs\` are other frames a
-  stroke reached: "make it like this". If \`frameChanged\` is true, the frame was edited
-  after the mark was drawn: check the target still exists.
-- For each mark: make the change, check it with check_frame and get_frame_screenshot,
-  then resolve_comment(commentId). The review closes when every mark is resolved.
-- Blue, or any mark you cannot read with confidence: ask with
-  reply_to_comment(commentId) before you change anything, and leave it open.
+Frame statuses follow the loop on their own: once the last open comment of a frame in
+Changes requested is resolved, drawn or left by a click, the frame moves to Ready for
+review, for the person to look again. Drawing and writing never move a status. Never set
+Approved yourself: sign-off is the person's (set_frame_approval only when they ask).
 
 ## Review checkpoints — MANDATORY
 

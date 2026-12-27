@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
 /** How wide the bar in `dock` asks to be, whatever cuts it: the tools of a
- *  computer scroll in a part of their own, Review Ink's bar does as a whole. */
+ *  computer scroll in a part of their own, and they change with the role. */
 export function useBarWidth(dock: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {

@@ -49,7 +49,7 @@ black everywhere, and a colour means that somebody is there.
   mark in one of them has a 1px edge in `--on-mark` (`RowMark`).
 - `--tag` `#0b0b0c` with `--on-tag` `#ffffff` - a black tag and its words, the same in both themes.
 - `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
-  themes, under white figures (`--on-review`). Never the colour of a text.
+  themes. Never the colour of a text.
 - `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
 - `--trace` `#0b0b0c` or `#ffffff`, with `--on-trace` for the words on it - **what is drawn over the frames**:
   what is picked, pointed at, moved, measured or drawn. It follows what is behind it, not the theme: see
@@ -216,16 +216,16 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
 - What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: the
-  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the hint of Mark, the
-  chip of a review, the cards of the agents. The film's
-  timeline lifts all of it. The air between two things is the canvas's.
+  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the key of the line
+  that asks until somebody has used it, then the cards of the agents. The film's timeline lifts all of it. The air
+  between two things is the canvas's.
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
-- `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
-  Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
-  Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
-  in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
+- `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence. Mark's
+  sentence is never cut: in a small window it takes a second line, and the whole is 48px tall.
+  Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none. While a path is being drawn it ends with Finish and Cancel, the only two things
+  in it that take the pointer. When the room is short the sentence of the others ends in "…", and nothing else gives way.
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
@@ -234,7 +234,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   it above the bar, and a viewer has "View only" in the head.
 - `CommentLine` is for somebody who can only comment: the place and the look of a tool's line, "You can comment
   here" in 500, one sentence, and a cross that puts it away until the next visit. The sentence alone gives way.
-  It leaves its place to the line of a tool and to the hint of Mark. `AccessBanner` is the note of a phone.
+  It leaves its place to the line of a tool. `AccessBanner` is the note of a phone.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for a guest, who has no column. The comments button opens the comments and closes
@@ -338,7 +338,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
-  Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
+  Layers. The hint of a drawing tool is under the top line, and the notes are where they were. Mark has
+  no hint there.
 
 ## The bar
 
@@ -362,7 +363,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   from one stop to the next, and the canvas does not move. Tab goes through every tool.
 - The tool in use is whole in view each time it changes, whatever changed it, and each time the room does. So is the one
   that has the keyboard, with its ring. Between two changes, one can scroll it away.
-- Mark has a bar of its own (`ReviewBar`). The tools come back where they were.
+- Mark is one tool among the others: the bar stays as it is while the pen is on.
 - At 900px and under the bar is the one from before, until lot 9: Talk, Ask, the tools without Vector path, then "…"
   with the rest. It takes the same list of tools and the same button.
 
@@ -394,7 +395,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It keeps its side while it fits there, and goes back to a better one once that one has 24px to spare. So it does not
   shake at a limit.
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
-  bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
+  bar, the line of a tool, the cards of the agents and the notices go up over it. The menu of the model
   opens on the side away from the thing.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
   it does. A pan does not close it. A window that the line opened, Compare models or Connect an agent, leaves it open under it.
@@ -444,12 +445,89 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   them and stops. The border goes round the canvas between the columns, and the tab hangs lower when it
   would run into an island or the head of the column.
 
+## What one draws
+
+- With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
+- Ink (`CanvasInk.tsx`) is `WHO_COLOR` of who signed it: yellow for you, pink for somebody else, whatever colour a
+  mark had before. It shows while one draws it, while its thread or its window is open, and while its pin or its
+  row in the list is under the pointer or has the focus of the keyboard (`src/lib/pointedComment.ts`). At any other
+  time the page shows the designs and the pins alone, with the pen on too. A finger opens the thread, which shows it.
+- It is 6px wide with round ends, 6 on the screen when one zooms out, and has no edge and no shadow. The head of an
+  arrow grows with its line.
+- On something light it multiplies, so one reads the words under it. On something dark, or when nobody can tell (a
+  picture, a gradient, a frame shown as a picture, an old mark), it is plain. Each stroke keeps what it lies on:
+  `light`, `dark` or `page`, read when it is drawn (`src/lib/inkGround.ts`). `page` is the colour of the page for
+  whoever looks: the theme, or the page's own.
+- A stroke that meets several frames is plain as soon as one of them is dark or unknown. When all are light and it
+  crosses the page, it is `page`.
+- All the ink is in two elements straight in `.world`, one that multiplies and one that is plain (`InkSheets`): in
+  the layer of the pins, which has a `z-index`, there is nothing to multiply with. The pins lie over both.
+- It follows its frame when the frame is moved, turned, hidden or sent to another page, also while somebody drags
+  it, and so does its pin (`shared/commentPlace.ts`). It is where one drew when the frame was turned already. What
+  was drawn off every frame stays in its place. When the frame is deleted, the ink and the pin leave the page, the
+  list and the count, and they come back with it after ⌘Z.
+
+## Pins and threads
+
+- **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner
+  (`pin-shape`), a 1px black edge, one letter, on the colour of who wrote it. It has no number, no colour of an
+  intent, and one size at every zoom. A mark from before that was green or blue says "Keep" or "Idea" before its words.
+- The pin of a click is on its point, and can be dragged. The pin of a drawing is off the top right corner of its
+  ink, and moves only with its frame.
+- All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
+  they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
+  or with the focus over all. So two at one place are two stops of Tab. The columns, the bar and the head stay over them.
+- They stay when Mark is put away. ⇧C hides and shows them. While Mark or Comment is on they always show.
+- **A pin is a button.** With nothing picked, Tab goes from one to the next, and the view goes to one that is out
+  of sight. Enter opens it. Its name is who wrote it, the words, and how many answers.
+- Its tip is the shared `Tooltip`: who and when, for somebody else's; the words; how many answers. A comment without
+  words gives what it is about. `wordsOf` (`src/lib/aboutComment.ts`) is the one place that finds them, for the pin,
+  the tip and the list.
+- With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
+  on one. A press that stays still opens it, but not with Space.
+- An agent on it is a cyan ring that pulses; one that stopped is "!" on danger.
+- **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
+  window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
+  frame, Solve, the link and a cross. Then the messages, with what an agent does with them. At its foot, one field:
+  Enter sends, Shift and Enter starts a line.
+- What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
+  and did not send waits in its thread until the tab closes.
+- A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
+- Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
+  the field.
+- Esc puts one thing away at a time: the stroke under the pen, the list of names, then the window for two words, the
+  thread or the line that asks, the tool, then what is picked. The focus goes back to the pin, or to the row the
+  thread was opened from.
+- **The thread, the window for two words and the line that asks are never open together**: they stand at the same
+  place, and the one that opens closes the other. What was not sent is kept. Words that are not saved keep their
+  window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
+
+## The window for two words
+
+One window for what one drew and what one clicked, at every width until DIA-153: `MarkWindow.tsx`.
+
+- It is 304px wide, `glass-strong` with corners of 12 and the shadow of a menu, in the px of the screen. At its head, the
+  name of the thing in Layers in 500 (`src/lib/thingName.ts`), "in" and its frame when there is room for the whole of
+  it, and the bin. Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
+  the words.
+- It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
+  its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
+  follows its thing when the view moves. It goes over the cards of the agents, never under one, unless
+  it would then hide its thing. When nothing is free it takes the corner that hides the least ink.
+- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. What is not saved has a
+  danger edge, "Not saved" in danger with the reason if there is one, and "Try again" in black. Then no other thing can be
+  drawn or clicked: a press brings the keyboard back to the field.
+- Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
+  Esc closes the list of names first. After it, the keyboard is the canvas's.
+- For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
+- While a comment is not saved yet, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
+
 ## The line over a frame
 
 The rules are in [interface.md, Statuses](design/interface.md#statuses).
 
 - `FrameTitle` draws it all, in this order: the name, the lock, the marks of a synced and of a GitHub frame, LIVE,
-  the words of an agent, the counts of a review, who is in the frame, what the checks found, then the status.
+  the words of an agent, who is in the frame, what the checks found, then the status.
 - `StatusShape` is the shape, 12px: `ring`, `disc`, `half`, `tick` or `square`. `statusLook()`
   (`FrameApproval.tsx`) picks it: the five default statuses keep theirs, a status that a workspace made has the
   one of its category in its own colour. `FrameStatusMark` adds the name for a screen reader, and who and when
@@ -457,10 +535,10 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
 - While an agent draws, its `Tag` stands in place of the shape: "Diazo, 3 of 5". In Layers the shape stays, after
   the name of the agent.
 - On a page with its own colour (`data-page-colour`, set by the Stage), the words and the shapes take `--trace`,
-  the colours of a workspace and `--fix` too. Tags and counts keep theirs.
+  the colours of a workspace and `--fix` too. Tags keep theirs.
 - On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
-  name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
-  the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+  name is cut, each word becomes its `RowMark`, then the marks of the source go, and the lock.
+  The shape never goes. A new thing on the line takes its place there with `titlePart()`.
 - What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
 - In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
   them.
@@ -502,8 +580,8 @@ step.
   step. Controls: Settings -> Appearance and
   the account menu.
 - Words and marks on an ink or a danger fill are `text-on-ink`, never `text-white`, so they flip with the
-  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Figures on the three marks
-  of a review are `text-on-review`, words on a tag `text-on-tag`, words on a distance `text-on-trace`, and words
+  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Words on a tag are
+  `text-on-tag`, words on a distance `text-on-trace`, and words
   on the blue labels of a prototype `text-on-overlay`. `text-white` is
   for dark overlays, which stay dark in both themes.
 - `Switch`, `Checkbox` and the dot of a live frame hold 3:1 on their fill in both themes, in the contrast test.
@@ -671,7 +749,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
   both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
   (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
-  underlined in white (`ToastAction`). Both take their colours from the `on-black` utility, which turns the ink
+  underlined in white (`ToastAction`). `pushNotice(words, { action })` gives it that word: such a notice stays ten
+  seconds, and as long as the pointer or the keyboard is on it, and the first Tab on the page goes to the word. Both take their colours from the `on-black` utility, which turns the ink
   tokens over for what is inside. A `Toast` shows over an open sheet or dialog, and pressing it does not close
   them. What a phone's sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`):
   a `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around `Command`:

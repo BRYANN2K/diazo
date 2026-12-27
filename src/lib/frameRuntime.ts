@@ -719,12 +719,25 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      document's own canvas, null when a picture or a filter hides the answer */
   function backdropFrom(node) {
     for (; node && node.nodeType === 1; node = node.parentElement) {
-      var cs = getComputedStyle(node)
-      if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
-      var colour = opaqueColour(cs.backgroundColor)
-      if (colour) return colour
+      var paint = paintOf(node)
+      if (paint !== undefined) return paint
     }
     return 'open'
+  }
+
+  /* what one element paints behind what it holds; undefined when it lets it through */
+  function paintOf(node) {
+    var cs = getComputedStyle(node)
+    if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
+    return opaqueColour(cs.backgroundColor) || undefined
+  }
+
+  /* what the pen lies on at a point; a picture has no colour one can know */
+  function groundAt(x, y) {
+    var el = document.elementFromPoint(x, y)
+    /* the colour of the body goes on under it, down to the end of the frame */
+    if (!el || el === document.documentElement) el = document.body
+    return el instanceof SVGElement || /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el)
   }
 
   /* the element's rendered box before its own turn: what the selection
@@ -913,14 +926,40 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
-  /* Review Ink: the elements a mark's ink may be about, measured in design
+  /* the elements that ink may be about, measured in design
      px. Every visible element whose box meets the ink's area, in document
      order, each with the index of its nearest listed ancestor; the parent
      hit-tests them (shared/reviewInk.ts). Reads only: ink never writes the
      document. */
+  /* what tells an element from another, as hitInfo's snippet does: all of one that
+     holds no other, and the start tag of one that does ('...' says it is cut) */
+  function inkSnippet(el) {
+    var html
+    if (!el.firstElementChild) html = el.outerHTML || ''
+    else {
+      html = '<' + el.tagName.toLowerCase()
+      for (var a = 0; a < el.attributes.length; a++) {
+        var at = el.attributes[a]
+        html += ' ' + at.name + '="' + at.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'
+      }
+      html += '>...'
+    }
+    return html.length > 400 ? html.slice(0, 397) + '...' : html
+  }
+
   function inkElements(box) {
     var out = []
     var index = new Map()
+    /* backdropFrom for many elements: each one is read once */
+    var grounds = new Map()
+    function groundOf(node) {
+      if (!node || node.nodeType !== 1) return 'open'
+      if (!grounds.has(node)) {
+        var paint = paintOf(node)
+        grounds.set(node, paint === undefined ? groundOf(node.parentElement) : paint)
+      }
+      return grounds.get(node)
+    }
     var skip = { SCRIPT: 1, STYLE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, NOSCRIPT: 1, TEMPLATE: 1 }
     var all = document.body ? document.body.querySelectorAll('*') : []
     var bx = box && typeof box.x === 'number' ? box : null
@@ -942,13 +981,17 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       }
       index.set(el, out.length)
       var words = typeof el.innerText === 'string' ? el.innerText : el.textContent
+      var named = el.getAttribute('data-doop-id')
       out.push({
         parent: parentIndex,
-        elementId: el.getAttribute('data-doop-id') || undefined,
+        elementId: named || undefined,
+        snippet: named ? undefined : inkSnippet(el),
         selector: cssPath(el),
         tag: el.tagName.toLowerCase(),
         text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-        box: { x: x, y: y, width: r.width, height: r.height }
+        box: { x: x, y: y, width: r.width, height: r.height },
+        ground: groundOf(el),
+        backdrop: groundOf(el.parentElement)
       })
     }
     return out
@@ -1062,7 +1105,38 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      edited document then goes to the parent through the usual save path. */
   function notifyFrameUpdated() {
     parent.postMessage({ type: 'doop:frame-updated' }, '*')
+    thingsMoved()
   }
+
+  /* ---- the things that have a comment ----
+     The page names them once and hears where they are; then again each time one
+     has moved, whatever moved it: an edit, a font, a picture, the size of the
+     frame, a script. A timer and not a frame of animation, which a browser stops
+     in a frame that is out of sight. */
+  var things = {}, thingsSaid = '', thingsTimer = null
+  function tellThings() {
+    thingsTimer = null
+    var at = {}
+    Object.keys(things).forEach(function (id) {
+      var thing = null
+      try { thing = document.querySelector(things[id]) } catch (e) { /* bad selector -> null */ }
+      var box = thing && designRect(thing)
+      at[id] = box ? { x: box.x, y: box.y } : null
+    })
+    var said = JSON.stringify(at)
+    if (said === thingsSaid) return
+    thingsSaid = said
+    parent.postMessage({ type: 'doop:things-at', at: at }, '*')
+  }
+  function thingsMoved() {
+    if (thingsTimer === null && Object.keys(things).length) thingsTimer = setTimeout(tellThings, 40)
+  }
+  new MutationObserver(thingsMoved).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  new ResizeObserver(thingsMoved).observe(document.documentElement)
+  window.addEventListener('resize', thingsMoved)
+  document.addEventListener('scroll', thingsMoved, true)
+  document.addEventListener('transitionend', thingsMoved, true)
+  document.addEventListener('animationend', thingsMoved, true)
   document.fonts.addEventListener('loadingdone', notifyFrameUpdated)
   /* A linked sheet can declare unused faces without loading any font files.
      Capture its non-bubbling load event, including links added by later renders. */
@@ -1766,7 +1840,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
     }
     if (d.type === 'doop:ink-elements') {
-      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box) }, '*')
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box), ground: backdropFrom(document.body) }, '*')
+    }
+    if (d.type === 'doop:ink-ground') {
+      parent.postMessage({ type: 'doop:ink-ground-result', reqId: d.reqId, ground: groundAt(d.x, d.y) }, '*')
     }
     if (d.type === 'doop:probe') {
       parent.postMessage({ type: 'doop:probe-result', reqId: d.reqId, hit: probe(d.x, d.y) }, '*')
@@ -1833,6 +1910,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       } catch (e) {
         answer(null)
       }
+    }
+    if (d.type === 'doop:things' && d.things && typeof d.things === 'object') {
+      things = d.things
+      thingsSaid = ''
+      tellThings()
     }
     if (d.type === 'doop:locate') {
       var found = null

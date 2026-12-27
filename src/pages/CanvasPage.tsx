@@ -2,7 +2,8 @@ import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
+import { canEditOpenCanvas, roleOf, useStore, type AskView, type NoticeAction } from '../lib/store'
+import { toolTakesEscape } from '../lib/escapeTurn'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
@@ -28,7 +29,6 @@ import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
-import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
@@ -112,6 +112,7 @@ import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
+import { LeaveUnsaved } from '../components/LeaveUnsaved'
 import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
@@ -123,7 +124,7 @@ import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { watchGettingStarted } from '../lib/gettingStarted'
-import { isDrawingTool } from '../lib/tools'
+import { hasToolLine } from '../lib/tools'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -439,7 +440,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       }
       /* the menu of the line that asks has taken it; a tooltip that it closed has not */
       if (e.key === 'Escape' && !(e.defaultPrevented && useAskBeside.getState().line)) {
-        select(null)
+        /* one thing at a time: the tool, then what is picked */
+        if (!toolTakesEscape(e)) select(null)
         useStore.getState().setFollowing(null)
       }
     }
@@ -807,16 +809,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
         '--line-room': `${shell.line.room}px`,
-        /* Mark's hint is a part of its bar, so it goes up by itself */
+        /* how much the line that asks lifts what stands above the bar (AskBeside reads it) */
         '--asks-on-bar': `${lineOnBar && lineOnBar + EDGE}px`,
       }
   /* the line of the tool in use, which the Stage draws in the stack above the bar */
   const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null)
   /* what a commenter may do, in the same place, until they put it away or a tool says
-     how it works: a drawing tool there, Mark over its own bar */
+     how it works */
   const [accessRead, setAccessRead] = useState(false)
   const limited = useLimitedTo(guest)
-  const commentLine = limited === 'comment' && !accessRead && tool !== 'mark' && !isDrawingTool(tool)
+  const commentLine = limited === 'comment' && !accessRead && !hasToolLine(tool)
   /* toasts and the update card are mounted outside this page's layers
      (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
      the top of the bar up, between the columns, or higher where they would lie on
@@ -979,7 +981,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
-      <div className="absolute inset-0 overflow-hidden" style={chromeVars}>
+      {/* `clip` cannot be scrolled: the keyboard on a pin out of sight moves the view, not the box */}
+      <div className="absolute inset-0 overflow-hidden supports-[overflow:clip]:overflow-clip" style={chromeVars}>
         {find && !presenting && !uiHidden && <FindBar mode={find} step={findStep} onClose={() => setFind(null)} />}
         {!presenting && !uiHidden && <InsertedBlockBox />}
         <Stage
@@ -1061,7 +1064,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
               the line that asks, when it stands there, a guest's note, the line of a tool
-              or of a commenter, the chip of a review, the agents' run cards */}
+              or of a commenter, the agents' run cards */}
           <div
             data-bar-dock=""
             ref={dock}
@@ -1071,13 +1074,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
-            {isMobile && <ReviewDraftChip />}
             {!guest && (
               <RunCardStack
                 key={canvasId}
                 canvasId={canvasId}
-                /* what an agent does is read in the conversation; review mode keeps the
-                   room for its own line */
+                /* what an agent does is read in the conversation; the pen keeps the room
+                   for the page */
                 hidden={askShown || tool === 'mark'}
                 onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
@@ -1086,14 +1088,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             {!isMobile && (
               <>
-                <ReviewDraftChip />
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
                 {!readOnly && <AskHint on={lineFits && !uiHidden} />}
                 {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from
                     what is over it */}
-                {!!lineOnBar && tool !== 'mark' && (
+                {!!lineOnBar && (
                   <div
                     aria-hidden
                     data-beside-place=""
@@ -1312,6 +1313,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
+              {storeNotice.action && <NoticeWord {...storeNotice.action} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}
@@ -1324,7 +1326,37 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         </ToastStack>,
         document.body,
       )}
+      <LeaveUnsaved />
     </div>
+  )
+}
+
+/** The word of a notice. While nothing else has the keyboard, the first Tab goes to
+ *  it: it is the last thing of the page, and leaves after a while. */
+function NoticeWord({ label, run }: NoticeAction) {
+  const word = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Tab' || e.shiftKey || document.activeElement !== document.body) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      word.current?.focus()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+  return (
+    <span data-notice-action="" className="flex">
+      <ToastAction
+        ref={word}
+        onClick={() => {
+          useStore.setState({ notice: null })
+          run()
+        }}
+      >
+        {label}
+      </ToastAction>
+    </span>
   )
 }
 

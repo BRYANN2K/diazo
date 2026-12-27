@@ -495,10 +495,13 @@ export function replaceFramesTracked(replacements: { target: Frame; created: Fra
   }
   push(entry)
   for (const f of removed) {
-    api.deleteFrame(f.id, f.updatedAt).catch((err: unknown) => {
-      console.error(err)
-      entry.entries = entry.entries.filter((e) => e.type !== 'delete' || e.frameId !== f.id)
-    })
+    /* an undo waits for it: the frame comes back once the server let its id go */
+    trackSave(
+      api.deleteFrame(f.id, f.updatedAt).catch((err: unknown) => {
+        console.error(err)
+        entry.entries = entry.entries.filter((e) => e.type !== 'delete' || e.frameId !== f.id)
+      }),
+    )
   }
 }
 
@@ -530,11 +533,17 @@ export function deleteFramesTracked(frames: Frame[]) {
   const [first, ...rest] = entries
   if (!first) return
   push(rest.length ? { type: 'group', entries } : first)
-  for (const f of frames) api.deleteFrame(f.id).catch(console.error)
+  /* an undo waits for them: a frame comes back once the server let its id go */
+  for (const f of frames) trackSave(api.deleteFrame(f.id).catch(console.error))
 }
 
-/* undoing a delete recreates the frame under a fresh server id — every
-   other entry that pointed at the old id must follow it */
+/* the entry an undo or a redo is applying: off both stacks, and its members
+   may name a frame that comes back under another id */
+let applying: Entry | undefined
+
+/* a frame comes back under the id it had, unless another frame took it
+   meanwhile. Then it has a new one, and every entry that pointed at the old id
+   must follow it */
 function remapId(oldId: string, newId: string) {
   const visit = (e: Entry) => {
     if (e.type === 'group' || e.type === 'transfer') e.entries.forEach(visit)
@@ -543,7 +552,7 @@ function remapId(oldId: string, newId: string) {
     } else if (e.type !== 'pages' && e.type !== 'guide' && e.type !== 'page-background' && e.frameId === oldId)
       e.frameId = newId
   }
-  for (const e of [...undoStack, ...redoStack]) visit(e)
+  for (const e of [...undoStack, ...redoStack, ...(applying ? [applying] : [])]) visit(e)
 }
 
 async function recreate(e: { frameId: string; snapshot: Snapshot }) {
@@ -552,10 +561,19 @@ async function recreate(e: { frameId: string; snapshot: Snapshot }) {
   if (!canvas || canvas.id !== canvasId) throw new Error('Canvas changed')
   const pages = canvasPages(canvas)
   if (!rest.pageId || !pages.some((p) => p.id === rest.pageId)) rest.pageId = pages[0]!.id
-  const f = await api.createFrame(canvasId, rest)
+  const f = await api.createFrame(canvasId, { ...rest, id: e.frameId })
   useStore.getState().upsertFrame(f)
+  if (f.id === e.frameId) return
   remapId(e.frameId, f.id)
   e.frameId = f.id
+}
+
+/* A frame about to go is remembered as it is now, not as it was when the step
+   was made: somebody may have changed it since, and a comment on an element
+   finds it by an id written in the page. One not read yet keeps the older copy. */
+function rememberFrame(e: { frameId: string; snapshot: Snapshot }) {
+  const frame = useStore.getState().canvas?.frames.find((f) => f.id === e.frameId)
+  if (frame && !frame.htmlDeferred) e.snapshot = snapshot(frame)
 }
 
 /* Recreated frames and frames moved between pages become the selection,
@@ -731,6 +749,7 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
   } else if ((e.type === 'create') === forward) {
     await recreate(e)
   } else {
+    rememberFrame(e)
     await api.deleteFrame(e.frameId)
     useStore.getState().removeFrame(e.frameId)
   }
@@ -789,6 +808,7 @@ async function step(direction: 'undo' | 'redo') {
     const from = direction === 'undo' ? undoStack : redoStack
     entry = from.pop()
     if (!entry) return
+    applying = entry
     const applied = await apply(entry, direction)
     if (applied) {
       const to = direction === 'undo' ? redoStack : undoStack
@@ -814,6 +834,7 @@ async function step(direction: 'undo' | 'redo') {
     /* the frame is gone or the canvas moved on — drop the entry */
     console.error(`${direction} failed`, err)
   } finally {
+    applying = undefined
     busy = false
   }
 }

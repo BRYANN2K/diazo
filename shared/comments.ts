@@ -1,4 +1,75 @@
+import { commentFrameId, isMark, type ReviewStatus } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
+
+/** A canvas keeps this many of its newest comments, answers included. */
+export const COMMENT_WINDOW = 100
+
+/** What tells where a comment stands in its thread, in memory or in a row. */
+interface Threaded {
+  id: string
+  parentId?: string | null
+  resolvedAt?: number | null
+}
+
+/** The comments that count, of a list: every root, and every answer whose root
+ *  is in the list. The newest hundred is counted among these alone. */
+export function countedComments<T extends Threaded>(list: readonly T[]): T[] {
+  const roots = new Set<string>()
+  for (const c of list) if (!c.parentId) roots.add(c.id)
+  return list.filter((c) => !c.parentId || roots.has(c.parentId))
+}
+
+/** The comments a canvas keeps, of a list newest first: every thread that is
+ *  open or has a message among the newest, and those with a comment `inReview`
+ *  holds. A thread stays or goes whole, and an answer whose root is not in the
+ *  list goes. The server, its start and the browser all cut here. */
+export function keptComments<T extends Threaded>(newestFirst: readonly T[], inReview: (comment: T) => boolean): T[] {
+  const counted = countedComments(newestFirst)
+  const rootId = (c: T) => c.parentId || c.id
+  const kept = new Set<string>()
+  counted.forEach((c, place) => {
+    const openRoot = !c.parentId && !c.resolvedAt
+    if (place < COMMENT_WINDOW || openRoot || inReview(c)) kept.add(rootId(c))
+  })
+  return counted.filter((c) => kept.has(rootId(c)))
+}
+
+/** Why a request to an agent reads as stopped when it was past the newest
+ *  comments at a start of the server and nobody had taken it: starting it weeks
+ *  later would surprise everybody. Never written to the database
+ *  (server/db/persist.ts); Retry makes it an ordinary request again. */
+export const UNTAKEN_REASON = 'No agent took this request. Retry if you still want it.'
+
+/** Why a request reads as stopped after its frame was deleted and brought back:
+ *  nobody had taken it, and bringing a frame back starts nobody. Written to the
+ *  database, so no later start of an agent picks it up. */
+export const FRAME_WAS_GONE_REASON =
+  'No agent took this request before its frame was deleted. Retry if you still want it.'
+
+/** What tells whether a comment is on the canvas now. */
+export interface CanvasNow {
+  hasFrame: (frameId: string) => boolean
+  comment: (id: string) => ElementComment | undefined
+}
+
+/** Whether a comment is on the canvas now. One about a frame, clicked or drawn,
+ *  goes with its frame and comes back with it; an answer goes with the first
+ *  comment of its thread. Whatever shows, counts, sends or hands out comments
+ *  asks this. Nothing is deleted: a comment that is not here is only not given. */
+export function isOnCanvas(comment: ElementComment, now: CanvasNow): boolean {
+  const root = (comment.parentId && now.comment(comment.parentId)) || comment
+  const frameId = commentFrameId(root)
+  return frameId === undefined || now.hasFrame(frameId)
+}
+
+/** The comments of a list that are on the canvas now, in the same order. */
+export function commentsOnCanvas(
+  comments: readonly ElementComment[],
+  hasFrame: CanvasNow['hasFrame'],
+): ElementComment[] {
+  const byId = new Map(comments.map((c) => [c.id, c]))
+  return comments.filter((c) => isOnCanvas(c, { hasFrame, comment: (id) => byId.get(id) }))
+}
 
 /** A comment pinned to a point on the canvas rather than to an element. */
 export type CanvasComment = ElementComment & { frameId?: undefined; pageId: string; x: number; y: number }
@@ -69,7 +140,7 @@ export function sameCommentAnchor(c: ElementComment, anchor: CommentAnchorInput)
 /** Keep the clicked point while the element stays put. Missing elements hide
  * their pins; older comments and moved elements use the current top-left. */
 export function elementCommentPosition(
-  comment: ElementComment,
+  comment: Pick<ElementComment, 'x' | 'y' | 'elementOrigin'>,
   origin: { x: number; y: number } | null | undefined,
 ): { x: number; y: number } | null {
   if (!origin) return null
@@ -82,4 +153,56 @@ export function elementCommentPosition(
   )
     return { x: comment.x, y: comment.y }
   return { x: origin.x, y: origin.y }
+}
+
+/** The most letters the words of a comment have. Nothing cuts them: past this the
+ *  window says so while one types, and the server refuses them whole. In a request
+ *  they are 30 KB at most, whatever the letters, so the last save of a page that
+ *  closes fits in what a browser lets out (64 KB). */
+export const MAX_WORDS = 10_000
+
+/** Whether an agent was asked for this comment: its words name a role, or an agent
+ *  took it because a person told it to, in its own window. What shows an agent at
+ *  work, or keeps what was decided, asks this. What starts an agent does not: it
+ *  reads `forAgent`, the request itself. */
+export function wasAsked(comment: Pick<ElementComment, 'forAgent' | 'claimedBy'>): boolean {
+  return comment.forAgent === true || comment.claimedBy !== undefined
+}
+
+/** The agent on a comment: the one that took it, else the one it was meant for.
+ *  Undefined for the default agent, and for a comment that asked nobody. */
+export function agentOn(comment: Pick<ElementComment, 'claimedBy' | 'targetAgent'>): string | undefined {
+  return comment.claimedBy ?? comment.targetAgent
+}
+
+/** Whether an agent has it now: it took it, and did not stop. */
+export function isTaken(comment: Pick<ElementComment, 'claimedBy' | 'failedAt' | 'resolvedAt'>): boolean {
+  return comment.claimedBy !== undefined && !comment.failedAt && !comment.resolvedAt
+}
+
+/** Why a comment may no longer be changed or deleted by this person. */
+export type DrawingLock = 'author' | 'click' | 'solved' | 'answered' | 'agent'
+
+/**
+ * Who may change the words of a drawing, or delete it: its author, while nobody
+ * has answered or solved it and no agent has it. An agent's answer is an answer, and so is
+ * the author's own. The marks of a review that was sent are with the agents.
+ * Undefined when nothing stands in the way. The server decides with it; the
+ * browser asks it to know what to show. Its words must be of the kind that may
+ * change: a drawing's always are, and a click's when its browser told the server
+ * that they were not finished (`changes`).
+ */
+export function drawingLock(
+  comment: ElementComment,
+  comments: readonly ElementComment[],
+  review: ReviewStatus | undefined,
+  userId: string | undefined,
+  changes = isMark(comment) || comment.changes === true,
+): DrawingLock | undefined {
+  if (!userId || comment.fromUserId !== userId) return 'author'
+  if (!changes) return 'click'
+  if (comments.some((c) => c.parentId === comment.id)) return 'answered'
+  if (review === 'sent' || review === 'done' || (comment.claimedBy && !comment.failedAt)) return 'agent'
+  if (comment.resolvedAt) return 'solved'
+  return undefined
 }

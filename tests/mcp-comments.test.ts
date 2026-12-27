@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/actions.ts'
+import * as persist from '../server/db/persist.ts'
 import { buildMcpServer } from '../server/mcp.ts'
 import { store } from '../server/store.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
@@ -150,6 +151,31 @@ describe('get_comments MCP tool', () => {
     }
   })
 
+  it('says that words may still change, and counts from the moment a role was asked', async () => {
+    for (const write of ['saveComment', 'deleteComment', 'saveActivity'] as const)
+      vi.spyOn(persist, write).mockImplementation(() => {})
+    const at = { pageId: `${CANVAS.id}:page1`, x: 1, y: 2 }
+    const words = { text: '@ux bigger', unfinished: { picked: [] } }
+    const root = actions.addCanvasComment(CANVAS.id, { ...at, ...words }, 'alice', OWNER_ID)!
+    const { client, close } = await connect()
+    const read = async () => ((await callComments(client, { canvas_id: CANVAS.id })).parsed as ElementComment[])[0]
+    try {
+      const waiting = await read()
+      expect(waiting).toMatchObject({ id: root.id, unfinished: true, at: root.at })
+      expect(waiting).not.toHaveProperty('changes')
+      expect(waiting).not.toHaveProperty('forAgent')
+      const { change } = actions.lifeOf(root)
+      actions.tellWords(root.id, { change, mentions: { ids: [], roleText: '@ux bigger' }, paid: true })
+      const asked = await read()
+      expect(asked).toMatchObject({ id: root.id, forAgent: true, targetAgent: 'UX Lead' })
+      expect(asked).not.toHaveProperty('unfinished')
+      expect(asked!.at).toBeGreaterThan(root.at)
+    } finally {
+      actions.deleteDrawing(root)
+      await close()
+    }
+  })
+
   it('filters by frame_id', async () => {
     const stored = [
       comment({ id: 'm3', frameId: FRAME_B.id, at: 3, text: 'on pricing' }),
@@ -160,6 +186,52 @@ describe('get_comments MCP tool', () => {
     try {
       const { parsed } = await callComments(client, { canvas_id: CANVAS.id, frame_id: FRAME_B.id })
       expect(parsed).toEqual([stored[0]])
+    } finally {
+      await close()
+    }
+  })
+
+  it('says what was drawn in the words of get_review', async () => {
+    const target = { frameId: FRAME_A.id, kind: 'element' as const, bbox: { x: 0, y: 0, width: 9, height: 9 } }
+    const drawn = (id: string, kind: 'pen' | 'arrow', targets: ElementComment['targets']) =>
+      comment({
+        id,
+        frameId: undefined,
+        elementId: undefined,
+        ink: {
+          frameId: FRAME_A.id,
+          strokes: [
+            {
+              kind,
+              points: [
+                { x: 0, y: 0 },
+                { x: 5, y: 5 },
+              ],
+            },
+          ],
+          bbox: { x: 0, y: 0, width: 5, height: 5 },
+        },
+        targets,
+      })
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      drawn('m3', 'arrow', [{ ...target, relation: 'points', tag: 'button', text: 'Buy' }]),
+      drawn('m2', 'pen', [{ ...target, relation: 'crosses', tag: 'p', text: 'Free' }]),
+      drawn('m1', 'pen', [{ ...target, relation: 'encloses', tag: 'p', text: 'by Monday.' }]),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed } = await callComments(client, { canvas_id: CANVAS.id })
+      const inks = (parsed as Array<{ id: string; ink: { drawn: string } }>).map(({ id, ink }) => [id, ink.drawn])
+      expect(inks).toEqual([
+        ['m3', 'an arrow to “Buy”'],
+        ['m2', 'crossed “Free”'],
+        ['m1', 'circled “by Monday.”'],
+      ])
+      const answer = (await client.callTool({
+        name: 'get_review',
+        arguments: { canvas_id: CANVAS.id, include_images: false },
+      })) as unknown as CallResult
+      for (const [, words] of inks) expect(answer.content[1]!.text).toContain(`\n  ${words}\n`)
     } finally {
       await close()
     }

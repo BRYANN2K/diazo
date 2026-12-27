@@ -1,7 +1,8 @@
 import {
+  MAX_POINTS,
+  MAX_STROKES,
   boxOf,
-  isMarkColor,
-  isMarkIntent,
+  isInkGround,
   roundBox,
   simplifyStroke,
   toLocal,
@@ -10,32 +11,49 @@ import {
   type InkPoint,
   type InkStroke,
   type MarkInk,
-  type MarkIntent,
   type MarkRef,
   type MarkTarget,
 } from '../shared/reviewInk.ts'
-import type { MarkInput } from './actions.ts'
+import { normalizeRotation, type TurnedRect } from '../shared/frameRotation.ts'
+import { MAX_ELEMENT_SELECTOR_CHARS, type DrawingInput } from './actions.ts'
+import { pickedIds } from './canvasPeople.ts'
+import { MAX_WORDS } from '../shared/comments.ts'
 
-/** What a mark's frame must offer: where it sits now and its revision. */
-export interface MarkFrame {
+/** What a drawing's frame must offer: where it is now, and its revision. */
+export interface MarkFrame extends TurnedRect {
   id: string
-  x: number
-  y: number
   updatedAt: number
 }
 
-const MAX_STROKES = 40
-const MAX_POINTS = 2_000
 const MAX_TARGETS = 12
 const MAX_REFS = 8
-const MAX_NOTE = 2_000
 const MAX_TEXT = 300
+/* the excerpt of an element, as a click sends it */
+const MAX_SNIPPET = 400
+/* what a browser may name a comment: the letters of the ids the server gives, 8 to 32 of them */
+const COMMENT_ID = /^[\w-]{8,32}$/
 
-type Parsed = MarkInput | { error: string }
+type Parsed = DrawingInput | { error: string }
 
-export interface MarkPatch {
-  note?: string
-  intent?: MarkIntent
+const TOO_LONG = { error: `These words are too long: ${MAX_WORDS} letters at most.`, limit: MAX_WORDS }
+
+/** What a browser may say of a new comment, clicked or drawn: its id, and that its
+ *  words are not finished (`done: false`). A body without either is a comment that
+ *  comes whole, as from an older tab. */
+export function parseArrival(
+  body: unknown,
+): { id?: string; unfinished?: { picked: readonly string[] } } | { error: string; limit?: number } {
+  const { id, done, mentions, text, note } = isRecord(body) ? body : {}
+  if (id !== undefined && (typeof id !== 'string' || !COMMENT_ID.test(id)))
+    return { error: 'id must be 8 to 32 letters, digits, - or _' }
+  if (done !== undefined && typeof done !== 'boolean') return { error: 'done must be true or false' }
+  /* an older tab has no way to say it, and what was typed in it would be lost */
+  const words = text ?? note
+  if (done !== undefined && typeof words === 'string' && words.trim().length > MAX_WORDS) return TOO_LONG
+  return {
+    ...(typeof id === 'string' ? { id } : {}),
+    ...(done === false ? { unfinished: { picked: pickedIds(mentions) } } : {}),
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,8 +76,8 @@ function box(value: unknown): InkBox | null {
     : null
 }
 
-function shortText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_TEXT) : undefined
+function shortText(value: unknown, most = MAX_TEXT): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, most) : undefined
 }
 
 function stroke(value: unknown): InkStroke | null {
@@ -68,10 +86,12 @@ function stroke(value: unknown): InkStroke | null {
   const points = value.points.map(point)
   if (points.some((p) => p === null)) return null
   const clean = points as InkPoint[]
+  /* a ground nobody knows, or none (a tab opened before December 2026), is ink that hides what is under it */
+  const ground = isInkGround(value.ground) ? { ground: value.ground } : {}
   /* an arrow is its two ends; a pen is kept to the detail a reader can see */
   return value.kind === 'arrow'
-    ? { kind: 'arrow', points: [clean[0]!, clean[clean.length - 1]!] }
-    : { kind: 'pen', points: simplifyStroke(clean, 0.75) }
+    ? { kind: 'arrow', points: [clean[0]!, clean[clean.length - 1]!], ...ground }
+    : { kind: 'pen', points: simplifyStroke(clean, 0.75), ...ground }
 }
 
 function target(value: unknown, frameOf: (id: string) => MarkFrame | undefined): MarkTarget | null {
@@ -81,7 +101,7 @@ function target(value: unknown, frameOf: (id: string) => MarkFrame | undefined):
   const bbox = box(value.bbox)
   if (!bbox) return null
   const elementId = shortText(value.elementId)
-  const selector = shortText(value.selector)
+  const selector = shortText(value.selector, MAX_ELEMENT_SELECTOR_CHARS)
   const tag = shortText(value.tag)
   const text = shortText(value.text)
   return {
@@ -102,30 +122,53 @@ function ref(value: unknown, frameOf: (id: string) => MarkFrame | undefined): Ma
   return { frameId: value.frameId, region, ...(value.image === true ? { image: true } : {}) }
 }
 
+/** The frame as the pen saw it: it may have moved, turned or changed since. An older
+ *  tab does not say its size nor its turn: they are the ones it has now. */
+function seenFrame(value: unknown, frame: MarkFrame): MarkFrame {
+  if (!isRecord(value) || !finite(value.x) || !finite(value.y) || !finite(value.updatedAt)) return frame
+  const { x, y, updatedAt, width, height } = value
+  const place = { id: frame.id, x, y, updatedAt }
+  if (!finite(width) || !finite(height) || width <= 0 || height <= 0)
+    return { ...place, width: frame.width, height: frame.height, ...turnOf(frame.rotation) }
+  return { ...place, width, height, ...turnOf(value.rotation) }
+}
+
+const turnOf = (value: unknown): { rotation?: number } => {
+  const rotation = normalizeRotation(value)
+  return rotation === undefined ? {} : { rotation }
+}
+
 /**
- * A mark as a browser sent it, checked and completed. The strokes are world
- * points; the bounds, the frame-local copy and the frame revision are worked
- * out here from the frame as the server holds it, never taken on trust.
- * Targets and refs come from the browser (only it has the live DOM) and are
- * kept to known shapes on frames of this canvas.
+ * A drawing as a browser sent it, checked and completed. The strokes are world
+ * points; their bounds and the copy in the frame's px are worked out here. The
+ * browser says where the frame was and which version it showed when the pen was
+ * lifted (`frame`); without it, as from a tab opened before December 2026, the
+ * frame is taken as it is now. The colour and the intent of such a tab are not
+ * read. Targets and refs come from the browser (only it has the live DOM) and
+ * are kept to known shapes on frames of this canvas. `gone` says that a frame is
+ * deleted: what was drawn on it stays, on its page.
  */
-export function parseMarkInput(body: unknown, frameOf: (id: string) => MarkFrame | undefined): Parsed {
+export function parseMarkInput(
+  body: unknown,
+  frameOf: (id: string) => MarkFrame | undefined,
+  gone: (id: string) => boolean = () => false,
+): Parsed {
   if (!isRecord(body)) return { error: 'body required' }
+  const arrival = parseArrival(body)
+  if ('error' in arrival) return arrival
   if (typeof body.pageId !== 'string' || !body.pageId) return { error: 'pageId required' }
-  if (!isMarkColor(body.color)) return { error: 'color must be red, green or blue' }
   if (!Array.isArray(body.strokes) || !body.strokes.length || body.strokes.length > MAX_STROKES)
     return { error: `strokes must hold 1 to ${MAX_STROKES} strokes` }
   const strokes = body.strokes.map(stroke)
   if (strokes.some((s) => s === null)) return { error: 'every stroke needs a kind (pen or arrow) and points' }
   const clean = strokes as InkStroke[]
-  if (body.intent !== undefined && !isMarkIntent(body.intent)) return { error: 'intent must be fix, keep or idea' }
-  if (body.note !== undefined && typeof body.note !== 'string') return { error: 'note must be text' }
-  const frame = typeof body.frameId === 'string' ? frameOf(body.frameId) : undefined
-  if (body.frameId !== undefined && !frame) return { error: 'frame not found on this canvas' }
+  const held = typeof body.frameId === 'string' ? frameOf(body.frameId) : undefined
+  if (body.frameId !== undefined && !held && !(typeof body.frameId === 'string' && gone(body.frameId)))
+    return { error: 'frame not found on this canvas' }
+  const frame = held && seenFrame(body.frame, held)
   const bbox = roundBox(unionBox(clean.map((s) => boxOf(s.points))))
   const local = frame ? clean.map((s) => toLocal(s.points, frame)) : undefined
   const ink: MarkInk = {
-    color: body.color,
     strokes: clean,
     bbox,
     ...(frame && local
@@ -134,6 +177,7 @@ export function parseMarkInput(body: unknown, frameOf: (id: string) => MarkFrame
           frameVersion: frame.updatedAt,
           local,
           localBbox: roundBox(unionBox(local.map((points) => boxOf(points)))),
+          turn: frame.rotation ?? 0,
         }
       : {}),
   }
@@ -143,28 +187,33 @@ export function parseMarkInput(body: unknown, frameOf: (id: string) => MarkFrame
   const refs = (Array.isArray(body.refs) ? body.refs.slice(0, MAX_REFS) : [])
     .map((r) => ref(r, frameOf))
     .filter((r): r is MarkRef => r !== null)
+  const like = shortText(body.snippet, MAX_SNIPPET)
+  /* a page that closes sends the drawing and its words at once */
+  const text = arrival.unfinished && typeof body.note === 'string' ? body.note.trim() : ''
   return {
+    ...arrival,
     pageId: body.pageId,
     ink,
-    ...(isMarkIntent(body.intent) ? { intent: body.intent } : {}),
     targets,
     refs,
-    ...(typeof body.note === 'string' ? { note: body.note.slice(0, MAX_NOTE) } : {}),
+    ...(text ? { text } : {}),
+    ...(like ? { like } : {}),
   }
 }
 
-/** A draft mark's edit: a new note, a new intent, or both. */
-export function parseMarkPatch(body: unknown): MarkPatch | { error: string } {
-  if (!isRecord(body)) return { error: 'body required' }
-  const patch: MarkPatch = {}
-  if (body.note !== undefined) {
-    if (typeof body.note !== 'string') return { error: 'note must be text' }
-    patch.note = body.note.slice(0, MAX_NOTE)
+/** New words for a comment, `note`, and whether they are finished: `done` false
+ *  says that they may still change. Without it they are, as from an older tab. With
+ *  `done: true` alone, the words that are saved are finished. */
+export function parseWords(
+  body: unknown,
+): { text?: string; done: boolean; picked?: readonly string[] } | { error: string; limit?: number } {
+  const { note, done, mentions } = isRecord(body) ? body : {}
+  if (done !== undefined && typeof done !== 'boolean') return { error: 'done must be true or false' }
+  if (typeof note !== 'string' && !(note === undefined && done)) return { error: 'note must be text' }
+  if (typeof note === 'string' && note.trim().length > MAX_WORDS) return TOO_LONG
+  return {
+    ...(typeof note === 'string' ? { text: note.trim() } : {}),
+    done: done !== false,
+    ...(Array.isArray(mentions) ? { picked: pickedIds(mentions) } : {}),
   }
-  if (body.intent !== undefined) {
-    if (!isMarkIntent(body.intent)) return { error: 'intent must be fix, keep or idea' }
-    patch.intent = body.intent
-  }
-  if (patch.note === undefined && patch.intent === undefined) return { error: 'note or intent required' }
-  return patch
 }

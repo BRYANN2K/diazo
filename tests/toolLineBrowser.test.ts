@@ -19,6 +19,7 @@ const KEY = `${LINE} [data-slot="tag"]`
 const HOW = `${LINE} [data-tool-how]`
 const SAID = '[data-tool-said]'
 const TOOLS = [
+  ['m', 'Mark', 'M'],
   ['f', 'Frame', 'F'],
   ['r', 'Rectangle', 'R'],
   ['o', 'Circle', 'O'],
@@ -87,9 +88,9 @@ describe.skipIf(!findBrowserPath())('the line of a tool', { timeout: 30_000 }, (
     expect(high).toEqual([])
   })
 
-  it('has none for Select, Hand, Comment and Mark, and goes with ⌘.', async () => {
+  it('has none for Select, Hand and Comment, and goes with ⌘.', async () => {
     await head.open()
-    for (const key of ['v', 'h', 'c', 'm'] as const) {
+    for (const key of ['v', 'h', 'c'] as const) {
       await page.keyboard.press(key)
       await nextFrames(page)
       expect(await page.$(LINE), key).toBeNull()
@@ -171,6 +172,20 @@ describe.skipIf(!findBrowserPath())('the line of a tool', { timeout: 30_000 }, (
         }
       },
     )
+
+    it.each(['en', 'pt-BR'])('gives Mark a second row, and its sentence is whole, in %s', async (locale) => {
+      await head.open({ width: 901, storage: { 'doop-locale': locale, ...storage } })
+      await page.keyboard.press('m')
+      await entered(page, LINE)
+      const [line, bar] = [await boxOf(page, LINE), await boxOf(page, BAR)]
+      expect([line.bottom - line.top, bar.top - line.bottom]).toEqual([48, 12])
+      const how = await page.$eval(HOW, (el) => [el.scrollWidth <= el.clientWidth, el.clientHeight])
+      expect(how).toEqual([true, 36])
+      const left = (await boxOf(page, '[data-layers-panel]')).right
+      const right = (await boxOf(page, '[data-right-column]')).left
+      expect(line.left - left).toBeGreaterThanOrEqual(8)
+      expect(right - line.right).toBeGreaterThanOrEqual(8)
+    })
   })
 
   it('has every sentence whole at 1440px, in both languages', async () => {

@@ -7,7 +7,7 @@ import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
 import { aRun, asked } from './askRows'
-import { CARDS as RUN_CARDS, CHIP, LINE as TOOL_LINE, draftReview, runs, still } from './barStackRig'
+import { CARDS as RUN_CARDS, LINE as TOOL_LINE, runs, still } from './barStackRig'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { HEAD } from './rightHeadRig'
@@ -168,20 +168,18 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     expect(await page.$eval(TAG, (tag) => tag.textContent)).toBe('Page 1')
   })
 
-  it('has the card of a run and the chip of a review over it above the bar', async () => {
+  it('has the line of a tool and the card of a run over it above the bar', async () => {
     await open([frame('a', 40, 40, 300, 200)])
-    const ink = { color: 'red', strokes: [], bbox: { x: 5, y: 5, width: 20, height: 20 } }
-    const mark = { id: 'm', canvasId: 'c', pageId: 'c:page1', reviewId: 'r', intent: 'fix', text: 'Warmer' }
-    const review = { id: 'r', canvasId: 'c', pageId: 'c:page1', status: 'draft', authorName: 'Tester' }
     await set({
-      comments: [{ ...mark, from: 'Tester', at: 1, x: 5, y: 5, ink, targets: [], refs: [] }],
-      reviews: [{ ...review, authorUserId: 'u', createdAt: 0 }],
+      tool: 'rectangle',
       chat: [asked('q1', 'Design it', Date.now())],
       runs: [aRun('needs_input', { id: 'r', title: 'Pricing', chatMessageId: 'q1', updatedAt: Date.now() } as never)],
     })
     await page.waitForSelector('[data-run-card]')
-    const above = ['[data-run-card]', '[data-review-chip]']
+    await page.waitForSelector(TOOL_LINE)
+    const above = ['[data-run-card]', TOOL_LINE]
     const now = () => Promise.all(above.map((selector) => boxOf(page, selector)))
+    await still(page)
     const before = await now()
     await pick()
     await ask(page)
@@ -435,9 +433,9 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     expect(await words(page)).toBe('bigger @')
   })
 
-  it('is never covered by the cards, the chip of a review or the line of a tool', async () => {
+  it('is never covered by the cards or the line of a tool', async () => {
     await open([frame('a', 40, 40, 300, 560)], { at: { x: 500, y: 60 } })
-    await set({ ...draftReview, ...runs(5) })
+    await set(runs(5))
     /* a path begun, whose line has two buttons */
     await press(page, 'p')
     await page.mouse.click(400, 300)
@@ -445,8 +443,8 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
     const covered = async () => {
       await still(page)
       const line = await boxOf(page, LINE)
-      const stack = await Promise.all([RUN_CARDS, CHIP, TOOL_LINE].map((selector) => boxesOf(page, selector)))
-      expect(stack.map((boxes) => boxes.length > 0)).toEqual([true, true, true])
+      const stack = await Promise.all([RUN_CARDS, TOOL_LINE].map((selector) => boxesOf(page, selector)))
+      expect(stack.map((boxes) => boxes.length > 0)).toEqual([true, true])
       return stack.flat().some((box) => meet(line, box))
     }
     const seen = new Set<string>()

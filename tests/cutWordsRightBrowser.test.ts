@@ -220,12 +220,12 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
-  'the hint of a review, columns open': {
+  'the line of Mark, columns open': {
     views: [MIDDLE, ...COLUMN],
     async open(visit, words) {
       const page = await words.openCanvas(visit)
       await page.keyboard.press('m')
-      await page.waitForSelector('[data-review-hint]')
+      await page.waitForSelector('[data-tool-line="mark"]')
       return page
     },
   },

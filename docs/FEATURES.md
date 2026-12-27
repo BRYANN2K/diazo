@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -44,16 +44,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
   folds it: Settings, of what is picked or of the page when nothing is, and Agent, with a yellow or a cyan square when a run
   waits or works. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
-  pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
-  review ([design/abyss.md](design/abyss.md)).
-- **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
-  and 236px wide at every zoom, on the side its mark is on and level with it; the notes of one side
-  stack without covering one another. Where the window or a neighbouring frame leaves no room, it
-  goes back beside its mark, once the camera rests. The frame's name is followed by its open marks
-  (1 fix, 1 keep, 1 idea; the digits alone on a narrow frame) and nothing else.
-  `src/lib/noteColumns.ts` picks the side, `NoteColumns.tsx` lets the browser stack the notes.
-  Outside review mode the canvas shows the designs alone. A mark opened from the Comments panel, or
-  from a link, shows with its note until the note closes.
+  pill in the corner. With Mark on, the bar keeps its tools ([design/abyss.md](design/abyss.md)).
+- **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
+  layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
+  and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace
@@ -440,24 +434,39 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   REST, MCP and resident tools share one service. Installers and real local engines
   are pending; unpinned catalog downloads are blocked. Contract: [speech-api.md](speech-api.md).
 
-- **Review Ink** — the Mark tool (the bar, key M) draws on frames: a smoothed pen, a straight arrow
-  with Shift, and three inks, red fix, green keep and blue idea (keys 1, 2, 3). Ink sits above the
-  frames in canvas space and never changes their HTML. Strokes drawn close together in time and
-  space form one numbered mark with a note. Each mark is a root comment thread with `ink`,
-  `intent`, `targets`, `refs` and `review_id`, kept as a draft in its author's review (`reviews`
-  table) until "Send review" hands every mark to the agents. The hit-test records the elements a
-  mark encloses, crosses or points at (`data-doop-id` or a selector, tag, text, box in frame px),
-  an image region on a pasted screenshot, and the frame a stroke ran on to. `get_review` gives
-  agents a JSON brief plus one picture per frame with the ink and badges and a 2× close-up per
-  mark, numbered as on the canvas; `claim: true` takes the open marks. `get_comments` adds an
-  `ink` summary, and `reply_to_comment` and `resolve_comment` work on marks as on any thread.
+- **Drawing on the page** — the Mark tool (the bar, key M) draws over the frames: a smoothed pen, or a
+  straight arrow with Shift. What one draws is a comment at once: strokes close together in time and
+  space (1.4 s, 90px, forty at most) are one open comment, saved as soon as the pen rests or its person
+  does anything else. There is nothing to send, and no agent starts. Ink sits above the frames in canvas
+  space and never changes how they look; the first thing under it takes its `data-doop-id`, as under a click.
+  It is yellow for who drew it and pink for everybody else, and on something light one reads the words under
+  it. Its words come after, in the window for two words.
+- **The window for two words** — it opens beside what one drew, or clicked with the Comment tool: one field and a
+  bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
+  leaves for another page, Home or another site. A person or a role they name with @ is told once, when the
+  window closes or two minutes after the last key. What the server does not take stays in the window, which says why.
+  A click without words leaves nothing. The bin has an Undo that brings the same comment back.
+  The name of a role is only a word from somebody who cannot edit, or when no task is left. Its author may change
+  the words or delete the comment until somebody answers or an agent has it.
+- **What a drawing tells an agent** — the hit-test records the elements the ink encloses, crosses or points
+  at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
+  the frame a stroke ran on to. `get_comments` gives agents an `ink` summary with what was drawn in words, and `reply_to_comment` and
+  `resolve_comment` work on a drawing as on any thread. A **review**, marks in three colours sent together,
+  is from before: those already sent stay, and `get_review` still reads one by its id. The marks of one never
+  sent are open comments of their author.
+- **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
+  `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words with the code
+  each one touches (the HTML of `get_frame`, ready for `edit_frame_html`), and as pictures. A frame, a page, an
+  author ("me") or a list narrows it. Reading takes nothing. `claim` takes the comments of that answer when the
+  person named them, `claim_all` every open one. What another agent has is listed apart. A taken comment has its
+  ring on the canvas, goes to Memory once solved, and Retry gives it to Diazo.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads
   as Approved / Ready for review (`workspaces.frame_statuses`, migration 0084). The Inspector's
   status chip picks one; its shape is over the frame and in Layers, with who set it and when under the pointer.
-  A frame changed after its approval says "Look again". Sending a
-  review moves each frame with a fix mark to Changes requested; resolving its last open mark moves
+  A frame changed after its approval says "Look again". Drawing and writing never move a frame.
+  Solving the last open comment of a frame in Changes requested, drawn or left by a click, moves
   it to Ready for review; nothing reaches Approved on its own. Agents see the status in
   `get_canvas`, `get_frame` and `get_review`, and set one with `set_frame_approval` only when a
   person asks. The loop: `doop wait`, `get_review`, fix, `check_frame`, `resolve_comment`.
@@ -508,8 +517,7 @@ Dropped: **#299** (older component library). Merging it would add a second compo
 to upstream's.
 
 Partial: **#707** copies one layer per ⌥-drag; a multi-pick of layers moves instead, since Diazo
-lacks upstream's multi-layer copy. **#594** sends the picked ids with comments and replies only: a
-Review Ink note stores its text alone, so a name several people share reaches nobody there.
+lacks upstream's multi-layer copy.
 **#748** (interactive crop mode) is not merged: it targets every image and CSS background inside
 a frame through runtime messages Diazo's single-file frame runtime does not have yet.
 

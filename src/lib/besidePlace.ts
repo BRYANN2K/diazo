@@ -33,7 +33,7 @@ export interface BesideRoom {
   /** the middle of the bar */
   middle: number
   /** what stands above the bar, where it is with no line under it: the cards of the
-   *  agents, the chip of a review, the line of a tool */
+   *  agents, the line of a tool */
   stack?: readonly Box[]
 }
 

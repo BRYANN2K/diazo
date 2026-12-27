@@ -263,14 +263,13 @@ Changing the HTML or frame dimensions moves a signed-off screen to **Ready for r
 between pages keeps the status. Copies start as drafts. A sign-off checks the frame revision so a
 concurrent edit cannot accidentally be approved, and waits for live design streams to finish.
 
-Review ink moves statuses on its own, never to sign-off. Sending a review moves each frame with a
-red (fix) mark to **Changes requested**. Resolving the last open mark on a frame in a draft status
-moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
+Drawing on a frame or writing about it never moves its status. Solving the last open comment of a frame
+in **Changes requested**, drawn or left by a click, moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
 person asked.
 
 Agents read `status`, `statusCategory`, `approvalStatus` (`draft`, `ready_for_dev`,
 `needs_review`) and `approval` attribution in `get_canvas` and `get_frame`; `get_canvas` also lists
-the canvas's `frameStatuses`, and `get_review` lists each marked frame's status and open marks.
+the canvas's `frameStatuses`, and `get_review` lists the status and the open comments of each frame it is about.
 Call `get_canvas({ canvas_id, status: "approved" })` (a status id, name or category) or
 `get_canvas({ canvas_id, approval_status: "ready_for_dev" })` to find approved screens, then
 re-read `get_frame` before implementing. `set_frame_approval({ frame_id, status })` sets a status,
@@ -985,10 +984,11 @@ caretaker, point an agent at `get_feedback` — a non-blocking fetch-and-claim d
 
 ### Element comments through MCP
 
-Call `get_comments({ canvas_id })` to read the canvas's retained element comments and replies
-(up to 100 entries, newest first). Each entry includes its ID, frame ID, author, text, timestamp,
+Call `get_comments({ canvas_id })` to read the canvas's comments and replies, newest first: every
+open thread and the newest 100 comments, each thread whole. Each entry includes its ID, frame ID, author, text, timestamp,
 CSS selector, HTML snippet, and any claim, failure, or resolution metadata. Replies carry a
-`parentId` pointing to their root comment.
+`parentId` pointing to their root comment. `unfinished: true` means that its author is still writing:
+the words may change, and nobody was asked yet.
 
 Pass `frame_id` to read only comments on a frame belonging to that canvas, or
 `include_resolved: false` to exclude resolved entries. Resolved entries are included by default

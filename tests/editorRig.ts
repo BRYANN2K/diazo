@@ -16,10 +16,14 @@ export class EditorRig {
   private constructor(
     readonly stub: StubModel,
     private readonly web: BuiltServer,
-    private readonly server: Server,
+    private readonly env: Record<string, string>,
+    private server: Server,
   ) {}
 
-  static async start(): Promise<EditorRig> {
+  /** `ownTier`: the stub is the server's own model, and each person has this
+   *  many tasks on it; without it, people connect the stub to their account.
+   *  `env`: what else the server is told. */
+  static async start({ ownTier, env: more }: { ownTier?: number; env?: Record<string, string> } = {}) {
     const port = await freePort()
     const stub = await StubModel.start()
     const web = await serveBuilt({
@@ -27,8 +31,24 @@ export class EditorRig {
       '/ws': { target: `ws://localhost:${port}`, ws: true },
       '/i': { target: `http://localhost:${port}` },
     })
-    const server = await startServer({ ...RUN_ENV, PORT: String(port), BETTER_AUTH_URL: web.origin })
-    return new EditorRig(stub, web, server)
+    const env = {
+      ...RUN_ENV,
+      ...(ownTier ? { ...stub.tierEnv(), RESIDENT_TASK_LIMIT: String(ownTier) } : {}),
+      PORT: String(port),
+      BETTER_AUTH_URL: web.origin,
+      ...more,
+    }
+    return new EditorRig(stub, web, env, await startServer(env))
+  }
+
+  /** Stop the server and start it again on its data, the pages left open.
+   *  `whileDown` gets the data directory in between. */
+  async restart(whileDown: (dataDir: string) => Promise<void>): Promise<void> {
+    const { dataDir } = this.server
+    this.server.stop({ keepData: true })
+    await this.server.stopped
+    await whileDown(dataDir)
+    this.server = await startServer(this.env, dataDir)
   }
 
   /** Somebody who has a link and no account. */
@@ -120,7 +140,7 @@ export class EditorPerson {
   async closePages(): Promise<void> {
     const pages = this.pages
     this.pages = []
-    await Promise.all(pages.map((page) => page.close()))
+    await Promise.all(pages.filter((page) => !page.isClosed()).map((page) => page.close()))
   }
 
   close(): Promise<void> {

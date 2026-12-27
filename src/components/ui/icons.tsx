@@ -434,20 +434,12 @@ export const VectorPathIcon = drawn(
   'vector-path',
   <path d="M4.5 4h3.5v3.5H4.5zM16 16.5h3.5V20H16zM8 5.7h4.7a5 5 0 0 1 5 5v5.8" />,
 )
-/** the Mark tool: review ink drawn over screens (the pencil of the Abyss bar) */
+/** the Mark tool: ink drawn over screens (the pencil of the Abyss bar) */
 export const MarkIcon = drawn(
   'pen',
   <>
     <path d="M4.5 19.5l1.1-4.2L15.7 5.2a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.7 18.4z" />
     <path d="M13.6 7.3l3.1 3.1" />
-  </>,
-)
-/** Review Ink's eraser: takes back the last mark */
-export const EraserIcon = drawn(
-  'eraser',
-  <>
-    <path d="M9 19.5h10.5" />
-    <path d="M5.7 15.5l8.4-8.4a2 2 0 0 1 2.8 0l1.9 1.9a2 2 0 0 1 0 2.8l-7.5 7.7H9.6z" />
   </>,
 )
 /** Stop a run: the small filled square */

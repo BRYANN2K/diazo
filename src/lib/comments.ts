@@ -1,15 +1,32 @@
 import type { Canvas, ElementComment, Frame } from '../../shared/types'
 import { canvasPages, framePageId } from '../../shared/pages'
-import { isCanvasComment } from '../../shared/comments'
-import type { Review } from '../../shared/reviewInk'
+import { commentsOnCanvas } from '../../shared/comments'
+import { commentFrameId } from '../../shared/reviewInk'
 import { useStore } from './store'
+
+let last: { comments: ElementComment[]; frames: Frame[] | undefined; shown: ElementComment[] } | undefined
+
+/** The comments on the canvas now (shared/comments.ts). The store keeps those of a
+ *  deleted frame, which come back with it. The list stays the same one until what
+ *  it holds changes, so that a frame being dragged draws nothing again. */
+export function shownComments(s: { comments: ElementComment[]; canvas: Pick<Canvas, 'frames'> | null }) {
+  const frames = s.canvas?.frames
+  if (last?.comments === s.comments && last.frames === frames) return last.shown
+  const ids = new Set(frames?.map((f) => f.id))
+  const now = commentsOnCanvas(s.comments, (id) => ids.has(id))
+  const before = last?.shown
+  const same = before?.length === now.length && now.every((c, i) => c === before[i])
+  const shown = same ? before : now
+  last = { comments: s.comments, frames, shown }
+  return shown
+}
 
 /** One comment thread: its root pin plus the replies under it. */
 export interface CommentThreadGroup {
   root: ElementComment
   /** oldest → newest */
   replies: ElementComment[]
-  /** the frame the thread is pinned to; absent when it is pinned to the canvas */
+  /** the frame it was clicked or drawn on; absent when it is off every frame */
   frame?: Frame
   /** when the thread last moved: the newest reply, or the root itself */
   lastAt: number
@@ -22,37 +39,31 @@ export function threadState(thread: Pick<CommentThreadGroup, 'root'>): ThreadSta
 }
 
 /** The threads on one page — pinned to its frames or to the canvas itself —
- *  newest activity first. Replies whose root is not in `comments` (the store
- *  keeps a bounded window) are dropped rather than shown as headless threads,
- *  and so are the marks of a draft review (they live in the Review island
- *  until sent). */
+ *  newest activity first. Those of a deleted frame are not there. Replies whose root is not in `comments` are dropped
+ *  rather than shown as headless threads. */
 export function pageThreads(
   comments: ElementComment[],
   canvas: Pick<Canvas, 'id' | 'pages' | 'frames'> | null,
   pageId: string | null,
-  reviews: readonly Review[] = [],
 ): CommentThreadGroup[] {
   if (!canvas) return []
   const page = pageId ?? canvasPages(canvas)[0]!.id
-  const frames = new Map(canvas.frames.filter((f) => framePageId(canvas, f) === page).map((f) => [f.id, f]))
+  const frames = new Map(canvas.frames.map((f) => [f.id, f]))
   const replies = new Map<string, ElementComment[]>()
-  for (const c of comments) {
+  const here = new Set(canvas.frames.map((f) => f.id))
+  const shown = commentsOnCanvas(comments, (id) => here.has(id))
+  for (const c of shown) {
     if (!c.parentId) continue
     const list = replies.get(c.parentId) ?? []
     list.push(c)
     replies.set(c.parentId, list)
   }
   const threads: CommentThreadGroup[] = []
-  const drafts = new Set(reviews.filter((r) => r.status === 'draft').map((r) => r.id))
-  for (const root of comments) {
-    if (root.parentId || (root.reviewId && drafts.has(root.reviewId))) continue
-    let frame: Frame | undefined
-    if (isCanvasComment(root)) {
-      if (root.pageId !== page) continue
-    } else {
-      frame = root.frameId ? frames.get(root.frameId) : undefined
-      if (!frame) continue
-    }
+  for (const root of shown) {
+    if (root.parentId) continue
+    /* a comment about a frame, clicked or drawn, is on the page its frame is on */
+    const frame = frames.get(commentFrameId(root) ?? '')
+    if ((frame ? framePageId(canvas, frame) : root.pageId) !== page) continue
     const own = (replies.get(root.id) ?? []).sort((a, b) => a.at - b.at)
     const lastAt = own.length ? own[own.length - 1]!.at : root.at
     threads.push({ root, replies: own, ...(frame ? { frame } : {}), lastAt })
@@ -65,12 +76,11 @@ export function openThreadCount(
   comments: ElementComment[],
   canvas: Pick<Canvas, 'id' | 'pages' | 'frames'> | null,
   pageId: string | null,
-  reviews: readonly Review[] = [],
 ): number {
-  return pageThreads(comments, canvas, pageId, reviews).filter((t) => threadState(t) === 'open').length
+  return pageThreads(comments, canvas, pageId).filter((t) => threadState(t) === 'open').length
 }
 
 /** Open threads on the page in view, told by the comments button of the head and in a phone's "…". */
 export function useOpenThreadCount(): number {
-  return useStore((s) => openThreadCount(s.comments, s.canvas, s.activePageId, s.reviews))
+  return useStore((s) => openThreadCount(s.comments, s.canvas, s.activePageId))
 }

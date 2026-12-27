@@ -499,7 +499,7 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     const resized = new ResizeObserver(place)
     resized.observe(box)
     if (box.parentElement) resized.observe(box.parentElement)
-    /* a card, the chip of a review or the line of a tool comes or goes */
+    /* a card or the line of a tool comes or goes */
     const dock = box.parentElement?.querySelector('[data-bar-dock]')
     const inside = new MutationObserver(place)
     if (dock) {

@@ -219,8 +219,8 @@ Usage
   diazo find <query>          Search the linked canvas (--all: every canvas)
   diazo pull <frame>          Write a frame's HTML to a file (-o file)
   diazo push <file>           Replace the frame's HTML with the file, after a check
-  diazo wait                  Block until a person sends a review (or a comment for
-                              an agent) on the linked canvas, print it and exit
+  diazo wait                  Block until a person leaves a comment for an agent
+                              on the linked canvas, print it and exit
   diazo mcp install [client…] Add Diazo's MCP server to claude, codex and devin
   diazo config                Show the server URL and where the agent key comes from
 

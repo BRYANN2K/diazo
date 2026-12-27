@@ -3,7 +3,9 @@ import type { CanvasSkill } from '../../shared/skills'
 import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
-import type { MarkColor, Review } from '../../shared/reviewInk'
+import { keptComments } from '../../shared/comments'
+import { leavingComments } from './leavingComments'
+import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
 import type {
@@ -68,10 +70,8 @@ export interface State {
   feedback: TaskFeedback[]
   /** element-anchored comments (newest first) */
   comments: ElementComment[]
-  /** Review Ink: the canvas's reviews (a draft is its author's) */
+  /** the canvas's reviews, from before a drawing was a comment */
   reviews: Review[]
-  /** the Mark tool's ink colour, and with it the intent of the next mark */
-  markColor: MarkColor
   /** the canvas chat — humans and the resident agent (newest first) */
   chat: ChatMessage[]
   /** agent runs (shared/runs.ts), newest first, bounded (src/lib/runs.ts) */
@@ -125,7 +125,7 @@ export interface State {
    *  it on the canvas, the same as a hover over the frame itself */
   hoveredLayer: { frameId: string; selector: string } | null
   /** a comment pin being dragged: its thread root and where the pointer
-   *  holds it, in world px — CanvasComments draws the ghost there, above
+   *  holds it, in world px — CommentPins draws the ghost there, above
    *  every frame, while the pin itself hides */
   commentDrag: { id: string; x: number; y: number } | null
   /** the left column is open (a computer); the choice sticks across visits */
@@ -190,7 +190,7 @@ export interface State {
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
    *  notice (an export in flight) stays up until the next notice replaces it. */
-  notice: { text: string; at: number; busy?: boolean } | null
+  notice: Notice | null
   /** the free-tier wall is showing — in the store so any surface that hits
    *  the resident-task limit (board, prompt bar, element comment) can raise it */
   limitWall: boolean
@@ -200,9 +200,10 @@ export interface State {
   /** a request for the Stage to glide the camera to a frame — the prompt bar
    *  raises it so a first deliverable streams in on-screen, never off-canvas */
   flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
-  /** a request for the frame holding this comment thread to open its pin —
-   *  the Comments panel raises it; the FrameView that owns the root consumes it */
-  threadRequest: { id: string; at: number } | null
+  /** a request to open the thread of this comment once its page shows: a link or a
+   *  row of the list raises it, the pins consume it (src/components/CommentPins.tsx).
+   *  `from` takes the focus back when the thread closes */
+  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean } | null
   /** when the Ask field was last asked to take the keyboard (⌘/) — a
    *  timestamp, so a field that mounts long after an old request does not
    *  grab it */
@@ -260,7 +261,6 @@ export interface State {
   removeComment(id: string): void
   setReviews(reviews: Review[]): void
   upsertReview(review: Review): void
-  setMarkColor(color: MarkColor): void
   setChat(messages: ChatMessage[]): void
   upsertChat(m: ChatMessage): void
   setRuns(runs: Run[]): void
@@ -297,14 +297,14 @@ export interface State {
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean }): void
+  pushNotice(text: string, options?: { busy?: boolean; action?: NoticeAction }): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
   /** glide the camera to a world point at the current zoom (a peer's cursor) */
   requestFlyToPoint(x: number, y: number): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
-  requestOpenThread(commentId: string): void
+  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean }): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
   /** put the keyboard in the Ask field (the page opens the panel on it first) */
@@ -370,6 +370,30 @@ export interface State {
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
 }
 
+/** How long a notice with a word to press stays: twice as long as another, and on
+ *  while the pointer or the focus is on it. */
+export const ACTION_NOTICE_MS = 10_000
+
+/** The one word a notice may have to press. */
+export interface NoticeAction {
+  label: string
+  run: () => void
+}
+
+interface Notice {
+  text: string
+  at: number
+  busy?: boolean
+  action?: NoticeAction
+}
+
+/** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
+function newestFirst(c: ElementComment, comments: readonly ElementComment[]): ElementComment[] {
+  const after = comments.findIndex((other) => other.at <= c.at)
+  const place = after < 0 ? comments.length : after
+  return [...comments.slice(0, place), c, ...comments.slice(place)]
+}
+
 const LEFT_COLUMN_KEY = 'doop:left-column'
 const RIGHT_COLUMN_KEY = 'doop:right-column'
 const READER_COLUMN_KEY = 'doop:reader-column'
@@ -417,7 +441,6 @@ export const useStore = create<State>((set, get) => ({
   feedback: [],
   comments: [],
   reviews: [],
-  markColor: 'red',
   chat: [],
   runs: [],
   runEvents: {},
@@ -619,15 +642,16 @@ export const useStore = create<State>((set, get) => ({
       return { tasks }
     }),
   setFeedback: (feedback) => set({ feedback }),
-  setComments: (comments) => set({ comments }),
-  upsertComment: (c) =>
+  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)) }),
+  upsertComment: (c) => {
+    if (leavingComments.has(c.id)) return
     set((s) => {
-      /* the window keeps the newest 100, and every comment of a review, so an open review never loses a mark */
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
-        : [c, ...s.comments].filter((x, i) => i < 100 || x.reviewId !== undefined)
+        : keptComments(newestFirst(c, s.comments), (x) => x.reviewId !== undefined)
       return { comments }
-    }),
+    })
+  },
   removeComment: (id) => set((s) => ({ comments: s.comments.filter((c) => c.id !== id) })),
   setReviews: (reviews) => set({ reviews }),
   upsertReview: (review) =>
@@ -636,7 +660,6 @@ export const useStore = create<State>((set, get) => ({
         ? s.reviews.map((r) => (r.id === review.id ? review : r))
         : [review, ...s.reviews],
     })),
-  setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
   setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
   upsertRun: (run) => set((s) => ({ ...runSlice.upsertRun(s, run), runHeard: run })),
@@ -778,8 +801,9 @@ export const useStore = create<State>((set, get) => ({
   setAskView: (askView) => set({ askView }),
   pushNotice: (text, options) => {
     const busy = options?.busy === true
+    const action = options?.action
     const at = Date.now()
-    set({ notice: { text, at, busy } })
+    set({ notice: { text, at, busy, ...(action ? { action } : {}) } })
     if (busy) {
       /* a backstop for a request that never settles (a stalled Canva
          export) — normally the outcome replaces a busy notice long before */
@@ -788,11 +812,15 @@ export const useStore = create<State>((set, get) => ({
       }, BUSY_NOTICE_MAX_MS)
       return
     }
-    setTimeout(() => {
-      const cur = get().notice
+    const leave = () => {
       /* only clear our own notice — a newer one restarts the clock */
-      if (cur && !cur.busy && Date.now() - cur.at >= 4900) set({ notice: null })
-    }, 5000)
+      if (get().notice?.at !== at) return
+      /* somebody is about to press its word */
+      if (action && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
+        setTimeout(leave, 1000)
+      } else set({ notice: null })
+    }
+    setTimeout(leave, action ? ACTION_NOTICE_MS : 5000)
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),
@@ -803,7 +831,7 @@ export const useStore = create<State>((set, get) => ({
     set({ flyTo: { frameId, at: Date.now() } })
   },
   requestFlyToPoint: (x, y) => set({ flyTo: { point: { x, y }, at: Date.now() } }),
-  requestOpenThread: (id) => set({ threadRequest: { id, at: Date.now() } }),
+  requestOpenThread: (id, by) => set({ threadRequest: { id, at: Date.now(), ...by } }),
   clearThreadRequest: () => set({ threadRequest: null }),
   requestComposerFocus: () => set({ composerFocusAt: Date.now() }),
   setComposerDraft: (canvasId, text) => {
