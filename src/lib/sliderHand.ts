@@ -13,31 +13,38 @@ export interface HeldSlider {
 }
 interface SliderHand {
   held: HeldSlider | null
-  /** whether a slider was ever pulled in this browser */
-  hasPulled: boolean
+  /** whether somebody ever changed a slider in this browser, of any kind and in any way */
+  hasChanged: boolean
   /** the frame whose things are followed, and whether one of them has had its square */
   followed: { frameId: string; hasGrips: boolean } | null
 }
 
-const PULLED_KEY = 'doop:slider-pulled'
+/* the name is from when only a pull counted: browsers have it */
+const CHANGED_KEY = 'doop:slider-pulled'
 
-function readPulled(): boolean {
+function readChanged(): boolean {
   try {
-    return localStorage.getItem(PULLED_KEY) === '1'
+    return localStorage.getItem(CHANGED_KEY) === '1'
   } catch {
     return false
   }
 }
 
-export const useSliderHand = create<SliderHand>(() => ({ held: null, hasPulled: readPulled(), followed: null }))
+export const useSliderHand = create<SliderHand>(() => ({ held: null, hasChanged: readChanged(), followed: null }))
 
 /** The hand has moved this slider. A press that goes nowhere never comes here. */
 export function holdInHand(held: HeldSlider) {
   const now = useSliderHand.getState().held
   if (now?.frameId === held.frameId && now.variable === held.variable) return
-  useSliderHand.setState({ held, hasPulled: true })
+  useSliderHand.setState({ held })
+}
+
+/** A person has given a slider another value. Only the door of the sliders says so (`sliderEdits.ts`). */
+export function sliderChanged() {
+  if (useSliderHand.getState().hasChanged) return
+  useSliderHand.setState({ hasChanged: true })
   try {
-    localStorage.setItem(PULLED_KEY, '1')
+    localStorage.setItem(CHANGED_KEY, '1')
   } catch {
     /* private mode: it lasts the visit */
   }

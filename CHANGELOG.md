@@ -13,7 +13,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
   line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between
   two cards, is pulled right or up for more. The keys are those of the row. On a computer only.
-- One line above the bar says how many sliders the frame has, until you have pulled one. While you pull, it says that
+- One line above the bar says how many sliders the frame has, until you have changed one: a
+  number, a colour, an option, on or off, or a word. While you pull, it says that
   letting go keeps the value and that ⌘Z goes back.
 - Pick a frame that has sliders: "Tune" comes first in its settings, with a row for each number. Pull the row, type
   the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
