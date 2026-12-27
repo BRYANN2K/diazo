@@ -194,7 +194,7 @@ export const home: Catalog['home'] = {
   personalAgents: 'Agentes de IA por MCP e o Diazo Agent',
   personalGallery: 'Galeria da comunidade, importações e memória de design',
   teamTagline: 'Um workspace compartilhado para toda a sua organização.',
-  teamWorkspaces: 'Workspaces compartilhados — cada membro abre todos os canvases',
+  teamWorkspaces: 'Workspaces compartilhados — todos os membros podem abrir todos os canvases',
   teamRoles: 'Papéis: dono, admin e membro',
   teamInvites: 'Convites por e-mail, assentos cobrados conforme as pessoas entram',
   teamMoves: 'Mova canvases entre o espaço pessoal e o workspace',
