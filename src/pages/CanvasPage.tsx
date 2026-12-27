@@ -417,8 +417,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         if (nudgeSelection(nudge[0] * step, nudge[1] * step)) e.preventDefault()
         return
       }
-      /* a menu that it closed has taken it */
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      /* the menu of the line that asks has taken it; a tooltip that it closed has not */
+      if (e.key === 'Escape' && !(e.defaultPrevented && useAskBeside.getState().line)) {
         select(null)
         useStore.getState().setFollowing(null)
       }
