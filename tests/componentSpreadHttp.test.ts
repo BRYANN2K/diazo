@@ -7,14 +7,16 @@ import { Client, startServer, until, type Room, type Server } from './harness.ts
 import { RUN_ENV, RunBoard } from './runRig.ts'
 import { StubModel, hang } from './stubModel.ts'
 import { referenceTiming } from './timeBudget.ts'
-import type { ActivityItem, Frame } from '../shared/types.ts'
+import { canvasPages } from '../shared/pages.ts'
+import type { ActivityItem, Canvas, Frame } from '../shared/types.ts'
 
 /**
  * A component used in 100 frames changes, over the REAL server (DIA-76):
  * everybody else is answered meanwhile, what a person does to a frame that
  * still waits for its turn is kept, each frame is written once, and a server
  * asked to stop in the middle finishes first. The same holds while an element
- * of these frames is converted, and while its component is deleted (DIA-124).
+ * of these frames is converted, while its component is deleted, and while
+ * somebody looks for repeated designs (DIA-124).
  */
 
 const USING = 100
@@ -413,5 +415,41 @@ describe('an element of 100 frames is converted, and its component deleted', () 
     await removing
     expect(frameIds.map((id) => links(stored.html.get(id)!))).toEqual(frameIds.map(() => [2, 0]))
     expect(stored.names).toEqual(['Button'])
+  }, 120_000)
+})
+
+describe('repeated designs are looked for in 400 frames', () => {
+  it('in the panel, by an agent, and when an agent opens the canvas, while everybody else is answered', async () => {
+    const [page] = canvasPages(await read<Canvas>(owner, `/api/canvases/${canvasId}`))
+    for (let copy = 0; copy < 3; copy++)
+      expect((await owner.post(`/api/canvases/${canvasId}/pages/${page!.id}/duplicate`)).ok).toBe(true)
+    const total = (await framesOf(owner)).size
+    expect(total).toBeGreaterThanOrEqual(4 * frameIds.length)
+    const agent = await openAgent()
+    const ask = async (name: string, more = {}) => {
+      const args = { agent_name: 'Tess', canvas_id: canvasId, ...more }
+      const answer = (await agent.callTool({ name, arguments: args })) as { content: { text: string }[] }
+      return JSON.parse(answer.content[0]!.text)
+    }
+    const url = `/api/canvases/${canvasId}/component-candidates`
+    type Found = { suggested_name: string; occurrences: number }[]
+
+    let stop = askMeanwhile()
+    const [first, second] = await Promise.all([read<Found>(owner, url), read<Found>(owner, url)])
+    await stop()
+    expect(first).toHaveLength(12)
+    expect(second).toEqual(first)
+
+    stop = askMeanwhile()
+    const { candidates } = (await ask('find_component_candidates', { limit: 30 })) as { candidates: Found }
+    await stop()
+    expect(candidates.slice(0, 12)).toEqual(first)
+    /* two in each of the frames that use it, one in each main */
+    expect(candidates.find((one) => one.suggested_name === 'Link')!.occurrences).toBe(4 * (2 * frameIds.length + 1))
+
+    stop = askMeanwhile()
+    expect((await ask('get_canvas')).existingStyle.frames).toBe(total)
+    await stop()
+    await agent.close()
   }, 120_000)
 })

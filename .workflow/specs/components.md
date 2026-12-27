@@ -79,6 +79,13 @@ time too (`sweepFrames`), and answer at the end. A canvas has one of these at a 
 - A conversion takes each frame as it is at its turn: one locked or deleted meanwhile is left out. The answer
   names the frames that others wrote in (`edited`), and the editor's undo leaves those as they are.
 
+"Find repeated designs" (`find_component_candidates`) reads one frame at a time too (`searchCandidates`). A frame
+that is written, added or deleted meanwhile is read again or left out, so the answer is the canvas as it is when
+it leaves. Those who ask while a search is under way get the answer of that one.
+
+A frame turned into code (`server/frameToCode.ts`) imports a component that has a file. One with no file leaves as
+markup with its CSS, and so does whatever it holds; `data-diazo-component` on its root is what the rules hold on to.
+
 ## Agent surface
 
 `server/componentTools.ts` holds each tool's schema and handler once, for MCP and the resident agent:

@@ -20,11 +20,11 @@ import {
   createComponentFromHtml,
   deleteComponent,
   findComponent,
-  findComponentCandidates,
   importComponent,
   insertInstance,
   libraryEntry,
   restoreComponentVersion,
+  searchCandidates,
   syncComponent,
   updateComponent,
 } from './componentActions.ts'
@@ -3602,11 +3602,11 @@ app.get('/api/canvases/:id/component-libraries', (req, res) => {
   )
 })
 
-/* parses every frame on the canvas: for the editors who can act on it */
+/* reads every frame on the canvas: for the editors who can act on it */
 app.get('/api/canvases/:id/component-candidates', (req, res) => {
   const canvas = requireCanvas(req, res, req.params.id, 'edit')
   if (!canvas) return
-  res.json(findComponentCandidates(canvas))
+  componentRoute(res, () => searchCandidates(canvas.id))
 })
 
 app.post('/api/canvases/:id/components', (req, res) => {

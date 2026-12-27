@@ -1112,7 +1112,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   server that stops finishes it before its last flush (`finishSpreads`). A server that is killed does not:
   a frame left behind follows at its next write or at the component's next change. Deleting a component and
   `replace_matching` go one frame a turn as well (`sweepFrames`), one of them at a time on a canvas; a stop
-  finishes them too, and a killed server keeps the component, with some of its instances plain already. A save made from the
+  finishes them too, and a killed server keeps the component, with some of its instances plain already. The search
+  for repeated designs reads one frame a turn (`searchCandidates`), once for all who ask meanwhile, and reads
+  again what changed before it answers. A save made from the
   version before a frame's turn is merged, not refused (`onlyComponentsSince`). The components pass runs first on every write, then `withLibraryFaces`, so an expanded
   `<doop-use>` naming a library family gets its face. Agents read and write the short form
   (`get_frame`, `edit_frame_html`); tools live once in `server/componentTools.ts` for MCP and the

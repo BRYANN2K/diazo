@@ -10,13 +10,14 @@ import {
   createComponentFromHtml,
   deleteComponent,
   findComponent,
-  findComponentCandidates,
   importComponent,
   insertInstance,
   instancesIn,
   libraryEntry,
   lookalikesIn,
+  MAX_CANDIDATES,
   restoreComponentVersion,
+  searchCandidates,
   syncComponent,
   updateComponent,
   usageExample,
@@ -463,9 +464,9 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     description:
       "Scan a canvas for repeated structures that are not components yet, biggest payoff first: how often each appears, in how many frames, and an example element. On a canvas that grew without components, this is step one. Then call create_component with the example's frame_id and element and replace_matching=true.",
     readOnly: true,
-    shape: { limit: z.number().min(1).max(30).optional() },
-    run({ limit }, { canvas }) {
-      const candidates = findComponentCandidates(canvas, typeof limit === 'number' ? limit : 12)
+    shape: { limit: z.number().min(1).max(MAX_CANDIDATES).optional() },
+    async run({ limit }, { canvas }) {
+      const candidates = await searchCandidates(canvas.id, typeof limit === 'number' ? limit : 12)
       return { data: { candidates, ...(candidates.length ? {} : { note: 'Nothing repeats on this canvas.' }) } }
     },
   },

@@ -949,9 +949,24 @@ function* detachEverywhere(canvasId: string, id: string, name: string, actor: Ac
 /* Finding what should be a component                                  */
 /* ------------------------------------------------------------------ */
 
-interface Occurrence {
+/** An element that could repeat. The ones inside it come right after it, up to `end`. */
+interface Block {
+  shape: string
+  size: number
+  end: number
+}
+
+/** A frame as it was read. Its elements are kept only where one has to be described. */
+interface ReadFrame {
   frame: Frame
-  el: Element
+  html: string
+  blocks: Block[]
+  els?: Element[]
+}
+
+interface Occurrence {
+  read: ReadFrame
+  at: number
 }
 
 const NOT_CANDIDATES = new Set([
@@ -970,31 +985,38 @@ const NOT_CANDIDATES = new Set([
   'link',
 ])
 
-function collectShapes(canvas: Canvas): { shapes: Map<string, Occurrence[]>; sizes: Map<Element, number> } {
-  const shapes = new Map<string, Occurrence[]>()
-  const sizes = new Map<Element, number>()
-  for (const frame of canvas.frames) {
-    if (frame.demo) continue
-    const doc = parse(frame.html, { sourceCodeLocationInfo: true })
-    const measured = measureTree(doc)
-    const stack: Tree.ChildNode[] = [...doc.childNodes]
-    for (let node = stack.pop(); node; node = stack.pop()) {
-      if (!isElement(node)) continue
-      if (attrOf(node, INSTANCE_ATTR) !== undefined || attrOf(node, COMPONENT_ATTR) !== undefined) continue
-      if (node.tagName === 'svg' || node.tagName === 'head' || node.tagName === 'style' || node.tagName === 'script')
-        continue
-      stack.push(...node.childNodes)
-      if (NOT_CANDIDATES.has(node.tagName)) continue
-      const info = measured.get(node)
-      /* something worth naming: styled, or more than a lone tag */
-      if (!info?.shape || (info.size < 2 && !attrOf(node, 'class'))) continue
-      sizes.set(node, info.size)
-      const list = shapes.get(info.shape)
-      if (list) list.push({ frame, el: node })
-      else shapes.set(info.shape, [{ frame, el: node }])
+/** `shapes` holds one copy of each shape, for all the frames of a search. */
+function readBlocks(frame: Frame, shapes: Map<string, string>, keepElements: boolean): ReadFrame {
+  const { html } = frame
+  const doc = parse(html)
+  const measured = measureTree(doc)
+  const blocks: Block[] = []
+  const els: Element[] = []
+  const around: number[] = []
+  const stack = doc.childNodes.map((node) => ({ node, parent: -1 }))
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const { node } = next
+    let { parent } = next
+    if (!isElement(node)) continue
+    if (attrOf(node, INSTANCE_ATTR) !== undefined || attrOf(node, COMPONENT_ATTR) !== undefined) continue
+    if (node.tagName === 'svg' || node.tagName === 'head' || node.tagName === 'style' || node.tagName === 'script')
+      continue
+    const info = measured.get(node)
+    /* something worth naming: styled, or more than a lone tag */
+    if (!NOT_CANDIDATES.has(node.tagName) && info?.shape && (info.size >= 2 || attrOf(node, 'class'))) {
+      const shape = shapes.get(info.shape) ?? info.shape
+      shapes.set(shape, shape)
+      around.push(parent)
+      parent = blocks.push({ shape, size: info.size, end: blocks.length + 1 }) - 1
+      if (keepElements) els.push(node)
     }
+    for (const child of node.childNodes) stack.push({ node: child, parent })
   }
-  return { shapes, sizes }
+  for (let at = blocks.length - 1; at >= 0; at--) {
+    const outer = blocks[around[at]!]
+    if (outer) outer.end = Math.max(outer.end, blocks[at]!.end)
+  }
+  return { frame, html, blocks, ...(keepElements ? { els } : {}) }
 }
 
 function pathTo(el: Element): string {
@@ -1034,47 +1056,104 @@ function suggestedName(el: Element): string {
     .join(' ')
 }
 
-/** Repeated structures on a canvas, largest payoff first: what an agent or a person
- *  should turn into components, typically in a canvas that grew without any. Groups
- *  under `minOccurrences`, or spread over fewer than `minFrames` frames, never hide the
- *  repeats inside them. */
-export function findComponentCandidates(canvas: Canvas, limit = 12, minOccurrences = 2, minFrames = 1) {
-  const { shapes, sizes } = collectShapes(canvas)
-  const groups = [...shapes]
-    .filter(([, occurrences]) => occurrences.length >= minOccurrences)
-    .map(([shape, occurrences]) => ({ shape, occurrences, size: sizes.get(occurrences[0]!.el) ?? 1 }))
+interface Repeat {
+  shape: string
+  size: number
+  /** the first is the example */
+  occurrences: Occurrence[]
+}
+
+/** Repeated structures, largest payoff first. Groups under `minOccurrences`, or spread over
+ *  fewer than `minFrames` frames, never hide the repeats inside them. */
+function pickRepeats(frames: ReadFrame[], limit: number, minOccurrences: number, minFrames: number): Repeat[] {
+  const groups = new Map<string, Repeat>()
+  for (const read of frames) {
+    read.blocks.forEach(({ shape, size }, at) => {
+      const group = groups.get(shape)
+      if (group) group.occurrences.push({ read, at })
+      else groups.set(shape, { shape, size, occurrences: [{ read, at }] })
+    })
+  }
+  const sorted = [...groups.values()]
+    .filter(({ occurrences }) => occurrences.length >= minOccurrences)
     .sort((a, b) => b.size * b.occurrences.length - a.size * a.occurrences.length)
-  const covered = new Set<Element>()
-  const candidates: ReturnType<typeof describeCandidate>[] = []
-  for (const group of groups) {
-    const fresh = group.occurrences.filter((occurrence) => !covered.has(occurrence.el))
+  const covered = new Map(frames.map((read) => [read, new Uint8Array(read.blocks.length)]))
+  const repeats: Repeat[] = []
+  for (const group of sorted) {
+    const fresh = group.occurrences.filter(({ read, at }) => !covered.get(read)![at])
     if (fresh.length < minOccurrences) continue
-    if (new Set(fresh.map((occurrence) => occurrence.frame.id)).size < minFrames) continue
+    if (new Set(fresh.map(({ read }) => read)).size < minFrames) continue
     /* everything inside a repeated block is repeated as well: the block is the finding */
-    for (const occurrence of fresh) markCovered(occurrence.el, covered)
-    candidates.push(describeCandidate(group.shape, fresh, group.size))
-    if (candidates.length >= limit) break
+    for (const { read, at } of fresh) covered.get(read)!.fill(1, at, read.blocks[at]!.end)
+    repeats.push({ ...group, occurrences: fresh })
+    if (repeats.length >= limit) break
   }
-  return candidates
+  return repeats
 }
 
-function markCovered(el: Element, covered: Set<Element>) {
-  const stack = [el]
-  for (let next = stack.pop(); next; next = stack.pop()) {
-    covered.add(next)
-    stack.push(...kidsOf(next))
+/** What an agent or a person should turn into components, typically in a canvas that grew
+ *  without any. In one go: for a few frames. A whole canvas goes through `searchCandidates`. */
+export function findComponentCandidates(canvas: Canvas, limit = 12, minOccurrences = 2, minFrames = 1) {
+  const shapes = new Map<string, string>()
+  const frames = canvas.frames.filter((frame) => !frame.demo).map((frame) => readBlocks(frame, shapes, true))
+  return pickRepeats(frames, limit, minOccurrences, minFrames).map(describeRepeat)
+}
+
+type Candidate = ReturnType<typeof describeRepeat>
+
+/** The most one search gives. */
+export const MAX_CANDIDATES = 30
+const searches = new Map<string, Promise<Candidate[]>>()
+
+/** The same for a whole canvas, one frame a turn of the event loop, others being answered in
+ *  between. Whoever asks while a search is under way gets the answer of that one: it is always
+ *  about the canvas as it is when the answer leaves. */
+export async function searchCandidates(canvasId: string, limit = 12): Promise<Candidate[]> {
+  let search = searches.get(canvasId)
+  if (!search) {
+    search = searchCanvas(canvasId).finally(() => searches.delete(canvasId))
+    searches.set(canvasId, search)
+  }
+  return (await search).slice(0, limit)
+}
+
+async function searchCanvas(canvasId: string): Promise<Candidate[]> {
+  const release = store.hold(canvasId)
+  const shapes = new Map<string, string>()
+  const known = new Map<string, ReadFrame>()
+  try {
+    for (;;) {
+      await nextTurn()
+      const canvas = store.getCanvas(canvasId) ?? fail('canvas not found')
+      const frames = canvas.frames.filter((frame) => !frame.demo)
+      /* not read yet, or changed since */
+      const waiting = frames.find((frame) => known.get(frame.id)?.html !== frame.html)
+      if (waiting) {
+        known.set(waiting.id, readBlocks(waiting, shapes, false))
+        continue
+      }
+      const reads = frames.map((frame) => ({ ...known.get(frame.id)!, frame }))
+      const repeats = pickRepeats(reads, MAX_CANDIDATES, 2, 1)
+      /* the elements of 400 frames are too much to keep: an example's frame is read again */
+      const example = repeats.map(({ occurrences }) => occurrences[0]!.read).find(({ els }) => !els)
+      if (!example) return repeats.map(describeRepeat)
+      known.set(example.frame.id, readBlocks(example.frame, shapes, true))
+    }
+  } finally {
+    release()
   }
 }
 
-function describeCandidate(shape: string, occurrences: Occurrence[], size: number) {
-  const first = occurrences[0]!
+function describeRepeat({ shape, size, occurrences }: Repeat) {
+  const { read, at } = occurrences[0]!
+  const el = read.els![at]!
   return {
-    suggested_name: suggestedName(first.el),
+    suggested_name: suggestedName(el),
     occurrences: occurrences.length,
-    frames: new Set(occurrences.map((occurrence) => occurrence.frame.id)).size,
+    frames: new Set(occurrences.map((occurrence) => occurrence.read)).size,
     elements_each: size,
-    sample_text: textSample(first.el),
-    example: { frame_id: first.frame.id, frame_name: first.frame.name, element: pathTo(first.el) },
+    sample_text: textSample(el),
+    example: { frame_id: read.frame.id, frame_name: read.frame.name, element: pathTo(el) },
     shape: shape.slice(0, 160),
   }
 }
