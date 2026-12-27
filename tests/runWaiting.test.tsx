@@ -10,7 +10,7 @@ import {
   type RunFrame,
   type RunState,
 } from '../shared/runs'
-import type { Canvas, ChatMessage } from '../shared/types'
+import type { Canvas, ChatMessage, Frame } from '../shared/types'
 
 /* What the editor offers a run that waits on a person (docs/runs.md): the
    answers to its question, the frames it left with Keep and Revert, on its
@@ -22,6 +22,9 @@ const calls = vi.hoisted(() => ({
   getRunFrames: vi.fn(),
   getRun: vi.fn(),
   listRunPage: vi.fn(),
+  rollbackRun: vi.fn(),
+  runTimeline: vi.fn(),
+  updateFrame: vi.fn(() => Promise.resolve({})),
   stopRun: vi.fn(() => Promise.resolve({})),
   stopChatAsk: vi.fn(() => Promise.resolve({})),
   retryChatAsk: vi.fn(() => Promise.resolve({})),
@@ -48,6 +51,8 @@ const { ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
+const { RunReplayModal } = await import('../src/components/RunReplayModal')
+const { saveFramesHtml } = await import('../src/lib/actions/edits')
 const { RunDetail } = await import('../src/components/runs/RunDetail')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -265,6 +270,45 @@ describe('a review', () => {
     const payload = { frameId: 'Pricing', name: 'Pricing', decision: 'keep', by: 'Ben' } as const
     await decideBeside(() => useStore.getState().addRunEvents('run_1', events([{ type: 'review_decision', payload }])))
     expect(container.querySelectorAll('[data-run-frame="kept"]')).toHaveLength(2)
+  })
+
+  /** Ann presses, Ben's edit comes from the room, then the reply brings the frame as it was put back before it. */
+  async function editBeside(call: typeof calls.decideRunFrames, rest: object, ask: () => Promise<void>) {
+    const hero = (html: string, updatedAt: number) =>
+      ({ id: 'Hero', canvasId: 'c', name: 'Hero', html, width: 100, height: 100, updatedAt }) as Frame
+    const held = () => useStore.getState().canvas!.frames[0]!
+    useStore.setState((s) => ({ canvas: { ...s.canvas!, frames: [hero('<p>Agent</p>', 9)] } }))
+    let reply!: () => void
+    call.mockReturnValue(
+      new Promise((resolve) => {
+        const replaced = { html: '<p>Agent</p>', width: 100, height: 100 }
+        reply = () => resolve({ ...rest, restored: [{ frame: hero('<p>Before</p>', 10), replaced }], deleted: [] })
+      }),
+    )
+    await ask()
+    expect(call).toHaveBeenCalled()
+    await act(async () => useStore.getState().upsertFrame(hero('<p>Before</p><p>Ben</p>', 11)))
+    await act(async () => reply())
+    expect(held().html).toBe('<p>Before</p><p>Ben</p>')
+    act(() => saveFramesHtml([{ frame: held(), html: held().html.replace('Before', 'Ann') }]))
+    expect(calls.updateFrame).toHaveBeenCalledWith('Hero', { html: '<p>Ann</p><p>Ben</p>' })
+  }
+
+  it('keeps what somebody else wrote in a frame before the reply to a revert came', async () => {
+    calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
+    await editBeside(calls.decideRunFrames, { run: left, frames: both }, async () => {
+      await showRun(left)
+      await press(labelled('Revert Hero'))
+    })
+  })
+
+  it('keeps what somebody else wrote in a frame before the reply to a rollback came', async () => {
+    const change = { frameId: 'Hero', name: 'Hero', exists: true, created: false, editedSince: false }
+    calls.runTimeline.mockResolvedValue({ runId: 'run_1', events: [], frames: [change] })
+    await editBeside(calls.rollbackRun, {}, async () => {
+      await show(<RunReplayModal canvasId="c" runId="run_1" onClose={() => {}} />)
+      await press(button('Roll back this run'))
+    })
   })
 
   it('decides on all of them at once', async () => {

@@ -117,7 +117,7 @@ function notifyFailure(error: unknown, fallback: string) {
 
 /** A server-side change to one frame, adopted locally as one undo step. */
 function adopt(before: Frame, after: Frame) {
-  useStore.getState().upsertFrame(after)
+  useStore.getState().refreshFrame(after)
   if (before.html !== after.html) recordUpdate(after.id, { html: before.html }, { html: after.html }, true)
 }
 
