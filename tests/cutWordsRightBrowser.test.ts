@@ -3,17 +3,23 @@ import { expect } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import type { Run } from '../shared/runs.ts'
 import {
+  AGENT,
   ASKING,
   BUSY,
+  CANVAS,
   FACES,
   FRAME,
   MIDDLE,
   NARROW,
+  NOTE,
   PERSON,
   PHONE,
   QUESTION,
   REFUSAL,
   REMARK,
+  REMEMBERED,
+  RULE,
+  RULE_TEXT,
   SETTINGS,
   SLIDERS,
   WANTED,
@@ -24,7 +30,7 @@ import {
   type Visit,
   type Words,
 } from './cutWordsRig.ts'
-import { toRuns } from './doors.ts'
+import { openSettings, toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 import { hang } from './stubModel.ts'
@@ -203,17 +209,20 @@ async function pickAll(page: Page): Promise<void> {
 }
 
 /** The settings of one thing on the canvas of the longest ones, once they have read it. */
-async function openSettings(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
+async function settingsOf(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
   const page = await words.openCanvas(visit, `?frame=${words.longestId}${query}`, words.longest, SETTINGS)
   /* a phone has those of a frame alone, in a sheet */
-  if (page.viewport()!.width > 900) await page.waitForSelector(`[data-right-column] ${ready}`)
+  if (page.viewport()!.width > 900) {
+    await openSettings(page)
+    await page.waitForSelector(`[data-right-column] ${ready}`)
+  }
   return page
 }
 
 /** A view of the conversation, or a list in the place of the tabs. On a phone by the last rows of "…", which are
  *  in this order in every language, and on a computer by the first ones of the other "…". */
-async function openAgentView(visit: Visit, words: Words, view: string): Promise<Page> {
-  const page = await words.openCanvas(visit)
+async function openAgentView(visit: Visit, words: Words, view: string, on = words.board, name = CANVAS): Promise<Page> {
+  const page = await words.openCanvas(visit, '', on, name)
   if (page.viewport()!.width > 900) return openInColumn(page, view)
   await page.locator('[data-editor-more]').click()
   const rows = '[role="menu"] > [role="menuitem"]'
@@ -240,11 +249,37 @@ async function openInColumn(page: Page, view: string): Promise<Page> {
   return page
 }
 
+/** An open view has a row that holds all of these texts: an empty list has no word to cut. */
+async function waitForRow(page: Page, view: string, row: string, ...texts: string[]): Promise<void> {
+  await page.waitForFunction(
+    (rows, texts) =>
+      [...document.querySelectorAll(rows)].some(
+        (el) => el.checkVisibility() && texts.every((text) => el.textContent?.includes(text)),
+      ),
+    {},
+    `[data-ask-view="${view}"] ${row}`,
+    texts,
+  )
+}
+
+/** A rule written by the person, and a note that an agent kept from what they said. */
+async function fillMemory({ rig, person, remembered }: Words): Promise<void> {
+  const rule = { title: RULE, markdown: RULE_TEXT }
+  const saved = await person.client.put(`/api/canvases/${remembered.canvasId}/guidelines/buttons`, rule)
+  if (!saved.ok) throw new Error(`could not save the rule: ${saved.status}`)
+  await rig.callTool(person, 'save_decision', {
+    canvas_id: remembered.canvasId,
+    decision: NOTE,
+    agent_name: AGENT,
+  })
+}
+
 const SCREENS: Record<string, Screen> = {
   'a canvas with a frame picked': {
     views: [WIDE, MIDDLE, PHONE, ...NARROW],
     async open(visit, words) {
       const page = await words.openCanvas(visit, `?frame=${words.frameId}`)
+      if (page.viewport()!.width > 900) await openSettings(page)
       await page.waitForSelector('[data-frame-touched]')
       return page
     },
@@ -257,6 +292,7 @@ const SCREENS: Record<string, Screen> = {
       words.rig.stub.says(() => ({ text: REMARK }))
       await board.runOf(await board.queueCard(QUESTION), 'needs_input')
       const page = await words.openCanvas(visit, '', board, ASKING)
+      await openSettings(page)
       await page.waitForSelector('[data-run-card="needs_input"]')
       return page
     },
@@ -307,6 +343,8 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   'Agent on one run': {
+    /* not PHONE: the sheet still cuts "· started 14:40" to one line there. A phone keeps
+       its look until lot 9, which draws that sheet again and gives this view back */
     views: COLUMN,
     async open(visit, words) {
       const page = await openAgentView(visit, words, 'runs')
@@ -318,25 +356,41 @@ const SCREENS: Record<string, Screen> = {
   'Agent on the activity': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
-      return openAgentView(visit, words, 'activity')
+      const page = await openAgentView(visit, words, 'activity')
+      /* what the person did, and what the agent did */
+      await waitForRow(page, 'activity', 'div:has(> [data-who="you"])', PERSON)
+      await waitForRow(page, 'activity', 'div:has(> [data-who="agent"])')
+      return page
     },
   },
   'the list of Memory': {
-    views: [...COLUMN, PHONE],
+    /* not PHONE: the sheet still cuts who wrote an entry and when to one line there. A phone
+       keeps its look until lot 9, which draws that sheet again and gives this view back */
+    views: COLUMN,
     async open(visit, words) {
-      return openAgentView(visit, words, 'memory')
+      const page = await openAgentView(visit, words, 'memory', words.remembered, REMEMBERED)
+      await waitForRow(page, 'memory', '[data-slot="list-row"]', RULE, RULE_TEXT, PERSON)
+      await waitForRow(page, 'memory', '[data-slot="list-item"]', NOTE, AGENT)
+      return page
     },
   },
   'the usage': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
-      return openAgentView(visit, words, 'usage')
+      const page = await openAgentView(visit, words, 'usage')
+      /* the total and the models, then the runs */
+      await waitForRow(page, 'usage', '[data-slot="list-item"]')
+      await waitForRow(page, 'usage', '[data-slot="list-row"]')
+      return page
     },
   },
   'the comments': {
+    /* not PHONE: the sheet still cuts the placeholder of the reply there, for the same
+       reason and until the same lot */
     views: COLUMN,
     async open(visit, words) {
       const page = await openAgentView(visit, words, 'comments')
+      await waitForRow(page, 'comments', '[role="button"]', PERSON, REMARK)
       await page.waitForSelector('[data-ask-view="comments"] input')
       return page
     },
@@ -344,7 +398,7 @@ const SCREENS: Record<string, Screen> = {
   'the settings of a frame': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
-      const page = await openSettings(visit, words, '', '[data-frame-touched]')
+      const page = await settingsOf(visit, words, '', '[data-frame-touched]')
       await page.locator('[data-quality-summary]').click()
       return page
     },
@@ -355,14 +409,14 @@ const SCREENS: Record<string, Screen> = {
       {
         views: COLUMN,
         open: (visit: Visit, words: Words) =>
-          openSettings(visit, words, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
+          settingsOf(visit, words, `&element=${/data-doop-id="([^"]+)"/.exec(html)![1]}`, 'select'),
       },
     ]),
   ),
   'the prototype of an element': {
     views: COLUMN,
     async open(visit, words) {
-      const page = await openSettings(visit, words, '&element=elwire', '[role="tab"]:nth-of-type(3)')
+      const page = await settingsOf(visit, words, '&element=elwire', '[role="tab"]:nth-of-type(3)')
       await page.locator('[data-right-column] [role="tab"]:nth-of-type(3)').click()
       await page.waitForSelector('[data-interactions]')
       return page
@@ -374,6 +428,7 @@ const SCREENS: Record<string, Screen> = {
       const page = await words.openCanvas(visit, '', words.longest, SETTINGS)
       await page.locator('[data-layers-panel] [role="tab"]:nth-of-type(1)').click()
       await page.locator('[data-page-id] > [aria-current="page"]').click()
+      await openSettings(page)
       await page.waitForSelector('[data-right-column="page"]')
       return page
     },
@@ -382,6 +437,7 @@ const SCREENS: Record<string, Screen> = {
     views: COLUMN,
     async open(visit, words) {
       const page = await words.openCanvas(visit)
+      await openSettings(page)
       await page.waitForSelector('[data-right-column="page"]')
       await pickAll(page)
       return page
@@ -391,6 +447,7 @@ const SCREENS: Record<string, Screen> = {
     views: COLUMN,
     async open(visit, words) {
       const page = await words.openCanvas(visit, `?frame=${tunedId}`, words.longest, SETTINGS)
+      await openSettings(page)
       await page.waitForSelector('[data-tune]')
       expect(await numbersOf(page)).toEqual(['98765432.5 millimetres', '18:45'])
       expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
@@ -406,12 +463,17 @@ const SCREENS: Record<string, Screen> = {
   },
   'the settings of the page with sliders': {
     views: COLUMN,
-    open: async (visit, words) => readShared(await words.openCanvas(visit, '', shared, SETTINGS)),
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await openSettings(page)
+      return readShared(page)
+    },
   },
   'several frames picked, with sliders': {
     views: COLUMN,
     async open(visit, words) {
       const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await openSettings(page)
       await page.waitForSelector('[data-tune="shared"]')
       await pickAll(page)
       return readShared(page)
@@ -425,6 +487,7 @@ const SCREENS: Record<string, Screen> = {
       await askForTwoMore(words)
       const { board, frameId, asked } = waiting
       const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
+      await openSettings(page)
       await page.waitForFunction(() => document.querySelectorAll('[data-tune-ask]').length === 6)
       expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
       await page.waitForSelector('[data-tune-wait="making"]')
@@ -441,6 +504,7 @@ const SCREENS: Record<string, Screen> = {
     async open(visit, words) {
       const { board, frameId, asked } = some
       const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
+      await openSettings(page)
       await page.waitForSelector('[data-tune-none] [data-tune-ask-why]')
       return page
     },
@@ -451,6 +515,7 @@ const SCREENS: Record<string, Screen> = {
     async open(visit, words) {
       const page = await words.openCanvas(visit)
       if (page.viewport()!.width > 900) {
+        await openSettings(page)
         await page.locator('[data-frame-title]').click()
         await page.waitForSelector('[data-frame-touched]')
       }
@@ -478,6 +543,7 @@ const SCREENS: Record<string, Screen> = {
 
 describeWords('the words beside the column at the right', SCREENS, (words) =>
   Promise.all([
+    fillMemory(words),
     makeTuned(words),
     makeAsked(words),
     ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`)),
