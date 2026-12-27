@@ -74,7 +74,7 @@
       useStore.setState({ runs: [run] })
       const h = React.createElement
       createRoot(document.getElementById('panel')).render(
-        h(TooltipProvider, null, h(AskPanel, { canvasId: 'c', onClose: () => {} })),
+        h(TooltipProvider, null, h(AskPanel, { canvasId: 'c', host: { in: 'sheet', onClose: () => {} } })),
       )
       createRoot(document.getElementById('toasts')).render(
         h(
