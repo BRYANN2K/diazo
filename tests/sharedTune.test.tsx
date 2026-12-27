@@ -31,6 +31,8 @@ const { useStore } = await import('../src/lib/store')
 const { clearHistory } = await import('../src/lib/history')
 const { useSliderHand } = await import('../src/lib/sliderHand')
 const { PagePanel } = await import('../src/components/PagePanel')
+const { TuneLineSaid } = await import('../src/components/editor/TuneLine')
+const { useSlidersToPull } = await import('../src/hooks/use-sliders-to-pull')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 const CLAUDE = 'data-by="Claude Code"'
@@ -93,11 +95,14 @@ function type(text: string) {
   })
 }
 
+/** What the line above the bar says of the sliders of a picked frame. */
+const Above = () => <TuneLineSaid words={useSlidersToPull()} />
+
 beforeEach(() => {
   server.saves = []
   useStore.setState({ canvas: null })
   clearHistory()
-  useSliderHand.setState({ held: null })
+  useSliderHand.setState({ held: null, hasChanged: false, followed: null })
   box = document.createElement('div')
   document.body.append(box)
   root = createRoot(box)
@@ -105,6 +110,7 @@ beforeEach(() => {
     root.render(
       <TooltipProvider>
         <PagePanel />
+        <Above />
       </TooltipProvider>,
     ),
   )
@@ -143,6 +149,23 @@ describe('a number that several frames share', () => {
     await settle()
     expect(savedIn('--corners')).toEqual(['22', '22', '22'])
     expect(server.saves).toEqual(['a', 'b', 'c'])
+  })
+
+  it('takes the sentence above the bar away, once it is changed in all of them', async () => {
+    const above = () => box.querySelector('[data-tune-said]')!.textContent
+    const pick = (...ids: string[]) => act(() => useStore.setState({ selectedIds: ids }))
+    await open(corners(12), corners(20))
+    act(() => useSliderHand.setState({ followed: { frameId: 'a', hasGrips: false } }))
+    pick('a')
+    expect(above()).toContain('1 slider.')
+    pick()
+    act(() => square().focus())
+    press('End')
+    act(() => square().blur())
+    await settle()
+    expect(savedIn('--corners')).toEqual(['40', '40'])
+    pick('a')
+    expect(above()).toBe('')
   })
 
   it('brings them all to an end one of them has reached already', async () => {

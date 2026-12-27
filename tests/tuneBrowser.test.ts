@@ -144,6 +144,14 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect(result.isError ?? false).toBe(false)
   }
 
+  /** An agent begins to draw, and is not done before one says so: the server plays back a frame that comes whole
+   *  in five seconds at most, which a slow machine can miss. The first piece has no slider in it yet. */
+  async function beginDrawing(html: string) {
+    const at = html.indexOf('<style')
+    await agent('append_frame_html', { html_chunk: html.slice(0, at), start: true })
+    return () => agent('append_frame_html', { html_chunk: html.slice(at), done: true })
+  }
+
   /** Press at `from` of the row (0 to 1), go `by` pixels sideways. The hand is still down. */
   async function press(page: Page, by: number, from = 0.5, y = 21) {
     const box = await boxOf(page, row())
@@ -319,14 +327,10 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
   it('turn cyan when an agent moves them, and are off while it draws', async () => {
     const page = await open(maya)
-    /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
-    const words = 'The new lake, drawn by an agent. '.repeat(1_500)
     /* the hand is on the row already, and has just pressed it */
     await press(page, 0)
     await page.mouse.up()
     const saves = savesOf(page)
-    await agent('set_frame_html', { html: lake(19, 31, `<p>${words}</p>`) })
-    await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     /* the rows stay there all along, and a hand does not stop the agent */
     await page.evaluate((selector) => {
       const gone = ((window as unknown as { gone: number[] }).gone = [] as number[])
@@ -335,11 +339,15 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
         subtree: true,
       })
     }, '[data-tune-row]')
+    const finish = await beginDrawing(lake(19, 31, '<p>The new lake, drawn by an agent</p>'))
+    await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     const box = await boxOf(page, row())
     await page.mouse.move(box.middle + 8, box.y + 21)
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
     await press(page, -60)
     await page.mouse.up()
+    expect(await value(page)).toBe('16')
+    await finish()
     await page.waitForSelector(`${squareOf()}:not([aria-disabled])`)
     expect(new Set(await page.evaluate(() => (window as unknown as { gone: number[] }).gone))).toEqual(new Set([2]))
     expect(saves).toEqual([])
@@ -381,6 +389,219 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     /* longer than a held arrow waits: nothing is saved a second time */
     await new Promise((resolve) => setTimeout(resolve, 700))
     for (const [exit, saves] of all) expect(saves.length, exit).toBeLessThanOrEqual(1)
+  })
+
+  /* ---- where the layout breaks ---- */
+
+  const TITLE = '--title'
+  const breakOf = (variable: string) => `${row(variable)} [data-tune-break]`
+  const sentenceOf = (variable: string) => `${row(variable)} [role="status"]`
+  /** A frame whose numbers were tried, put in the place of the lake. */
+  async function tried(head: string, body: string) {
+    const html = `<!doctype html><html><head>${head}</head><body style="margin:0;font:16px Arial">${body}</body></html>`
+    await maya.client.patch(`/api/frames/${frame.id}`, { html })
+    await maya.client.post(`/api/frames/${frame.id}/checks`, { sliders: true })
+    const limits = async () =>
+      ((await (await maya.client.get(`/api/frames/${frame.id}`)).json()) as Frame).checks?.sliders?.limits
+    await expect.poll(limits, SOON).toBeTruthy()
+    return (await limits())!
+  }
+  const cutTitle = (value = 48) => [
+    `${number('Title', value, 'data-min="24" data-max="96" data-step="1"')}${number('Mist', 31)}
+     <style>h1{margin:0;font-size:calc(var(--title)*1px)}</style>`,
+    '<div style="overflow:hidden;margin:16px"><h1>Brightside</h1></div>',
+  ]
+  const inkOf = (page: Page, selector: string, property: 'color' | 'backgroundColor') =>
+    page.$eval(selector, (el, property) => getComputedStyle(el)[property], property)
+
+  it('are red past the last value that holds, say why once, and hold nothing back', async () => {
+    const limits = await tried(cutTitle()[0]!, cutTitle()[1]!)
+    const { holds } = limits[TITLE]!.past!
+    const sentence = `Past ${holds}, the title is cut on a phone.`
+    const page = await maya.visit(`/c/${board.canvasId}?frame=${frame.id}`, { width: 1440, height: 900 }, 'en', {
+      'doop:right-column': 'open',
+    })
+    page.setDefaultTimeout(15_000)
+    await page.waitForSelector(breakOf(TITLE))
+    const number = `${row(TITLE)} [data-tune-number]`
+    const danger = await inkOf(page, `${breakOf(TITLE)} span`, 'backgroundColor')
+    const isRed = async () => (await inkOf(page, number, 'color')) === danger
+    const words = () => page.$eval(sentenceOf(TITLE), (el) => (el as HTMLElement).innerText)
+
+    /* the red goes from the middle of the square at that value to the end of the line */
+    const [line, red] = [await boxOf(page, `${row(TITLE)} [data-tune-line]`), await boxOf(page, breakOf(TITLE))]
+    expect(red.x + red.width).toBeCloseTo(line.x + line.width, 1)
+    expect(red.x).toBeCloseTo(line.x + 5.5 + ((holds - 24) / 72) * (line.width - 11), 1)
+    expect(await page.$(breakOf('--mist'))).toBeNull()
+    expect([await isRed(), await words()]).toEqual([false, ''])
+
+    /* the words are under the pointer before one goes there */
+    await page.mouse.move(red.x + red.width - 20, red.y + 7)
+    await expect.poll(() => said(page), SOON).toEqual([sentence])
+
+    await page.evaluate((selector) => {
+      const heard = ((window as unknown as { heard: string[] }).heard = [] as string[])
+      const status = document.querySelector(selector)!
+      new MutationObserver(() => heard.push(status.textContent)).observe(status, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      })
+    }, sentenceOf(TITLE))
+    await page.focus(squareOf(TITLE))
+    for (let at = 48; at < holds; at++) await page.keyboard.press('ArrowRight')
+    expect([await value(page, TITLE), await isRed(), await words()]).toEqual([String(holds), false, ''])
+    const places = async () =>
+      Promise.all(
+        [number, squareOf(TITLE), `${row(TITLE)} [data-tune-tick]`].map(async (el) => (await boxOf(page, el)).y),
+      )
+    const [before, below] = [await places(), (await boxOf(page, row('--mist'))).y]
+    await page.keyboard.press('ArrowRight')
+    expect([await isRed(), await words()]).toEqual([true, sentence])
+    expect(await places()).toEqual(before)
+    const room = (await boxOf(page, row('--mist'))).y - below
+    expect(room).toBeGreaterThan(16)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('End')
+    expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([sentence])
+    /* and with the value, for who comes to the row */
+    const described = await page.$eval(squareOf(TITLE), (el) =>
+      el
+        .getAttribute('aria-describedby')!
+        .split(' ')
+        .map((id) => document.getElementById(id)!.textContent),
+    )
+    expect(described).toEqual(['Set by you. From 24 to 96', sentence])
+    await expect.poll(async () => (await saved(TITLE)).text, SOON).toBe('96')
+
+    /* the square lies over the red, and the red over the line */
+    const over = (x: number, y: number) =>
+      page.evaluate(
+        (x, y) =>
+          document.elementFromPoint(x, y)!.closest('[data-tune-square],[data-tune-tick],[data-tune-break]')
+            ?.outerHTML ?? '',
+        x,
+        y,
+      )
+    const thumb = await boxOf(page, squareOf(TITLE))
+    expect(await over(thumb.middle, thumb.y + 5)).toContain('data-tune-square')
+    expect(await over(red.x + 10, red.y + 7)).toContain('data-tune-break')
+
+    /* out of the red under the hand, the rows below hold still until it lets go */
+    await page.mouse.move(red.x + 10, red.y + 7)
+    await page.mouse.down()
+    await page.mouse.move(red.x - 110, red.y + 7, { steps: 6 })
+    await nextFrames(page)
+    expect([await isRed(), await words()]).toEqual([false, ''])
+    expect((await boxOf(page, row('--mist'))).y - below).toBeCloseTo(room, 1)
+    await page.mouse.up()
+    await expect.poll(async () => (await boxOf(page, row('--mist'))).y, SOON).toBeCloseTo(below, 1)
+  })
+
+  it('say under their row what a pull on the canvas does, and the rows below move back once it is let go', async () => {
+    const [head, body] = cutTitle()
+    const grip = '<i data-doop-grip="--title" style="position:absolute;left:calc(var(--title)*2px);top:200px"></i>'
+    const { holds } = (await tried(head!, body + grip))[TITLE]!.past!
+    const page = await maya.visit(`/c/${board.canvasId}?frame=${frame.id}`, { width: 1440, height: 900 }, 'en', {
+      'doop:right-column': 'open',
+    })
+    page.setDefaultTimeout(15_000)
+    await page.waitForSelector(breakOf(TITLE))
+    const onCanvas = `[data-grip="${TITLE}"]`
+    await page.waitForSelector(onCanvas)
+    const words = () => page.$eval(sentenceOf(TITLE), (el) => (el as HTMLElement).innerText)
+    const below = async () => (await boxOf(page, row('--mist'))).y
+    const [at, before] = [await boxOf(page, onCanvas), await below()]
+    const zoom = await page.$eval('.world', (el) => Number((el as HTMLElement).style.getPropertyValue('--zoom')))
+    const goTo = async (wanted: number) => {
+      await page.mouse.move(at.middle + (wanted - 48) * 2 * zoom, at.y + 5, { steps: 6 })
+      /* to one px of the screen */
+      const isThere = async () => Math.abs(Number(await value(page, TITLE)) - wanted) <= 1 + 1 / zoom
+      await expect.poll(isThere, SOON).toBe(true)
+    }
+    await page.mouse.move(at.middle, at.y + 5)
+    await page.mouse.down()
+    await goTo(holds + 8)
+    expect(await words()).toBe(`Past ${holds}, the title is cut on a phone.`)
+    const moved = await below()
+    expect(moved).toBeGreaterThan(before + 16)
+    await goTo(holds - 8)
+    expect([await words(), await below()]).toEqual(['', moved])
+    await page.mouse.up()
+    await expect.poll(below, SOON).toBeCloseTo(before, 1)
+    expect(Number((await saved(TITLE)).text)).toBeLessThanOrEqual(holds)
+  })
+
+  it('are tried when a frame that was checked before is picked', async () => {
+    const [head, body] = cutTitle()
+    const html = `<!doctype html><html><head>${head}</head><body style="margin:0">${body}</body></html>`
+    await maya.client.patch(`/api/frames/${frame.id}`, { html })
+    await maya.client.post(`/api/frames/${frame.id}/checks`, {})
+    const page = await maya.visit(`/c/${board.canvasId}`, { width: 1440, height: 900 }, 'en', {
+      'doop:right-column': 'open',
+    })
+    const asked: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith(`/${frame.id}/checks`)) asked.push(request.postData() ?? '')
+    })
+    await page.waitForSelector('[data-frame-title]')
+    await (await page.$$('[data-frame-title]'))[0]!.click()
+    await page.waitForSelector(breakOf(TITLE), SOON)
+    expect(asked.map((body) => JSON.parse(body) as unknown)).toEqual([{ force: false, sliders: true }])
+  })
+
+  /* five numbers in the red at once, each by its own rule, in the longest words */
+  const LONG = 'Boats leave the old harbour at ten'
+  const part = (name: string, left: number, value: number) =>
+    number(name, value, `data-min="0" data-max="100" data-step="1" data-left="${left}"`)
+  const ALL = [
+    `${part('Wide', 0, 90)}${part('Clip', 0, 90)}${part('Phone', 0, 90)}${part('Edge', 0, 90)}${part('Over', 0, 90)}<style>
+      .wide{width:calc(300px + var(--wide)*2px)} .box{overflow:hidden;width:760px}
+      .clip{white-space:nowrap;width:300px;padding-left:calc(var(--clip)*7px)}
+      .phone{overflow:hidden;width:min(700px,100vw);white-space:nowrap} .phone p{padding-left:calc(var(--phone)*3px)}
+      .edge,.over,.under{position:absolute;margin:0;white-space:nowrap}
+      .edge{top:400px;left:calc(var(--edge)*8px)} .under{top:500px;left:10px} .over{top:calc(400px + var(--over)*1px);left:10px}
+      @media (max-width:400px){.edge,.over,.under,.box{display:none}}</style>`,
+    `<p class="wide">${LONG} 1</p><div class="box"><p class="clip">${LONG} 2</p></div><div class="phone"><p>${LONG} 3</p></div>
+     <p class="edge">${LONG} 4</p><p class="under">${LONG} 5</p><p class="over">${LONG} 6</p>`,
+  ]
+
+  it('say each of the five sentences whole, in both widths of the column and in both languages', async () => {
+    const limits = await tried(ALL[0]!, ALL[1]!)
+    const ends = {
+      en: ['wider than a phone.', 'is cut.', 'cut on a phone.', 'the edge of the frame.', 'is partly covered.'],
+      'pt-BR': ['que um celular.', 'aparece cortado.', 'cortado no celular.', 'borda do frame.', 'coberto.'],
+    }
+    expect(Object.keys(limits)).toHaveLength(5)
+    for (const [locale, wanted] of Object.entries(ends) as ['en' | 'pt-BR', string[]][])
+      for (const [width, column] of [
+        [1440, 320],
+        [901, 268],
+      ] as const) {
+        const page = await maya.visit(`/c/${board.canvasId}?frame=${frame.id}`, { width, height: 900 }, locale, {
+          'doop:right-column': 'open',
+          /* the narrowest column there is */
+          ...(column === 268 && { 'doop:panel-layout': 'floating', 'doop:rulers': '1' }),
+        })
+        await page.waitForSelector('[data-tune-break]')
+        const read = await page.$$eval('[data-tune-row] [role="status"] p', (all) =>
+          all.map((el) => {
+            const row = el.closest('[data-tune-row]')!.getBoundingClientRect()
+            const words = document.createRange()
+            words.selectNodeContents(el)
+            const box = words.getBoundingClientRect()
+            const isWhole = box.right <= row.right + 0.5 && box.bottom <= row.bottom && el.scrollWidth <= el.clientWidth
+            return { words: el.textContent, isWhole, below: box.top - row.top }
+          }),
+        )
+        expect((await boxOf(page, '[data-right-column]')).width).toBe(column)
+        expect(read).toHaveLength(5)
+        read.forEach(({ words, isWhole, below }, at) => {
+          expect(words.endsWith(wanted[at]!), words).toBe(true)
+          expect(words).toContain('…”')
+          expect([isWhole, below >= 41], `${words} at ${column}`).toEqual([true, true])
+        })
+      }
   })
 
   it('are not in the sheet of a small window, and a locked frame says why it does not change', async () => {
@@ -675,14 +896,16 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await putKinds()
     const page = await open(maya)
     const saves = savesOf(page)
-    const lines = Array.from({ length: 900 }, (_, at) => `<p>Line ${at} of the new lake, drawn by an agent</p>`)
     await page.hover(row('--birds'))
-    await agent('set_frame_html', { html: kinds('on', lines.join('')) })
+    const finish = await beginDrawing(kinds('on', '<p>The new lake, drawn by an agent</p>'))
     await page.waitForSelector(`${SWITCH}[aria-disabled="true"]`)
     const { x, y, middle } = await boxOf(page, SWITCH)
     await page.mouse.move(x - 40, y + 11)
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
     await page.mouse.click(middle, y + 11)
+    await nextFrames(page)
+    expect(await isOn(page)).toBe(false)
+    await finish()
     await page.waitForSelector(`${SWITCH}:not([aria-disabled])`)
     expect([await isOn(page), await saved('--birds'), saves]).toMatchObject([true, { text: 'on', setBy: null }, []])
     expect([await seen(page, '--birds'), await seen(page, '--paint')]).toEqual([AGENT, null])

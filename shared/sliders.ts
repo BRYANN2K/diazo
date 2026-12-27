@@ -184,6 +184,21 @@ function nearestStep({ min, max, step }: NumberSlider, value: number): number {
   return onStep > max || max - value < Math.abs(onStep - value) ? max : onStep
 }
 
+/** The steps between a value and one end of its line, the end last: how many there are, and the
+ *  value of each, counted from 1. */
+export function stepsToEnd(slider: NumberSlider, from: number, end: 'min' | 'max') {
+  const { min, max, step } = slider
+  const inSteps = (value: number) => Number(((value - min) / step).toPrecision(12))
+  const last = Math.ceil(inSteps(max))
+  const valueAt = (index: number) => (index >= last ? max : nearestStep(slider, min + index * step))
+  if (end === 'max') {
+    const first = Math.max(0, Math.floor(inSteps(from)) + 1)
+    return { count: from >= max ? 0 : last - first + 1, at: (nth: number) => valueAt(first + nth - 1) }
+  }
+  const first = from > max ? last : Math.ceil(inSteps(from)) - 1
+  return { count: from <= min ? 0 : first + 1, at: (nth: number) => valueAt(first - nth + 1) }
+}
+
 const inEnds = ({ min, max }: NumberSlider, value: number) => Math.min(max, Math.max(min, value))
 
 /** The number where a value stands: one out of its ends is at the end it passed. */
@@ -638,6 +653,10 @@ function withoutValues(html: string, found: readonly Found[]): string {
     ]),
   )
 }
+
+/** The frame with everything its sliders are but their values: two that differ by a value or by who
+ *  set it read the same, two that differ by an end or an option do not. */
+export const withoutSliderValues = (html: string) => withoutValues(html, findSliders(html).found)
 
 /** Whether two versions of a frame are the same but for the values of their sliders. */
 export function differBySlidersAlone(a: string, b: string): boolean {

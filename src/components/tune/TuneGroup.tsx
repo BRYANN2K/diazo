@@ -1,8 +1,10 @@
-import { memo, useLayoutEffect, useMemo } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { isSameValue, shownValue, type OptionSlider, type PlainSlider, type Slider } from '../../../shared/sliders'
+import { speaksOf, type SliderBreak, type SliderLimits } from '../../../shared/sliderTrial'
 import type { Frame } from '../../../shared/types'
 import { useMentionPeople } from '@/hooks/use-mention-people'
 import { moverOf, useAgentMoves } from '../../lib/agentMoves'
+import { breakSentence, watchSliderTrial } from '../../lib/frameChecks'
 import { useT, type Translate } from '../../lib/i18n'
 import { useMyself, whoIs, type Who } from '../../lib/presence'
 import { handIsFree, holdInHand, useSliderHand } from '../../lib/sliderHand'
@@ -13,6 +15,7 @@ import { InspectorGroup } from '../InspectorGroup'
 import { ChoiceRow } from './ChoiceRow'
 import { ColourRow } from './ColourRow'
 import { NumberRow } from './NumberRow'
+import type { NumberBreak } from './SliderBreaks'
 import type { SliderRowProps } from './SliderRow'
 import { SwitchRow } from './SwitchRow'
 import { WordRow } from './WordRow'
@@ -24,13 +27,23 @@ export function TuneGroup({ frame }: { frame: Frame }) {
   const t = useT()
   const drawnBy = useStore((s) => s.streams[frame.id]?.name)
   const sliders = useTuneSliders(frame)
+  const limits = useLimits(
+    frame,
+    sliders.some(({ kind }) => kind === 'number'),
+  )
   if (!sliders.length) return null
   const off = drawnBy ? t('tune.drawing', { name: drawnBy }) : frame.locked ? t('tune.locked') : null
   return (
     <InspectorGroup title={t('tune.title')}>
       <div className="-mt-1.5 -mb-1" data-tune="">
         {sliders.map((slider) => (
-          <FrameNumber key={slider.variable} frameId={frame.id} slider={slider} off={off} />
+          <FrameNumber
+            key={slider.variable}
+            frameId={frame.id}
+            slider={slider}
+            limits={drawnBy ? undefined : limits?.[slider.variable]}
+            off={off}
+          />
         ))}
       </div>
     </InspectorGroup>
@@ -41,10 +54,12 @@ export function TuneGroup({ frame }: { frame: Frame }) {
 const FrameNumber = memo(function FrameNumber({
   frameId,
   slider,
+  limits,
   off,
 }: {
   frameId: string
   slider: Slider
+  limits: SliderLimits | undefined
   off: string | null
 }) {
   const { userId } = useMyself()
@@ -75,11 +90,12 @@ const FrameNumber = memo(function FrameNumber({
   useLayoutEffect(() => keepSlidersNow, [])
   const setter = useSetter(frameId, slider, text)
   const tick = useTick(slider, text, setter.who)
+  const breaks = useBreaks(slider, limits)
   const isHeld = useSliderHand(({ held }) => held?.frameId === frameId && held.variable === variable)
   /* what every row takes. A value is kept with the account of who set it: a moment, until the session is here */
   const row = { text, ...setter, tick, off: off ?? (userId ? null : ''), ...hand }
   if (slider.kind !== 'number') return <OtherRow slider={slider} {...row} />
-  return <NumberRow slider={slider} {...row} isHeld={isHeld} />
+  return <NumberRow slider={slider} {...row} breaks={breaks} isHeld={isHeld} />
 })
 
 /** The row of a slider that is no number, by its kind. */
@@ -94,6 +110,32 @@ export function OtherRow({ slider, ...row }: SliderRowProps<OptionSlider | Plain
     case 'word':
       return <WordRow slider={slider} {...row} />
   }
+}
+
+/** How far each number of the frame may go, and undefined while nobody knows. Its row shows, so it is tried.
+ *  A result that comes while a value is in a hand waits for the end of it: a sentence that comes or goes
+ *  under a row would move the rows below, and one of them may be the one that is pulled. The hand is on a row
+ *  or on the thing itself: both show the value in `useShownSliders`. */
+function useLimits(frame: Frame, hasNumbers: boolean): Record<string, SliderLimits> | undefined {
+  const { id, html, width, height } = frame
+  useEffect(() => (hasNumbers ? watchSliderTrial(id) : undefined), [id, hasNumbers])
+  const isInHand = useShownSliders((s) => id in s.shown)
+  const known = frame.checks?.sliders
+  const [trial, setTrial] = useState(known)
+  if (trial !== known && !isInHand) setTrial(known)
+  const isOfFrame = useMemo(() => !!trial && speaksOf(trial, { html, width, height }), [trial, html, width, height])
+  return isOfFrame ? trial?.limits : undefined
+}
+
+/** The same for one number, in words. */
+function useBreaks(slider: Slider, limits: SliderLimits | undefined) {
+  const t = useT()
+  const said = (side: keyof SliderLimits, broken: SliderBreak | undefined): NumberBreak | undefined =>
+    broken && {
+      holds: broken.holds,
+      says: breakSentence(t, side, broken, shownValue(slider, String(broken.holds))),
+    }
+  return { under: said('under', limits?.under), past: said('past', limits?.past) }
 }
 
 /** Whose value it is, and the words for it: with the value in them, when several frames have others. */

@@ -24,10 +24,10 @@ export const tune: Catalog['tune'] = {
   valueJustMoved: '{value}, {name} acabou de mover',
   drawing: '{name} está desenhando este frame',
   locked: 'Este frame está bloqueado',
-  letGo: 'Solte e fica assim. {mod}Z volta atrás.',
+  letGo: 'Solte para manter assim. {mod}Z desfaz.',
   framesFollow: {
-    one: 'O frame acompanha enquanto você puxa.',
-    other: 'Os {count} frames acompanham enquanto você puxa.',
+    one: 'O frame acompanha enquanto você arrasta.',
+    other: 'Os {count} frames acompanham enquanto você arrasta.',
   },
   approvedToo: {
     one: '{count} deles está aprovado e volta para revisão.',
@@ -35,8 +35,8 @@ export const tune: Catalog['tune'] = {
   },
   count: { one: '1 controle', other: '{count} controles' },
   pullThing: {
-    one: 'Puxe-o, ou puxe a própria coisa na página.',
-    other: 'Puxe um, ou puxe a própria coisa na página.',
+    one: 'Arraste-o, ou arraste o próprio elemento na página.',
+    other: 'Arraste um, ou arraste o próprio elemento na página.',
   },
-  pullRow: { one: 'Puxe-o à direita.', other: 'Puxe um à direita.' },
+  pullRow: { one: 'Arraste-o na coluna da direita.', other: 'Arraste um na coluna da direita.' },
 }

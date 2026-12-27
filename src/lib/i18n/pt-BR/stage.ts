@@ -51,7 +51,7 @@ export const stage: Catalog['stage'] = {
   sliderGone: '“{name}” não está mais neste frame. Nada foi alterado.',
   sliderRefused: '“{name}” não aceita mais este valor. O frame mostra o que está salvo.',
   sliderFailed: 'Não foi possível salvar “{name}”. O frame mostra o que está salvo.',
-  slidersNotKept: 'Não foi possível mudar “{name}” em {frames}.',
+  slidersNotKept: 'Não foi possível alterar “{name}” em {frames}.',
   slidersNotBack: 'Não foi possível restaurar “{name}” em {frames}.',
   moreFrames: { one: 'mais {count}', other: 'mais {count}' },
   lockedTip: 'Bloqueado — desbloqueie no painel Camadas ou no Inspetor',

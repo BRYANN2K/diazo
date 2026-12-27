@@ -17,7 +17,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
   line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between
   two cards, is pulled right or up for more. The keys are those of the row. On a computer only.
-- One line above the bar says how many sliders the frame has, until you have pulled one. While you pull, it says that
+- One line above the bar says how many sliders the frame has, until you have changed one: a
+  number, a colour, an option, on or off, or a word. While you pull, it says that
   letting go keeps the value and that ⌘Z goes back.
 - Pick a frame that has sliders: "Tune" comes first in its settings, with a row for each number. Pull the row, type
   the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
@@ -27,6 +28,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Tune" also has a row for a colour, a small choice, on or off, and a word. They are kept as soon as you choose, and a
   word with Enter or when you leave its field. A small square beside the name says who set it, and a click on it goes
   back to what the agent had left.
+- The line of a number is red past the value where it breaks the layout, and one sentence says what happens there: "Past
+  72, the title is cut on a phone." Diazo tries both ends of each slider when you pick the frame, on a phone and at the
+  size of the frame. You can still go there. An agent reads the same in `check_frame`.
 - A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
   They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
   and the SVG export, of a frame or of an element, give it as it looks, without them. How to write one:

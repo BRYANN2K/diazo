@@ -219,9 +219,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
 - `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
-  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has pulled a
-  slider in this browser. For several frames it says how
-  many follow, and how many are approved. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
+  a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
+  approved. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
@@ -484,6 +484,11 @@ Each has a story.
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
   in words, never by its colour alone. A name gives way before a value.
+  Where the layout breaks, `SliderBreaks.tsx` adds two things. `BreakLine` is the part of the line past the last value
+  that holds, in `--danger`, over the ink and the grey and under the tick and the square. `BreakSentence` is one sentence
+  in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
+  is in danger then too. The name, the number, the line, the tick and the square never move for it: only the rows below
+  do, and while the hand is down its room stays. Nothing holds the hand back.
 - `ColourRow`, `ChoiceRow`, `SwitchRow`, `WordRow` (`src/components/tune/`) - the four other kinds, 36px each, among the
   numbers. They have no line and no tick: a `RowMark` beside the name says who set the value, once it is not the agent's.
   It is caught from 22 by 28px, goes back to what the agent had left and says so under the pointer; in cyan it only says
@@ -496,7 +501,7 @@ Each has a story.
   whole app" after the background of the page. When they do not agree, a number says "12 to 20px" with its square on the
   highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
   empty, each with "mixed" in soft ink. A square and a tick to go back stand there only when all of them agree, or when
-  the agent had left them all at one value. The group comes once, whole, and never row by row.
+  the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
