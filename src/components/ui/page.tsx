@@ -2,10 +2,10 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 import { AsciiJellyfish } from '../abyss/AsciiJellyfish'
-import { DiazoWordmark } from '../Logo'
 import { ControlScale } from './control-scale'
 import { DashHeader } from './dash'
 import { Pressable } from './pressable'
+import { Wordmark } from './wordmark'
 
 /* The secondary pages' language (Abyss, lot D2): Settings, Workspace,
    Libraries, Automations, Integrations, Community and Admin sit on the slim
@@ -219,7 +219,7 @@ function PageStateScreen({ className, ...props }: React.ComponentProps<typeof Pa
   return (
     <main data-slot="page-state-screen" className="flex min-h-dvh flex-col bg-paper">
       <div className="flex h-[72px] flex-none items-center px-6 max-md:h-14 max-md:px-4">
-        <DiazoWordmark height={18} />
+        <Wordmark size="sm" className="text-ink" />
       </div>
       {/* a page of its own, also when the editor shows it in its place */}
       <ControlScale scale="page">

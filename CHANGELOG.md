@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
+  extension and the plugins. The icon of the desktop app changes with its next version.
 - Signing up asks for the name that people will see.
 - When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
   connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had

@@ -41,10 +41,10 @@ latin and latin-ext letters at weight 500)
   (https://github.com/Omnibus-Type/Chivo).
   License: src/assets/fonts/chivo-mono-LICENSE.txt
 
-Familjen Grotesk (the Diazo wordmark, outlined into paths in
-src/components/Logo.tsx; no font file ships)
-  SIL Open Font License 1.1. Copyright 2021 The Familjen Grotesk Project
-  Authors (https://github.com/Familjen-Sthlm/Familjen-Grotesk).
+Roboto Mono (the word beside the Diazo mark, outlined into a path in
+src/lib/diazoMark.ts; no font file ships)
+  SIL Open Font License 1.1. Copyright 2015 The Roboto Mono Project Authors
+  (https://github.com/googlefonts/robotomono).
 
 Nunito Sans Bold Italic (test fixture, tests/fixtures/fonts)
   SIL Open Font License 1.1. Copyright The Nunito Sans Project Authors.
