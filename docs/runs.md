@@ -581,6 +581,17 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
 - **"2 of 3".** The comments that are solved, and the one it is on. A comment that is deleted, or given to another agent, leaves
   the run, and the total goes down. A comment that comes back is in it again.
 - **One it cannot finish** has its reason and its Retry, as before. The run goes on with the others.
+- **One it did not do.** The agent that has a comment ends it with `resolve_comment` and `not_done`, the reason
+  (`leaveNotDone` in `server/actions.ts`). It is for a change that is not possible here, and never for a question.
+  - The reason is an answer of the agent in the thread, 1,000 letters at most. It leaves as any answer: one `comment.replied`,
+    one line of the digest. Without words the server refuses, and nothing changes.
+  - The comment stays open and leaves the ask, so the total goes down. "Ask an agent" counts it again, and `diazo wait` does not
+    wake. What the agent wrote on the page stays, and so does [the page before it](#the-page-before-each-comment).
+  - With the last one the run is `done`. When none was solved it keeps that comment, as `failed`, to say what it was about.
+  - Said twice, it counts once. After a Stop or a Solve it is refused. Another agent reads who has the comment, also one of the
+    same name on another account.
+  - Its row has `failed_at`, `claimed_by` and `target_agent`, and no `failure_reason`: that is what tells it from a run that
+    ended by itself (`isNotDone`, `shared/comments.ts`).
 - **Stop** (`stopAsk`) works on a run that waits too, and on an ask of Diazo. What is solved stays solved. The others are
   open, and nobody is asked for them any more. `asked.stopped` says who, and whether the agent had written on a frame. The
   agent reads it once, in the result of its next tool. If that is `resolve_comment`, the comment stays open and the answer says

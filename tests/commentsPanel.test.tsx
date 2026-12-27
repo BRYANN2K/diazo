@@ -25,6 +25,11 @@ vi.mock('../src/lib/nameTags', async (original) => {
 })
 
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
+const { CommentPins } = await import('../src/components/CommentPins')
+const { ThreadWindow } = await import('../src/components/ThreadWindow')
+const { TooltipProvider } = await import('../src/components/ui/tooltip')
+const { useOpenThread } = await import('../src/lib/openThread')
+const { useDrafts, writeDraft } = await import('../src/lib/threadDrafts')
 const { RightListPanel } = await import('../src/components/ask/AskPanel')
 const { useAsking } = await import('../src/lib/askAgent')
 const { ApiError } = await import('../src/lib/api')
@@ -394,6 +399,111 @@ describe('who is on a comment', () => {
     expect(retry.mock.calls).toEqual([['f']])
     await show([failed], 'comment')
     expect(lines()[0]![1]).toBe('Claude Code did not finishIt ran out of turns.')
+  })
+
+  describe('one that it did not do', () => {
+    const REASON = 'The photo is not on this canvas.'
+    const left = click('n', { claimedBy: 'Claude Code', targetAgent: 'Claude Code', claimedAt: 1, failedAt: 5 })
+    const answer = (id: string, over: Partial<ElementComment>) => click(id, { parentId: 'n', at: 5, ...over })
+    const thread = [
+      left,
+      answer('x', { from: 'Claude Code', text: 'Looking for it', at: 3 }),
+      answer('r', { from: 'Claude Code', text: REASON }),
+      answer('b', { text: 'Take the one of the shop', at: 9 }),
+    ]
+    /** The list with the pins and the threads, as on the canvas. */
+    const everything = () =>
+      act(async () =>
+        root.render(
+          <TooltipProvider>
+            <Panel />
+            <CommentPins />
+            <ThreadWindow stage={{ current: container }} />
+          </TooltipProvider>,
+        ),
+      )
+    const press = (label: string) =>
+      act(async () => [...document.querySelectorAll('button')].find((el) => el.textContent === label)!.click())
+    const popover = () => container.querySelector<HTMLElement>('[data-comment-popover]')!
+    const field = () => popover().querySelector('textarea')!
+    const type = (text: string) =>
+      act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        set.call(field(), text)
+        field().setSelectionRange(text.length, text.length)
+        field().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    const enter = () =>
+      act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+
+    afterEach(() => {
+      act(() => useOpenThread.setState({ id: null, naming: null }))
+      useDrafts.setState({ of: {} })
+    })
+
+    it('has a danger square, the words, and the last answer of that agent', async () => {
+      await show(thread)
+      const words = `Claude Code did not do it${REASON}Say it again`
+      expect(lines()).toEqual([['bg-danger', words, words]])
+      await show(thread, 'comment')
+      expect(lines()[0]![1]).toBe(`Claude Code did not do it${REASON}`)
+      await act(async () => setLocale('pt-BR'))
+      await show(thread)
+      expect(lines()[0]![1]).toBe(`Claude Code não fez isso${REASON}Pedir de novo`)
+      await act(async () => setLocale('en'))
+    })
+
+    it('"Say it again" opens its thread with the name, and asks nobody until one sends', async () => {
+      const { api } = await import('../src/lib/api')
+      const replied = vi.spyOn(api, 'replyComment').mockResolvedValue({} as ElementComment)
+      const retried = vi.spyOn(api, 'retryComment')
+      retried.mockClear()
+      /* a person of the same name is not the one that is meant */
+      vi.spyOn(api, 'canvasPeople').mockResolvedValue([{ id: 'u9', name: 'Claude Code' }])
+      await show(thread)
+      await everything()
+      await press('Say it again')
+      expect(field().value).toBe('@Claude Code ')
+      expect(document.activeElement).toBe(field())
+      expect(field().selectionStart).toBe('@Claude Code '.length)
+      expect(document.querySelector('[data-mention-list]')).toBeNull()
+      expect(popover().textContent!.split(REASON)).toHaveLength(2)
+      expect(popover().textContent).toContain('Claude Code did not do it')
+      expect(replied).not.toHaveBeenCalled()
+
+      /* pressed again, with words there: the name comes once, and the words stay */
+      await type('@Claude Code take the one of the shop')
+      await act(async () => popover().querySelector<HTMLButtonElement>('[data-say-again]')!.click())
+      expect(field().value).toBe('@Claude Code take the one of the shop')
+      await enter()
+      expect(replied.mock.calls).toEqual([['n', '@Claude Code take the one of the shop', ['agent:Claude Code']]])
+      expect(retried).not.toHaveBeenCalled()
+      expect(field().value).toBe('')
+    })
+
+    it('the name alone can be sent, and goes before what one had begun to write', async () => {
+      const { api } = await import('../src/lib/api')
+      const replied = vi.spyOn(api, 'replyComment').mockResolvedValue({} as ElementComment)
+      replied.mockClear()
+      await show(thread)
+      await everything()
+      await press('Say it again')
+      await enter()
+      expect(replied.mock.calls).toEqual([['n', '@Claude Code ', ['agent:Claude Code']]])
+
+      act(() => useOpenThread.setState({ id: null }))
+      act(() => writeDraft('n', 'the blue one'))
+      await press('Say it again')
+      expect(field().value).toBe('@Claude Code the blue one')
+    })
+
+    it('names a role of Diazo as the list of names does', async () => {
+      await show([{ ...left, claimedBy: 'Diazo', targetAgent: 'Diazo' }])
+      await everything()
+      expect(lines()[0]![1]).toContain('Diazo did not do itIt did not say why.')
+      await press('Say it again')
+      expect(field().value).toBe('@diazo ')
+    })
   })
 
   it('says it in the other language, and nothing once it is solved', async () => {

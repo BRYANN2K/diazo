@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { AGENT_ROLES, roleHandle, type AgentRole } from '../../shared/agents'
+import { AGENT_ROLES, roleByAgentName, roleHandle, type AgentRole } from '../../shared/agents'
+import { isSameAgent } from '../../shared/asks'
 import type { OutsideAgent } from '../../shared/outsideAgents'
 import { AGENT_PICK, nameMatches } from '../../shared/personMentions'
 import type { CanvasPerson } from './api'
@@ -13,6 +14,14 @@ export type MentionOption =
 export interface MentionGroup {
   kind: MentionOption['kind']
   options: MentionOption[]
+}
+
+/** The line of an agent, by its name: one of Diazo's own, or one from outside, here or not. */
+export function agentOption(name: string, agents: readonly OutsideAgent[]): MentionOption {
+  const role = roleByAgentName(name)
+  if (role) return { kind: 'role', role }
+  const known = agents.find((agent) => isSameAgent(agent.name, name))
+  return { kind: 'agent', agent: known ?? { name, isHere: false, owners: [], drewFrame: false } }
 }
 
 /** What a pick writes after the @. */

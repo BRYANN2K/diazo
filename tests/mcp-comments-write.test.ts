@@ -564,4 +564,64 @@ describe('MCP comment write tools over real action state', () => {
       await close()
     }
   })
+
+  describe('a comment that the agent did not do', () => {
+    const REASON = 'The photo is not on this canvas.'
+    const ends = async (id: string, not_done: string, agent_name = 'Claude', owner = OWNER_ID) => {
+      const { client, close } = await connect(owner)
+      try {
+        return await call(client, 'resolve_comment', { canvas_id: CANVAS.id, comment_id: id, not_done, agent_name })
+      } finally {
+        await close()
+      }
+    }
+    const thread = (id: string) => actions.commentThread(actions.findComment(id)!).map((c) => `${c.from}: ${c.text}`)
+    async function taken() {
+      const root = await seedRoot('Use the photo of the shop')
+      expect(actions.takeComments([root], { name: 'Claude', account: OWNER_ID })).toHaveLength(1)
+      return root
+    }
+
+    it('stays open, with the reason as an answer of the agent, said once', async () => {
+      const root = await taken()
+      const { parsed, isError } = await ends(root.id, `  ${REASON} `)
+      expect(isError).toBeFalsy()
+      expect(parsed).toMatchObject({ ok: true, id: root.id, notDone: true, answerId: expect.any(String) })
+      expect(thread(root.id)).toEqual(['alice: Use the photo of the shop', `Claude: ${REASON}`])
+      expect(actions.findComment(root.id)).toMatchObject({ claimedBy: 'Claude', failedAt: expect.any(Number) })
+      expect(actions.findComment(root.id)!.resolvedAt).toBeUndefined()
+      expect(actions.getDecisions(CANVAS.id)).toEqual([])
+
+      expect((await ends(root.id, 'Again')).parsed).toMatchObject({ ok: true, alreadyNotDone: true })
+      expect(thread(root.id)).toHaveLength(2)
+    })
+
+    it.each([
+      ['nothing', '', 'not_done is the reason'],
+      ['one space', ' ', 'not_done is the reason'],
+      ['a dot', '.', 'not_done is the reason'],
+      ['ten thousand letters', 'a'.repeat(10_000), '1000 at most'],
+    ])('is refused with %s for a reason, and nothing changes', async (_what, reason, says) => {
+      const root = await taken()
+      const { raw, isError } = await ends(root.id, reason)
+      expect(isError).toBe(true)
+      expect(raw).toContain(says)
+      expect(thread(root.id)).toHaveLength(1)
+      expect(actions.findComment(root.id)!.failedAt).toBeUndefined()
+    })
+
+    it('is refused to an agent that does not have it, which reads who has', async () => {
+      const root = await taken()
+      expect((await ends(root.id, REASON, 'Codex')).raw).toBe('Error: “Claude” has this comment. Leave it.')
+      stubCanvas({ ...CANVAS, linkAccess: 'edit' })
+      expect((await ends(root.id, REASON, 'Claude', 'owner-2')).raw).toBe(
+        'Error: “Claude”, of another account, has this comment. Leave it.',
+      )
+      const free = await seedRoot('Nobody took this one')
+      expect((await ends(free.id, REASON)).raw).toContain('Take it first')
+      actions.resolveComment(root.id, 'alice')
+      expect((await ends(root.id, REASON)).raw).toContain('solved already')
+      expect([thread(root.id), thread(free.id)].map((t) => t.length)).toEqual([1, 1])
+    })
+  })
 })

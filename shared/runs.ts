@@ -714,6 +714,7 @@ export function describeStep(tool: string, input: unknown, frameName?: string): 
   const verb = STEP_VERBS[tool]
   if (tool === 'set_status') return clip(str('status') || 'Note the status')
   if (!verb) return clip(frameName ? `${humanTool(tool)}: ${frameName}` : humanTool(tool))
+  if (tool === 'resolve_comment' && str('not_done')) return 'Say why a comment is not done'
   if (STEP_STANDALONE.has(tool)) {
     const detail = str('query') || str('path') || str('name')
     return clip(detail ? `${verb}: ${detail}` : verb)

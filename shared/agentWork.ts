@@ -1,5 +1,5 @@
 import { isAskId, isSameAgent, whoHas } from './asks.ts'
-import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON, isTaken, isWaiting } from './comments.ts'
+import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON, isNotDone, isTaken, isWaiting } from './comments.ts'
 import type { Review } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
@@ -10,8 +10,9 @@ import type { ElementComment } from './types.ts'
  * the ink on the page and the server all read it here.
  */
 
-/** `waiting`: asked, nobody began. `next`: taken, after the one the agent is on. */
-export type WorkState = 'waiting' | 'on' | 'next' | 'failed'
+/** `waiting`: asked, nobody began. `next`: taken, after the one the agent is on. `failed`: its
+ *  run ended before it. `not-done`: the agent said that it did not do it. */
+export type WorkState = 'waiting' | 'on' | 'next' | 'failed' | 'not-done'
 
 export interface AgentWork {
   is: WorkState
@@ -19,6 +20,8 @@ export interface AgentWork {
   /** the comment of the thread that holds the request: the first one, or an answer from
    *  before an answer asked for its comment. Retry is about this one */
   request: ElementComment
+  /** what the agent said last in the thread, on one that it did not do: why */
+  answer?: ElementComment
 }
 
 interface Thread {
@@ -47,6 +50,10 @@ function requestOf({ root, answers }: Thread) {
   return { state, agent: agent ?? whoHas(request).agent ?? '', request }
 }
 
+/** The last words of this agent in a thread, whoever wrote after it. */
+const lastOf = (agent: string, answers: readonly ElementComment[]): ElementComment | undefined =>
+  answers.filter((c) => isSameAgent(c.from, agent)).sort((a, b) => oldestFirst(b, a))[0]
+
 /** The one order of comments: two of the same millisecond have theirs too, the same for everybody. */
 export const oldestFirst = (a: ElementComment, b: ElementComment): number =>
   a.at - b.at || Number(a.id > b.id) - Number(a.id < b.id)
@@ -62,7 +69,9 @@ export function agentWork(comments: readonly ElementComment[]): ReadonlyMap<stri
     const found = requestOf(thread)
     if (!found) continue
     const { state, agent, request } = found
-    const one: AgentWork = { is: state === 'taken' ? 'next' : state, agent, request }
+    const one: AgentWork = isNotDone(request)
+      ? { is: 'not-done', agent, request, answer: lastOf(agent, thread.answers) }
+      : { is: state === 'taken' ? 'next' : state, agent, request }
     work.set(thread.root.id, one)
     if (state !== 'taken') continue
     const key = agent.trim().toLowerCase()

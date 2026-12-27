@@ -189,6 +189,8 @@ export const stage: Catalog['stage'] = {
   waitingFor: 'Aguardando {name}',
   agentDidNotFinish: '{name} não terminou',
   agentDidNotStart: '{name} não começou',
+  agentDidNotDoIt: '{name} não fez isso',
+  sayAgain: 'Pedir de novo',
   noReason: 'Ele não disse por quê.',
   askedNow: 'Pedido agora mesmo, ainda sem resposta.',
   askedMinutes: 'Pedido há {count} min, ainda sem resposta.',

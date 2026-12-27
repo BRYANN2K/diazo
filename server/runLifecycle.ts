@@ -303,15 +303,18 @@ export function askTaken(run: Run, { name, account }: { name: string; account?: 
 const NOTHING_LEFT = 'Nothing was left to do.'
 
 /** The comments of the ask changed. Its run follows, and ends once none is left to do. One of
- *  Diazo's ends with the session that works it, which still has words to say. */
-export function askFollowed(run: Run, work: readonly AskedWork[]) {
+ *  Diazo's ends with the session that works it, which still has words to say.
+ *  `notDone` is a comment that the agent just left, and that is out of the ask: a run that has
+ *  nothing else keeps it, to say what it was about, and is done all the same. */
+export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: ElementComment) {
   if (!run.asked || isWorkOver(run.state)) return
+  const work = notDone && !inAsk.length ? [{ comment: notDone, is: 'failed' as const }] : inAsk
   runs.setAsked(run.id, { ...run.asked, comments: askedComments(work) }, askTitle(work))
   if (work.some(({ is }) => is === 'on' || is === 'next')) return
   if (isResident(run.agent) && run.state === 'running') return
   const solved = work.filter(({ is }) => is === 'done')
   const isItsWork = run.state === 'running' || solved.some(({ comment }) => isSameAgent(comment.resolvedBy, run.agent))
-  if (!solved.length || !isItsWork) return void runs.moveRun(run.id, 'stopped', { reason: NOTHING_LEFT })
+  if (!notDone && (!solved.length || !isItsWork)) return void runs.moveRun(run.id, 'stopped', { reason: NOTHING_LEFT })
   if (run.state === 'queued') runs.moveRun(run.id, 'running')
   runs.moveRun(run.id, 'done')
 }

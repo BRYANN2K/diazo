@@ -190,6 +190,8 @@ export const stage = {
   waitingFor: 'Waiting for {name}',
   agentDidNotFinish: '{name} did not finish',
   agentDidNotStart: '{name} did not start',
+  agentDidNotDoIt: '{name} did not do it',
+  sayAgain: 'Say it again',
   noReason: 'It did not say why.',
   askedNow: 'Asked just now, not picked up yet.',
   askedMinutes: 'Asked {count} min ago, not picked up yet.',

@@ -30,7 +30,7 @@ const { queueDeps, claimHolder } = await import('../server/runQueue.ts')
 const { store } = await import('../server/store.ts')
 const { agentRunner } = await import('../server/residentRunner.ts')
 
-const { newAskId } = await import('../shared/asks.ts')
+const { canBeAsked, newAskId } = await import('../shared/asks.ts')
 const { askNote } = await import('../server/askNotes.ts')
 const { onCanvasEvent } = await import('../server/events.ts')
 
@@ -234,6 +234,93 @@ describe('an ask on comments is one run', () => {
     expect(runs.getRun(runId)).toMatchObject({ state: 'done' })
     expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
     expect(externalRuns.takeNotes(canvasId, AGENT)).toEqual([])
+  })
+
+  const cannot = (comment: ElementComment, reason = 'The photo is not on this canvas.', agent = HERS) =>
+    actions.leaveNotDone(comment.id, agent, { reason })
+
+  it('three comments, one of them not done: it leaves the ask, and the last one ends the run', async () => {
+    const [title, air, corners] = await leave('A softer title', 'More air', 'Round corners')
+    const { ask: made, runId } = ask([title!, air!, corners!])
+    take([title!, air!, corners!])
+    solve(title!)
+    expect(cannot(air!)).toMatchObject({ answer: { from: AGENT, fromUserId: 'ann', parentId: air!.id } })
+    expect(now(air!)).toMatchObject({ claimedBy: AGENT, targetAgent: AGENT, failedAt: expect.any(Number) })
+    for (const gone of ['reviewId', 'forAgent', 'failureReason', 'resolvedAt'] as const)
+      expect(now(air!)[gone], gone).toBeUndefined()
+    expect(standing(runId)).toEqual(['A softer title: done', 'Round corners: on'])
+    expect(runs.getRun(runId)).toMatchObject({
+      state: 'running',
+      title: '2 comments',
+      progress: { index: 2, total: 2 },
+    })
+    /* a new ask counts it, and it wakes nobody */
+    expect(canBeAsked(actions.standingOf(now(air!)).is)).toBe(true)
+    expect(actions.asksWaitingFor(canvasId, AGENT)).toEqual([])
+    solve(corners!)
+    expect(runs.getRun(runId)!.state).toBe('done')
+    expect(actions.findReview(made.id)!.status).toBe('done')
+    expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
+  })
+
+  it.each([1, 2])('%i comments, and none of them done: the run is done, and says what it was about', async (n) => {
+    const comments = await leave(...['One', 'Two'].slice(0, n))
+    const { ask: made, runId } = ask(comments)
+    take(comments)
+    for (const comment of comments) cannot(comment)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'done', title: '1 comment' })
+    expect(standing(runId)).toEqual([`${['One', 'Two'][n - 1]}: failed`])
+    expect(actions.findReview(made.id)!.status).toBe('done')
+    expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
+  })
+
+  it('it says so once, and a Stop or a Solve that crosses it ends the comment once', async () => {
+    const [one, two, three] = await leave('One', 'Two', 'Three')
+    const { runId } = ask([one!, two!, three!])
+    take([one!, two!, three!])
+    cannot(one!)
+    expect(cannot(one!, 'Said again')).not.toHaveProperty('answer')
+    expect(actions.commentThread(now(one!)).map((c) => c.text)).toEqual(['One', 'The photo is not on this canvas.'])
+    /* solved first */
+    actions.resolveComment(two!.id, 'Noé')
+    expect(cannot(two!)).toEqual({ stays: 'solved' })
+    /* stopped first: the one it left before the Stop keeps its words */
+    await actions.stopAsk(runId, NOE.name)
+    expect(cannot(three!)).toEqual({ stays: 'free' })
+    expect(now(one!).failedAt).toBeDefined()
+    /* solved after: nothing is left of it */
+    actions.resolveComment(one!.id, 'Noé')
+    expect(actions.standingOf(now(one!))).toEqual({ is: 'solved', agent: 'Noé' })
+  })
+
+  it('only the agent that has it ends it, and the name alone does not make it that agent', async () => {
+    const [comment] = await leave('One')
+    expect(cannot(comment!)).toEqual({ stays: 'free' })
+    ask([comment!])
+    expect(cannot(comment!)).toEqual({ stays: 'free' })
+    take([comment!])
+    expect(cannot(comment!, 'No', { name: 'Codex', account: 'ann' })).toEqual({ stays: { with: AGENT } })
+    expect(cannot(comment!, 'No', { name: AGENT, account: 'noe' })).toEqual({ stays: { with: AGENT } })
+    expect(now(comment!).failedAt).toBeUndefined()
+    expect(cannot(comment!, 'No', { name: 'claude code ', account: 'ann' })).toHaveProperty('answer')
+
+    const [diazos] = await leave('Two')
+    const { ask: made } = ask([diazos!], ANN, 'Diazo')
+    actions.takeAgentCommentsFor(canvasId, 'Diazo', 'ann', undefined, made.id)
+    expect(cannot(diazos!, 'No', { name: 'Diazo', account: 'ann' })).toEqual({ stays: { with: 'Diazo' } })
+  })
+
+  it('asked again after it, the comment is as any one that waits, and its answer stays', async () => {
+    const [comment] = await leave('One')
+    ask([comment!])
+    take([comment!])
+    cannot(comment!)
+    const { runId } = ask([comment!], NOE, AGENT, 'name')
+    expect(now(comment!)).toMatchObject({ forAgent: true, targetAgent: AGENT })
+    for (const gone of ['claimedBy', 'failedAt'] as const) expect(now(comment!)[gone], gone).toBeUndefined()
+    expect(runs.getRun(runId)!.state).toBe('queued')
+    expect(actions.asksWaitingFor(canvasId, AGENT)).toHaveLength(1)
+    expect(actions.commentThread(now(comment!))).toHaveLength(2)
   })
 
   it('what the agent says and writes goes in the run it has in hand', async () => {

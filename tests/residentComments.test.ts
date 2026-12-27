@@ -239,6 +239,39 @@ describe('three comments, one after the other', () => {
     expect(texts(one.id)).toHaveLength(2)
   })
 
+  it('one it says it did not do is over for it: a reason, once, and the next one is in hand', async () => {
+    const [one, two, three] = await askThree()
+    const taken = actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')
+    const as = { canvasId: CANVAS, by: actor(), run: diazoRun() }
+    const events = heard()
+    for (const not_done of ['', '  ', '...']) {
+      expect(await diazoCalls('resolve_comment', { comment_id: one.id, not_done }, as)).toContain(
+        'not_done is the reason',
+      )
+      expect(states(one, two, three)).toEqual(['on', 'next', 'next'])
+    }
+    expect(events).toEqual([])
+    const reason = `The photo is not on this canvas. @${DEFAULT_ROLE_ID} cannot find it.`
+    expect(await diazoCalls('resolve_comment', { comment_id: one.id, not_done: reason }, as)).toContain('stays open')
+    expect(events).toEqual([`comment.replied ${one.id}`])
+    expect(states(one, two, three)[1]).toBe('on')
+    expect(one).toMatchObject({ claimedBy: AGENT, targetAgent: AGENT, failedAt: expect.any(Number) })
+    expect([one.forAgent, one.failureReason, one.resolvedAt]).toEqual([undefined, undefined, undefined])
+    /* its own name in its own words asks nobody */
+    expect(texts(one.id).slice(1)).toEqual([
+      `${AGENT}: The photo is not on this canvas. ${DEFAULT_ROLE_ID} cannot find it.`,
+    ])
+    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
+
+    /* what is left is named without it, and the end of the run adds nothing to it */
+    const note = leftOpenNote(taken, as.run)!
+    expect(note).toContain(two.id)
+    expect(note).not.toContain(one.id)
+    settleComments(CANVAS, taken, as.by, { ok: false, reason: 'It stopped.' }, as.run)
+    expect([one, two, three].map((c) => c.failureReason)).toEqual([undefined, 'It stopped.', 'It stopped.'])
+    expect(texts(one.id)).toHaveLength(2)
+  })
+
   it('names to the agent what it left open, and not what it asked about', async () => {
     const [one, two, three] = await askThree()
     const taken = actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')

@@ -429,7 +429,7 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
-  /* three that an agent with a long name was asked for: it took two of them */
+  /* four that an agent with a long name was asked for: it took three, and did not do one of them */
   'who is on a comment': {
     views: COLUMN,
     async open(visit, words) {
@@ -438,11 +438,13 @@ const SCREENS: Record<string, Screen> = {
       await agentCalls(words.person, 'set_status', { ...on, status: QUESTION })
       await agentCalls(words.person, 'set_status', { ...on, status: '' })
       const ids: string[] = []
-      for (let i = 0; i < 3; i++) ids.push((await board.comment(REMARK)).id)
+      for (let i = 0; i < 4; i++) ids.push((await board.comment(REMARK)).id)
       await board.client.post(`/api/canvases/${board.canvasId}/asks`, { agent: AGENT, commentIds: ids })
-      await agentCalls(words.person, 'get_review', { ...on, comment_ids: ids.slice(0, 2), claim: true })
+      await agentCalls(words.person, 'get_review', { ...on, comment_ids: ids.slice(0, 3), claim: true })
+      await agentCalls(words.person, 'resolve_comment', { ...on, comment_id: ids[0], not_done: QUESTION })
       const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
-      await page.waitForFunction(() => document.querySelectorAll('[data-agent-line]').length === 3)
+      await page.waitForFunction(() => document.querySelectorAll('[data-agent-line]').length === 4)
+      await page.waitForSelector('[data-say-again]')
       return page
     },
   },

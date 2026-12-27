@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
+  which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
+  thread with the name of the agent in the field: add a word, or send the name alone.
 - Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
   of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and

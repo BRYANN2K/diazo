@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import type { AgentWork } from '../../shared/agentWork'
 import { isSameAgent } from '../../shared/asks'
 import { agentOn, drawingLock, elementCommentPosition, wasAsked } from '../../shared/comments'
@@ -200,7 +209,14 @@ function Thread({
         </IconButton>
       </div>
       <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work} />
-      {work && <AgentLine work={work} since className="flex-none px-3 pb-3" />}
+      {work && (
+        <AgentLine
+          work={work}
+          inThread
+          onSayAgain={() => useOpenThread.setState({ naming: work.agent })}
+          className="flex-none px-3 pb-3"
+        />
+      )}
       <div className="flex-none border-t border-line p-3">
         {canComment ? <AnswerField root={root} authors={authors} /> : <ReadOnlyLine />}
       </div>
@@ -400,6 +416,16 @@ function AnswerField({ root, authors }: { root: ElementComment; authors: readonl
   })
   const agent = useAgentMention(text, mentions.picked(text))
   const send = () => void sendDraft(id, mentions.picked(text))
+
+  /* "Say it again": what one adds after the name is an ask by that name, and nothing is asked yet */
+  const naming = useOpenThread((s) => s.naming)
+  const write = useEffectEvent((name: string) => {
+    mentions.name(name)
+    useOpenThread.setState({ naming: null })
+  })
+  useEffect(() => {
+    if (naming) write(naming)
+  }, [naming])
 
   useLayoutEffect(() => {
     const el = field.current

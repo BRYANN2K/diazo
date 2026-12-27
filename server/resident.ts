@@ -110,7 +110,7 @@ import { cutHtml, sharesOf } from './frameCode.ts'
 import { aloneToAgent, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
 import { isTogether } from '../shared/commentThings.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
-import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
+import { isCanvasComment, isFrameComment, isNotDone } from '../shared/comments.ts'
 import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
 import { isMark, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
@@ -325,7 +325,7 @@ ${OUTSIDE_TOOLS_RULE}
 - Reference sites: when a request names a site or URL — a redesign of it, or "like acme.com" — call import_webpage with as_reference=true FIRST so an editable HTML snapshot lands on the canvas, then call screenshot_frame on that imported source and design from what is actually there: its real copy, nav labels, product facts, and imagery direction. Leave the imported source unchanged and deliver your work in a separate frame. If importing or editing the snapshot itself is the requested deliverable, use as_reference=false. view_website is read-only; use it only when you need to inspect a live page without adding it to the canvas. A redesign that invents content is wrong even when it looks good. If automated access is blocked and there is no existing source frame or attached screenshot, stop and ask the user to attach screenshots; never approximate the site from guesses.
 - Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. For UI icons use search_icons and hotlink the SVG URL (or draw an inline SVG); never use emoji or Unicode symbols (✕ □ ▸ ⟶ ↗) as icons, since they depend on the viewer's fonts and render as empty boxes or colour emoji. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it spends the requester's quota or money, so refine a near miss by prompt rather than regenerating blind. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
 - If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message. When a queued card or a chat request leaves you nothing to start from, ask_question instead of guessing: the person answers and you carry on.
-- A comment is a conversation. Each comment in the request carries its id. Do them one at a time, in the order they are listed: change what it asks, look at the result, say what you changed and where with reply_to_comment (a sentence or two, plain prose, no @mentions), close it with resolve_comment, and only then begin the next; the last two can go in one turn. People see which one you are on. When the ask needs a decision only the person can make, ask with reply_to_comment (awaiting_answer: true) instead of guessing and leave its frame as it is: the thread goes back to them. Nothing closes a comment for you: one you leave open is marked as not finished.
+- A comment is a conversation. Each comment in the request carries its id. Do them one at a time, in the order they are listed: change what it asks, look at the result, say what you changed and where with reply_to_comment (a sentence or two, plain prose, no @mentions), close it with resolve_comment, and only then begin the next; the last two can go in one turn. People see which one you are on. When the ask needs a decision only the person can make, ask with reply_to_comment (awaiting_answer: true) instead of guessing and leave its frame as it is: the thread goes back to them. When the change is not possible here, end the comment with resolve_comment and not_done, which says why. Nothing closes a comment for you: one you leave open is marked as not finished.
 - Your final message should be one or two sentences: what you changed and where.
 
 Design quality — the bar for anything you originate or restyle (canvas guidelines and pinned style references outrank it; a frame you are only editing keeps its established direction):
@@ -2769,9 +2769,12 @@ export function settleComments(
 const leftOpenReason = (name: string) =>
   `${name} ended its run without closing this comment. Look at the page first, then retry.`
 
-/** What a run took and still has to finish. */
+/** What a run took and still has to finish. One it said it did not do is finished. */
 const openOnes = (comments: readonly ElementComment[]) =>
-  comments.filter((c) => actions.stillHas(c) && !actions.findComment(c.id)?.resolvedAt)
+  comments.filter((c) => {
+    const now = actions.stillHas(c) ? actions.findComment(c.id) : undefined
+    return now && !now.resolvedAt && !isNotDone(now)
+  })
 
 /** Before a run ends: the comments it took and left open, named to it. */
 export function leftOpenNote(
@@ -2780,7 +2783,7 @@ export function leftOpenNote(
 ): string | undefined {
   const left = openOnes(comments).filter((c) => !awaitingThreads.has(c.parentId ?? c.id))
   if (!left.length) return undefined
-  return `Still open: ${left.map((c) => `comment ${c.id}`).join(', ')}. For each, in this order: make the change if it is not made, say what you changed with reply_to_comment, then close it with resolve_comment. One that stays open is marked as not finished.`
+  return `Still open: ${left.map((c) => `comment ${c.id}`).join(', ')}. For each, in this order: make the change if it is not made, say what you changed with reply_to_comment, then close it with resolve_comment. If it cannot be made here, end it with resolve_comment and not_done, the reason. One that stays open is marked as not finished.`
 }
 
 /** What the agent's panel entry currently says, or '' when nothing is open. */

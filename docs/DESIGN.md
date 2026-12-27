@@ -583,8 +583,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
   on one. A press that stays still opens it, but not with Space.
 - **Who is on it is one square of 10px at the top right corner of its pin** (`AgentSquare`), 3px out of it: white when an
-  agent was asked, cyan when it is on it, danger when it did not finish. The pin keeps its letter and its colour. The squares
-  are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
+  agent was asked, cyan when it is on it, danger when it did not finish, or did not do it. The pin keeps its letter and its
+  colour. The squares are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
 - **An agent does its comments one at a time.** It is on the first one still open, in the order it took them, and the
   others are next. `agentWork()` (`shared/agentWork.ts`) is the one place that says so, for the pin, the list, the thread,
   the ink and the server. The ink of the one it is on shows for everybody, as long as it is on it and the pins are shown.
@@ -592,6 +592,10 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   a small cyan mark that pulses, "Next" for each one after it, or "Diazo did not finish" in danger, with why and Retry for who
   can edit. "Did not start" is for a request that nobody took. A reader hears "Next for Claude Code", there and on the pin. In the
   thread, one that waits adds "Asked 9 min ago, not picked up yet."
+- **"Claude Code did not do it"** is in danger too, when the agent said so itself. In the list its last answer is under it,
+  three lines at most; in the thread that answer is among the messages, and the line does not repeat it. **"Say it again"**, for
+  who can edit, is an outlined button of 28px at the place of Retry. It opens the thread with "@Claude Code " in its field, before what one
+  had begun to write, and the keyboard is there. Nobody is asked until one sends.
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:

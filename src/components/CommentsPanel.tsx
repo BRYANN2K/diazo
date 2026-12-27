@@ -226,7 +226,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
 
   /* fly to the pin (its frame, or its point on the canvas) and pop it — the
      pin shows the whole conversation, this row is the index entry */
-  const goToThread = (from: HTMLElement, byKeyboard: boolean) => {
+  const goToThread = (from: HTMLElement, byKeyboard: boolean, naming?: string) => {
     const s = useStore.getState()
     const place = s.canvas && placeOf(s.canvas, root)
     if (root.frameId) {
@@ -236,7 +236,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
       s.select(null)
       s.requestFlyToPoint(place.point.x, place.point.y)
     }
-    if (!resolved) s.requestOpenThread(root.id, { from, byKeyboard })
+    if (!resolved) s.requestOpenThread(root.id, { from, byKeyboard, naming })
   }
 
   async function reply() {
@@ -348,7 +348,14 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           />
         </ContextMenuContent>
       </ContextMenu>
-      {work && <AgentLine work={work} className="py-1 pr-1.5 pl-[28px]" />}
+      {work && (
+        <AgentLine
+          work={work}
+          authors={authors}
+          onSayAgain={(from) => goToThread(from, true, work.agent)}
+          className="py-1 pr-1.5 pl-[28px]"
+        />
+      )}
       {resolved && thread.replies.length > 0 && (
         <Disclosure
           label={t('stage.replies', { count: thread.replies.length })}

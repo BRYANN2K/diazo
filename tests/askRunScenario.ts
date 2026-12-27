@@ -59,6 +59,8 @@ class Outside {
 
   take = (args: Record<string, unknown>) => this.call('get_review', { claim: true, include_images: false, ...args })
   solve = (comment: ElementComment) => this.call('resolve_comment', { comment_id: comment.id })
+  leave = (comment: ElementComment, not_done: string) =>
+    this.call('resolve_comment', { comment_id: comment.id, not_done })
   close = () => this.client.close()
 }
 
@@ -179,6 +181,66 @@ export async function playsStop(rig: AskRunRig): Promise<void> {
     expect(own).toMatchObject({ state: 'running', owner: { name: rig.name } })
     expect(await board.commentNow(air.id)).toMatchObject({ reviewId: own!.asked!.id, targetAgent: AGENT })
     expect(await wakes(scene, ask.sentAt)).toEqual({ heard: ['', ''], again: ['', ''] })
+  } finally {
+    await agent.close()
+  }
+}
+
+/** Three comments, one of them not done: the others go on, and one may ask for it again. */
+export async function playsNotDone(rig: AskRunRig): Promise<void> {
+  const scene = await setTheScene(rig)
+  const { board, comments, secret } = scene
+  const [title, air, corners] = comments
+  const REASON = 'The photo is not on this canvas.'
+  const said = async () => (await board.thread(air.id)).filter((c) => c.parentId).map((c) => c.text)
+  let agent = await Outside.connect(rig, secret, board.canvasId)
+  try {
+    const ask = await askFor(scene, comments)
+    await agent.take({ review_id: ask.id })
+    await agent.solve(title)
+    expect(await agent.leave(air, ' ')).toMatchObject({ isError: true, text: expect.stringContaining('the reason') })
+    expect(standing(await theRun(board))).toContain('More air here: on')
+    /* twice at the same moment is once */
+    const both = await Promise.all([agent.leave(air, REASON), agent.leave(air, REASON)])
+    expect(both.map(({ isError }) => isError)).toEqual([false, false])
+    expect(await said()).toEqual([REASON])
+    expect(await theRun(board)).toMatchObject({ state: 'running', progress: { index: 2, total: 2 } })
+
+    /* a server that starts again reads the same */
+    await agent.close()
+    await rig.restart()
+    agent = await Outside.connect(rig, secret, board.canvasId)
+    const left = (await board.commentNow(air.id))!
+    expect(left).toMatchObject({ claimedBy: AGENT, targetAgent: AGENT, failedAt: expect.any(Number) })
+    expect(left.failureReason ?? left.reviewId ?? left.forAgent ?? left.resolvedAt).toBeUndefined()
+
+    await agent.solve(corners)
+    const { id: runId } = await theRun(board)
+    expect(await theRun(board)).toMatchObject({ state: 'done' })
+    expect(await wakes(scene, ask.sentAt)).toEqual({ heard: ['', ''], again: ['', ''] })
+
+    /* "Say it again", by two people at the same moment, the name alone: one ask waits */
+    const again = () =>
+      rig.owner.post(`/api/comments/${air.id}/replies`, { text: `@${AGENT}`, mentions: [`agent:${AGENT}`] })
+    for (const res of await Promise.all([again(), again()])) expect(res.status).toBeLessThan(300)
+    const waiting = (await board.commentNow(air.id))!
+    expect(waiting).toMatchObject({ forAgent: true, targetAgent: AGENT })
+    expect(waiting.failedAt ?? waiting.claimedBy).toBeUndefined()
+    expect((await askRuns(board)).filter((run) => run.state === 'queued')).toHaveLength(1)
+
+    /* a Stop at the same moment as "not done": the comment ends once, whichever came first */
+    await agent.take({ comment_ids: [air.id] })
+    const [work] = (await askRuns(board)).filter((run) => run.state === 'running')
+    expect(work!.id).not.toBe(runId)
+    const [stopped, ended] = await Promise.all([
+      rig.owner.post(`/api/runs/${work!.id}/stop`),
+      agent.leave(air, 'It is still not here.'),
+    ])
+    const isStopped = stopped.status === 200
+    expect(ended.isError).toBe(isStopped)
+    expect((await askRuns(board)).find((run) => run.id === work!.id)!.state).toBe(isStopped ? 'stopped' : 'done')
+    expect((await board.commentNow(air.id))!.failedAt === undefined).toBe(isStopped)
+    expect((await said()).filter((text) => text.includes('still'))).toHaveLength(isStopped ? 0 : 1)
   } finally {
     await agent.close()
   }
