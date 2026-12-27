@@ -44,7 +44,8 @@
       "height": 160,
       "alone": true
     },
-    { "id": "poster", "name": "Poster", "x": 5000, "y": 200, "width": 3400, "height": 3400 }
+    { "id": "poster", "name": "Poster", "x": 5000, "y": 200, "width": 3400, "height": 3400 },
+    { "id": "notes", "name": "Notes", "x": 9000, "y": 200, "width": 1440, "height": 900 }
   ],
   "things": {
     "landing": [
@@ -1916,6 +1917,50 @@
         "box": { "x": 100, "y": 2200, "width": 3000, "height": 900 },
         "fontSize": 16,
         "holds": 0
+      }
+    ],
+    "notes": [
+      {
+        "parent": -1,
+        "selector": "",
+        "tag": "body",
+        "text": "",
+        "box": { "x": 0, "y": 0, "width": 1440, "height": 900 },
+        "fontSize": 14,
+        "holds": 2
+      },
+      {
+        "parent": 0,
+        "selector": "",
+        "tag": "p",
+        "text": "New: AI tags for every interview",
+        "box": { "x": 80, "y": 120, "width": 600, "height": 20 },
+        "fontSize": 14,
+        "holds": 0,
+        "lines": [{ "x": 80, "y": 120, "width": 230, "height": 20 }],
+        "words": [
+          { "text": "New:", "box": { "x": 80, "y": 120, "width": 28.75, "height": 20 } },
+          { "text": "AI", "box": { "x": 115.94, "y": 120, "width": 14.38, "height": 20 } },
+          { "text": "tags", "box": { "x": 137.5, "y": 120, "width": 28.75, "height": 20 } },
+          { "text": "for", "box": { "x": 173.44, "y": 120, "width": 21.56, "height": 20 } },
+          { "text": "every", "box": { "x": 202.19, "y": 120, "width": 35.94, "height": 20 } },
+          { "text": "interview", "box": { "x": 245.31, "y": 120, "width": 64.69, "height": 20 } }
+        ]
+      },
+      {
+        "parent": 0,
+        "selector": "",
+        "tag": "p",
+        "text": "Three lines of a text",
+        "box": { "x": 80, "y": 300, "width": 420, "height": 72 },
+        "fontSize": 14,
+        "holds": 0,
+        "lines": [
+          { "x": 80, "y": 300, "width": 420, "height": 20 },
+          { "x": 80, "y": 326, "width": 420, "height": 20 },
+          { "x": 80, "y": 352, "width": 420, "height": 20 }
+        ],
+        "words": []
       }
     ]
   },
@@ -6395,6 +6440,370 @@
             { "x": 8054.29, "y": 1341.06 },
             { "x": 8193, "y": 1292.27 },
             { "x": 8377.33, "y": 1272.98 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-through-1",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9068.25, "y": 330.79 },
+            { "x": 9121.66, "y": 324.77 },
+            { "x": 9166.84, "y": 325.93 },
+            { "x": 9214.38, "y": 333.91 },
+            { "x": 9257.78, "y": 325.44 },
+            { "x": 9322.19, "y": 330.66 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-under-1",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9068.32, "y": 339.01 },
+            { "x": 9116.04, "y": 344.31 },
+            { "x": 9168.56, "y": 345.67 },
+            { "x": 9214.68, "y": 339.78 },
+            { "x": 9264.2, "y": 344.71 },
+            { "x": 9320.3, "y": 338.48 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-between-1",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9074.32, "y": 332.02 },
+            { "x": 9119.66, "y": 333.17 },
+            { "x": 9165.39, "y": 339.81 },
+            { "x": 9260.61, "y": 338.77 },
+            { "x": 9308.59, "y": 331.14 },
+            { "x": 9318.06, "y": 332.19 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-few-words-1",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9107.2, "y": 333.82 },
+            { "x": 9150.47, "y": 334.57 },
+            { "x": 9199.05, "y": 326.14 },
+            { "x": 9243.93, "y": 330.51 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-one-of-three-1",
+      "gesture": "name only",
+      "person": ["Text"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9068.72, "y": 534.46 },
+            { "x": 9123.25, "y": 540.37 },
+            { "x": 9262.83, "y": 531.47 },
+            { "x": 9314.27, "y": 532.17 },
+            { "x": 9416.83, "y": 539.89 },
+            { "x": 9514.41, "y": 535.6 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-33-through-1",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.33,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9069.04, "y": 321.71 },
+            { "x": 9138.48, "y": 335.6 },
+            { "x": 9215.93, "y": 338.24 },
+            { "x": 9296.85, "y": 331.54 },
+            { "x": 9326.95, "y": 334.3 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-through-2",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9320.8, "y": 326.59 },
+            { "x": 9116.22, "y": 330.11 },
+            { "x": 9072.5, "y": 337.06 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-under-2",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9321.6, "y": 332.64 },
+            { "x": 9269.74, "y": 341.91 },
+            { "x": 9219.97, "y": 343.4 },
+            { "x": 9168.96, "y": 339.61 },
+            { "x": 9116.32, "y": 344.99 },
+            { "x": 9067.75, "y": 343.07 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-between-2",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9325.52, "y": 339.61 },
+            { "x": 9262.16, "y": 332.63 },
+            { "x": 9217.83, "y": 339.02 },
+            { "x": 9073.44, "y": 339.73 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-few-words-2",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9236.5, "y": 328.95 },
+            { "x": 9198.91, "y": 332.85 },
+            { "x": 9155.91, "y": 326.58 },
+            { "x": 9099.59, "y": 326.21 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-one-of-three-2",
+      "gesture": "name only",
+      "person": ["Text"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9506.85, "y": 539.43 },
+            { "x": 9465.82, "y": 533.78 },
+            { "x": 9417.41, "y": 537.03 },
+            { "x": 9319.05, "y": 533.03 },
+            { "x": 9265.1, "y": 540.19 },
+            { "x": 9213.33, "y": 536.17 },
+            { "x": 9162.06, "y": 539.73 },
+            { "x": 9119.03, "y": 532.42 },
+            { "x": 9075.8, "y": 542.64 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-33-through-2",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.33,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9322.95, "y": 327.55 },
+            { "x": 9139.19, "y": 323.52 },
+            { "x": 9056.5, "y": 336.24 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-through-3",
+      "gesture": "strike",
+      "person": ["Small line", "goes away"],
+      "does": "strike",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9073.26, "y": 326.63 },
+            { "x": 9114.81, "y": 326.29 },
+            { "x": 9172.52, "y": 332.8 },
+            { "x": 9215.07, "y": 333.36 },
+            { "x": 9262.24, "y": 324.64 },
+            { "x": 9316.7, "y": 336.17 },
+            { "x": 9324.34, "y": 335.81 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-under-3",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9071.59, "y": 333.48 },
+            { "x": 9123.52, "y": 342.55 },
+            { "x": 9218.98, "y": 337.37 },
+            { "x": 9322.12, "y": 338.48 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-between-3",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9066.38, "y": 332.58 },
+            { "x": 9117.43, "y": 329.84 },
+            { "x": 9165.55, "y": 337.95 },
+            { "x": 9215.82, "y": 335.24 },
+            { "x": 9267.22, "y": 341.29 },
+            { "x": 9319.26, "y": 335.56 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-few-words-3",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9106.66, "y": 330.05 },
+            { "x": 9157.27, "y": 328.52 },
+            { "x": 9205.08, "y": 333.9 },
+            { "x": 9244.41, "y": 332.25 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-one-of-three-3",
+      "gesture": "name only",
+      "person": ["Text"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.49,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9067.91, "y": 534.21 },
+            { "x": 9119.17, "y": 530.92 },
+            { "x": 9169.62, "y": 537.97 },
+            { "x": 9222.21, "y": 531.66 },
+            { "x": 9359.69, "y": 541.64 },
+            { "x": 9410.26, "y": 532.65 },
+            { "x": 9465.67, "y": 542.76 },
+            { "x": 9508.56, "y": 537.63 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "far-33-through-3",
+      "gesture": "name only",
+      "person": ["Small line"],
+      "does": "mark",
+      "frame": "notes",
+      "zoom": 0.33,
+      "strokes": [
+        {
+          "kind": "pen",
+          "points": [
+            { "x": 9056.06, "y": 330.37 },
+            { "x": 9131.39, "y": 320.58 },
+            { "x": 9319.93, "y": 325.49 }
           ]
         }
       ]
