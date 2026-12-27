@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { isOpen, type Run } from '../../../shared/runs'
 import { runsOfThread, type AskThread } from '../../lib/askThreads'
 import { useClock } from '../../lib/clock'
@@ -9,22 +9,24 @@ import { refreshLocalRepo, useLocalRepo } from '../../lib/localRepo'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../../lib/store'
 import { timeShort } from '../../lib/time'
 import { cn } from '@/lib/utils'
+import { GettingStartedSection } from '../GettingStarted'
 import { Button } from '../ui/button'
 import { ChevronDownIcon, FolderIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
-import { AgentTile } from './AskParts'
+import { AgentTile, AskHostContext } from './AskParts'
 import { AskState } from './AskState'
 
 /** Recent conversations shown before "Show all". */
 const RECENT_SHOWN = 4
 
-/** Ask with no conversation open: what it does, a few asks to start from, and
- *  the conversations to go back to. */
+/** Ask with no conversation open: the first steps of somebody new, what it does, a few
+ *  asks to start from, and the conversations to go back to. */
 export function AskStart({
   canvasId,
   threads,
   runs,
   onAsk,
+  onConnect,
 }: {
   canvasId: string
   /** the last to speak first */
@@ -32,8 +34,11 @@ export function AskStart({
   runs: readonly Run[]
   /** send a suggestion as it stands */
   onAsk: (text: string) => void
+  /** opens Connect AI (an editor's only) */
+  onConnect?: () => void
 }) {
   const t = useT()
+  const inColumn = useContext(AskHostContext).in === 'column'
   const canEdit = useStore(canEditOpenCanvas)
   const canComment = useStore(canCommentOpenCanvas)
   const [title, body] = canEdit
@@ -43,6 +48,7 @@ export function AskStart({
       : [t('ask.startReadTitle'), t('ask.startReadBody')]
   return (
     <div data-ask-start="" className="flex min-h-0 flex-auto flex-col gap-4 overflow-y-auto px-5 pt-4.5 pb-1.5">
+      {inColumn && onConnect && <GettingStartedSection canvasId={canvasId} onConnect={onConnect} />}
       <div className="flex gap-3">
         <AgentTile name="Diazo" />
         <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">

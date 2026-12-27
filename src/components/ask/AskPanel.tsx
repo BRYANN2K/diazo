@@ -136,6 +136,7 @@ function Conversation({ canvasId, onConnect }: AskPanelProps) {
           threads={threads}
           runs={runs}
           onAsk={(text) => void sendAsk({ canvasId, text, allowance, suggested: true })}
+          {...(onConnect ? { onConnect } : {})}
         />
       )}
       {canComment && drawn ? (

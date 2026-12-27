@@ -3,6 +3,7 @@ import { closeRight, showRightTab } from '../../lib/askOpen'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { useT } from '../../lib/i18n'
 import { keepAskKeys } from '../../lib/keepAskKeys'
+import { leaveFieldOnEscape, leaveTabAfterPress } from '../../lib/leaveField'
 import { isRightList, type RightList, type RightTab } from '../../lib/rightTab'
 import { useRightView } from '../../lib/rightView'
 import { agentsStand } from '../../lib/runs'
@@ -16,12 +17,11 @@ import { SharedTune } from '../tune/SharedTune'
 import { Panel, PanelBody, PanelHeader } from '../ui/panel'
 import { RowMark } from '../ui/row-mark'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
-import { keepTabKeys } from './ColumnTabs'
 
 /**
  * The one column at the right of the editor, on a computer, under the head that
- * stays (RightHead). Somebody who can edit has two tabs in it, the settings and
- * the conversation with the agent, and no cross: the button of the head folds it.
+ * stays (RightHead). Somebody who can edit has two tabs in it, the conversation
+ * with the agent and the settings, and no cross: the button of the head folds it.
  * The comments, Memory and Usage are lists that take the place of the two tabs, one
  * at a time, with a name and a cross. Somebody who cannot edit has no tabs, but one
  * thing with a name and a cross: the comments, or the conversation.
@@ -43,7 +43,7 @@ export function RightColumn({
   shown: RightTab | RightList
   /** the conversation and its other views */
   agent: ReactNode
-  /** opens Connect AI, from the settings of the page and the comments */
+  /** opens Connect AI, from the comments */
   onConnect: () => void
 }) {
   const t = useT()
@@ -60,7 +60,7 @@ export function RightColumn({
       className={hidden ? 'hidden' : docked ? 'border-l' : undefined}
       style={{ ...place, paddingTop: HEAD_H }}
     >
-      {tab && <RightTabs tab={tab} inView={!list} agent={agent} onConnect={onConnect} />}
+      {tab && <RightTabs tab={tab} inView={!list} agent={agent} />}
       {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} onConnect={onConnect} />}
       {!canEdit && !list && (
         /* it takes the focus itself when a key opens it */
@@ -84,13 +84,11 @@ function RightTabs({
   tab,
   inView,
   agent,
-  onConnect,
 }: {
   tab: RightTab
   /** no list is in their place */
   inView: boolean
   agent: ReactNode
-  onConnect: () => void
 }) {
   const t = useT()
   const shown = inView ? tab : null
@@ -107,22 +105,12 @@ function RightTabs({
         variant="plain"
         aria-label={t('panels.rightTabsLabel')}
         className="mx-2.5 mb-2 flex-none"
-        onKeyDown={tab === 'agent' ? keepAskKeys : keepTabKeys}
+        onKeyDown={keepAskKeys}
+        onClick={leaveTabAfterPress}
       >
-        <TabsTrigger value="settings">{t('panels.tabSettings')}</TabsTrigger>
         <AgentTab />
+        <TabsTrigger value="settings">{t('panels.tabSettings')}</TabsTrigger>
       </TabsList>
-      <TabsContent
-        value="settings"
-        forceMount
-        tabIndex={-1}
-        data-right-panel=""
-        className="flex min-h-0 flex-col data-[state=inactive]:hidden"
-      >
-        <Activity mode={shown === 'settings' ? 'visible' : 'hidden'}>
-          <Settings shown={shown === 'settings'} onConnect={onConnect} />
-        </Activity>
-      </TabsContent>
       <TabsContent
         value="agent"
         forceMount
@@ -132,6 +120,18 @@ function RightTabs({
         onKeyDown={keepAskKeys}
       >
         {asked && agent}
+      </TabsContent>
+      <TabsContent
+        value="settings"
+        forceMount
+        tabIndex={-1}
+        data-right-panel=""
+        className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+        onKeyDown={leaveFieldOnEscape}
+      >
+        <Activity mode={shown === 'settings' ? 'visible' : 'hidden'}>
+          <Settings shown={shown === 'settings'} />
+        </Activity>
       </TabsContent>
     </Tabs>
   )
@@ -144,7 +144,13 @@ function AgentTab() {
   const stand = useStore((s) => agentsStand(s.runs))
   const name = stand && t(stand === 'needs_input' ? 'panels.tabAgentWaits' : 'panels.tabAgentWorks')
   return (
-    <TabsTrigger value="agent" data-agents={stand ?? ''} {...(name ? { 'aria-label': name } : {})}>
+    <TabsTrigger
+      value="agent"
+      data-agents={stand ?? ''}
+      /* the room of the square, so that the other tab holds still as it comes and goes */
+      className={stand ? undefined : 'mr-4'}
+      {...(name ? { 'aria-label': name } : {})}
+    >
       {t('panels.tabAgent')}
       {stand && <RowMark who={stand === 'needs_input' ? 'you' : 'agent'} />}
     </TabsTrigger>
@@ -156,14 +162,14 @@ function AgentTab() {
  *  again at each line. Activity takes their subscriptions away, memo what comes from
  *  above, and they catch up on return. */
 const Settings = memo(
-  function Settings({ onConnect }: { shown: boolean; onConnect: () => void }) {
+  function Settings(_: { shown: boolean }) {
     const view = useRightView()
     const frame = useStore((s) =>
       'frameId' in view ? s.canvas?.frames.find((frame) => frame.id === view.frameId) : undefined,
     )
     return (
       <>
-        {view.of === 'page' && <PagePanel onConnect={onConnect} />}
+        {view.of === 'page' && <PagePanel />}
         {view.of === 'frames' && <FramesPicked frameIds={view.frameIds} />}
         {view.of === 'frame' && frame && <Inspector frame={frame} />}
         {view.of === 'element' && frame && (

@@ -47,6 +47,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
 | [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
+| [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
 The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-140], with [DIA-168], [DIA-74] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
@@ -212,3 +213,4 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165
 [DIA-177]: https://linear.app/bryann2k/issue/DIA-177
+[DIA-180]: https://linear.app/bryann2k/issue/DIA-180

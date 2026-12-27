@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 
 /** The arrows, Home and End change the tab. The canvas listens on window, and
  *  would move what is picked, or go to another page, with the same press. */
-export function keepTabKeys(e: KeyboardEvent) {
+function keepTabKeys(e: KeyboardEvent) {
   if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.stopPropagation()
 }
 
