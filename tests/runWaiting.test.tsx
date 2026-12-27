@@ -18,6 +18,7 @@ import type { Canvas, ChatMessage, Frame } from '../shared/types'
 
 const calls = vi.hoisted(() => ({
   answerRun: vi.fn(),
+  createComponent: vi.fn(),
   decideRunFrames: vi.fn(),
   getRunFrames: vi.fn(),
   getRun: vi.fn(),
@@ -53,6 +54,8 @@ const { receiveRuns } = await import('../src/lib/runSync')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { RunReplayModal } = await import('../src/components/RunReplayModal')
 const { saveFramesHtml } = await import('../src/lib/actions/edits')
+const { makeComponent } = await import('../src/lib/components')
+const { clearHistory, undo } = await import('../src/lib/history')
 const { RunDetail } = await import('../src/components/runs/RunDetail')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -363,6 +366,37 @@ describe('a review', () => {
     expect(container.querySelectorAll('[data-run-frame="pending"]')).toHaveLength(2)
     expect(labelled('Keep Hero')).toBeUndefined()
     expect(container.querySelector('[data-run-keep], [data-run-revert]')).toBeNull()
+  })
+})
+
+describe('a component made from a frame somebody else edits', () => {
+  const at = (id: string, html: string, updatedAt: number) =>
+    ({ id, canvasId: 'c', name: id, html, updatedAt }) as Frame
+  const shown = () => useStore.getState().canvas!.frames.map(({ id, html }) => [id, html])
+
+  /** Ben's edit of Hero comes from the room, then the reply brings Hero as it was before it, and a frame not seen yet. */
+  beforeEach(async () => {
+    clearHistory()
+    const hero = at('Hero', '<p>Card</p>', 9)
+    useStore.setState((s) => ({ canvas: { ...s.canvas!, frames: [hero] } }))
+    calls.createComponent.mockImplementation(async () => {
+      useStore.getState().upsertFrame(at('Hero', '<p>Main</p><p>Ben</p>', 11))
+      const frames = [at('Hero', '<p>Main</p>', 10), at('Pricing', '<p>Instance</p>', 10)]
+      return { component: { id: 'k', name: 'Card' }, converted: [{ frameId: 'Pricing', instances: 1 }], frames }
+    })
+    await makeComponent(hero, 'p', 'Card', true)
+  })
+
+  it('keeps the newer frame, and adds the one the page does not have', () => {
+    expect(shown()).toEqual([
+      ['Hero', '<p>Main</p><p>Ben</p>'],
+      ['Pricing', '<p>Instance</p>'],
+    ])
+  })
+
+  it('leaves no undo step that would take the edit away', async () => {
+    await undo()
+    expect(calls.updateFrame).not.toHaveBeenCalled()
   })
 })
 
