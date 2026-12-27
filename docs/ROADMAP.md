@@ -40,6 +40,7 @@ The first piece of the sliders is under way. An agent leaves a few of them in it
 | --------- | ------------------------------------------------------------------- | ----- |
 | [DIA-154] | A frame carries its own sliders, and nothing loses them.            | now   |
 | [DIA-155] | A slider moves live, and nobody loses their work when it is let go. | now   |
+| [DIA-156] | The numbers of a frame are pulled at the top of its settings.       | now   |
 | [DIA-158] | Every new drawing of an agent comes with three to five sliders.     | now   |
 | [DIA-164] | The line of a slider is red where it breaks the layout.             | now   |
 
@@ -162,5 +163,6 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-101]: https://linear.app/bryann2k/issue/DIA-101
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
+[DIA-156]: https://linear.app/bryann2k/issue/DIA-156
 [DIA-158]: https://linear.app/bryann2k/issue/DIA-158
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
