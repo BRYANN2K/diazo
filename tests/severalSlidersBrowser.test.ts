@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import type { Room } from './harness.ts'
 import { RunBoard } from './runRig.ts'
@@ -102,6 +103,7 @@ describe.skipIf(!findBrowserPath())('one slider of several frames', { timeout: 6
     })
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('[data-frame-name]')
+    await openSettings(page)
     return page
   }
   async function pick(page: Page, count: number) {

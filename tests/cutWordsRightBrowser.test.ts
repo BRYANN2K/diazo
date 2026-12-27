@@ -388,12 +388,17 @@ const SCREENS: Record<string, Screen> = {
   },
   'the settings of the page with sliders': {
     views: COLUMN,
-    open: async (visit, words) => readShared(await words.openCanvas(visit, '', shared, SETTINGS)),
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await openSettings(page)
+      return readShared(page)
+    },
   },
   'several frames picked, with sliders': {
     views: COLUMN,
     async open(visit, words) {
       const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await openSettings(page)
       await page.waitForSelector('[data-tune="shared"]')
       await pickAll(page)
       return readShared(page)
