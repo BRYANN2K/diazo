@@ -80,8 +80,16 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   /** How many times a frame has said what is under the pen. */
   const answers = (page: Page) => page.evaluate(() => (window as unknown as { answers: number }).answers)
+  /** The window of the stroke before takes the pen and the wheel once its 1.4 s are
+   *  over: a stroke that starts where it stands draws nothing. */
+  async function closeWindow(page: Page) {
+    if (!(await page.$('[data-mark-window]'))) return
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[data-mark-window]', { hidden: true })
+  }
   type At = [Name, number, number]
   async function draw(page: Page, points: At[], { lift = true, arrow = false } = {}) {
+    await closeWindow(page)
     const [first, ...rest] = await Promise.all(points.map((p) => onScreen(page, ...p)))
     if (arrow) await page.keyboard.down('Shift')
     /* a hand rests before it presses: by then the frame has said what is there, late
@@ -303,20 +311,18 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   })
 
   it('is 6 wide at every zoom with no edge, and stays one yellow where two strokes cross', async () => {
-    const before = (await strokes()).length
-    await draw(light, [
-      ['white', 270, 100],
-      ['white', 350, 100],
-    ])
-    await draw(light, [
-      ['white', 310, 70],
-      ['white', 310, 130],
-    ])
-    await expect.poll(async () => (await strokes()).length, { timeout: 8_000 }).toBe(before + 2)
-    /* its window would take the wheel */
-    await light.waitForSelector('[data-mark-window] textarea')
-    await light.keyboard.press('Escape')
-    await light.waitForSelector('[data-mark-window]', { hidden: true })
+    /* two strokes of one comment: only the ink of the pin one points at shows */
+    const line = (from: [number, number], to: [number, number]) => ({
+      kind: 'pen',
+      ground: 'light',
+      points: [from, to].map(([x, y]) => ({ x: FRAMES.white.x + x, y: FRAMES.white.y + y })),
+    })
+    const res = await ann.client.post(`/api/canvases/${canvas.id}/marks`, {
+      pageId: canvas.pages![0]!.id,
+      strokes: [line([270, 100], [350, 100]), line([310, 70], [310, 130])],
+    })
+    expect(res.status).toBeLessThan(300)
+    await light.waitForSelector(`[data-comment-pin="${(await drawings()).at(-1)!.id}"]`)
     for (const wheel of [0, 300, -900]) {
       const at = await onScreen(light, 'white', 310, 100)
       await light.mouse.move(at.x, at.y)
