@@ -81,12 +81,10 @@ async function tab(page: Page, name: string): Promise<void> {
   await pause(1200)
 }
 
-/** Open one of the faces of the Layers panel, from the menu of its title. */
-async function layersFace(page: Page, name: string): Promise<void> {
-  await page.click('[data-layers-view]')
-  await pause(300)
-  await clickText(page, '[role=menuitemradio]', name)
-  await pause(1200)
+/** Open a part of Assets, in the left column. */
+async function assetsPart(page: Page, name: string): Promise<void> {
+  await tab(page, 'Assets')
+  await tab(page, name)
 }
 
 /** Select frames by their Layers rows (⇧ adds to the selection). */
@@ -194,7 +192,7 @@ const SHOTS: Record<string, Shot> = {
   async tokens(page, ids) {
     await openCanvas(page, ids)
     await page.click('button[aria-label="Close panel"]')
-    await layersFace(page, 'Variables')
+    await assetsPart(page, 'Tokens')
     await page.click('button[title="Sync with repo"], button[aria-label="Sync with repo"]')
     await pause(4000)
   },

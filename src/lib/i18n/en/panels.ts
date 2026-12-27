@@ -2,15 +2,20 @@
  *  prompt bar, Share, Export, frame history, imports and the prototype player. */
 export const panels = {
   layersTitle: 'Layers',
-  layersCollapsePanel: 'Collapse panel',
   layersExpandPanel: 'Expand panel',
   layersCollapseAll: 'Collapse all',
   layersNewFrame: 'New frame',
   layersEmpty: 'No frames yet. Add one from the Layers menu above, or ask the agent for a design.',
+  tabLayers: 'Layers',
+  tabAssets: 'Assets',
+  tabsLabel: 'Left column',
+  assetsTokens: 'Tokens',
+  layersEmptyColumn: 'No frames yet. Add one with the button above, or ask the agent for a design.',
+  layersEmptyReader: 'No frames yet.',
   layersNoMatch: 'Nothing matches “{query}”.',
   layersSearch: 'Search layers',
   layersRailAria: 'Layers panel',
-  /* the header's word: the open view, and the menu of all four */
+  /* the head of a phone's sheet: the open view, and the menu of all four */
   layersViewMenu: '{view}: switch view',
   layersViewComponents: 'Components',
   layersViewVariables: 'Variables',
@@ -35,6 +40,7 @@ export const panels = {
   pagesDelete: 'Delete page',
   pagesMoveSelection: 'Move selection to page',
   pagesMoveSelectionPlaceholder: 'Move selection to page…',
+  pagesMoveSelectionShort: 'Move selection…',
   pagesMoveFailed: 'Could not move all selected frames to the page',
   pagesSaveFailed: 'Could not save pages',
   pagesDuplicateFailed: 'Could not duplicate the page',
