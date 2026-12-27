@@ -5,42 +5,39 @@
  * Ask, or a send that failed, loses none of it.
  */
 import { create } from 'zustand'
-import { MAX_ATTACHMENTS, MAX_CONTEXT_FRAMES, MAX_CONTEXT_PAGES, type AskContextInput } from '../../shared/askContext'
+import type { AskContextInput } from '../../shared/askContext'
 import { chatThreadId } from '../../shared/chat'
 import { isResidentLimit } from '../components/TeamAllowance'
-import { ApiError, api, errorMessage, type Allowance } from './api'
+import { errorMessage, type Allowance } from './api'
 import { askContextInput, type AskPick, type AskSelection } from './askContext'
-import { uploadImageFrames } from './frameClipboard'
+import {
+  NO_EXTRAS,
+  releaseImages,
+  uploadImages,
+  withFrame,
+  withImages,
+  withPick,
+  withoutImage,
+  withoutMissing,
+  withoutPick,
+  type AskAttachment,
+  type AskExtras,
+} from './askExtras'
+import { missingIds, putRequest, usedUp } from './askRequest'
 import { t } from './i18n'
 import { posthog } from './posthog'
-import { currentRunnerPick } from './runnerPick'
 import { canEditOpenCanvas, useStore } from './store'
 
-/** mirrors the server's asset cap */
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
-
-export interface AskAttachment {
-  file: File
-  /** object URL of its thumbnail; also what tells two of the same file apart */
-  preview: string
-  /** its reference frame, once uploaded: a second try does not add another */
-  frameId?: string
-}
-
-interface AskField {
+interface AskField extends AskExtras {
   canvasId: string | null
   /** the conversation on screen; null for a new one, undefined before the
    *  panel has picked one */
   threadId: string | null | undefined
-  picks: AskPick[]
-  attachments: AskAttachment[]
   /** the selection taken off the field (selectionKey) */
   dismissed: string | null
-  /** what the last file handed over could not be, in words */
-  attachError: string | null
 }
 
-const EMPTY = { threadId: undefined, picks: [], attachments: [], dismissed: null, attachError: null }
+const EMPTY = { threadId: undefined, dismissed: null, ...NO_EXTRAS }
 
 export const useAskField = create<AskField>(() => ({ canvasId: null, ...EMPTY }))
 
@@ -49,12 +46,8 @@ const field = () => useAskField.getState()
 /** The field is `canvasId`'s from here; another canvas's leaves with it. */
 export function enterAskField(canvasId: string) {
   if (field().canvasId === canvasId) return
-  release(field().attachments)
+  releaseImages(field().attachments)
   useAskField.setState({ canvasId, ...EMPTY })
-}
-
-function release(attachments: readonly AskAttachment[]) {
-  for (const { preview } of attachments) URL.revokeObjectURL(preview)
 }
 
 /** The conversation on screen; null for a new one. */
@@ -71,15 +64,11 @@ export function openAskThread(canvasId: string, threadId: string) {
 
 /** Point at a frame or a page by name, once. */
 export function pickAskTarget(pick: AskPick) {
-  const { picks } = field()
-  const same = picks.filter(({ kind }) => kind === pick.kind)
-  const full = same.length >= (pick.kind === 'frame' ? MAX_CONTEXT_FRAMES : MAX_CONTEXT_PAGES)
-  if (full || same.some(({ id }) => id === pick.id)) return
-  useAskField.setState({ picks: [...picks, pick] })
+  useAskField.setState(({ picks }) => ({ picks: withPick(picks, pick) }))
 }
 
-export function dropAskTarget({ kind, id }: AskPick) {
-  useAskField.setState(({ picks }) => ({ picks: picks.filter((pick) => pick.kind !== kind || pick.id !== id) }))
+export function dropAskTarget(pick: AskPick) {
+  useAskField.setState(({ picks }) => ({ picks: withoutPick(picks, pick) }))
 }
 
 export function dropAskSelection(key: string) {
@@ -88,29 +77,13 @@ export function dropAskSelection(key: string) {
 
 /** Attach the images among these files, as many as one ask carries. */
 export function attachImages(files: Iterable<File>) {
-  const images = [...files].filter((file) => file.type.startsWith('image/'))
-  if (!images.length) return
-  const { attachments } = field()
-  const room = MAX_ATTACHMENTS - attachments.length
-  const fitting = images.filter((file) => file.size <= MAX_ATTACHMENT_BYTES)
-  const oversize = images.find((file) => file.size > MAX_ATTACHMENT_BYTES)
-  useAskField.setState({
-    attachments: [
-      ...attachments,
-      ...fitting.slice(0, room).map((file) => ({ file, preview: URL.createObjectURL(file) })),
-    ],
-    attachError: oversize
-      ? t('ask.imageTooBig', { name: oversize.name })
-      : fitting.length > room
-        ? t('ask.imagesTooMany', { count: MAX_ATTACHMENTS })
-        : null,
-  })
+  const all = [...files]
+  if (all.length) useAskField.setState(({ attachments }) => withImages(attachments, all))
 }
 
 export function dropAttachment(attachment: AskAttachment) {
-  release([attachment])
   useAskField.setState(({ attachments }) => ({
-    attachments: attachments.filter(({ preview }) => preview !== attachment.preview),
+    attachments: withoutImage(attachments, attachment),
     attachError: null,
   }))
 }
@@ -121,6 +94,15 @@ export function dropAttachment(attachment: AskAttachment) {
 const FLY_WINDOW_MS = 3 * 60_000
 
 let cancelFlight: (() => void) | null = null
+/** counts the times the camera was told to stay */
+let watches = 0
+
+/** The camera stays where it is: no request sent until now moves it any more, not even
+ *  one that is still on its way. */
+export function stayHere() {
+  watches++
+  cancelFlight?.()
+}
 
 /**
  * After a send, the first frame that was not on the canvas before gets the
@@ -151,34 +133,11 @@ function flyToNextFrame(canvasId: string, own: readonly string[]) {
   cancelFlight = stop
 }
 
-/** Nothing is left to ask with: no free task and no model of their own. The
- *  cached allowance may be stale (an account connected in another tab), so
- *  the server says it; one that cannot be reached falls through, since it
- *  refuses the ask itself. */
-async function usedUp(allowance: Allowance | null): Promise<boolean> {
-  const none = (left: Allowance | null) => !!left && !left.byoModel && left.used >= left.limit
-  return none(allowance) && none(await api.agentAllowance().catch(() => null))
-}
-
-/** Upload the images that have no frame yet; the field remembers each one's,
- *  so a send that fails after this does not put them on the canvas twice. */
-async function uploadAttachments(canvasId: string): Promise<string[]> {
-  const { attachments } = field()
-  const waiting = attachments.filter(({ frameId }) => !frameId)
-  const files = waiting.map(({ file }) => file)
-  const frames = await uploadImageFrames(canvasId, files, { fallbackName: 'Attached image' })
-  const uploaded = attachments.map((attachment) => ({
-    ...attachment,
-    frameId: attachment.frameId ?? frames[waiting.indexOf(attachment)]?.id,
-  }))
-  if (field().canvasId === canvasId) useAskField.setState({ attachments: uploaded })
-  return uploaded.flatMap(({ frameId }) => (frameId ? [frameId] : []))
-}
-
-/** The ids the server says are no longer on the canvas. */
-function missingIds(err: unknown): string[] {
-  const missing = err instanceof ApiError && err.status === 400 ? err.body.missing : undefined
-  return Array.isArray(missing) ? missing.map(String) : []
+/** Upload the images that have no frame yet; the field remembers each one's. */
+function uploadAttachments(canvasId: string): Promise<string[]> {
+  return uploadImages(canvasId, field().attachments, (preview, frameId) =>
+    useAskField.setState(({ attachments }) => ({ attachments: withFrame(attachments, preview, frameId) })),
+  )
 }
 
 export interface AskSend {
@@ -220,6 +179,7 @@ export async function sendAsk({
   const { threadId } = field()
   const picks = suggested ? [] : field().picks
   store.setComposerSend({ canvasId, status: 'busy' })
+  const watch = watches
   try {
     /* only an editor's line runs the agent: the others write to the room */
     if (canEditOpenCanvas(store) && !answers && (await usedUp(allowance))) {
@@ -229,12 +189,10 @@ export async function sendAsk({
     }
     const attached = suggested ? [] : await uploadAttachments(canvasId)
     const context: AskContextInput | undefined = askContextInput(selection, picks, attached)
-    const runner = currentRunnerPick()
-    const line = await api.sendChat(canvasId, {
+    const { line, runner } = await putRequest(canvasId, {
       text,
       ...(threadId ? { threadId: lastLineOf(threadId) } : {}),
-      ...(context ? { context } : {}),
-      ...(runner ? { runner } : {}),
+      context,
     })
     posthog.capture('chat_message_sent', {
       attachments: attached.length,
@@ -243,17 +201,13 @@ export async function sendAsk({
       thread: threadId ? 'reply' : 'new',
       suggested,
     })
-    /* the room tells it too: here at once when it has not yet, and never
-       over what it already said since */
-    const here = useStore.getState()
-    if (here.canvas?.id === canvasId && !here.chat.some(({ id }) => id === line.id)) here.upsertChat(line)
-    if (line.forAgent || answers) flyToNextFrame(canvasId, attached)
+    if ((line.forAgent || answers) && watch === watches) flyToNextFrame(canvasId, attached)
     store.setComposerDraft(canvasId, typedSince(canvasId, text))
     store.setComposerSend(null)
     if (field().canvasId !== canvasId) return
     showAskThread(chatThreadId(line))
     if (suggested) return
-    release(field().attachments)
+    releaseImages(field().attachments)
     useAskField.setState((now) => ({
       picks: now.picks.filter((pick) => !picks.includes(pick)),
       attachments: [],
@@ -282,11 +236,7 @@ function failed(canvasId: string, err: unknown) {
     return
   }
   const missing = missingIds(err)
-  if (missing.length && field().canvasId === canvasId)
-    useAskField.setState(({ picks, attachments }) => ({
-      picks: picks.filter(({ id }) => !missing.includes(id)),
-      attachments: attachments.filter(({ frameId }) => !frameId || !missing.includes(frameId)),
-    }))
+  if (missing.length && field().canvasId === canvasId) useAskField.setState((now) => withoutMissing(now, missing))
   if (!missing.length) console.error(err)
   store.setComposerSend({
     canvasId,

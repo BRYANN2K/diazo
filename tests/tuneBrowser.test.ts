@@ -82,6 +82,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     const page = await person.visit(`/c/${board.canvasId}${query}`, { width, height: 900 }, 'en', {
       /* one of the tests folds it, and a browser remembers */
       'doop:right-column': 'open',
+      'doop:right-tab': 'settings',
     })
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('iframe[title="Lake"]')
@@ -365,9 +366,12 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
   })
 
   /* a value of a held arrow that waits for its half second, and one leaves */
+  const showTab = (page: Page, name: 'Settings' | 'Agent') =>
+    page.locator(`[data-right-column] [role="tab"]::-p-text(${name})`).click()
   const EXITS: Record<string, (page: Page) => Promise<unknown>> = {
     'another frame is picked': async (page) => (await page.$$('[data-frame-title]'))[1]!.click(),
     'the column is folded': (page) => page.click('[data-right-toggle]'),
+    'Agent opens': (page) => showTab(page, 'Agent'),
     'another page opens': (page) => page.click('[aria-label="Add page"]'),
     'another canvas opens': (page) =>
       page.evaluate(() => (history.pushState(null, '', '/'), dispatchEvent(new PopStateEvent('popstate')))),
@@ -389,6 +393,29 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     /* longer than a held arrow waits: nothing is saved a second time */
     await new Promise((resolve) => setTimeout(resolve, 700))
     for (const [exit, saves] of all) expect(saves.length, exit).toBeLessThanOrEqual(1)
+  })
+
+  it('let go when Agent opens under the hand, and have the values of now on the way back', async () => {
+    const page = await open(maya)
+    const saves = savesOf(page)
+    const { width } = await boxOf(page, row())
+    await press(page, -width / 4)
+    const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+    await page.keyboard.down(mod)
+    await page.keyboard.press('/')
+    await page.keyboard.up(mod)
+    await page.waitForSelector(row(), { hidden: true })
+    await expect.poll(async () => (await saved()).text, SOON).toBe('12')
+    /* the hand is still down, and pulls nothing any more */
+    await page.mouse.move(400, 700, { steps: 4 })
+    await page.mouse.up()
+    expect([(await saved()).text, saves.length]).toEqual(['12', 1])
+
+    await maya.client.patch(`/api/frames/${frame.id}`, { html: lake(9) })
+    await expect.poll(() => sun(page), SOON).toBe(90)
+    await showTab(page, 'Settings')
+    await page.waitForSelector(row(), { visible: true })
+    expect(await value(page)).toBe('9')
   })
 
   it('are not in the sheet of a small window, and a locked frame says why it does not change', async () => {
